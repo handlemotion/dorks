@@ -37,7 +37,7 @@ question is "may this session use my computer?", answered once.
 - **Default:** a session asks once. **Allow for this session** lets every later request of that session (dork) run without asking
   (`dorks.local_allowed_at`). **Always allow** turns on the `localAlwaysAllow` setting: no session asks again, and a request another
   session is waiting on runs too.
-- **Settings, Your computer:** "Allow sessions to access this computer without asking" is the `localAlwaysAllow` switch. Turning it
+- **Settings, This computer:** "Allow sessions to access this computer without asking" is the `localAlwaysAllow` switch. Turning it
   off makes new sessions ask again; sessions you already allowed keep their permission (listed under Allowed sessions, with **Stop**).
   **Agents can ask: Off** tells agents it is off, ends every permission (each session's and Always allow) and declines whatever is waiting.
 - **One at a time:** a session cannot ask again while a request is waiting.

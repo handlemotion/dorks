@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { Button } from '@dorks/ui/button'
 import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
+import { Skeleton } from '@dorks/ui/skeleton'
 
 /**
  * The settings kit, after Omni's: a page is a stack of titled sections, a section holds one or more groups, and a group is a column of
@@ -19,8 +20,9 @@ export function SettingsSections({ children }: { children: ReactNode }) {
 
 /** A titled set of groups. The title is a muted label, inset to the rows' text, with an optional one-line description. */
 export function SettingsSection({ title, description, actions, children }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  // `data-settings-section` and the id are what the page's table of contents lists and scrolls to (SettingsToc.tsx).
   return (
-    <section aria-label={title} className={cn('flex min-w-0 flex-col', description ? 'gap-3' : 'gap-2')}>
+    <section id={sectionId(title)} data-settings-section={title} aria-label={title} className={cn('flex min-w-0 scroll-mt-8 flex-col', description ? 'gap-3' : 'gap-2')}>
       <div className="flex min-h-7 items-center justify-between gap-3 px-4">
         <div className="min-w-0">
           <h2 className="text-sm text-muted-foreground">{title}</h2>
@@ -32,6 +34,13 @@ export function SettingsSection({ title, description, actions, children }: { tit
     </section>
   )
 }
+
+/** A section's anchor: `Pull request comments` → `pull-request-comments`. */
+export const sectionId = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
 
 const GROUP = '@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface dark:border-transparent'
 
@@ -285,4 +294,63 @@ export function SettingsFacts({ items }: { items: { label: string; value: ReactN
       ))}
     </div>
   )
+}
+
+/**
+ * What a section looks like before its data is there: the title and `rows` rows at their real height, so nothing moves when it lands.
+ * Every settings page shows these instead of a "Loading…" line.
+ */
+export function SettingsSkeleton({ rows = 2, title = true }: { rows?: number; title?: boolean }) {
+  return (
+    <div aria-hidden data-testid="settings-skeleton" className="flex min-w-0 flex-col gap-2">
+      {title && (
+        <div className="flex min-h-7 items-center px-4">
+          <Skeleton className="h-3 w-24 rounded-[6px]" />
+        </div>
+      )}
+      <SettingsSkeletonGroup rows={rows} />
+    </div>
+  )
+}
+
+/** A group's rows before they load, for a group whose title already shows. */
+export function SettingsSkeletonGroup({ rows = 2 }: { rows?: number }) {
+  return (
+    <div aria-hidden className={GROUP}>
+      <SettingsSkeletonRows rows={rows} />
+    </div>
+  )
+}
+
+/** Skeleton rows inside a group that is already there (a list still loading under its heading row). */
+export function SettingsSkeletonRows({ rows = 2 }: { rows?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className={cn(ROW, '@md:justify-between')}>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Skeleton className="h-3 rounded-[6px]" style={{ width: `${[38, 52, 30, 44][i % 4]}%` }} />
+            <Skeleton className="h-2.5 rounded-[6px]" style={{ width: `${[24, 30, 20, 34][i % 4]}%` }} />
+          </div>
+          <Skeleton className="h-8 w-20 shrink-0 rounded-[6px]" />
+        </div>
+      ))}
+    </>
+  )
+}
+
+/** A whole page before its settings load: a few sections of rows, in the page's column. */
+export function SettingsPageSkeleton() {
+  return (
+    <SettingsSections>
+      <SettingsSkeleton rows={3} />
+      <SettingsSkeleton rows={2} />
+      <SettingsSkeleton rows={2} />
+    </SettingsSections>
+  )
+}
+
+/** A rows' worth of nothing loaded, in place, when a list failed to come back: said plainly instead of loading forever. */
+export function SettingsLoadError({ what }: { what: string }) {
+  return <SettingsRow label={`Could not load ${what}`} description="Check the connection, then open this page again." />
 }

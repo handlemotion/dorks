@@ -1,73 +1,81 @@
 import type { ReactNode } from 'react'
-import { BotIcon, CloudIcon, CopyIcon, UsersIcon, LaptopIcon, LayersIcon, ListChecksIcon, MoonIcon, ShipIcon, SmartphoneIcon, SunMoonIcon, VariableIcon } from 'lucide-react'
+import { CircleUserIcon, CopyIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
-import githubDark from '@dorks/onboarding/assets/providers/github-dark.svg'
-import githubLight from '@dorks/onboarding/assets/providers/github-light.svg'
-import { Logo } from '../onboarding/List'
-import { AgentsPage, AppearancePage, GithubPage } from './PersonalPages'
+import { useCloudPlace } from '../CloudPlace'
+import { GeneralPage } from './GeneralPage'
 import { ComputerPage } from './ComputerPage'
-import { PhonePage } from './PhonePage'
 import { CloudPage } from './CloudPage'
 import { TwinEnginePage } from './TwinEnginePage'
 import { TeamPage } from './TeamPage'
+import { ConnectionsPage } from './ConnectionsPage'
 import type { RemotePolicy } from './access'
-import { BoatPage, SentryPage, SessionsPage, SetupPage, SnapshotPage, VariablesPage } from './OrganizationPages'
-import { SentryMark } from '../automations/TriggerEditor'
+import { SessionsPage } from './OrganizationPages'
 
-// Every settings page, by the group it sits in in the settings sidebar. Personal: how the app looks and the accounts the agents act as.
-// Dorks Cloud: your account and the organization you work in. Server: what everyone on this server shares (the Boat account, its snapshot, how sessions behave, their variables).
+// Every settings page, by the group it sits in in the settings sidebar. Personal: how the app looks and your Dorks Cloud account.
+// Workspace: the organization you work in now, what it connects to, how its sessions run, and (on this computer only) local access
+// and the phone. A page is several titled sections, listed in its table of contents; a section a workspace has no use for is left out
+// (Boat and the base snapshot without sandboxes, Sentry outside a team), and a page that cannot work there is not listed at all.
 
-export const SETTINGS_PAGES = ['setup', 'appearance', 'agents', 'github', 'computer', 'phone', 'cloud', 'organization', 'boat', 'snapshot', 'sessions', 'variables', 'sentry', 'twin'] as const
+export const SETTINGS_PAGES = ['general', 'account', 'organization', 'connections', 'sessions', 'computer', 'twin'] as const
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number]
 
+/** The pages settings had before they were merged, for links and deep links that still name them. */
+const MOVED: Record<string, SettingsPageId> = {
+  setup: 'general',
+  appearance: 'general',
+  cloud: 'account',
+  agents: 'connections',
+  github: 'connections',
+  boat: 'connections',
+  sentry: 'connections',
+  snapshot: 'sessions',
+  variables: 'sessions',
+  phone: 'computer',
+}
+
 export const isSettingsPage = (page: string): page is SettingsPageId => (SETTINGS_PAGES as readonly string[]).includes(page)
+
+/** A page id, or the page an old id moved to; null for neither. */
+export const resolveSettingsPage = (page: string): SettingsPageId | null => (isSettingsPage(page) ? page : (MOVED[page] ?? null))
+
+/** Where the app is working: this computer's own server, an org Dorks runs in the cloud, or another computer through the relay. */
+export type SettingsWhere = 'home' | 'cloud' | 'remote'
+
+export function useSettingsWhere(): SettingsWhere {
+  const kind = useCloudPlace()?.target.kind
+  return kind === 'cloud' ? 'cloud' : kind === 'remote' ? 'remote' : 'home'
+}
 
 export interface SettingsPageDef {
   id: SettingsPageId
   title: string
   icon: ReactNode
+  group: 'personal' | 'workspace'
   body: (settings: Settings) => ReactNode
   /** What it is on another server reached through Dorks Cloud (access.tsx). */
   remote: RemotePolicy
+  /** Where it can work; listed everywhere when left out. */
+  where?: SettingsWhere[]
 }
 
-function GithubMark() {
-  return <Logo light={githubLight} dark={githubDark} className="size-3.5 shrink-0" />
-}
-
-/** Above the groups: where the app stands. */
-export const SETUP_PAGE: SettingsPageDef = { id: 'setup', title: 'Setup', icon: <ListChecksIcon />, body: (s) => <SetupPage settings={s} />, remote: 'view' }
-
-export const PERSONAL_PAGES: SettingsPageDef[] = [
-  { id: 'appearance', title: 'Appearance', icon: <SunMoonIcon />, body: () => <AppearancePage />, remote: 'local' },
-  { id: 'agents', title: 'AI accounts', icon: <BotIcon />, body: (s) => <AgentsPage settings={s} />, remote: 'edit' },
-  { id: 'github', title: 'GitHub', icon: <GithubMark />, body: (s) => <GithubPage settings={s} />, remote: 'hidden' },
-  { id: 'computer', title: 'Your computer', icon: <LaptopIcon />, body: (s) => <ComputerPage settings={s} />, remote: 'hidden' },
-  { id: 'phone', title: 'Phone', icon: <SmartphoneIcon />, body: () => <PhonePage />, remote: 'hidden' },
+export const PAGES: SettingsPageDef[] = [
+  { id: 'general', title: 'General', icon: <SlidersHorizontalIcon />, group: 'personal', body: (s) => <GeneralPage settings={s} />, remote: 'local' },
+  { id: 'account', title: 'Account', icon: <CircleUserIcon />, group: 'personal', body: () => <CloudPage />, remote: 'local' },
+  { id: 'organization', title: 'Organization', icon: <UsersIcon />, group: 'workspace', body: () => <TeamPage />, remote: 'local' },
+  { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} />, remote: 'edit' },
+  { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} />, remote: 'edit' },
+  // Local access and the phone are this computer's server's: an org Dorks runs in the cloud has neither.
+  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: (s) => <ComputerPage settings={s} />, remote: 'hidden', where: ['home'] },
+  // Twin Engine runs on Dorks Cloud's Worker, for a team it runs.
+  { id: 'twin', title: 'Twin Engine', icon: <CopyIcon />, group: 'workspace', body: () => <TwinEnginePage />, remote: 'edit', where: ['cloud'] },
 ]
 
-/** Dorks Cloud: your account (and invitations to you), and the organization you work in now: its members and invitations. */
-export const CLOUD_PAGES: SettingsPageDef[] = [
-  { id: 'cloud', title: 'Account', icon: <CloudIcon />, body: () => <CloudPage />, remote: 'local' },
-  { id: 'organization', title: 'Organization', icon: <UsersIcon />, body: () => <TeamPage />, remote: 'local' },
-]
+/** Whether a page is listed where the app is working. */
+export const pageShows = (page: SettingsPageDef, where: SettingsWhere) => !page.where || page.where.includes(where)
 
-export function organizationPages(): SettingsPageDef[] {
-  return [
-    { id: 'boat', title: 'Boat', icon: <ShipIcon />, body: (s) => <BoatPage settings={s} />, remote: 'edit' },
-    { id: 'snapshot', title: 'Base snapshot', icon: <LayersIcon />, body: (s) => <SnapshotPage settings={s} />, remote: 'view' },
-    { id: 'sessions', title: 'Sessions', icon: <MoonIcon />, body: (s) => <SessionsPage settings={s} />, remote: 'edit' },
-    { id: 'variables', title: 'Shared variables', icon: <VariableIcon />, body: () => <VariablesPage />, remote: 'edit' },
-    { id: 'sentry', title: 'Sentry', icon: <SentryMark className="size-3.5" />, body: (s) => <SentryPage settings={s} />, remote: 'edit' },
-    { id: 'twin', title: 'Twin Engine', icon: <CopyIcon />, body: () => <TwinEnginePage />, remote: 'edit' },
-  ]
-}
+export const findSettingsPage = (id: SettingsPageId): SettingsPageDef => PAGES.find((p) => p.id === id) ?? PAGES[0]!
 
-export function findSettingsPage(id: SettingsPageId): SettingsPageDef {
-  return [SETUP_PAGE, ...PERSONAL_PAGES, ...CLOUD_PAGES, ...organizationPages()].find((p) => p.id === id) ?? SETUP_PAGE
-}
-
-let lastPage: SettingsPageId = 'setup'
+let lastPage: SettingsPageId = 'general'
 
 /** The page settings opened on last, so /settings reopens it. */
 export const rememberSettingsPage = (page: SettingsPageId) => void (lastPage = page)

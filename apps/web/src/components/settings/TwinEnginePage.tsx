@@ -8,7 +8,20 @@ import { Progress } from '@dorks/ui/progress'
 import { Switch } from '@dorks/ui/switch'
 import { isDesktop, openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
-import { SettingsGroup, SettingsGroupBody, SettingsGroupFooter, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsStatus, SettingsValueRow } from './kit'
+import {
+  SettingsGroup,
+  SettingsGroupBody,
+  SettingsGroupFooter,
+  SettingsInputRow,
+  SettingsPageSkeleton,
+  SettingsRow,
+  SettingsSection,
+  SettingsSections,
+  SettingsSelectRow,
+  SettingsSkeletonRows,
+  SettingsStatus,
+  SettingsValueRow,
+} from './kit'
 
 // Settings › Twin Engine (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
 // its own. Two ways in, each a click or two: Connect Neon (the team's own Neon account; pick production), or hosted (Dorks runs a Neon
@@ -56,7 +69,7 @@ export function TwinEnginePage() {
   }, [busy, awaiting, load])
 
   if (missing || (view && !view.allowed)) return <UpgradePrompt />
-  if (!view) return <p className="px-4 text-sm text-muted-foreground">Loading…</p>
+  if (!view) return <SettingsPageSkeleton />
   const act = (fn: () => Promise<unknown>) => void run(async () => (await fn(), await load()))
   return <TwinBody view={view} act={act} pending={pending} error={error} awaiting={!!awaiting} />
 }
@@ -64,10 +77,7 @@ export function TwinEnginePage() {
 function TwinBody({ view, act, pending, error, awaiting }: { view: TwinView; error: string; awaiting: boolean } & Act) {
   return (
     <SettingsSections>
-      <SettingsSection
-        title="Twin Engine"
-        description="Sessions test against a scrubbed copy of production: each gets a database branch of its own, with personal data masked. The Validation Engine still checks every change on the session's own servers."
-      >
+      <SettingsSection title="Production copy">
         {!view.source && view.mode !== 'hosted' && !view.neon.connected && <Choose view={view} act={act} pending={pending} />}
         {view.neon.connected && !view.source && <PickProduction act={act} pending={pending} />}
         {awaiting && <HostedUrl view={view} act={act} pending={pending} />}
@@ -84,7 +94,7 @@ function TwinBody({ view, act, pending, error, awaiting }: { view: TwinView; err
 function Disconnect({ hosted, act, pending }: { hosted: boolean } & Act) {
   const { api } = useDorksClient()
   return (
-    <SettingsSection title="Disconnect">
+    <SettingsSection title="Danger zone">
       <SettingsGroup label="disconnect">
         <SettingsRow
           label={hosted ? 'Delete the hosted copy' : 'Disconnect Neon'}
@@ -112,7 +122,7 @@ const count = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 function Allowance({ allowance: a }: { allowance: ProdlikeAllowance }) {
   const paused = [a.paused.traces, a.paused.data].filter((p): p is string => !!p)
   return (
-    <SettingsSection title="This month" description={`Included with Dorks Teams. Resets ${resetDay(a.resetsAt)}. Usage is read every hour.`}>
+    <SettingsSection title="This month" description={`Resets ${resetDay(a.resetsAt)}`}>
       <SettingsGroup label="allowance">
         {paused.map((p) => (
           <SettingsGroupBody key={p} role="alert" className="text-amber-700 dark:text-amber-400">
@@ -153,11 +163,11 @@ function Meter({ label, meter, unit }: { label: string; meter: ProdlikeMeter; un
 function UpgradePrompt() {
   return (
     <SettingsSections>
-      <SettingsSection title="Twin Engine" description="Sessions test against a scrubbed copy of production, each on a database branch of its own.">
+      <SettingsSection title="Twin Engine">
         <SettingsGroup label="upgrade">
           <SettingsRow
             label="Comes with Dorks Teams"
-            description="Upgrade the organization to set it up. Until then, sessions test with the Validation Engine on their own servers."
+            description="Sessions test against a masked copy of production. Upgrade to set it up"
             control={
               <Button size="sm" render={<Link to="/settings/$page" params={{ page: 'organization' }} />}>
                 Upgrade
@@ -258,7 +268,7 @@ function PickProduction({ act, pending }: Act) {
   return (
     <SettingsGroup label="production">
       <SettingsRow label="Which project is production?" description="Dorks branches it, masks personal data on the branch, checks it, and only then lets sessions branch from it." />
-      {projects === null && <SettingsRow label="Loading your projects…" />}
+      {projects === null && <SettingsSkeletonRows rows={2} />}
       {projects?.map((p) => (
         <SettingsRow
           key={p.id}
@@ -404,10 +414,7 @@ function Rules({ view, act, pending }: { view: TwinView } & Act) {
   const shown = useMemo(() => rules.columns.filter((c) => all || c.flagged || c.strategy !== 'keep'), [rules.columns, all])
   const changed = Object.keys(edits).length > 0
   return (
-    <SettingsSection
-      title="Masking"
-      description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}. A column added later is masked by default when it looks personal, and every copy is checked for email addresses before sessions can use it.`}
-    >
+    <SettingsSection title="Masking" description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}`}>
       <SettingsGroup label="masking rules">
         {shown.map((c) => (
           <SettingsSelectRow

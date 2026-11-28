@@ -29,7 +29,7 @@ function AuthPage() {
     if (!place || !code || !state || sent.current === `${code}:${state}`) return
     sent.current = `${code}:${state}`
     place.home.actions.cloudFinishSignIn(code, state).then(
-      () => void navigate({ to: '/settings/$page', params: { page: 'cloud' }, replace: true }),
+      () => void navigate({ to: '/settings/$page', params: { page: 'account' }, replace: true }),
       (e: unknown) => setError(errorMessage(e)),
     )
   }, [place?.home, code, state])

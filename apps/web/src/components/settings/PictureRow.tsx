@@ -45,7 +45,7 @@ export function PictureRow({
             {error}
           </span>
         ) : (
-          <span className="text-xs leading-4 text-pretty text-muted-foreground">{pending ? 'Uploading…' : 'PNG, JPEG or WebP, up to 2 MB. Cropped to a square.'}</span>
+          <span className="text-xs leading-4 text-pretty text-muted-foreground">{pending ? 'Uploading…' : 'PNG, JPEG or WebP, up to 2 MB'}</span>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-2">

@@ -4,11 +4,10 @@ import type { PhoneStatus } from '@dorks/client'
 import { useDorksClient, usePhone } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../../lib/pending'
-import { EmptyState } from '../EmptyState'
-import { SettingsFacts, SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsStatus, StatusDot, type Tone } from './kit'
+import { SettingsFacts, SettingsGroup, SettingsRow, SettingsSection, SettingsSkeletonGroup, SettingsStatus, StatusDot, type Tone } from './kit'
 
-// Phone (docs/mobile.md): pair this Mac with the Dorks iPhone app. The phone reaches this server through the cloud relay, which
-// the server dials itself; the code and QR code below let a signed-in phone claim this Mac.
+// Phone (docs/mobile.md), a section of Settings › This computer: pair this Mac with the Dorks iPhone app. The phone reaches this
+// server through the cloud relay, which the server dials itself; the code and QR code below let a signed-in phone claim this Mac.
 
 const LINK: Record<PhoneStatus['link'], { tone: Tone; label: string }> = {
   online: { tone: 'success', label: 'Online' },
@@ -17,49 +16,50 @@ const LINK: Record<PhoneStatus['link'], { tone: Tone; label: string }> = {
   off: { tone: 'idle', label: 'Off' },
 }
 
-export function PhonePage() {
+export function PhoneSection() {
   const phone = usePhone()
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
-  if (!phone) return <p className="px-4 text-sm text-muted-foreground">Loading…</p>
-  if (!phone.cloudUrl) return <EmptyState figure="relay" title="Phone relay is off" description="Set DORKS_CLOUD_URL to pair the Dorks iPhone app." />
+  // Without the relay (no DORKS_CLOUD_URL) there is nothing to pair with: the section is left out.
+  if (phone && !phone.cloudUrl) return null
   return (
-    <SettingsSections>
-      {phone.paired ? (
-        <SettingsSection title="Paired" description="Your phone reaches this Mac while Dorks is running here.">
-          <SettingsGroup>
-            <SettingsRow
-              label={phone.name || 'This Mac'}
-              description={
-                <span className="inline-flex items-center gap-1.5">
-                  <StatusDot tone={LINK[phone.link].tone} />
-                  {LINK[phone.link].label}
-                </span>
-              }
-              control={
-                <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.unpairPhone())}>
-                  Unpair
-                </Button>
-              }
-            />
-          </SettingsGroup>
-          <SettingsStatus error={error} />
-        </SettingsSection>
+    <SettingsSection title="Phone">
+      {!phone ? (
+        <SettingsSkeletonGroup rows={1} />
+      ) : phone.paired ? (
+        <SettingsGroup label="phone">
+          <SettingsRow
+            label={phone.name || 'This Mac'}
+            description={
+              <span className="inline-flex items-center gap-1.5">
+                <StatusDot tone={LINK[phone.link].tone} />
+                {LINK[phone.link].label}
+              </span>
+            }
+            control={
+              <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(() => actions.unpairPhone())}>
+                Unpair
+              </Button>
+            }
+          />
+        </SettingsGroup>
+      ) : phone.pairing ? (
+        <PairingCode pairing={phone.pairing} onCancel={() => void run(() => actions.cancelPhonePair())} />
       ) : (
-        <SettingsSection title="Pair your phone" description="Open Dorks on your iPhone, sign in, and scan this code.">
-          {phone.pairing ? (
-            <PairingCode pairing={phone.pairing} onCancel={() => void run(() => actions.cancelPhonePair())} />
-          ) : (
-            <EmptyState figure="laptop" title="No phone paired" description="A code appears here for your phone to scan.">
+        <SettingsGroup label="phone">
+          <SettingsRow
+            label="No phone paired"
+            description="Open Dorks on your iPhone and scan the code"
+            control={
               <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.pairPhone())}>
                 Pair a phone
               </Button>
-            </EmptyState>
-          )}
-          <SettingsStatus error={error} />
-        </SettingsSection>
+            }
+          />
+        </SettingsGroup>
       )}
-    </SettingsSections>
+      <SettingsStatus error={error} />
+    </SettingsSection>
   )
 }
 
@@ -72,7 +72,7 @@ function PairingCode({ pairing, onCancel }: { pairing: NonNullable<PhoneStatus['
   const left = Math.max(0, Math.round((pairing.expiresAt - now) / 1000))
   const svg = renderSVG(pairing.url, { border: 1, whiteColor: '#ffffff', blackColor: '#000000' })
   return (
-    <SettingsGroup>
+    <SettingsGroup label="phone">
       <div className="flex flex-col items-center gap-4 px-4 py-6">
         {/* The QR code stays black on white in both themes, so every camera reads it. */}
         <div className="size-44 overflow-hidden rounded-[6px] [&>svg]:size-full" data-testid="phone-qr" dangerouslySetInnerHTML={{ __html: svg }} />

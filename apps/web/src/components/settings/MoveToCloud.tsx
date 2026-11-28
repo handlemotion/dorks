@@ -152,10 +152,7 @@ export function MoveIntoTeam({ place, targets }: { place: CloudPlace; targets: C
   }, [running, place.home])
   const done = mine?.phase === 'done' ? targets.find((o) => o.id === mine.orgId) : undefined
   return (
-    <SettingsSection
-      title="Move to a team"
-      description="Your workspace runs on this Mac. Move its sessions, builds and automations into a team on Dorks Cloud to keep them running when this Mac is off."
-    >
+    <SettingsSection title="Move to a team">
       <SettingsGroup label="move to a team">
         {targets.length > 1 && !running && <SettingsSelectRow label="Team" value={orgId} onValueChange={(v) => setOrgId(v as string)} options={targets.map((o) => ({ value: o.id, label: o.name }))} />}
         {running && mine ? (
