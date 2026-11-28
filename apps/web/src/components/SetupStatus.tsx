@@ -10,7 +10,7 @@ import { stepDone } from '../lib/onboarding'
 import { usePending } from '../lib/pending'
 import { SecretInput } from './onboarding/Frame'
 import { StepProgress } from './StepProgress'
-import { AntigravitySignIn } from './AntigravitySignIn'
+import { AntigravitySignIn, ClaudeSignIn } from './AntigravitySignIn'
 
 type StepState = 'done' | 'running' | 'todo' | 'failed'
 
@@ -228,11 +228,14 @@ function GithubCheckButton() {
   )
 }
 
-/** Claude's token, or Antigravity's one-button Google sign-in: either one is enough to start. */
+/** Claude (its sign-in, or a pasted token), or Antigravity's one-button Google sign-in: either one is enough to start. */
 function AgentForms({ settings }: { settings: Settings }) {
   return (
     <div className="flex flex-col gap-3">
-      <ClaudeTokenForm />
+      <div className="mt-1.5 flex flex-col gap-1.5">
+        <ClaudeSignIn settings={settings} />
+        <ClaudeTokenForm />
+      </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs text-muted-foreground">Or use your Google AI plan with Antigravity.</span>
         <AntigravitySignIn settings={settings} />
@@ -241,21 +244,21 @@ function AgentForms({ settings }: { settings: Settings }) {
   )
 }
 
-/** `claude setup-token` prints a token that only a terminal shows, so this is the one step that takes a paste. */
+/** For a computer without Claude Code: the token `claude setup-token` printed elsewhere. */
 function ClaudeTokenForm() {
   const { actions } = useDorksClient()
   const [token, setToken] = useState('')
   const { run, pending, error } = usePending()
   return (
     <form
-      className="mt-1.5 flex flex-col gap-1.5"
+      className="flex flex-col gap-1.5"
       onSubmit={(e) => {
         e.preventDefault()
         if (token.trim()) void run(() => actions.updateSettings({ claudeToken: token.trim() }))
       }}
     >
       <span className="text-xs text-muted-foreground">
-        Run <code className="font-mono">claude setup-token</code> in a terminal, then paste the token it prints. Or use{' '}
+        Or run <code className="font-mono">claude setup-token</code> in a terminal and paste the token it prints. Or use{' '}
         <Link to="/settings/$page" params={{ page: 'agents' }} className="underline underline-offset-4">
           Codex
         </Link>

@@ -935,6 +935,22 @@ export class DorksClient {
     /** A cloud org: GitHub's page to install the Dorks Agents app (or add repositories to it); its round trip ends at `returnTo`. */
     githubInstallUrl: async (returnTo: string) => (await this.api.githubInstallUrl(returnTo)).url,
     checkBoat: (input: { boatKey?: string; boatOrg?: string }) => this.api.checkBoat(input),
+    /** Starts Claude Code's sign-in (services/claudeSignIn.ts); resolves with its state, including claude.ai's link. */
+    signInClaude: async () => {
+      try {
+        return (await this.api.signInClaude()).claudeSignIn;
+      } finally {
+        this.invalidate("settings");
+      }
+    },
+    /** For a browser on another computer: the address the Claude sign-in ended on, or the code claude.ai showed. */
+    finishClaudeSignIn: async (input: string) => {
+      try {
+        return (await this.api.finishClaudeSignIn(input)).claudeSignIn;
+      } finally {
+        this.invalidate("settings");
+      }
+    },
     /** Starts Antigravity's Google sign-in (services/antigravitySignIn.ts); resolves with its state, including Google's link. */
     signInAntigravity: async () => {
       try {

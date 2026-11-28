@@ -25,6 +25,7 @@ export function CliSignIn({
   start,
   finish,
   onSignOut,
+  pastePlaceholder,
 }: {
   signedIn: boolean
   view?: SignInState | null
@@ -35,6 +36,8 @@ export function CliSignIn({
   start: () => Promise<SignInState | null | undefined>
   finish: (url: string) => Promise<unknown>
   onSignOut?: () => Promise<unknown>
+  /** What the paste for another computer takes. */
+  pastePlaceholder?: string
 }) {
   const { run, pending, error } = usePending()
   if (signedIn) {
@@ -50,7 +53,7 @@ export function CliSignIn({
       if (state?.state === 'signing_in' && state.url) openExternal(state.url)
     })
   if (starting(view, pending)) return <Starting text={view?.remote ? remoteStarting : installing} />
-  if (view?.state === 'signing_in' && view.url) return <Waiting url={view.url} finish={finish} remote={!!view.remote} />
+  if (view?.state === 'signing_in' && view.url) return <Waiting url={view.url} finish={finish} remote={!!view.remote} placeholder={pastePlaceholder} />
   return <SignInButton label={pending ? 'Opening…' : view?.state === 'failed' ? 'Try again' : label} disabled={pending} onClick={go} error={error ?? view?.error} />
 }
 
@@ -94,6 +97,21 @@ export function AntigravitySignIn({ settings, signOut }: { settings: Settings; s
   )
 }
 
+/** Claude Code's sign-in: `claude setup-token` run on the server's computer, its token saved (apps/server/src/services/claudeSignIn.ts). */
+export function ClaudeSignIn({ settings }: { settings: Settings }) {
+  const { actions } = useDorksClient()
+  return (
+    <CliSignIn
+      signedIn={!!settings.claudeToken}
+      view={settings.claudeSignIn}
+      label="Sign in with Claude"
+      start={actions.signInClaude}
+      finish={actions.finishClaudeSignIn}
+      pastePlaceholder="The address the browser ended on, or the code"
+    />
+  )
+}
+
 /** Codex's ChatGPT sign-in, kept by the Codex CLI on the server's computer (apps/server/src/services/codexSignIn.ts). */
 export function CodexSignIn({ settings, signOut }: { settings: Settings; signOut?: boolean }) {
   const { actions } = useDorksClient()
@@ -110,7 +128,7 @@ export function CodexSignIn({ settings, signOut }: { settings: Settings; signOut
 }
 
 /** Approving in the browser: the link again, and the paste for a browser on another computer. */
-function Waiting({ url, finish, remote }: { url: string; finish: (url: string) => Promise<unknown>; remote: boolean }) {
+function Waiting({ url, finish, remote, placeholder = 'http://localhost:…/auth/callback?code=…' }: { url: string; finish: (url: string) => Promise<unknown>; remote: boolean; placeholder?: string }) {
   const [address, setAddress] = useState('')
   const [elsewhere, setElsewhere] = useState(remote)
   const { run, pending, error } = usePending()
@@ -139,14 +157,7 @@ function Waiting({ url, finish, remote }: { url: string; finish: (url: string) =
             if (address.trim()) void run(() => finish(address.trim()))
           }}
         >
-          <Input
-            aria-label="Address the sign-in ended on"
-            className="h-8"
-            autoComplete="off"
-            placeholder="http://localhost:…/auth/callback?code=…"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
+          <Input aria-label="Address the sign-in ended on" className="h-8" autoComplete="off" placeholder={placeholder} value={address} onChange={(e) => setAddress(e.target.value)} />
           <Button size="sm" variant="outline" type="submit" disabled={pending || !address.trim()}>
             {pending ? 'Finishing…' : 'Finish'}
           </Button>

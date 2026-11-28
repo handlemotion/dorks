@@ -151,6 +151,8 @@ export interface CreateDorkInput {
 /** Plain values and booleans only: the server never returns a secret. */
 export interface Settings {
   claudeToken: boolean;
+  /** Claude Code's own sign-in (`claude setup-token` on the server's computer) while no token is saved; null once one is. */
+  claudeSignIn?: ClaudeSignIn | null;
   /** Antigravity is signed in with Google (agy's token, stored encrypted). */
   antigravityToken?: boolean;
   /** Antigravity can start: signed in with Google, or a shared secret for it. */
@@ -281,6 +283,13 @@ export interface AntigravitySignIn {
    * loads here: the address the browser ends on is always pasted (finishAntigravitySignIn).
    */
   remote?: boolean;
+}
+
+/** Claude Code's sign-in, `claude setup-token` run on the server's computer: `signed_out`, `signing_in` (approve at `url`), `failed`. */
+export interface ClaudeSignIn {
+  state: "signed_out" | "signing_in" | "failed";
+  url?: string;
+  error?: string;
 }
 
 /** Codex's ChatGPT sign-in, run by the Codex CLI on the server's computer: `signed_out`, `signing_in` (approve at `url`), `failed`. */

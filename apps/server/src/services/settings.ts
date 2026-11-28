@@ -7,6 +7,7 @@ import { json, update } from "../db";
 import type { GhLogin } from "../lib/ghCli";
 import { organizationApi, SENTRY_URL, SentryError, sentryOrigin, type SentryClient } from "../lib/sentry";
 import { antigravitySignInView, cancelAntigravitySignIn } from "./antigravitySignIn";
+import { cancelClaudeSignIn, claudeSignInView } from "./claudeSignIn";
 import { boatSignInView, invalidateBoatSignIn } from "./boatSignIn";
 import { codexAccountView, codexSignInView } from "./codexSignIn";
 
@@ -88,6 +89,8 @@ export function settingsView(app: App, local: LocalAvailability = { available: f
   const s = readSettings(app);
   return {
     claudeToken: !!s.claudeTokenEnc,
+    // Claude Code's own sign-in on this computer (services/claudeSignIn.ts): the button setup offers until a token is saved.
+    claudeSignIn: claudeSignInView(app),
     antigravityToken: !!s.antigravityTokenEnc,
     // Antigravity can start: the Google sign-in, or a shared secret for it (agy's token file, or a Gemini API key).
     antigravityReady: !!s.antigravityTokenEnc || secretNames(app).some((n) => ANTIGRAVITY_SECRETS.includes(n)),
@@ -258,6 +261,7 @@ export async function updateSettings(app: App, patch: SettingsPatch, opts: { fro
 async function afterSave(app: App, patch: SettingsPatch, row: Record<string, unknown>, previousBoatKeyId: string | undefined, fromSignIn: boolean) {
   if (patch.boatKey !== undefined) boatKeyChanged(app, previousBoatKeyId, fromSignIn);
   if (patch.antigravityToken !== undefined && !patch.antigravityToken) cancelAntigravitySignIn(app);
+  if (patch.claudeToken !== undefined) cancelClaudeSignIn(app);
   if (patch.githubConnected !== undefined) githubGeneration.set(app, (githubGeneration.get(app) ?? 0) + 1);
   // Turning Always allow on also answers the requests already waiting (local.ts imports this module, hence the dynamic import).
   if (row.localAlwaysAllow === true) (await import("./local")).startWaitingLocal(app);

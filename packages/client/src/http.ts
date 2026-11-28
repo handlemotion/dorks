@@ -25,6 +25,7 @@ import {
 import type {
   BoatCheck,
   AntigravitySignIn,
+  ClaudeSignIn,
   CodexSignIn,
   BoatSignIn,
   BuildInput,
@@ -288,6 +289,8 @@ export function createApi(config: ApiConfig) {
     signInBoat: () => request<{ boatSignIn: BoatSignIn | null }>("POST", "/api/boat/sign-in", {}),
     /** A Dorks Teams org: disconnects Sign in with Boat (revokes Dorks' grant at Boat); a pasted key stays. */
     signOutBoat: () => request<object>("DELETE", "/api/boat/sign-in"),
+    signInClaude: () => request<{ claudeSignIn: ClaudeSignIn | null }>("POST", "/api/claude/sign-in", {}),
+    finishClaudeSignIn: (input: string) => request<{ claudeSignIn: ClaudeSignIn | null }>("POST", "/api/claude/sign-in/finish", { url: input }),
     signInAntigravity: () => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in", {}),
     finishAntigravitySignIn: (url: string) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in/finish", { url }),
     signInCodex: () => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", {}),

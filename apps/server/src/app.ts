@@ -65,6 +65,8 @@ export interface Config {
   agyBin?: string;
   /** `DORKS_CODEX_BIN`: the Codex CLI for Dorks' own ChatGPT sign-in (lib/codexCli.ts). */
   codexBin?: string;
+  /** `DORKS_CLAUDE_BIN`: the Claude Code CLI for the Claude sign-in (`claude setup-token`, lib/claudeCli.ts). */
+  claudeBin?: string;
   /** `DORKS_CLOUD_URL`: the cloud relay the iPhone app reaches this server through (docs/mobile.md); unset or empty turns it off. */
   cloudUrl?: string;
   /** `DORKS_SITE_URL`: the Dorks website, where the browser signs in to Dorks Cloud (docs/mobile.md, "Desktop: Dorks Cloud"). */
