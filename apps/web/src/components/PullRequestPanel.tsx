@@ -646,7 +646,7 @@ function Overview({ view }: { view: PullRequestView }) {
 }
 
 /**
- * The stack this PR is in, root first, as dots on one vertical line: each PR's dot in its state's colour, its number and title; the
+ * The stack this PR is in, top first and root last (as `gh stack` draws it), as dots on one vertical line: each PR's dot in its state's colour, its number and title; the
  * one shown is in the foreground, the others are muted rows that bring theirs into this tab.
  */
 function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url: string) => void }) {
@@ -654,7 +654,7 @@ function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url
     <section aria-label="Stack" className="mt-4">
       <h3 className="mb-1 text-xs font-normal text-muted-foreground">Stack</h3>
       <ol className="-mx-1.5 flex flex-col">
-        {stack.map((p, i) => {
+        {[...stack].reverse().map((p, i) => {
           const { className, label: stateLabel } = prStatus(p.state, p.draft)
           const ref = p.number ? `#${p.number}` : 'PR'
           const row = (
