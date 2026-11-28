@@ -51,6 +51,13 @@ function parseBoxProvider(env: Record<string, string | undefined>): Config["boxP
   return boxProvider;
 }
 
+/** The agent CLIs for the sign-ins run on this computer (Antigravity, Codex, Claude), when not found on PATH. */
+const agentClis = (env: Record<string, string | undefined>) => ({
+  agyBin: env.DORKS_AGY_BIN || undefined,
+  codexBin: env.DORKS_CODEX_BIN || undefined,
+  claudeBin: env.DORKS_CLAUDE_BIN || undefined,
+});
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const dataDir = defaultDataDir(env);
   const secrets = loadSecrets(dataDir);
@@ -70,8 +77,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     baseSnapshotId: env.BASE_SNAPSHOT_ID || undefined,
     githubEnvToken: env.GH_TOKEN?.trim() || env.GITHUB_TOKEN?.trim() || undefined,
     boatBin: env.DORKS_BOAT_BIN || undefined,
-    agyBin: env.DORKS_AGY_BIN || undefined,
-    codexBin: env.DORKS_CODEX_BIN || undefined,
+    ...agentClis(env),
     cloudUrl: env.DORKS_CLOUD_URL ?? DEFAULT_CLOUD_URL,
     cloudJwksUrl: env.DORKS_CLOUD_JWKS_URL || undefined,
     siteUrl: env.DORKS_SITE_URL || DEFAULT_SITE_URL,

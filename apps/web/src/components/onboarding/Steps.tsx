@@ -17,7 +17,7 @@ import { WELCOMED_KEY } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { A, Actions, Body, Card, FIELD, Heading, notify, SecretInput, StepForm, useNotifyError } from './Frame'
 import { ConnectDialog, List, Logo, Row } from './List'
-import { AntigravitySignIn, CodexSignIn } from '../AntigravitySignIn'
+import { AntigravitySignIn, ClaudeSignIn, CodexSignIn } from '../AntigravitySignIn'
 
 export interface StepProps {
   settings: Settings
@@ -134,6 +134,9 @@ export function AgentSignIn({ settings, onNext }: StepProps) {
     if (settings.antigravityToken) setOpen((o) => (o === 'antigravity' ? null : o))
   }, [settings.antigravityToken])
   useEffect(() => {
+    if (settings.claudeToken) setOpen((o) => (o === 'claude' ? null : o))
+  }, [settings.claudeToken])
+  useEffect(() => {
     if (settings.codexAccount) setOpen((o) => (o === 'codex' ? null : o))
   }, [settings.codexAccount])
   return (
@@ -150,15 +153,13 @@ export function AgentSignIn({ settings, onNext }: StepProps) {
       </Body>
       <Actions onClick={() => (configured ? onNext() : notify('Connect Claude, Codex or Antigravity first.'))}>Continue</Actions>
 
-      <ConnectDialog
-        {...dialog('claude')}
-        title="Connect Claude"
-        description={
-          <>
-            Run <code>claude setup-token</code> in a terminal and paste what it prints. It’s stored encrypted.
-          </>
-        }
-      >
+      <ConnectDialog {...dialog('claude')} title="Connect Claude" description="Sign in with the Claude account that has your subscription. Dorks keeps the token encrypted.">
+        <div className="flex flex-col gap-3 pb-2">
+          <ClaudeSignIn settings={settings} />
+          <span className="text-xs text-muted-foreground">
+            Or run <code>claude setup-token</code> in a terminal and paste what it prints.
+          </span>
+        </div>
         <SaveForm label="claude token" secret placeholder={settings.claudeToken ? 'A token is saved' : 'sk-ant-oat01-…'} save={(value) => ({ claudeToken: value })} onSaved={close} />
       </ConnectDialog>
       <ConnectDialog {...dialog('antigravity')} title="Connect Antigravity" description="Sign in with the Google account that has your Google AI plan. Dorks keeps the sign-in encrypted.">

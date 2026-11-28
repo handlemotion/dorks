@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { checkBoat } from "../../services/boatCheck";
 import { finishAntigravitySignIn, startAntigravitySignIn } from "../../services/antigravitySignIn";
 import { startBoatSignIn } from "../../services/boatSignIn";
+import { finishClaudeSignIn, startClaudeSignInFor } from "../../services/claudeSignIn";
 import { finishCodexSignIn, signOutCodex, startCodexSignIn } from "../../services/codexSignIn";
 import { githubRepos } from "../../services/githubRepos";
 import { snapshotView, startBuild } from "../../services/snapshot";
@@ -45,6 +46,22 @@ export const accountRoutes: Routes = (api, app) => {
   api.post(
     "/api/boat/sign-in",
     on((c) => serviceAsync(startBoatSignIn).pipe(Effect.map((v) => c.json({ boatSignIn: v })))),
+  );
+
+  // ---- Claude Code's sign-in, `claude setup-token` run on this computer (services/claudeSignIn.ts): returns claude.ai's link; the
+  // token is saved when the browser sign-in finishes. `finish` takes the address a browser on another computer ended on, or its code.
+  api.post(
+    "/api/claude/sign-in",
+    on((c) => serviceAsync(startClaudeSignInFor).pipe(Effect.map((v) => c.json({ claudeSignIn: v })))),
+  );
+  api.post(
+    "/api/claude/sign-in/finish",
+    on((c) =>
+      body(c, Finish, "url must be a string").pipe(
+        Effect.flatMap((b) => serviceAsync((a) => finishClaudeSignIn(a, b.url))),
+        Effect.map((v) => c.json({ claudeSignIn: v })),
+      ),
+    ),
   );
 
   // ---- Antigravity's Google sign-in, run by the agy CLI on this computer (services/antigravitySignIn.ts): returns Google's link;

@@ -408,6 +408,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     antigravityModels: [],
     codexModels: [],
     antigravitySignIn: { state: "signed_out" },
+    claudeSignIn: opts.configured ? null : { state: "signed_out" },
     // Configured: Codex signed in with ChatGPT, like apps/server after Sign in with ChatGPT.
     codexAccount: opts.configured ? { email: "me@example.com", plan: "plus" } : null,
     codexSignIn: opts.configured ? null : { state: "signed_out" },
@@ -1348,6 +1349,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const set = (k: "boatKey" | "claudeToken") => {
       if (typeof body[k] === "string") settings[k] = body[k] !== "";
     };
+    if (typeof body.claudeToken === "string") settings.claudeSignIn = body.claudeToken ? null : { state: "signed_out" };
     set("boatKey");
     set("claudeToken");
     if (typeof body.boatKey === "string") settings.boatSignIn = body.boatKey ? null : { state: "signed_out" };
@@ -1401,6 +1403,22 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         // Like apps/server: a new Boat key starts the base-snapshot build when there is no snapshot yet.
         if (typeof body.boatKey === "string" && body.boatKey && !settings.baseSnapshotId && snap.state !== "building") startBuild();
         return json(res, 200, {});
+      },
+    ],
+    [
+      // Like apps/server's Claude sign-in: claude.ai "approves" a few seconds after its link is handed out.
+      "POST /api/claude/sign-in",
+      ({ res }) => {
+        if (settings.claudeToken) return json(res, 200, { claudeSignIn: null });
+        settings.claudeSignIn = { state: "signing_in", url: "https://claude.ai/oauth/authorize?mock=1" };
+        broadcast({ t: "settings" });
+        const t = setTimeout(() => {
+          timers.delete(t);
+          Object.assign(settings, { claudeToken: true, claudeSignIn: null });
+          broadcast({ t: "settings" });
+        }, 3000);
+        timers.add(t);
+        return json(res, 200, { claudeSignIn: settings.claudeSignIn });
       },
     ],
     [

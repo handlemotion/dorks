@@ -5,7 +5,7 @@
 | Row | How it gets done |
 |---|---|
 | Connect Boat | By itself when the Boat CLI is signed in: the server makes its own key with it ([Boat](boat.md#sign-in-with-the-boat-cli)). Signed out, **Sign in** opens Boat's browser sign-in and the row waits for it. Without the CLI (not the desktop app, which bundles one), Add key opens Settings |
-| Connect Claude | A paste: `claude setup-token` prints its token only in a terminal. Codex is in Settings |
+| Connect Claude | Sign in with Claude (Dorks runs `claude setup-token` on this computer), or a pasted token. Codex is in Settings |
 | Connect GitHub | By itself when the GitHub CLI is signed in. Otherwise the row says why (`gh` missing or signed out) and Connect checks again |
 | Prepare Boat | Builds by itself once Boat is connected |
 
@@ -45,7 +45,7 @@ Studied on Mobbin (web, desktop-class onboarding): Linear, Twenty, Air, Sana.
 |---|---|---|
 | 1 | Intro: heading, a card of what Dorks is, Let's go | any setting exists, or the owner pressed Get started |
 | 2 | Boat API key. Checked against Boat's `GET /limits` before it is saved (by `POST /api/boat/check`, and again by the server on save), so a wrong or expired key, a free trial, a blocked wallet or a wrong organization is reported here; the organization field appears only when Boat refuses one. Saving it queues the base-snapshot build on the server | `boatKey` |
-| 3 | AI: rows for Claude (pasted token), Codex (Sign in with ChatGPT), Antigravity and Grok (Soon, not supported yet). One of them is enough | `claudeToken`, the Codex sign-in |
+| 3 | AI: rows for Claude (Sign in with Claude, or a pasted token), Codex (Sign in with ChatGPT), Antigravity and Grok (Soon, not supported yet). One of them is enough | `claudeToken`, the Codex sign-in |
 | 4 | GitHub: one row, the GitHub CLI login; its dialog says what connecting shares and the `gh auth login` command | `github.configured` |
 
 Then the app opens on the new-session screen (`components/SetupStatus.tsx`), which shows what still stands between the owner and a session:

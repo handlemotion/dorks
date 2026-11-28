@@ -7,7 +7,7 @@ import { useDorksClient, useGithubRepos } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { GH_LOGIN_COMMAND, GH_ORG_ACCESS_URL, githubProblem, missingScopesText, scopeFixCommand } from '../../lib/github'
 import { usePending } from '../../lib/pending'
-import { AntigravitySignIn, CodexSignIn } from '../AntigravitySignIn'
+import { AntigravitySignIn, ClaudeSignIn, CodexSignIn } from '../AntigravitySignIn'
 import { useSettingsAccess } from './access'
 import { OwnerAvatar } from '../RepoAvatar'
 import { SettingsButtonRow, SettingsGroup, SettingsGroupBody, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SettingsStatus, SettingsValueRow } from './kit'
@@ -73,8 +73,9 @@ function ClaudeSection({ settings }: { settings: Settings }) {
           }
         />
         <SettingsGroupBody>
+          {!settings.claudeToken && <ClaudeSignIn settings={settings} />}
           <p>
-            From <code>claude setup-token</code>
+            {settings.claudeToken ? 'From' : 'Or paste one from'} <code>claude setup-token</code>
           </p>
         </SettingsGroupBody>
       </SettingsGroup>
