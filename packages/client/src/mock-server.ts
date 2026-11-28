@@ -1440,9 +1440,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       // Like apps/server's Codex sign-in: OpenAI's page "approves" a few seconds after its link is handed out.
       "POST /api/codex/sign-in",
-      ({ res }) => {
+      ({ body, res }) => {
         if (settings.codexAccount) return json(res, 200, { codexSignIn: null });
-        settings.codexSignIn = { state: "signing_in", url: "https://auth.openai.com/oauth/authorize?mock=1" };
+        settings.codexSignIn = (body as { device?: boolean } | undefined)?.device
+          ? { state: "signing_in", url: "https://auth.openai.com/codex/device", userCode: "MOCK-12345" }
+          : { state: "signing_in", url: "https://auth.openai.com/oauth/authorize?mock=1" };
         broadcast({ t: "settings" });
         const t = setTimeout(() => {
           timers.delete(t);

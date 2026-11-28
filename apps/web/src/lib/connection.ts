@@ -64,3 +64,16 @@ export function clearConnection() {
   localStorage.removeItem(STORAGE_URL)
   localStorage.removeItem(STORAGE_TOKEN)
 }
+
+/**
+ * Whether this browser runs on the server's computer: a server reached at a loopback address can only be. Only then can it load a
+ * CLI's localhost sign-in redirect; elsewhere (a phone, a preview, another computer) a sign-in needs a way that works from any browser.
+ */
+export function browserOnServer(serverUrl = currentConnection()?.serverUrl): boolean {
+  if (!serverUrl) return false
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(serverUrl).hostname)
+  } catch {
+    return false
+  }
+}

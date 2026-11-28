@@ -293,7 +293,7 @@ export function createApi(config: ApiConfig) {
     finishClaudeSignIn: (input: string) => request<{ claudeSignIn: ClaudeSignIn | null }>("POST", "/api/claude/sign-in/finish", { url: input }),
     signInAntigravity: () => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in", {}),
     finishAntigravitySignIn: (url: string) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in/finish", { url }),
-    signInCodex: () => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", {}),
+    signInCodex: (opts: { device?: boolean } = {}) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", opts),
     finishCodexSignIn: (url: string) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in/finish", { url }),
     signOutCodex: () => request<object>("DELETE", "/api/codex/sign-in"),
     getSnapshot: () => request<SnapshotStatus>("GET", "/api/snapshot"),

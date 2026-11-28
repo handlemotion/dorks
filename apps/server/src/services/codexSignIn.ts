@@ -10,8 +10,10 @@ export type CodexSignInState = "signed_out" | "signing_in" | "failed";
 
 export interface CodexSignInView {
   state: CodexSignInState;
-  /** signing_in: OpenAI's sign-in page. */
+  /** signing_in: OpenAI's sign-in page (with a device code, the page where the code is entered). */
   url?: string;
+  /** signing_in with a device code: the one-time code to enter at `url`. */
+  userCode?: string;
   /** failed: what went wrong, in plain words. */
   error?: string;
 }
@@ -40,20 +42,26 @@ export function codexSignInView(app: App): CodexSignInView | null {
   return attempts.get(app)?.view ?? { state: "signed_out" };
 }
 
-/** The Sign in button: returns OpenAI's link to open (the one already open when there is one). Never throws. */
-export async function startCodexSignIn(app: App): Promise<CodexSignInView | null> {
+/**
+ * The Sign in button: returns OpenAI's link to open (the one already open when there is one, in the same mode). Never throws. `device`:
+ * a link and a one-time code for a browser on another computer, which cannot reach Codex's localhost redirect here; asking for it
+ * replaces a localhost sign-in in flight.
+ */
+export async function startCodexSignIn(app: App, opts: { device?: boolean } = {}): Promise<CodexSignInView | null> {
   if (codexSignedIn(app)) return null;
+  const device = !!opts.device;
   const now = attempts.get(app);
-  if (now?.view.state === "signing_in" && now.view.url) return now.view;
+  if (now?.view.state === "signing_in" && now.view.url && !!now.view.userCode === device) return now.view;
+  now?.signIn?.cancel();
   const attempt: Attempt = { view: { state: "signing_in" } };
   set(app, attempt);
   try {
-    const signIn = await app.codexCli.signIn();
+    const signIn = await app.codexCli.signIn({ device });
     if (attempts.get(app) !== attempt) {
       signIn.cancel();
       return codexSignInView(app);
     }
-    const live: Attempt = { signIn, view: { state: "signing_in", url: signIn.url } };
+    const live: Attempt = { signIn, view: { state: "signing_in", url: signIn.url, ...(signIn.userCode ? { userCode: signIn.userCode } : {}) } };
     set(app, live);
     signIn.done.then(
       () => {

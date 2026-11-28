@@ -12,6 +12,8 @@ import { handler, type Routes } from "./shared";
 
 const Force = Schema.Struct({ force: Schema.optional(Schema.Boolean) });
 const Finish = Schema.Struct({ url: Schema.String });
+/** `device`: OpenAI's device code sign-in (a link and a code) for a browser on another computer. */
+const CodexStart = Schema.Struct({ device: Schema.optional(Schema.Boolean) });
 
 // What the connected accounts report: Claude and Boat usage, the GitHub CLI's repositories, the Boat key and its base snapshot.
 export const accountRoutes: Routes = (api, app) => {
@@ -85,7 +87,12 @@ export const accountRoutes: Routes = (api, app) => {
   // ended on; `DELETE` signs out.
   api.post(
     "/api/codex/sign-in",
-    on((c) => serviceAsync(startCodexSignIn).pipe(Effect.map((v) => c.json({ codexSignIn: v })))),
+    on((c) =>
+      body(c, CodexStart, "device must be a boolean").pipe(
+        Effect.flatMap((b) => serviceAsync((a) => startCodexSignIn(a, { device: b.device }))),
+        Effect.map((v) => c.json({ codexSignIn: v })),
+      ),
+    ),
   );
   api.post(
     "/api/codex/sign-in/finish",

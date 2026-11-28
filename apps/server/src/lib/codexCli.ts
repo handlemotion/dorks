@@ -26,8 +26,13 @@ export interface CodexAuth {
 }
 
 export interface CodexSignIn {
-  /** OpenAI's sign-in page. Its redirect goes to Codex's own listener on this computer. */
+  /**
+   * OpenAI's sign-in page. Its redirect goes to Codex's own listener on this computer; with a device code, the page where the code
+   * is entered, from any browser.
+   */
   url: string;
+  /** Device code sign-in: the one-time code to enter at `url`. */
+  userCode?: string;
   /** Resolves once the owner approved in the browser and Codex saved the sign-in. */
   done: Promise<void>;
   /** For a browser on another computer, where the localhost redirect cannot load: the address it ended on, opened here instead. */
@@ -38,7 +43,8 @@ export interface CodexSignIn {
 export interface CodexCli {
   /** The binary in use, or null when there is none. */
   bin(): string | null;
-  signIn(): Promise<CodexSignIn>;
+  /** `device`: OpenAI's device code sign-in (a link and a code, for a browser on another computer) instead of the localhost redirect. */
+  signIn(opts?: { device?: boolean }): Promise<CodexSignIn>;
   /** The account Dorks is signed in with (from the saved id token), or null. Reads a file only. */
   account(): { email: string | null; plan: string | null } | null;
   /** A current access token, refreshed first when it is about to expire or `force`d. Null when not signed in. */
@@ -185,8 +191,8 @@ export function makeCodexCli(o: { configured?: string; dataDir: string; env?: No
 
   return {
     bin,
-    async signIn() {
-      return startSignIn(appServer(need(), home, env), get);
+    async signIn(opts) {
+      return startSignIn(appServer(need(), home, env), get, !!opts?.device);
     },
     account() {
       const saved = readSavedAuth(home);
@@ -211,8 +217,11 @@ export function makeCodexCli(o: { configured?: string; dataDir: string; env?: No
   };
 }
 
-/** `account/login/start` (`chatgpt`): OpenAI's page, then the `account/login/completed` that says Codex saved the sign-in. */
-async function startSignIn(server: ReturnType<typeof appServer>, get: typeof fetch): Promise<CodexSignIn> {
+/**
+ * `account/login/start`: `chatgpt` (OpenAI's page, redirected to Codex's listener on this computer) or `chatgptDeviceCode` (a link and
+ * a one-time code that work from any browser), then the `account/login/completed` that says Codex saved the sign-in.
+ */
+async function startSignIn(server: ReturnType<typeof appServer>, get: typeof fetch, device: boolean): Promise<CodexSignIn> {
   let loginId: string | null = null;
   let settle: { resolve: () => void; reject: (e: Error) => void } | null = null;
   const done = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
@@ -235,7 +244,7 @@ async function startSignIn(server: ReturnType<typeof appServer>, get: typeof fet
   try {
     await server.open();
     started = await Promise.race([
-      server.request("account/login/start", { type: "chatgpt" }),
+      server.request("account/login/start", { type: device ? "chatgptDeviceCode" : "chatgpt" }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new CodexCliError("Codex did not start the ChatGPT sign-in.")), LINK_TIMEOUT_MS).unref()),
     ]);
   } catch (e) {
@@ -243,11 +252,26 @@ async function startSignIn(server: ReturnType<typeof appServer>, get: typeof fet
     throw e instanceof CodexCliError ? e : new CodexCliError("Codex did not start the ChatGPT sign-in.");
   }
   loginId = str(started.loginId);
-  const url = str(started.authUrl);
-  if (!url?.startsWith("https://")) {
+  const url = str(device ? started.verificationUrl : started.authUrl);
+  const userCode = (device && str(started.userCode)) || undefined;
+  if (!url?.startsWith("https://") || (device && !userCode)) {
     server.close();
     throw new CodexCliError("Codex did not start the ChatGPT sign-in.");
   }
+  const cancel = () => {
+    settle?.reject(new CodexCliError("Cancelled."));
+    server.close();
+  };
+  if (device)
+    return {
+      url,
+      userCode,
+      done,
+      async finish() {
+        throw new CodexCliError("Enter the code on OpenAI’s page instead: nothing needs pasting here.");
+      },
+      cancel,
+    };
   const redirect = new URL(new URL(url).searchParams.get("redirect_uri") ?? "http://invalid");
   return {
     url,
@@ -266,9 +290,6 @@ async function startSignIn(server: ReturnType<typeof appServer>, get: typeof fet
         throw new CodexCliError("The sign-in on this computer is no longer waiting. Start it again.");
       });
     },
-    cancel: () => {
-      settle?.reject(new CodexCliError("Cancelled."));
-      server.close();
-    },
+    cancel,
   };
 }
