@@ -967,10 +967,13 @@ export class DorksClient {
         this.invalidate("settings");
       }
     },
-    /** Starts Codex's ChatGPT sign-in (services/codexSignIn.ts); resolves with its state, including OpenAI's link. */
-    signInCodex: async () => {
+    /**
+     * Starts Codex's ChatGPT sign-in (services/codexSignIn.ts); resolves with its state, including OpenAI's link. `device`: a link and
+     * a one-time code, for a browser that is not on the server's computer.
+     */
+    signInCodex: async (opts: { device?: boolean } = {}) => {
       try {
-        return (await this.api.signInCodex()).codexSignIn;
+        return (await this.api.signInCodex(opts)).codexSignIn;
       } finally {
         this.invalidate("settings");
       }

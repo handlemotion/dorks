@@ -296,6 +296,8 @@ export interface ClaudeSignIn {
 export interface CodexSignIn {
   state: "signed_out" | "signing_in" | "failed";
   url?: string;
+  /** Device code sign-in (for a browser on another computer): the one-time code to enter at `url`. */
+  userCode?: string;
   error?: string;
 }
 

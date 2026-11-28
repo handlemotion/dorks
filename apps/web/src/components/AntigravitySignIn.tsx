@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { LoaderCircleIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, LoaderCircleIcon } from 'lucide-react'
 import { useDorksClient } from '@dorks/client/react'
 import type { Settings } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { Input } from '@dorks/ui/input'
+import { browserOnServer } from '../lib/connection'
 import { openExternal } from '../lib/desktop'
 import { usePending } from '../lib/pending'
 
@@ -26,6 +27,7 @@ export function CliSignIn({
   finish,
   onSignOut,
   pastePlaceholder,
+  otherComputer,
 }: {
   signedIn: boolean
   view?: SignInState | null
@@ -38,6 +40,8 @@ export function CliSignIn({
   onSignOut?: () => Promise<unknown>
   /** What the paste for another computer takes. */
   pastePlaceholder?: string
+  /** Other computer starts a sign-in that works from any browser (a device code) instead of offering the paste. */
+  otherComputer?: () => Promise<unknown>
 }) {
   const { run, pending, error } = usePending()
   if (signedIn) {
@@ -53,7 +57,7 @@ export function CliSignIn({
       if (state?.state === 'signing_in' && state.url) openExternal(state.url)
     })
   if (starting(view, pending)) return <Starting text={view?.remote ? remoteStarting : installing} />
-  if (view?.state === 'signing_in' && view.url) return <Waiting url={view.url} finish={finish} remote={!!view.remote} placeholder={pastePlaceholder} />
+  if (view?.state === 'signing_in' && view.url) return <Waiting url={view.url} finish={finish} remote={!!view.remote} placeholder={pastePlaceholder} otherComputer={otherComputer} />
   return <SignInButton label={pending ? 'Opening…' : view?.state === 'failed' ? 'Try again' : label} disabled={pending} onClick={go} error={error ?? view?.error} />
 }
 
@@ -112,23 +116,77 @@ export function ClaudeSignIn({ settings }: { settings: Settings }) {
   )
 }
 
-/** Codex's ChatGPT sign-in, kept by the Codex CLI on the server's computer (apps/server/src/services/codexSignIn.ts). */
+/**
+ * Codex's ChatGPT sign-in, kept by the Codex CLI on the server's computer (apps/server/src/services/codexSignIn.ts). A browser on that
+ * computer gets OpenAI's page, which redirects to Codex's localhost listener and finishes by itself. Any other browser (a phone, a
+ * preview, another computer) cannot load that redirect, so it gets OpenAI's device code instead: a link and a code to type there.
+ */
 export function CodexSignIn({ settings, signOut }: { settings: Settings; signOut?: boolean }) {
   const { actions } = useDorksClient()
+  const view = settings.codexSignIn
+  if (!settings.codexAccount && view?.state === 'signing_in' && view.url && view.userCode) return <DeviceCode url={view.url} code={view.userCode} />
   return (
     <CliSignIn
       signedIn={!!settings.codexAccount}
-      view={settings.codexSignIn}
+      view={view}
       label="Sign in with ChatGPT"
-      start={actions.signInCodex}
+      start={() => actions.signInCodex({ device: !browserOnServer() })}
       finish={actions.finishCodexSignIn}
+      otherComputer={() => actions.signInCodex({ device: true })}
       onSignOut={signOut ? actions.signOutCodex : undefined}
     />
   )
 }
 
+/** A device code sign-in: the page to open, from any browser, and the code to type there. It finishes by itself. */
+function DeviceCode({ url, code }: { url: string; code: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs text-muted-foreground">Open OpenAI’s page, sign in, and enter this code. This finishes by itself.</span>
+      <div className="flex items-center gap-2">
+        <code className="rounded-[var(--control-radius)] bg-muted px-2 py-1 font-mono text-sm tracking-wider" aria-label="Sign-in code">
+          {code}
+        </code>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="Copy code"
+          onClick={() =>
+            void navigator.clipboard?.writeText(code).then(
+              () => setCopied(true),
+              () => {},
+            )
+          }
+        >
+          {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => openExternal(url)}>
+          Open sign-in
+        </Button>
+      </div>
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden />
+        Waiting for you to enter it
+      </span>
+    </div>
+  )
+}
+
 /** Approving in the browser: the link again, and the paste for a browser on another computer. */
-function Waiting({ url, finish, remote, placeholder = 'http://localhost:…/auth/callback?code=…' }: { url: string; finish: (url: string) => Promise<unknown>; remote: boolean; placeholder?: string }) {
+function Waiting({
+  url,
+  finish,
+  remote,
+  placeholder = 'http://localhost:…/auth/callback?code=…',
+  otherComputer,
+}: {
+  url: string
+  finish: (url: string) => Promise<unknown>
+  remote: boolean
+  placeholder?: string
+  otherComputer?: () => Promise<unknown>
+}) {
   const [address, setAddress] = useState('')
   const [elsewhere, setElsewhere] = useState(remote)
   const { run, pending, error } = usePending()
@@ -143,7 +201,7 @@ function Waiting({ url, finish, remote, placeholder = 'http://localhost:…/auth
           Open sign-in
         </Button>
         {!elsewhere && (
-          <Button size="sm" variant="ghost" onClick={() => setElsewhere(true)}>
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => (otherComputer ? void run(otherComputer) : setElsewhere(true))}>
             Other computer
           </Button>
         )}
