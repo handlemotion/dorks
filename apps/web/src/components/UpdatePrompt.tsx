@@ -29,7 +29,9 @@ function describe(status: Shown) {
   const name = `Dorks ${status.version}`
   switch (status.state) {
     case 'available':
-      return { title: 'Update available', detail: name, action: 'Update', tooltip: status.notes ?? undefined }
+      return status.ready
+        ? { title: 'Update ready', detail: name, action: 'Restart', tooltip: status.notes ?? undefined }
+        : { title: 'Update available', detail: name, action: 'Update', tooltip: status.notes ?? undefined }
     case 'downloading': {
       const percent = status.total ? Math.min(100, Math.round((status.downloaded / status.total) * 100)) : undefined
       return { title: 'Downloading update', detail: percent === undefined ? name : `${name} · ${percent}%`, bar: true, percent }
@@ -43,7 +45,8 @@ function describe(status: Shown) {
 
 /**
  * The sidebar's update prompt, above Settings: a solid brand-blue block, shown only while a newer version is published, being
- * downloaded or installed, or failed to install. Choosing Update downloads it (with a progress bar), installs it and relaunches the app.
+ * downloaded or installed, or failed to install. The shell downloads an update in the background, so it usually arrives ready and
+ * Restart installs it and relaunches; when that download failed, Update downloads it with a progress bar first.
  * Nothing shows while no update is known, in a browser, or in a build that cannot update.
  */
 export function UpdatePromptView({ status, onInstall }: { status: UpdateStatus; onInstall: () => void }) {

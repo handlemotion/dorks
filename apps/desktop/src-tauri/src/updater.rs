@@ -1,8 +1,9 @@
 //! In-app updates from GitHub Releases (docs/desktop.md, "Updates").
 //!
 //! The shell checks `latest.json` on the latest published release shortly after launch and every 15 minutes, and keeps one
-//! [`UpdateStatus`] that the UI reads (`update_status`) and follows (`dorks://update`). Installing downloads the signed bundle,
-//! replaces the app, stops the server and relaunches. Only builds with the `updater` feature (the release workflow) can update;
+//! [`UpdateStatus`] that the UI reads (`update_status`) and follows (`dorks://update`). A check that finds a newer version
+//! downloads and verifies its signed bundle in the background, so the update is offered ready to install and Update only has
+//! to replace the app, stop the server and relaunch. When that download fails, Update downloads it in the foreground. Only builds with the `updater` feature (the release workflow) can update;
 //! every other build reports `unsupported` and the UI shows nothing.
 
 use std::sync::Mutex;
@@ -19,6 +20,10 @@ const FIRST_CHECK: Duration = Duration::from_secs(10);
 #[cfg(feature = "updater")]
 /// A check is one small `latest.json` from GitHub's CDN, so a release reaches open apps within minutes, not hours.
 const CHECK_EVERY: Duration = Duration::from_secs(15 * 60);
+#[cfg(feature = "updater")]
+/// Ends a check or download that hangs (a captive portal, a stalled connection), so it cannot hold `busy` and stop every later
+/// check. Long enough for the ~35 MB bundle on a slow link.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[cfg_attr(not(feature = "updater"), allow(dead_code))] // only release builds reach the later states
@@ -28,8 +33,8 @@ pub enum UpdateStatus {
     Unsupported,
     /// No update known. `checking` while a check runs.
     Idle { checking: bool },
-    /// A newer version is published.
-    Available { version: String, notes: Option<String> },
+    /// A newer version is published. `ready` once its bundle is downloaded and verified, so installing is only a restart.
+    Available { version: String, notes: Option<String>, ready: bool },
     /// Downloading it; `total` is unknown when the server sends no length.
     Downloading { version: String, downloaded: u64, total: Option<u64> },
     /// Downloaded and being put in place, then the app relaunches.
@@ -42,6 +47,9 @@ pub struct Updater {
     status: Mutex<UpdateStatus>,
     #[cfg(feature = "updater")]
     pending: tokio::sync::Mutex<Option<tauri_plugin_updater::Update>>,
+    /// The verified bundle of the offered version, downloaded in the background: (version, bytes).
+    #[cfg(feature = "updater")]
+    downloaded: tokio::sync::Mutex<Option<(String, Vec<u8>)>>,
     /// Held by a check, and by an install from start to relaunch, so a check can never land in the middle of an install and
     /// offer the update again.
     #[cfg(feature = "updater")]
@@ -57,6 +65,8 @@ impl Updater {
             status: Mutex::new(if cfg!(feature = "updater") { UpdateStatus::Idle { checking: false } } else { UpdateStatus::Unsupported }),
             #[cfg(feature = "updater")]
             pending: tokio::sync::Mutex::new(None),
+            #[cfg(feature = "updater")]
+            downloaded: tokio::sync::Mutex::new(None),
             #[cfg(feature = "updater")]
             busy: tokio::sync::Mutex::new(()),
             #[cfg(feature = "updater")]
@@ -125,15 +135,22 @@ async fn check_locked(app: &AppHandle) -> Result<UpdateStatus, String> {
     if matches!(before, UpdateStatus::Idle { .. }) {
         set(app, UpdateStatus::Idle { checking: true });
     }
-    let found = async { app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string()) }.await;
+    let found = async {
+        let updater = app.updater_builder().timeout(REQUEST_TIMEOUT).build().map_err(|e| e.to_string())?;
+        updater.check().await.map_err(|e| e.to_string())
+    }
+    .await;
     let after = match found {
         Ok(Some(update)) => {
-            let status = UpdateStatus::Available { version: update.version.clone(), notes: update.body.clone().filter(|b| !b.trim().is_empty()) };
+            let version = update.version.clone();
+            let notes = update.body.clone().filter(|b| !b.trim().is_empty());
+            let ready = download_in_background(app, &update).await;
             *app.state::<Updater>().pending.lock().await = Some(update);
-            status
+            UpdateStatus::Available { version, notes, ready }
         }
         Ok(None) => {
             *app.state::<Updater>().pending.lock().await = None;
+            *app.state::<Updater>().downloaded.lock().await = None;
             UpdateStatus::Idle { checking: false }
         }
         Err(message) => {
@@ -144,6 +161,30 @@ async fn check_locked(app: &AppHandle) -> Result<UpdateStatus, String> {
     };
     set(app, after.clone());
     Ok(after)
+}
+
+/// Makes sure the verified bundle of `update` is in memory, downloading it quietly when it is not (the status does not change
+/// meanwhile). False when the download failed: the update is then offered as before and Update downloads it with progress.
+#[cfg(feature = "updater")]
+async fn download_in_background(app: &AppHandle, update: &tauri_plugin_updater::Update) -> bool {
+    let updater = app.state::<Updater>();
+    let mut downloaded = updater.downloaded.lock().await;
+    if downloaded.as_ref().is_some_and(|(version, _)| *version == update.version) {
+        return true;
+    }
+    *downloaded = None;
+    // `download` checks the signature (and the signed version) before it returns the bytes.
+    match update.download(|_, _| {}, || {}).await {
+        Ok(bytes) => {
+            eprintln!("dorks: downloaded update {} ({} bytes)", update.version, bytes.len());
+            *downloaded = Some((update.version.clone(), bytes));
+            true
+        }
+        Err(e) => {
+            eprintln!("dorks: background download of {} failed: {e}", update.version);
+            false
+        }
+    }
 }
 
 #[cfg(not(feature = "updater"))]
@@ -180,36 +221,20 @@ async fn install_locked(app: &AppHandle) -> Result<(), String> {
         return Err("Dorks is up to date".into());
     };
     let version = update.version.clone();
-    set(app, UpdateStatus::Downloading { version: version.clone(), downloaded: 0, total: None });
 
-    let mut downloaded: u64 = 0;
-    let mut last_percent: Option<u64> = None;
-    let progress_app = app.clone();
-    let progress_version = version.clone();
-    let done_app = app.clone();
-    let done_version = version.clone();
-    let result = update
-        .download_and_install(
-            move |chunk, total| {
-                downloaded += chunk as u64;
-                // One event per percent (or per MB without a length), not one per chunk.
-                let step = match total {
-                    Some(t) if t > 0 => downloaded * 100 / t,
-                    _ => downloaded / 1_000_000,
-                };
-                if last_percent != Some(step) {
-                    last_percent = Some(step);
-                    set(&progress_app, UpdateStatus::Downloading { version: progress_version.clone(), downloaded, total });
-                }
-            },
-            move || set(&done_app, UpdateStatus::Installing { version: done_version.clone() }),
-        )
-        .await;
+    let ready = app.state::<Updater>().downloaded.lock().await.take().filter(|(v, _)| *v == version);
+    let result = if let Some((_, bytes)) = ready {
+        set(app, UpdateStatus::Installing { version: version.clone() });
+        // `install` checks the signature again before it replaces anything.
+        update.install(&bytes)
+    } else {
+        download_and_install(app, &update).await
+    };
 
     if let Err(e) = result {
         let message = e.to_string();
         eprintln!("dorks: update to {version} failed: {message}");
-        // Offer it again: put the update back so "Try again" does not need a new check.
+        // Offer it again: put the update back so "Try again" does not need a new check (it downloads afresh).
         *app.state::<Updater>().pending.lock().await = Some(update);
         set(app, UpdateStatus::Failed { version, message: message.clone() });
         return Err(message);
@@ -223,6 +248,37 @@ async fn install_locked(app: &AppHandle) -> Result<(), String> {
     state.shutdown_done.store(true, Ordering::SeqCst);
     relaunch(app);
     Ok(())
+}
+
+/// Downloads the update in the foreground, showing its progress, and installs it.
+#[cfg(feature = "updater")]
+async fn download_and_install(app: &AppHandle, update: &tauri_plugin_updater::Update) -> Result<(), tauri_plugin_updater::Error> {
+    let version = update.version.clone();
+    set(app, UpdateStatus::Downloading { version: version.clone(), downloaded: 0, total: None });
+
+    let mut downloaded: u64 = 0;
+    let mut last_percent: Option<u64> = None;
+    let progress_app = app.clone();
+    let progress_version = version.clone();
+    let done_app = app.clone();
+    let done_version = version;
+    update
+        .download_and_install(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                // One event per percent (or per MB without a length), not one per chunk.
+                let step = match total {
+                    Some(t) if t > 0 => downloaded * 100 / t,
+                    _ => downloaded / 1_000_000,
+                };
+                if last_percent != Some(step) {
+                    last_percent = Some(step);
+                    set(&progress_app, UpdateStatus::Downloading { version: progress_version.clone(), downloaded, total });
+                }
+            },
+            move || set(&done_app, UpdateStatus::Installing { version: done_version }),
+        )
+        .await
 }
 
 /// Starts the new version once this process is gone, then exits.
