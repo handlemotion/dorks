@@ -32,7 +32,7 @@ Anyone can check that a download came from this workflow and commit: `gh attesta
 
 Merge to published release takes about 5 minutes, nearly all of it on the macOS runner. What it spends and why:
 
-- **No pnpm store cache on macOS.** Restoring the 1.2 GB store took about 100 s (mostly untarring on the runner), longer than installing from the registry, and the store crowded the Rust caches out of the repository's 10 GB cache budget. The Linux CI jobs keep it.
+- **No pnpm store cache on macOS.** Restoring the 1.2 GB store and installing from it took 118 s in the 0.22.0 release (mostly untarring on the runner); installing from the registry takes about 60 s on `macos-15`, and the store crowded the Rust caches out of the repository's 10 GB cache budget. The Linux CI jobs keep it.
 - **Rust: the dependency build is cached** (`Swatinem/rust-cache`), so only the two workspace crates compile. The release profile uses thin LTO; fat LTO with one codegen unit compiled the app crate single-threaded (2 min 37 s of the 0.22.0 release) to make the shell binary 2.6 MB smaller, about 3% of a bundle that is mostly the Bun sidecar. Thin LTO builds it in parallel (locally 28 s instead of 40 s).
 - **Notarization** (about 30 s) and the `.dmg` (about 30 s) are Apple's and the bundler's; nothing to cache.
 

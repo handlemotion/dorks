@@ -22,7 +22,7 @@ const scripts = dirname(fileURLToPath(import.meta.url));
 const version = JSON.parse(readFileSync(join(scripts, "..", "package.json"), "utf8")).version;
 const signature = readFileSync(sigPath, "utf8").trim();
 // The signature is base64 of a minisign file; its trusted comment names the version it was signed for, which the app checks
-// (`requireSignedVersion`). Refuse to publish a manifest the app would reject.
+// against the manifest's version. Refuse to publish a manifest the app would reject.
 if (!Buffer.from(signature, "base64").toString("utf8").includes(`\tversion:${version}`)) {
   console.error(`updater-manifest: ${sigPath} is not signed for version ${version}`);
   process.exit(1);
