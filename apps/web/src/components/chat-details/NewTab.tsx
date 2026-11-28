@@ -68,8 +68,9 @@ export function NewTab<P extends string>({
         {nothing && <EmptyState figure="drawer" title="No matches" />}
         {shownPrs.length > 0 && (
           <IndexSection title="Pull requests">
-            {shownPrs.map((p) => (
-              <li key={p.url}>
+            {shownPrs.map((p, i) => (
+              <li key={p.url} className="relative">
+                {!q && <TreeGuides prs={shownPrs} at={i} />}
                 <PrRow pr={p} showRepo={manyRepos} indent={!q} onOpen={() => onOpen(`pr:${p.url}`)} />
               </li>
             ))}
@@ -149,9 +150,9 @@ export function NewTab<P extends string>({
  * A stacked PR is indented under the PR whose branch it builds on (not while searching, when its parent may be filtered out). */
 function PrRow({ pr: p, showRepo, indent, onOpen }: { pr: IndexPr; showRepo: boolean; indent: boolean; onOpen: () => void }) {
   const ref = p.number ? `${showRepo && p.repo ? p.repo : ''}#${p.number}` : p.repo
-  const depth = indent ? Math.min(p.depth, 4) : 0
+  const depth = indent ? Math.min(p.depth, MAX_DEPTH) : 0
   return (
-    <button type="button" className={INDEX_ROW} style={depth ? { paddingLeft: `${8 + depth * 18}px` } : undefined} onClick={onOpen}>
+    <button type="button" className={INDEX_ROW} style={depth ? { paddingLeft: `${8 + depth * INDENT}px` } : undefined} onClick={onOpen}>
       <PrIcon state={p.state} draft={p.draft} />
       <span className="min-w-0 flex-1 truncate">{p.title}</span>
       <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
@@ -159,6 +160,40 @@ function PrRow({ pr: p, showRepo, indent, onOpen }: { pr: IndexPr; showRepo: boo
         {p.additions !== undefined && <Stat additions={p.additions} deletions={p.deletions ?? 0} />}
       </span>
     </button>
+  )
+}
+
+/** Indent per stack level and the x of a level's icon centre, matching PrRow's padding (8px) and its 14px icon. */
+const INDENT = 18
+const MAX_DEPTH = 4
+const iconCenter = (level: number) => 8 + level * INDENT + 7
+
+/**
+ * The tree lines left of a stacked PR's icon: an elbow from its parent's icon into its own, and the vertical runs of ancestors
+ * whose later children are still below.
+ */
+function TreeGuides({ prs, at }: { prs: IndexPr[]; at: number }) {
+  const depth = Math.min(prs[at].depth, MAX_DEPTH)
+  if (!depth) return null
+  const hasLaterSibling = (j: number) => prs.slice(j + 1).some((o) => o.parent === prs[j].parent)
+  // The row's ancestor at each depth, walking up the list.
+  const chain: number[] = [at]
+  for (let j = at - 1; j >= 0 && prs[chain[0]].depth > 1; j--) if (prs[j].url === prs[chain[0]].parent) chain.unshift(j)
+  const line = 'pointer-events-none absolute border-foreground/20'
+  const fromParent = prs[at - 1]?.url === prs[at].parent
+  return (
+    <span aria-hidden>
+      {chain.slice(0, -1).map((j) => {
+        const level = Math.min(prs[j].depth, MAX_DEPTH)
+        return level > 0 && hasLaterSibling(j) ? <span key={j} className={`${line} top-0 bottom-0 border-l`} style={{ left: iconCenter(level - 1) }} /> : null
+      })}
+      {/* Up into the parent's icon when the parent is the row above, else on from the sibling line that runs through it. */}
+      <span
+        className={`${line} ${fromParent ? '-top-1.5' : 'top-0'} ${hasLaterSibling(at) ? 'bottom-0' : `${fromParent ? 'h-[21px]' : 'h-[15px]'} rounded-bl-[5px] border-b`} border-l`}
+        style={hasLaterSibling(at) ? { left: iconCenter(depth - 1) } : { left: iconCenter(depth - 1), width: depth * INDENT + 8 - iconCenter(depth - 1) - 3 }}
+      />
+      {hasLaterSibling(at) && <span className={`${line} top-[14px] h-px border-t`} style={{ left: iconCenter(depth - 1) + 1, width: depth * INDENT + 8 - iconCenter(depth - 1) - 4 }} />}
+    </span>
   )
 }
 
