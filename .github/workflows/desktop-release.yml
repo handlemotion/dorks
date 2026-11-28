@@ -138,8 +138,9 @@ jobs:
                 updater: {
                   pubkey: process.env.TAURI_UPDATER_PUBKEY,
                   endpoints: ["https://github.com/" + process.env.GITHUB_REPOSITORY + "/releases/latest/download/latest.json"],
-                  // latest.json is not signed, only the bundle is: without this a tampered latest.json could pair a new version
-                  // number with an older, validly signed bundle and downgrade users. Every bundle since 0.1 carries its version.
+                  // latest.json is not signed, only the bundle is. The updater compares the version in a bundle's signature with
+                  // the one latest.json announces; this also rejects a signature that carries no version, so a tampered
+                  // latest.json cannot pass off an older signed bundle as new. Every release since 0.0.1 is signed with its version.
                   requireSignedVersion: true,
                 },
               },
