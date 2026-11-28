@@ -95,7 +95,6 @@ Local dorks run code on the owner's computer, so:
 
 ## Not supported locally (yet)
 
-- Builds and machine-setup sessions (they are cloud images); Codex's Boat ChatGPT environment (a local Codex uses the CLI's own login,
-  untested); the Computer tab; "Move to cloud" for a local dork.
+- Builds and machine-setup sessions (they are cloud images); the Computer tab; "Move to cloud" for a local dork.
 - Uncommitted work does not survive an archive; committed work does.
 - The onboarding checklist still asks for Boat even if the owner only wants local sessions.

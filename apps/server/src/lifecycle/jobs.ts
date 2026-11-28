@@ -12,7 +12,6 @@ import { createIssueComment, GithubError, isTransientGithubError } from "../lib/
 import { pollOnce } from "../services/poller";
 import { runBuild, SNAPSHOT_JOB } from "../services/snapshot";
 import { getBuild } from "../services/builds";
-import { codexSignedIn } from "../services/codexSignIn";
 import { FORGET_JOB, forgetImage, RUN_JOB, runBuildRun } from "../services/buildRuns";
 import { githubToken, readSettings } from "../services/settings";
 import { getSub } from "../services/subscriptions";
@@ -54,8 +53,6 @@ export interface BoxInfo {
   deleting: boolean;
   snapshotId: string;
   sleepMinutes: number;
-  requiresBoatEnvironment: boolean;
-  boatEnvironment?: string;
   /** The build's machine size, when the dork is on a build. */
   machineType?: string;
 }
@@ -65,8 +62,6 @@ export function boxInfo(app: App, dorkId: string): BoxInfo | null {
   const dork = getDork(app.db, dorkId);
   if (!dork) return null;
   const s = readSettings(app);
-  // Codex in a Boat sandbox signs in through the Boat environment only when Dorks has no ChatGPT sign-in of its own (services/codexSignIn.ts).
-  const codexOnBoat = dork.provider === "codex" && app.cfg.boxProvider === "boat" && dork.location === "cloud" && !codexSignedIn(app);
   // A dork on a build starts from the build's image (docs/builds.md); before its first image (a setup session), or after the build was
   // deleted, from the base snapshot.
   const build = dork.buildId && dork.location === "cloud" ? getBuild(app, dork.buildId) : undefined;
@@ -77,8 +72,6 @@ export function boxInfo(app: App, dorkId: string): BoxInfo | null {
     snapshotId: build?.image ?? s.baseSnapshotId ?? app.cfg.baseSnapshotId ?? "",
     sleepMinutes: s.sleepMinutes,
     machineType: build?.machineType,
-    requiresBoatEnvironment: codexOnBoat,
-    boatEnvironment: codexOnBoat ? s.boatEnvironment : undefined,
   };
 }
 
@@ -103,11 +96,10 @@ const orOpFailed =
 
 /** Why a box cannot be created right now, in words the user can act on; undefined when it can. */
 const createBlocker = (app: App, info: BoxInfo) => {
-  if (info.location === "local") return undefined; // this computer needs no snapshot or Boat environment
+  if (info.location === "local") return undefined; // this computer needs no snapshot
   const can = sandboxes(app);
   if (!can.available) return can.reason; // Dorks Free runs chats on this Mac only (services/plan.ts)
   if (!info.snapshotId) return "No base snapshot configured";
-  if (info.requiresBoatEnvironment && !info.boatEnvironment) return "Set your Boat ChatGPT environment in Settings";
   return undefined;
 };
 
@@ -131,7 +123,6 @@ const boxCreate = (app: App, dorkId: string, gen: number, replace?: string) =>
         name: dorkId,
         initCommand: "dorks-bridge",
         env: { DORK_ID: dorkId, BRIDGE_PORT: String(BRIDGE_PORT), BRIDGE_SECRET: secret },
-        boatEnvironment: info.boatEnvironment,
         machineType: info.machineType,
         generation: gen,
       }),

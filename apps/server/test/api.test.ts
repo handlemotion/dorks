@@ -35,7 +35,8 @@ function api(h: Harness) {
 async function onboarded(over: Parameters<typeof harness>[0] = {}) {
   const h = harness(over);
   const a = api(h);
-  await updateSettings(h.app, { claudeToken: "ct", githubConnected: true, boatKey: "bk", boatEnvironment: "chatgpt-only" });
+  await updateSettings(h.app, { claudeToken: "ct", githubConnected: true, boatKey: "bk" });
+  h.codex.account = { email: "me@example.com", plan: "plus" };
   return { h, a };
 }
 
@@ -92,7 +93,6 @@ describe("settings", () => {
     expect(view).toMatchObject({
       claudeToken: true,
       boatKey: true,
-      boatEnvironment: "chatgpt-only",
       github: { configured: true },
       sleepMinutes: 5,
       commentPolicy: { mode: "all" },
@@ -102,7 +102,7 @@ describe("settings", () => {
     expect((await a.get("/api/settings")).json.claudeToken).toBe(false);
   });
 
-  it("validates sleep minutes (NaN never reaches a timer), environment names and the comment policy", async () => {
+  it("validates sleep minutes (NaN never reaches a timer) and the comment policy", async () => {
     const h = harness();
     const a = api(h);
     for (const bad of [Number.NaN, "5", null]) expect((await a.put("/api/settings", { sleepMinutes: bad as never })).json?.error?.code ?? "ok").not.toBe("ok");
@@ -110,7 +110,6 @@ describe("settings", () => {
     expect((await a.get("/api/settings")).json.sleepMinutes).toBe(24 * 60);
     await a.put("/api/settings", { sleepMinutes: 0 });
     expect((await a.get("/api/settings")).json.sleepMinutes).toBe(0.05);
-    expect((await a.put("/api/settings", { boatEnvironment: "Bad Name!" })).json.error.code).toBe("invalid");
     expect((await a.put("/api/settings", { commentPolicy: { mode: "nope" } })).json.error.code).toBe("invalid");
     expect((await a.put("/api/settings", { commentPolicy: { mode: "allowlist", logins: ["alice"] } })).status).toBe(200);
     expect((await a.get("/api/settings")).json.commentPolicy).toEqual({ mode: "allowlist", logins: ["alice"] });
@@ -210,44 +209,6 @@ describe("settings", () => {
     expect((await a.put("/api/settings", { boatKey: "down" })).status).toBe(200);
     expect((await a.put("/api/settings", { boatKey: "paid" })).status).toBe(200);
     expect(await (await check({})).status).toBe("ok"); // falls back to the saved key
-  });
-
-  it("checks a Codex environment against Boat when it is saved", async () => {
-    const envs = [
-      {
-        name: "chatgpt-only",
-        safeForThirdParties: false,
-        passAgentsCredentials: true,
-        passGithub: false,
-        passSecrets: false,
-        passSandboxCredentials: false,
-        proxyAiCredentials: false,
-        credentialProfileId: "cp_1",
-      },
-      {
-        name: "leaky",
-        safeForThirdParties: false,
-        passAgentsCredentials: true,
-        passGithub: true,
-        passSecrets: false,
-        passSandboxCredentials: false,
-        proxyAiCredentials: false,
-        credentialProfileId: "cp_1",
-      },
-    ];
-    const urls: string[] = [];
-    const h = harness({
-      fetch: (async (u: string | URL | Request) => {
-        urls.push(String(u));
-        return String(u).includes("/environments") ? Response.json({ environments: envs }) : Response.json({ sandboxPlanKey: "starter", canStart: true });
-      }) as typeof fetch,
-    });
-    const a = api(h);
-    expect((await a.put("/api/settings", { boatKey: "bk", boatOrg: "team_1", boatEnvironment: "chatgpt-only" })).status).toBe(200);
-    expect(urls.some((u) => u.endsWith("/environments?org=team_1"))).toBe(true); // only the query selects the org on /environments
-    expect((await a.put("/api/settings", { boatEnvironment: "leaky" })).json.error.message).toMatch(/disable other credentials/);
-    expect((await a.put("/api/settings", { boatEnvironment: "missing" })).json.error.message).toMatch(/does not exist/);
-    expect((await a.get("/api/settings")).json.boatEnvironment).toBe("chatgpt-only"); // refused values are not saved
   });
 
   it("saving a Boat key starts the base-snapshot build, unless a snapshot is already set", async () => {
@@ -514,8 +475,8 @@ describe("creating a dork", () => {
     expect((await create()).json.error.message).toMatch(/GitHub CLI/);
     await updateSettings(h.app, { githubConnected: true });
     expect((await create()).status).toBe(201);
-    expect((await create("codex")).json.error.message).toContain("ChatGPT"); // Codex needs the Boat environment
-    await updateSettings(h.app, { boatEnvironment: "chatgpt-only" });
+    expect((await create("codex")).json.error.message).toContain("ChatGPT"); // Codex needs Dorks' ChatGPT sign-in
+    h.codex.account = { email: "me@example.com", plan: "plus" };
     expect((await create("codex")).status).toBe(201);
   });
 
@@ -542,14 +503,6 @@ describe("creating a dork", () => {
     expect(env).toEqual({ DORK_ID: id, BRIDGE_PORT: "4748", BRIDGE_SECRET: await bridgeSecret("test-bridge-key", id) });
     expect(JSON.stringify(h.box.created)).not.toMatch(/"ct"|"gt"|"bk"/);
     expect(h.dork(id).boxId).toBe(`box-${id}`);
-  });
-
-  it("a Codex dork passes the Boat environment to the sandbox; a Claude one does not", async () => {
-    const { a, h } = await onboarded();
-    await a.post("/api/dorks", { repo: "o/r", message: "a", provider: "codex" });
-    await a.post("/api/dorks", { repo: "o/r", message: "b", provider: "claude" });
-    await h.settle();
-    expect(h.box.created.map((c) => c.boatEnvironment ?? "none").sort()).toEqual(["chatgpt-only", "none"]); // jobs due together run in no promised order
   });
 
   it("a sandbox that fails to create leaves the dork in error with a safe message", async () => {

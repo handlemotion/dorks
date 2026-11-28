@@ -12,9 +12,9 @@ export const STEPS: { id: StepId; title: string }[] = [
 export const stepDone = (s: Settings): Record<StepId, boolean> => ({
   boat: s.boatKey,
   snapshot: !!s.baseSnapshotId,
-  // One agent is enough to start. Claude (a token) is the default; a Boat ChatGPT environment (Codex) or Antigravity's Google
-  // sign-in alone also count.
-  agents: s.claudeToken || !!s.boatEnvironment || !!s.antigravityReady,
+  // One agent is enough to start. Claude (a token) is the default; Codex's ChatGPT sign-in or Antigravity's Google sign-in alone
+  // also count.
+  agents: s.claudeToken || !!s.codexAccount || !!s.antigravityReady,
   github: s.github.configured,
 })
 

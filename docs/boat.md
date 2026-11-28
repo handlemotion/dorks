@@ -1,6 +1,6 @@
 # Boat sandboxes
 
-[Boat](https://boat.dev) is the only sandbox provider. Every dork is one Boat sandbox in **your** Boat account, created from a base snapshot the app builds for you in one click. Dorks never sees your Claude or ChatGPT password: Claude uses a token you paste, and ChatGPT is signed in by Boat itself. The driver is `packages/core/src/boat.ts`.
+[Boat](https://boat.dev) is the only sandbox provider. Every dork is one Boat sandbox in **your** Boat account, created from a base snapshot the app builds for you in one click. Dorks never sees your Claude or ChatGPT password: each agent signs in with its own CLI's sign-in, run by Dorks on your computer, and sandboxes get only the resulting token ("Signing in an agent"). Boat injects no credentials (`noEnv: true`). The driver is `packages/core/src/boat.ts`.
 
 ## Cost
 
@@ -8,16 +8,16 @@ Boat's `default` machine is 4 vCPU and 8 GB RAM at $0.036/hour, billed per secon
 
 ## Setup, in order
 
-1. **Boat account.** Connected with the Boat CLI's login, with nothing to paste (next section). Or, without the CLI, paste a key: create a [Boat API key](https://docs.boat.dev/api-keys/scopes) with the actions Dorks uses: `sandbox.create`, `sandbox.read`, `sandbox.stop`, `sandbox.resume`, `sandbox.delete`, `exec`, `file.write`, `snapshot.read`, `snapshot.write`, and `environment.read` for Codex. Add `account.read` so the app can also check your plan and wallet, and show the plan's included machine time, starts, running sandboxes and wallet in the composer's usage menu. Boat cannot report which actions a key has, so a missing one shows up when it is first used, as `api_key_action_forbidden` (the build names it). Paste the key in the app: before saving it, the server asks Boat's [`GET /limits`](https://docs.boat.dev/api/reference/account/get-boat-limits) with it, so a wrong or expired key, a free trial (`sandboxPlanKey: "trial"`), a blocked wallet (`canStart: false`) or a wrong organization is reported on that step. Without `account.read` it falls back to listing one sandbox, which proves the key but not the plan. Set `boatOrg` only to bill an organization's wallet; use its `team_…` id, because two organizations with the same name are refused as `ambiguous_org`.
+1. **Boat account.** Connected with the Boat CLI's login, with nothing to paste (next section). Or, without the CLI, paste a key: create a [Boat API key](https://docs.boat.dev/api-keys/scopes) with the actions Dorks uses: `sandbox.create`, `sandbox.read`, `sandbox.stop`, `sandbox.resume`, `sandbox.delete`, `exec`, `file.write`, `snapshot.read`, `snapshot.write`. Add `account.read` so the app can also check your plan and wallet, and show the plan's included machine time, starts, running sandboxes and wallet in the composer's usage menu. Boat cannot report which actions a key has, so a missing one shows up when it is first used, as `api_key_action_forbidden` (the build names it). Paste the key in the app: before saving it, the server asks Boat's [`GET /limits`](https://docs.boat.dev/api/reference/account/get-boat-limits) with it, so a wrong or expired key, a free trial (`sandboxPlanKey: "trial"`), a blocked wallet (`canStart: false`) or a wrong organization is reported on that step. Without `account.read` it falls back to listing one sandbox, which proves the key but not the plan. Set `boatOrg` only to bill an organization's wallet; use its `team_…` id, because two organizations with the same name are refused as `ambiguous_org`.
 2. **Base snapshot**: built for you in the background as soon as the Boat key is saved (below).
-3. **Agent sign-in**: a Claude token (the default agent), a ChatGPT (Codex) environment for GPT models (below), or both.
+3. **Agent sign-in**: Claude (the default agent), ChatGPT for Codex (GPT models), or Antigravity (below). One is enough.
 4. **GitHub**: your GitHub CLI login ([GitHub](github.md)).
 
 ## Sign in with the Boat CLI
 
 Dorks connects Boat the way it connects GitHub: through the owner's own CLI login (`apps/server/src/lib/boatCli.ts`, `services/boatSignIn.ts`). With no key saved:
 
-- **Signed in** (`boat status`): the server makes itself a key, `boat api-key create Dorks --ttl never --actions …`, with exactly the actions it uses (`KEY_ACTIONS`: the sandbox, exec, file, ssh, desktop, host, snapshot and `environment.read` actions plus `account.read`; never `account.admin`). Plain `sandbox.delete`, not `sandbox.delete-own`, so a key made after a reconnect can still delete sandboxes an earlier one created. It bills the organization `boat org status` names. The key is checked like a pasted one (`GET /limits`): a trial or blocked wallet is reported on the row and the key is revoked. This happens on start, with no click.
+- **Signed in** (`boat status`): the server makes itself a key, `boat api-key create Dorks --ttl never --actions …`, with exactly the actions it uses (`KEY_ACTIONS`: the sandbox, exec, file, ssh, desktop, host and snapshot actions plus `account.read`; never `account.admin`). Plain `sandbox.delete`, not `sandbox.delete-own`, so a key made after a reconnect can still delete sandboxes an earlier one created. It bills the organization `boat org status` names. The key is checked like a pasted one (`GET /limits`): a trial or blocked wallet is reported on the row and the key is revoked. This happens on start, with no click.
 - **Signed out**: the checklist's Sign in runs `boat login --wait --json`, opens the link it prints (GitHub sign-in in the browser; the row shows the code the page may ask for), and makes the key as soon as the sign-in finishes.
 - **No key left behind**: the id of the key Dorks made is kept (`boat_key_id`); replacing or clearing the key revokes it. Clearing the key also stops connecting by itself until the owner presses Sign in again.
 
@@ -66,7 +66,14 @@ and `sandbox.delete`, like the base snapshot.
 
 **Claude.** Run `claude setup-token`, paste the value in Settings (`claudeToken`). The server stores it encrypted and returns it only to a dork's authenticated bridge socket, which hands it to the Claude process as `CLAUDE_CODE_OAUTH_TOKEN` without writing it to disk. Claude sandboxes are created with `noEnv: true`, so Boat injects nothing.
 
-*Could Claude use a Boat environment too?* Boat documents it: a credential profile can hold a `claude-subscription` ([AI credentials](https://docs.boat.dev/ai-credentials)), and an environment with **Agents credentials** on passes the provider logins, including `CLAUDE_CODE_OAUTH_TOKEN` and `~/.claude/.credentials.json` ([environment access](https://docs.boat.dev/environments/access), [keys and subscriptions](https://docs.boat.dev/integrated-agents/keys)). Nothing here has run against a real Boat account yet, and a profile with both Claude and ChatGPT would hand both logins to every dork (the Codex check above assumes a ChatGPT-only profile). So the pasted token stays until one real run confirms the bridge's Claude process picks the login up from the sandbox, and then the token path can go.
+*Why not Boat's own AI sign-ins?* Boat can hold Claude, ChatGPT and other subscriptions in a credential profile and pass them to sandboxes ([AI credentials](https://docs.boat.dev/ai-credentials), [keys and subscriptions](https://docs.boat.dev/integrated-agents/keys.md)). Dorks does not use them, for every agent:
+
+- Boat has no API to start a sign-in: subscriptions are connected on its dashboard only, so Dorks could not offer one button.
+- Boat renews a subscription "before every prompt and every sandbox start". The bridge runs the agent itself for hours inside one sandbox, so a token Boat passed in cannot be renewed mid-session. Claude's `setup-token` token lasts a year; Codex's access token is refreshed through the server (`codex_token`).
+- With Boat's AI proxy off, the sandbox holds the real sign-in, refresh token included where the agent keeps one; the proxy that hides it costs per day and per request.
+- One credential profile goes to every sandbox of the environment, and the driver cannot read a profile's contents without a Boat admin key, so it could not keep a second agent's login out.
+
+Codex once also signed in through a Boat environment; that path is gone, and a saved `boatEnvironment` is ignored.
 
 **Antigravity (Gemini), optional.** The bridge drives Google's `agy` CLI itself, in its documented streaming headless mode (`agy --input-format stream-json --output-format stream-json`), so the agent is the CLI the subscription covers, with Dorks as the adapter around it ([infra/bridge/src/antigravity.ts](../infra/bridge/src/antigravity.ts)). It signs in with a shared secret:
 
@@ -76,20 +83,11 @@ and `sandbox.delete`, like the base snapshot.
 
 The models are what `agy models` lists for the account (the effort is part of the slug). The done gate, PR subscriptions and the briefing run from the bridge on agy's event stream, the dorks MCP server and yours go in `~/.gemini/config/mcp_config.json`, the crew and final-answer guidance is an always-on rule, and skills are the synced Claude skills folder. Attached images reach agy as a text note: its stream input takes text only.
 
-**ChatGPT (Codex).** Claude Code is the default for new sessions; Codex (GPT models) appears as a choice once ChatGPT is connected, in one of two ways.
+**ChatGPT (Codex).** Claude Code is the default for new sessions; Codex (GPT models) appears as a choice once ChatGPT is connected.
 
-*Dorks' own sign-in (recommended).* **Sign in with ChatGPT** in Settings or onboarding runs Codex's own browser sign-in on this computer (`codex app-server`, `account/login/start`; `services/codexSignIn.ts`, `lib/codexCli.ts`). It needs the Codex CLI here (`DORKS_CODEX_BIN` to point at one). Codex keeps that sign-in in `<data dir>/codex`, apart from your own `codex login`, so neither rotates the other's refresh token. A sandbox never gets the refresh token: `configure` carries a current access token (`codexAuth`), which the bridge gives Codex with `account/login/start` `chatgptAuthTokens` (kept in memory, never on the box's disk). When Codex reports it refused (`account/chatgptAuthTokens/refresh`), the bridge asks the server (`codex_token`), and Codex on this computer refreshes the sign-in and hands out the new access token. With this sign-in, no Boat environment is needed. A browser on another computer cannot reach the sign-in's `127.0.0.1:1455` redirect: paste the address it ended on (Other computer), as for Antigravity.
+**Sign in with ChatGPT** in Settings or onboarding runs Codex's own browser sign-in on this computer (`codex app-server`, `account/login/start`; `services/codexSignIn.ts`, `lib/codexCli.ts`). It needs the Codex CLI here (`DORKS_CODEX_BIN` to point at one). Codex keeps that sign-in in `<data dir>/codex`, apart from your own `codex login`, so neither rotates the other's refresh token. A sandbox never gets the refresh token: `configure` carries a current access token (`codexAuth`), which the bridge gives Codex with `account/login/start` `chatgptAuthTokens` (kept in memory, never on the box's disk). When Codex reports it refused (`account/chatgptAuthTokens/refresh`), the bridge asks the server (`codex_token`), and Codex on this computer refreshes the sign-in and hands out the new access token. A browser on another computer cannot reach the sign-in's `127.0.0.1:1455` redirect: paste the address it ended on (Other computer), as for Antigravity.
 
-*A Boat environment.* Without Dorks' sign-in, Boat installs the sign-in on each sandbox. Connect ChatGPT once per Boat account, not once per dork:
-
-1. In Boat's **Agents & Proxying** page, use a credential profile that contains only your ChatGPT subscription and connect it with the short code. The default profile works while it contains only ChatGPT. Boat does not copy sign-ins when you copy a profile.
-2. Leave the account-wide AI credentials proxy **off**, to avoid its daily and per-request charges.
-3. Create a Boat environment that selects that profile with **Safe for third parties off**, **Agents credentials on**, and **GitHub, Secrets, Boat credentials and Proxy AI credentials off**.
-4. Save the environment's name in Settings (`boatEnvironment`).
-
-Before it starts a Codex sandbox, the driver checks those environment switches and that a named profile (not `default`) is selected, and refuses otherwise. It cannot see the profile's contents without a Boat admin key, so keep other AI keys out of it. Boat renews the subscription and installs the sign-in on each sandbox. Dorks never stores Codex tokens in its database or snapshot. Codex defaults to GPT-6 Sol with high reasoning and never falls back to an API key. If that model or effort is unavailable on your plan, the dork pauses and asks you to pick another from Codex's list. See [Boat credentials](https://docs.boat.dev/ai-credentials) and [environment access](https://docs.boat.dev/environments/access).
-
-This avoids Boat's paid credentials proxy, but **code inside a sandbox can read the sign-in**. Use it for your own trusted repositories only; see [SECURITY.md](../SECURITY.md#what-a-sandbox-can-read).
+Codex defaults to GPT-6 Sol with high reasoning and never falls back to an API key. If that model or effort is unavailable on your plan, the dork pauses and asks you to pick another from Codex's list.
 
 ## Computer use
 

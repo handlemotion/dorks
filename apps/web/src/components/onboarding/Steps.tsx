@@ -125,7 +125,7 @@ type Agent = 'claude' | 'codex' | 'antigravity'
 
 export function AgentSignIn({ settings, onNext }: StepProps) {
   const [open, setOpen] = useState<Agent | null>(null)
-  const codexReady = !!settings.boatEnvironment || !!settings.codexAccount
+  const codexReady = !!settings.codexAccount
   const configured = settings.claudeToken || codexReady || !!settings.antigravityReady
   const dialog = (agent: Agent) => ({ open: open === agent, onOpenChange: (o: boolean) => setOpen(o ? agent : null) })
   const close = () => setOpen(null)
@@ -174,10 +174,6 @@ export function AgentSignIn({ settings, onNext }: StepProps) {
         <div className="pb-2">
           <CodexSignIn settings={settings} />
         </div>
-        <p className="pb-2 text-xs text-muted-foreground">
-          Or paste a Boat environment that signs Codex in. <A href="https://docs.boat.dev/environments/access">Boat setup</A>
-        </p>
-        <SaveForm label="Boat environment" placeholder="dorks-codex" initial={settings.boatEnvironment ?? ''} save={(value) => ({ boatEnvironment: value })} onSaved={close} />
       </ConnectDialog>
     </>
   )

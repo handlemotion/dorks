@@ -24,9 +24,8 @@ const effortsOf = (model: Json): Effort[] =>
 const SLASH = /^\/([\w.:-]{1,80})(?:\s+([\s\S]*))?$/;
 /** `/name` later in a message ("use the /writing skill"), also picked from the `/` menu. */
 const INLINE_SLASH = /(?:^|\s)\/([\w.:-]{1,80})(?=[\s.,;:!?)]|$)/g;
-/** Where the sign-in comes from, for the owner's next step: Dorks' own ChatGPT sign-in, or the Boat environment's. */
-const signInHelp = (own: boolean) =>
-  own ? "Sign in with ChatGPT again in Settings (Codex), then send a message to retry." : "Connect ChatGPT in Boat Agents & Proxying, then send a message to retry.";
+/** The owner's next step: Dorks' own ChatGPT sign-in is the only one a sandbox gets (docs/boat.md). */
+const SIGN_IN_HELP = "Sign in with ChatGPT in Settings (Codex), then send a message to retry.";
 
 /** An access token from Dorks' own ChatGPT sign-in, never its refresh token. */
 export interface CodexAuth {
@@ -51,7 +50,7 @@ export interface CodexOptions {
   skillsDir: string;
   /** The standing instructions (final answer, skills, crew, computer), as the thread's developer instructions. */
   system: string;
-  /** Dorks' own ChatGPT sign-in (configure's `codexAuth`): signs Codex in with this access token instead of the Boat environment's. */
+  /** Dorks' own ChatGPT sign-in (configure's `codexAuth`): signs Codex in with this access token. */
   auth?: CodexAuth;
   /** A fresh access token when Codex reports the current one refused (the `codex_token` rpc). */
   refreshAuth?: () => Promise<CodexAuth>;
@@ -203,7 +202,7 @@ function planTodos(plan: unknown): Json {
 
 /**
  * The Codex CLI's app-server (JSON-RPC over stdio), signed in with Dorks' own ChatGPT sign-in (an access token the server hands out,
- * refreshed through it) or, without one, the Boat account's ChatGPT environment, speaking the same
+ * refreshed through it), or on a local dork without one the CLI's own login, speaking the same
  * transcript shape as the Claude agent. A message sent mid-turn steers it (`turn/steer`), as Claude Code reads one at its next tool
  * call. The autonomy hooks Claude Code runs from its settings run here from the bridge: the done gate when a turn completes, the PR
  * subscription check on every finished command, and the briefing on the first turn after a start, a resume or a compaction.
@@ -282,7 +281,7 @@ export class CodexAgent {
     });
     this.child.on("close", (code) => this.finish(code));
     void this.open().catch(() => {
-      this.o.onIssue(`Codex is not signed in to ChatGPT. ${signInHelp(!!this.o.auth)}`);
+      this.o.onIssue(`Codex is not signed in to ChatGPT. ${SIGN_IN_HELP}`);
       this.child.kill();
     });
   }
@@ -361,7 +360,7 @@ export class CodexAgent {
       this.skillsListed = this.listSkills();
       void this.pump();
     } catch (e) {
-      if ((e as Error).message !== "model unavailable") this.o.onIssue(`Codex could not use the ChatGPT sign-in. ${signInHelp(!!this.o.auth)}`);
+      if ((e as Error).message !== "model unavailable") this.o.onIssue(`Codex could not use the ChatGPT sign-in. ${SIGN_IN_HELP}`);
       this.child.kill();
     }
   }
@@ -452,7 +451,7 @@ export class CodexAgent {
     switch (method) {
       case "account/updated":
         if (this.ready && p.authMode !== "chatgpt" && p.authMode !== "chatgptAuthTokens") {
-          this.o.onIssue(`Codex lost its ChatGPT sign-in. ${signInHelp(!!this.o.auth)}`);
+          this.o.onIssue(`Codex lost its ChatGPT sign-in. ${SIGN_IN_HELP}`);
           this.child.kill();
         }
         return;
@@ -645,7 +644,7 @@ export class CodexAgent {
     try {
       const account = await this.request("account/read", { refreshToken: false });
       if (obj(account.account).type !== "chatgpt") {
-        this.o.onIssue(`Codex lost its ChatGPT sign-in. ${signInHelp(!!this.o.auth)}`);
+        this.o.onIssue(`Codex lost its ChatGPT sign-in. ${SIGN_IN_HELP}`);
         this.child.kill();
         return;
       }

@@ -1,6 +1,5 @@
 import { Effect, Schema } from "effect";
 import { fail, type App } from "../app";
-import { checkCodexEnvironment } from "@dorks/core/boat";
 import { decodeOr, makeBoatCall, type BoatCall, type BoatError } from "@dorks/core/boatHttp";
 import { boatKey, readSettings } from "./settings";
 
@@ -78,24 +77,4 @@ export async function assertBoatAccepts(app: App, patch: { boatKey?: unknown; bo
   if (key === "" || (key === undefined && (patch.boatOrg === undefined || !readSettings(app).boatKeyEnc))) return;
   const check = await checkBoat(app, patch);
   if (check.status !== "ok" && check.status !== "unreachable") fail("invalid", check.message);
-}
-
-/**
- * `PUT /api/settings` with a Codex environment: checked against Boat on save (it exists, passes only the agent sign-in, uses a
- * named credential profile), so a wrong one is reported in setup rather than when a Codex session is created. Uses the Boat key
- * and organization from the same request, else the saved ones; without a key, or with Boat unreachable, it is saved unchecked
- * and the create job checks it again anyway.
- */
-export async function assertCodexEnvironment(app: App, patch: { boatEnvironment?: unknown; boatKey?: unknown; boatOrg?: unknown }): Promise<void> {
-  const name = typeof patch.boatEnvironment === "string" ? patch.boatEnvironment.trim() : "";
-  if (!name || app.cfg.boxProvider === "sim") return;
-  const apiKey = (typeof patch.boatKey === "string" && patch.boatKey.trim()) || (await boatKey(app));
-  if (!apiKey) return;
-  const org = typeof patch.boatOrg === "string" ? patch.boatOrg.trim() || undefined : readSettings(app).boatOrg;
-  const checked = await Effect.runPromise(Effect.result(checkCodexEnvironment(makeBoatCall({ apiKey, org, fetch: app.fetch }), org, name)));
-  if (checked._tag === "Success") return;
-  const e = checked.failure;
-  if (e.message.startsWith("boat: selected environment")) fail("invalid", `Boat: ${e.message.slice("boat: ".length)}.`);
-  if (e.code === "api_key_action_forbidden") fail("invalid", "The Boat API key cannot read environments (environment.read). Give the key that action, then save again.");
-  // unreachable or another Boat failure: saved; the create job checks again
 }

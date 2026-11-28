@@ -878,7 +878,7 @@ export function Composer({
   catalog?: Partial<Record<AgentProvider, AgentModelChoice[]>>
   /** Switches the agent, optionally straight to one of its models (a model of another agent picked from the menu). */
   setProvider?: (provider: AgentProvider, choice?: { model?: string; effort?: string }) => void
-  /** Codex only shows up as a choice when a Boat ChatGPT environment is configured. Claude Code is the default. */
+  /** Codex only shows up as a choice once Dorks is signed in with ChatGPT. Claude Code is the default. */
   codexEnabled?: boolean
   /** OpenCode needs no sign-in of its own: its provider keys (`OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`...) are shared secrets. */
   openCodeEnabled?: boolean

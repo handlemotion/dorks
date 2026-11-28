@@ -137,7 +137,7 @@ Open `http://localhost:3000` and connect to `http://127.0.0.1:4747` using
 the owner token from `.context/live-data/secrets.json` (read it privately; never paste it in chat or logs). Complete onboarding:
 
 - Boat API key (and organization id if needed), with snapshot/sandbox permissions; see [Boat](boat.md). Saving it builds the base snapshot.
-- Claude token from `claude setup-token`, or a configured Boat ChatGPT environment for Codex.
+- Claude token from `claude setup-token`, or Dorks' Sign in with ChatGPT for Codex.
 - A GitHub CLI login with access to the test repository (or `GH_TOKEN` in the server's environment); see [GitHub](github.md).
 
 Wait for Prepare Boat to finish, choose a real `owner/repo`, and send a small task. Check that text streams, a follow-up gets a
