@@ -38,7 +38,6 @@ On start the server prints one JSON line, for example `{"ready":true,"ui":"http:
 |---|---|
 | `boatKey`, `boatOrg` | Boat API key, and an optional organization id. See [Boat](boat.md). |
 | `baseSnapshotId` | The Boat snapshot new sandboxes start from. |
-| `boatEnvironment` | Name of the Boat environment that signs Codex in with your ChatGPT account. |
 | `claudeToken` | A `claude setup-token` value. Sent to a sandbox only over its authenticated bridge socket. |
 | `githubConnected` | Act as the GitHub CLI's login. See [GitHub](github.md). |
 | `sleepMinutes` | Idle minutes before a sandbox is paused (default 5). |

@@ -28,7 +28,7 @@ async function setup(
   nameFrom?: string,
   frame: Record<string, unknown> = {},
 ) {
-  // Boat installs the account's ChatGPT sign-in in each sandbox's ~/.codex; the fake reads auth.json for "connected".
+  // A ChatGPT sign-in in ~/.codex (a local dork's CLI login); the fake reads auth.json for "connected".
   if (boatConnected) {
     mkdirSync(join(home, ".codex"), { recursive: true });
     writeFileSync(join(home, ".codex", "auth.json"), "{}");
@@ -84,7 +84,7 @@ const sent = (report: string): { method: string; [k: string]: unknown }[] =>
     : [];
 const inputText = (entry: Record<string, unknown>) => ((entry.input ?? []) as { type: string; text?: string }[]).map((i) => i.text ?? "").join(" ");
 
-describe("Codex through a Boat ChatGPT connection", () => {
+describe("Codex with a ChatGPT sign-in in its home", () => {
   it("streams a GPT-6 Sol turn without API-key billing", async () => {
     const s = await setup();
     await waitFor(() => s.transport.of("ready")[0], "Codex ready");
@@ -130,12 +130,12 @@ describe("Codex through a Boat ChatGPT connection", () => {
     expect(init?.raw).toMatchObject({ session_id: "thr_fake" });
   });
 
-  it("without Dorks' sign-in or a Boat connection, reports how to sign in and exits", async () => {
+  it("without a ChatGPT sign-in, reports how to sign in and exits", async () => {
     const s = await setup(undefined, undefined, null, {}, undefined, false);
-    await waitFor(() => s.transport.of("codex_issue")[0], "Boat account issue");
-    await waitFor(() => s.transport.of("agent_exited")[0], "Boat account exit");
+    await waitFor(() => s.transport.of("codex_issue")[0], "sign-in issue");
+    await waitFor(() => s.transport.of("agent_exited")[0], "sign-in exit");
     expect(s.transport.of("ready")).toHaveLength(0);
-    expect(s.transport.of("codex_issue")[0].message).toContain("Boat Agents & Proxying");
+    expect(s.transport.of("codex_issue")[0].message).toContain("Sign in with ChatGPT in Settings");
   });
 
   it("does not claim readiness if the account cannot use GPT-6 Sol at high effort", async () => {

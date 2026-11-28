@@ -115,7 +115,7 @@ function Dorks() {
                 disabled={!ready}
                 localReady={!!settings && canCreateLocal(settings)}
                 claudeReady={!!settings?.claudeToken}
-                codexReady={!!settings?.boatEnvironment || !!settings?.codexAccount}
+                codexReady={!!settings?.codexAccount}
                 antigravityReady={!!settings?.antigravityReady}
               />
               {settings && (
@@ -209,7 +209,7 @@ function initialEnvironment(builds: EnvironmentBuild[], repositories: string[], 
  * above the box: with no agent at all the setup checklist asks for the token, so only an owner who has Codex and picked Claude.
  */
 /** Another agent is connected but Claude is not: the page suggests adding a Claude token. */
-const claudeOnlyMissing = (s: Settings) => !s.claudeToken && (!!s.boatEnvironment || !!s.codexAccount)
+const claudeOnlyMissing = (s: Settings) => !s.claudeToken && !!s.codexAccount
 
 const agentGate = (provider: AgentProvider, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean) => {
   // OpenCode signs in with shared secrets (its provider keys): a missing one shows up in the thread.

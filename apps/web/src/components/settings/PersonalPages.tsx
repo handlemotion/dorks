@@ -100,60 +100,21 @@ function AntigravitySection({ settings }: { settings: Settings }) {
 }
 
 /**
- * Codex: Dorks' own ChatGPT sign-in (kept by the Codex CLI on the server's computer, services/codexSignIn.ts), or a Boat environment
- * that signs each sandbox in. The sign-in never crosses the relay, so a remote server shows only the environment.
+ * Codex: Dorks' own ChatGPT sign-in, kept by the Codex CLI on the server's computer (services/codexSignIn.ts); sandboxes get only
+ * short-lived access tokens from it. The sign-in runs on that computer, so a remote client only sees whether it is there.
  */
 function CodexSection({ settings, remote }: { settings: Settings; remote?: boolean }) {
-  const { actions } = useDorksClient()
-  const [environment, setEnvironment] = useState(settings.boatEnvironment ?? '')
-  const [saved, setSaved] = useState(false)
-  const { run, pending, error } = usePending()
-  const current = settings.boatEnvironment
+  const status = settings.codexAccount ? `Signed in with ChatGPT${settings.codexAccount.email ? ` as ${settings.codexAccount.email}` : ''}` : 'Not signed in'
   return (
     <SettingsSection title="Codex" description="GPT models through your ChatGPT plan.">
-      {!remote && (
-        <SettingsGroup label="codex sign-in">
-          <SettingsGroupBody>
-            <div className="flex items-center justify-between gap-3">
-              <p>{settings.codexAccount ? `Signed in with ChatGPT${settings.codexAccount.email ? ` as ${settings.codexAccount.email}` : ''}` : 'Not signed in'}</p>
-              <CodexSignIn settings={settings} signOut />
-            </div>
-          </SettingsGroupBody>
-        </SettingsGroup>
-      )}
-      <SettingsGroup
-        label="codex environment"
-        onSubmit={() => {
-          setSaved(false)
-          void run(async () => {
-            await actions.updateSettings({ boatEnvironment: environment.trim() })
-            setSaved(true)
-          })
-        }}
-      >
-        <SettingsInputRow
-          id="boat-environment"
-          label="Boat environment"
-          description={current ? 'Saved' : settings.codexAccount ? 'Not needed while signed in with ChatGPT' : 'Not set'}
-          aria-label="Boat environment"
-          value={environment}
-          onChange={(e) => setEnvironment(e.target.value)}
-          placeholder="dorks-codex"
-          trailing={
-            <Button type="submit" size="sm" disabled={pending || !environment.trim()}>
-              Save
-            </Button>
-          }
-        />
+      <SettingsGroup label="codex sign-in">
         <SettingsGroupBody>
-          <p>
-            <a href="https://docs.boat.dev/environments/access" target="_blank" rel="noreferrer">
-              How to set up a Boat environment
-            </a>
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p>{remote && !settings.codexAccount ? `${status}. Sign in on the computer that runs Dorks.` : status}</p>
+            {!remote && <CodexSignIn settings={settings} signOut />}
+          </div>
         </SettingsGroupBody>
       </SettingsGroup>
-      <SettingsStatus saved={saved} error={error} />
     </SettingsSection>
   )
 }

@@ -31,7 +31,7 @@ function set(app: App, a: Attempt) {
 /** The account Dorks' Codex is signed in with, for Settings; null when it is not. */
 export const codexAccountView = (app: App) => app.codexCli.account();
 
-/** Codex can start a sandbox with Dorks' own sign-in (no Boat environment needed). */
+/** Codex can start a sandbox: Dorks' own sign-in is the only one a sandbox gets. */
 export const codexSignedIn = (app: App) => !!app.codexCli.account();
 
 /** What setup shows for the ChatGPT sign-in: null once one is saved. */

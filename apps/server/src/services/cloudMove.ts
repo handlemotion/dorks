@@ -218,7 +218,8 @@ export async function buildManifest(app: App, ctx: { orgId: string; importId: st
       commentPolicy: s.commentPolicy ?? null,
       claudeCodeMode: s.claudeCodeMode,
       boatOrg: s.boatOrg ?? null,
-      boatEnvironment: s.boatEnvironment ?? null,
+      // Kept in the format for older importers; Codex no longer signs in through a Boat environment (docs/boat.md).
+      boatEnvironment: null,
       sentryOrg: s.sentryOrg ?? null,
       sentryUrl: s.sentryUrl ?? null,
       reenter: [...REENTER_OF.filter(([col]) => s[col]).map(([, name]) => name), ...(s.githubConnected ? (["github"] as const) : [])],

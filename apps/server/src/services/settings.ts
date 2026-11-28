@@ -26,7 +26,6 @@ export interface Settings {
   /** Make a Boat key with the Boat CLI when none is saved. Off once the owner clears the key, on again when they connect. */
   boatAuto: boolean;
   boatOrg?: string;
-  boatEnvironment?: string;
   baseSnapshotId?: string;
   /** The owner chose to let Dorks act as their GitHub CLI login (the token itself is never stored: see githubLogin below). */
   githubConnected: boolean;
@@ -60,7 +59,6 @@ export function readSettings(app: App): Settings {
     boatKeyId: n(r.boat_key_id as string | null),
     boatAuto: !!r.boat_auto,
     boatOrg: n(r.boat_org as string | null),
-    boatEnvironment: n(r.boat_environment as string | null),
     baseSnapshotId: n(r.base_snapshot_id as string | null),
     githubConnected: !!r.github_connected,
     githubAuto: !!r.github_auto,
@@ -101,7 +99,6 @@ export function settingsView(app: App, local: LocalAvailability = { available: f
     codexSignIn: codexSignInView(app),
     boatKey: !!s.boatKeyEnc,
     boatOrg: s.boatOrg ?? null,
-    boatEnvironment: s.boatEnvironment ?? null,
     baseSnapshotId: s.baseSnapshotId ?? app.cfg.baseSnapshotId ?? null,
     github: { configured: s.githubConnected, login: s.githubLogin ?? null, ...githubProblemOf(app, s) },
     boatSignIn: boatSignInView(app),
@@ -135,7 +132,6 @@ export interface SettingsPatch {
   antigravityToken?: string;
   /** true: act as the GitHub CLI's login (checked with GitHub first); false: disconnect. */
   githubConnected?: boolean;
-  boatEnvironment?: string;
   baseSnapshotId?: string;
   sleepMinutes?: number;
   commentPolicy?: unknown;
@@ -195,12 +191,6 @@ async function githubConnection(app: App, connect: unknown): Promise<Record<stri
   return { githubConnected: 1, githubAuto: 1, githubLogin };
 }
 
-const boatEnvironmentOf = (v: unknown) => {
-  const t = text(v, "Boat environment", 63);
-  if (t && !/^[a-z][a-z0-9_-]{0,62}$/.test(t)) fail("invalid", "enter a Boat environment name");
-  return t || null;
-};
-
 const flagOf = (v: unknown, name: string) => {
   if (typeof v !== "boolean") fail("invalid", `${name} must be true or false`);
   return v;
@@ -250,7 +240,6 @@ export async function updateSettings(app: App, patch: SettingsPatch, opts: { fro
   if (patch.claudeToken !== undefined) row.claudeTokenEnc = await sealed(text(patch.claudeToken, "token", MAX_TOKEN_CHARS), aad.claudeToken(OWNER));
   if (patch.antigravityToken !== undefined) row.antigravityTokenEnc = await sealed(text(patch.antigravityToken, "Antigravity sign-in", MAX_TOKEN_CHARS), aad.antigravityToken(OWNER));
   if (patch.githubConnected !== undefined) Object.assign(row, await githubConnection(app, patch.githubConnected));
-  if (patch.boatEnvironment !== undefined) row.boatEnvironment = boatEnvironmentOf(patch.boatEnvironment);
   if (patch.baseSnapshotId !== undefined) row.baseSnapshotId = text(patch.baseSnapshotId, "snapshot", 200) || null;
   if (patch.sleepMinutes !== undefined) row.sleepMinutes = sleepMinutesOf(patch.sleepMinutes);
   if (patch.commentPolicy !== undefined) row.commentPolicy = commentPolicyOf(patch.commentPolicy);

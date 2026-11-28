@@ -39,37 +39,6 @@ type CreateOptions = Parameters<BoxProvider["createFromSnapshot"]>[1];
 
 const notFound = () => new BoxNotFoundError("boat: sandbox no longer exists");
 
-const Environments = Schema.Struct({
-  environments: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
-});
-type Environment = Readonly<Record<string, unknown>>;
-
-/** Only the dedicated ChatGPT profile reaches the box: no other credential, secret or AI proxy (docs/boat.md). */
-const passesOnlyItsProfile = (e: Environment) =>
-  e.safeForThirdParties === false &&
-  e.passAgentsCredentials === true &&
-  e.passGithub === false &&
-  e.passSecrets === false &&
-  e.passSandboxCredentials === false &&
-  e.proxyAiCredentials === false &&
-  !!e.credentialProfileId &&
-  e.credentialProfileId !== "default";
-
-/**
- * Refuses a Boat environment that would hand a Codex sandbox more than the ChatGPT sign-in (docs/boat.md, "Signing in an agent").
- * On `/environments` only the `org` query selects the organization; the `X-Boat-Org` header does not apply there
- * (https://docs.boat.dev/api/reference/environments/list-sandbox-environments). Messages start with "boat: selected environment",
- * which the create job shows as is.
- */
-export const checkCodexEnvironment = (call: BoatCall, org: string | undefined, name: string) =>
-  Effect.gen(function* () {
-    const json = yield* call("list environments", "GET", `/environments${org ? `?org=${encodeURIComponent(org)}` : ""}`);
-    const { environments } = yield* decodeOr(Environments, "boat list environments: invalid response")(json);
-    const selected = (environments ?? []).find((item) => item.name === name);
-    if (!selected) return yield* new BoatError(`boat: selected environment "${name}" does not exist in this Boat account`);
-    if (!passesOnlyItsProfile(selected)) return yield* new BoatError("boat: selected environment must disable other credentials and use a named AI credential profile");
-  });
-
 /** The Boat sandbox provider (box.ts). Each method is an Effect run at the Promise edge the lifecycle expects. */
 export function boatBox(opts: BoatOptions): BoxProvider {
   if (!opts.scope) throw new BoatError("boat: a scope is required");
@@ -176,10 +145,9 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
       Effect.tapError(() => deleteSandbox(call, id).pipe(Effect.catch(() => Effect.sync(() => console.error("boat create: could not clean up sandbox", id))))),
     );
 
-  const create = (snapshotId: string, { name, initCommand, env, generation, boatEnvironment, machineType }: CreateOptions) =>
+  const create = (snapshotId: string, { name, initCommand, env, generation, machineType }: CreateOptions) =>
     Effect.gen(function* () {
       if (initCommand !== "dorks-bridge") return yield* new BoatError("boat: unsupported bridge command");
-      if (boatEnvironment) yield* checkCodexEnvironment(call, opts.org, boatEnvironment);
       const label = yield* labelFor(name);
       const existing = yield* listSandboxes(call, "dorks", label);
       const live = existing.find((b) => b.state !== "error" && !isGone(b));
@@ -194,7 +162,8 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
         labels: { dorks: label },
         env,
         ...(machineType ? { type: machineType } : {}),
-        ...(boatEnvironment ? { environment: boatEnvironment, noEnv: false } : { noEnv: true }),
+        // Boat injects nothing: every agent signs in with Dorks' own sign-in, over the bridge's configure (docs/boat.md).
+        noEnv: true,
         ttlSeconds: null,
       };
       const headers = { "Idempotency-Key": `dorks-${label}-${generation ?? 0}` };

@@ -37,7 +37,6 @@ export const KEY_ACTIONS = [
   "host",
   "snapshot.read",
   "snapshot.write",
-  "environment.read",
   "account.read",
 ] as const;
 

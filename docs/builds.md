@@ -90,7 +90,7 @@ most worth reviewing. Against them today:
 5. **Two sources of truth.** N environments in the owner's Boat dashboard that they could also edit there, plus the `environment.write`
    key action, which the key does not need today.
 
-Revisit when Claude's sign-in moves to a Boat environment (docs/boat.md already weighs that): at that point dorks carry an environment
+Revisit if agents ever sign in through a Boat environment (docs/boat.md, "Why not Boat's own AI sign-ins?", explains why they do not): at that point dorks carry an environment
 anyway, and per-build environments with `passSecrets` only become cheap. The data model above maps 1:1 onto one (variables, secret
 flags, repos with setup scripts), so moving is a driver change.
 
@@ -343,4 +343,4 @@ at build time only, agents may rebuild an approved spec, and the caps above. Fro
    which puts them on the dork's disk and its stop snapshots; Boat environments do the same with their secret files.
 2. **Run-finished notification**: today the agent waits with `machine_logs wait`. Once the autonomy work in progress lands, a run end could
    arrive as a `notify` turn instead.
-3. **Boat environments**: revisit when Claude's sign-in moves to a Boat environment (above).
+3. **Boat environments**: revisit if agents ever sign in through one (above).

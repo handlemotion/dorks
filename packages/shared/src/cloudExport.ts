@@ -172,6 +172,7 @@ export const exportSettings = z.object({
   commentPolicy: commentPolicy.nullable(),
   claudeCodeMode: z.boolean(),
   boatOrg: z.string().max(200).nullable(),
+  /** Unused since Codex signs in only with Dorks' own ChatGPT sign-in; null in new exports, kept so older files still parse. */
   boatEnvironment: z.string().max(200).nullable(),
   sentryOrg: z.string().max(200).nullable(),
   sentryUrl: z.string().max(500).nullable(),

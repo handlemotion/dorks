@@ -37,7 +37,7 @@ export interface FakeBox extends BoxProvider {
   failCreates: number;
   failDeletes: number;
   missing: Set<string>;
-  created: { name: string; env: Record<string, string>; boatEnvironment?: string }[];
+  created: { name: string; env: Record<string, string> }[];
 }
 
 export function fakeBox(): FakeBox {
@@ -55,7 +55,7 @@ export function fakeBox(): FakeBox {
     async createFromSnapshot(_s, o) {
       box.calls.push("create");
       if (box.failCreates-- > 0) throw new Error("create down");
-      box.created.push({ name: o.name, env: o.env, boatEnvironment: o.boatEnvironment });
+      box.created.push({ name: o.name, env: o.env });
       return { id: `box-${o.name}` };
     },
     async resume(id) {
@@ -270,12 +270,23 @@ export function harness(opts: { fetch?: typeof fetch; config?: Partial<Config>; 
   const snapshotDriver = fakeSnapshotDriver();
   const boatCli = fakeBoatCli();
   const assets = { current: testAssets() };
+  // Dorks' own ChatGPT sign-in for Codex: signed out until a test sets an account.
+  const codex = { account: null as { email: string | null; plan: string | null } | null };
   const app: App = createApp(testConfig(opts.config), {
     db: new Db(),
     now: () => clock.t,
     fetch: opts.fetch ?? offline,
     ghLogin: async () => (gh.token ? { token: gh.token, source: "gh" } : { problem: "gh_logged_out" }),
     boatCli,
+    codexCli: {
+      bin: () => null,
+      signIn: () => Promise.reject(new Error("no Codex CLI in tests")),
+      account: () => codex.account,
+      tokens: async () => (codex.account ? { accessToken: "codex-access", accountId: "acct_test", planType: codex.account.plan } : null),
+      signOut: () => {
+        codex.account = null;
+      },
+    },
     getBox: async () => box,
     getSnapshotDriver: async () => snapshotDriver,
     snapshotAssets: async () => assets.current,
@@ -286,6 +297,7 @@ export function harness(opts: { fetch?: typeof fetch; config?: Partial<Config>; 
 
   const h = {
     app,
+    codex,
     gh,
     boatCli,
     box,

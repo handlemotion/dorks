@@ -408,14 +408,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     antigravityModels: [],
     codexModels: [],
     antigravitySignIn: { state: "signed_out" },
-    codexAccount: null,
-    codexSignIn: { state: "signed_out" },
+    // Configured: Codex signed in with ChatGPT, like apps/server after Sign in with ChatGPT.
+    codexAccount: opts.configured ? { email: "me@example.com", plan: "plus" } : null,
+    codexSignIn: opts.configured ? null : { state: "signed_out" },
     boatKey: !!opts.configured,
     github: opts.configured ? { configured: true, login: "octocat" } : { configured: false },
     boatSignIn: opts.configured ? null : { state: "signed_out" },
     boatOAuth: opts.boatOAuth ? { available: true, connected: false, keySaved: false } : null,
     boatOrg: null,
-    boatEnvironment: opts.configured ? "dorks-codex" : null,
     baseSnapshotId: opts.configured ? "dorks-base-20260101" : null,
     sleepMinutes: 10,
     commentPolicy: { mode: "all" },
@@ -827,7 +827,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (!settings.boatKey || !settings.baseSnapshotId || !settings.github.configured) return "Finish setup (Boat, base snapshot, GitHub) before creating a session.";
     if (provider === "claude" && !settings.claudeToken) return "Add a Claude token first.";
     if (provider === "antigravity" && !settings.antigravityReady) return "Connect Antigravity first: sign in with Google in Settings.";
-    if (provider === "codex" && !settings.boatEnvironment && !settings.codexAccount) return "Connect Codex first: sign in with ChatGPT in Settings.";
+    if (provider === "codex" && !settings.codexAccount) return "Connect Codex first: sign in with ChatGPT in Settings.";
     return null;
   };
 
@@ -1352,7 +1352,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     set("claudeToken");
     if (typeof body.boatKey === "string") settings.boatSignIn = body.boatKey ? null : { state: "signed_out" };
     if (typeof body.githubConnected === "boolean") settings.github = body.githubConnected ? { configured: true, login: "octocat" } : { configured: false, login: null };
-    for (const k of ["boatOrg", "boatEnvironment", "baseSnapshotId"] as const) if (typeof body[k] === "string") settings[k] = body[k] || null;
+    for (const k of ["boatOrg", "baseSnapshotId"] as const) if (typeof body[k] === "string") settings[k] = body[k] || null;
     if (typeof body.sleepMinutes === "number") {
       if (!Number.isFinite(body.sleepMinutes) || body.sleepMinutes <= 0 || body.sleepMinutes > 1440) return "minutes must be between 0 and 1440";
       settings.sleepMinutes = body.sleepMinutes;

@@ -9,7 +9,7 @@ The snapshot must contain:
 | Node.js ≥ 22.18 (Boat's image has it) | runs the bridge and Claude Code |
 | `git` | clone/branch/commit/push (the bridge sets up credentials) |
 | Claude Code CLI (`claude`) | the agent the bridge drives (Boat's image has it) |
-| Codex CLI (`codex`), pinned | the OpenAI agent, signed in through a Boat environment |
+| Codex CLI (`codex`), pinned | the OpenAI agent, signed in with an access token from Dorks' ChatGPT sign-in |
 | `dorks-bridge` on `PATH` | `pnpm --filter @dorks/bridge build` makes one self-contained `infra/bridge/dist/cli.mjs`, installed as `/usr/local/bin/dorks-bridge` |
 | `dorks` on `PATH` | the agent's CLI (`dorks pr sub\|unsub\|list`). A symlink `/usr/local/bin/dorks → dorks-bridge`; the binary picks its role from the name it is invoked as |
 | `gh` (GitHub CLI), pinned | the real one is installed at `/usr/bin/gh` |

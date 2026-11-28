@@ -177,7 +177,6 @@ export interface Settings {
    */
   boatOAuth?: { available: boolean; connected: boolean; keySaved?: boolean } | null;
   boatOrg: string | null;
-  boatEnvironment: string | null;
   baseSnapshotId: string | null;
   sleepMinutes: number;
   commentPolicy: CommentPolicy;
@@ -242,7 +241,6 @@ export interface SettingsPatch {
   antigravityToken?: string;
   /** true: act as the GitHub CLI's login (the server checks it with GitHub first); false: disconnect. */
   githubConnected?: boolean;
-  boatEnvironment?: string;
   baseSnapshotId?: string;
   sleepMinutes?: number;
   commentPolicy?: CommentPolicy;

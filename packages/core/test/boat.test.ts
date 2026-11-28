@@ -14,16 +14,6 @@ const CREATE = {
 
 function fake() {
   const boxes = new Map<string, { id: string; state: string; labels: Record<string, string>; dataExpiredAt?: string }>();
-  const environments: {
-    name: string;
-    safeForThirdParties: boolean;
-    proxyAiCredentials: boolean;
-    passAgentsCredentials: boolean;
-    passGithub: boolean;
-    passSecrets: boolean;
-    passSandboxCredentials: boolean;
-    credentialProfileId: string | null;
-  }[] = [];
   const requests: { method: string; path: string; body?: any; headers: Record<string, string> }[] = [];
   const keys = new Map<string, string>();
   let next = 0;
@@ -68,7 +58,6 @@ function fake() {
     requests.push({ method, path, body, headers });
     const forced = fail?.(method, path);
     if (forced) return forced;
-    if (url.pathname === "/api/v1/environments" && method === "GET") return json({ ok: true, environments });
     if (url.pathname === "/api/v1/sandboxes") return collection({ method, url, body, headers });
     const match = /^\/api\/v1\/sandboxes\/([^/]+)(\/.*)?$/.exec(url.pathname);
     const box = match && boxes.get(match[1]);
@@ -82,7 +71,6 @@ function fake() {
     provider: provider(),
     withBridge: provider,
     fetcher,
-    environments,
     setBoxBridge: (sha: string) => {
       boxBridgeSha = sha;
     },
@@ -134,81 +122,14 @@ describe("Boat sandbox provider", () => {
     expect(f.boxes.has(id)).toBe(true);
   });
 
-  it("uses a per-account Boat environment that passes only its dedicated ChatGPT profile", async () => {
+  it("sends every request to the pinned organization wallet, and Boat injects no credentials", async () => {
     const f = fake();
-    f.environments.push({
-      name: "dorks-codex",
-      safeForThirdParties: false,
-      proxyAiCredentials: false,
-      passAgentsCredentials: true,
-      passGithub: false,
-      passSecrets: false,
-      passSandboxCredentials: false,
-      credentialProfileId: "codex-only",
-    });
-    await f.provider.createFromSnapshot("dorks-base", { ...CREATE, boatEnvironment: "dorks-codex" });
-    expect(f.requests.find((r) => r.method === "POST" && r.path === "/api/v1/sandboxes")?.body).toMatchObject({ environment: "dorks-codex", noEnv: false, env: CREATE.env });
-  });
-
-  it("refuses a Boat environment that could expose other account credentials", async () => {
-    const f = fake();
-    f.environments.push({
-      name: "unsafe",
-      safeForThirdParties: false,
-      proxyAiCredentials: false,
-      passAgentsCredentials: true,
-      passGithub: true,
-      passSecrets: false,
-      passSandboxCredentials: false,
-      credentialProfileId: "codex-only",
-    });
-    await expect(f.provider.createFromSnapshot("dorks-base", { ...CREATE, boatEnvironment: "unsafe" })).rejects.toThrow("disable other credentials");
-    expect(f.requests.some((r) => r.method === "POST" && r.path === "/api/v1/sandboxes")).toBe(false);
-  });
-
-  it("does not mistake a proxy-only or default-profile environment for direct account access", async () => {
-    const f = fake();
-    f.environments.push({
-      name: "proxy-only",
-      safeForThirdParties: true,
-      proxyAiCredentials: true,
-      passAgentsCredentials: true,
-      passGithub: false,
-      passSecrets: false,
-      passSandboxCredentials: false,
-      credentialProfileId: "codex-only",
-    });
-    f.environments.push({
-      name: "default-profile",
-      safeForThirdParties: false,
-      proxyAiCredentials: false,
-      passAgentsCredentials: true,
-      passGithub: false,
-      passSecrets: false,
-      passSandboxCredentials: false,
-      credentialProfileId: null,
-    });
-    for (const boatEnvironment of ["proxy-only", "default-profile"])
-      await expect(f.provider.createFromSnapshot("dorks-base", { ...CREATE, boatEnvironment })).rejects.toThrow("named AI credential profile");
-    expect(f.requests.some((r) => r.method === "POST" && r.path === "/api/v1/sandboxes")).toBe(false);
-  });
-
-  it("sends every request, the environment check included, to the pinned organization wallet", async () => {
-    const f = fake();
-    f.environments.push({
-      name: "dorks-codex",
-      safeForThirdParties: false,
-      proxyAiCredentials: false,
-      passAgentsCredentials: true,
-      passGithub: false,
-      passSecrets: false,
-      passSandboxCredentials: false,
-      credentialProfileId: "codex-only",
-    });
     const provider = boatBox({ apiKey: KEY, scope: "wss://dorks.example/bridge", org: "my team", fetch: f.fetcher, sleep: async () => {} });
-    const { id } = await provider.createFromSnapshot("dorks-base", { ...CREATE, boatEnvironment: "dorks-codex" });
+    const { id } = await provider.createFromSnapshot("dorks-base", CREATE);
     await provider.pause(id);
-    expect(f.requests.some((r) => r.path === "/api/v1/environments?org=my%20team")).toBe(true);
+    const body = f.requests.find((r) => r.method === "POST" && r.path === "/api/v1/sandboxes")?.body;
+    expect(body).toMatchObject({ noEnv: true, env: CREATE.env });
+    expect(body).not.toHaveProperty("environment");
     expect(f.requests.every((r) => r.headers["X-Boat-Org"] === "my team")).toBe(true);
   });
 

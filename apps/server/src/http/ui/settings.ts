@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { assertBoatAccepts, assertCodexEnvironment } from "../../services/boatCheck";
+import { assertBoatAccepts } from "../../services/boatCheck";
 import { forgetGithubRepos } from "../../services/githubRepos";
 import { autoConnectBoat } from "../../services/boatSignIn";
 import { refreshAntigravityModels } from "../../services/models";
@@ -40,7 +40,6 @@ export const settingsRoutes: Routes = (api, app) => {
         if (actorOf(c).kind !== "local" && "defaultLocation" in patch) yield* service(() => fail("forbidden", "Only this computer's owner can choose where its sessions run"));
         // Provider values are checked here, by the server, before anything is saved (GitHub's is checked inside updateSettings).
         yield* serviceAsync((a) => assertBoatAccepts(a, patch));
-        yield* serviceAsync((a) => assertCodexEnvironment(a, patch));
         yield* serviceAsync((a) => updateSettings(a, patch));
         yield* service((a) => {
           if ("claudeToken" in patch || "antigravityToken" in patch || "boatKey" in patch || "boatOrg" in patch) forgetUsage(a);

@@ -521,8 +521,8 @@ const agentSecrets = Effect.fnUntraced(function* (
   const mcpServers = yield* Effect.promise(() => mcpServerConfigs(app));
   // Antigravity's Google sign-in (services/antigravitySignIn.ts); a shared secret of the same name still works and wins.
   const agy = dork.provider === "antigravity" && !secrets.ANTIGRAVITY_OAUTH_TOKEN ? yield* Effect.promise(() => antigravityToken(app)) : undefined;
-  // Codex with Dorks' own ChatGPT sign-in (services/codexSignIn.ts): a current access token, never the refresh token. Without one, the
-  // sandbox signs in through the Boat environment (lifecycle/jobs.ts).
+  // Codex with Dorks' own ChatGPT sign-in (services/codexSignIn.ts): a current access token, never the refresh token. A cloud Codex
+  // dork cannot start without it (services/setup.ts); a local one then uses the CLI's own login.
   const codexAuth = dork.provider === "codex" ? yield* Effect.promise(() => app.codexCli.tokens().catch(() => null)) : null;
   return { gh, env: { ...secrets, ...buildVars, ...(claude ? { CLAUDE_CODE_OAUTH_TOKEN: claude } : {}), ...(agy ? { ANTIGRAVITY_OAUTH_TOKEN: agy } : {}) }, mcpServers, codexAuth };
 });
