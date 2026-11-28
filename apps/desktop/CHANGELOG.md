@@ -1,5 +1,21 @@
 # @dorks/desktop
 
+## 0.22.0
+
+### Minor Changes
+
+- [#373](https://github.com/handlemotion/dorks/pull/373) [`5366b71`](https://github.com/handlemotion/dorks/commit/5366b7120ef9791b929d6a7fefb6f240101194e5) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Connect Claude with one button: Sign in with Claude runs Claude Code's sign-in for you and saves its token, so there is no terminal step. Pasting a token still works.
+
+- [#374](https://github.com/handlemotion/dorks/pull/374) [`fe65cd8`](https://github.com/handlemotion/dorks/commit/fe65cd8797d2a7ed33649d6a70acfd46654a3074) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Codex now signs in only with Sign in with ChatGPT in Dorks. The Boat environment option is gone; if you used it, sign in with ChatGPT once in Settings.
+
+- [#370](https://github.com/handlemotion/dorks/pull/370) [`2d77d3b`](https://github.com/handlemotion/dorks/commit/2d77d3bc489c3d5f34c74a2e43e025dd0221ec09) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Sessions on this computer now use your own Claude Code, Codex and Antigravity logins, so they no longer need a token saved in Dorks, and Dorks no longer overwrites your Antigravity sign-in.
+
+- [#371](https://github.com/handlemotion/dorks/pull/371) [`1645041`](https://github.com/handlemotion/dorks/commit/16450418eb1fd69a6803a0196eaccbe85d9e220d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - In a team on Dorks Cloud, a new chat is private to you until you share it: pick Private or Team under the message box, or use Share with team (and Make private) in the chat's ••• menu or its right-click menu in the sidebar.
+
+### Patch Changes
+
+- [#376](https://github.com/handlemotion/dorks/pull/376) [`67757c0`](https://github.com/handlemotion/dorks/commit/67757c0c2f76ca889c407b4144b5dbd93fbe9eee) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Sign in with ChatGPT works from any browser: away from the computer running Dorks, or after Other computer, it shows a code to enter on OpenAI's page instead of ending on a localhost page that will not load.
+
 ## 0.21.1
 
 ### Patch Changes
