@@ -4,7 +4,7 @@ name: Release
 #   1. PRs add changesets (`pnpm changeset`). While any are on main, this keeps one PR open, "Release Dorks", that applies them:
 #      the version in apps/desktop/package.json, tauri.conf.json, Cargo.toml and Cargo.lock, and apps/desktop/CHANGELOG.md.
 #   2. Merging that PR puts a version on main that has no GitHub release yet, so this builds, signs and notarizes it and
-#      publishes the release (desktop-release.yml). Installed apps find it within 4 hours and show the update in the sidebar.
+#      publishes the release (desktop-release.yml). Installed apps find it within 15 minutes and show the update in the sidebar.
 # Needs "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings.
 on:
   push:
@@ -72,6 +72,8 @@ jobs:
     if: needs.unreleased.outputs.release == 'true'
     permissions:
       contents: write # create the release and upload its assets
+      id-token: write # sign the build provenance attestation
+      attestations: write # store it
     uses: ./.github/workflows/desktop-release.yml
     with:
       version: ${{ needs.unreleased.outputs.version }}

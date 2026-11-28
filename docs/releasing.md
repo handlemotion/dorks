@@ -8,9 +8,11 @@ Versions are kept with [Changesets](https://github.com/changesets/changesets). T
 
 1. **A PR that changes what users get adds a changeset.** Run `pnpm changeset`, pick `@dorks/desktop`, choose the bump (`patch` for fixes, `minor` for features; no `major` before 1.0) and write one or two sentences for the release notes, in the user's words. This adds a file under `.changeset/`; commit it with the PR. Internal changes (CI, docs, refactors) need none.
 2. **Merge PRs as usual.** On every push to `main`, `.github/workflows/release.yml` keeps one PR open, **Release Dorks**, that applies the pending changesets: the new version in every file above and the notes in `apps/desktop/CHANGELOG.md`. It updates itself as more PRs land. Edit the notes in that PR if you like.
-3. **Merge the release PR when you want to ship.** `main` now has a version with no GitHub release, so the workflow calls `desktop-release.yml`: it builds the app, signs and notarizes it, uploads `dorks-v<version>.dmg`, the signed updater bundle (`dorks-v<version>.app.tar.gz` and its `.sig`) and `latest.json` to a draft release `desktop-v<version>` with the changelog section as its notes, and then publishes it as the latest release. That takes about 7 minutes (0.4.0: 6 min 40 s from merge to published), less once the Rust build cache is warm.
+3. **Merge the release PR when you want to ship.** `main` now has a version with no GitHub release, so the workflow calls `desktop-release.yml`: it builds the app, signs and notarizes it, uploads `dorks-v<version>.dmg`, the signed updater bundle (`dorks-v<version>.app.tar.gz` and its `.sig`) and `latest.json` to a draft release `desktop-v<version>` with the changelog section as its notes, checks the signatures and notarization as Gatekeeper would, attests where the files were built, and then publishes it as the latest release. A failed check leaves only the draft, which no user sees.
 4. **New users download it** from https://dorks.build/download, which the site's edge Worker redirects to the latest release's `.dmg` (`/download/<version>` for a given one; `apps/site/src/worker.ts`). The site's buttons show its version and size.
-5. **Users update.** Within 15 minutes (or on the next launch, or Check for Updates… in the menu bar) installed apps see `latest.json` and show the blue bar; Update installs it and relaunches.
+5. **Users update.** Within 15 minutes (or on the next launch, or Check for Updates… in the menu bar) installed apps see `latest.json`, download and verify the update in the background, and show the blue bar as "Update ready"; Restart installs it and relaunches in a second or two ([desktop.md](desktop.md#updates)).
+
+Anyone can check that a download came from this workflow and commit: `gh attestation verify dorks-v<version>.dmg --repo handlemotion/dorks`.
 
 ## npm packages
 
@@ -25,6 +27,14 @@ Versions are kept with [Changesets](https://github.com/changesets/changesets). T
 - **The build failed.** Fix it on `main` (any push re-runs the workflow, and it rebuilds any version without a published release), or run **Desktop release** by hand on `main`. A draft a failed run left behind is deleted first.
 - **A bad release went out.** Ship a fix as the next patch. Editing a published release to a draft takes it off `releases/latest`, so installed apps stop being offered it, but anyone who updated keeps it.
 - **A test build without publishing:** run **Desktop release** by hand with `unsigned`; it makes a draft pre-release `desktop-test-<n>` and touches nothing users see.
+
+## Speed
+
+Merge to published release takes about 5 minutes, nearly all of it on the macOS runner. What it spends and why:
+
+- **No pnpm store cache on macOS.** Restoring the 1.2 GB store took about 100 s (mostly untarring on the runner), longer than installing from the registry, and the store crowded the Rust caches out of the repository's 10 GB cache budget. The Linux CI jobs keep it.
+- **Rust: the dependency build is cached** (`Swatinem/rust-cache`), so only the two workspace crates compile. The release profile uses thin LTO; fat LTO with one codegen unit compiled the app crate single-threaded (2 min 37 s of the 0.22.0 release) to make the shell binary 2.6 MB smaller, about 3% of a bundle that is mostly the Bun sidecar. Thin LTO builds it in parallel (locally 28 s instead of 40 s).
+- **Notarization** (about 30 s) and the `.dmg` (about 30 s) are Apple's and the bundler's; nothing to cache.
 
 ## One-time setup (done)
 

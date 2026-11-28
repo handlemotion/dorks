@@ -135,19 +135,21 @@ pnpm --filter @dorks/desktop prepare:stub # stand-in server + placeholder page, 
 
 Release builds update themselves from GitHub Releases with Tauri's updater (`src/updater.rs`). Local and unsigned builds do not have the `updater` cargo feature: their status is `unsupported` and nothing about updates shows.
 
-- **Check.** 10 seconds after launch, then every 15 minutes, the shell fetches `https://github.com/handlemotion/dorks/releases/latest/download/latest.json` (the endpoint the release workflow bakes in) and compares its version with the app's (`version` in `tauri.conf.json`). A failed check (offline, GitHub down) is logged and shows nothing.
+- **Check.** 10 seconds after launch, then every 15 minutes, the shell fetches `https://github.com/handlemotion/dorks/releases/latest/download/latest.json` (the endpoint the release workflow bakes in) and compares its version with the app's (`version` in `tauri.conf.json`). A failed check (offline, GitHub down) is logged and shows nothing. Requests time out after 10 minutes so a stalled one cannot stop later checks.
+- **Background download.** A check that finds a newer version downloads its bundle (about 35 MB) and verifies the signature before offering it, so the prompt usually arrives as "Update ready" and Restart only installs and relaunches. If that download fails, the update is offered as "Update available" and Update downloads it with a progress bar; the next check tries the background download again. The bundle is kept in memory until it is installed or a newer one replaces it.
+- **Safety.** The bundle's minisign signature must match the public key baked into the app, and with `requireSignedVersion` (set by the release workflow) the version in the signature's trusted comment must equal the one `latest.json` announces, so a tampered `latest.json` cannot pass off an older signed bundle as new. The bundle is downloaded from `github.com/<repo>/releases/download/…` (GitHub's CDN), not the rate-limited `api.github.com`.
 - **Status**, from `update_status()` and every `dorks://update` event, tagged by `state`:
 
   | `state` | Fields | Shown |
   |---|---|---|
   | `unsupported` | | nothing (a build that cannot update, or a plain browser) |
   | `idle` | `checking` | nothing |
-  | `available` | `version`, `notes` | the sidebar prompt with Update; the menu bar's "Update to Dorks x…" |
+  | `available` | `version`, `notes`, `ready` | the sidebar prompt: "Update ready" with Restart when `ready`, else "Update available" with Update; the menu bar's "Restart to Update to Dorks x" or "Update to Dorks x…" |
   | `downloading` | `version`, `downloaded`, `total` | the prompt with a progress bar; "Downloading Update… n%" |
   | `installing` | `version` | "Installing update, Dorks will restart" |
   | `failed` | `version`, `message` | "Update failed" with Try again (the message is the prompt's tooltip) |
 
-- **Install.** Update in the sidebar (`UpdatePrompt`, a solid brand-blue block above Settings) or in the menu bar downloads the bundle, checks its signature against the public key baked into the app, replaces `Dorks.app`, stops the server like Quit does, and relaunches. On macOS the relaunch waits for the old process to exit and then opens `Dorks.app` normally; Tauri's own restart runs `open -n` while the old process is alive, which leaves a second Dorks icon in the Dock. The menu bar item reads "Check for Updates…" otherwise, and says "Dorks Is Up to Date" for a few seconds after a check it started finds nothing.
+- **Install.** Restart (or Update) in the sidebar (`UpdatePrompt`, a solid brand-blue block above Settings) or in the menu bar installs the downloaded bundle (downloading it first when it is not `ready`), checks its signature again, replaces `Dorks.app`, stops the server like Quit does, and relaunches. On macOS the relaunch waits for the old process to exit and then opens `Dorks.app` normally; Tauri's own restart runs `open -n` while the old process is alive, which leaves a second Dorks icon in the Dock. The menu bar item reads "Check for Updates…" otherwise, and says "Dorks Is Up to Date" for a few seconds after a check it started finds nothing.
 - **Trying the prompt without a release:** the web app's `UpdatePromptView` takes a status as a prop; in a browser, a stand-in `window.__TAURI__` whose `invoke('update_status')` returns one of the states above shows it.
 
 Ship an update: merge the **Release Dorks** PR ([releasing.md](releasing.md)). The release workflow builds, signs and publishes it, and installed apps pick it up within 15 minutes. The version must be newer than the installed one, or the updater never offers it; Changesets only ever bumps it up.
@@ -156,7 +158,7 @@ Ship an update: merge the **Release Dorks** PR ([releasing.md](releasing.md)). T
 
 One-time signing setup: `apps/desktop/scripts/release-setup.sh csr` makes a key and a certificate request to upload to Apple, and `release-setup.sh secrets` (after Apple issues the certificate) builds the `.p12` and sets the secrets and the updater public key below with your own `gh` login. Key material stays in `~/.dorks-release`, never in the repo.
 
-`.github/workflows/desktop-release.yml` builds the app for Apple silicon (no Intel build for now), signs it with a Developer ID certificate, notarizes it, uploads the `.dmg`, the updater bundle and `latest.json` to the release `desktop-v<version>` and publishes it. `release.yml` calls it when a merged release PR puts a new version on `main` ([releasing.md](releasing.md)); run it by hand to retry, or with `unsigned` for a test build.
+`.github/workflows/desktop-release.yml` builds the app for Apple silicon (no Intel build for now), signs it with a Developer ID certificate, notarizes it, checks the app, the `.dmg` and the updater bundle with `codesign`, `spctl` and `stapler` as Gatekeeper would, writes `latest.json` (`scripts/updater-manifest.mjs`, which refuses a signature made for another version), attests the `.dmg` and the updater bundle's build provenance, uploads all of it to the draft release `desktop-v<version>` and publishes it last. `release.yml` calls it when a merged release PR puts a new version on `main` ([releasing.md](releasing.md)); run it by hand to retry, or with `unsigned` for a test build.
 
 One-time setup, in the repository settings. Nothing secret is in the repo.
 
