@@ -6,6 +6,10 @@ Start with [docs/development.md](docs/development.md) (layout, dev loop, tests) 
 
 - Branch from and target `main` by default.
 - Only continue on, or branch from, another feature branch when the work truly stacks on unmerged changes (it cannot work without them). If unsure, use `main`.
+- **PRs that conflict with each other, or build on each other, go in one stack made with [`gh stack`](https://github.com/github/gh-stack)** (installed as a `gh` extension), never by hand: no branches based on each other by hand, no manual retargeting of PR bases, no merge-main-into-branch workarounds. Before opening a PR, trial-merge it against your other open branches; if any conflict, stack them.
+  - New stack, or adopt existing branches bottom to top: `gh stack init <bottom> … <top>`. Add a layer: `gh stack add <branch>`.
+  - Update after `main` moves or a lower layer changes: `gh stack rebase` (resolve, `git add`, `gh stack rebase --continue`), then `gh stack submit --auto --open` to push, open missing PRs, set every base and link the stack on GitHub.
+  - A layer was merged: `gh stack rebase` again. If its now-empty branch stays in the stack, `gh stack unstack --local` and `gh stack init` the open branches again (`gh stack modify` needs an interactive terminal).
 
 ## Releases
 
