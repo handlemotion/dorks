@@ -6,9 +6,10 @@ import { Button } from '@dorks/ui/button'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { LocalAccessContext } from './LocalRequest'
+import { CARD_BLEED } from './ShipCard'
 
-// The agent asks the owner to merge one of its PRs (docs/autonomy.md, "Asking to merge"). While it waits, a compact card: the PR, the
-// agent's note, Merge / Not now. Merge merges the commit the agent asked about, so a later push is never merged unseen. Once answered,
+// The agent asks the owner to merge one of its PRs (docs/autonomy.md, "Asking to merge"). While it waits, one row: the PR, its title,
+// Not now / Merge. Merge merges the commit the agent asked about, so a later push is never merged unseen. Once answered,
 // one line in the thread.
 
 type MergeBlock = Extract<Block, { kind: 'merge' }>
@@ -44,37 +45,36 @@ function MergePrompt({ block }: { block: MergeBlock }) {
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
   const answer = (merge: boolean) => ctx && void run(() => actions.decideMerge(ctx.dorkId, block.requestId, { merge }))
-  // The same raised block as the computer-access card: the surface fill with its hairline, one padded block.
+  // One row on the surface fill, edged like the thread's other cards: the merge icon, the PR and its title, then Not now / Merge. The agent's note
+  // (usually what it just said above) and the commit it asked about are in the row's tooltip.
+  const tip = [`${agent} wants to merge ${label(block)} at ${block.sha.slice(0, 7)}`, block.note].filter(Boolean).join('\n\n')
   return (
-    <div role="alert" data-testid="merge-request" data-status="pending" className="flex w-full min-w-0 flex-col gap-3 rounded-[6px] border border-surface-line bg-surface px-4 py-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="flex min-w-0 items-center gap-2.5 text-sm text-foreground">
-          <GitMergeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 truncate">
-            {agent} wants to merge{' '}
-            <a href={block.url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
-              {label(block)}
-            </a>
+    <div
+      role="alert"
+      aria-label={`${agent} wants to merge ${label(block)}`}
+      data-testid="merge-request"
+      data-status="pending"
+      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col rounded-[6px] border border-surface-line bg-surface py-1.5`}
+    >
+      <div className="flex min-w-0 items-center gap-2 text-sm" title={tip}>
+        <GitMergeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <a href={block.url} target="_blank" rel="noreferrer" className="shrink-0 tabular-nums underline-offset-2 hover:underline">
+          #{block.number}
+        </a>
+        <span className="min-w-0 truncate text-muted-foreground">{block.title}</span>
+        {ctx && (
+          <span className="ml-auto flex shrink-0 gap-1 pl-3">
+            <Button size="sm" variant="ghost" disabled={pending} onClick={() => answer(false)}>
+              Not now
+            </Button>
+            <Button size="sm" disabled={pending} onClick={() => answer(true)}>
+              Merge
+            </Button>
           </span>
-        </p>
-        <p className="truncate pl-6.5 text-sm text-foreground" title={block.title}>
-          {block.title}
-        </p>
-        {block.note && <p className="pl-6.5 text-sm text-muted-foreground">{block.note}</p>}
-        <p className="pl-6.5 font-mono text-xs text-muted-foreground">At {block.sha.slice(0, 7)}</p>
+        )}
       </div>
-      {ctx && (
-        <div className="flex flex-wrap gap-2 pl-6.5">
-          <Button size="sm" disabled={pending} onClick={() => answer(true)}>
-            Merge
-          </Button>
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => answer(false)}>
-            Not now
-          </Button>
-        </div>
-      )}
       {error && (
-        <p role="alert" className="pl-6.5 text-xs text-destructive">
+        <p role="alert" className="pb-1 pl-6 text-xs text-destructive">
           {error}
         </p>
       )}
