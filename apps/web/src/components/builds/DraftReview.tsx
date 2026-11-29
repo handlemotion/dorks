@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronRightIcon, GitBranchIcon, ServerIcon, SparklesIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
-import type { BuildTwin, BuildView, DraftView } from '@dorks/client'
+import type { BuildPreviewEnv, BuildView, DraftView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
@@ -15,7 +15,7 @@ import { sizeOf, ago, firstLine, runStatus, runTook } from './format'
 import { Tag, ROW, RowText, Page, BuildCrumb, RunIcon } from './shared'
 import { type DiffLine, diffLines, repoChangesOf, serviceChangesOf } from './diff'
 import { serviceWhere } from './Services'
-import { loadText } from './TwinEngine'
+import { loadText } from './PreviewEnv'
 
 function Diff({ lines, label }: { lines: DiffLine[]; label: string }) {
   return (
@@ -72,36 +72,43 @@ function DraftNote({ build, draft }: { build: BuildView; draft: DraftView }) {
   )
 }
 
-/** The Twin Engine an agent's draft proposes, against the build's. */
-function TwinChange({ build, twin }: { build: BuildView; twin: BuildTwin | null }) {
+/** The Preview environment an agent's draft proposes, against the build's. */
+function PreviewEnvChange({ build, previewEnv }: { build: BuildView; previewEnv: BuildPreviewEnv | null }) {
   return (
-    <SettingsSection title="Twin Engine">
-      <SettingsGroup label="twin engine change">
-        {twin === null ? (
+    <SettingsSection title="Preview environment">
+      <SettingsGroup label="preview environment change">
+        {previewEnv === null ? (
           <div className={ROW}>
-            <span className="flex-1">The Twin Engine</span>
+            <span className="flex-1">The Preview environment</span>
             <Tag tone="removed">Removed</Tag>
           </div>
         ) : (
           <>
-            {twin.service && (
+            {previewEnv.service && (
               <div className={ROW}>
-                <RowText title={<span className="font-mono text-xs">{twin.service}</span>} description={twin.ready ? `ready at ${twin.ready}` : 'the service an A/B run starts'} />
-                <Tag tone={build.twin?.service === twin.service ? undefined : 'added'}>{build.twin?.service === twin.service ? 'Service' : 'New service'}</Tag>
+                <RowText title={<span className="font-mono text-xs">{previewEnv.service}</span>} description={previewEnv.ready ? `ready at ${previewEnv.ready}` : 'the service an A/B run starts'} />
+                <Tag tone={build.previewEnv?.service === previewEnv.service ? undefined : 'added'}>{build.previewEnv?.service === previewEnv.service ? 'Service' : 'New service'}</Tag>
               </div>
             )}
-            {twin.load && twin.load.length > 0 && (
-              <pre aria-label="twin engine requests" className="overflow-x-auto px-4 py-2.5 font-mono text-xs leading-5">
-                {loadText(twin.load)}
+            {previewEnv.load && previewEnv.load.length > 0 && (
+              <pre aria-label="preview environment requests" className="overflow-x-auto px-4 py-2.5 font-mono text-xs leading-5">
+                {loadText(previewEnv.load)}
               </pre>
             )}
-            {(twin.envVar || twin.migrations || twin.seed) && (
+            {(previewEnv.envVar || previewEnv.migrations || previewEnv.seed) && (
               <div className={ROW}>
                 <RowText
-                  title={twin.envVar ? <span className="font-mono text-xs">{twin.envVar}</span> : 'Database'}
-                  description={[twin.orm, twin.migrations && `migrate: ${twin.migrations}`, twin.seed && `seed: ${twin.seed}`, twin.evidence && `from ${twin.evidence}`].filter(Boolean).join(' · ')}
+                  title={previewEnv.envVar ? <span className="font-mono text-xs">{previewEnv.envVar}</span> : 'Database'}
+                  description={[
+                    previewEnv.orm,
+                    previewEnv.migrations && `migrate: ${previewEnv.migrations}`,
+                    previewEnv.seed && `seed: ${previewEnv.seed}`,
+                    previewEnv.evidence && `from ${previewEnv.evidence}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 />
-                {twin.envVar && twin.envVar !== build.twin?.envVar && <Tag tone="added">Production data</Tag>}
+                {previewEnv.envVar && previewEnv.envVar !== build.previewEnv?.envVar && <Tag tone="added">Production data</Tag>}
               </div>
             )}
           </>
@@ -225,7 +232,7 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
           </SettingsSection>
         )}
 
-        {draft.twin !== undefined && <TwinChange build={build} twin={draft.twin} />}
+        {draft.previewEnv !== undefined && <PreviewEnvChange build={build} previewEnv={draft.previewEnv} />}
 
         {draft.vars.length > 0 && (
           <SettingsSection title="Variables">
