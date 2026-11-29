@@ -1,7 +1,7 @@
 import { buildTwin, twinRequest, type BuildTwin } from "@dorks/shared";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -94,6 +94,14 @@ export function readPlan(dir: string): Plan {
   return resolvePlan({ repo: raw, build: null, repoRoot: dir });
 }
 
+function realPath(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
 function buildServiceSpec(name: string, build: BuildContext | null, repoRoot: string, what: string): ServiceSpec {
   const s = build?.services.find((x) => x.name === name);
   if (!s)
@@ -102,7 +110,8 @@ function buildServiceSpec(name: string, build: BuildContext | null, repoRoot: st
     );
   if (!s.port) throw new PlanError(`${what}: the build service "${name}" has no port, so nothing can send it requests`);
   // A build service's directory is under ~/work. The run needs it relative to the repository, so base's checkout runs it in the same place.
-  const rel = relative(repoRoot, resolve(build!.workDir, s.cwd ?? ""));
+  // Real paths on both sides: git names the repository by its real path (/private/tmp on macOS, a symlinked home), the build by its own.
+  const rel = relative(realPath(repoRoot), realPath(resolve(build!.workDir, s.cwd ?? "")));
   const inside = !rel.startsWith("..") && !isAbsolute(rel);
   return { command: s.command, port: s.port, cwd: inside && rel ? rel : undefined, name: s.name };
 }
