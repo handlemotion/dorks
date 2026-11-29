@@ -6,7 +6,7 @@ import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
  * A message's hover toolbar, ported from aicss's Message Actions (https://www.aicss.dev/components/message-actions): same behaviour,
  * geometry and motion, its CSS module rewritten as Tailwind on the app's tokens. Where the app's rules differ, the rules win: the
  * app's own Tip tooltip, 12px text, 6px controls, no shadow (the hairline border is the reference's, kept on request). Rate (a final
- * answer only), copy and reply: no reactions, no More menu. `HoverActions` places it on a message, with its time in the left gutter.
+ * answer only), copy and reply: no reactions, no More menu. `HoverActions` places it on a message, led by its time.
  */
 
 const BUTTON =
@@ -20,9 +20,6 @@ const cn = (...names: (string | false | null | undefined)[]) => names.filter(Boo
 
 type Vote = 'up' | 'down' | null
 
-/** The time's gutter left of a message, `w-10`. */
-const GUTTER = 40
-
 // Built once: a formatter is costly to make, and every message in a long transcript formats its time.
 const ABSOLUTE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 const CLOCK = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -31,7 +28,7 @@ function formatAbsolute(date: Date) {
   return ABSOLUTE.format(date)
 }
 
-/** "4:17": the clock time alone, short enough for the transcript's 30px gutter. The tooltip carries the date. */
+/** "4:17": the clock time alone, short enough to lead the toolbar. The tooltip carries the date. */
 function formatClock(date: Date) {
   return CLOCK.formatToParts(date)
     .filter((p) => p.type !== 'dayPeriod')
@@ -50,7 +47,7 @@ export function MessageActions({
 }: {
   /** What Copy puts on the clipboard. */
   text: string
-  /** Shown before the buttons: the message's time, when the left gutter is the chat TOC's. */
+  /** Shown before the buttons: the message's time. */
   lead?: ReactNode
   /** Show Good / Bad response (the agent's final answers). */
   rate?: boolean
@@ -159,35 +156,21 @@ export function MessageActions({
 }
 
 /**
- * A message with its toolbar and time: hidden until the pointer is over the message or focus is in it, then the toolbar at its
- * top-right corner, just above it (24px tall, 4px clear of the text), and the time left of its first line, centered in the 40px gutter: the
- * transcript is inset 20px
- * more than the composer, so the time's center falls on the composer's left edge. The message's scroller item paints with
- * `content-visibility: auto`, which clips what is pulled outside it, so the items keep room above and left of it (see ChatBlock).
+ * A message with its toolbar: hidden until the pointer is over the message or focus is in it, then at its top-right corner, just above
+ * it (24px tall, 4px clear of the text), led by the message's clock time. The message's scroller item paints with
+ * `content-visibility: auto`, which clips what is pulled outside it, so the items keep room above it (see ChatBlock).
  */
 export function HoverActions({
   children,
   className,
   sentAt,
-  timeClassName,
   ...actions
 }: Parameters<typeof MessageActions>[0] & {
   children: ReactNode
   className?: string
-  /** When the message was sent: its clock time shows in the left gutter on hover. */
+  /** When the message was sent: its clock time leads the toolbar. */
   sentAt?: Date
-  /** Moves the time down to the message's first line (a bubble's padding). */
-  timeClassName?: string
 }) {
-  // The gutter left of the message is the chat TOC's when the two overlap (a narrow pane): the time then moves into the toolbar.
-  // Measured when the message is hovered or focused, the only times the time shows.
-  const [timeInBar, setTimeInBar] = useState(false)
-  const place = (el: HTMLElement) => {
-    if (!sentAt) return
-    const toc = el.closest('[data-slot="message-scroller-viewport"]')?.parentElement?.querySelector<HTMLElement>(':scope > [data-chat-toc]')
-    const box = toc?.getBoundingClientRect()
-    setTimeInBar(!!box && box.width > 0 && el.getBoundingClientRect().left - GUTTER < box.right)
-  }
   const time = sentAt && (
     <Tip label={formatAbsolute(sentAt)}>
       <time dateTime={sentAt.toISOString()} className="cursor-default text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -196,23 +179,13 @@ export function HoverActions({
     </Tip>
   )
   return (
-    <div data-testid="hover-actions" className={cn('group/msg relative min-w-0', className)} onPointerEnter={(e) => place(e.currentTarget)} onFocus={(e) => place(e.currentTarget)}>
-      {time && !timeInBar && (
-        <span
-          className={cn(
-            'absolute top-0 right-full flex h-[1lh] w-10 items-center justify-center opacity-0 transition-opacity duration-150 ease-out group-focus-within/msg:opacity-100 group-hover/msg:opacity-100 motion-reduce:transition-none',
-            timeClassName,
-          )}
-        >
-          {time}
-        </span>
-      )}
+    <div data-testid="hover-actions" className={cn('group/msg relative min-w-0', className)}>
       {children}
-      {/* The whole rail above the message, from the time gutter to the toolbar, belongs to it while it shows: the pointer can go up to
-          the toolbar on any path without leaving the message. `pb-1`, not a margin, so the 4px gap is part of the rail too. Pointer
-          events only while shown, so it never takes hover from the message above. */}
-      <div className="pointer-events-none absolute right-0 bottom-full -left-10 z-10 flex justify-end pb-1 opacity-0 transition-opacity duration-150 ease-out group-focus-within/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 motion-reduce:transition-none">
-        <MessageActions {...actions} lead={timeInBar && time} />
+      {/* The whole rail above the message belongs to it while it shows: the pointer can go up to the toolbar on any path without
+          leaving the message. `pb-1`, not a margin, so the 4px gap is part of the rail too. Pointer events only while shown, so it
+          never takes hover from the message above. */}
+      <div className="pointer-events-none absolute right-0 bottom-full left-0 z-10 flex justify-end pb-1 opacity-0 transition-opacity duration-150 ease-out group-focus-within/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 motion-reduce:transition-none">
+        <MessageActions {...actions} lead={time} />
       </div>
     </div>
   )

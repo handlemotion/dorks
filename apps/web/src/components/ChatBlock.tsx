@@ -539,8 +539,8 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
             </div>
           )}
           {text && (
-            <HoverActions className="flex w-fit max-w-[80%] flex-col items-end self-end" timeClassName="top-2 mr-1" text={text} sentAt={block.at ? new Date(block.at) : undefined}>
-              {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the time sits just left of it. */}
+            <HoverActions className="flex w-fit max-w-[80%] flex-col items-end self-end" text={text} sentAt={block.at ? new Date(block.at) : undefined}>
+              {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
                 {/* The composer's grey in light, white in dark (see packages/ui/README.md). `!` beats the bubble variant background. */}
                 <BubbleContent className="rounded-[10px]! px-3! py-2! whitespace-pre-wrap bg-user-bubble! text-(length:--text-message)! text-user-bubble-foreground!">{text}</BubbleContent>
@@ -560,9 +560,9 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
 const AgentEntry = memo(
   function AgentEntry({ id, blocks, onOpenSteps }: { id: string; blocks: AgentBlock[]; onOpenSteps?: (keys: string[]) => void }) {
     return (
-      // `-mt-7 pt-7 -ml-10 pl-10`: paint room for a first message's hover toolbar and for the times in the left gutter, and on the right
+      // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on the right
       // for cards that bleed past the column (`CARD_BLEED`), without moving the layout.
-      <MessageScrollerItem messageId={id} className="-mt-7 -mr-[var(--card-bleed,0px)] -ml-10 pt-7 pr-[var(--card-bleed,0px)] pl-10">
+      <MessageScrollerItem messageId={id} className="-mt-7 -mr-[var(--card-bleed,0px)] pt-7 pr-[var(--card-bleed,0px)]">
         <Message {...{ [REPLY_SOURCE]: '' }}>
           <MessageContent className="gap-3">
             {turns(blocks).map((turn, i) => (
