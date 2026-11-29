@@ -50,8 +50,8 @@ export async function preparePicture(file: File): Promise<Blob> {
 
 /**
  * The part of the picture inside a thin plain border, in its own pixels, or null without one. The border is the colour all four corners
- * share (any fully transparent pixel counts as the same); corners that differ mean there is none, and so does one wider than MAX_BORDER. Found on a small copy, then
- * widened by one of its pixels so trimming never cuts into the picture.
+ * share (any fully transparent pixel counts as the same); corners that differ mean there is none, and so does one wider than MAX_BORDER.
+ * Found on a small copy: its pixels where picture meets border are a blend of the two, so they count as picture and nothing is cut.
  */
 function contentBox(bitmap: ImageBitmap): Box | null {
   const scale = Math.min(1, PROBE / Math.max(bitmap.width, bitmap.height))
@@ -88,9 +88,9 @@ function contentBox(bitmap: ImageBitmap): Box | null {
   if (bottom < 0) return null // one colour throughout: nothing to trim to
   if (top === 0 && left === 0 && bottom === h - 1 && right === w - 1) return null
   if (Math.max(left, w - 1 - right) > w * MAX_BORDER || Math.max(top, h - 1 - bottom) > h * MAX_BORDER) return null
-  const x0 = Math.max(0, Math.floor((left - 1) / scale))
-  const y0 = Math.max(0, Math.floor((top - 1) / scale))
-  const x1 = Math.min(bitmap.width, Math.ceil((right + 2) / scale))
-  const y1 = Math.min(bitmap.height, Math.ceil((bottom + 2) / scale))
+  const x0 = Math.max(0, Math.floor(left / scale))
+  const y0 = Math.max(0, Math.floor(top / scale))
+  const x1 = Math.min(bitmap.width, Math.ceil((right + 1) / scale))
+  const y1 = Math.min(bitmap.height, Math.ceil((bottom + 1) / scale))
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
