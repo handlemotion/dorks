@@ -83,7 +83,7 @@ The pattern to copy for any toolbar:
 - Separate with fill and spacing first; a hairline (`border`, 6%) when fill can't; never a shadow.
 - Lines are **full or absent**: a divider spans its whole container, and the last row of a list or grid keeps its bottom line.
   Grids split tiles with each tile's right and bottom edge, the container hiding only the outer right one.
-- Dropdown menus have a 6% hairline, a soft two-layer shadow (the app's only one), 32px rows with a fill that springs between
+- Dropdown menus have a 6% hairline, a soft two-layer shadow (the app's only one), 30px rows (the sidebar's row height) with a fill that springs between
   them. Cards and dialogs have no ring or shadow.
 - Radii are concentric: an inner radius is the outer minus the padding between them.
 - A pull request always shows its state, from `prStatus` / `PrIcon` (`apps/web/src/components/PrStatus.tsx`), wherever it appears (PR
