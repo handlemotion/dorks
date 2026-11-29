@@ -19,11 +19,12 @@ import {
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 
 /**
- * The menu popup: a hairline and the app's one soft shadow. Shared with the context menu so there is still only one. A menu taller
+ * The menu popup: a hairline and the app's one soft shadow. Shared with the context menu so there is still only one. The shadow is
+ * only under the menu: each layer's spread is minus its blur, so nothing shows at the sides or the top. A menu taller
  * than the room it has still scrolls, but without a scrollbar track (a classic always-on bar dwarfs a menu's rows).
  */
 export const MENU_POPUP_CLASS =
-  "relative z-50 flex max-h-(--available-height) min-w-40 flex-col gap-0.5 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-[10px] border border-border bg-popover p-1 text-popover-foreground shadow-[0_1px_2px_-1px_rgb(0_0_0/0.04),0_6px_10px_-6px_rgb(0_0_0/0.07)] outline-none";
+  "relative z-50 flex max-h-(--available-height) min-w-40 flex-col gap-0.5 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-[10px] border border-border bg-popover p-1 text-popover-foreground shadow-[0_2px_3px_-3px_rgb(0_0_0/0.06),0_10px_12px_-12px_rgb(0_0_0/0.10)] outline-none";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
