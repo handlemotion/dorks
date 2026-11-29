@@ -1,33 +1,35 @@
 import { toast } from 'sonner'
 import type { Person } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
-import { useCloudPlace } from '../components/CloudPlace'
-import { useTeamView } from '../components/Teammates'
+import { useTeamMembers, useTeamView } from '../components/Teammates'
+
+/** What the people of a chat are read from: who started it and who was added to it (docs/cloud.md). */
+export type PeopleChat = { id: string; createdBy?: Person; people?: Person[] }
+
+export type PeopleEdit = { candidates: Person[]; has: (id: string) => boolean; toggle: (person: Person) => void }
 
 /**
- * Who sees a chat in a Teams org on Dorks Cloud: only who started it, until they share it with the team (and they can make it private
- * again). `sharing(chat)` is the switch for a chat you started there, else undefined (a teammate's chat, an automation's, another place).
+ * Who a chat in a team org is shared with, and how to change it: the chat bar's + and a sidebar row's Add people. `candidates` are the
+ * teammates who could be in it (not you, not who started it), `has` says who is. Undefined outside a team org.
  */
-export function useChatSharing(): (chat: { id: string; shared?: boolean; createdBy?: Person }) => { shared: boolean; label: string; toggle: () => void } | undefined {
+export function useChatPeople(): ((chat: PeopleChat) => PeopleEdit) | undefined {
   const { team, isSelf } = useTeamView()
+  const members = useTeamMembers()
   const { actions } = useDorksClient()
+  if (!team) return undefined
   return (chat) => {
-    if (!team || chat.shared === undefined || !chat.createdBy || !isSelf(chat.createdBy.id)) return undefined
-    const shared = chat.shared
+    const people = chat.people ?? []
+    const has = (id: string) => people.some((p) => p.id === id)
     return {
-      shared,
-      label: shared ? 'Make private' : 'Share with team',
-      toggle: () =>
-        void actions.shareDork(chat.id, !shared).then(
-          () => toast(shared ? 'Only you can see this chat now' : 'Shared with your team'),
-          (e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not change who sees this chat'),
-        ),
+      candidates: members.filter((m) => !isSelf(m.id) && m.id !== chat.createdBy?.id),
+      has,
+      toggle: (person) => {
+        const added = !has(person.id)
+        // The change shows at once (the client's optimistic edit); only a refusal says anything.
+        void actions
+          .setDorkPeople(chat.id, added ? [...people, person] : people.filter((p) => p.id !== person.id))
+          .catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not change who is in this chat'))
+      },
     }
   }
-}
-
-/** Whether a new chat picks who sees it: in a team that runs on Dorks Cloud. */
-export function useNewChatSharing(): boolean {
-  const place = useCloudPlace()
-  return place?.target.kind === 'cloud' && !!place.org && !place.org.personal
 }

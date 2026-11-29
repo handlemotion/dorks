@@ -755,11 +755,11 @@ export class DorksClient {
         () => this.api.renameDork(id, title),
       );
     },
-    /** Dorks Cloud: shares the chat with the team, or makes it private to who started it again. */
-    shareDork: async (id: string, shared: boolean) => {
+    /** A team org: who the chat is shared with besides who started it (the whole list, as it should be now). */
+    setDorkPeople: async (id: string, people: Person[]) => {
       await this.optimistic(
-        this.dorkEdits(id, (d) => ({ ...d, shared })),
-        () => this.api.shareDork(id, shared),
+        this.dorkEdits(id, (d) => ({ ...d, people })),
+        () => this.api.setDorkPeople(id, people),
       );
     },
     deleteDork: async (id: string) => {
