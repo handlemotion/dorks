@@ -438,8 +438,7 @@ const TOOLS: Tool[] = [
       if (typeof args.path !== "string" && typeof args.url !== "string") {
         throw new ToolError("Give `url` (renders at 2x PNG) or `path` (an image file captured at deviceScaleFactor: 2).");
       }
-      if (typeof args.path === "string") await refuseStale(args.path);
-      const bytes = typeof args.path === "string" ? readImage(args.path) : await renderPage(args.url as string, args);
+      const bytes = typeof args.path === "string" ? await readFreshImage(args.path) : await renderPage(args.url as string, args);
       const mime = sniff(bytes);
       if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
       if (bytes.length > MAX_IMAGE_BYTES) throw new ToolError(`The image is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is 8 MB. Crop it or use a smaller scale.`);
@@ -1014,6 +1013,12 @@ async function refuseStale(path: string) {
       `${path} was captured before your last change (${new Date(changed).toISOString()}), so it shows work that no longer looks like that. Capture it again now, or pass a \`url\` to render the page as it is.`,
     );
   }
+}
+
+/** An image file to share: refused when it is older than the last change (refuseStale), else read. */
+async function readFreshImage(path: string): Promise<Buffer> {
+  await refuseStale(path);
+  return readImage(path);
 }
 
 function readImage(path: string): Buffer {
