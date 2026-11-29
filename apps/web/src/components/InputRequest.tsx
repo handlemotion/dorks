@@ -52,7 +52,7 @@ function InputForm({ block }: { block: InputBlock }) {
       data-testid="input-request"
       data-status="pending"
       autoComplete="off"
-      className="flex w-full min-w-0 flex-col gap-3 rounded-[6px] border border-surface-line bg-surface px-4 py-3"
+      className="my-1.5 flex w-full min-w-0 flex-col gap-3 rounded-[6px] border border-surface-line bg-surface px-4 py-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (ready && !pending) submit()
