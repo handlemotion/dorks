@@ -256,7 +256,7 @@ export class HookService {
 
   /** The stop goes through: the next turn is judged on its own. */
   private allow(): null {
-    this.turnBoundary();
+    void this.turnBoundary();
     return null;
   }
 
