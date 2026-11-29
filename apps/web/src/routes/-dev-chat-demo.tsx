@@ -7,7 +7,7 @@ import { FrameLayout } from '../components/AppFrame'
 import { AppSidebarView } from '../components/AppSidebar'
 import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus } from '../components/AgentStatus'
-import { SubagentsCard } from '../components/SubagentsCard'
+import { SubagentStatus } from '../components/SubagentStatus'
 import { ChatMessages } from '../components/ChatBlock'
 import { ChatToc } from '../components/ChatToc'
 import { ChatDetails } from '../components/ChatDetails'
@@ -192,7 +192,7 @@ const demoBlocks: Block[] = [
     status: 'running',
     input: { command: 'pnpm --filter @dorks/bridge test', description: 'Running the bridge tests' },
   },
-  // Subagents: one done, two running (one in the background, each with a call of its own running), shown by the agents card.
+  // Subagents: one done, two running (one in the background, each with a call of its own running), shown above the status line.
   {
     kind: 'tool',
     id: 'ag1',
@@ -729,7 +729,7 @@ export function Demo() {
                         />
                       </ShownPreviews.Provider>
                       <div>
-                        <SubagentsCard agents={stopped ? [] : subagents(blocks)} onOpen={openSteps} />
+                        <SubagentStatus agents={stopped ? [] : subagents(blocks)} onOpen={openSteps} />
                         <AgentStatus
                           state={stopped ? 'idle' : 'working'}
                           live="live"

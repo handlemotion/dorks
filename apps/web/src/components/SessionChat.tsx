@@ -5,7 +5,7 @@ import { useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSe
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus } from './AgentStatus'
-import { SubagentsCard } from './SubagentsCard'
+import { SubagentStatus } from './SubagentStatus'
 import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
@@ -19,7 +19,7 @@ import { SEND_KEY } from './Reply'
 import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
-import { currentStep, stepLabel, subagents } from '../lib/progress'
+import { currentStep, statusStep, subagents } from '../lib/progress'
 
 export type DorkView = NonNullable<ReturnType<typeof useDork>>
 
@@ -370,13 +370,13 @@ export function SessionChat({
                 </p>
               )}
               <div>
-                <SubagentsCard agents={agents} onOpen={onOpenSteps} />
+                <SubagentStatus agents={agents} onOpen={onOpenSteps} />
                 <AgentStatus
                   state={dork.state}
                   live={live}
                   outcome={view.lastOutcome}
                   attention={needsAttention}
-                  step={current.tool && stepLabel(current.tool)}
+                  step={current.tool && statusStep(current.tool, agents)}
                   since={current.since}
                   problem={problem}
                   onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}

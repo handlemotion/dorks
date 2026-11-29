@@ -142,7 +142,7 @@ export function useProgress() {
 export function currentStep(blocks: readonly Block[]): { tool?: ProgressToolBlock; since?: number } {
   for (let i = blocks.length - 1; i >= 0; i--) {
     const block = blocks[i]
-    // A subagent's own calls are the agents card's to show; the line says what the agent itself is on.
+    // A subagent's own calls are its line's to show; the line says what the agent itself is on.
     if (block.kind === 'tool' && block.status === 'running' && !block.parentId) return { tool: block, since: block.at }
     if (block.kind === 'user') return { since: block.at }
     if (block.kind === 'turn') return {}
@@ -339,7 +339,7 @@ export function latestTasks(blocks: readonly Block[]): ProgressTask[] {
   return [...taskSnapshots(blocks).values()].at(-1) ?? []
 }
 
-/** A subagent the agent started (Claude's `Agent` or `Task` tool), as the agents card under the transcript shows it. */
+/** A subagent the agent started (Claude's `Agent` or `Task` tool), as the lines above the status line show it. */
 export type Subagent = {
   readonly block: ProgressToolBlock
   /** What it was asked to do, in a few words (the call's `description`). */
@@ -386,4 +386,11 @@ function subagent(b: ProgressToolBlock, after: readonly Block[]): Subagent {
     ...(running && step ? { step: stepLabel(step) } : {}),
     ...(b.at !== undefined ? { since: b.at } : {}),
   }
+}
+
+/** The status line's words for the agent's own running call; on a subagent's call, whose line sits just above, how many it waits on. */
+export function statusStep(tool: ProgressToolBlock, agents: readonly Subagent[]): string {
+  const running = agents.filter((a) => a.status === 'running').length
+  if (!isAgentTool(tool.name) || running === 0) return stepLabel(tool)
+  return running === 1 ? 'Waiting on an agent' : `Waiting on ${running} agents`
 }
