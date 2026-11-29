@@ -3,7 +3,7 @@ import { defaultLocationOf, NO_SANDBOXES, sandboxes } from "./plan";
 import { fail, touch, type App } from "../app";
 import { dorkOf, dorkView, eventOf, getDork, isUnread, needsAttentionOf, prStateOf, queuedMessagesOf, type DorkRow, type DorkView, type Provider } from "../data";
 import { insert } from "../db";
-import { dispatch, enqueueConfigure, isAwake, MAX_MESSAGE_CHARS, patchDork, patchRuntime, persistUserMessage, setTimer } from "../lifecycle/dispatch";
+import { dispatch, enqueueConfigure, isAwake, MAX_MESSAGE_CHARS, patchDork, patchRuntime, persistUserMessage, setTimer, sleepsWhenIdle } from "../lifecycle/dispatch";
 import { withoutImages } from "../lib/messageText";
 import { knownModelChoices, validAntigravityModel, validCodexModel, validModelChoice, validOpenCodeModel } from "./models";
 import { validRepo } from "../lib/repo";
@@ -328,6 +328,22 @@ export function interrupt(app: App, dorkId: string) {
     // The queue waits too: a stopped agent does not go on with the next queued message by itself.
     if (dispatch(app, dorkId, { t: "interrupt" })?.effects.includes("interrupt_agent"))
       patchRuntime(app, dorkId, { interruptRequested: true, queueHold: !!app.db.get("SELECT 1 AS x FROM queued_messages WHERE dork_id = ? LIMIT 1", dorkId) });
+  });
+}
+
+/** Wake up (a chat's menu): a sleeping or failed session comes up without a message and waits, idle, until its sleep timer. */
+export function wake(app: App, dorkId: string) {
+  app.db.tx(() => {
+    owned(app, dorkId);
+    if (dispatch(app, dorkId, { t: "wake" })?.rejected) fail("archived", "This session is archived. Restore it to wake it.");
+  });
+}
+
+/** Go to sleep (a chat's menu): an idle cloud session's computer pauses now instead of when its sleep timer fires. A working one is stopped first. */
+export function sleep(app: App, dorkId: string) {
+  app.db.tx(() => {
+    // A local session never sleeps (docs/local-dorks.md): its bridge costs nothing to keep.
+    if (sleepsWhenIdle(owned(app, dorkId))) dispatch(app, dorkId, { t: "sleep" });
   });
 }
 

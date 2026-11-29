@@ -11,9 +11,11 @@ import {
   HashIcon,
   LinkIcon,
   MailOpenIcon,
+  MoonIcon,
   PencilLineIcon,
   SearchIcon,
   SquareArrowOutUpRightIcon,
+  SunIcon,
   Trash2Icon,
   UserPlusIcon,
 } from 'lucide-react'
@@ -32,9 +34,11 @@ import { showPeopleMenu } from './ChatPeople'
 
 /**
  * A chat's actions, one list for its sidebar row's right-click menu and the ••• in its header, with an icon on every row:
- * Rename, Add people (a team org, the row only: the header has the people beside it), Mark as read (when unread), Stop (while it works);
+ * Rename, Add people (a team org, the row only: the header has the people beside it), Mark as read (when unread), then Stop, Go to sleep
+ * or Wake up by the session's state;
  * Open in (its pull requests, the repository and the branch on GitHub) and Copy (link, branch, pull request link, session ID) as submenus;
- * Archive or Restore, and Delete. Only what the chat has shows: no PR rows without a PR, no Stop when it is still.
+ * Archive (Stop and archive while it works) or Restore, and Delete. Only what the chat has shows: no PR rows without a PR, no Stop when
+ * it is still.
  *
  * With a `query` (the header menu's search field) the submenus open up into one flat list of the rows whose full name matches.
  * Rename and Delete open their dialog from `ChatDialogsHost`, so it outlives the menu that asked for it.
@@ -139,7 +143,7 @@ function useChatActions(dork: Dork, link: () => string, at?: { x: number; y: num
     { label: 'Rename', icon: PencilLineIcon, run: () => askChat('rename', dork) },
     ...(people && at ? [{ label: 'Add people…', icon: UserPlusIcon, run: () => showPeopleMenu(at, dork) }] : []),
     ...(dork.unread ? [{ label: 'Mark as read', icon: MailOpenIcon, run: () => void actions.markRead(dork.id).catch(fail('mark it read')) }] : []),
-    ...(dork.state === 'working' ? [{ label: 'Stop', search: 'Stop the agent', icon: CircleXIcon, destructive: true, run: () => void actions.interrupt(dork.id).catch(fail('stop the agent')) }] : []),
+    ...lifecycle(dork, actions),
   ]
   const openIn: Action[] = [
     ...prs.map((p) => ({
@@ -160,10 +164,32 @@ function useChatActions(dork: Dork, link: () => string, at?: { x: number; y: num
   const leave: Action[] = [
     dork.archived
       ? { label: 'Restore', search: 'Restore from archive', icon: ArchiveRestoreIcon, run: () => void archive(dork.id, false).catch(fail('restore the chat')) }
-      : { label: 'Archive', icon: ArchiveIcon, run: () => void archive(dork.id).catch(fail('archive the chat')) },
+      : // Archiving a working chat stops its turn too (the lifecycle machine's archive), so it says so.
+        { label: dork.state === 'working' ? 'Stop and archive' : 'Archive', icon: ArchiveIcon, run: () => void archive(dork.id).catch(fail('archive the chat')) },
     { label: 'Delete', search: 'Delete chat', icon: Trash2Icon, destructive: true, run: () => askChat('delete', dork) },
   ]
   return [edit, [...(openIn.length ? [{ label: 'Open in', icon: SquareArrowOutUpRightIcon, items: openIn }] : []), { label: 'Copy', icon: CopyIcon, items: copy }], leave]
+}
+
+/**
+ * What the session's computer can do next, from its state: Stop a turn while it works, Go to sleep while it waits (the sleep timer, now),
+ * Wake up while it sleeps or after a failure (no message: it comes up and waits). Nothing while it is on its way up or archived.
+ */
+function lifecycle(dork: Dork, actions: ReturnType<typeof useDorksClient>['actions']): Action[] {
+  if (dork.archived) return []
+  switch (dork.state) {
+    case 'working':
+      return [{ label: 'Stop', search: 'Stop the agent', icon: CircleXIcon, destructive: true, run: () => void actions.interrupt(dork.id).catch(fail('stop the agent')) }]
+    case 'idle':
+      // A local session never sleeps (docs/local-dorks.md).
+      if (dork.location === 'local') return []
+      return [{ label: 'Go to sleep', icon: MoonIcon, run: () => void actions.sleep(dork.id).catch(fail('put it to sleep')) }]
+    case 'sleeping':
+    case 'error':
+      return [{ label: 'Wake up', icon: SunIcon, run: () => void actions.wake(dork.id).catch(fail('wake it')) }]
+    default:
+      return []
+  }
 }
 
 // ---- Rename and Delete: their dialogs, mounted once (ChatDialogsHost), so a menu that closes does not take them with it ----
