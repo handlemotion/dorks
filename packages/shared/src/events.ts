@@ -82,6 +82,8 @@ export const clientEvent = z.discriminatedUnion("type", [
     note: z.string().optional(),
     changes: draftChanges.optional(),
   }),
+  // The agent edited its submitted draft, which takes it back from the owner until it submits again.
+  z.object({ ...base, type: z.literal("build_withdrawn"), draftId: z.string(), buildId: z.string().nullable(), buildName: z.string() }),
   z.object({ ...base, type: z.literal("build_decision"), draftId: z.string(), buildId: z.string().nullable(), buildName: z.string(), approved: z.boolean(), reason: z.string().optional() }),
   // A build run this session started, or the image build its approved draft set off: appended again as it moves, one card in the chat.
   z.object({ ...base, type: z.literal("build_run"), run: chatRun }),

@@ -282,7 +282,7 @@ approves → image run → `machine_logs` until it succeeds. Done means the imag
 - **Scope**: own build only, resolved server-side. Codex dorks get the same tools (the bridge registers the `dorks` server with
   Codex too).
 - **No secret values**: tools never return one and never accept one. Logs are redacted. Trial runs have no secrets to leak.
-- **What you review is what you approve**: a submitted draft is frozen (`machine_draft` refuses) until the owner decides, and approval
+- **What you review is what you approve**: editing a submitted draft (`machine_draft`) withdraws it (its chat card shows Withdrawn) until the agent submits again, and approval
   names the version the owner saw (`reviewed`), checked again inside the transaction that applies it.
 - **No unapproved images**: an image run needs `spec_hash == approved_hash`. The owner approves a hash by editing the build or approving a
   draft; the build's page shows the change against the build (script, repos, size) and every variable change, with the agent's reasons.

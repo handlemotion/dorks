@@ -38,8 +38,8 @@ const Sep = () => <span aria-hidden>·</span>
  * the build are one card.
  */
 export function BuildDraftCard({ block }: { block: DraftBlock }) {
-  const waiting = block.approved === null
-  const state = waiting ? 'Waiting for you' : block.approved ? 'Approved' : 'Rejected'
+  const waiting = block.approved === null && !block.withdrawn
+  const state = block.approved === true ? 'Approved' : block.approved === false ? 'Rejected' : block.withdrawn ? 'Withdrawn' : 'Waiting for you'
   const run = block.approved ? block.run : undefined
   return (
     <section
@@ -79,7 +79,7 @@ function ChangeBody({ block }: { block: DraftBlock }) {
     <div className="flex min-w-0 flex-col gap-2">
       {c?.script && <ScriptDiff script={c.script} />}
       {c && <ChangeRows changes={c} />}
-      {block.buildId && block.approved === null && (
+      {block.buildId && block.approved === null && !block.withdrawn && (
         <div>
           <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: block.buildId }} />}>
             Review the change

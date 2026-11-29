@@ -511,13 +511,17 @@ export function writeDraft(app: App, dorkId: string, input: unknown): DraftView 
   return app.db.tx(() => {
     const b = dorkBuild(app, dorkId) ?? proposeBuild(app, dorkId, patch.name);
     const existing = draftOfDork(app, b.id, dorkId);
-    // A submitted draft is frozen until the owner decides: what they review is what they approve.
-    if (existing?.status === "submitted") fail("conflict", "Your draft is waiting for the owner's decision; it cannot change until they approve or reject it.");
-    const live = existing && existing.status === "editing" ? existing : undefined;
+    // Editing a submitted draft withdraws it: what the owner reviews is still what they approve (approval names the version they saw),
+    // and the agent can fix a submission without waiting for the owner to reject it. The draft goes on from what was submitted.
+    const withdrawn = existing?.status === "submitted";
+    if (withdrawn) append(app, dorkId, { type: "build_withdrawn", draftId: existing.id, buildId: b.id, buildName: b.name });
+    const live = existing && (existing.status === "editing" || withdrawn) ? existing : undefined;
     const prev: BuildSpec = live ? JSON.parse(live.spec) : specOf(b, varsOf(app, b.id));
     const prevVars: DraftVar[] = live ? JSON.parse(live.vars) : [];
-    const vars = patch.vars ? mergeChanges(prevVars, patch.vars) : prevVars;
-    const merged = mergeVars(varsOf(app, b.id), vars);
+    const current = varsOf(app, b.id);
+    // Removing a variable the build does not have takes back the draft's own proposal: nothing for the owner to review.
+    const vars = patch.vars ? mergeChanges(prevVars, patch.vars).filter((v) => !v.remove || current.some((c) => c.name === v.name)) : prevVars;
+    const merged = mergeVars(current, vars);
     const spec = specOf(
       { machineType: patch.machineType ?? prev.machineType, setupScript: patch.setupScript ?? prev.setupScript, repos: patch.repos ?? prev.repos, services: patch.services ?? servicesOf(prev) },
       merged,
@@ -529,6 +533,11 @@ export function writeDraft(app: App, dorkId: string, input: unknown): DraftView 
       insert(app.db, "build_drafts", { id: app.uuid(), buildId: b.id, dorkId, baseRev: b.rev, spec, vars, status: "editing", updatedAt: now });
     }
     touch(app, { t: "build", buildId: b.id });
+    if (withdrawn) {
+      touch(app, { t: "builds" });
+      touch(app, { t: "dorks" });
+      touch(app, { t: "dork", dorkId });
+    }
     return draftViewOf(app, draftOfDork(app, b.id, dorkId)!);
   });
 }

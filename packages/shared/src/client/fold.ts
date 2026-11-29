@@ -52,6 +52,8 @@ export type Block =
       /** What the draft changes, as submitted; absent on drafts submitted before the server kept it. */
       changes?: DraftChanges;
       approved: boolean | null;
+      /** The agent edited the draft after submitting it: this card is no longer up for a decision. */
+      withdrawn?: boolean;
       reason?: string;
       at?: number;
       /** The image build approving it started: the card turns into its steps. */
@@ -136,6 +138,15 @@ type Handlers = { [T in ClientEvent["type"]]?: (v: DorkView, e: EventOf<T>) => v
 
 const notice = (v: DorkView, e: ClientEvent, level: "info" | "error", text: string, hook?: NoticeHook) =>
   v.blocks.push({ kind: "notice", id: `n${e.seq}`, level, text, ...(hook ? { hook, at: e.ts } : {}) });
+/** The latest card of this draft still waiting for the owner (not decided, not withdrawn), or -1. */
+function waitingDraft(v: DorkView, draftId: string): number {
+  for (let k = v.blocks.length - 1; k >= 0; k--) {
+    const b = v.blocks[k];
+    if (b.kind === "build" && b.draftId === draftId && b.approved === null && !b.withdrawn) return k;
+  }
+  return -1;
+}
+
 const findLocal = (v: DorkView, requestId: string) => v.blocks.findIndex((b) => b.kind === "local" && b.requestId === requestId);
 const findAssistant = (v: DorkView, id: string) => v.blocks.findIndex((b) => b.kind === "assistant" && b.id === id);
 
@@ -230,13 +241,13 @@ const HANDLERS: Handlers = {
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "verificationRun" }>), run: e.run };
     else v.blocks.push({ kind: "verificationRun", id: `p${e.seq}`, run: e.run, at: e.ts });
   },
+  build_withdrawn(v, e) {
+    const i = waitingDraft(v, e.draftId);
+    if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "build" }>), withdrawn: true };
+  },
   build_decision(v, e) {
     // A session can submit the same draft again after a decision: the decision belongs to the latest card still waiting.
-    let i = -1;
-    for (let k = v.blocks.length - 1; k >= 0 && i < 0; k--) {
-      const b = v.blocks[k];
-      if (b.kind === "build" && b.draftId === e.draftId && b.approved === null) i = k;
-    }
+    const i = waitingDraft(v, e.draftId);
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "build" }>), approved: e.approved, reason: e.reason };
     else notice(v, e, "info", `${e.approved ? "Approved" : "Rejected"} the machine draft for ${e.buildName}${e.reason ? `: ${e.reason}` : ""}`);
   },

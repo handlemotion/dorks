@@ -635,7 +635,7 @@ const TOOLS: Tool[] = [
       "time only, never at session start): write it idempotent and non-interactive, e.g. `sudo apt-get install -y ...`. `repos` is the whole list; each is " +
       "cloned to ~/work/<owner>/<name>, and its `setupScript` runs inside the clone (e.g. `pnpm install`). `vars` changes variables: a plain one may carry " +
       "`value`; for a secret give only the name and why, never a value (the owner types it in). Set `buildTime` only when the setup script needs the " +
-      "value; every variable reaches future sessions' environment anyway. `services` lists the dev servers and services sessions start to test changes (see its schema). Then run it with machine_run. A submitted draft cannot change until the owner decides. " +
+      "value; every variable reaches future sessions' environment anyway. `services` lists the dev servers and services sessions start to test changes (see its schema). Then run it with machine_run. Editing a submitted draft withdraws it from the owner until you machine_submit again. " +
       "On the base machine (no build yet) this proposes a new build named `name` and moves this session onto it.",
     inputSchema: {
       type: "object",
