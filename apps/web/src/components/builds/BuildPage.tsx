@@ -5,7 +5,7 @@ import { useBuild, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
 import { PageHeader } from '../PageHeader'
-import { SettingsSection } from '../settings/kit'
+import { SettingsFormsProvider, SettingsSaveBar, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { canBuild, missingVars } from './format'
 import { Page, BuildCrumb } from './shared'
@@ -50,42 +50,46 @@ function BuildDetails({ build }: { build: BuildView }) {
   const missing = missingVars(build)
   const [settingUp, setSettingUp] = useState(false)
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
-        parent={<BuildCrumb />}
-        title={build.name}
-        actions={
-          <>
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setSettingUp(true)}>
-              Set up with an agent
-            </Button>
-            <SetupDialog build={build} open={settingUp} onOpenChange={setSettingUp} />
-            {build.activeRun ? (
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.cancelRun(build.id, build.activeRun!.id))}>
-                Cancel
+    // Unsaved edits (the name, the setup script) are saved from the header, as on settings pages.
+    <SettingsFormsProvider key={build.id}>
+      <div className="flex h-full min-h-0 flex-col">
+        <PageHeader
+          parent={<BuildCrumb />}
+          title={build.name}
+          actions={
+            <>
+              <SettingsSaveBar />
+              <Button size="sm" variant="ghost" disabled={pending} onClick={() => setSettingUp(true)}>
+                Set up with an agent
               </Button>
-            ) : (
-              <Button size="sm" disabled={pending || !canBuild(build, missing)} onClick={() => void run(() => actions.startRun(build.id, 'image'))}>
-                {build.image ? 'Rebuild' : 'Build'}
-              </Button>
-            )}
-          </>
-        }
-      />
-      <Page>
-        <AgentChanges build={build} />
-        <Overview build={build} />
-        <Repositories build={build} />
-        <SetupScript build={build} />
-        <Services build={build} />
-        <Verification build={build} />
-        <Variables build={build} />
-        <SettingsSection title="Machine">
-          <MachineSize build={build} />
-        </SettingsSection>
-        <Runs build={build} />
-        <NameAndDelete build={build} />
-      </Page>
-    </div>
+              <SetupDialog build={build} open={settingUp} onOpenChange={setSettingUp} />
+              {build.activeRun ? (
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.cancelRun(build.id, build.activeRun!.id))}>
+                  Cancel
+                </Button>
+              ) : (
+                <Button size="sm" disabled={pending || !canBuild(build, missing)} onClick={() => void run(() => actions.startRun(build.id, 'image'))}>
+                  {build.image ? 'Rebuild' : 'Build'}
+                </Button>
+              )}
+            </>
+          }
+        />
+        <Page>
+          <AgentChanges build={build} />
+          <Overview build={build} />
+          <Repositories build={build} />
+          <SetupScript build={build} />
+          <Services build={build} />
+          <Verification build={build} />
+          <Variables build={build} />
+          <SettingsSection title="Machine">
+            <MachineSize build={build} />
+          </SettingsSection>
+          <Runs build={build} />
+          <NameAndDelete build={build} />
+        </Page>
+      </div>
+    </SettingsFormsProvider>
   )
 }

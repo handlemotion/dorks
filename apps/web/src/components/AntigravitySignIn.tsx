@@ -46,7 +46,7 @@ export function CliSignIn({
   const { run, pending, error } = usePending()
   if (signedIn) {
     return onSignOut ? (
-      <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(onSignOut)}>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(onSignOut)}>
         Sign out
       </Button>
     ) : null

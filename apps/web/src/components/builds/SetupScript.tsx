@@ -1,37 +1,29 @@
 import { useEffect, useState } from 'react'
 import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
-import { Button } from '@dorks/ui/button'
 import { Textarea } from '@dorks/ui/textarea'
-import { SettingsGroup, SettingsSaveButton, SettingsSection, SettingsStatus } from '../settings/kit'
-import { usePending } from '../../lib/pending'
-import { Runs } from './Runs'
+import { SettingsGroup, SettingsSection, useSettingsForm } from '../settings/kit'
 
+/** The build's setup script, saved from the page's header. */
 export function SetupScript({ build }: { build: BuildView }) {
   const { actions } = useDorksClient()
   const [text, setText] = useState(build.setupScript)
   useEffect(() => setText(build.setupScript), [build.setupScript])
-  const { run, pending, error } = usePending()
+  useSettingsForm('setup-script', {
+    dirty: text !== build.setupScript,
+    save: () => actions.updateBuild(build.id, { setupScript: text }),
+    reset: () => setText(build.setupScript),
+  })
   return (
     <SettingsSection
       title="Setup script"
-      actions={
-        text !== build.setupScript && (
-          <>
-            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setText(build.setupScript)}>
-              Discard
-            </Button>
-            <SettingsSaveButton form="setup-script-form" pending={pending} />
-          </>
-        )
-      }
       description={
         <>
           Runs once while building, as <code>user</code> with sudo. Stops at the first failure.
         </>
       }
     >
-      <SettingsGroup id="setup-script-form" label="setup script form" onSubmit={() => void run(() => actions.updateBuild(build.id, { setupScript: text }))}>
+      <SettingsGroup label="setup script form">
         <Textarea
           aria-label="setup script"
           rows={8}
@@ -42,7 +34,6 @@ export function SetupScript({ build }: { build: BuildView }) {
           onChange={(e) => setText(e.target.value)}
         />
       </SettingsGroup>
-      <SettingsStatus error={error} />
     </SettingsSection>
   )
 }

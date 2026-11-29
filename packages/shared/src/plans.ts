@@ -26,3 +26,21 @@ export const PLAN_SUMMARIES: Record<PlanId, string> = {
   local: "Free: chats run on your Mac, and you can reach them from your phone while it is on.",
   teams: "One price for the organization: work together in real time, automations around the clock and production-like checks on every PR, with your own Boat key.",
 };
+
+/**
+ * What each plan costs, in cents, as dorks-cloud's PLAN_CONFIG has it (src/entitlements.ts): flat per organization, no seats. The app
+ * shows them on Settings › Billing; Checkout charges what Stripe holds.
+ */
+export const PLAN_PRICES: Record<PlanId, { monthlyCents: number; yearlyCents: number }> = {
+  local: { monthlyCents: 0, yearlyCents: 0 },
+  teams: { monthlyCents: 1000, yearlyCents: 9600 },
+};
+
+/** What each plan includes, a few short lines for its card on Settings › Billing. */
+export const PLAN_FEATURES: Record<PlanId, string[]> = {
+  local: ["Chats run on your Mac", "Your own Claude, Codex and GitHub logins", "Reach your chats from your phone while the Mac is on", "One member"],
+  teams: ["Shared chats and automations around the clock", "Runs in the cloud, also when your Mac is off", "Production-like checks on every PR", "Up to 50 members, one price"],
+};
+
+/** Dorks Teams' free trial on an organization's first checkout. */
+export const TEAMS_TRIAL_DAYS = 14;

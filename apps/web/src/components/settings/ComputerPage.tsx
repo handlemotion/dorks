@@ -45,7 +45,7 @@ export function ComputerPage({ settings }: { settings: Settings }) {
         title="Allowed sessions"
         actions={
           access.sessions.length > 1 ? (
-            <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions())}>
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions())}>
               Stop all
             </Button>
           ) : undefined
@@ -71,7 +71,7 @@ function SessionRow({ session }: { session: LocalSession }) {
       label={session.dorkTitle || 'A session'}
       description={`Allowed ${new Date(session.allowedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}
       control={
-        <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions(session.dorkId))}>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions(session.dorkId))}>
           Stop
         </Button>
       }

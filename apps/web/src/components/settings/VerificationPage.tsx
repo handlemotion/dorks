@@ -11,7 +11,8 @@ import { usePending } from '../../lib/pending'
 import {
   SettingsGroup,
   SettingsGroupBody,
-  SettingsSaveButton,
+  SettingsSubmitButton,
+  SettingsFormGroup,
   SettingsInputRow,
   SettingsPageSkeleton,
   SettingsRow,
@@ -211,17 +212,17 @@ function Choose({ view, act, pending }: { view: VerificationView } & Act) {
               Connect Neon
             </Button>
           ) : (
-            <SettingsSaveButton form="neon-key-form" label="Connect" disabled={!apiKey.trim()} pending={pending} />
+            <SettingsSubmitButton form="neon-key-form" label="Connect" disabled={!apiKey.trim()} pending={pending} />
           )
         }
       >
-        <SettingsGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
+        <SettingsFormGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
           {view.neon.oauthAvailable ? (
             <SettingsRow label="Neon account" description="Not connected" />
           ) : (
             <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
           )}
-        </SettingsGroup>
+        </SettingsFormGroup>
       </SettingsSection>
       {/* No Neon account: the setup agent finds the app's database, the owner gives a read-only URL once, Dorks keeps the copy. */}
       {view.hosted.available && (
@@ -262,7 +263,7 @@ function PickProduction({ act, pending }: Act) {
       title="Production"
       actions={
         advanced ? (
-          <SettingsSaveButton form="prod-url-form" label="Copy" disabled={!url.trim()} pending={pending} />
+          <SettingsSubmitButton form="prod-url-form" label="Copy" disabled={!url.trim()} pending={pending} />
         ) : (
           <Button type="button" size="sm" variant="ghost" onClick={() => setAdvanced(true)}>
             Not on Neon
@@ -272,7 +273,7 @@ function PickProduction({ act, pending }: Act) {
     >
       {/* Dorks branches it, masks personal data on the branch, checks it, and only then lets sessions branch from it. */}
       {advanced ? (
-        <SettingsGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.verificationSource({ url: url.trim(), timezone: tz() }))}>
+        <SettingsFormGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.verificationSource({ url: url.trim(), timezone: tz() }))}>
           <SettingsInputRow
             id="prod-url"
             label="Read-only Postgres URL"
@@ -283,7 +284,7 @@ function PickProduction({ act, pending }: Act) {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-        </SettingsGroup>
+        </SettingsFormGroup>
       ) : (
         <SettingsGroup label="production">
           {projects === null && <SettingsSkeletonRows rows={2} />}
@@ -310,8 +311,8 @@ function HostedUrl({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
   const [url, setUrl] = useState('')
   return (
-    <SettingsSection title="Production" actions={<SettingsSaveButton form="hosted-url-form" label="Copy" disabled={!url.trim()} pending={pending} />}>
-      <SettingsGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.verificationHostedUrl(url.trim(), tz()))}>
+    <SettingsSection title="Production" actions={<SettingsSubmitButton form="hosted-url-form" label="Copy" disabled={!url.trim()} pending={pending} />}>
+      <SettingsFormGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.verificationHostedUrl(url.trim(), tz()))}>
         <SettingsValueRow label="Hosted by Dorks" value={view.hosted.region ?? 'Default region'} />
         {view.previewEnv && <SettingsValueRow label="Found by the setup agent" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
         {view.hosted.awaitingUrl && (
@@ -334,7 +335,7 @@ function HostedUrl({ view, act, pending }: { view: VerificationView } & Act) {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
-      </SettingsGroup>
+      </SettingsFormGroup>
     </SettingsSection>
   )
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleUserIcon, CopyIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react'
+import { CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import { useCloudPlace } from '../CloudPlace'
 import { GeneralPage } from './GeneralPage'
@@ -7,6 +7,7 @@ import { ComputerPage } from './ComputerPage'
 import { CloudPage } from './CloudPage'
 import { VerificationPage } from './VerificationPage'
 import { TeamPage } from './TeamPage'
+import { BillingPage } from './BillingPage'
 import { ConnectionsPage } from './ConnectionsPage'
 import type { RemotePolicy } from './access'
 import { SessionsPage } from './OrganizationPages'
@@ -16,7 +17,7 @@ import { SessionsPage } from './OrganizationPages'
 // and the phone. A page is several titled sections, listed in its table of contents; a section a workspace has no use for is left out
 // (Boat and the base snapshot without sandboxes, Sentry outside a team), and a page that cannot work there is not listed at all.
 
-export const SETTINGS_PAGES = ['general', 'account', 'organization', 'connections', 'sessions', 'computer', 'verification'] as const
+export const SETTINGS_PAGES = ['general', 'account', 'organization', 'billing', 'connections', 'sessions', 'computer', 'verification'] as const
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number]
 
 /** The pages settings had before they were merged, for links and deep links that still name them. */
@@ -24,6 +25,7 @@ const MOVED: Record<string, SettingsPageId> = {
   setup: 'general',
   appearance: 'general',
   cloud: 'account',
+  plan: 'billing',
   agents: 'connections',
   github: 'connections',
   boat: 'connections',
@@ -63,6 +65,8 @@ export const PAGES: SettingsPageDef[] = [
   { id: 'general', title: 'General', icon: <SlidersHorizontalIcon />, group: 'personal', body: (s) => <GeneralPage settings={s} />, remote: 'local' },
   { id: 'account', title: 'Account', icon: <CircleUserIcon />, group: 'personal', body: () => <CloudPage />, remote: 'local' },
   { id: 'organization', title: 'Organization', icon: <UsersIcon />, group: 'workspace', body: () => <TeamPage />, remote: 'local' },
+  // The plan of the org you work in now, and its subscription: Dorks Cloud's, so the same wherever the app is.
+  { id: 'billing', title: 'Billing', icon: <CreditCardIcon />, group: 'workspace', body: () => <BillingPage />, remote: 'local' },
   { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} />, remote: 'edit' },
   { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} />, remote: 'edit' },
   // Local access and the phone are this computer's server's: an org Dorks runs in the cloud has neither.

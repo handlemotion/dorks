@@ -37,7 +37,7 @@ export function PhoneSection() {
               </span>
             }
             control={
-              <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(() => actions.unpairPhone())}>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.unpairPhone())}>
                 Unpair
               </Button>
             }

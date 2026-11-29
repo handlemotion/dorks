@@ -101,7 +101,7 @@ function Connecting() {
 
 /** Where the org cannot pick a server alone: several Macs (or none online), or none at all yet. A way back is always there. */
 /** The Dorks Cloud pages, which work without a server in the org (they run on this Mac's). */
-const CLOUD_PAGE = /^\/(settings\/(cloud|organization)|invite\/[\w-]+)$/
+const CLOUD_PAGE = /^\/(settings\/(cloud|account|organization|billing)|invite\/[\w-]+)$/
 
 function ChooseMachine({ place, machines }: { place: CloudPlace; machines: CloudServer[] }) {
   const navigate = useNavigate()
