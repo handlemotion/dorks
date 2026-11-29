@@ -592,29 +592,30 @@ describe("verify gate", () => {
   });
 });
 
-describe("verification gate", () => {
-  it("holds a PR back once per commit no verification_run started on, only on a box with the engine", async () => {
+describe("PR gate", () => {
+  it("at gh pr create: tested first, then a verification_run on the commit, each asked once per commit", async () => {
     const w = checkout();
     w.commit("a.txt");
-    const head = w.git("rev-parse", "HEAD");
     const verified = new Set<string>();
     let engine: { data: string | null; traces: boolean } | null = { data: "DATABASE_URL", traces: true };
-    const h = service(w.work, { verification: () => engine, verifiedHeads: () => verified });
+    let verdict = '{"verdict": "needs_live_test", "what": "Start api and GET /items."}';
+    const h = service(w.work, { verification: () => engine, verifiedHeads: () => verified, judge: async () => verdict });
     const pre = (command: string) => h.svc.methods["hook.preToolUse"]!({ tool_name: "Bash", tool_input: { command }, cwd: w.dir }) as Promise<any>;
+    const reason = async (command: string) => (await pre(command))?.hookSpecificOutput?.permissionDecisionReason ?? null;
 
+    h.svc.activity.tool("Edit", { file_path: "a.txt" });
     expect(await pre("pnpm test")).toBeNull();
-    const held = await pre("gh pr create --fill");
-    expect(held.hookSpecificOutput.permissionDecision).toBe("deny");
-    expect(held.hookSpecificOutput.permissionDecisionReason).toContain("verification_run");
-    expect(await pre("gh pr create --fill")).toBeNull(); // asked once: the agent may judge there is nothing to verify
+    expect(await reason("gh pr create --fill")).toMatch(/^Before you open this PR: test this change against the real running software/); // walk
+    expect(await reason("gh pr create --fill")).toContain("verification_run"); // then run
+    expect(await reason("gh pr create --fill")).toBeNull(); // each asked once: the agent may judge there is nothing to do
 
     w.commit("b.txt");
+    verdict = '{"verdict": "verified", "what": ""}';
     verified.add(w.git("rev-parse", "HEAD"));
-    expect(await pre("gh stack submit --auto")).toBeNull(); // a run started on this commit
-    expect(verified.has(head)).toBe(false);
+    expect(await pre("gh stack submit --auto")).toBeNull(); // tested, and a run started on this commit
 
     w.commit("c.txt");
     engine = null;
-    expect(await pre("gh pr create --fill")).toBeNull(); // no engine on this box: no gate
+    expect(await pre("gh pr create --fill")).toBeNull(); // tested; no engine on this box, so no run is asked for
   });
 });

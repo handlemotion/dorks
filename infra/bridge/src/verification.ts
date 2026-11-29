@@ -501,7 +501,7 @@ function isDir(p: string): boolean {
 
 // ---- the A/B run
 
-export type Call = (op: "verification", args: Record<string, unknown>) => Promise<any>;
+export type Call = (op: "verification_ab", args: Record<string, unknown>) => Promise<any>;
 /** The bridge's services, so a build service holding the run's port is stopped for the run and started again after. */
 export type ServiceControl = { list: () => Promise<Pick<ServiceStatus, "name" | "port" | "state">[]>; stop: (name: string) => Promise<unknown>; start: (name: string) => Promise<unknown> };
 export type AbOptions = {
@@ -734,7 +734,7 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
   const draft = dirty ? { draft: true } : {};
   const plan = resolvePlan({ repo: readRepoPlan(repo), build: o.build ?? null, repoRoot: repo });
   const rounds = o.rounds ?? plan.rounds;
-  const started = (await o.call("verification", { action: "start", baseSha, headSha, ...draft })) as Started;
+  const started = (await o.call("verification_ab", { action: "start", baseSha, headSha, ...draft })) as Started;
   const writes = started.writes === true;
   const steps = runSteps(o, started, !!started.databases);
   let restart: string | null = null;
@@ -751,7 +751,7 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
     const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common, steps }, notes);
     if (started.environments) steps.set("sentry", "running");
     const report = (final: boolean) =>
-      o.call("verification", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft, steps: steps.steps });
+      o.call("verification_ab", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft, steps: steps.steps });
     const r = started.environments ? await reportUntilIngested(report, o.reportWaitMs ?? 180_000, log, notes) : await report(true);
     if (dirty) notes.push("Head was your working tree with uncommitted changes, so no check was posted. Commit and run again to post it on the PR.");
     return { runId: started.runId, verdict: r.verdict, title: r.title, summary: r.summary, checkUrl: r.checkUrl ?? null, checkNote: r.checkNote ?? null, dirty, notes };
@@ -768,7 +768,7 @@ async function abortRun(o: AbOptions, runId: string, steps: Steps, e: unknown) {
   const why = e instanceof Error ? e.message : String(e);
   steps.fail(why);
   await steps.flushed();
-  await o.call("verification", { action: "abort", runId, steps: steps.steps, error: why.slice(0, 1000) }).catch(() => {});
+  await o.call("verification_ab", { action: "abort", runId, steps: steps.steps, error: why.slice(0, 1000) }).catch(() => {});
 }
 
 /** The run's card steps, with what the server already settled (fresh data) marked. The last two settle when the server reports. */
@@ -783,7 +783,7 @@ function runSteps(o: AbOptions, started: Started, fresh: boolean): Steps {
       sentry: "Traces",
       compare: "Compare",
     },
-    (list) => o.call("verification", { action: "progress", runId: started.runId, steps: list }),
+    (list) => o.call("verification_ab", { action: "progress", runId: started.runId, steps: list }),
   );
   steps.set("data", fresh ? "passed" : "skipped");
   if (!started.environments) steps.set("sentry", "skipped");

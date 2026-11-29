@@ -65,8 +65,8 @@ export function previewMethods(
       if (!["errors", "spans", "p95", "usage"].includes(p.kind as string)) throw new RpcError("invalid", "kind must be errors, spans, p95 or usage");
       return callBackend(t, log, () => t.telemetry(p), true);
     },
-    // `verification`: the A/B run's calls (verification.ts). The server checks the run is this box's, compares and posts the check.
-    verification: async (params) => {
+    // `verification_ab`: the A/B run's calls (verification.ts). The server checks the run is this box's, compares and posts the check.
+    verification_ab: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
       if (!["start", "progress", "report", "abort", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown verification action");
       return callBackend(t, log, () => t.verification(p), true);

@@ -88,7 +88,7 @@ stopping; the gate is the backstop.
 
 ## Verification: A/B on the box (Dorks Teams)
 
-The PR gate (the bridge's PreToolUse hook, `hooks.ts`): on a box with the Verification engine, opening a PR from a commit no `verification_run` started on is refused once, with what to run. The agent runs it, or opens the PR again when the change touches no route, query or migration. The testing gate (Stop, "Live verification") still runs on every turn: it asks that a change was exercised at all, the PR gate that it was compared with the base on production data.
+The PR gate (the bridge's PreToolUse hook, `hooks.ts`): opening a PR is where a change is checked, walk before run. First, was it tested against the running software (the testing judge, on the turn so far)? Then, on a box with the Verification engine, did a `verification_run` start on this commit? Each check refuses the PR once per commit with what to do; the agent does it, or opens the PR again when there is nothing to test or verify. The Stop-time testing gate still covers turns that change code without opening a PR, and edits made after a gated PR.
 
 The **Validation Engine** is the testing above: the agent starts the build's services and exercises its change before it stops. The
 **Verification** (dorks-cloud docs/prod-like-testing.md) adds production's shape: a database branch of scrubbed production as
