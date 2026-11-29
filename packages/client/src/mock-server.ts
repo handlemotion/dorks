@@ -476,8 +476,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const simulateShip = (dorkId: string, pr: { url: string; number: number; title?: string; baseRef?: string; repo?: string }) => {
     const repo = pr.repo ?? pr.url.replace("https://github.com/", "").split("/pull/")[0];
     const start = Date.now();
-    // Each merge its own commit and runs; the production deploy is one log for every merge in it (a deploy that batched them), so two
-    // merges in a row show as one card.
+    // Each merge its own commit and runs; two merges in a row show as two cards stacked together.
     const sha = `${(0x9f3c2a1 + pr.number).toString(16)}7e0b5d4c8a6f1e2d3c4b5a6978899aabb`;
     const ship: ShipView = { id: start + pr.number, repo, number: pr.number, url: pr.url, title: pr.title, baseRef: pr.baseRef ?? "main", sha, status: "watching", stages: [], startedAt: start };
     const run = (n: number) => `https://github.com/${repo}/actions/runs/${pr.number * 10 + n}`;
@@ -2003,7 +2002,7 @@ function mockPullRequest(repo: string, number: number, title: string): PullReque
     additions: 1,
     deletions: 1,
     changedFiles: 1,
-    checks: { total: 3, passed: 3, failed: 0, pending: 0, failing: [], runs: ["check", "test", "e2e"].map((name) => ({ name, outcome: "pass" as const })) },
+    checks: { total: 3, passed: 3, failed: 0, pending: 0, skipped: 0, failing: [], runs: ["check", "test", "e2e"].map((name) => ({ name, outcome: "pass" as const })) },
     mergeMethods: ["squash", "merge", "rebase"],
     files: [
       {

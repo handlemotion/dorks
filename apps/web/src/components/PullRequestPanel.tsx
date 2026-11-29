@@ -4,6 +4,7 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
+  CircleMinusIcon,
   CircleXIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -477,6 +478,7 @@ const CHECK_ICON = {
   pass: <CircleCheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />,
   fail: <CircleXIcon className="size-3.5 text-red-600 dark:text-red-400" />,
   pending: <LoaderIcon className="size-3.5 animate-spin text-amber-600 dark:text-amber-400" />,
+  skip: <CircleMinusIcon aria-label="Skipped" className="size-3.5 text-muted-foreground/60" />,
 }
 
 /** Every check on the head commit, failing first: its outcome, its name, what it said; a row opens its log on GitHub. */
@@ -487,7 +489,7 @@ function Checks({ view }: { view: PullRequestView }) {
         const row = (
           <>
             {CHECK_ICON[c.outcome]}
-            <span className="shrink-0">{c.name}</span>
+            <span className={`shrink-0 ${c.outcome === 'skip' ? 'text-muted-foreground' : ''}`}>{c.name}</span>
             {c.summary && <span className="min-w-0 truncate text-xs text-muted-foreground">{c.summary}</span>}
             {c.url && <ExternalLinkIcon className="ml-auto size-3 shrink-0 text-muted-foreground" />}
           </>
