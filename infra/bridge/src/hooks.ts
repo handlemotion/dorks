@@ -1,4 +1,5 @@
 import { CI_FIX_MAX_ATTEMPTS, NOTIFY_TAG, RESERVED_MCP_NAMES, type McpServerConfig, type SubscriptionView } from "@dorks/shared";
+import { newestChange, staleImages, staleReason } from "./fresh-shots";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shellQuote } from "./credentials";
@@ -213,7 +214,10 @@ export class HookService {
     // The turn answering a `ready` notification is "ask the owner to merge", not "ship something".
     if (this.turnKinds.includes("ready")) return tooLong ? this.block("brevity", tooLong) : this.allow();
 
-    const verifying = this.verify(text(input.last_assistant_message)).catch((e) => {
+    const finalMessage = text(input.last_assistant_message);
+    const changed = this.changedThisTurn();
+    const stale = changed.then((files) => staleImages(finalMessage, newestChange(this.d.workDir, files))).catch(() => [] as string[]);
+    const verifying = this.verify(finalMessage, changed).catch((e) => {
       this.d.log("hook stop: verify gate failed:", errTag(e));
       return null;
     });
@@ -235,11 +239,13 @@ export class HookService {
     const fresh = found.filter((f) => !raised.has(conditionKey(f)));
     this.saveRaised(session, [...raised].filter((k) => present.has(k)).concat(fresh.map(conditionKey)));
     const verify = await verifying;
-    if (!fresh.length && !verify && !tooLong) return this.allow();
+    const old = await stale;
+    const shots = old.length ? staleReason(old.length) : null;
+    if (!fresh.length && !verify && !shots && !tooLong) return this.allow();
 
-    // Test first, then ship, then cut: one block carries all, since the continuation it starts is never blocked again.
-    const kinds = [...(verify ? ["verify"] : []), ...new Set(fresh.map((f) => f.kind)), ...(tooLong ? ["brevity"] : [])].join(",");
-    return this.block(kinds, [verify, fresh.length ? stopReason(fresh) : null, tooLong].filter(Boolean).join("\n\n"));
+    // Test first, then fresh screenshots, then ship, then cut: one block carries all, since the continuation it starts is never blocked again.
+    const kinds = [...(verify ? ["verify"] : []), ...(shots ? ["stale-screenshots"] : []), ...new Set(fresh.map((f) => f.kind)), ...(tooLong ? ["brevity"] : [])].join(",");
+    return this.block(kinds, [verify, shots, fresh.length ? stopReason(fresh) : null, tooLong].filter(Boolean).join("\n\n"));
   }
 
   private block(kinds: string, reason: string): HookOutput {
@@ -258,11 +264,9 @@ export class HookService {
    * reason to send it back with. A small model judges from the turn's tool calls; without one, a live-looking step after the last
    * edit is enough.
    */
-  private async verify(finalMessage: string): Promise<string | null> {
+  private async verify(finalMessage: string, changed: Promise<string[]>): Promise<string | null> {
     if (!this.d.judge || this.d.skipVerify?.()) return null; // no judge configured: the gate is off (the bridge always has one)
-    const ctx = { workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs };
-    const [before, after] = await Promise.all([this.baseline ?? Promise.resolve(null), workState(ctx).catch(() => null)]);
-    const files = before && after ? await changedFiles(ctx, before, after) : [];
+    const files = await changed;
     // Nothing on disk changed this turn and no edit tool ran (a question, a review): nothing to test.
     if (!files.length && !this.activity.edited) return null;
     const services = this.d.services?.() ?? [];
@@ -275,6 +279,13 @@ export class HookService {
     }
     this.d.log("hook stop: verify judge gave no verdict, using the fallback");
     return this.activity.liveAfterEdit ? null : verifyReason("", services, !!this.d.previewEnv?.());
+  }
+
+  /** The files this turn changed (committed or in the tree), relative to the work directory; none when the baseline is missing. */
+  private async changedThisTurn(): Promise<string[]> {
+    const ctx = { workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs };
+    const [before, after] = await Promise.all([this.baseline ?? Promise.resolve(null), workState(ctx).catch(() => null)]);
+    return before && after ? changedFiles(ctx, before, after) : [];
   }
 
   private raisedFile() {

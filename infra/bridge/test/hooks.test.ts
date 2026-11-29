@@ -2,6 +2,7 @@ import type { PrRef, SubscriptionView } from "@dorks/shared";
 import { chmodSync, mkdirSync, statSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { noteShared } from "../src/fresh-shots";
 import { HookService, writeClaudeSettings, type HookDeps } from "../src/hooks";
 import { prLookup } from "../src/pr-lookup";
 import { findRepos, type BranchPrStatus } from "../src/work-scan";
@@ -551,6 +552,27 @@ describe("verify gate", () => {
     expect(await h.stop({ stop_hook_active: true })).toBeNull();
     expect(await h.stop()).toBeNull();
     expect(prompts).toHaveLength(1);
+  });
+
+  it("sends an answer back once when it shows a screenshot shared before the turn's last change", async () => {
+    const c = checkout();
+    const h = service(c.work);
+    h.svc.turnBoundary();
+    noteShared("shot-before", Date.now() - 60_000);
+    writeFileSync(join(c.dir, "page.tsx"), "export const Page = 2\n");
+    noteShared("shot-after", Date.now() + 1_000);
+
+    const r = await h.stop({ last_assistant_message: "Done.\n\n![Before](dorks-image:shot-before)\n![After](dorks-image:shot-after)" });
+    expect(r.decision).toBe("block");
+    expect(r.reason).toContain("A screenshot in your answer was taken before your last change");
+    expect(h.logs.join("\n")).toContain("stale-screenshots");
+    // An answer with only the new one, or with an image this bridge never shared, is not held for it.
+    const fresh = service(c.work);
+    fresh.svc.turnBoundary();
+    writeFileSync(join(c.dir, "page.tsx"), "export const Page = 3\n");
+    noteShared("shot-newest", Date.now() + 1_000);
+    const ok = await fresh.stop({ session_id: "s3", last_assistant_message: "![Now](dorks-image:shot-newest) ![Elsewhere](dorks-image:not-ours)" });
+    expect(ok?.reason ?? "").not.toContain("screenshot");
   });
 
   it("lets it stop when the judge says verified, and falls back to a live-looking step after the last edit without a judge", async () => {
