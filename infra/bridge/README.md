@@ -177,7 +177,7 @@ the Claude child's environment (they are children of it).
   code through (signals are relayed). The token is only in that child's environment: not in argv, not on disk (installation tokens last an hour, so
   it is fetched per invocation). After a **successful** `gh pr create`, or `gh stack submit` (URLs are looked for on both streams), it reads the PR URLs
   from the output (a terminal run is never intercepted) and calls `pr.sub` with `source: "auto"`. A failure to get the token or to subscribe is one
-  `dorks: …` line on stderr and never changes gh's exit code; without `DORKS_SOCK` (not in a box) it is a silent pass-through. Do not install the shim as
+  `dorks: …` line on stderr and never changes gh's exit code. Agents never open drafts: it drops `--draft` (and `gh pr create`'s `-d`) from `gh pr create` and `gh stack submit`, with one `dorks:` line saying so, unless `DORKS_DRAFT_PRS=1` is in the box's environment (a shared variable is how an owner sets it); without `DORKS_SOCK` (not in a box) it is a silent pass-through. Do not install the shim as
   a *copy*: it finds itself by real path, so use the symlink.
 
 **Hooks** (`src/hooks.ts`, `src/hook-cli.ts`, `src/work-scan.ts`). Claude Code calls back into the bridge at three points. At `start()` the bridge writes

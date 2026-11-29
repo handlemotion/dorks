@@ -61,6 +61,15 @@ describe("gh shim", () => {
     expect(b.calls[1]!.params).toEqual({ repo: "acme/demo", number: 12, source: "auto" });
   });
 
+  it("opens a PR ready for review, not as a draft, unless the owner allows drafts", async () => {
+    const b = await fakeBridge();
+    const r = await gh(["pr", "create", "--draft", "--fill"], { ...b.env, FAKE_GH_STDOUT: `${PR}\n` });
+    expect(r.seen!.argv).toEqual(["pr", "create", "--fill"]);
+    expect(r.stderr).toContain("not as a draft");
+    const allowed = await gh(["pr", "create", "-d", "--fill"], { ...b.env, DORKS_DRAFT_PRS: "1", FAKE_GH_STDOUT: `${PR}\n` });
+    expect(allowed.seen!.argv).toEqual(["pr", "create", "-d", "--fill"]);
+  });
+
   it("subscribes to every PR a `gh stack submit` reports, whichever stream they are on", async () => {
     const b = await fakeBridge();
     const r = await gh(["stack", "submit", "--auto"], {

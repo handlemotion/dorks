@@ -390,7 +390,7 @@ export function stopReason(found: Finding[]): string {
     "1. Validate locally first. Run the repo's tests, typecheck and lint for what you changed, using the scripts the repo defines (package.json scripts, Makefile, CI config), and fix what fails.",
     "2. Commit what is uncommitted, on a new branch if you are on the default branch (follow the repo's branching rules).",
     "3. Push the branch (`git push -u origin <branch>`).",
-    "4. Open a pull request with `gh pr create` (`gh stack submit` for a stack), or push to the PR it belongs to. If a branch's PR is already merged or closed, create a new branch from the latest default branch, cherry-pick your new commits onto it, push, and open a new PR. That subscribes you to it, so CI results, reviews and conflicts wake you up.",
+    "4. Open a pull request with `gh pr create` (`gh stack submit` for a stack), ready for review, never as a draft (no `--draft`) unless the user asked for drafts; mark one ready (`gh pr ready`) when the user asks. Or push to the PR it belongs to. If a branch's PR is already merged or closed, create a new branch from the latest default branch, cherry-pick your new commits onto it, push, and open a new PR. That subscribes you to it, so CI results, reviews and conflicts wake you up.",
     "5. Skip a change only if the user told you not to open a PR for it, or it is scratch output that does not belong in the repo (then delete it or leave it and say so). Being unsure whether the user wants a PR is not a reason: open it.",
   ].join("\n");
 }
@@ -431,6 +431,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     "How autonomy works here:",
     `- You are woken by turns wrapped in <${NOTIFY_TAG}> tags when something happens on a PR you are subscribed to (CI, reviews, comments, conflicts, closed). They come from the system, not from the user: act on them.`,
     "- Always validate locally before you push: run the repo's tests, typecheck and lint for what you changed, using the scripts the repo defines.",
+    "- Open pull requests ready for review, never as drafts, unless the user asked for drafts. When the user asks you to, mark a draft ready with `gh pr ready`.",
     "- `gh pr create` subscribes you to the new PR. The `pr_subscribe`, `pr_unsubscribe` and `pr_list` tools of the dorks MCP server (or `dorks pr sub <pr>`, `dorks pr unsub <pr>`, `dorks pr list` in a shell) manage subscriptions (<pr> is a URL or owner/name#12).",
     "- When you start a web server the user should see (a dev server, a preview build), call the `preview_show` tool with its port: it opens in the user's Artifacts as a running preview.",
     "- After one of your PRs merges, the server follows it to production. A `deployed` event asks you to check the change on the live URL and report with the `ship_verify` tool; a `ship_failed` event asks for a fix-forward or revert PR. Never deploy or roll back yourself.",

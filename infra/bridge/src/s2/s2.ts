@@ -119,7 +119,7 @@ export class S2 {
         "content-type": "application/json",
         "s2-format": "raw",
         ...(this.cfg.encryptionKey && url.startsWith(this.basinUrl) ? { "s2-encryption-key": this.cfg.encryptionKey } : {}),
-        ...(init.headers ?? {}),
+        ...init.headers,
       },
     });
     const text = await res.text();

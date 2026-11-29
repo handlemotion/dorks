@@ -564,7 +564,7 @@ function lchown(path: string, id: Identity) {
 /** The token file as saved: its text, or base64 of it (`base64 < antigravity-oauth-token`), which survives any binary content. */
 export function decodeToken(value: string): Buffer {
   const compact = value.replace(/\s+/g, "");
-  if (/^[A-Za-z0-9+/]+={0,2}$/.test(compact) && compact.length % 4 === 0 && !/^[\[{]/.test(value)) {
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(compact) && compact.length % 4 === 0 && !/^[[{]/.test(value)) {
     const raw = Buffer.from(compact, "base64");
     if (raw.length && raw.toString("base64") === compact) return raw;
   }
