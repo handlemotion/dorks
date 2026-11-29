@@ -9,12 +9,12 @@ import { cn } from 'cn'
 
 type Pt = [number, number]
 
-const VB_W = 360
-const VB_H = 190
+const VB_W = 520
+const VB_H = 172
 const SIDE = 54
 const TH = 7
 const GAP = 3.2
-const S = 1.38
+const S = 1.22
 const COS = Math.SQRT1_2
 const ELEV = 0.866 // cos(30°): the 2:1 view
 const EASE = 'cubic-bezier(.32,.72,0,1)'
@@ -75,11 +75,10 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
   const n = run.steps.length
   const tone = toneOf(run)
   const vh = n * (TH + GAP) + 9
-  const cx = 92
+  const cx = 128
   const P = (x: number, y: number, z: number): Pt => [cx + (x - y) * COS * S, VB_H - 34 + ((x + y) * COS * 0.5 - z * ELEV) * S - (SIDE * COS * 0.5 + 6) * S]
   const pad = 8
   const vol = footprint(-pad, -pad, SIDE + pad, SIDE + pad, 7)
-  const plate = footprint(-pad - 12, -pad - 12, SIDE + pad + 12, SIDE + pad + 12, 12)
   const slab = footprint(0, 0, SIDE, SIDE, 6)
   const ring = (fp: Pt[], z: number) => fp.map(([x, y]) => P(x, y, z))
   const zOf = (i: number) => 2 + i * (TH + GAP)
@@ -91,7 +90,7 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
   const [fx, fy] = P(SIDE / 2, SIDE / 2, vh / 2.2)
   const zoom = 1
   const tx = cx + 4 - fx
-  const ty = VB_H / 2 - 8 - fy
+  const ty = VB_H / 2 + 3 - fy
   const base = ring(vol, 0)
   const pick = (f: (a: Pt, b: Pt) => boolean) => base.reduce((b, q, i) => (f(q, base[b]!) ? i : b), 0)
   const drop = (i: number) => {
@@ -126,11 +125,9 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
             <stop offset="1" style={{ stopColor: 'var(--sc-wash)', stopOpacity: 0 }} />
           </radialGradient>
         </defs>
-        <ellipse cx={cx} cy={VB_H - 52} rx={124} ry={50} fill={'url(#' + id + '-wash)'} />
+        <ellipse cx={cx + 4} cy={VB_H - 30} rx={110} ry={40} fill={'url(#' + id + '-wash)'} />
         <g className="motion-reduce:!transition-none" style={{ transform: 'translate(' + tx + 'px, ' + ty + 'px) scale(' + zoom + ')', transformOrigin: '0 0', transition: 'transform 900ms ' + EASE }}>
-          {/* the plate, and the seat the volume stands in */}
-          <path d={d(hull([...ring(plate, -5), ...ring(plate, 0)]))} className="fill-surface" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.35} strokeWidth={0.7} />
-          <path d={d(ring(plate, 0))} className="fill-surface" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.25} strokeWidth={0.7} />
+          {/* the volume's floor */}
           <path d={d(ring(vol, 0))} fill="none" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.4} strokeWidth={0.7} />
           <path d={drop(far)} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6" />
           {run.steps.map((step, i) => {
