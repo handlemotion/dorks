@@ -7,7 +7,7 @@ import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 
 const lineTone = (l: string) =>
-  /^\s*(E:|error\b|fatal\b|npm ERR!)/i.test(l) ? 'bg-destructive/[0.07] text-destructive' : /^\s*(W:|warn(ing)?\b)/i.test(l) ? 'bg-amber-500/[0.08] text-amber-800 dark:text-amber-300' : ''
+  /^\s*(E:|error\b|fatal\b|npm ERR!)/i.test(l) ? 'bg-destructive/7 text-destructive' : /^\s*(W:|warn(ing)?\b)/i.test(l) ? 'bg-amber-500/8 text-amber-800 dark:text-amber-300' : ''
 
 /** The run's redacted output, tailed while the run is live, following the end unless scrolled up. */
 export function RunLog({ buildId, run }: { buildId: string; run: RunView }) {
@@ -43,7 +43,7 @@ export function RunLog({ buildId, run }: { buildId: string; run: RunView }) {
       <div className="flex h-10 shrink-0 items-center gap-2 border-b ps-4 pe-1.5">
         <span className="text-sm">Output</span>
         <span className="text-xs text-muted-foreground tabular-nums">{query ? `${shown.length} of ${lines.length} lines` : `${lines.length} lines`}</span>
-        <label className="ms-auto flex h-7 w-52 items-center gap-1.5 rounded-[6px] bg-foreground/[0.04] px-2">
+        <label className="ms-auto flex h-7 w-52 items-center gap-1.5 rounded-md bg-foreground/4 px-2">
           <SearchIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             aria-label="Search the output"

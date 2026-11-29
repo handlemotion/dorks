@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronRightIcon, GitBranchIcon, ServerIcon, SparklesIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -6,7 +7,7 @@ import { cn } from 'cn'
 import type { BuildVerification, BuildView, DraftView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Input } from '@dorks/ui/input'
 import { PageHeader } from '../PageHeader'
 import { SettingsGroup, SettingsGroupBody, SettingsSection, SettingsStatus } from '../settings/kit'
@@ -21,10 +22,7 @@ function Diff({ lines, label }: { lines: DiffLine[]; label: string }) {
   return (
     <pre aria-label={label} className="overflow-x-auto py-2.5 font-mono text-xs leading-5">
       {lines.map((l, i) => (
-        <span
-          key={i}
-          className={cn('block px-4 whitespace-pre', l.kind === '+' && 'bg-emerald-600/[0.08] text-emerald-800 dark:text-emerald-300', l.kind === '-' && 'bg-destructive/[0.07] text-destructive')}
-        >
+        <span key={i} className={cn('block px-4 whitespace-pre', l.kind === '+' && 'bg-emerald-600/8 text-emerald-800 dark:text-emerald-300', l.kind === '-' && 'bg-destructive/7 text-destructive')}>
           {l.kind} {l.text}
         </span>
       ))}
@@ -283,10 +281,7 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
               })
             }}
           >
-            <DialogHeader className="gap-2">
-              <DialogTitle className="text-sm font-medium">Reject this change?</DialogTitle>
-              <DialogDescription className="text-sm leading-5">The agent reads your reason and tries again.</DialogDescription>
-            </DialogHeader>
+            <SettingsDialogHeader title="Reject this change?" description="The agent reads your reason and tries again." />
             <div data-slot="dialog-body" className="flex flex-col gap-4">
               <Input autoFocus aria-label="reason to reject" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
               {error && (

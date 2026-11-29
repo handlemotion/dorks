@@ -25,7 +25,7 @@ import {
   SettingsValueRow,
   useSettingsForm,
 } from './kit'
-import { PictureRow } from './PictureRow'
+import { PictureRow } from './kit/picture'
 import { initials } from '../Teammates'
 
 // Dorks Cloud (docs/mobile.md, "Desktop: Dorks Cloud"): sign this app in with the account the phone uses, in the browser. The
@@ -44,29 +44,19 @@ function SignIn() {
   const place = useCloudPlace()!
   const [opened, setOpened] = useState(false)
   const { run, pending, error } = usePending()
+  // Signed out, the page is one action: an empty state with it, not a section holding one row.
   return (
-    <SettingsSections>
-      <SettingsSection title="Dorks Cloud">
-        <SettingsGroup>
-          <SettingsRow
-            label="Dorks Cloud account"
-            description={opened ? 'Finish signing in in your browser' : 'For your organizations, your phone and your other Macs'}
-            control={
-              <Button size="sm" variant={opened ? 'outline' : 'default'} disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
-                {opened ? 'Open again' : 'Sign in'}
-              </Button>
-            }
-          />
-        </SettingsGroup>
-        <SettingsStatus error={error} />
-      </SettingsSection>
-    </SettingsSections>
+    <EmptyState figure="relay" title="Not signed in to Dorks Cloud" description={error || (opened ? 'Finish signing in in your browser.' : 'For your organizations, your phone and your other Macs.')}>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
+        {opened ? 'Open again' : 'Sign in'}
+      </Button>
+    </EmptyState>
   )
 }
 
 /**
- * Signed in: who you are (picture, name, email), invitations waiting for you, the devices signed in to the account, and signing this
- * computer out, last. The organizations themselves are the sidebar's switcher and Settings › Organization.
+ * Signed in: who you are (picture, name, email, and signing this computer out), invitations waiting for you, and the devices signed
+ * in to the account. The organizations themselves are the sidebar's switcher and Settings › Organization.
  */
 function SignedIn() {
   const place = useCloudPlace()!
@@ -76,7 +66,6 @@ function SignedIn() {
       <Profile user={user} />
       <Invitations />
       <Sessions />
-      <SignOut email={user.email} />
     </SettingsSections>
   )
 }
@@ -105,40 +94,36 @@ function Profile({ user }: { user: CloudUser }) {
         />
         <SettingsInputRow id="account-name" label="Name" aria-label="your name" value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
         <SettingsValueRow label="Email" value={user.email} />
+        <SignOutRow />
       </SettingsGroup>
     </SettingsSection>
   )
 }
 
-/** Signing this computer out of Dorks Cloud: the one red button on the page, at its end. */
-function SignOut({ email }: { email: string }) {
+/** Signing this computer out: one row with the account it signs out of, no section of its own and nothing to explain. */
+function SignOutRow() {
   const place = useCloudPlace()!
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection title="Sign out">
-      <SettingsGroup label="sign out">
-        <SettingsRow
-          label="Sign out of Dorks Cloud"
-          description={`Signed in as ${email} on this computer`}
-          control={
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={pending}
-              onClick={() =>
-                void run(async () => {
-                  place.chooseOrg(null)
-                  await place.home.actions.cloudSignOut()
-                })
-              }
-            >
-              Sign out
-            </Button>
+    <SettingsRow
+      label="Sign out of this computer"
+      description={error ? <span className="text-destructive">{error}</span> : undefined}
+      control={
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={pending}
+          onClick={() =>
+            void run(async () => {
+              place.chooseOrg(null)
+              await place.home.actions.cloudSignOut()
+            })
           }
-        />
-      </SettingsGroup>
-      <SettingsStatus error={error} />
-    </SettingsSection>
+        >
+          Sign out
+        </Button>
+      }
+    />
   )
 }
 

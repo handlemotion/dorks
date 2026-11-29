@@ -15,8 +15,8 @@ export function Tag({ children, tone }: { children: ReactNode; tone?: 'added' | 
   return (
     <span
       className={cn(
-        'shrink-0 rounded-[6px] px-1.5 py-px text-xs',
-        tone === 'added' ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-400' : tone === 'removed' ? 'bg-destructive/10 text-destructive' : 'bg-foreground/[0.05] text-muted-foreground',
+        'shrink-0 rounded-md px-1.5 py-px text-xs',
+        tone === 'added' ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-400' : tone === 'removed' ? 'bg-destructive/10 text-destructive' : 'bg-foreground/5 text-muted-foreground',
       )}
     >
       {children}
@@ -25,7 +25,7 @@ export function Tag({ children, tone }: { children: ReactNode; tone?: 'added' | 
 }
 
 export const ROW = 'flex min-h-13 w-full min-w-0 items-center gap-3 py-2.5 ps-4 pe-3 text-start text-sm'
-export const LINK_ROW = `${ROW} hover:bg-foreground/[0.025]`
+export const LINK_ROW = `${ROW} hover:bg-foreground/2.5`
 export const Chevron = () => <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
 
 /** Two lines: a title and a muted description, filling the row. */

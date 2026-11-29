@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { VerificationAllowance, VerificationBuild, VerificationColumn, VerificationMeter, VerificationNeonProject, VerificationStrategy, VerificationView } from '@dorks/client'
 import { ApiError } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Progress } from '@dorks/ui/progress'
+import { SettingsMeterRow } from './kit/meter'
+import { EmptyState } from '../EmptyState'
 import { Switch } from '@dorks/ui/switch'
 import { isDesktop, openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
@@ -77,42 +78,39 @@ export function VerificationPage() {
 }
 
 function VerificationBody({ view, act, pending, error, awaiting }: { view: VerificationView; error: string; awaiting: boolean } & Act) {
+  // Disconnecting is one row, so it ends the group on screen rather than standing in a section of its own.
+  const disconnect = (view.neon.connected || view.mode === 'hosted') && <DisconnectRow hosted={view.mode === 'hosted'} act={act} pending={pending} />
   return (
     <SettingsSections>
       {!view.source && view.mode !== 'hosted' && !view.neon.connected && <Choose view={view} act={act} pending={pending} />}
-      {view.neon.connected && !view.source && <PickProduction act={act} pending={pending} />}
-      {awaiting && <HostedUrl view={view} act={act} pending={pending} />}
-      {view.source && <Status view={view} act={act} pending={pending} />}
+      {view.neon.connected && !view.source && <PickProduction act={act} pending={pending} tail={disconnect} />}
+      {awaiting && <HostedUrl view={view} act={act} pending={pending} tail={disconnect} />}
+      {view.source && <Status view={view} act={act} pending={pending} tail={disconnect} />}
       <SettingsStatus error={error} />
       {view.allowance && <Allowance allowance={view.allowance} />}
       {view.source && view.rules && <Rules view={view} act={act} pending={pending} />}
-      {(view.neon.connected || view.mode === 'hosted') && <Disconnect hosted={view.mode === 'hosted'} act={act} pending={pending} />}
     </SettingsSections>
   )
 }
 
-function Disconnect({ hosted, act, pending }: { hosted: boolean } & Act) {
+function DisconnectRow({ hosted, act, pending }: { hosted: boolean } & Act) {
   const { api } = useDorksClient()
   return (
-    <SettingsSection title="Danger zone">
-      <SettingsGroup label="disconnect">
-        <SettingsRow
-          label={hosted ? 'Delete the hosted copy' : 'Disconnect Neon'}
-          description={
-            hosted ? 'Deletes the team’s Neon project at Dorks and the refresh. Sessions test locally again.' : 'Deletes the scrubbed copies Dorks made and the refresh. Your production is untouched.'
-          }
-          control={
-            <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => act(() => api.verificationDisconnect())}>
-              {hosted ? 'Delete' : 'Disconnect'}
-            </Button>
-          }
-        />
-      </SettingsGroup>
-    </SettingsSection>
+    <SettingsRow
+      label={hosted ? 'Delete the hosted copy' : 'Disconnect Neon'}
+      description={hosted ? 'Sessions test locally again' : 'Your production is untouched'}
+      control={
+        <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => act(() => api.verificationDisconnect())}>
+          {hosted ? 'Delete' : 'Disconnect'}
+        </Button>
+      }
+    />
   )
 }
 
 type Act = { act: (fn: () => Promise<unknown>) => void; pending: boolean }
+/** A row that ends the group on screen (Disconnect). */
+type Tail = { tail?: ReactNode }
 
 /** The 1st of next month, UTC (when the allowance resets): `Dec 1`. */
 const resetDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -138,45 +136,20 @@ function Allowance({ allowance: a }: { allowance: VerificationAllowance }) {
   )
 }
 
-/** One part of the allowance: used of limit, and a thin bar (red once it is used up). */
+/** One part of the allowance: used of limit, as the kit's meter row (red once it is used up). */
 function Meter({ label, meter, unit }: { label: string; meter: VerificationMeter; unit?: string }) {
-  const share = meter.limit > 0 ? Math.min(1, Math.max(0, meter.used / meter.limit)) : 0
-  const value = `${count.format(meter.used)} of ${count.format(meter.limit)}${unit ? ` ${unit}` : ''}`
-  return (
-    <SettingsRow
-      label={label}
-      className="pe-4"
-      control={
-        <div className="flex w-full flex-col gap-1.5 @md:w-48 @md:items-end">
-          <span className="text-sm tabular-nums">{value}</span>
-          <Progress
-            value={Math.round(share * 100)}
-            aria-label={`${label} used`}
-            className={`w-full [&_[data-slot=progress-track]]:h-1 ${share >= 1 ? '[&_[data-slot=progress-indicator]]:bg-destructive' : '[&_[data-slot=progress-indicator]]:bg-brand'}`}
-          />
-        </div>
-      }
-    />
-  )
+  const share = meter.limit > 0 ? meter.used / meter.limit : 0
+  return <SettingsMeterRow label={label} share={share} value={`${count.format(meter.used)} of ${count.format(meter.limit)}${unit ? ` ${unit}` : ''}`} />
 }
 
 function UpgradePrompt() {
+  // Without Dorks Teams the page is one action: an empty state pointing to Billing, not a section holding one row.
   return (
-    <SettingsSections>
-      <SettingsSection title="Verification">
-        <SettingsGroup label="upgrade">
-          <SettingsRow
-            label="Comes with Dorks Teams"
-            description="Sessions test against a masked copy of production. Upgrade to set it up"
-            control={
-              <Button size="sm" render={<Link to="/settings/$page" params={{ page: 'organization' }} />}>
-                Upgrade
-              </Button>
-            }
-          />
-        </SettingsGroup>
-      </SettingsSection>
-    </SettingsSections>
+    <EmptyState figure="stack" title="Verification comes with Dorks Teams" description="Sessions test against a masked copy of production.">
+      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: 'billing' }} />}>
+        See plans
+      </Button>
+    </EmptyState>
   )
 }
 
@@ -234,7 +207,7 @@ function Choose({ view, act, pending }: { view: VerificationView } & Act) {
   )
 }
 
-function PickProduction({ act, pending }: Act) {
+function PickProduction({ act, pending, tail }: Act & Tail) {
   const { api } = useDorksClient()
   const [projects, setProjects] = useState<VerificationNeonProject[] | null>(null)
   const [url, setUrl] = useState('')
@@ -261,6 +234,7 @@ function PickProduction({ act, pending }: Act) {
             onChange={(e) => setUrl(e.target.value)}
           />
           <SettingsButtonRow label="Copy it, masked, for sessions" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
+          {tail}
         </SettingsFormGroup>
       ) : (
         <SettingsGroup label="production">
@@ -279,13 +253,14 @@ function PickProduction({ act, pending }: Act) {
             />
           ))}
           <SettingsButtonRow label="Production is not on Neon" actionLabel="Use a Postgres URL" variant="outline" onAction={() => setAdvanced(true)} />
+          {tail}
         </SettingsGroup>
       )}
     </SettingsSection>
   )
 }
 
-function HostedUrl({ view, act, pending }: { view: VerificationView } & Act) {
+function HostedUrl({ view, act, pending, tail }: { view: VerificationView } & Act & Tail) {
   const { api } = useDorksClient()
   const [url, setUrl] = useState('')
   return (
@@ -314,6 +289,7 @@ function HostedUrl({ view, act, pending }: { view: VerificationView } & Act) {
           onChange={(e) => setUrl(e.target.value)}
         />
         <SettingsButtonRow label="Copy it, masked, for sessions" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
+        {tail}
       </SettingsFormGroup>
     </SettingsSection>
   )
@@ -328,7 +304,7 @@ function sourceLabel(view: VerificationView) {
   return 'A Postgres URL, copied into your Neon'
 }
 
-function Status({ view, act, pending }: { view: VerificationView } & Act) {
+function Status({ view, act, pending, tail }: { view: VerificationView } & Act & Tail) {
   const { api } = useDorksClient()
   const last = view.builds[0]
   const busy = last?.state === 'queued' || last?.state === 'running'
@@ -346,6 +322,7 @@ function Status({ view, act, pending }: { view: VerificationView } & Act) {
         {last && <LastBuild build={last} />}
         <SettingsButtonRow label="A fresh copy from production" actionLabel="Rebuild now" disabled={pending || busy} onAction={() => act(() => api.verificationRebuild())} />
         <Refresh view={view} act={act} pending={pending} />
+        {tail}
       </SettingsGroup>
     </SettingsSection>
   )

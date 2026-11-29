@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import { useNavigate } from '@tanstack/react-router'
 import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { SettingsGroup, SettingsInputRow, SettingsRow, SettingsSection, SettingsStatus, useSettingsForm } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 
@@ -36,12 +37,10 @@ export function NameAndDelete({ build }: { build: BuildView }) {
       <SettingsStatus error={error} />
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">Delete {build.name}?</DialogTitle>
-            <DialogDescription className="text-sm leading-5">
-              Its saved image is removed from Boat. Sessions on it keep their machines; one that loses its machine starts again from the base.
-            </DialogDescription>
-          </DialogHeader>
+          <SettingsDialogHeader
+            title={<>Delete {build.name}?</>}
+            description="Its saved image is removed from Boat. Sessions on it keep their machines; one that loses its machine starts again from the base."
+          />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>
             <Button

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { renderSVG } from 'uqr'
 import type { PhoneStatus } from '@dorks/client'
 import { useDorksClient, usePhone } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../../lib/pending'
+import { SettingsQrCode } from './kit/qr'
 import { SettingsFacts, SettingsGroup, SettingsRow, SettingsSection, SettingsSkeletonGroup, SettingsStatus, StatusDot, type Tone } from './kit'
 
 // Phone (docs/mobile.md), a section of Settings › This computer: pair this Mac with the Dorks iPhone app. The phone reaches this
@@ -69,12 +69,10 @@ function PairingCode({ pairing, onCancel }: { pairing: NonNullable<PhoneStatus['
     return () => clearInterval(t)
   }, [])
   const left = Math.max(0, Math.round((pairing.expiresAt - now) / 1000))
-  const svg = renderSVG(pairing.url, { border: 1, whiteColor: '#ffffff', blackColor: '#000000' })
   return (
     <SettingsGroup label="phone">
       <div className="flex flex-col items-center gap-4 px-4 py-6">
-        {/* The QR code stays black on white in both themes, so every camera reads it. */}
-        <div className="size-44 overflow-hidden rounded-[6px] [&>svg]:size-full" data-testid="phone-qr" dangerouslySetInnerHTML={{ __html: svg }} />
+        <SettingsQrCode value={pairing.url} testId="phone-qr" />
         <SettingsFacts
           items={[
             { label: 'Code', value: <span className="font-mono">{pairing.code}</span>, testId: 'phone-code' },

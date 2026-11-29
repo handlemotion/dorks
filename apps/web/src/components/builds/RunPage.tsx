@@ -93,7 +93,7 @@ export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
           {STEPS.map((step, i) => {
             const st = states[i]
             return (
-              <li key={step} className={cn('flex h-8 items-center gap-2.5 rounded-[6px] px-2.5 text-sm', st === 'live' && 'bg-foreground/[0.07]', st === 'todo' && 'text-muted-foreground')}>
+              <li key={step} className={cn('flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm', st === 'live' && 'bg-foreground/7', st === 'todo' && 'text-muted-foreground')}>
                 <span className="flex size-3.5 shrink-0 items-center justify-center">
                   {st === 'done' ? (
                     <CheckIcon aria-label="Done" className="size-3.5 text-emerald-600 dark:text-emerald-400" />

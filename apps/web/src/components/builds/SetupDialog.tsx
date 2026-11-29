@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import { useNavigate } from '@tanstack/react-router'
 import type { BuildView } from '@dorks/client'
 import { useDorks, useDorksClient, useGithubRepos } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { Textarea } from '@dorks/ui/textarea'
@@ -51,10 +52,10 @@ export function SetupDialog({ build, open, onOpenChange }: { build: BuildView; o
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader className="gap-2">
-          <DialogTitle className="text-sm font-medium">Set up {build.name} with an agent</DialogTitle>
-          <DialogDescription className="text-sm leading-5">The agent reads the repository, installs and tests what it needs, trial-runs the build and sends it to you for approval.</DialogDescription>
-        </DialogHeader>
+        <SettingsDialogHeader
+          title={<>Set up {build.name} with an agent</>}
+          description="The agent reads the repository, installs and tests what it needs, trial-runs the build and sends it to you for approval."
+        />
         <div data-slot="dialog-body" className="flex flex-col gap-4">
           <Field>
             <FieldLabel htmlFor="setup-repo">Repository</FieldLabel>

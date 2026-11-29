@@ -1,13 +1,13 @@
 import { useState } from 'react'
+import { SettingsCodeInput, SettingsCodeTextarea } from '../settings/kit/fields'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import { CopyIcon } from 'lucide-react'
 import type { BuildVerification, BuildView, VerificationRequest } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
-import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
-import { Textarea } from '@dorks/ui/textarea'
 import { EmptyState } from '../EmptyState'
 import { SettingsButtonRow, SettingsGroup, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
@@ -128,12 +128,7 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
             })
           }}
         >
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">Verification</DialogTitle>
-            <DialogDescription className="text-sm leading-5">
-              What an agent's A/B run starts and sends. A repository's own .dorks/verification.json, when it has one, takes precedence.
-            </DialogDescription>
-          </DialogHeader>
+          <SettingsDialogHeader title="Verification" description="What an agent's A/B run starts and sends. A repository's own .dorks/verification.json, when it has one, takes precedence." />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <div className="flex gap-3">
               <Field className="flex-1">
@@ -148,15 +143,14 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
               </Field>
               <Field className="w-40">
                 <FieldLabel htmlFor="verification-ready">Ready at</FieldLabel>
-                <Input id="verification-ready" aria-label="ready path" className="font-mono text-xs" placeholder="/health" value={ready} onChange={(e) => setReady(e.target.value)} />
+                <SettingsCodeInput id="verification-ready" aria-label="ready path" placeholder="/health" value={ready} onChange={(e) => setReady(e.target.value)} />
               </Field>
             </div>
             <Field>
               <FieldLabel htmlFor="verification-load">Requests</FieldLabel>
-              <Textarea
+              <SettingsCodeTextarea
                 id="verification-load"
                 aria-label="requests"
-                className="font-mono text-xs"
                 rows={5}
                 placeholder={'/api/items\n/api/items/7 /api/items/:id 3'}
                 value={load}
@@ -168,14 +162,7 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
             </Field>
             <Field>
               <FieldLabel htmlFor="verification-migrate">Migrations</FieldLabel>
-              <Input
-                id="verification-migrate"
-                aria-label="migrate command"
-                className="font-mono text-xs"
-                placeholder="npx prisma migrate deploy"
-                value={migrations}
-                onChange={(e) => setMigrations(e.target.value)}
-              />
+              <SettingsCodeInput id="verification-migrate" aria-label="migrate command" placeholder="npx prisma migrate deploy" value={migrations} onChange={(e) => setMigrations(e.target.value)} />
               <FieldDescription>Run on each half's own copy of the data before its requests.</FieldDescription>
             </Field>
             {(parsed.error || error) && (
