@@ -60,6 +60,7 @@ Switches and selects apply at once.
 `SettingsDialog`. An action on the whole group is a `SettingsButtonRow` (*Sign out all*, *Manage billing*, *Rebuild now*). Two
 buttons in one row's control are fine when they answer the row (*Decline*, *Join*). A choice that changes one button sits beside that
 button (Billing's Monthly / Yearly in the Teams card).
+- Not: a textarea of names (logins, emails, one per line). A list is rows, each with Remove, ending with an add row.
 
 **Buttons.** A row's button is outlined. Use solid (default) for the one thing a row is for (*Connect*, *Upgrade*). Use red
 (destructive) only for what loses the account, the workspace or the data (sign out, leave, delete, disconnect production), as the

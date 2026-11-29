@@ -70,6 +70,8 @@ h6 {
   --brand: #3b6be8;
   /* Text on a brand fill (toasts): white is 4.9:1 on #3b6be8. */
   --brand-foreground: #ffffff;
+  /* Text on a toast's white action button: near-black in both themes, since the button is white in both. */
+  --toast-action-foreground: oklch(0.205 0 0);
   /* A brand fill under the pointer: the blue multiplied darker, not lightened toward white. */
   --brand-hover: color-mix(in oklab, var(--brand), black 16%);
   /* The one danger fill (destructive buttons): a bright, saturated red under white text, 4.2:1. */
@@ -109,6 +111,7 @@ html:root {
   --user-bubble-foreground: oklch(0.145 0 0);
   --brand: #3b6be8;
   --brand-foreground: #ffffff;
+  --toast-action-foreground: oklch(0.205 0 0);
   --brand-line: oklch(1 0 0 / 8%);
   /* The same strong red in dark: --destructive lightens for text, a fill under white text must not. */
   --danger: oklch(0.61 0.255 26);
@@ -280,12 +283,13 @@ html.dark {
 }
 
 /* Toasts: a brand-blue fill with white text, 8px corners, 8px padding (14px before the 16px icon) around a 28px row, everything on one
-   centred line: icon, a 20px title, an action as a white button, and a small bare close at the right. The font's letters sit low in
+   centred line: icon, a 20px title, a cancel as a quiet translucent button, an action as a white button with dark text, and, only when
+   the toast has one, a small bare close at the right (the right padding makes room for it only then). The font's letters sit low in
    their line box, so the title and the button's label are lifted 1px to sit level with the icon. Sonner's own rules are
    `[data-sonner-toast][data-styled]`; the leading `html` outranks them without !important. Its drop shadow is switched off like every
    other one. */
 html [data-sonner-toast][data-styled="true"] {
-  padding: 8px 42px 8px 14px;
+  padding: 8px 8px 8px 14px;
   min-height: 44px;
   gap: 10px;
   align-items: center;
@@ -297,6 +301,9 @@ html [data-sonner-toast][data-styled="true"] {
   font-size: 13px;
   letter-spacing: -0.02em;
   box-shadow: none; /* ui-rules: allow */
+}
+html [data-sonner-toast][data-styled="true"]:has([data-close-button]) {
+  padding-right: 42px;
 }
 html [data-sonner-toast][data-styled="true"] [data-icon] {
   margin: 0;
@@ -312,7 +319,8 @@ html [data-sonner-toast][data-styled="true"] [data-content] {
 html [data-sonner-toast][data-styled="true"] [data-title] {
   transform: translateY(-1px);
 }
-/* The action: a small white button with brand text, the app's 6px control radius, at the row's end before the close. */
+/* The action: a small white button with dark text (the same in both themes: the fill is white in both), the app's 6px control radius,
+   at the row's end. The cancel beside it is the quiet one: white text on a translucent white. */
 html [data-sonner-toast][data-styled="true"] [data-button] {
   height: 28px;
   margin: 0;
@@ -320,7 +328,7 @@ html [data-sonner-toast][data-styled="true"] [data-button] {
   border: 0;
   border-radius: 6px;
   background: var(--brand-foreground);
-  color: var(--brand);
+  color: var(--toast-action-foreground);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -328,6 +336,13 @@ html [data-sonner-toast][data-styled="true"] [data-button] {
 }
 html [data-sonner-toast][data-styled="true"] [data-button]:hover {
   background: color-mix(in oklab, var(--brand-foreground) 88%, var(--brand));
+}
+html [data-sonner-toast][data-styled="true"] [data-button][data-cancel] {
+  background: color-mix(in oklab, var(--brand-foreground) 16%, transparent);
+  color: var(--brand-foreground);
+}
+html [data-sonner-toast][data-styled="true"] [data-button][data-cancel]:hover {
+  background: color-mix(in oklab, var(--brand-foreground) 26%, transparent);
 }
 html [data-sonner-toast][data-styled="true"] [data-title] {
   line-height: 20px;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SettingsCodeInput, SettingsPlainTextarea } from './kit/fields'
+import { SettingsCodeInput } from './kit/fields'
 import { toast } from 'sonner'
 import type { Settings, SnapshotStatus } from '@dorks/client'
 import { errorMessage, useDorksClient, useSnapshotState, useStoreValue } from '@dorks/client/react'
@@ -8,6 +8,7 @@ import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Switch } from '@dorks/ui/switch'
 import { HERE } from '../LocationMenu'
+import { OwnerAvatar } from '../RepoAvatar'
 import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { StepProgress } from '../StepProgress'
@@ -146,31 +147,77 @@ const WHO = [
   { value: 'allowlist', label: 'Only these logins' },
 ] as const
 
+/** A GitHub login: letters, digits and single hyphens, up to 39 characters; a bot's ends in [bot]. */
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(\[bot\])?$/
+
+/**
+ * Who may wake a session from a pull request: anyone, or only the logins listed, as rows with Remove and an add row at the end (never
+ * a textarea of names). Edits are a draft saved from the toast; the agent's own comments never count.
+ */
 function CommentPolicyRows({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const policy = settings.commentPolicy
-  const storedLogins = policy.mode === 'allowlist' ? policy.logins.join('\n') : ''
+  const stored = policy.mode === 'allowlist' ? policy.logins : []
   const [mode, setMode] = useState<'all' | 'allowlist'>(policy.mode)
-  const [logins, setLogins] = useState(storedLogins)
-  const list = logins
-    .split(/[\s,]+/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-  // The agent's own comments never count.
+  const [logins, setLogins] = useState<string[]>(stored)
+  const [adding, setAdding] = useState(false)
+  const [typed, setTyped] = useState('')
   useSettingsForm('comment-policy', {
-    dirty: mode !== policy.mode || (mode === 'allowlist' && list.join('\n') !== storedLogins),
-    valid: mode === 'all' || list.length > 0,
-    save: () => actions.updateSettings({ commentPolicy: mode === 'all' ? { mode: 'all' } : { mode: 'allowlist', logins: list } }),
-    reset: () => (setMode(policy.mode), setLogins(storedLogins)),
+    dirty: mode !== policy.mode || (mode === 'allowlist' && logins.join('\n') !== stored.join('\n')),
+    valid: mode === 'all' || logins.length > 0,
+    save: () => actions.updateSettings({ commentPolicy: mode === 'all' ? { mode: 'all' } : { mode: 'allowlist', logins } }),
+    reset: () => (setMode(policy.mode), setLogins(stored)),
   })
+  // Several at once are fine (pasted with spaces or commas); a leading @ is dropped.
+  const entered = typed
+    .split(/[\s,]+/)
+    .map((l) => l.trim().replace(/^@/, ''))
+    .filter(Boolean)
+  const wrong = entered.find((l) => !LOGIN.test(l))
+  const add = () => {
+    const known = new Set(logins.map((l) => l.toLowerCase()))
+    setLogins([...logins, ...entered.filter((l) => !known.has(l.toLowerCase()))])
+    setTyped('')
+    setAdding(false)
+  }
   return (
     <>
       <SettingsSelectRow label="Who can wake a session from a PR" value={mode} options={WHO} onValueChange={setMode} />
       {mode === 'allowlist' && (
-        <SettingsGroupBody>
-          <label htmlFor="allowed-logins">GitHub logins, one per line</label>
-          <SettingsPlainTextarea id="allowed-logins" aria-label="allowed logins" rows={3} value={logins} onChange={(e) => setLogins(e.target.value)} />
-        </SettingsGroupBody>
+        <>
+          {logins.map((l) => (
+            <SettingsRow
+              key={l}
+              label={
+                <span className="inline-flex items-center gap-2">
+                  <OwnerAvatar owner={l.replace(/\[bot\]$/, '')} />
+                  {l}
+                </span>
+              }
+              control={
+                <Button type="button" size="sm" variant="outline" aria-label={`remove ${l}`} onClick={() => setLogins(logins.filter((x) => x !== l))}>
+                  Remove
+                </Button>
+              }
+            />
+          ))}
+          <SettingsAddRow label="Add a GitHub login" onClick={() => setAdding(true)} />
+          <SettingsDialog
+            open={adding}
+            onOpenChange={(o) => (setAdding(o), setTyped(''))}
+            title="Add a GitHub login"
+            description="Comments from this login can wake a session. Add several at once, separated by spaces."
+            submitLabel="Add"
+            disabled={!entered.length || !!wrong}
+            error={wrong ? `${wrong} isn’t a GitHub login.` : undefined}
+            onSubmit={add}
+          >
+            <Field>
+              <FieldLabel htmlFor="allowed-login">Login</FieldLabel>
+              <Input id="allowed-login" aria-label="github login" placeholder="octocat" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+            </Field>
+          </SettingsDialog>
+        </>
       )}
     </>
   )

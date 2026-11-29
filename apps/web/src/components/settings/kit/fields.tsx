@@ -28,11 +28,6 @@ export function SettingsScriptEditor(props: ComponentProps<typeof Textarea>) {
   )
 }
 
-/** Plain text in a group (a list typed one per line), as wide as the group. */
-export function SettingsPlainTextarea({ className, ...props }: ComponentProps<typeof Textarea>) {
-  return <Textarea className={cn('text-foreground', className)} {...props} />
-}
-
 /** The label beside a checkbox in a dialog: regular weight, as a sentence rather than a field's name. */
 export function SettingsCheckboxLabel({ children, htmlFor }: { children: ReactNode; htmlFor: string }) {
   return (
