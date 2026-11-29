@@ -1,5 +1,27 @@
 # @dorks/desktop
 
+## 0.23.0
+
+### Minor Changes
+
+- [#387](https://github.com/handlemotion/dorks/pull/387) [`d1d524b`](https://github.com/handlemotion/dorks/commit/d1d524befd217a67e52f7146c347d00e253f44b6) Thanks [@handlemotion](https://github.com/handlemotion)! - The Twin Engine is now the Preview environment, and an agent's prod-like A/B run shows up in the chat as a card: its steps live, then the verdict and a link to the check.
+
+- [#381](https://github.com/handlemotion/dorks/pull/381) [`0125983`](https://github.com/handlemotion/dorks/commit/01259836da8fbccf54b58937751e58f68ffdf8ed) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings is now seven pages instead of fourteen, each with an On this page list. A cloud workspace and a local one each show only the settings they use, and pages show placeholders while they load instead of "Loading…".
+
+- [#385](https://github.com/handlemotion/dorks/pull/385) [`f3dfe69`](https://github.com/handlemotion/dorks/commit/f3dfe6976f700a0a2beb734929d3897ddcb5554c) Thanks [@handlemotion](https://github.com/handlemotion)! - Preview environment (formerly Twin Engine): set it up on a build's page (the service to start, the requests to replay, migrations), and agents' prod-like A/B runs now give each half a fresh copy of scrubbed production, test uncommitted changes, and finish faster.
+
+### Patch Changes
+
+- [#380](https://github.com/handlemotion/dorks/pull/380) [`caba204`](https://github.com/handlemotion/dorks/commit/caba2043f76d5f002c373d4b9bd30e8305247d14) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Updates download in the background as soon as they are published, so the sidebar shows "Update ready" and Restart installs them in a second or two. Updates also check that the version they were signed for is the one offered.
+
+- [#390](https://github.com/handlemotion/dorks/pull/390) [`635778d`](https://github.com/handlemotion/dorks/commit/635778dbb88d1015dd87148d78037a9d31db23f1) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents show screenshots taken after their last change: an older screenshot is refused, and an answer that shows one is sent back for new ones.
+
+- [#389](https://github.com/handlemotion/dorks/pull/389) [`c0d992f`](https://github.com/handlemotion/dorks/commit/c0d992fe9a6c6243873ccb534d35377e7269cd9a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents open pull requests ready for review, never as drafts, unless you allow drafts with the `DORKS_DRAFT_PRS=1` shared variable. When you ask, they mark a draft ready.
+
+- [#383](https://github.com/handlemotion/dorks/pull/383) [`9b5d4b1`](https://github.com/handlemotion/dorks/commit/9b5d4b1d2a76015c860e9f80adc474ff13f7ab39) Thanks [@handlemotion](https://github.com/handlemotion)! - Security hardening: the app hands its server token only to its own page, previews can no longer replace the app window, the local server refuses requests addressed to any other host name, and sandboxes are held to limits on concurrent requests and image sizes.
+
+- [#378](https://github.com/handlemotion/dorks/pull/378) [`f910773`](https://github.com/handlemotion/dorks/commit/f910773335353dada2155987643110311ee25eac) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A pull request's Stack list now shows the top of the stack first, and stacked PRs in the New tab hang from their parent on tree lines.
+
 ## 0.22.0
 
 ### Minor Changes
