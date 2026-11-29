@@ -391,6 +391,9 @@ function lockDigest(dir: string): string {
   return h.digest("hex");
 }
 
+/** Where the setup that ran in `dir` is recorded (its command and lockfiles), outside the checkout so head's tree stays clean. */
+const setupMarker = (dir: string) => join(CACHE_ROOT, `setup-${createHash("sha256").update(dir).digest("hex").slice(0, 16)}`);
+
 /** Base's checkout: a detached worktree per commit, kept (and reused) for the box's life; the oldest are removed. */
 async function checkout(repo: string, sha: string): Promise<string> {
   mkdirSync(CACHE_ROOT, { recursive: true });
@@ -398,6 +401,7 @@ async function checkout(repo: string, sha: string): Promise<string> {
   if (existsSync(join(dir, ".git")) && (await git(dir, "rev-parse", "HEAD").catch(() => "")) === sha) return dir;
   await git(repo, "worktree", "prune").catch(() => {});
   rmSync(dir, { recursive: true, force: true });
+  rmSync(setupMarker(dir), { force: true }); // a new checkout has nothing installed, whatever ran in the one before at this path
   await git(repo, "worktree", "add", "--detach", "--quiet", dir, sha);
   // The oldest checkouts of this repository go, so a long session does not fill the disk.
   const prefix = dir.slice(CACHE_ROOT.length + 1, CACHE_ROOT.length + 10);
@@ -405,7 +409,10 @@ async function checkout(repo: string, sha: string): Promise<string> {
     .filter((d) => d.startsWith(prefix) && join(CACHE_ROOT, d) !== dir)
     .map((d) => ({ d: join(CACHE_ROOT, d), t: statSync(join(CACHE_ROOT, d)).mtimeMs }))
     .sort((a, b) => b.t - a.t);
-  for (const old of mine.slice(KEEP_CHECKOUTS - 1)) await git(repo, "worktree", "remove", "--force", old.d).catch(() => rmSync(old.d, { recursive: true, force: true }));
+  for (const old of mine.slice(KEEP_CHECKOUTS - 1)) {
+    await git(repo, "worktree", "remove", "--force", old.d).catch(() => rmSync(old.d, { recursive: true, force: true }));
+    rmSync(setupMarker(old.d), { force: true });
+  }
   return dir;
 }
 
@@ -413,9 +420,12 @@ async function checkout(repo: string, sha: string): Promise<string> {
  * Runs the plan's setup in `dir` unless it already ran there with the same command and lockfiles. Without a setup, a checkout whose
  * lockfiles match the repository's borrows its installed node_modules (linked), so base needs no install of its own.
  */
-async function setup(command: string | undefined, dir: string, repo: string, env: NodeJS.ProcessEnv, log: (s: string) => void, label: string) {
+async function setup(command: string | undefined, dir: string, repo: string, env: NodeJS.ProcessEnv, log: (s: string) => void, label: string): Promise<string | undefined> {
   if (!command) {
     if (dir === repo || lockDigest(dir) !== lockDigest(repo)) return;
+    // A workspace's node_modules links its own packages: borrowed, base would run head's code for them. It needs a setup of its own.
+    if (isWorkspace(repo))
+      return "base did not borrow head's node_modules (a workspace's links point at head's packages): give the plan a setup, e.g. pnpm install --frozen-lockfile, if base fails to start";
     for (const nm of nodeModulesDirs(repo)) {
       const target = join(dir, relative(repo, nm));
       if (!existsSync(target) && existsSync(join(target, ".."))) symlinkSync(nm, target, "dir");
@@ -423,12 +433,25 @@ async function setup(command: string | undefined, dir: string, repo: string, env
     return;
   }
   const key = createHash("sha256").update(command).update(lockDigest(dir)).digest("hex");
-  const marker = join(CACHE_ROOT, `setup-${createHash("sha256").update(dir).digest("hex").slice(0, 16)}`);
-  if (existsSync(marker) && readFileSync(marker, "utf8") === key) return log(`${label}: setup already done (same command and lockfiles)`);
+  const marker = setupMarker(dir);
+  if (existsSync(marker) && readFileSync(marker, "utf8") === key) {
+    log(`${label}: setup already done (same command and lockfiles)`);
+    return;
+  }
   log(`${label}: ${command}`);
   await sh(command, dir, env, LONG_MS, log);
   mkdirSync(CACHE_ROOT, { recursive: true });
   writeFileSync(marker, key);
+}
+
+/** A JavaScript monorepo: its node_modules hold links to its own packages. */
+function isWorkspace(repo: string): boolean {
+  if (["pnpm-workspace.yaml", "lerna.json", "nx.json", "turbo.json"].some((f) => existsSync(join(repo, f)))) return true;
+  try {
+    return "workspaces" in (JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as object);
+  } catch {
+    return false;
+  }
 }
 
 /** node_modules directories of a repository (or links to them), at most three levels down (a monorepo's packages), not nested. */
@@ -590,7 +613,8 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
     ...(started.environments ? { SENTRY_ENVIRONMENT: started.environments[which], SENTRY_DSN: started.dsn ?? "", SENTRY_TRACES_SAMPLE_RATE: String(started.sampleRate) } : {}),
     ...(db ? { [db.envVar]: db[which] } : {}),
   });
-  await setup(basePlan.setup, baseDir, repo, halfEnv("base"), log, "base");
+  const borrowed = await setup(basePlan.setup, baseDir, repo, halfEnv("base"), log, "base");
+  if (borrowed) notes.push(borrowed);
   await setup(plan.setup, repo, repo, halfEnv("head"), log, "head");
   if (!db) {
     // One database for both: seed once, base first, then head's migrations (they could break base).
@@ -610,9 +634,11 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
 }
 
 /** Base's plan: its own file when it has one (its command may differ), else head's. Both must listen on the same port. */
-function basePlanOf(baseDir: string, plan: Plan, build: BuildContext | null): Plan {
+function basePlanOf(baseDir: string, repo: string, plan: Plan, build: BuildContext | null): Plan {
   const raw = readRepoPlan(baseDir);
-  const basePlan = raw ? resolvePlan({ repo: raw, build, repoRoot: baseDir }) : plan;
+  // Resolved against the repository, not the checkout: a build service's directory is under ~/work, and its path relative to the
+  // repository is where base runs it in its checkout too.
+  const basePlan = raw ? resolvePlan({ repo: raw, build, repoRoot: repo }) : plan;
   if (basePlan.service.port !== plan.service.port) throw new PlanError(`base and head start on different ports (${basePlan.service.port}, ${plan.service.port}): the run needs the same`);
   return basePlan;
 }
@@ -638,7 +664,7 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
     const scripts = await loadScripts(repo, plan.load, o.paths ?? [], writes);
     const perRound = sizeRounds(started, rounds, o.requests ?? plan.requests, log);
     const baseDir = await checkout(repo, baseSha);
-    const basePlan = basePlanOf(baseDir, plan, o.build ?? null);
+    const basePlan = basePlanOf(baseDir, repo, plan, o.build ?? null);
     restart = await freePort(plan.service.port, o.services, log);
     const common = { rounds, perRound, concurrency: plan.concurrency, writes, log };
     const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common }, notes);
