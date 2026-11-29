@@ -455,13 +455,10 @@ function detailsData(
 function usePullRequestPanel(dorkId: string, dork: { prUrl?: string } | null | undefined): PullRequestPanelData | undefined {
   const { actions } = useDorksClient()
   const prUrl = dork?.prUrl
-  // Read by URL, so a read cached for the session's previous PR never shows as its new one.
+  // Read by URL, so a read cached for the session's previous PR never shows as its new one; a new PR is a new read, started as it shows.
   const pr = usePullRequest(dorkId, prUrl)
-  // The agent just opened (or moved to) a pull request: read it now rather than at the next poller change.
-  useEffect(() => {
-    if (prUrl) actions.refreshPullRequest(dorkId)
-  }, [actions, dorkId, prUrl])
-  const refresh = useCallback(() => actions.refreshPullRequest(dorkId), [actions, dorkId])
+  // Only this PR: the session's other PR tabs are read when they show.
+  const refresh = useCallback(() => actions.refreshPullRequest(dorkId, prUrl), [actions, dorkId, prUrl])
   if (!prUrl) return undefined
   return {
     view: pr.data,
@@ -477,7 +474,7 @@ function usePullRequestPanel(dorkId: string, dork: { prUrl?: string } | null | u
 function useSessionPullRequest(dorkId: string, url: string): PullRequestPanelData {
   const { actions } = useDorksClient()
   const pr = usePullRequest(dorkId, url)
-  const refresh = useCallback(() => actions.refreshPullRequest(dorkId), [actions, dorkId])
+  const refresh = useCallback(() => actions.refreshPullRequest(dorkId, url), [actions, dorkId, url])
   return {
     view: pr.data,
     error: pr.error?.message,

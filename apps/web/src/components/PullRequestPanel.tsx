@@ -25,6 +25,7 @@ import { useTheme } from 'next-themes'
 import type { MergeMethod, PullRequestComment, PullRequestSection, PullRequestView } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
+import { Skeleton } from '@dorks/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { AgentMarkdown } from './ChatBlock'
 import { EmptyState } from './EmptyState'
@@ -109,14 +110,49 @@ export function PullRequestPanel({
 
   if (!view) {
     const loading = pullRequest && view === undefined && !pullRequest.error
+    // A PR on its way from GitHub: the page's shape, not the plain file list (whose empty state says there are no changes).
+    if (loading && pr) return <PullRequestSkeleton />
     return (
       <div className="flex min-h-full flex-col text-sm">
         <FilesBar pr={pr} loading={loading} error={pullRequest?.error} onRetry={pullRequest?.refresh} changes={changes} />
-        <FileList changes={changes} />
+        {/* A PR GitHub could not be read for: the error above says so, not "No changes yet". */}
+        {(!pr || !pullRequest?.error || changes.length > 0) && <FileList changes={changes} />}
       </div>
     )
   }
   return <PullRequestView view={view} data={pullRequest} now={now} stack={stack} onOpenPr={onOpenPr} onAsk={onAsk} />
+}
+
+/** The pull request page while its first read is on its way: the header, the tabs and a description, as grey bars where they will be. */
+function PullRequestSkeleton() {
+  const bar = 'h-3 rounded-[6px]'
+  return (
+    <div className="flex min-h-full flex-col text-sm" aria-busy="true" aria-label="Loading pull request">
+      <div className="px-(--details-text) pt-5 pb-6">
+        <div className="flex h-5 items-center gap-2">
+          <Skeleton className="size-3.5 rounded-full" />
+          <Skeleton className={`${bar} w-12`} />
+          <Skeleton className={`${bar} w-32`} />
+        </div>
+        <Skeleton className="mt-3 h-4 w-3/4 rounded-[6px]" />
+        <div className="mt-4 flex h-6 items-center gap-3">
+          <Skeleton className="size-4 rounded-full" />
+          <Skeleton className={`${bar} w-20`} />
+          <Skeleton className={`${bar} w-40`} />
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5 border-b px-(--details-edge) pb-3">
+        {[16, 12, 14, 18].map((w, i) => (
+          <Skeleton key={i} className="h-7 rounded-(--control-radius)" style={{ width: `${w * 4}px` }} />
+        ))}
+      </div>
+      <div className="flex flex-col gap-3 p-(--details-text)">
+        {[92, 84, 96, 60].map((w, i) => (
+          <Skeleton key={i} className={bar} style={{ width: `${w}%` }} />
+        ))}
+      </div>
+    </div>
+  )
 }
 
 /** The bar above the plain file list: the PR link (or that there is none yet) and the diff stats. */

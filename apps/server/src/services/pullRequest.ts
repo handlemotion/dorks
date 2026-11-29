@@ -179,13 +179,30 @@ function commentsOf(issueComments: Json[], reviews: Json[], reviewComments: Json
   return out.sort((a, b) => a.createdAt - b.createdAt);
 }
 
+/**
+ * Reads of a PR in flight, by token and PR: tabs, sessions and refreshes asking for the same PR at once share one round of GitHub
+ * reads instead of each starting their own (a chat with several PR tabs open asks for all of them together).
+ */
+const reading = new WeakMap<App, Map<string, Promise<PullRequestView>>>();
+
 /** `GET /api/dorks/:id/pr`: everything Chat details shows about the session's pull request, in one round of parallel reads. */
 export async function getPullRequest(app: App, dorkId: string, url?: unknown): Promise<PullRequestView> {
   const { repo, number } = prRef(app, dorkId, url);
   const token = await tokenOf(app);
+  let inflight = reading.get(app);
+  if (!inflight) reading.set(app, (inflight = new Map()));
+  const key = `${token}\n${repo}#${number}`;
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const read = readPullRequest(app, token, repo, number).finally(() => {
+    if (inflight.get(key) === read) inflight.delete(key);
+  });
+  inflight.set(key, read);
+  return read;
+}
+
+async function readPullRequest(app: App, token: string, repo: string, number: number): Promise<PullRequestView> {
   const base = `/repos/${repo}`;
-  const pr = obj(await get(app, token, `${base}/pulls/${number}`));
-  const headSha = s(obj(pr.head).sha);
   // Comments, files and checks are best effort: a failure there should not hide the PR and its merge button.
   // A failed section is reported as unavailable, so the panel does not show it as empty.
   const unavailable = new Set<PullRequestSection>();
@@ -199,12 +216,19 @@ export async function getPullRequest(app: App, dorkId: string, url?: unknown): P
       unavailable.add(section);
       return [];
     });
-  const [repoInfo, files, issueComments, reviews, reviewComments, runs, status] = await Promise.all([
+  // Everything but the checks starts with the PR read (only the checks need its head), so a PR costs two round trips, not the PR
+  // read's plus the slowest list's. The PR read's own failure fails the whole read; the others' are already caught.
+  const rest = Promise.all([
     soft(base),
     softAll(`${base}/pulls/${number}/files`, "files"),
     softAll(`${base}/issues/${number}/comments`, "comments"),
     softAll(`${base}/pulls/${number}/reviews`, "comments"),
     softAll(`${base}/pulls/${number}/comments`, "comments"),
+  ]);
+  const pr = obj(await get(app, token, `${base}/pulls/${number}`));
+  const headSha = s(obj(pr.head).sha);
+  const [[repoInfo, files, issueComments, reviews, reviewComments], runs, status] = await Promise.all([
+    rest,
     headSha ? softAll(`${base}/commits/${headSha}/check-runs`, "checks", (p) => obj(p).check_runs) : [],
     headSha ? soft(`${base}/commits/${headSha}/status?per_page=${PAGE}`, "checks") : null,
   ]);
@@ -256,6 +280,13 @@ function noteMerged(app: App, repo: string, number: number) {
   const now = Date.now();
   for (const [k, at] of m) if (now - at > MERGED_FRESH_MS) m.delete(k);
   m.set(`${repo}#${number}`, now);
+  forgetRead(app, repo, number);
+}
+
+/** A change was just made to the PR: a read started before it would show it as it was, so the reads after it start afresh. */
+function forgetRead(app: App, repo: string, number: number) {
+  const inflight = reading.get(app);
+  for (const k of inflight?.keys() ?? []) if (k.endsWith(`\n${repo}#${number}`)) inflight!.delete(k);
 }
 function mergedHereAt(app: App, repo: string, number: number): number | undefined {
   const at = justMerged.get(app)?.get(`${repo}#${number}`);
@@ -388,6 +419,7 @@ export async function markPullRequestReady(app: App, dorkId: string, url?: unkno
   });
   const errors = arr(obj(r.json).errors);
   if (r.status === 200 && !errors.length) {
+    forgetRead(app, repo, number);
     setTimer(app, "", "poll", 0);
     return;
   }
@@ -402,7 +434,7 @@ export async function updatePullRequestBranch(app: App, dorkId: string, sha: unk
   const { repo, number } = prRef(app, dorkId, url);
   const token = await tokenOf(app);
   const r = await call(app, token, "PUT", `/repos/${repo}/pulls/${number}/update-branch`, sha ? { expected_head_sha: sha } : {});
-  if (r.status === 202 || r.status === 200) return;
+  if (r.status === 202 || r.status === 200) return forgetRead(app, repo, number);
   const message = ghMessage(r.json);
   if (r.status === 422) return fail("conflict", message ?? "GitHub could not update the branch. It may have conflicts.");
   return fail("github_error", message ? `GitHub refused: ${message}` : `GitHub answered ${r.status}.`);
