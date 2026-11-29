@@ -36,7 +36,7 @@ export type Input =
   | { t: "unarchive" }
   | { t: "interrupt" }
   | { t: "wake" } // the owner wakes a sleeping (or failed) dork without a message: it comes up and waits, idle
-  | { t: "sleep" } // the owner puts an idle dork to sleep now instead of when its sleep timer fires
+  | { t: "sleep" } // Stop session: the owner stops the agent and puts the box to sleep now instead of when its sleep timer fires
   | { t: "reconnect" };
 
 export type Effect =
@@ -167,9 +167,14 @@ const HANDLERS: Record<Input["t"], Handler> = {
   unarchive: (c, { go }) => go(c.state, [], false), // never wakes
   interrupt: (c, { stay }) => (c.state === "working" ? stay(["interrupt_agent"]) : stay()),
   wake: onWake,
-  // What the sleep timer does, now. Only between turns with nothing in flight: a working dork is stopped first (Stop), and a message
-  // on its way keeps it up.
-  sleep: (c, { stay }) => (c.state === "idle" && !c.queued ? stay(["cancel_sleep", "pause_box"]) : stay()),
+  // Stop session: the agent stops and the box sleeps now. Idle, it is the sleep timer early (a message on its way keeps it up); working,
+  // the turn is interrupted and the box paused as an archive does it. Nothing while it is on its way up, asleep or archived.
+  sleep: (c, { stay }) => {
+    if (c.archived) return stay();
+    if (c.state === "idle" && !c.queued) return stay(["cancel_sleep", "pause_box"]);
+    if (c.state === "working") return stay(["interrupt_agent", "pause_box"]);
+    return stay();
+  },
   reconnect: (c, { stay, go }) => (c.state === "idle" ? go("waking", ["cancel_sleep", "arm_watchdog"]) : stay()),
 };
 

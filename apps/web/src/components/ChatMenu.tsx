@@ -3,15 +3,15 @@ import { MoreHorizontalIcon } from 'lucide-react'
 import type { Dork } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
-import { ChatActionItems, ChatActionSearch } from './ChatActions'
+import { ChatActionSearch, ChatHeaderMenuItems } from './ChatActions'
 import { BAR_BUTTON } from './PreviewBrowser'
 import { Tip } from './Tip'
 
 /**
- * The chat's actions, behind a ••• on the right of its header: a search field, then the chat's actions (ChatActions), the same list
- * as its sidebar row's right-click menu. Who is in it is the people beside this menu (ChatPeople).
+ * The chat's actions, behind a ••• on the right of its header: a search field, the chat's actions and what the session is
+ * (ChatActions). Who is in it is the people beside this menu (ChatPeople).
  */
-export function ChatMenu({ dork, detailsOpen }: { dork: Dork; detailsOpen?: boolean }) {
+export function ChatMenu({ dork, detailsOpen, messages, onShowDetails }: { dork: Dork; detailsOpen?: boolean; messages?: number; onShowDetails?: () => void }) {
   const [query, setQuery] = useState('')
   return (
     <DropdownMenu onOpenChange={(open) => !open && setQuery('')}>
@@ -20,9 +20,9 @@ export function ChatMenu({ dork, detailsOpen }: { dork: Dork; detailsOpen?: bool
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
       </Tip>
-      <DropdownMenuContent align="end" className="min-w-60">
+      <DropdownMenuContent align="end" className="w-72">
         <ChatActionSearch value={query} onChange={setQuery} />
-        <ChatActionItems dork={dork} link={() => window.location.href} query={query} />
+        <ChatHeaderMenuItems dork={dork} query={query} messages={messages} onShowDetails={onShowDetails} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -1057,6 +1057,16 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ],
     ["POST debug-id", ({ res }) => json(res, 200, { debugId: `dbg_${"0".repeat(24)}${Date.now().toString(16).slice(-8).padStart(8, "0")}`, expiresAt: Date.now() + 24 * 3_600_000 })],
     [
+      "POST unread",
+      ({ res }, d) => {
+        if (!d.unread) {
+          d.unread = true;
+          touched(d);
+        }
+        return json(res, 200, {});
+      },
+    ],
+    [
       "POST read",
       ({ res }, d) => {
         if (d.unread) {
@@ -1950,7 +1960,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|merge-requests\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|wake|sleep|read|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|merge-requests\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|wake|sleep|read|unread|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);

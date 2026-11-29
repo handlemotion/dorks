@@ -780,6 +780,13 @@ export class DorksClient {
         () => this.api.markRead(id),
       );
     },
+    /** Shows the chat as unread again, on every device, until it is opened or written in. */
+    markUnread: async (id: string) => {
+      await this.optimistic(
+        this.dorkEdits(id, (d) => ({ ...d, unread: true })),
+        () => this.api.markUnread(id),
+      );
+    },
     archiveDork: async (id: string, archived: boolean) => {
       const row = this.cachedDork(id);
       const moved = row && { ...row, archived };
