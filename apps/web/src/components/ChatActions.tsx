@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  BugIcon,
   CircleXIcon,
   CopyIcon,
   FolderGit2Icon,
@@ -27,7 +28,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@dorks/ui/dropdown-menu'
 import { Input } from '@dorks/ui/input'
 import { useArchiveDork } from '../lib/archive'
-import { copyText } from '../lib/contextMenu'
+import { copyFetched, copyText } from '../lib/contextMenu'
 import { openExternal } from '../lib/desktop'
 import { useChatPeople } from '../lib/share'
 import { showPeopleMenu } from './ChatPeople'
@@ -36,7 +37,7 @@ import { showPeopleMenu } from './ChatPeople'
  * A chat's actions, one list for its sidebar row's right-click menu and the ••• in its header, with an icon on every row:
  * Rename, Add people (a team org, the row only: the header has the people beside it), Mark as read (when unread), then Stop, Go to sleep
  * or Wake up by the session's state;
- * Open in (its pull requests, the repository and the branch on GitHub) and Copy (link, branch, pull request link, session ID) as submenus;
+ * Open in (its pull requests, the repository and the branch on GitHub) and Copy (link, branch, pull request link, session ID, debug ID) as submenus;
  * Archive (Stop and archive while it works) or Restore, and Delete. Only what the chat has shows: no PR rows without a PR, no Stop when
  * it is still.
  *
@@ -160,6 +161,17 @@ function useChatActions(dork: Dork, link: () => string, at?: { x: number; y: num
     ...(branch ? [{ label: 'Branch name', search: 'Copy branch name', icon: GitBranchIcon, run: () => copyText(branch, 'Branch name copied') }] : []),
     ...(lead ? [{ label: 'Pull request link', search: 'Copy pull request link', icon: GitPullRequestIcon, run: () => copyText(lead.url!, 'Pull request link copied') }] : []),
     { label: 'Session ID', search: 'Copy session ID', icon: HashIcon, run: () => copyText(dork.id, 'Session ID copied') },
+    // docs/debugging.md: unlike the session ID, a debug ID lets another chat's agent read this one, read-only, for 24 hours.
+    {
+      label: 'Debug ID',
+      search: 'Copy debug ID',
+      icon: BugIcon,
+      run: () =>
+        void copyFetched(actions.debugId(dork.id).then((r) => r.debugId)).then(
+          () => toast('Debug ID copied', { description: 'Paste it into another chat to let its agent debug this one, read-only, for 24 hours.' }),
+          fail('copy a debug ID'),
+        ),
+    },
   ]
   const leave: Action[] = [
     dork.archived

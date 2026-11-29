@@ -42,6 +42,8 @@ export interface Transport {
   ship(args: Record<string, unknown>): Promise<unknown>;
   /** The telemetry_query MCP tool: this box's own Sentry environment, read by the server with its token (dorks-cloud prodlike/traces.ts). */
   telemetry(args: Record<string, unknown>): Promise<unknown>;
+  /** The debug_* MCP tools (docs/debugging.md): this dork, or the one a debug ID names, read-only; the server scrubs secrets. */
+  debug(args: Record<string, unknown>): Promise<unknown>;
   /** The prod-like A/B run (verification.ts): `action` start, report or get; the server compares and posts the PR check. */
   verification(args: Record<string, unknown>): Promise<unknown>;
   /**
@@ -353,6 +355,7 @@ export class WsTransport implements Transport {
   comment = async (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
   ship = async (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = async (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
+  debug = async (args: Record<string, unknown>) => this.rpc<unknown>("debug", args);
   verification = async (args: Record<string, unknown>) => this.rpc<unknown>("preview_env", args);
   shareImage = async (data: string, caption?: string) => this.rpc<{ id: string; width?: number; height?: number }>("share_image", { data, caption });
 

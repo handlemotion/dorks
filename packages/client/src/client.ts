@@ -827,6 +827,8 @@ export class DorksClient {
       const { url } = await this.api.desktopUrl(id, opts);
       return new URL(url, `${this.cfg.baseUrl.replace(/\/+$/, "")}/`).toString();
     },
+    /** A new debug ID for the chat (docs/debugging.md): pasted into another chat, its agent may read this one, read-only, for 24 hours. */
+    debugId: (id: string) => this.api.debugId(id),
     /** Uploads an image for the message being written; resolves with its id. */
     uploadImage: async (image: Blob) => (await this.api.uploadImage(image)).id,
     /** The session's files matching `q`, best first (the composer's `@` menu). */

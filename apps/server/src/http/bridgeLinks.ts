@@ -2,6 +2,7 @@ import type { App } from "../app";
 import type { BridgeEndpoint } from "@dorks/core/box";
 import type { DorkLocation } from "@dorks/shared";
 import { BridgeSession } from "./bridgeWs";
+import { diag, safeText } from "../services/diagnostics";
 
 // The server dials every awake box's bridge (docs/architecture.md, "Bridge protocol"): the owner's machine only makes outbound
 // connections, through the box provider's own URL for the box (Boat's hosted port). One link per dork with a box that may be
@@ -69,7 +70,8 @@ export function startBridgeLinks(app: App, dial: Dial = defaultDial): { stop(): 
     if (link.ended) return;
     try {
       link.endpoint ??= await (await app.getBox(link.location)).bridgeEndpoint(link.boxId);
-    } catch {
+    } catch (e) {
+      diag(app, dorkId, "bridge_link", { event: "endpoint_failed", boxId: link.boxId, error: safeText(e instanceof Error ? e.message : "unknown") });
       return again(dorkId, link); // the box is not up yet, or the provider is unreachable
     }
     if (link.ended) return;
@@ -77,6 +79,7 @@ export function startBridgeLinks(app: App, dial: Dial = defaultDial): { stop(): 
     try {
       ws = dial(link.endpoint.url, link.endpoint.headers);
     } catch {
+      diag(app, dorkId, "bridge_link", { event: "dial_failed", boxId: link.boxId });
       return again(dorkId, link);
     }
     link.ws = ws;
@@ -84,7 +87,11 @@ export function startBridgeLinks(app: App, dial: Dial = defaultDial): { stop(): 
     ws.onopen = () => {
       if (link.ws !== ws || link.ended) return;
       const io = { send: (t: string) => ws.send(t), close: (code: number, reason?: string) => ws.close(code, reason) };
-      link.session = new BridgeSession(app, io, dorkId, () => (link.failures = 0));
+      const failures = link.failures;
+      link.session = new BridgeSession(app, io, dorkId, () => {
+        link.failures = 0;
+        diag(app, dorkId, "bridge_link", { event: "authenticated", boxId: link.boxId, ...(failures ? { afterFailures: failures } : {}) });
+      });
       link.session.open();
     };
     ws.onmessage = (m) => {
@@ -93,8 +100,16 @@ export function startBridgeLinks(app: App, dial: Dial = defaultDial): { stop(): 
       link.session?.onMessage(typeof m.data === "string" ? m.data : String(m.data));
     };
     ws.onerror = () => {}; // a close follows
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       if (link.ws !== ws) return;
+      const c = e as { code?: unknown; reason?: unknown } | null;
+      diag(app, dorkId, "bridge_link", {
+        event: "closed",
+        boxId: link.boxId,
+        ...(typeof c?.code === "number" ? { code: c.code } : {}),
+        ...(typeof c?.reason === "string" && c.reason ? { reason: safeText(c.reason, 120) } : {}),
+        authenticated: !!link.session?.authenticated,
+      });
       link.session?.close();
       link.session = undefined;
       link.ws = undefined;
@@ -124,6 +139,7 @@ export function startBridgeLinks(app: App, dial: Dial = defaultDial): { stop(): 
         void connect(id, fresh);
       } else if (link.ws && now - link.lastSeen > SILENT_MS) {
         // Half-open: a close handshake may never finish, so drop the socket now and dial again.
+        diag(app, id, "bridge_link", { event: "silent", boxId, silentMs: now - link.lastSeen });
         const dead = link.ws;
         link.ws = undefined;
         link.session?.close();

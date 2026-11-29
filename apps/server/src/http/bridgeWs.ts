@@ -12,6 +12,8 @@ import { shipOp } from "../services/ships";
 import { mcpAccessToken } from "../services/mcpOAuth";
 import { skillBundle } from "../services/skills";
 import { registerBridgeCaller } from "../services/workspace";
+import { diag } from "../services/diagnostics";
+import { debugOp } from "../services/debugging";
 import * as bridge from "../services/bridge";
 import { attempt, attemptPromise, BridgeError } from "../services/bridge";
 
@@ -74,6 +76,7 @@ const OPS = new Map<string, Op>([
   ["ship", (app, id, a) => attempt(() => shipOp(app, id, a))],
   ["mcp_token", (app, _id, a) => attemptPromise(() => mcpAccessToken(app, a.name, a.stale))],
   ["skill", (app, id, a) => attempt(() => skillBundle(app, id, a.name))],
+  ["debug", (app, id, a) => attemptPromise(() => debugOp(app, id, a))],
 ]);
 
 const failed = (e: unknown): AppError => {
@@ -137,6 +140,11 @@ export class BridgeSession {
     Effect.runSync(Effect.forever(Queue.take(this.inbox).pipe(Effect.flatMap((raw) => this.receive(raw)))).pipe(fork));
   }
 
+  /** The bridge proved it is the dork this socket was opened to. */
+  get authenticated(): boolean {
+    return !!this.dorkId;
+  }
+
   onMessage(raw: string) {
     if (!this.closed) Queue.offerUnsafe(this.inbox, raw);
   }
@@ -186,7 +194,10 @@ export class BridgeSession {
       if (!isAuth(msg) || msg.dorkId !== this.expected || !isNonce(msg.nonce)) return yield* forbidden();
       const secret = yield* Effect.tryPromise(() => bridgeSecret(app.cfg.bridgeSecretKey, msg.dorkId)).pipe(Effect.orElseSucceed(() => ""));
       const ok = !!secret && (yield* Effect.promise(() => checkProof(secret, "bridge", this.nonce, msg.nonce, msg.proof)));
-      if (!ok) return yield* forbidden();
+      if (!ok) {
+        diag(app, this.expected, "bridge_link", { event: "auth_failed", why: secret ? "wrong proof" : "no secret" });
+        return yield* forbidden();
+      }
       yield* Effect.try({ try: () => bridge.bridgeDork(app, msg.dorkId), catch: () => forbidden() }); // deleted or unknown
       if (this.closed) return yield* forbidden();
       if (this.authTimer) yield* Fiber.interrupt(this.authTimer);
@@ -243,7 +254,10 @@ export class BridgeSession {
     const rpc = op ? Effect.suspend(() => op(this.app, dorkId, (msg.args ?? {}) as Args)) : Effect.fail(BridgeError.of("invalid", `unknown op: ${msg.op}`));
     return answer(msg.id, rpc).pipe(
       Effect.ensuring(Effect.sync(() => capped && this.rpcsInFlight--)),
-      Effect.map((res) => this.send(res)),
+      Effect.map((res) => {
+        if ("error" in res) diag(this.app, dorkId, "rpc_error", { op: msg.op, code: res.error.code });
+        this.send(res);
+      }),
       Effect.forkDetach({ startImmediately: true }),
       Effect.asVoid,
     );

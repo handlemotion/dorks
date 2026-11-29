@@ -6,6 +6,7 @@ import { foldCrew } from "../services/crew";
 import { foldComments } from "../services/comments";
 import { expireLocal } from "../services/local";
 import { expireInput } from "../services/inputs";
+import { diag, safeText } from "../services/diagnostics";
 import {
   append,
   beginPause,
@@ -77,6 +78,7 @@ export function fireTimer(app: App, dorkId: string, name: string) {
       if (!isAwake(dork.state)) break;
       if (!rt.bridgeLost && app.now() - rt.bridgeSeenAt > BRIDGE_STALE_MS) {
         patchRuntime(app, dorkId, { bridgeLost: true });
+        diag(app, dorkId, "bridge_lost", { silentMs: app.now() - rt.bridgeSeenAt, state: dork.state });
         dispatch(app, dorkId, { t: "bridge_lost" });
       }
       setTimer(app, dorkId, "bridge_watch", HEARTBEAT_MS);
@@ -101,12 +103,16 @@ export function opFailed(app: App, dorkId: string, message: string, gen?: number
   if (!dork || dork.deleting) return; // deleted while the effect ran: nothing left to fail
   if (gen !== undefined) {
     const rt = runtimeOf(app.db, dorkId);
-    if (gen !== rt.opGen) return void console.error("ignoring failure of a superseded box operation", dorkId); // consumed or replaced
+    if (gen !== rt.opGen) {
+      diag(app, dorkId, "op_failed", { message: safeText(message), gen, superseded: true });
+      return void console.error("ignoring failure of a superseded box operation", dorkId); // consumed or replaced
+    }
     // The failed op is now settled: the next one gets a fresh generation, and a failed pause is no longer pending.
     const cancelled = rt.pause?.gen === gen && rt.pause.phase === "cancelled";
     patchRuntime(app, dorkId, { opGen: gen + 1, ...(rt.pause?.gen === gen ? { pause: undefined } : {}) });
     if (cancelled) return; // a message already took the pause back: the box is still up, so the dork stays as it is
   }
+  diag(app, dorkId, "op_failed", { message: safeText(message), ...(gen !== undefined ? { gen } : {}) });
   appendFailure(app, dorkId, message);
   dispatch(app, dorkId, { t: "op_failed" });
   // In `error` with a box and no pause under way (the pause that error triggers has itself failed): keep trying, capped.
@@ -122,6 +128,7 @@ export function opFailed(app: App, dorkId: string, message: string, gen?: number
 export function boxGone(app: App, dorkId: string, boxId: string, message: string) {
   const dork = getDork(app.db, dorkId);
   if (!dork || dork.deleting || dork.boxId !== boxId) return;
+  diag(app, dorkId, "box_gone", { boxId, message: safeText(message) });
   patchDork(app, dorkId, { boxId: undefined, claudeSessionId: undefined, codexThreadId: undefined, previews: undefined }); // hosted URLs died with the box
   appendFailure(app, dorkId, message);
   dispatch(app, dorkId, { t: "op_failed" });

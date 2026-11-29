@@ -701,4 +701,28 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE queued_messages ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
   UPDATE queued_messages SET position = rowid;
   `,
+  `
+  -- Debugging (services/diagnostics.ts, docs/debugging.md). The private diagnostics log: what happened to a dork that is not in its
+  -- transcript (machine inputs and state changes, failed box operations, the bridge socket dialing, closing and going silent). It
+  -- never leaves this server; repeats of the last entry bump \`count\`, and each dork keeps its newest entries only.
+  CREATE TABLE dork_diag (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    dork_id TEXT NOT NULL REFERENCES dorks (id) ON DELETE CASCADE,
+    ts INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX dork_diag_dork ON dork_diag (dork_id, id);
+  -- Debug IDs: the owner copies one from a chat's menu and pastes it into another chat, whose agent may then read that chat's
+  -- diagnostics, box and transcript, read-only, until it expires. Only the SHA-256 of the ID is kept.
+  CREATE TABLE debug_ids (
+    hash TEXT PRIMARY KEY,
+    dork_id TEXT NOT NULL REFERENCES dorks (id) ON DELETE CASCADE,
+    created_by TEXT,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX debug_ids_dork ON debug_ids (dork_id);
+  `,
 ];
