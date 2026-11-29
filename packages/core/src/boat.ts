@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect";
-import { BoxNotFoundError, BRIDGE_PORT, type BoxProvider, type DesktopOptions, type HostPortOptions } from "./box";
+import { BoxNotFoundError, BRIDGE_PORT, type BoxInspection, type BoxProvider, type CommandLogPage, type DesktopOptions, type HostPortOptions } from "./box";
 import {
   BoatError,
   BOX_ID,
@@ -54,8 +54,102 @@ export function boatBox(opts: BoatOptions): BoxProvider {
     desktopUrl: (id, o) => run(sandboxPath(id, "/desktop").pipe(Effect.flatMap((p) => desktopUrl(call, p, o, pause)))),
     hostPort: (id, port, o) => run(sandboxPath(id, "/host").pipe(Effect.flatMap((p) => hostPort(call, p, port, o)))),
     bridgeEndpoint: (id) => run(sandboxPath(id, "/host").pipe(Effect.flatMap((p) => bridgeEndpoint(call, p)))),
+    inspect: (id) => run(inspect(call, id)),
+    commandLog: (id, commandId, o) => run(commandLog(call, id, commandId, o)),
   };
 }
+
+// ---------------------------------------------------------------- read-only inspection (docs/debugging.md)
+// Fields are picked one by one: a sandbox's URLs, address, SSH endpoint and labels never leave, whatever Boat adds later.
+
+const SANDBOX_FIELDS = [
+  "id",
+  "state",
+  "error",
+  "health",
+  "healthReason",
+  "degradedSince",
+  "type",
+  "vcpu",
+  "memoryGB",
+  "hydrated",
+  "hydratedAt",
+  "stoppedAt",
+  "createdAt",
+  "updatedAt",
+  "archiveAfter",
+  "ttlSeconds",
+];
+const PROCESS_FIELDS = ["pid", "parentPid", "user", "cpuPercent", "memoryMB", "commandId"];
+const HISTORY_FIELDS = ["commandId", "mode", "status", "exitCode", "signal", "stdoutBytes", "stderrBytes", "outputTruncated", "repeatCount", "startedAt", "finishedAt"];
+const COMMAND_ID = /^cmd_[a-z0-9]{6,40}$/;
+const CUT = 400;
+
+const pick = (o: unknown, fields: string[]): Record<string, unknown> => {
+  const src = (o ?? {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const f of fields) if (src[f] !== undefined) out[f] = src[f];
+  return out;
+};
+const cut = (v: unknown) => (typeof v === "string" ? (v.length > CUT ? v.slice(0, CUT) + "…" : v) : undefined);
+const refused = (what: string) => (e: BoatError) => Effect.succeed({ value: null, error: `${what}: ${e.message}` });
+
+export const inspect = (call: BoatCall, id: string): Effect.Effect<BoxInspection, BoatError> =>
+  Effect.gen(function* () {
+    const base = yield* sandboxPath(id);
+    const [sandbox, processes, history] = yield* Effect.all(
+      [
+        call("inspect", "GET", base).pipe(
+          Effect.map((r) => ({ value: pick(r?.sandbox, SANDBOX_FIELDS), error: null })),
+          Effect.catch(refused("sandbox")),
+        ),
+        call("processes", "GET", `${base}/processes`).pipe(
+          Effect.map((r) => ({
+            value: {
+              live: r?.live === true,
+              sampledAt: typeof r?.sampledAt === "string" ? r.sampledAt : null,
+              total: typeof r?.total === "number" ? r.total : 0,
+              list: (Array.isArray(r?.processes) ? r.processes : []).slice(0, 40).map((p: unknown) => ({ ...pick(p, PROCESS_FIELDS), command: cut((p as { command?: unknown })?.command) })),
+            },
+            error: null,
+          })),
+          Effect.catch(refused("processes")),
+        ),
+        call("history", "GET", `${base}/command-history?limit=40`).pipe(
+          Effect.map((r) => ({
+            value: (Array.isArray(r?.commands) ? r.commands : []).map((c: unknown) => ({
+              ...pick(c, HISTORY_FIELDS),
+              command: cut((c as { command?: unknown })?.command),
+              cwd: cut((c as { cwd?: unknown })?.cwd),
+            })),
+            error: null,
+          })),
+          Effect.catch(refused("command history")),
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    return {
+      sandbox: sandbox.value,
+      processes: processes.value,
+      history: history.value,
+      errors: [sandbox.error, processes.error, history.error].filter((e): e is string => !!e),
+    };
+  });
+
+export const commandLog = (call: BoatCall, id: string, commandId: string, o: { stream: "stdout" | "stderr"; offset: number }): Effect.Effect<CommandLogPage, BoatError> =>
+  Effect.gen(function* () {
+    if (!COMMAND_ID.test(commandId)) return yield* new BoatError("boat: invalid command id");
+    const offset = Number.isInteger(o.offset) && o.offset > 0 ? o.offset : 0;
+    const base = yield* sandboxPath(id, `/command-history/${commandId}/logs`);
+    const r = yield* call("logs", "GET", `${base}?stream=${o.stream}&offset=${offset}`);
+    return {
+      data: typeof r?.data === "string" ? r.data : "",
+      nextOffset: typeof r?.nextOffset === "number" ? r.nextOffset : offset,
+      size: typeof r?.size === "number" ? r.size : 0,
+      done: r?.done !== false,
+    };
+  });
 
 function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
   /** Polls until the sandbox reaches one of `states`; a vanished sandbox is `BoxNotFoundError`. */

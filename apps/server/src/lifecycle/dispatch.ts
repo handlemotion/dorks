@@ -6,6 +6,7 @@ import { update, insert, json } from "../db";
 import { forAgent, speakerFor, type By } from "../services/team";
 import { reduce, type Effect, type Input, type Result } from "@dorks/core/machine";
 import { crewObserve } from "../services/crew";
+import { diag } from "../services/diagnostics";
 import { messagePreview } from "../lib/messageText";
 import { resetCiAttempts, subscriptionsOfDork } from "../services/subscriptions";
 
@@ -157,6 +158,7 @@ export function dispatch(app: App, dorkId: string, input: Input): Result | null 
   if (!dork || dork.deleting) return null;
   const before = machineCtx(app, dork);
   const r = reduce(before, input);
+  diagMachine(app, dorkId, input, before.state, r);
   if (r.rejected) return r;
   if (r.state !== before.state || r.archived !== before.archived) patchDork(app, dorkId, { state: r.state, archived: r.archived, lastActivityAt: app.now() });
   if (r.state !== before.state) append(app, dorkId, { type: "status", state: r.state });
@@ -167,6 +169,11 @@ export function dispatch(app: App, dorkId: string, input: Input): Result | null 
   // A Stop holds the queue for the turn it stopped only.
   if (input.t === "turn_idle" && before.state === "working" && runtimeOf(app.db, dorkId).queueHold) patchRuntime(app, dorkId, { queueHold: false });
   return r;
+}
+
+/** The private diagnostics log's line for one machine input (services/diagnostics.ts). */
+function diagMachine(app: App, dorkId: string, input: Input, from: string, r: Result) {
+  diag(app, dorkId, "machine", { input: input.t, from, ...(r.rejected ? { rejected: true } : { to: r.state }), ...(r.effects.length ? { effects: r.effects } : {}) });
 }
 
 function runEffect(app: App, dorkId: string, effect: Effect) {

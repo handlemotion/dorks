@@ -60,6 +60,18 @@ function tidy(items: ContextMenuItem[]) {
 /** Copies `text` and says so. */
 export const copyText = (text: string, what = 'Copied') => void navigator.clipboard.writeText(text).then(() => toast(what))
 
+/**
+ * Copies text that is still being fetched. WebKit (the desktop app) refuses a clipboard write that comes after an await, so the
+ * clipboard gets the promise inside the click; browsers without ClipboardItem write once it resolves.
+ */
+export function copyFetched(text: Promise<string>): Promise<void> {
+  if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+    const blob = text.then((t) => new Blob([t], { type: 'text/plain' }))
+    return navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).then(() => blob.then(() => undefined))
+  }
+  return text.then((t) => navigator.clipboard.writeText(t))
+}
+
 type WebMenu = { at: Point; items: ContextMenuItem[]; key: number } | undefined
 let webMenu: WebMenu
 const listeners = new Set<() => void>()

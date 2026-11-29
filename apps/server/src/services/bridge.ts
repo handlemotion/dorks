@@ -529,6 +529,32 @@ const agentSecrets = Effect.fnUntraced(function* (
   return { gh, env: { ...secrets, ...buildVars, ...(claude ? { CLAUDE_CODE_OAUTH_TOKEN: claude } : {}), ...(agy ? { ANTIGRAVITY_OAUTH_TOKEN: agy } : {}) }, mcpServers, codexAuth };
 });
 
+/** Keys of agentSecrets' answer that name things rather than hold secrets. */
+const NOT_SECRET = new Set(["name", "transport", "url", "command", "args", "planType", "accountId"]);
+
+/**
+ * Every secret value this dork's box is given (its tokens, the owner's CLI secrets, build variables, MCP headers and env), for
+ * scrubbing what debugging hands to an agent (services/debugging.ts). Empty when the box could not be configured now.
+ */
+export async function boxSecretValues(app: App, dork: DorkRow): Promise<string[]> {
+  const got = await Effect.runPromise(
+    agentSecrets(app, dork).pipe(
+      Effect.option,
+      Effect.catchDefect(() => Effect.succeedNone),
+    ),
+  );
+  const out: string[] = [];
+  const walk = (v: unknown, key = "") => {
+    if (typeof v === "string") {
+      if (!NOT_SECRET.has(key)) out.push(v);
+    } else if (Array.isArray(v)) {
+      if (!NOT_SECRET.has(key)) for (const x of v) walk(x, key);
+    } else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, k);
+  };
+  if (got._tag === "Some") walk(got.value);
+  return out;
+}
+
 /** The agent's model and effort: Codex's chosen pair, or Claude's model, effort, fast mode and Code Mode when set. */
 function modelFields(dork: DorkRow) {
   if (dork.provider === "codex") return { codexModel: dork.codexModel };

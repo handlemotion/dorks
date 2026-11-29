@@ -184,6 +184,7 @@ export class FakeTransport implements Transport {
   telemetryCalls: Record<string, unknown>[] = [];
   telemetryResult: unknown = { kind: "errors", environment: "box-test", since: "1h", errors: [] };
   telemetry = async (args: Record<string, unknown>) => (this.telemetryCalls.push(args), this.telemetryResult);
+  debug = async (_args: Record<string, unknown>) => ({});
   verificationCalls: Record<string, unknown>[] = [];
   verificationResult: (args: Record<string, unknown>) => unknown = () => null;
   verification = async (args: Record<string, unknown>) => (this.verificationCalls.push(args), this.verificationResult(args));

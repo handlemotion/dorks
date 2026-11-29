@@ -31,7 +31,24 @@ export interface BoxProvider {
    * removes the dork's git worktree; its next resume adds it back). Idempotent. Absent when the provider keeps nothing to release.
    */
   retire?(boxId: string): Promise<void>;
+  /**
+   * Read-only, for debugging (docs/debugging.md): what the provider knows about the box from outside it. Its state and health, its
+   * processes (a stopped box: the last sample kept) and the commands and processes it recorded. Each part is fetched on its own;
+   * one the provider refuses is null with its reason in `errors`. Absent when the provider has nothing to tell.
+   */
+  inspect?(boxId: string): Promise<BoxInspection>;
+  /** The recorded output of one command or process of `inspect`'s history, from `offset`; at most 1 MiB per read. */
+  commandLog?(boxId: string, commandId: string, o: { stream: "stdout" | "stderr"; offset: number }): Promise<CommandLogPage>;
 }
+
+export interface BoxInspection {
+  sandbox: Record<string, unknown> | null;
+  processes: { live: boolean; sampledAt: string | null; total: number; list: Record<string, unknown>[] } | null;
+  history: Record<string, unknown>[] | null;
+  errors: string[];
+}
+
+export type CommandLogPage = { data: string; nextOffset: number; size: number; done: boolean };
 
 /** The port the bridge listens on inside a box (its `BRIDGE_PORT`). The local simulator gives each box its own instead. */
 export const BRIDGE_PORT = 4748;

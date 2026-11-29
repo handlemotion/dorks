@@ -22,6 +22,7 @@ import {
   takeQueued,
 } from "../../services/dorks";
 import { chooseModel } from "../../services/models";
+import { mintDebugId } from "../../services/debugging";
 import { ApiError, body, intQuery, ok, service, serviceAsync } from "../route";
 import { drive, handler, id, Loose, str, type Routes } from "./shared";
 import { actorOf, byOfRequest } from "../../services/team";
@@ -176,6 +177,18 @@ export const dorkRoutes: Routes = (api, app) => {
         c.header("Cache-Control", "no-store");
         return c.json({ url });
       }),
+    ),
+  );
+  // A debug ID for this chat (docs/debugging.md): pasted into another chat, it lets that chat's agent read this one, read-only.
+  api.post(
+    "/api/dorks/:id/debug-id",
+    on((c) =>
+      service((a) => mintDebugId(a, id(c), byOfRequest(c, a))).pipe(
+        Effect.map((r) => {
+          c.header("Cache-Control", "no-store");
+          return c.json(r);
+        }),
+      ),
     ),
   );
   api.post(

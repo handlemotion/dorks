@@ -287,6 +287,73 @@ const TOOLS: Tool[] = [
       return r.text;
     },
   },
+  // ---- debugging (docs/debugging.md): this chat, or another one the owner gave a debug ID for, read-only. The server reads the box
+  // provider with its own credential and scrubs secrets; nothing here holds one.
+  {
+    name: "debug_inspect",
+    title: "Inspect a chat: its state, diagnostics and sandbox",
+    description:
+      "Read-only debugging of this chat, or of another chat when the owner gave you its debug ID (dbg_…, from that chat's ••• menu, " +
+      "Copy, Debug ID; it expires after 24 hours). Returns what the Dorks server knows: the chat's state and runtime (bridge last seen, " +
+      "pauses, timers), its private diagnostics log (lifecycle inputs and states, failed box operations, the bridge connection dialing, " +
+      "closing and going silent, refused requests) and its sandbox seen from outside: state and health, processes (a stopped sandbox: " +
+      "its last sample), and the commands and processes it recorded (with cmd_ ids for debug_logs). Use it when a session misbehaves " +
+      "(sleeps, does not wake, loses its bridge, a command hangs) instead of asking the owner for a Boat API key. Secrets are redacted.",
+    inputSchema: {
+      type: "object",
+      properties: { debugId: { type: "string", description: "Another chat's debug ID (dbg_…). Omit for this chat." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      return JSON.stringify(await rpcCall(sock, "debug", { action: "inspect", ...(args.debugId ? { debugId: args.debugId } : {}) }, 60_000), null, 1);
+    },
+  },
+  {
+    name: "debug_logs",
+    title: "Read the recorded output of a sandbox command or process",
+    description:
+      "The output the sandbox recorded for one command or process (a cmd_ id from debug_inspect's box.history), also while the " +
+      "sandbox is stopped: the bridge's own log, a dev server, an agent's shell command. Pages of up to 64 KB; read on from nextOffset " +
+      "until done. Secrets are redacted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        commandId: { type: "string", description: "The cmd_ id from debug_inspect." },
+        debugId: { type: "string", description: "Another chat's debug ID (dbg_…). Omit for this chat." },
+        stream: { type: "string", enum: ["stdout", "stderr"], description: "Default: stdout." },
+        offset: { type: "integer", minimum: 0, description: "Byte offset to read from (nextOffset of the last page). Default 0." },
+      },
+      required: ["commandId"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      const r = await rpcCall<{ commandId: string; stream: string; data: string; offset: number; nextOffset: number; size: number; done: boolean }>(sock, "debug", { action: "logs", ...args }, 60_000);
+      const head = `${r.commandId} ${r.stream}, bytes ${r.offset}-${r.nextOffset} of ${r.size}${r.done ? "" : `; more from offset ${r.nextOffset}`}`;
+      return `${head}\n\n${r.data || "(no output)"}`;
+    },
+  },
+  {
+    name: "debug_transcript",
+    title: "Read another chat's transcript",
+    description:
+      "The events of a chat the owner gave you a debug ID for (or this one): messages, tool calls and results, status changes and " +
+      "errors, newest last, each cut to 3,000 characters. Page back with beforeSeq. Secrets are redacted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        debugId: { type: "string", description: "The chat's debug ID (dbg_…). Omit for this chat." },
+        beforeSeq: { type: "integer", minimum: 1, description: "Only events before this seq (olderBeforeSeq of the last page)." },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Events, default 20." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      return JSON.stringify(await rpcCall(sock, "debug", { action: "transcript", ...args }, 30_000), null, 1);
+    },
+  },
   // ---- the Verification, prod-like testing (cloud sessions on a Teams or Cloud plan): this box's own telemetry, and the A/B run behind the PR check.
   {
     name: "telemetry_query",

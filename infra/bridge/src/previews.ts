@@ -65,6 +65,12 @@ export function previewMethods(
       if (!["errors", "spans", "p95", "usage"].includes(p.kind as string)) throw new RpcError("invalid", "kind must be errors, spans, p95 or usage");
       return callBackend(t, log, () => t.telemetry(p), true);
     },
+    // `debug`: the debug_* MCP tools (docs/debugging.md). The server resolves the debug ID, reads the box provider and scrubs secrets.
+    debug: async (params) => {
+      const p = (params ?? {}) as Record<string, unknown>;
+      if (!["inspect", "logs", "transcript"].includes(p.action as string)) throw new RpcError("invalid", "action must be inspect, logs or transcript");
+      return callBackend(t, log, () => t.debug(p), true);
+    },
     // `verification_ab`: the A/B run's calls (verification.ts). The server checks the run is this box's, compares and posts the check.
     verification_ab: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
