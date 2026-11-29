@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|edit|write|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --no-install landmines hook",
+            "timeout": 10,
+            "statusMessage": "landmine: checking for known open bugs"
+          }
+        ]
+      }
+    ]
+  }
+}
