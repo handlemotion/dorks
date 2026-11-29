@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CopyIcon } from 'lucide-react'
-import type { BuildPreviewEnv, BuildView, PreviewEnvRequest } from '@dorks/client'
+import type { BuildVerification, BuildView, VerificationRequest } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
@@ -13,21 +13,21 @@ import { SettingsGroup, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ROW, RowText } from './shared'
 
-// The build's Preview environment (docs/services.md, "Preview environment"): which service preview_env_run starts for a PR's base and head, the requests it
-// replays, and the app's database variable. Shown only by servers that have one (dorks-cloud): this Mac's server sends no `previewEnv`.
+// The build's Verification (docs/services.md, "Verification"): which service verification_run starts for a PR's base and head, the requests it
+// replays, and the app's database variable. Shown only by servers that have one (dorks-cloud): this Mac's server sends no `verification`.
 
 /** One request per line: the path, then optionally the route it is counted under and its weight, e.g. "/items/7 /items/:id 3". */
-export const loadText = (load: PreviewEnvRequest[] = []) =>
+export const loadText = (load: VerificationRequest[] = []) =>
   load.map((r) => [r.method && r.method !== 'GET' ? r.method : null, r.path, r.route ?? null, r.weight && r.weight !== 1 ? String(r.weight) : null].filter(Boolean).join(' ')).join('\n')
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
 
-export function parseLoad(text: string): { load: PreviewEnvRequest[]; error: string | null } {
-  const load: PreviewEnvRequest[] = []
+export function parseLoad(text: string): { load: VerificationRequest[]; error: string | null } {
+  const load: VerificationRequest[] = []
   for (const [i, raw] of text.split('\n').entries()) {
     const words = raw.trim().split(/\s+/).filter(Boolean)
     if (!words.length) continue
-    const method = METHODS.has(words[0]!.toUpperCase()) ? (words.shift()!.toUpperCase() as PreviewEnvRequest['method']) : undefined
+    const method = METHODS.has(words[0]!.toUpperCase()) ? (words.shift()!.toUpperCase() as VerificationRequest['method']) : undefined
     const [path, ...rest] = words
     if (!path?.startsWith('/')) return { load, error: `Line ${i + 1}: start with the path, like /api/items` }
     const weight = rest.length && /^\d+(\.\d+)?$/.test(rest.at(-1)!) ? Number(rest.pop()) : undefined
@@ -38,28 +38,28 @@ export function parseLoad(text: string): { load: PreviewEnvRequest[]; error: str
   return { load, error: null }
 }
 
-function summary(t: BuildPreviewEnv) {
+function summary(t: BuildVerification) {
   return [t.ready ? `ready at ${t.ready}` : null, t.load?.length ? `${t.load.length} request${t.load.length === 1 ? '' : 's'}` : 'no requests yet'].filter(Boolean).join(' · ')
 }
 
-export function PreviewEnv({ build }: { build: BuildView }) {
+export function Verification({ build }: { build: BuildView }) {
   const [editing, setEditing] = useState(false)
-  const previewEnv = build.previewEnv
-  if (previewEnv === undefined) return null
+  const verification = build.previewEnv
+  if (verification === undefined) return null
   const runnable = build.services.filter((s) => s.port)
   return (
     <SettingsSection
-      title="Preview environment"
+      title="Verification"
       description="Agents compare their change with the PR's base on this machine, each on a fresh copy of scrubbed production, and post the result as a check."
       actions={
-        previewEnv && (
+        verification && (
           <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
             Edit
           </Button>
         )
       }
     >
-      {!previewEnv ? (
+      {!verification ? (
         <EmptyState figure="plug" title="Not set up" description={runnable.length ? 'Pick the service to start and the requests to replay.' : 'Add a service with a port first.'}>
           {runnable.length > 0 && (
             <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
@@ -68,14 +68,14 @@ export function PreviewEnv({ build }: { build: BuildView }) {
           )}
         </EmptyState>
       ) : (
-        <SettingsGroup label="preview environment">
-          {previewEnv.service && (
+        <SettingsGroup label="verification">
+          {verification.service && (
             <div className={ROW}>
               <CopyIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <RowText title={<span className="font-mono text-xs">{previewEnv.service}</span>} description={summary(previewEnv)} />
+              <RowText title={<span className="font-mono text-xs">{verification.service}</span>} description={summary(verification)} />
             </div>
           )}
-          {(previewEnv.load ?? []).map((r) => (
+          {(verification.load ?? []).map((r) => (
             <div key={`${r.method ?? 'GET'} ${r.path}`} className={ROW}>
               <code className="min-w-0 flex-1 truncate font-mono text-xs">
                 {r.method && r.method !== 'GET' ? `${r.method} ` : ''}
@@ -85,12 +85,12 @@ export function PreviewEnv({ build }: { build: BuildView }) {
               {r.weight && r.weight !== 1 && <span className="text-xs text-muted-foreground">×{r.weight}</span>}
             </div>
           ))}
-          {(previewEnv.envVar || previewEnv.migrations || previewEnv.seed) && (
+          {(verification.envVar || verification.migrations || verification.seed) && (
             <div className={ROW}>
               <RowText
-                title={previewEnv.envVar ? <span className="font-mono text-xs">{previewEnv.envVar}</span> : 'Database'}
+                title={verification.envVar ? <span className="font-mono text-xs">{verification.envVar}</span> : 'Database'}
                 description={
-                  [previewEnv.orm, previewEnv.migrations ? `migrate: ${previewEnv.migrations}` : null, previewEnv.seed ? `seed: ${previewEnv.seed}` : null].filter(Boolean).join(' · ') ||
+                  [verification.orm, verification.migrations ? `migrate: ${verification.migrations}` : null, verification.seed ? `seed: ${verification.seed}` : null].filter(Boolean).join(' · ') ||
                   'A branch of scrubbed production per session'
                 }
               />
@@ -98,12 +98,12 @@ export function PreviewEnv({ build }: { build: BuildView }) {
           )}
         </SettingsGroup>
       )}
-      {editing && <PreviewEnvDialog build={build} onClose={() => setEditing(false)} />}
+      {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
     </SettingsSection>
   )
 }
 
-function PreviewEnvDialog({ build, onClose }: { build: BuildView; onClose: () => void }) {
+function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () => void }) {
   const { actions } = useDorksClient()
   const runnable = build.services.filter((s) => s.port)
   const t = build.previewEnv ?? {}
@@ -113,7 +113,7 @@ function PreviewEnvDialog({ build, onClose }: { build: BuildView; onClose: () =>
   const [migrations, setMigrations] = useState(t.migrations ?? '')
   const { run, pending, error } = usePending()
   const parsed = parseLoad(load)
-  const save = (next: BuildPreviewEnv | null) =>
+  const save = (next: BuildVerification | null) =>
     run(async () => {
       await actions.updateBuild(build.id, { previewEnv: next })
       onClose()
@@ -138,16 +138,16 @@ function PreviewEnvDialog({ build, onClose }: { build: BuildView; onClose: () =>
           }}
         >
           <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">Preview environment</DialogTitle>
+            <DialogTitle className="text-sm font-medium">Verification</DialogTitle>
             <DialogDescription className="text-sm leading-5">
-              What an agent's A/B run starts and sends. A repository's own .dorks/preview-env.json, when it has one, takes precedence.
+              What an agent's A/B run starts and sends. A repository's own .dorks/verification.json, when it has one, takes precedence.
             </DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <div className="flex gap-3">
               <Field className="flex-1">
-                <FieldLabel htmlFor="previewEnv-service">Service</FieldLabel>
-                <NativeSelect id="previewEnv-service" value={service} onChange={(e) => setService(e.target.value)}>
+                <FieldLabel htmlFor="verification-service">Service</FieldLabel>
+                <NativeSelect id="verification-service" value={service} onChange={(e) => setService(e.target.value)}>
                   {runnable.map((s) => (
                     <NativeSelectOption key={s.name} value={s.name}>
                       {s.name} (port {s.port})
@@ -156,14 +156,14 @@ function PreviewEnvDialog({ build, onClose }: { build: BuildView; onClose: () =>
                 </NativeSelect>
               </Field>
               <Field className="w-40">
-                <FieldLabel htmlFor="previewEnv-ready">Ready at</FieldLabel>
-                <Input id="previewEnv-ready" aria-label="ready path" className="font-mono text-xs" placeholder="/health" value={ready} onChange={(e) => setReady(e.target.value)} />
+                <FieldLabel htmlFor="verification-ready">Ready at</FieldLabel>
+                <Input id="verification-ready" aria-label="ready path" className="font-mono text-xs" placeholder="/health" value={ready} onChange={(e) => setReady(e.target.value)} />
               </Field>
             </div>
             <Field>
-              <FieldLabel htmlFor="previewEnv-load">Requests</FieldLabel>
+              <FieldLabel htmlFor="verification-load">Requests</FieldLabel>
               <Textarea
-                id="previewEnv-load"
+                id="verification-load"
                 aria-label="requests"
                 className="font-mono text-xs"
                 rows={5}
@@ -172,14 +172,13 @@ function PreviewEnvDialog({ build, onClose }: { build: BuildView; onClose: () =>
                 onChange={(e) => setLoad(e.target.value)}
               />
               <FieldDescription>
-                One per line: the path, then optionally the route it counts as and a weight. GET unless the line starts with a method; writes are sent only when Settings › Preview environment allows
-                them.
+                One per line: the path, then optionally the route it counts as and a weight. GET unless the line starts with a method; writes are sent only when Settings › Verification allows them.
               </FieldDescription>
             </Field>
             <Field>
-              <FieldLabel htmlFor="previewEnv-migrate">Migrations</FieldLabel>
+              <FieldLabel htmlFor="verification-migrate">Migrations</FieldLabel>
               <Input
-                id="previewEnv-migrate"
+                id="verification-migrate"
                 aria-label="migrate command"
                 className="font-mono text-xs"
                 placeholder="npx prisma migrate deploy"

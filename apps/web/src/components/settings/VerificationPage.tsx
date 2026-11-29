@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import type { PreviewEnvAllowance, PreviewEnvBuild, PreviewEnvColumn, PreviewEnvMeter, PreviewEnvNeonProject, PreviewEnvStrategy, PreviewEnvView } from '@dorks/client'
+import type { VerificationAllowance, VerificationBuild, VerificationColumn, VerificationMeter, VerificationNeonProject, VerificationStrategy, VerificationView } from '@dorks/client'
 import { ApiError } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -23,14 +23,14 @@ import {
   SettingsValueRow,
 } from './kit'
 
-// Settings › Preview environment (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
+// Settings › Verification (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
 // its own. Two ways in, each a click or two: Connect Neon (the team's own Neon account; pick production), or hosted (Dorks runs a Neon
 // project for the team; the setup agent finds the database, the owner gives a read-only URL once in a secure form). Dorks Teams, with a
 // monthly allowance (spans and errors, and hosted data): past a limit that part pauses until the 1st, nothing is billed extra.
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const when = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never')
-const STRATEGY_LABEL: Record<PreviewEnvStrategy, string> = {
+const STRATEGY_LABEL: Record<VerificationStrategy, string> = {
   keep: 'Keep',
   email: 'Fake email',
   name: 'Fake name',
@@ -43,16 +43,16 @@ const STRATEGY_LABEL: Record<PreviewEnvStrategy, string> = {
   null: 'Empty (NULL)',
 }
 
-export function PreviewEnvPage() {
+export function VerificationPage() {
   const { api } = useDorksClient()
-  const [view, setView] = useState<PreviewEnvView | null>(null)
+  const [view, setView] = useState<VerificationView | null>(null)
   const [missing, setMissing] = useState(false)
   const { run, pending, error } = usePending()
   const load = useCallback(async () => {
     try {
-      setView(await api.previewEnv())
+      setView(await api.verification())
     } catch (e) {
-      // A server that is not a Worker-run team (this Mac, Dorks Local) has no Preview environment.
+      // A server that is not a Worker-run team (this Mac, Dorks Local) has no Verification.
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) setMissing(true)
       else throw e
     }
@@ -71,10 +71,10 @@ export function PreviewEnvPage() {
   if (missing || (view && !view.allowed)) return <UpgradePrompt />
   if (!view) return <SettingsPageSkeleton />
   const act = (fn: () => Promise<unknown>) => void run(async () => (await fn(), await load()))
-  return <PreviewEnvBody view={view} act={act} pending={pending} error={error} awaiting={!!awaiting} />
+  return <VerificationBody view={view} act={act} pending={pending} error={error} awaiting={!!awaiting} />
 }
 
-function PreviewEnvBody({ view, act, pending, error, awaiting }: { view: PreviewEnvView; error: string; awaiting: boolean } & Act) {
+function VerificationBody({ view, act, pending, error, awaiting }: { view: VerificationView; error: string; awaiting: boolean } & Act) {
   return (
     <SettingsSections>
       {!view.source && view.mode !== 'hosted' && !view.neon.connected && <Choose view={view} act={act} pending={pending} />}
@@ -100,7 +100,7 @@ function Disconnect({ hosted, act, pending }: { hosted: boolean } & Act) {
             hosted ? 'Deletes the team’s Neon project at Dorks and the refresh. Sessions test locally again.' : 'Deletes the scrubbed copies Dorks made and the refresh. Your production is untouched.'
           }
           control={
-            <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => act(() => api.previewEnvDisconnect())}>
+            <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => act(() => api.verificationDisconnect())}>
               {hosted ? 'Delete' : 'Disconnect'}
             </Button>
           }
@@ -117,7 +117,7 @@ const resetDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { mo
 const count = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 
 /** This month's allowance: each part used of its limit, and what is paused past one. */
-function Allowance({ allowance: a }: { allowance: PreviewEnvAllowance }) {
+function Allowance({ allowance: a }: { allowance: VerificationAllowance }) {
   const paused = [a.paused.traces, a.paused.data].filter((p): p is string => !!p)
   return (
     <SettingsSection title="This month" description={`Resets ${resetDay(a.resetsAt)}`}>
@@ -137,7 +137,7 @@ function Allowance({ allowance: a }: { allowance: PreviewEnvAllowance }) {
 }
 
 /** One part of the allowance: used of limit, and a thin bar (red once it is used up). */
-function Meter({ label, meter, unit }: { label: string; meter: PreviewEnvMeter; unit?: string }) {
+function Meter({ label, meter, unit }: { label: string; meter: VerificationMeter; unit?: string }) {
   const share = meter.limit > 0 ? Math.min(1, Math.max(0, meter.used / meter.limit)) : 0
   const value = `${count.format(meter.used)} of ${count.format(meter.limit)}${unit ? ` ${unit}` : ''}`
   return (
@@ -161,7 +161,7 @@ function Meter({ label, meter, unit }: { label: string; meter: PreviewEnvMeter; 
 function UpgradePrompt() {
   return (
     <SettingsSections>
-      <SettingsSection title="Preview environment">
+      <SettingsSection title="Verification">
         <SettingsGroup label="upgrade">
           <SettingsRow
             label="Comes with Dorks Teams"
@@ -178,14 +178,14 @@ function UpgradePrompt() {
   )
 }
 
-function Choose({ view, act, pending }: { view: PreviewEnvView } & Act) {
+function Choose({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
   const [apiKey, setApiKey] = useState('')
   const [region, setRegion] = useState('')
   const [regions, setRegions] = useState<{ id: string; name: string; default: boolean }[]>([])
   useEffect(() => {
     if (!view.hosted.available) return
-    void api.previewEnvRegions().then(
+    void api.verificationRegions().then(
       (r) => {
         setRegions(r.regions)
         setRegion((cur) => cur || (r.regions.find((x) => x.default) ?? r.regions[0])?.id || '')
@@ -196,7 +196,7 @@ function Choose({ view, act, pending }: { view: PreviewEnvView } & Act) {
   const connect = () =>
     act(async () => {
       const returnTo = isDesktop() ? 'dorks://prodlike' : window.location.href
-      const { url } = await api.previewEnvConnect(returnTo)
+      const { url } = await api.verificationConnect(returnTo)
       if (isDesktop()) openExternal(url)
       else window.location.href = url
     })
@@ -215,7 +215,7 @@ function Choose({ view, act, pending }: { view: PreviewEnvView } & Act) {
           )
         }
       >
-        <SettingsGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.previewEnvApiKey(apiKey.trim()))}>
+        <SettingsGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
           {view.neon.oauthAvailable ? (
             <SettingsRow label="Neon account" description="Not connected" />
           ) : (
@@ -228,7 +228,7 @@ function Choose({ view, act, pending }: { view: PreviewEnvView } & Act) {
         <SettingsSection
           title="Hosted by Dorks"
           actions={
-            <Button type="button" size="sm" disabled={pending || !region} onClick={() => act(() => api.previewEnvHosted(region))}>
+            <Button type="button" size="sm" disabled={pending || !region} onClick={() => act(() => api.verificationHosted(region))}>
               Use hosted
             </Button>
           }
@@ -248,11 +248,11 @@ function Choose({ view, act, pending }: { view: PreviewEnvView } & Act) {
 
 function PickProduction({ act, pending }: Act) {
   const { api } = useDorksClient()
-  const [projects, setProjects] = useState<PreviewEnvNeonProject[] | null>(null)
+  const [projects, setProjects] = useState<VerificationNeonProject[] | null>(null)
   const [url, setUrl] = useState('')
   const [advanced, setAdvanced] = useState(false)
   useEffect(() => {
-    void api.previewEnvProjects().then(
+    void api.verificationProjects().then(
       (r) => setProjects(r.projects.filter((p) => !p.copy)),
       () => setProjects([]),
     )
@@ -272,7 +272,7 @@ function PickProduction({ act, pending }: Act) {
     >
       {/* Dorks branches it, masks personal data on the branch, checks it, and only then lets sessions branch from it. */}
       {advanced ? (
-        <SettingsGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.previewEnvSource({ url: url.trim(), timezone: tz() }))}>
+        <SettingsGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.verificationSource({ url: url.trim(), timezone: tz() }))}>
           <SettingsInputRow
             id="prod-url"
             label="Read-only Postgres URL"
@@ -294,7 +294,7 @@ function PickProduction({ act, pending }: Act) {
               label={p.name}
               description={[p.orgName, p.region].filter(Boolean).join(' · ')}
               control={
-                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => api.previewEnvSource({ projectId: p.id, timezone: tz() }))}>
+                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => api.verificationSource({ projectId: p.id, timezone: tz() }))}>
                   Use as production
                 </Button>
               }
@@ -306,12 +306,12 @@ function PickProduction({ act, pending }: Act) {
   )
 }
 
-function HostedUrl({ view, act, pending }: { view: PreviewEnvView } & Act) {
+function HostedUrl({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
   const [url, setUrl] = useState('')
   return (
     <SettingsSection title="Production" actions={<SettingsSaveButton form="hosted-url-form" label="Copy" disabled={!url.trim()} pending={pending} />}>
-      <SettingsGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.previewEnvHostedUrl(url.trim(), tz()))}>
+      <SettingsGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.verificationHostedUrl(url.trim(), tz()))}>
         <SettingsValueRow label="Hosted by Dorks" value={view.hosted.region ?? 'Default region'} />
         {view.previewEnv && <SettingsValueRow label="Found by the setup agent" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
         {view.hosted.awaitingUrl && (
@@ -339,16 +339,16 @@ function HostedUrl({ view, act, pending }: { view: PreviewEnvView } & Act) {
   )
 }
 
-const BUILD_STATE: Record<PreviewEnvBuild['state'], string> = { ready: 'Ready', failed: 'Failed: sessions keep the copy they had', queued: 'Queued', running: 'Building…' }
+const BUILD_STATE: Record<VerificationBuild['state'], string> = { ready: 'Ready', failed: 'Failed: sessions keep the copy they had', queued: 'Queued', running: 'Building…' }
 const BUILD_TONE = { ready: 'success', failed: 'danger', queued: 'muted', running: 'muted' } as const
 
-function sourceLabel(view: PreviewEnvView) {
+function sourceLabel(view: VerificationView) {
   if (view.source?.kind === 'neon') return 'Your Neon project'
   if (view.mode === 'hosted') return view.hosted.region ? `Hosted by Dorks · ${view.hosted.region}` : 'Hosted by Dorks'
   return 'A Postgres URL, copied into your Neon'
 }
 
-function Status({ view, act, pending }: { view: PreviewEnvView } & Act) {
+function Status({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
   const last = view.builds[0]
   const busy = last?.state === 'queued' || last?.state === 'running'
@@ -356,7 +356,7 @@ function Status({ view, act, pending }: { view: PreviewEnvView } & Act) {
     <SettingsSection
       title="Production copy"
       actions={
-        <Button type="button" size="sm" variant="outline" disabled={pending || busy} onClick={() => act(() => api.previewEnvRebuild())}>
+        <Button type="button" size="sm" variant="outline" disabled={pending || busy} onClick={() => act(() => api.verificationRebuild())}>
           Rebuild now
         </Button>
       }
@@ -368,7 +368,7 @@ function Status({ view, act, pending }: { view: PreviewEnvView } & Act) {
           description={view.parent ? `Built ${when(view.parent.builtAt)}` : undefined}
           value={last ? BUILD_STATE[last.state] : 'Not built yet'}
           tone={last ? BUILD_TONE[last.state] : 'muted'}
-          valueTestId="previewEnv-state"
+          valueTestId="verification-state"
         />
         {last && <LastBuild build={last} />}
         <Refresh view={view} act={act} pending={pending} />
@@ -377,13 +377,13 @@ function Status({ view, act, pending }: { view: PreviewEnvView } & Act) {
   )
 }
 
-function LastBuild({ build }: { build: PreviewEnvBuild }) {
+function LastBuild({ build }: { build: VerificationBuild }) {
   if (build.state === 'failed' && build.error) return <SettingsRow label="Why" description={build.error} />
   if (build.state !== 'ready' || !build.stats) return null
   return <SettingsValueRow label="Last build" value={`${build.stats.tables} tables · ${build.stats.masked} masked columns · ${Math.round(build.stats.ms / 100) / 10} s`} />
 }
 
-function Refresh({ view, act, pending }: { view: PreviewEnvView } & Act) {
+function Refresh({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
   return (
     <>
@@ -391,7 +391,7 @@ function Refresh({ view, act, pending }: { view: PreviewEnvView } & Act) {
         <SettingsRow
           label="Refresh nightly"
           description={view.refresh.enabled ? `${view.refresh.schedule}. Next: ${when(view.refresh.nextRunAt)}` : 'Off: the copy stays as it is'}
-          control={<Switch aria-label="refresh nightly" checked={view.refresh.enabled} disabled={pending} onCheckedChange={(on) => act(() => api.previewEnvRefresh(on, tz()))} />}
+          control={<Switch aria-label="refresh nightly" checked={view.refresh.enabled} disabled={pending} onCheckedChange={(on) => act(() => api.verificationRefresh(on, tz()))} />}
         />
       )}
       {view.hosted.usage && !view.allowance && <SettingsValueRow label="This month" value={`${view.hosted.usage.computeHours} compute h · $${(view.hosted.usage.cents / 100).toFixed(2)}`} />}
@@ -399,12 +399,12 @@ function Refresh({ view, act, pending }: { view: PreviewEnvView } & Act) {
   )
 }
 
-function Rules({ view, act, pending }: { view: PreviewEnvView } & Act) {
+function Rules({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
   const rules = view.rules!
   const [all, setAll] = useState(false)
-  const [edits, setEdits] = useState<Record<string, PreviewEnvStrategy>>({})
-  const key = (c: PreviewEnvColumn) => `${c.schema}.${c.table}.${c.column}`
+  const [edits, setEdits] = useState<Record<string, VerificationStrategy>>({})
+  const key = (c: VerificationColumn) => `${c.schema}.${c.table}.${c.column}`
   const shown = useMemo(() => rules.columns.filter((c) => all || c.flagged || c.strategy !== 'keep'), [rules.columns, all])
   const changed = Object.keys(edits).length > 0
   return (
@@ -422,7 +422,7 @@ function Rules({ view, act, pending }: { view: PreviewEnvView } & Act) {
             disabled={pending || !changed}
             onClick={() =>
               act(async () => {
-                await api.previewEnvRules(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
+                await api.verificationRules(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
                 setEdits({})
               })
             }
@@ -439,7 +439,7 @@ function Rules({ view, act, pending }: { view: PreviewEnvView } & Act) {
             label={`${c.table}.${c.column}`}
             description={c.reason || c.type}
             value={edits[key(c)] ?? c.strategy}
-            options={(Object.keys(STRATEGY_LABEL) as PreviewEnvStrategy[]).map((s) => ({ value: s, label: STRATEGY_LABEL[s] }))}
+            options={(Object.keys(STRATEGY_LABEL) as VerificationStrategy[]).map((s) => ({ value: s, label: STRATEGY_LABEL[s] }))}
             onValueChange={(s) => setEdits((e) => ({ ...e, [key(c)]: s }))}
           />
         ))}

@@ -5,7 +5,7 @@ import { useCloudPlace } from '../CloudPlace'
 import { GeneralPage } from './GeneralPage'
 import { ComputerPage } from './ComputerPage'
 import { CloudPage } from './CloudPage'
-import { PreviewEnvPage } from './PreviewEnvPage'
+import { VerificationPage } from './VerificationPage'
 import { TeamPage } from './TeamPage'
 import { ConnectionsPage } from './ConnectionsPage'
 import type { RemotePolicy } from './access'
@@ -16,7 +16,7 @@ import { SessionsPage } from './OrganizationPages'
 // and the phone. A page is several titled sections, listed in its table of contents; a section a workspace has no use for is left out
 // (Boat and the base snapshot without sandboxes, Sentry outside a team), and a page that cannot work there is not listed at all.
 
-export const SETTINGS_PAGES = ['general', 'account', 'organization', 'connections', 'sessions', 'computer', 'previewEnv'] as const
+export const SETTINGS_PAGES = ['general', 'account', 'organization', 'connections', 'sessions', 'computer', 'verification'] as const
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number]
 
 /** The pages settings had before they were merged, for links and deep links that still name them. */
@@ -31,7 +31,7 @@ const MOVED: Record<string, SettingsPageId> = {
   snapshot: 'sessions',
   variables: 'sessions',
   phone: 'computer',
-  twin: 'previewEnv',
+  twin: 'verification',
 }
 
 export const isSettingsPage = (page: string): page is SettingsPageId => (SETTINGS_PAGES as readonly string[]).includes(page)
@@ -67,8 +67,8 @@ export const PAGES: SettingsPageDef[] = [
   { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} />, remote: 'edit' },
   // Local access and the phone are this computer's server's: an org Dorks runs in the cloud has neither.
   { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: (s) => <ComputerPage settings={s} />, remote: 'hidden', where: ['home'] },
-  // The Preview environment runs on Dorks Cloud's Worker, for a team it runs.
-  { id: 'previewEnv', title: 'Preview environment', icon: <CopyIcon />, group: 'workspace', body: () => <PreviewEnvPage />, remote: 'edit', where: ['cloud'] },
+  // The Verification runs on Dorks Cloud's Worker, for a team it runs.
+  { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, remote: 'edit', where: ['cloud'] },
 ]
 
 /** Whether a page is listed where the app is working. */

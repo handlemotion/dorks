@@ -86,31 +86,33 @@ a README edit were judged `needs_live_test`, `needs_live_test`, `verified` and `
 Claude) the SessionStart line alone already had agents start the build's service or the server and curl the changed endpoint before
 stopping; the gate is the backstop.
 
-## Preview environment: A/B on the box (Dorks Teams)
+## Verification: A/B on the box (Dorks Teams)
+
+The PR gate (the bridge's PreToolUse hook, `hooks.ts`): on a box with the Verification engine, opening a PR from a commit no `verification_run` started on is refused once, with what to run. The agent runs it, or opens the PR again when the change touches no route, query or migration. The testing gate (Stop, "Live verification") still runs on every turn: it asks that a change was exercised at all, the PR gate that it was compared with the base on production data.
 
 The **Validation Engine** is the testing above: the agent starts the build's services and exercises its change before it stops. The
-**Preview environment** (dorks-cloud docs/prod-like-testing.md) adds production's shape: a database branch of scrubbed production as
+**Verification** (dorks-cloud docs/prod-like-testing.md) adds production's shape: a database branch of scrubbed production as
 `DATABASE_URL`, and per-box traces (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=box-<session id>`, `SENTRY_TRACES_SAMPLE_RATE`,
 `PREVIEW_ENV_SPAN_BUDGET` from configure). On top of those, two agent tools in the bridge:
 
 - `telemetry_query` (`dorks telemetry`): this box's own errors, spans, per-route p95 and span usage, read by the server from Sentry under
   the box's environment only.
-- `preview_env_run` (`dorks preview-env run [--path /x]…`; `infra/bridge/src/previewEnv.ts`): runs the PR's base, then the agent's change, on
+- `verification_run` (`dorks verification run [--path /x]…`; `infra/bridge/src/verification.ts`): runs the PR's base, then the agent's change, on
   the same port and box, each against a **fresh branch of scrubbed production** the server makes for the run (`databases` in the
   `start` answer; deleted when the run reports or aborts, or with the session), replays the same load against both, and reports both
-  halves. The server compares them and posts the `Dorks / Preview environment` check on the head commit. Only GET and HEAD are sent unless the
+  halves. The server compares them and posts the `Dorks / Verification` check on the head commit. Only GET and HEAD are sent unless the
   team allows writes.
 
 ### Configuring the run: the build, or the repository
 
 What to start and replay comes from, in order:
 
-1. The repository's `.dorks/preview-env.json` (reviewed in the PR like any code): `service` (a build service's name, or
+1. The repository's `.dorks/verification.json` (reviewed in the PR like any code): `service` (a build service's name, or
    `{command, port, cwd?}`), `ready`, `setup`, `seed`, `migrate`, `load`, `rounds`, `requests`, `concurrency`.
-2. The build's **Preview environment** (`previewEnv` on the build, `buildPreviewEnv` in `packages/shared/src/builds.ts`): `service` (one of the build's
+2. The build's **Verification** (`verification` on the build, `buildVerification` in `packages/shared/src/builds.ts`): `service` (one of the build's
    services with a port), `ready`, `migrations`, `seed`, `load`, plus the data half (`envVar`, `orm`, `evidence`). The owner sets it
-   on the build's page (Preview environment section); a setup agent proposes it with `machine_draft` `previewEnv` and the owner approves it with the
-   draft. Configure hands it to the bridge (`previewEnv`); it is outside the spec hash, so editing it never makes the image stale.
+   on the build's page (Verification section); a setup agent proposes it with `machine_draft` `verification` and the owner approves it with the
+   draft. Configure hands it to the bridge (`verification`); it is outside the spec hash, so editing it never makes the image stale.
 3. Else the build's only service with a port.
 
 The load is the tool's `paths` (the routes the change touches: the fastest way), then the plan's `load` (requests inline, or script
@@ -121,7 +123,7 @@ How it runs, fast and like production:
 
 - **Head runs in the repository itself**, installed and warm. Uncommitted changes are tested too; the run is then a draft and no check
   is posted (the check would name a commit that does not hold them). Base runs in a checkout kept for the box's life
-  (`$TMPDIR/dorks-preview-env`, three per repository); with no `setup` and the same lockfiles it borrows the repository's
+  (`$TMPDIR/dorks-verification`, three per repository); with no `setup` and the same lockfiles it borrows the repository's
   `node_modules`, and a `setup` runs again only when it or a lockfile changes.
 - Each half's service **starts once** and serves its warm-up and every round; it idles 2.5 s so the Sentry SDK flushes, then stops.
 - **Each half on its own branch**: base migrated by base's `migrate`, head by head's, both seeded by head's `seed`. Without branches
@@ -131,8 +133,8 @@ How it runs, fast and like production:
 - When Sentry has seen none of the requests after 45 s the app does not report to it: the run compares the box's own numbers and says
   how to add the SDK, instead of waiting three minutes.
 
-The SessionStart context names the Preview environment when the box has it (its database a branch of production, its own Sentry
-environment) and asks for `preview_env_run` on changes to a route, a query or a migration; the verify gate's reason says the same.
+The SessionStart context names the Verification when the box has it (its database a branch of production, its own Sentry
+environment) and asks for `verification_run` on changes to a route, a query or a migration; the verify gate's reason says the same.
 
 Dorks Teams includes a monthly allowance for these prod-like checks ([cloud](cloud.md), "Plans"): 1,000,000 spans and 1,000 error
 events sent to Dorks' Sentry, and, when Dorks hosts the org's Neon data, 2 GB and 20 compute hours. Past a limit that part pauses

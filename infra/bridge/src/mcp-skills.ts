@@ -39,12 +39,12 @@ does not hit it too. The owner approves every change; nothing changes until they
 - A dev server or backing service you needed to test is not in the build's services, or its command, directory or port is wrong.
 - The project needs an environment variable the build lacks (a secret only by its name; the owner types the value in).
 - The app uses Postgres (an ORM config such as \`prisma/schema.prisma\` or \`drizzle.config.*\`, \`DATABASE_URL\` in \`.env.example\`, a migrations
-  folder) and the build has no \`previewEnv\` yet: add \`previewEnv\` to the draft (the variable, the ORM, the migrate command, the files you read) so
-  sessions test against a scrubbed copy of production, the Preview environment. Never a URL or a password: the owner gives production's read
+  folder) and the build has no \`verification\` yet: add \`verification\` to the draft (the variable, the ORM, the migrate command, the files you read) so
+  sessions test against a scrubbed copy of production, the Verification. Never a URL or a password: the owner gives production's read
   URL in a secure form once they approve.
-- The app serves HTTP and the build's \`previewEnv\` does not say how to A/B it: add \`previewEnv.service\` (the build service \`preview_env_run\` starts),
-  \`previewEnv.ready\` (a path that answers once it is up) and \`previewEnv.load\` (its main read routes, with \`route\` for parameterized ones), so every
-  session's \`preview_env_run\` works with no setup. Check them with \`preview_env_run\` in this box first.
+- The app serves HTTP and the build's \`verification\` does not say how to A/B it: add \`verification.service\` (the build service \`verification_run\` starts),
+  \`verification.ready\` (a path that answers once it is up) and \`verification.load\` (its main read routes, with \`route\` for parameterized ones), so every
+  session's \`verification_run\` works with no setup. Check them with \`verification_run\` in this box first.
 
 Do not propose one-off experiments, anything specific to your branch or task, personal preferences, or a bigger machine unless the
 work clearly cannot run on this one. When in doubt, mention it in your final answer instead.

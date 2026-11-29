@@ -61,9 +61,9 @@ import type {
   GithubConnection,
   GithubRepos,
   SentryProjects,
-  PreviewEnvNeonProject,
-  PreviewEnvStrategy,
-  PreviewEnvView,
+  VerificationNeonProject,
+  VerificationStrategy,
+  VerificationView,
 } from "./types.ts";
 
 /** A new comment thread on a running preview: where it points and the preview's port. */
@@ -355,20 +355,21 @@ export function createApi(config: ApiConfig) {
     deleteAutomation: (id: string) => request<object>("DELETE", `/api/automations/${enc(id)}`),
     listAutomationRuns: (id: string) => request<AutomationRunView[]>("GET", `/api/automations/${enc(id)}/runs`),
     runAutomation: (id: string) => request<AutomationRunView>("POST", `/api/automations/${enc(id)}/runs`),
-    // the Preview environment (dorks-cloud src/prodlike): Worker-run orgs only; elsewhere these answer 404
-    previewEnv: () => request<PreviewEnvView>("GET", "/api/prodlike/data"),
-    previewEnvConnect: (returnTo?: string) => request<{ url: string }>("POST", "/api/prodlike/data/neon/connect", { returnTo }),
-    previewEnvApiKey: (apiKey: string) => request<PreviewEnvView>("PUT", "/api/prodlike/data/neon", { apiKey }),
-    previewEnvProjects: () => request<{ projects: PreviewEnvNeonProject[] }>("GET", "/api/prodlike/data/neon/projects"),
-    previewEnvSource: (body: { projectId: string; timezone?: string } | { url: string; timezone?: string }) => request<PreviewEnvView & { buildId: string }>("PUT", "/api/prodlike/data/source", body),
-    previewEnvRules: (rules: { schema: string; table: string; column: string; strategy: PreviewEnvStrategy }[]) =>
-      request<PreviewEnvView & { buildId: string }>("PUT", "/api/prodlike/data/rules", { rules }),
-    previewEnvRebuild: () => request<PreviewEnvView & { buildId: string }>("POST", "/api/prodlike/data/builds"),
-    previewEnvRefresh: (enabled: boolean, timezone?: string) => request<PreviewEnvView>("PUT", "/api/prodlike/data/refresh", { enabled, timezone }),
-    previewEnvRegions: () => request<{ regions: { id: string; name: string; default: boolean }[] }>("GET", "/api/prodlike/data/hosted/regions"),
-    previewEnvHosted: (region: string) => request<PreviewEnvView>("PUT", "/api/prodlike/data/hosted", { region }),
-    previewEnvHostedUrl: (url: string, timezone?: string) => request<PreviewEnvView & { buildId: string }>("PUT", "/api/prodlike/data/hosted/url", { url, timezone }),
-    previewEnvDisconnect: () => request<object>("DELETE", "/api/prodlike/data"),
+    // the Verification (dorks-cloud src/prodlike): Worker-run orgs only; elsewhere these answer 404
+    verification: () => request<VerificationView>("GET", "/api/prodlike/data"),
+    verificationConnect: (returnTo?: string) => request<{ url: string }>("POST", "/api/prodlike/data/neon/connect", { returnTo }),
+    verificationApiKey: (apiKey: string) => request<VerificationView>("PUT", "/api/prodlike/data/neon", { apiKey }),
+    verificationProjects: () => request<{ projects: VerificationNeonProject[] }>("GET", "/api/prodlike/data/neon/projects"),
+    verificationSource: (body: { projectId: string; timezone?: string } | { url: string; timezone?: string }) =>
+      request<VerificationView & { buildId: string }>("PUT", "/api/prodlike/data/source", body),
+    verificationRules: (rules: { schema: string; table: string; column: string; strategy: VerificationStrategy }[]) =>
+      request<VerificationView & { buildId: string }>("PUT", "/api/prodlike/data/rules", { rules }),
+    verificationRebuild: () => request<VerificationView & { buildId: string }>("POST", "/api/prodlike/data/builds"),
+    verificationRefresh: (enabled: boolean, timezone?: string) => request<VerificationView>("PUT", "/api/prodlike/data/refresh", { enabled, timezone }),
+    verificationRegions: () => request<{ regions: { id: string; name: string; default: boolean }[] }>("GET", "/api/prodlike/data/hosted/regions"),
+    verificationHosted: (region: string) => request<VerificationView>("PUT", "/api/prodlike/data/hosted", { region }),
+    verificationHostedUrl: (url: string, timezone?: string) => request<VerificationView & { buildId: string }>("PUT", "/api/prodlike/data/hosted/url", { url, timezone }),
+    verificationDisconnect: () => request<object>("DELETE", "/api/prodlike/data"),
   };
 }
 

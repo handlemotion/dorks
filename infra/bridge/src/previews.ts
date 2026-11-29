@@ -65,11 +65,11 @@ export function previewMethods(
       if (!["errors", "spans", "p95", "usage"].includes(p.kind as string)) throw new RpcError("invalid", "kind must be errors, spans, p95 or usage");
       return callBackend(t, log, () => t.telemetry(p), true);
     },
-    // `preview_env`: the A/B run's calls (previewEnv.ts). The server checks the run is this box's, compares and posts the check.
-    preview_env: async (params) => {
+    // `verification`: the A/B run's calls (verification.ts). The server checks the run is this box's, compares and posts the check.
+    verification: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
-      if (!["start", "progress", "report", "abort", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown preview_env action");
-      return callBackend(t, log, () => t.previewEnv(p), true);
+      if (!["start", "progress", "report", "abort", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown verification action");
+      return callBackend(t, log, () => t.verification(p), true);
     },
     // `build`: the machine_* MCP tools. The server validates everything and scopes it to this dork's build; this only forwards.
     build: async (params) => {

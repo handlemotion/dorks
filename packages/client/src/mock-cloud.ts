@@ -2,7 +2,7 @@
 // fake browser sign-in (`dorks://auth` with the mock's state and any code), the account's places (Macs, and organizations with the servers Dorks runs for them),
 // and `/api/cloud/servers/:id/api/*`, answered by a separate in-memory mock server per place, so switching really re-points the app.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { CloudEntitlements, CloudOrg, CloudServer, CloudStatus, CloudUser, Me, PreviewEnvAllowance } from "./types.ts";
+import type { CloudEntitlements, CloudOrg, CloudServer, CloudStatus, CloudUser, Me, VerificationAllowance } from "./types.ts";
 import { mockTeams } from "./mock-teams.ts";
 
 export interface MockCloudPlace extends CloudServer {
@@ -103,9 +103,9 @@ export interface MockOrgRuntime {
   seed?: MockCloudPlace["seed"];
 }
 
-/** Production-like testing's usage this month in the mock (`MOCK_PREVIEW_ENV`): well within the allowance, near its limits, or past one (paused). */
-export const MOCK_PREVIEW_ENV_USAGE = ["ok", "near", "paused"] as const;
-export type MockPreviewEnvUsage = (typeof MOCK_PREVIEW_ENV_USAGE)[number];
+/** Production-like testing's usage this month in the mock (`MOCK_VERIFICATION`): well within the allowance, near its limits, or past one (paused). */
+export const MOCK_VERIFICATION_USAGE = ["ok", "near", "paused"] as const;
+export type MockVerificationUsage = (typeof MOCK_VERIFICATION_USAGE)[number];
 
 const DAY = 86_400_000;
 /** Dorks Teams' production-like testing allowance (PLAN_CONFIG's numbers in dorks-cloud). */
@@ -121,7 +121,7 @@ export function mockEntitlements(plan: CloudOrg["plan"]): CloudEntitlements {
 }
 
 /** This month's production-like testing allowance in the mock (UTC month), hosted data included when `hosted`. */
-export function mockPreviewEnvAllowance(usage: MockPreviewEnvUsage = "ok", hosted = true): PreviewEnvAllowance {
+export function mockVerificationAllowance(usage: MockVerificationUsage = "ok", hosted = true): VerificationAllowance {
   const now = new Date();
   const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
   const resetsAt = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
@@ -142,8 +142,8 @@ export function mockPreviewEnvAllowance(usage: MockPreviewEnvUsage = "ok", hoste
 
 export function mockCloud(opts: {
   signedIn?: boolean;
-  /** Production-like testing's usage on the Teams orgs' servers (`MOCK_PREVIEW_ENV`). */
-  previewEnvUsage?: MockPreviewEnvUsage;
+  /** Production-like testing's usage on the Teams orgs' servers (`MOCK_VERIFICATION`). */
+  verificationUsage?: MockVerificationUsage;
   orgRuntime?: MockOrgRuntime;
   json: Json;
   fail: (res: ServerResponse, code: string, message: string) => void;
@@ -151,7 +151,7 @@ export function mockCloud(opts: {
   broadcast: (m: Record<string, unknown>) => void;
   /** This server's own id in the cloud (the phone link's `macId`), listed among the Macs once paired. */
   thisMac: () => { id: string | null; name: string | null };
-  startChild: (seed: MockCloudPlace["seed"], me: Partial<Me>, previewEnvUsage?: MockPreviewEnvUsage) => Promise<MockChild>;
+  startChild: (seed: MockCloudPlace["seed"], me: Partial<Me>, verificationUsage?: MockVerificationUsage) => Promise<MockChild>;
 }) {
   const { json, fail } = opts;
   const DEMO: CloudUser = { id: "user-1", name: "Ada Lovelace", email: "ada@example.com", image: null };
@@ -194,7 +194,7 @@ export function mockCloud(opts: {
           plan: owner?.plan ?? "local",
           serverOrg: owner?.id ?? null,
         },
-        opts.previewEnvUsage,
+        opts.verificationUsage,
       );
       children.set(place.id, c);
     }
@@ -271,7 +271,7 @@ export function mockCloud(opts: {
     if (!org || !runtime || org[1] !== runtime.orgId) return false;
     if (!user) fail(res, "not_configured", "Sign in to Dorks Cloud first.");
     else if (org[3] === "realtime") await realtime(req, res, org[2]!.slice("realtime/".length));
-    // The Preview environment's routes only the Worker has: to the real one, as the member (Settings › Preview environment, live).
+    // The Verification's routes only the Worker has: to the real one, as the member (Settings › Verification, live).
     else if (/^api\/(prodlike|data-source)(\/|$)/.test(org[2]!)) await worker(req, res, org[2]!, search);
     else await forward(req, res, runtimePlace!.id, org[2]!, search);
     return true;

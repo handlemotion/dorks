@@ -2,7 +2,7 @@ import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events";
 import type { NotifyKind, PrRef } from "../autonomy";
 import type { InputField } from "../inputs";
 import type { ShipView } from "../ship";
-import type { ChatRun, PreviewRun } from "../builds";
+import type { ChatRun, VerificationRun } from "../builds";
 import type { DraftChanges } from "../buildDiff";
 
 /**
@@ -58,8 +58,8 @@ export type Block =
     }
   /** A build run of this session (docs/builds.md): kept at the place of its first event and updated in place, like a ship. */
   | { kind: "buildRun"; id: string; run: ChatRun; at: number }
-  /** A Preview environment A/B run (docs/services.md): kept at the place of its first event and updated in place. */
-  | { kind: "previewRun"; id: string; run: PreviewRun; at: number }
+  /** A Verification A/B run (docs/services.md): kept at the place of its first event and updated in place. */
+  | { kind: "verificationRun"; id: string; run: VerificationRun; at: number }
   /** The agent asked the owner to merge one of its PRs (docs/autonomy.md, "Asking to merge"). `status` is `pending` until answered. */
   | {
       kind: "merge";
@@ -216,9 +216,9 @@ const HANDLERS: Handlers = {
     else v.blocks.push({ kind: "buildRun", id: `r${e.seq}`, run: e.run, at: e.ts });
   },
   preview_run(v, e) {
-    const i = v.blocks.findIndex((b) => b.kind === "previewRun" && b.run.id === e.run.id);
-    if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "previewRun" }>), run: e.run };
-    else v.blocks.push({ kind: "previewRun", id: `p${e.seq}`, run: e.run, at: e.ts });
+    const i = v.blocks.findIndex((b) => b.kind === "verificationRun" && b.run.id === e.run.id);
+    if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "verificationRun" }>), run: e.run };
+    else v.blocks.push({ kind: "verificationRun", id: `p${e.seq}`, run: e.run, at: e.ts });
   },
   build_decision(v, e) {
     // A session can submit the same draft again after a decision: the decision belongs to the latest card still waiting.

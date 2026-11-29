@@ -1,4 +1,4 @@
-import { CREW_WAIT_SLICE_MS, crewToolsFor, MAX_WAIT_SECONDS, renderCrew, type BuildPreviewEnv, type CrewResult, type CrewRole, type PrRef, type SubscriptionView } from "@dorks/shared";
+import { CREW_WAIT_SLICE_MS, crewToolsFor, MAX_WAIT_SECONDS, renderCrew, type BuildVerification, type CrewResult, type CrewRole, type PrRef, type SubscriptionView } from "@dorks/shared";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
 import { newestChange } from "./fresh-shots";
-import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, type LoadEntry } from "./previewEnv";
+import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, type LoadEntry } from "./verification";
 
 // `dorks mcp`: the same agent surface as `dorks pr …`, as MCP tools (Model Context Protocol) so the agent calls them as typed tools
 // instead of shelling out. It is a stdio MCP server: Claude Code starts it from the bridge-written `mcp.json` (hooks.ts `claudeMcpConfig`,
@@ -287,16 +287,16 @@ const TOOLS: Tool[] = [
       return r.text;
     },
   },
-  // ---- the Preview environment, prod-like testing (cloud sessions on a Teams or Cloud plan): this box's own telemetry, and the A/B run behind the PR check.
+  // ---- the Verification, prod-like testing (cloud sessions on a Teams or Cloud plan): this box's own telemetry, and the A/B run behind the PR check.
   {
     name: "telemetry_query",
     title: "Query this box's errors, spans and p95 (Sentry)",
     description:
-      "Preview environment: read the telemetry your box's services send to Sentry. Services started in this box get SENTRY_DSN and " +
+      "Verification: read the telemetry your box's services send to Sentry. Services started in this box get SENTRY_DSN and " +
       "SENTRY_ENVIRONMENT (this box's own environment) in their environment; an app with any Sentry SDK reports there by itself. You " +
       "only ever see this box's events. kind errors: error groups; spans: operations (db queries, http calls) with count and p95; p95: " +
       "per route (requests, p95 ms, failure rate, queries per request); usage: spans sent this hour against the box's budget. " +
-      "`half` reads one half of your last preview_env_run instead (base or head).",
+      "`half` reads one half of your last verification_run instead (base or head).",
     inputSchema: {
       type: "object",
       properties: {
@@ -304,7 +304,7 @@ const TOOLS: Tool[] = [
         route: { type: "string", description: 'Optional: one route, as Sentry names it, e.g. "GET /customers/:id".' },
         op: { type: "string", description: 'Optional, spans only: an operation, e.g. "db" or "http.client".' },
         since: { type: "string", description: "Optional: how far back, like 15m, 1h (default) or 2d." },
-        half: { type: "string", enum: ["base", "head"], description: "Optional: a half of the last preview_env_run." },
+        half: { type: "string", enum: ["base", "head"], description: "Optional: a half of the last verification_run." },
         limit: { type: "integer", minimum: 1, maximum: 50, description: "Rows, default 20." },
       },
       additionalProperties: false,
@@ -315,14 +315,14 @@ const TOOLS: Tool[] = [
     },
   },
   {
-    name: "preview_env_run",
-    title: "A/B the PR's base and head on this box (the Preview environment check)",
+    name: "verification_run",
+    title: "A/B the PR's base and head on this box (the Verification check)",
     description:
-      "Preview environment: run your PR's base and your change on this box, one after the other, each on a fresh copy of scrubbed production " +
+      "Verification: run your PR's base and your change on this box, one after the other, each on a fresh copy of scrubbed production " +
       "data, with the same load, and compare new error groups, error rate, queries per request and p95 per route. Pass `paths`: the " +
       "routes your change touches (GET and HEAD only unless the team allows writes). It starts the build's service itself (stopping and " +
-      "restarting yours if it holds the port); the repository's .dorks/preview-env.json, when there is one, says what to start and load " +
-      'instead. Committed, the result is posted as the "Dorks / Preview environment" check on the head commit; with uncommitted changes they ' +
+      "restarting yours if it holds the port); the repository's .dorks/verification.json, when there is one, says what to start and load " +
+      'instead. Committed, the result is posted as the "Dorks / Verification" check on the head commit; with uncommitted changes they ' +
       "are tested too, but no check is posted. Takes one to three minutes.",
     inputSchema: {
       type: "object",
@@ -692,11 +692,11 @@ const TOOLS: Tool[] = [
             additionalProperties: false,
           },
         },
-        previewEnv: {
+        verification: {
           type: "object",
           description:
-            "Preview environment (Dorks Teams): how sessions test this app like production. Data: the app's Postgres database, so each session gets a branch " +
-            "of scrubbed production under envVar. Run: which of the services preview_env_run starts for the PR's base and head, and the requests it " +
+            "Verification (Dorks Teams): how sessions test this app like production. Data: the app's Postgres database, so each session gets a branch " +
+            "of scrubbed production under envVar. Run: which of the services verification_run starts for the PR's base and head, and the requests it " +
             "replays. Fields you leave out keep their value; null removes it. Never a URL or a password (the owner gives production's read URL in " +
             "a secure form after approving).",
           properties: {
@@ -704,7 +704,7 @@ const TOOLS: Tool[] = [
             orm: { type: "string", description: "What talks to the database, e.g. prisma, drizzle, typeorm, knex, rails, django, sqlalchemy, pg." },
             migrations: { type: "string", description: "The command that applies migrations, e.g. `npx prisma migrate deploy`. Run on each A/B half's own branch." },
             evidence: { type: "string", description: "The files you read it from, shown to the owner, e.g. prisma/schema.prisma, .env.example." },
-            service: { type: "string", description: "The service (by name, one with a port) preview_env_run starts, e.g. api." },
+            service: { type: "string", description: "The service (by name, one with a port) verification_run starts, e.g. api." },
             ready: { type: "string", description: "A path that answers below 500 once it is up, e.g. /health. Default /." },
             seed: { type: "string", description: "Optional: a command that adds data the branch lacks (test users), run before each half." },
             load: {
@@ -726,13 +726,13 @@ const TOOLS: Tool[] = [
     },
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(args, sock) {
-      const d = await rpcCall<MachineDraft & { previewEnv?: BuildPreviewEnv | null }>(sock, "build", { action: "draft", draft: args });
-      const previewEnv = d.previewEnv
-        ? `\n\n${describePreviewEnv(d.previewEnv)}${d.previewEnv.envVar ? " Once approved, the owner gives production's read URL in a secure form." : ""}`
+      const d = await rpcCall<MachineDraft & { previewEnv?: BuildVerification | null }>(sock, "build", { action: "draft", draft: wireDraft(args) });
+      const verification = d.previewEnv
+        ? `\n\n${describeVerification(d.previewEnv)}${d.previewEnv.envVar ? " Once approved, the owner gives production's read URL in a secure form." : ""}`
         : d.previewEnv === null
-          ? "\n\nPreview environment: removed."
+          ? "\n\nVerification: removed."
           : "";
-      return `Draft saved.\n\n${describeDraft(d)}${previewEnv}\n\nNext: machine_run with kind "trial" to check that it builds.`;
+      return `Draft saved.\n\n${describeDraft(d)}${verification}\n\nNext: machine_run with kind "trial" to check that it builds.`;
     },
   },
   {
@@ -893,8 +893,8 @@ type MachineBuild = {
   approved: boolean;
   image: { stale: boolean; staleReason: string | null } | null;
   lastRun: MachineRun | null;
-  /** Absent: the server has no Preview environment (this Mac). */
-  previewEnv?: BuildPreviewEnv | null;
+  /** Absent: the server has no Verification (this Mac). */
+  previewEnv?: BuildVerification | null;
 };
 type MachineDraft = {
   status: string;
@@ -913,16 +913,16 @@ const repoLines = (repos: MachineRepo[]) =>
 const serviceLines = (services: MachineService[] = []) =>
   services.length ? services.map((s) => `- ${s.name}: \`${s.command}\` in ~/work${s.cwd ? `/${s.cwd}` : ""}${s.port ? `, port ${s.port}` : ""}${s.preview ? " (preview)" : ""}`).join("\n") : "(none)";
 
-/** A build's Preview environment in one paragraph: the data variable and the A/B run's service and load. */
-function describePreviewEnv(t: BuildPreviewEnv): string {
+/** A build's Verification in one paragraph: the data variable and the A/B run's service and load. */
+function describeVerification(t: BuildVerification): string {
   const parts = [
     t.envVar ? `database ${t.envVar}${t.orm ? ` (${t.orm})` : ""}, a branch of scrubbed production per session` : null,
     t.migrations ? `migrations \`${t.migrations}\`` : null,
-    t.service ? `preview_env_run starts ${t.service}${t.ready ? ` (ready at ${t.ready})` : ""}` : null,
+    t.service ? `verification_run starts ${t.service}${t.ready ? ` (ready at ${t.ready})` : ""}` : null,
     t.seed ? `seed \`${t.seed}\`` : null,
     t.load?.length ? `load ${t.load.map((r) => `${r.method && r.method !== "GET" ? `${r.method} ` : ""}${r.path}${r.weight && r.weight !== 1 ? ` ×${r.weight}` : ""}`).join(", ")}` : null,
   ].filter(Boolean);
-  return `Preview environment: ${parts.join("; ") || "(empty)"}.`;
+  return `Verification: ${parts.join("; ") || "(empty)"}.`;
 }
 
 function describeRun(r: MachineRun): string {
@@ -946,7 +946,7 @@ function describeBuild(b: MachineBuild, d: MachineDraft | null): string {
     `Repositories:\n${repoLines(b.repos)}`,
     `Services:\n${serviceLines(b.services)}`,
     ...(b.previewEnv !== undefined
-      ? [b.previewEnv ? describePreviewEnv(b.previewEnv) : "Preview environment: not set up (machine_draft previewEnv: the service preview_env_run starts, its load, and the app's database variable)."]
+      ? [b.previewEnv ? describeVerification(b.previewEnv) : "Verification: not set up (machine_draft verification: the service verification_run starts, its load, and the app's database variable)."]
       : []),
     `Variables:\n${vars}`,
     `Last run: ${b.lastRun ? describeRun(b.lastRun) : "none"}`,
@@ -1313,4 +1313,10 @@ export function serveMcp(env: NodeJS.ProcessEnv, input: NodeJS.ReadableStream, w
     });
   });
   return new Promise((resolve) => rl.on("close", () => void chain.then(() => resolve())));
+}
+
+/** machine_draft's `verification` is the server's `previewEnv` (the builds API keeps the field's first name). */
+function wireDraft(args: Record<string, unknown>): Record<string, unknown> {
+  const { verification, ...rest } = args;
+  return verification === undefined ? rest : { ...rest, previewEnv: verification };
 }

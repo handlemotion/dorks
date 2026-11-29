@@ -3,7 +3,7 @@ import { notifyKind, prRef } from "./autonomy";
 import { appError, type AppError } from "./errors";
 import { inputField } from "./inputs";
 import { shipView } from "./ship";
-import { chatRun, previewRun } from "./builds";
+import { chatRun, verificationRun } from "./builds";
 import { draftChanges } from "./buildDiff";
 
 export const dorkState = z.enum(["creating", "working", "idle", "sleeping", "waking", "error"]);
@@ -83,8 +83,8 @@ export const clientEvent = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("build_decision"), draftId: z.string(), buildId: z.string().nullable(), buildName: z.string(), approved: z.boolean(), reason: z.string().optional() }),
   // A build run this session started, or the image build its approved draft set off: appended again as it moves, one card in the chat.
   z.object({ ...base, type: z.literal("build_run"), run: chatRun }),
-  // A Preview environment A/B run of this session (docs/services.md): appended again as it moves, one card in the chat.
-  z.object({ ...base, type: z.literal("preview_run"), run: previewRun }),
+  // A Verification A/B run of this session (docs/services.md): appended again as it moves, one card in the chat.
+  z.object({ ...base, type: z.literal("preview_run"), run: verificationRun }),
   // Asking to merge (docs/autonomy.md, "Asking to merge"): the agent asked the owner to merge one of its PRs at `sha`, and how it ended.
   z.object({
     ...base,
