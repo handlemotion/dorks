@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ActivityIcon, BoxIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
@@ -9,6 +9,8 @@ import { Tip } from './Tip'
 import { EmptyState } from './EmptyState'
 import { HERE } from './LocationMenu'
 import { ProgressPanel } from './ProgressPanel'
+import { PreviewEnvPanel } from './PreviewEnvPanel'
+import { usePreviewRunRequest } from './PreviewRunCard'
 import { useProgress } from '../lib/progress'
 import { usePreviewRequest } from './PreviewCard'
 import { PullRequestPanel, TAB_CLASS, type PrStackEntry, type PullRequestPanelData } from './PullRequestPanel'
@@ -19,7 +21,14 @@ import { sessionPrs, stackOf, stackRoot } from './chat-details/prStack'
 import { PANEL_LABEL, PANELS, type ChatDetailsData, type Panel, type TabKey } from './chat-details/types'
 import { useOpenTabs } from './chat-details/useOpenTabs'
 
-const PANEL_ICON: Record<Panel, ReactNode> = { progress: <ActivityIcon />, artifacts: <LayersIcon />, changes: <GitPullRequestIcon />, files: <FolderTreeIcon />, computer: <MonitorIcon /> }
+const PANEL_ICON: Record<Panel, ReactNode> = {
+  progress: <ActivityIcon />,
+  artifacts: <LayersIcon />,
+  changes: <GitPullRequestIcon />,
+  files: <FolderTreeIcon />,
+  computer: <MonitorIcon />,
+  preview: <BoxIcon />,
+}
 /** The Files tab (Pierre's tree and editor) loads when it is first opened. */
 const Files = lazy(() => import('./chat-details/Files'))
 
@@ -37,6 +46,8 @@ const Files = lazy(() => import('./chat-details/Files'))
 let handledReveal = 0
 /** The same for the thread's asks to open a preview (a preview card's open button). */
 let handledPreview = 0
+/** The same for a Preview environment card's "open in the panel". */
+let handledPreviewRun = 0
 
 export function ChatDetails({
   data,
@@ -112,6 +123,18 @@ export function ChatDetails({
     open('artifacts')
     setPreview(s.url)
   })
+  // A preview run card asked for the Preview tab; and a new run brings it up once.
+  const runAsk = usePreviewRunRequest()
+  useEffect(() => {
+    if (runAsk !== handledPreviewRun) open('preview')
+    handledPreviewRun = runAsk
+  }, [runAsk, open])
+  const runId = data.previewRun?.id
+  const seenRun = useRef(runId)
+  useEffect(() => {
+    if (runId && runId !== seenRun.current) open('preview')
+    seenRun.current = runId
+  }, [runId, open])
   const previewAsk = usePreviewRequest()
   useEffect(() => {
     if (previewAsk.n !== handledPreview && previewAsk.url) {
@@ -151,6 +174,20 @@ export function ChatDetails({
   }
   const openPr = (url: string) => open(`pr:${url}`)
 
+  const prPanel = (url: string) => {
+    const isHeadline = url === headline || view?.url === url
+    const listed = prs.find((p) => p.url === url)
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {isHeadline ? (
+          <PullRequestPanel changes={changes} pr={data.pr} pullRequest={data.pullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
+        ) : (
+          <OtherPr url={url} state={listed?.state} usePr={data.usePullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
+        )}
+      </div>
+    )
+  }
+
   const panel = (key: TabKey) => {
     if (key.startsWith('new:'))
       return (
@@ -168,20 +205,8 @@ export function ChatDetails({
           }}
         />
       )
-    if (key.startsWith('pr:')) {
-      const url = key.slice(3)
-      const isHeadline = url === headline || view?.url === url
-      const listed = prs.find((p) => p.url === url)
-      return (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {isHeadline ? (
-            <PullRequestPanel changes={changes} pr={data.pr} pullRequest={data.pullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
-          ) : (
-            <OtherPr url={url} state={listed?.state} usePr={data.usePullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
-          )}
-        </div>
-      )
-    }
+    if (key.startsWith('pr:')) return prPanel(key.slice(3))
+    if (key === 'preview') return <PreviewEnvPanel run={data.previewRun} />
     switch (key as Panel) {
       case 'progress':
         return <ProgressPanel turns={data.progress ?? []} tasks={data.tasks} />

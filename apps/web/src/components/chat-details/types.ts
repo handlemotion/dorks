@@ -1,4 +1,4 @@
-import type { SubscriptionView } from '@dorks/shared'
+import type { PreviewRun, SubscriptionView } from '@dorks/shared'
 import type { ComputerSource } from '../ComputerView'
 import type { PreviewServer } from '../PreviewBrowser'
 import type { ProgressTask, ProgressTurn } from '../../lib/progress'
@@ -41,14 +41,16 @@ export type ChatDetailsData = {
   local?: boolean
   /** The pull requests the session has (it opened them, or the agent or the owner subscribed; merged and closed ones too): each gets a tab. */
   subscriptions?: SubscriptionView[]
+  /** The session's latest Preview environment run, shown in the Preview tab. */
+  previewRun?: PreviewRun
   /** The repositories in the session's sandbox, browsed and edited in the Files tab. */
   workspace?: WorkspaceSource
 }
 
 /** A panel Chat details can show in a tab. */
-export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer'
+export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' | 'preview'
 /** An open tab: a panel, a pull request (by url: a session can hold several) or a New tab. `changes` is the local diff before any PR. */
 export type TabKey = Panel | `pr:${string}` | `new:${string}`
 
-export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer']
-export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer' }
+export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer', 'preview']
+export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer', preview: 'Preview env' }

@@ -1,6 +1,6 @@
 import { CatchBoundary, createFileRoute, Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { ImageCommentsProvider } from '../../../components/ImageComments'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode } from '@dorks/shared'
 import { ChevronDownIcon, ChevronRightIcon, InfoIcon, MessageSquareIcon } from 'lucide-react'
@@ -20,6 +20,7 @@ import { resolveSharedImages } from '../../../components/ChatBlock'
 import { CrewDetails } from '../../../components/CrewDetails'
 import { AGENT_NAMES, SessionChat } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
+import { usePreviewRunRequest } from '../../../components/PreviewRunCard'
 import { requestPreview } from '../../../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../../../components/chat-details/layout'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
@@ -423,6 +424,24 @@ function newSessionMode(initialRepo: string | undefined, preset: DorkMode | unde
 type DorkView = NonNullable<ReturnType<typeof useDork>>
 type DorksActions = ReturnType<typeof useDorksClient>['actions']
 
+/** The session's latest Preview environment run; a card's "open in the panel" shows Chat details (its Preview tab comes up there). */
+function useLatestPreviewRun(blocks: Block[], setDetailsOpen: (open: boolean) => void) {
+  const run = useMemo(() => {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i]!
+      if (b.kind === 'previewRun') return b.run
+    }
+    return undefined
+  }, [blocks])
+  const ask = usePreviewRunRequest()
+  const seen = useRef(ask)
+  useEffect(() => {
+    if (ask !== seen.current) setDetailsOpen(true)
+    seen.current = ask
+  }, [ask, setDetailsOpen])
+  return run
+}
+
 /** Chat details for a session: the agent's work, its pull request, screenshots (newest first), previews and computer. */
 function detailsData(
   dork: DorkView,
@@ -572,6 +591,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   useEffect(() => progressStore.reset(), [dorkId])
   useMarkRead(dorkId, dork?.unread)
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
+  const previewRun = useLatestPreviewRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
   const showsWork = detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
   const work = useMemo(
@@ -604,7 +624,14 @@ function Thread({ dorkId }: { dorkId: string }) {
   ) : (
     <ChatDetails
       sessionId={dorkId}
-      data={{ ...detailsData(dork, work!, actions, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }), pullRequest, subscriptions, usePullRequest: usePr, workspace }}
+      data={{
+        ...detailsData(dork, work!, actions, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
+        pullRequest,
+        subscriptions,
+        usePullRequest: usePr,
+        workspace,
+        previewRun,
+      }}
       onClose={() => setDetailsOpen(false)}
       onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
       previewSession={previewSession}
