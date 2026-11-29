@@ -5,7 +5,6 @@ import { Button } from '@dorks/ui/button'
 import { saveBoat } from '../../lib/boat'
 import { openExternal } from '../../lib/desktop'
 import { GH_LOGIN_COMMAND, GH_ORG_ACCESS_URL, githubProblem, missingScopesText, scopeFixCommand } from '../../lib/github'
-import { connectGithub, useCloudGithub } from '../../lib/githubApp'
 import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { AntigravitySignIn, ClaudeSignIn, CodexSignIn } from '../AntigravitySignIn'
@@ -27,8 +26,8 @@ import {
 import { useSettingsWhere } from './pages'
 
 // Settings › Connections: the accounts the workspace's agents work with. AI accounts (Dorks' sign-ins where sessions run in sandboxes;
-// on Dorks Free each agent uses its CLI's own login on this Mac, so there is nothing to set here), GitHub (the GitHub CLI's login on this computer, or the Dorks Agents
-// app for an org Dorks runs in the cloud), Boat where sessions run in sandboxes, and Sentry for a team's automations. Token fields are
+// on Dorks Free each agent uses its CLI's own login on this Mac, so there is nothing to set here), GitHub (the GitHub CLI's login on
+// this computer; an org Dorks runs in the cloud has the Dorks Agents app's installations on Settings › Organization), Boat where sessions run in sandboxes, and Sentry for a team's automations. Token fields are
 // write-only: the server only says whether one is stored, and the input is cleared after saving.
 
 export function ConnectionsPage({ settings }: { settings: Settings }) {
@@ -38,7 +37,7 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
       {!free && <AiAccounts settings={settings} remote={where === 'remote'} />}
-      {where === 'cloud' ? <GithubApp /> : where === 'home' && <GithubCli settings={settings} />}
+      {where === 'home' && <GithubCli settings={settings} />}
       {!free && <Boat settings={settings} />}
       {team && <Sentry settings={settings} />}
     </SettingsSections>
@@ -153,57 +152,6 @@ function GithubOrganizations({ github }: { github: GithubRepos }) {
         </SettingsGroupBody>
       )}
     </SettingsGroup>
-  )
-}
-
-/** An org Dorks runs in the cloud: the accounts the Dorks Agents app is installed on, and, for an admin, installing it on another. */
-function GithubApp() {
-  const github = useCloudGithub()
-  const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
-  if (!github)
-    return (
-      <SettingsSection title="GitHub">
-        <SettingsSkeletonGroup rows={1} />
-      </SettingsSection>
-    )
-  const installations = github.connection?.installations ?? []
-  return (
-    <SettingsSection title="GitHub">
-      <SettingsGroup label="github">
-        {installations.map((i) => (
-          <SettingsRow
-            key={i.id}
-            label={
-              <span className="inline-flex items-center gap-2">
-                <OwnerAvatar owner={i.account} />
-                {i.account}
-              </span>
-            }
-            description={i.suspended ? 'Suspended on GitHub' : i.accountType === 'Organization' ? 'Organization' : 'Account'}
-            control={
-              i.manageUrl && (
-                <Button size="sm" variant="outline" onClick={() => openExternal(i.manageUrl!)}>
-                  Manage
-                </Button>
-              )
-            }
-          />
-        ))}
-        {!installations.length && <SettingsRow label="Dorks Agents app" description={github.connection && !github.connection.configured ? 'Not set up on this Dorks Cloud server' : 'Not connected'} />}
-        {github.admin && github.connection?.configured && (
-          <SettingsRow
-            label={installations.length ? 'Another account' : 'Connect GitHub'}
-            control={
-              <Button size="sm" variant={installations.length ? 'outline' : 'default'} disabled={pending} onClick={() => void run(() => connectGithub(actions, 'settings'))}>
-                {installations.length ? 'Add account' : 'Connect'}
-              </Button>
-            }
-          />
-        )}
-      </SettingsGroup>
-      <SettingsStatus error={error} />
-    </SettingsSection>
   )
 }
 

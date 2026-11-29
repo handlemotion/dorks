@@ -7,7 +7,7 @@ import { lazyIsland } from '../../effect/lazyIsland'
 import type { Theme } from '../../effect/settings/AppearancePage'
 import { isFree, STEPS, stepDone, type StepId } from '../../lib/onboarding'
 import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSkeleton } from './kit'
-import type { SettingsPageId } from './pages'
+import { useSettingsWhere, type SettingsPageId } from './pages'
 
 // Settings › General: what is left to set up (only while something is), and how the app looks.
 
@@ -27,8 +27,10 @@ const WHERE: Record<StepId, { page: SettingsPageId; hash: string }> = {
   boat: { page: 'connections', hash: 'boat' },
   agents: { page: 'connections', hash: 'ai-accounts' },
   github: { page: 'connections', hash: 'github' },
-  snapshot: { page: 'sessions', hash: 'base-snapshot' },
+  snapshot: { page: 'machine', hash: 'base-snapshot' },
 }
+/** An org Dorks runs in the cloud connects GitHub with the Dorks Agents app, on its Organization page. */
+const CLOUD_GITHUB = { page: 'organization', hash: 'github-installations' } as const
 
 export function GeneralPage({ settings }: { settings: Settings }) {
   return (
@@ -42,6 +44,8 @@ export function GeneralPage({ settings }: { settings: Settings }) {
 /** The steps this workspace needs, while one is left: Dorks Free runs on this Mac with the CLIs' own logins, so only GitHub. */
 function Setup({ settings }: { settings: Settings }) {
   const done = stepDone(settings)
+  const cloud = useSettingsWhere() === 'cloud'
+  const where = (id: StepId) => (cloud && id === 'github' ? CLOUD_GITHUB : WHERE[id])
   const steps = STEPS.filter((s) => !isFree(settings) || s.id === 'github')
   if (steps.every((s) => done[s.id])) return null
   return (
@@ -56,7 +60,7 @@ function Setup({ settings }: { settings: Settings }) {
               done[s.id] ? (
                 <span className="text-sm text-muted-foreground">Done</span>
               ) : (
-                <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: WHERE[s.id].page }} hash={WHERE[s.id].hash} replace />}>
+                <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: where(s.id).page }} hash={where(s.id).hash} replace />}>
                   Set up
                 </Button>
               )

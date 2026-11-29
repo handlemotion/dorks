@@ -28,6 +28,8 @@ import { CreateOrgDialog, OrgMark } from '../OrgSwitcher'
 import { isAdminRole } from './access'
 import { moveTargets, MoveIntoTeam, showsWhereItRuns, WhereItRuns } from './MoveToCloud'
 import { PictureRow } from './kit/picture'
+import { GithubInstallations } from './GithubInstallations'
+import { useSettingsWhere } from './pages'
 import { PersonAvatar } from '../Teammates'
 import {
   SettingsAddRow,
@@ -46,7 +48,7 @@ import {
 // Settings › Organization: the Dorks Cloud org you work in now (the sidebar switcher's), through Better Auth's organization endpoints
 // on the relay (the local server forwards them with your session). Its name, logo and plan (owners rename it, change its logo and
 // its plan is on Billing), where it runs, its members (admins invite, change roles, remove and cancel invitations), and leaving or deleting it.
-// A personal org has only you. Its GitHub connection is on Connections.
+// A personal org has only you. In the cloud, its GitHub app installations are here too.
 
 const ROLES = [
   { value: 'member', label: 'Member' },
@@ -84,11 +86,14 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   const role = strongest(org.role)
   const admin = isAdminRole(role)
   const targets = moveTargets(place, org, serverOrg)
+  const cloud = useSettingsWhere() === 'cloud'
   return (
     <SettingsSections>
       <About place={place} org={org} owner={role === 'owner'} leave={isTeamOrg(org) && <LeaveRows place={place} org={org} owner={role === 'owner'} />} />
       {showsWhereItRuns(org, serverOrg) && <WhereItRuns place={place} org={org} admin={admin} />}
       {targets.length > 0 && <MoveIntoTeam place={place} targets={targets} />}
+      {/* The Dorks Agents app is the cloud org's GitHub; on a computer it is the GitHub CLI's login, on Connections. */}
+      {cloud && <GithubInstallations />}
       {/* Members, roles, invitations and leaving are team things (isTeamOrg): a personal org has only you. */}
       {isTeamOrg(org) && <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} admin={admin} />}
     </SettingsSections>
