@@ -4,7 +4,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { describeAb, importLoad, loadFiles, p95, PlanError, readPlan, routeKey, runAb, runLoad } from "../src/prodlike";
+import { createServer as netServer } from "node:net";
+import { readFileSync } from "node:fs";
+import { describeAb, importLoad, loadFiles, loadScripts, p95, PlanError, readPlan, resolvePlan, routeKey, runAb, runLoad } from "../src/prodlike";
 import { tmp } from "./helpers";
 
 const plan = (dir: string, p: unknown) => (mkdirSync(join(dir, ".dorks/load"), { recursive: true }), writeFileSync(join(dir, ".dorks/prodlike.json"), JSON.stringify(p)));
@@ -18,7 +20,30 @@ describe("prodlike plan and load scripts", () => {
     plan(dir, { service: { command: "npm start", port: 3000 }, rounds: 99 });
     expect(() => readPlan(dir)).toThrow(/rounds must be/);
     plan(dir, { service: { command: "npm start", port: 3000, ready: "/health" } });
-    expect(readPlan(dir)).toMatchObject({ service: { port: 3000, ready: "/health" }, rounds: 3, requests: 200, concurrency: 4, load: [".dorks/load/*.mjs"] });
+    expect(readPlan(dir)).toMatchObject({ service: { port: 3000, ready: "/health" }, rounds: 3, requests: 200, concurrency: 4, load: [], source: "repository" });
+  });
+
+  it("without a file, runs the build's Twin Engine service from its directory in the repository; the file's fields win", () => {
+    const work = tmp();
+    const repo = join(work, "acme/shop");
+    mkdirSync(repo, { recursive: true });
+    const build = {
+      workDir: work,
+      twin: { service: "api", ready: "/health", migrations: "npm run migrate", load: [{ path: "/items/7", route: "/items/:id" }] },
+      services: [
+        { name: "web", command: "pnpm dev", cwd: "acme/shop/apps/web", port: 5173, state: "stopped" as const },
+        { name: "api", command: "node server.mjs", cwd: "acme/shop/apps/api", port: 3010, state: "stopped" as const },
+      ],
+    };
+    expect(resolvePlan({ repo: null, build, repoRoot: repo })).toMatchObject({
+      service: { command: "node server.mjs", port: 3010, cwd: "apps/api", ready: "/health", name: "api" },
+      migrate: "npm run migrate",
+      load: [{ path: "/items/7", route: "/items/:id" }],
+      source: "build",
+    });
+    expect(resolvePlan({ repo: { service: "web", load: [".dorks/load/a.mjs"] }, build, repoRoot: repo })).toMatchObject({ service: { port: 5173, cwd: "apps/web" }, load: [".dorks/load/a.mjs"] });
+    expect(() => resolvePlan({ repo: null, build: { ...build, twin: null }, repoRoot: repo })).toThrow(/Which service.*web, api/s);
+    expect(() => resolvePlan({ repo: { service: "db" }, build, repoRoot: repo })).toThrow(/no build service is called "db"/);
   });
 
   it("finds the load scripts inside the repository only, and refuses writes unless the team allows them", async () => {
@@ -36,6 +61,11 @@ describe("prodlike plan and load scripts", () => {
     ]);
     await expect(importLoad(files[1]!, false)).rejects.toThrow(/POST \/notes is a write.*read-only/);
     expect((await importLoad(files[1]!, true)).requests?.[0]?.method).toBe("POST");
+    // The tool's paths and inline requests come first; without files named, .dorks/load/*.mjs is still read.
+    const scripts = await loadScripts(dir, [{ path: "/c", weight: 2 }], ["/x"], true);
+    expect(scripts.map((s) => s.file.split("/").pop())).toEqual(["inline", "a.mjs", "w.mjs"]);
+    expect(scripts[0]!.requests!.map((r) => r.path)).toEqual(["/x", "/c"]);
+    await expect(loadScripts(dir, [], [{ path: "/n", method: "delete" }], false)).rejects.toThrow(/paths: DELETE \/n is a write/);
   });
 
   it("runs a round: weighted requests and function scripts, per-route p95, 5xx counted as failures, writes refused", async () => {
@@ -76,15 +106,17 @@ describe("prodlike plan and load scripts", () => {
 });
 
 describe("prodlike A/B run", () => {
-  it("starts base then head on the same port, reports both halves to the server, waits out Sentry's ingestion, and cleans its worktrees", async () => {
+  it("runs base (a kept checkout) then head (the repository) on the same port, each on its own database, reports both halves, waits out Sentry", async () => {
     const dir = tmp();
     const git = (...a: string[]) => execFileSync("git", a, { cwd: dir, stdio: "pipe" }).toString().trim();
     git("init", "-q", "-b", "main");
     git("config", "user.email", "t@t");
     git("config", "user.name", "t");
     const port = 20000 + Math.floor(Math.random() * 20000);
-    plan(dir, { service: { command: "node server.mjs", port, ready: "/health" }, rounds: 2, requests: 20, concurrency: 2 });
+    // migrate records which database each half migrated: base's own branch in base's checkout, head's in the repository.
+    plan(dir, { service: { command: "node server.mjs", port, ready: "/health" }, migrate: "echo $DATABASE_URL >> migrated.log", rounds: 2, requests: 20, concurrency: 2 });
     writeFileSync(join(dir, ".dorks/load/l.mjs"), 'export default [{ path: "/v" }];');
+    writeFileSync(join(dir, ".gitignore"), "migrated.log\n");
     const server = (v: string) =>
       `import { createServer } from "node:http"; createServer((q, s) => s.end(q.url === "/v" ? "${v}" + process.env.SENTRY_ENVIRONMENT : "ok")).listen(Number(process.env.PORT));`;
     writeFileSync(join(dir, "server.mjs"), server("base"));
@@ -97,33 +129,31 @@ describe("prodlike A/B run", () => {
     const head = git("rev-parse", "HEAD");
     const calls: any[] = [];
     let reports = 0;
-    const r = await runAb({
-      dir,
-      baseRef: "main",
-      reportWaitMs: 60_000,
-      call: async (_op, a) => {
-        calls.push(a);
-        if (a.action === "start")
-          return {
-            runId: "run-1",
-            environments: { base: "box-x-base", head: "box-x-head" },
-            dsn: "https://k@o.ingest.sentry.io/1",
-            sampleRate: 1,
-            writes: false,
-            budget: { spans: 0, budget: 20000, remaining: 20000 },
-          };
-        if (++reports === 1) return { state: "ingesting", seen: { base: 1, head: 0 }, sent: { base: 40, head: 40 } };
+    const call = async (_op: string, a: any) => {
+      calls.push(a);
+      if (a.action === "start")
         return {
           runId: "run-1",
-          state: "done",
-          verdict: "success",
-          title: "No regression on 1 route(s), 2 round(s)",
-          summary: "| table |",
-          checkUrl: "https://github.com/acme/api/runs/1",
-          checkNote: null,
+          environments: { base: "box-x-base", head: "box-x-head" },
+          dsn: "https://k@o.ingest.sentry.io/1",
+          sampleRate: 1,
+          writes: false,
+          budget: { spans: 0, budget: 20000, remaining: 20000 },
+          databases: { envVar: "DATABASE_URL", base: "postgres://base-branch", head: "postgres://head-branch" },
         };
-      },
-    });
+      if (a.action === "abort") return { state: "aborted" };
+      if (++reports === 1) return { state: "ingesting", seen: { base: 1, head: 0 }, sent: { base: 40, head: 40 } };
+      return {
+        runId: "run-1",
+        state: "done",
+        verdict: "success",
+        title: "No regression on 1 route(s), 2 round(s)",
+        summary: "| table |",
+        checkUrl: "https://github.com/acme/api/runs/1",
+        checkNote: null,
+      };
+    };
+    const r = await runAb({ dir, baseRef: "main", reportWaitMs: 60_000, call });
     expect(calls[0]).toEqual({ action: "start", baseSha: base, headSha: head });
     const rep = calls.find((c) => c.action === "report");
     expect(rep.base.sha).toBe(base);
@@ -132,6 +162,31 @@ describe("prodlike A/B run", () => {
     expect(calls.filter((c) => c.action === "report").map((c) => c.final)).toEqual([false, false]);
     expect(r.verdict).toBe("success");
     expect(describeAb(r)).toContain("https://github.com/acme/api/runs/1");
-    expect(git("worktree", "list").split("\n")).toHaveLength(1);
-  }, 60_000);
+    expect(readFileSync(join(dir, "migrated.log"), "utf8").trim()).toBe("postgres://head-branch");
+    // Base's checkout is kept for the next run (its setup too): the repository plus one worktree.
+    const trees = git("worktree", "list", "--porcelain")
+      .split("\n")
+      .filter((l) => l.startsWith("worktree "))
+      .map((l) => l.slice(9));
+    expect(trees).toHaveLength(2);
+    expect(readFileSync(join(trees[1]!, "migrated.log"), "utf8").trim()).toBe("postgres://base-branch");
+
+    // Uncommitted changes: head is the working tree, and the server is told it is a draft (no check).
+    writeFileSync(join(dir, "server.mjs"), server("wip"));
+    reports = 1;
+    const d = await runAb({ dir, baseRef: "main", reportWaitMs: 60_000, call });
+    expect(calls.filter((c) => c.action === "start").at(-1)).toEqual({ action: "start", baseSha: base, headSha: head, draft: true });
+    expect(d.dirty).toBe(true);
+    expect(describeAb(d)).toMatch(/uncommitted changes, so no check was posted/);
+
+    // Something else holds the port: refused (it would be measured instead), and the run's branches are given back.
+    const squatter = netServer().listen(port, "127.0.0.1");
+    await new Promise((res) => squatter.once("listening", res));
+    try {
+      await expect(runAb({ dir, baseRef: "main", call })).rejects.toThrow(/Port \d+ is in use by another process/);
+      expect(calls.at(-1)).toEqual({ action: "abort", runId: "run-1" });
+    } finally {
+      squatter.close();
+    }
+  }, 90_000);
 });

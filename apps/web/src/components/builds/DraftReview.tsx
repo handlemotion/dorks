@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronRightIcon, GitBranchIcon, ServerIcon, SparklesIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
-import type { BuildView, DraftView } from '@dorks/client'
+import type { BuildTwin, BuildView, DraftView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
@@ -15,6 +15,7 @@ import { sizeOf, ago, firstLine, runStatus, runTook } from './format'
 import { Tag, ROW, RowText, Page, BuildCrumb, RunIcon } from './shared'
 import { type DiffLine, diffLines, repoChangesOf, serviceChangesOf } from './diff'
 import { serviceWhere } from './Services'
+import { loadText } from './TwinEngine'
 
 function Diff({ lines, label }: { lines: DiffLine[]; label: string }) {
   return (
@@ -68,6 +69,45 @@ function DraftNote({ build, draft }: { build: BuildView; draft: DraftView }) {
         </div>
       )}
     </SettingsGroup>
+  )
+}
+
+/** The Twin Engine an agent's draft proposes, against the build's. */
+function TwinChange({ build, twin }: { build: BuildView; twin: BuildTwin | null }) {
+  return (
+    <SettingsSection title="Twin Engine">
+      <SettingsGroup label="twin engine change">
+        {twin === null ? (
+          <div className={ROW}>
+            <span className="flex-1">The Twin Engine</span>
+            <Tag tone="removed">Removed</Tag>
+          </div>
+        ) : (
+          <>
+            {twin.service && (
+              <div className={ROW}>
+                <RowText title={<span className="font-mono text-xs">{twin.service}</span>} description={twin.ready ? `ready at ${twin.ready}` : 'the service an A/B run starts'} />
+                <Tag tone={build.twin?.service === twin.service ? undefined : 'added'}>{build.twin?.service === twin.service ? 'Service' : 'New service'}</Tag>
+              </div>
+            )}
+            {twin.load && twin.load.length > 0 && (
+              <pre aria-label="twin engine requests" className="overflow-x-auto px-4 py-2.5 font-mono text-xs leading-5">
+                {loadText(twin.load)}
+              </pre>
+            )}
+            {(twin.envVar || twin.migrations || twin.seed) && (
+              <div className={ROW}>
+                <RowText
+                  title={twin.envVar ? <span className="font-mono text-xs">{twin.envVar}</span> : 'Database'}
+                  description={[twin.orm, twin.migrations && `migrate: ${twin.migrations}`, twin.seed && `seed: ${twin.seed}`, twin.evidence && `from ${twin.evidence}`].filter(Boolean).join(' · ')}
+                />
+                {twin.envVar && twin.envVar !== build.twin?.envVar && <Tag tone="added">Production data</Tag>}
+              </div>
+            )}
+          </>
+        )}
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 
@@ -184,6 +224,8 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
             </SettingsGroup>
           </SettingsSection>
         )}
+
+        {draft.twin !== undefined && <TwinChange build={build} twin={draft.twin} />}
 
         {draft.vars.length > 0 && (
           <SettingsSection title="Variables">

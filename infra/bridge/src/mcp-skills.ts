@@ -42,6 +42,9 @@ does not hit it too. The owner approves every change; nothing changes until they
   folder) and the build has no \`twin\` yet: add \`twin\` to the draft (the variable, the ORM, the migrate command, the files you read) so
   sessions test against a scrubbed copy of production, the Twin Engine. Never a URL or a password: the owner gives production's read
   URL in a secure form once they approve.
+- The app serves HTTP and the build's \`twin\` does not say how to A/B it: add \`twin.service\` (the build service \`prodlike_run\` starts),
+  \`twin.ready\` (a path that answers once it is up) and \`twin.load\` (its main read routes, with \`route\` for parameterized ones), so every
+  session's \`prodlike_run\` works with no setup. Check them with \`prodlike_run\` in this box first.
 
 Do not propose one-off experiments, anything specific to your branch or task, personal preferences, or a bigger machine unless the
 work clearly cannot run on this one. When in doubt, mention it in your final answer instead.

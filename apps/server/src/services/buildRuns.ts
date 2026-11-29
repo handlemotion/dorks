@@ -42,6 +42,7 @@ const SERVICE_LIMIT_S = 300;
  */
 const SERVICE_CHECK = `name="$1"; dir="$2"; port="$3"; script="$4"; log="${TMP}/service-$name.log"
 cd "$dir" 2>/dev/null || { echo "service $name: the directory $dir does not exist"; exit 1; }
+if [ -n "$port" ]; then export PORT="\${PORT:-$port}"; fi # most servers read it; a session's service_start sets it the same way
 setsid bash "$script" >"$log" 2>&1 </dev/null &
 pid=$!
 start=$SECONDS

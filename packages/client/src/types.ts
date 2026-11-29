@@ -4,6 +4,7 @@ import type {
   AgentModelChoice,
   BuildRepo,
   BuildService,
+  BuildTwin,
   ClientEvent,
   CommentPolicy,
   DorkLocation,
@@ -25,6 +26,8 @@ export type {
   RunView,
   BuildRepo,
   BuildService,
+  BuildTwin,
+  TwinRequest,
   MachineType,
   McpServerView,
   McpServerInput,
@@ -217,6 +220,8 @@ export interface BuildInput {
   setupScript?: string;
   repos?: BuildRepo[];
   services?: BuildService[];
+  /** The Twin Engine (servers that have one); null removes it. */
+  twin?: BuildTwin | null;
 }
 
 export interface BuildVarInput {
