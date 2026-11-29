@@ -67,7 +67,7 @@ const FOOT_ROW = SIDEBAR_ROW.replace(' w-full', ' w-auto')
 
 /**
  * The sidebar's foot, one row: Change server (an icon, when there is another server to pick), Settings (`⌘,`), and the app's version
- * at the end, which opens a menu (upwards) with What's new (the latest releases on a timeline, then the full changelog), Usage, Docs
+ * at the end, which opens a menu (upwards, from its left edge, out past the sidebar) with What's new (the latest releases on a timeline, then the full changelog), Usage, Docs
  * and Report a problem.
  */
 export function AccountMenu({
@@ -103,7 +103,7 @@ export function AccountMenu({
         >
           {version ? `v${version}` : <CircleHelpIcon />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="end" sideOffset={6} className="w-72">
+        <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-72">
           {shown.length > 0 && (
             <>
               <DropdownMenuGroup aria-label="What's new">
@@ -160,11 +160,11 @@ export function AccountMenu({
  */
 const JOINED = 'after:pointer-events-none after:absolute after:top-[calc(50%+5px)] after:left-[14.5px] after:h-6 after:w-px after:bg-border'
 
-/** A release's dot on the timeline: hollow, filled for the version running now. */
+/** A release's dot on the timeline: hollow, filled in the brand blue for the version running now. */
 function Dot({ current }: { current?: boolean }) {
   return (
     <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center">
-      <span className={cn('size-[7px] rounded-full border', current ? 'border-foreground bg-foreground' : 'border-muted-foreground/70')} />
+      <span className={cn('size-[7px] rounded-full border', current ? 'border-brand bg-brand' : 'border-muted-foreground/70')} />
     </span>
   )
 }
