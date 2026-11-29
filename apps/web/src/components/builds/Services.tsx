@@ -36,7 +36,7 @@ export function Services({ build }: { build: BuildView }) {
                 description={serviceWhere(s)}
               />
               {s.preview && <Tag>Preview</Tag>}
-              <Button size="sm" variant="ghost" aria-label={`edit ${s.name}`} onClick={() => setEditing(s)}>
+              <Button size="sm" variant="outline" aria-label={`edit ${s.name}`} onClick={() => setEditing(s)}>
                 Edit
               </Button>
             </div>

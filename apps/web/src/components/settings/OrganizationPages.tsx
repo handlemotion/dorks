@@ -32,7 +32,7 @@ import {
 
 // Settings › Sessions: how the workspace's sessions behave (sleep, where they start, Code Mode), who can wake one from a pull request,
 // the variables every session gets, and, where sessions run in sandboxes, the base snapshot they start from. Typed values are saved
-// from the page's header; switches and selects apply at once. An org Dorks runs in the cloud sets its own sleep and wakes on every
+// from the bottom-right toast; switches and selects apply at once. An org Dorks runs in the cloud sets its own sleep and wakes on every
 // comment, so those are left out there.
 
 export function SessionsPage({ settings }: { settings: Settings }) {
@@ -57,7 +57,7 @@ export function SessionsPage({ settings }: { settings: Settings }) {
   )
 }
 
-/** Sleep (saved from the header), where new sessions start and Code Mode (switches, saved at once). */
+/** Sleep (saved from the bottom-right toast), where new sessions start and Code Mode (switches, saved at once). */
 function Behaviour({ settings, free, cloud }: { settings: Settings; free: boolean; cloud: boolean }) {
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
@@ -199,7 +199,7 @@ function Variables() {
               key={n}
               label={<code className="font-mono text-xs">{n}</code>}
               control={
-                <Button type="button" variant="ghost" size="sm" aria-label={`delete ${n}`} disabled={pending} onClick={() => void run(() => actions.deleteSecret(n))}>
+                <Button type="button" variant="outline" size="sm" aria-label={`delete ${n}`} disabled={pending} onClick={() => void run(() => actions.deleteSecret(n))}>
                   Remove
                 </Button>
               }

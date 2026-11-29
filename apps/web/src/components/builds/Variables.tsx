@@ -25,7 +25,7 @@ export function Variables({ build }: { build: BuildView }) {
             </span>
             {v.secret && <Tag>Secret</Tag>}
             {v.buildTime && <Tag>Build time</Tag>}
-            <Button size="sm" variant={v.requested ? 'outline' : 'ghost'} disabled={pending} onClick={() => setFilling(v)}>
+            <Button size="sm" variant={v.requested ? 'default' : 'outline'} disabled={pending} onClick={() => setFilling(v)}>
               {v.requested ? 'Fill in' : v.secret ? 'Replace' : 'Edit'}
             </Button>
             <Button size="icon-sm" variant="ghost" disabled={pending} aria-label={`remove ${v.name}`} onClick={() => void run(() => actions.deleteBuildVar(build.id, v.name))}>

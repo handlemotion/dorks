@@ -5,7 +5,7 @@ import { useBuild, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
 import { PageHeader } from '../PageHeader'
-import { SettingsFormsProvider, SettingsSaveBar, SettingsSection } from '../settings/kit'
+import { SettingsFormsProvider, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { canBuild, missingVars } from './format'
 import { Page, BuildCrumb } from './shared'
@@ -50,7 +50,7 @@ function BuildDetails({ build }: { build: BuildView }) {
   const missing = missingVars(build)
   const [settingUp, setSettingUp] = useState(false)
   return (
-    // Unsaved edits (the name, the setup script) are saved from the header, as on settings pages.
+    // Unsaved edits (the name, the setup script) are saved from the bottom-right toast, as on settings pages.
     <SettingsFormsProvider key={build.id}>
       <div className="flex h-full min-h-0 flex-col">
         <PageHeader
@@ -58,8 +58,7 @@ function BuildDetails({ build }: { build: BuildView }) {
           title={build.name}
           actions={
             <>
-              <SettingsSaveBar />
-              <Button size="sm" variant="ghost" disabled={pending} onClick={() => setSettingUp(true)}>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => setSettingUp(true)}>
                 Set up with an agent
               </Button>
               <SetupDialog build={build} open={settingUp} onOpenChange={setSettingUp} />

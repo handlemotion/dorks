@@ -81,7 +81,7 @@ function SignedIn() {
   )
 }
 
-/** Your name and picture, as teammates see them on messages, in presence and in the switcher; the name is saved from the header. */
+/** Your name and picture, as teammates see them on messages, in presence and in the switcher; the name is saved from the bottom-right toast. */
 function Profile({ user }: { user: CloudUser }) {
   const place = useCloudPlace()!
   const actions = place.home.actions
@@ -184,7 +184,7 @@ function Sessions() {
               description={[s.current ? 'Active now' : ago(s.updatedAt), s.ipAddress].filter(Boolean).join(' · ')}
               control={
                 s.current ? null : (
-                  <Button size="sm" variant="ghost" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
+                  <Button size="sm" variant="outline" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
                     Sign out
                   </Button>
                 )
@@ -192,7 +192,7 @@ function Sessions() {
             />
           ))}
           {others.length > 1 && (
-            <SettingsButtonRow label="Every other device" actionLabel="Sign out all" variant="ghost" disabled={pending} onAction={() => void run(() => actions.cloudSignOutOthers())} />
+            <SettingsButtonRow label="Every other device" actionLabel="Sign out all" variant="outline" disabled={pending} onAction={() => void run(() => actions.cloudSignOutOthers())} />
           )}
         </SettingsGroup>
       )}
@@ -226,7 +226,7 @@ function Invitations() {
             description={`${i.inviterEmail ? `From ${i.inviterEmail}, as` : 'As'} ${i.role}`}
             control={
               <>
-                <Button size="sm" variant="ghost" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
                   Decline
                 </Button>
                 <Button size="sm" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>

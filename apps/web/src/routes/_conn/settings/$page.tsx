@@ -3,7 +3,7 @@ import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useSettings } from '@dorks/client/react'
 import { PageHeader } from '../../../components/PageHeader'
 import { pageAccess, ReadOnly, useSettingsAccess } from '../../../components/settings/access'
-import { SettingsFormsProvider, SettingsPageSkeleton, SettingsSaveBar } from '../../../components/settings/kit'
+import { SettingsFormsProvider, SettingsPageSkeleton } from '../../../components/settings/kit'
 import { findSettingsPage, isSettingsPage, lastSettingsPage, pageShows, rememberSettingsPage, resolveSettingsPage, useSettingsWhere } from '../../../components/settings/pages'
 
 export const Route = createFileRoute('/_conn/settings/$page')({
@@ -16,7 +16,7 @@ export const Route = createFileRoute('/_conn/settings/$page')({
 })
 
 /**
- * One settings page: the 48px header with its title and, while something is unsaved, Save and Discard in it; then its sections in the
+ * One settings page: the 48px header with its title and, while something is unsaved, Save and Discard in a toast at the bottom right; then its sections in the
  * 768px column Builds and Automations use. Until the settings load the column shows the page's skeleton, never a "Loading…" line.
  */
 function SettingsPage() {
@@ -37,7 +37,7 @@ function SettingsPage() {
     // Keyed by page so a page's unsaved inputs start from the stored values each time it opens.
     <SettingsFormsProvider key={def.id}>
       <div className="flex h-full min-h-0 flex-col">
-        <PageHeader title={def.title} actions={<SettingsSaveBar />} />
+        <PageHeader title={def.title} />
         <div className="app-main min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-4 pt-8 pb-16 sm:px-6">
             {!settings || unavailable ? (

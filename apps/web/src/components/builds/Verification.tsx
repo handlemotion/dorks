@@ -86,7 +86,7 @@ export function Verification({ build }: { build: BuildView }) {
               />
             </div>
           )}
-          <SettingsButtonRow label="The service, its requests and its data" actionLabel="Edit" variant="ghost" onAction={() => setEditing(true)} />
+          <SettingsButtonRow label="The service, its requests and its data" actionLabel="Edit" variant="outline" onAction={() => setEditing(true)} />
         </SettingsGroup>
       )}
       {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}

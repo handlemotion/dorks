@@ -27,7 +27,7 @@ export function SettingsSections({ children }: { children: ReactNode }) {
  *
  * NOT: a button, select or link in the title row, or floating above the group. A section's title row holds only words. Its actions
  * live in its rows: a list ends with a `SettingsAddRow` (Add variable, Invite, Enter a code), an action on the whole section is a
- * `SettingsButtonRow` inside the group (Sign out all others, Manage billing), and saving is the page header's `SettingsSaveBar`.
+ * `SettingsButtonRow` inside the group (Sign out all others, Manage billing), and saving is the bottom-right `SettingsSaveBar` toast.
  */
 export function SettingsSection({ title, count, description, children }: { title: string; count?: number; description?: ReactNode; children: ReactNode }) {
   // The id is the section's anchor, for links that open a page at one section (the setup checklist's).
@@ -54,7 +54,7 @@ export const sectionId = (title: string) =>
 
 const GROUP = '@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface dark:border-transparent'
 
-/** A raised column of rows. What it edits is saved from the page's header (`useSettingsForm`), never from a button beside it. */
+/** A raised column of rows. What it edits is saved from the bottom-right toast (`useSettingsForm`), never from a button beside it. */
 export function SettingsGroup({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
   return (
     <div aria-label={label} className={cn(GROUP, className)}>
@@ -73,7 +73,7 @@ export function SettingsGroupBody({ children, className, ...props }: ComponentPr
 }
 
 /**
- * Unsaved edits on a settings page, saved together from the header rail (`SettingsSaveBar`): each section that edits values calls
+ * Unsaved edits on a settings page, saved together from the bottom-right toast (`SettingsSaveBar`): each section that edits values calls
  * `useSettingsForm` with whether it changed, whether it can be saved, how to save it and how to put its stored values back. Switches
  * and selects that apply at once need none of this.
  */
@@ -96,7 +96,7 @@ interface FormsContext {
 const Forms = createContext<FormsContext | null>(null)
 const FormsState = createContext<{ dirty: boolean; valid: boolean; saving: boolean; saveAll: () => Promise<void>; discard: () => void } | null>(null)
 
-/** Keeps a settings page's unsaved forms, for its header's Save and Discard. Key it by page so a page opens with stored values. */
+/** Keeps a settings page's unsaved forms, for the bottom-right toast's Save and Discard. Key it by page so a page opens with stored values. */
 export function SettingsFormsProvider({ children }: { children: ReactNode }) {
   const forms = useRef(new Map<string, SettingsForm>())
   const [flags, setFlags] = useState<Record<string, { dirty: boolean; valid: boolean }>>({})
@@ -133,7 +133,10 @@ export function SettingsFormsProvider({ children }: { children: ReactNode }) {
   const state = useMemo(() => ({ dirty, valid, saving, saveAll, discard }), [dirty, valid, saving, saveAll, discard])
   return (
     <Forms.Provider value={api}>
-      <FormsState.Provider value={state}>{children}</FormsState.Provider>
+      <FormsState.Provider value={state}>
+        {children}
+        <SettingsSaveBar />
+      </FormsState.Provider>
     </Forms.Provider>
   )
 }
@@ -162,16 +165,21 @@ export function useSaveOnEnter() {
 }
 
 /**
- * The page's Save, in its header rail: shown only while something is unsaved, with Discard beside it. Nothing else on a settings page
- * saves.
+ * The page's Save: a toast in the window's bottom-right corner, shown only while something is unsaved, with Discard beside Save.
+ * Nothing else on a settings page saves, and nothing sits in the page's header for it. Rendered by `SettingsFormsProvider`.
+ * Flat like every surface here: `--surface` and a hairline, no shadow.
  */
 export function SettingsSaveBar() {
   const state = useContext(FormsState)
   if (!state?.dirty) return null
   return (
-    <div className="flex items-center gap-2" role="group" aria-label="Unsaved changes">
-      <span className="me-1 text-xs text-muted-foreground">Unsaved changes</span>
-      <Button type="button" size="sm" variant="ghost" disabled={state.saving} onClick={state.discard}>
+    <div
+      role="region"
+      aria-label="Unsaved changes"
+      className="fixed end-4 bottom-4 z-50 flex items-center gap-3 rounded-[8px] border border-border bg-surface py-2 ps-4 pe-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2"
+    >
+      <span>Unsaved changes</span>
+      <Button type="button" size="sm" variant="outline" disabled={state.saving} onClick={state.discard}>
         Discard
       </Button>
       <Button type="button" size="sm" disabled={state.saving || !state.valid} onClick={() => void state.saveAll()}>
@@ -183,7 +191,7 @@ export function SettingsSaveBar() {
 
 /**
  * A form that does one thing with what is typed (Connect, Copy) rather than saving settings: its button is the last row of the form's
- * group (`SettingsButtonRow` with `submit`). Plain settings are saved from the header (`useSettingsForm`).
+ * group (`SettingsButtonRow` with `submit`). Plain settings are saved from the bottom-right toast (`useSettingsForm`).
  */
 /** A form whose last row submits it (`SettingsButtonRow` with `submit`): a group of rows that does one thing with what is typed. */
 export function SettingsFormGroup({ children, className, onSubmit, label, id }: { children: ReactNode; className?: string; onSubmit: () => void; label?: string; id: string }) {
@@ -298,10 +306,14 @@ export function SettingsRow({ control, className, ...text }: SettingsRowProps) {
   )
 }
 
-/** Every settings input is this one size: 250px wide (the row's width on a phone), as tall as the small buttons and selects. */
-export const SETTINGS_INPUT = 'h-8 w-full min-w-0 @md:w-[250px] @md:flex-none'
+/**
+ * The one width of every control with text in it, inputs and selects alike: 224px (the row's width on a phone), as tall as the small
+ * buttons. Only buttons size to their label. Number inputs drop the browser's spinner.
+ */
+export const SETTINGS_CONTROL_WIDTH = 'w-full min-w-0 @md:w-56 @md:flex-none'
+export const SETTINGS_INPUT = cn('h-8', SETTINGS_CONTROL_WIDTH, '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none')
 
-/** A short text value edited in place. Nothing sits beside the input: the page saves from its header, and Enter saves too. */
+/** A short text value edited in place. Nothing sits beside the input: the page saves from the bottom-right toast, and Enter saves too. */
 export function SettingsInputRow({
   id,
   icon,
@@ -351,7 +363,12 @@ export function SettingsValueRow({
   )
 }
 
-/** A row whose control is one action; `submit` makes it submit the form it sits in (`SettingsFormGroup`). */
+/**
+ * A row whose control is one action; `submit` makes it submit the form it sits in (`SettingsFormGroup`).
+ *
+ * NOT: a text-only (ghost or link) button in a row. A row's button is outlined, solid for the one thing the row is for (Connect,
+ * Upgrade), red only for the last section's sign out, leave or delete. Ghost stays for icon-only buttons (a row's menu, a trash can).
+ */
 export function SettingsButtonRow({
   actionLabel,
   onAction,
@@ -359,7 +376,7 @@ export function SettingsButtonRow({
   disabled,
   variant = 'outline',
   ...text
-}: Omit<SettingsRowProps, 'control'> & { actionLabel: string; onAction?: () => void; submit?: boolean; disabled?: boolean; variant?: 'outline' | 'default' | 'ghost' | 'destructive' }) {
+}: Omit<SettingsRowProps, 'control'> & { actionLabel: string; onAction?: () => void; submit?: boolean; disabled?: boolean; variant?: 'outline' | 'default' | 'destructive' }) {
   return (
     <SettingsRow
       {...text}
@@ -409,7 +426,7 @@ export function SettingsSelectRow<V extends string>({
       label={label}
       control={
         <Select items={options} value={value} onValueChange={(next) => next !== null && onValueChange(next as V)}>
-          <SelectTrigger size="sm" aria-label={label} className="w-auto max-w-56 min-w-28">
+          <SelectTrigger size="sm" aria-label={label} className={SETTINGS_CONTROL_WIDTH}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="end">

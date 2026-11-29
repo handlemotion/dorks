@@ -4,7 +4,7 @@ import { useDorksClient } from '@dorks/client/react'
 import { Textarea } from '@dorks/ui/textarea'
 import { SettingsGroup, SettingsSection, useSettingsForm } from '../settings/kit'
 
-/** The build's setup script, saved from the page's header. */
+/** The build's setup script, saved from the bottom-right toast. */
 export function SetupScript({ build }: { build: BuildView }) {
   const { actions } = useDorksClient()
   const [text, setText] = useState(build.setupScript)

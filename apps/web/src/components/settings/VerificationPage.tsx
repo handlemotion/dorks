@@ -278,7 +278,7 @@ function PickProduction({ act, pending }: Act) {
               }
             />
           ))}
-          <SettingsButtonRow label="Production is not on Neon" actionLabel="Use a Postgres URL" variant="ghost" onAction={() => setAdvanced(true)} />
+          <SettingsButtonRow label="Production is not on Neon" actionLabel="Use a Postgres URL" variant="outline" onAction={() => setAdvanced(true)} />
         </SettingsGroup>
       )}
     </SettingsSection>
@@ -380,7 +380,7 @@ function Rules({ view, act, pending }: { view: VerificationView } & Act) {
   const [edits, setEdits] = useState<Record<string, VerificationStrategy>>({})
   const key = (c: VerificationColumn) => `${c.schema}.${c.table}.${c.column}`
   const shown = useMemo(() => rules.columns.filter((c) => all || c.flagged || c.strategy !== 'keep'), [rules.columns, all])
-  // Masking edits are saved from the page's header; saving rebuilds the copy with them.
+  // Masking edits are saved from the bottom-right toast; saving rebuilds the copy with them.
   useSettingsForm('masking', {
     dirty: Object.keys(edits).length > 0 && !pending,
     save: async () => {
@@ -406,7 +406,7 @@ function Rules({ view, act, pending }: { view: VerificationView } & Act) {
         <SettingsButtonRow
           label={all ? 'Every column' : 'Columns with personal data'}
           actionLabel={all ? 'Only personal columns' : 'Show all columns'}
-          variant="ghost"
+          variant="outline"
           onAction={() => setAll((a) => !a)}
         />
       </SettingsGroup>

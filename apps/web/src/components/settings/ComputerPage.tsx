@@ -48,7 +48,7 @@ export function ComputerPage({ settings }: { settings: Settings }) {
           ))}
           {!access.sessions.length && <SettingsRow label="No sessions allowed" />}
           {access.sessions.length > 1 && (
-            <SettingsButtonRow label="Every allowed session" actionLabel="Stop all" variant="ghost" disabled={pending} onAction={() => void run(() => actions.revokeLocalSessions())} />
+            <SettingsButtonRow label="Every allowed session" actionLabel="Stop all" variant="outline" disabled={pending} onAction={() => void run(() => actions.revokeLocalSessions())} />
           )}
         </SettingsGroup>
       </SettingsSection>
@@ -65,7 +65,7 @@ function SessionRow({ session }: { session: LocalSession }) {
       label={session.dorkTitle || 'A session'}
       description={`Allowed ${new Date(session.allowedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}
       control={
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions(session.dorkId))}>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions(session.dorkId))}>
           Stop
         </Button>
       }

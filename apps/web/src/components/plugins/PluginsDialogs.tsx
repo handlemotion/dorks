@@ -113,7 +113,7 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
             {connected && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 className="sm:me-auto"
                 disabled={pending}
@@ -269,7 +269,7 @@ function AppFooter({ app: c, keySaved, editingKey, connected, link, pending, can
       {editingKey && keySaved && (
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
           className="sm:me-auto"
           disabled={pending}
@@ -284,7 +284,7 @@ function AppFooter({ app: c, keySaved, editingKey, connected, link, pending, can
         </Button>
       )}
       {!editingKey && (
-        <Button type="button" variant="ghost" size="sm" className="sm:me-auto" disabled={pending} onClick={() => onEditKey()}>
+        <Button type="button" variant="outline" size="sm" className="sm:me-auto" disabled={pending} onClick={() => onEditKey()}>
           Composio key
         </Button>
       )}

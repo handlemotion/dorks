@@ -42,7 +42,7 @@ export function Repositories({ build }: { build: BuildView }) {
                 </>
               }
             />
-            <Button size="sm" variant="ghost" aria-label={`edit ${r.repo}`} onClick={() => setEditing(r)}>
+            <Button size="sm" variant="outline" aria-label={`edit ${r.repo}`} onClick={() => setEditing(r)}>
               Edit
             </Button>
           </div>

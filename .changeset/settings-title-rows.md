@@ -2,4 +2,4 @@
 "@dorks/desktop": patch
 ---
 
-Settings and Builds no longer put buttons above a section: adding, inviting and section-wide actions are rows inside the list they act on, and Billing's monthly or yearly choice sits next to Upgrade.
+Settings are tidier: unsaved changes are saved from a toast in the bottom-right corner, every input and menu is the same width, pictures and logos are set by clicking them, and Billing shows plan cards with a Monthly / Yearly switch. Buttons no longer sit above sections.

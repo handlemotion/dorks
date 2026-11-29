@@ -63,7 +63,7 @@ export function BuildList() {
           actions={
             <>
               {fallback && (
-                <Button size="sm" variant="ghost" onClick={() => setSettingUp(true)}>
+                <Button size="sm" variant="outline" onClick={() => setSettingUp(true)}>
                   Set up with an agent
                 </Button>
               )}

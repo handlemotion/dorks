@@ -104,7 +104,7 @@ function GithubCli({ settings }: { settings: Settings }) {
           control={
             <>
               {configured && (
-                <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => void run(actions.refreshGithub)}>
+                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void run(actions.refreshGithub)}>
                   Check again
                 </Button>
               )}

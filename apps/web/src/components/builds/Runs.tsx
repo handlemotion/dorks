@@ -31,7 +31,7 @@ export function Runs({ build }: { build: BuildView }) {
         <SettingsButtonRow
           label="Run the setup on a fresh machine, without saving an image"
           actionLabel="Try the setup"
-          variant="ghost"
+          variant="outline"
           disabled={pending || !!build.activeRun}
           onAction={() => void run(() => actions.startRun(build.id, 'trial'))}
         />

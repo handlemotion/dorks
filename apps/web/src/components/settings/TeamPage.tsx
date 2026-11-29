@@ -95,7 +95,7 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   )
 }
 
-/** Its name and logo: an owner edits them (the name is saved from the header). Its plan is on Settings › Billing. */
+/** Its name and logo: an owner edits them (the name is saved from the bottom-right toast). Its plan is on Settings › Billing. */
 function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
   const [name, setName] = useState(org.name)
   const editable = owner && !org.personal
@@ -212,7 +212,7 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
               description={`${roleLabel(i.role)} · invited, expires ${new Date(i.expiresAt).toLocaleDateString()}`}
               control={
                 admin && (
-                  <Button size="sm" variant="ghost" disabled={cancel.pending} onClick={() => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id }))}>
+                  <Button size="sm" variant="outline" disabled={cancel.pending} onClick={() => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id }))}>
                     Revoke
                   </Button>
                 )
