@@ -1,5 +1,51 @@
 # @dorks/desktop
 
+## 0.25.0
+
+### Minor Changes
+
+- [#425](https://github.com/handlemotion/dorks/pull/425) [`f936b3e`](https://github.com/handlemotion/dorks/commit/f936b3edfb7a5deae4a1b9e1aae017786f970204) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A chat's right-click menu and its ••• menu are wider and show icons, with more actions: Rename, Mark as read, Stop, Open in (the pull request, repository or branch on GitHub), Copy (link, branch name, pull request link, session ID), Archive and Delete. The ••• menu has a search field.
+
+- [#433](https://github.com/handlemotion/dorks/pull/433) [`61c7c24`](https://github.com/handlemotion/dorks/commit/61c7c24a24a3aa50fb8bf6d48600566106585774) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A chat's menus follow one layout: Rename (⌥⌘R), New session in the repo, Mark done (⇧⌘E), Stop session (stops the agent and puts its computer to sleep) or Wake up (starts it without a message), Open in, Copy, More, Give feedback, Report session, and the session's details. Sidebar rows show Mark done and ••• on hover, and can be marked unread.
+
+- [#421](https://github.com/handlemotion/dorks/pull/421) [`5aa95fb`](https://github.com/handlemotion/dorks/commit/5aa95fb88b6ce6b8b937ce476bbbac82568ce0a9) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - In a team, a chat's bar shows the faces of the people in it (dimmed when they are not looking) with a + to add teammates, and a chat's right-click menu in the sidebar has Add people; the Private / Team choice in the composer is gone. On Dorks Free the composer no longer shows the Local / Cloud choice.
+
+- [#429](https://github.com/handlemotion/dorks/pull/429) [`eaf75bb`](https://github.com/handlemotion/dorks/commit/eaf75bb9a7b5ec3f2c827956e3bc3150a680fd75) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents can now debug a chat themselves: they read its sandbox, its connection history and its transcript through Dorks, with no Boat API key to paste. To let one chat debug another, choose Copy, then Debug ID, in that chat's ••• menu (or its right-click menu in the sidebar) and paste the ID in. It gives read-only access for 24 hours.
+
+- [#408](https://github.com/handlemotion/dorks/pull/408) [`f7a457e`](https://github.com/handlemotion/dorks/commit/f7a457eded1753b2b2994c02b8a93b4d70f7b443) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings save from one Save in the page header instead of a button above every section, with red buttons only where they matter at the end of a page. A new Billing page shows your plan next to Dorks Teams to upgrade or manage billing, and Claude Code Mode now sticks for organizations Dorks runs in the cloud.
+
+- [#417](https://github.com/handlemotion/dorks/pull/417) [`1a84f4e`](https://github.com/handlemotion/dorks/commit/1a84f4e5a6ea2080e07605dafc7b3b1c2641d0df) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - While a Dork runs subagents, each running one gets a line above its status line saying what it is doing now and how long it has run; click a row to open it in Progress.
+
+- [#432](https://github.com/handlemotion/dorks/pull/432) [`b5a2389`](https://github.com/handlemotion/dorks/commit/b5a2389a91dc0a2f855c5d4203b6294f2d886b17) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Verification gets closer to production: agents turn production traffic (an access log, a HAR or a Sentry export) into a sanitized load with `verification_traffic`, stress a change with concurrency that doubles each round, and follow two new built-in skills on configuring runs and bringing in prod-like data safely.
+
+- [#427](https://github.com/handlemotion/dorks/pull/427) [`5a01959`](https://github.com/handlemotion/dorks/commit/5a019595a24603e170b572bd114de275f263cebc) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A chat's menus can wake a sleeping session without sending a message (Wake up), put an idle one to sleep now (Go to sleep), and stop a working one and archive it in one step (Stop and archive).
+
+### Patch Changes
+
+- [#418](https://github.com/handlemotion/dorks/pull/418) [`3fea9a5`](https://github.com/handlemotion/dorks/commit/3fea9a56ed46340ea7dc767f323cf44e17262243) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Opening a chat in the desktop app lands at its newest message again, instead of sometimes jumping to the top or the middle of the conversation. Scrolling down while a chat is running no longer stops it following new messages.
+
+- [#424](https://github.com/handlemotion/dorks/pull/424) [`2c46f64`](https://github.com/handlemotion/dorks/commit/2c46f64a7f743f6cc3c84ec2a54ebd7a558dfe51) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Profile pictures and organization logos uploaded to Dorks Cloud now show in the desktop app instead of initials.
+
+- [#422](https://github.com/handlemotion/dorks/pull/422) [`ac4416a`](https://github.com/handlemotion/dorks/commit/ac4416a27379e841c944983ca943ad41922ff016) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Every card in the chat (secure inputs, computer access, notices) now sits as far from the text around it as tool lines do. A machine change card is simpler: the agent's note with Review and Approve on the right, and once approved it becomes the build's steps instead of a second card.
+
+- [#423](https://github.com/handlemotion/dorks/pull/423) [`fdb81f5`](https://github.com/handlemotion/dorks/commit/fdb81f5ca1f9c0cfc9c2e9943f88ab37d2279eae) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Menu rows (the organization switcher, a chat's menu and right-click menus) are now 30px, the same height as the sidebar's rows.
+
+- [#415](https://github.com/handlemotion/dorks/pull/415) [`aa0a5f0`](https://github.com/handlemotion/dorks/commit/aa0a5f0098376e917d23a17db554669b5c953ea2) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Menus' shadow now sits only under them, with nothing at the sides.
+
+- [#416](https://github.com/handlemotion/dorks/pull/416) [`4ce57d7`](https://github.com/handlemotion/dorks/commit/4ce57d7d5d3fc7344581d49ce7ceee7cadda629b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings tidy-up: unsaved changes now use the app's usual toast, sign out sits with your profile, leaving or deleting an organization sits with its name, and pages that were a single button are now a simple empty state with that action.
+
+- [#419](https://github.com/handlemotion/dorks/pull/419) [`fa64671`](https://github.com/handlemotion/dorks/commit/fa6467184a4fcabf7d32e2764788cf691f282c23) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings has a Machine page for shared variables and the base snapshot, with the snapshot's status and your own snapshot in one group. In the cloud, the GitHub app's installations moved to Organization.
+
+- [#410](https://github.com/handlemotion/dorks/pull/410) [`b8eaef5`](https://github.com/handlemotion/dorks/commit/b8eaef5b15d57709a8600de751a9b3f4760cc981) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings are tidier: unsaved changes are saved from a toast in the bottom-right corner, every input and menu is the same width, pictures and logos are set by clicking them, and Billing shows plan cards with a Monthly / Yearly switch. Buttons no longer sit above sections.
+
+- [#412](https://github.com/handlemotion/dorks/pull/412) [`1c4735b`](https://github.com/handlemotion/dorks/commit/1c4735b7370bf4ae04b953642d1492a993ab2a98) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The bottom of the sidebar is now one row: Change server, Settings and the app's version, which opens What's new, Docs and Report a problem.
+
+- [#431](https://github.com/handlemotion/dorks/pull/431) [`33c08f5`](https://github.com/handlemotion/dorks/commit/33c08f5eca058866a9ef96e5d58a2ae441964a3b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Verification is stricter and easier to set up: a run no longer passes when its requests only got 404s or 401s, a route your change broke with a 4xx fails the check, and pushing new commits to an open PR asks the agent to verify them. Agents can try a Verification plan in seconds with `verification_run` `check: true` before saving it.
+
+- [#413](https://github.com/handlemotion/dorks/pull/413) [`052f628`](https://github.com/handlemotion/dorks/commit/052f6280dec00135f3b64091022b71e15d36888f) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The version menu at the bottom of the sidebar opens from the button's left edge, and the release you are running is marked in blue.
+
+- [#420](https://github.com/handlemotion/dorks/pull/420) [`f46507c`](https://github.com/handlemotion/dorks/commit/f46507caa68ee6eaed0acf3d3ab37574a85be3d2) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - An agent can fix a machine change it already submitted: editing it withdraws the submission (its chat card shows Withdrawn) until it submits again, so you no longer have to reject it first.
+
 ## 0.24.0
 
 ### Minor Changes
