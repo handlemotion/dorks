@@ -7,6 +7,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { LocalAccessContext } from './LocalRequest'
+import { CARD_BLEED } from './ShipCard'
 
 // An agent's request for values it uses without reading them (docs/secure-inputs.md): a login, a one-time code, a key. While it waits,
 // a compact form; once answered, one line in the thread. The values go straight to the server and are never kept here: the form
@@ -45,14 +46,14 @@ function InputForm({ block }: { block: InputBlock }) {
       setValues({}) // never hold a value longer than it takes to send it
     })
   const dismiss = () => ctx && void run(() => actions.answerInput(ctx.dorkId, block.requestId, { dismiss: true }))
-  // The surface fill with its hairline, like the computer-access card: one padded block, no inner lines.
+  // A card like the others in the thread (`CARD_BLEED`: past the text column by its inset): one padded block, no inner lines.
   return (
     <form
       role="alert"
       data-testid="input-request"
       data-status="pending"
       autoComplete="off"
-      className="my-1.5 flex w-full min-w-0 flex-col gap-3 rounded-[6px] border border-surface-line bg-surface px-4 py-3"
+      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-3 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-3`}
       onSubmit={(e) => {
         e.preventDefault()
         if (ready && !pending) submit()

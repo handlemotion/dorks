@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { BoxIcon, HammerIcon } from 'lucide-react'
 import { cn } from 'cn'
-import type { Block, ChatRun, RunStep } from '@dorks/shared'
+import type { Block, ChatRun, DraftChanges, RunStep } from '@dorks/shared'
 import { toast } from 'sonner'
 import { useDorksClient, useBuild } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -35,8 +35,9 @@ function Header({ icon: Icon, title, children }: { icon: typeof BoxIcon; title: 
 const Sep = () => <span aria-hidden>·</span>
 
 /**
- * The agent asked the owner to approve a change to its machine. While it waits: the note, then Review and Approve on the right. Once
- * approved, the image build it set off takes their place, its steps live (an animated switch), so the change and its build are one card.
+ * The agent asked the owner to approve a change to its machine. While it waits: the note, a short diff of the setup script, then Review and
+ * Approve on the right. Once approved, the image build it set off takes their place, its steps live (an animated switch), so the change
+ * and its build are one card.
  */
 export function BuildDraftCard({ block }: { block: DraftBlock }) {
   const waiting = block.approved === null && !block.withdrawn
@@ -62,7 +63,10 @@ export function BuildDraftCard({ block }: { block: DraftBlock }) {
             <RunSteps run={run} />
           </div>
         ) : (
-          waiting && block.buildId && <Decide key="decide" buildId={block.buildId} draftId={block.draftId} />
+          <div key="change" className="flex min-w-0 flex-col gap-2">
+            {block.changes?.script && <ScriptDiff script={block.changes.script} />}
+            {waiting && block.buildId && <Decide buildId={block.buildId} draftId={block.draftId} />}
+          </div>
         )}
       </AutoHeight>
     </section>
@@ -206,5 +210,26 @@ export function BuildRunCard({ block }: { block: RunBlock }) {
       </Header>
       <RunSteps run={run} />
     </section>
+  )
+}
+
+/** A short window on the setup script's diff, taken when the agent submitted: it scrolls both ways, the Builds page has the whole thing. */
+function ScriptDiff({ script }: { script: NonNullable<DraftChanges['script']> }) {
+  return (
+    <pre aria-label="setup script changes" data-selectable className="max-h-44 overflow-auto rounded-[4px] border border-surface-line bg-foreground/[0.03] py-1.5 font-mono text-xs leading-5">
+      {script.lines.map((l, i) => (
+        <span
+          key={i}
+          className={cn(
+            'block min-w-max px-2.5 whitespace-pre',
+            l.kind === '+' && 'bg-emerald-600/[0.08] text-emerald-800 dark:text-emerald-300',
+            l.kind === '-' && 'bg-destructive/[0.07] text-destructive',
+            l.kind === '…' && 'text-muted-foreground/70',
+          )}
+        >
+          {l.kind === '…' ? `⋯ ${l.text}` : `${l.kind} ${l.text}`}
+        </span>
+      ))}
+    </pre>
   )
 }

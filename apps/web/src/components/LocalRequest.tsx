@@ -7,6 +7,7 @@ import { Button } from '@dorks/ui/button'
 import { CodeBlock, CodeBlockContent } from '@dorks/ui/code-block'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
+import { CARD_BLEED } from './ShipCard'
 
 // An agent's request to use the owner's own computer (docs/local-access.md). The owner is asked once per session: the first request is
 // a compact card ("Claude wants to access your computer", the agent's reason, Allow for this session / Always allow / Deny). Every
@@ -49,7 +50,7 @@ function AccessPrompt({ block, agent }: { block: LocalBlock; agent: string }) {
   const answer = (decision: LocalDecision['decision']) => ctx && void run(() => actions.decideLocal(ctx.dorkId, block.requestId, { decision }))
   // The surface fill with its hairline, as Settings raises a group; one padded block, no inner lines.
   return (
-    <div role="alert" data-testid="local-request" data-status="pending" className="my-1.5 flex w-full min-w-0 flex-col gap-3 rounded-[6px] border border-surface-line bg-surface px-4 py-3">
+    <div role="alert" data-testid="local-request" data-status="pending" className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-3 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-3`}>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="flex min-w-0 items-center gap-2.5 text-sm text-foreground">
           <LaptopIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
