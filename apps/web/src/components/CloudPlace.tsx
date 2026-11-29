@@ -101,8 +101,10 @@ export function CloudPlaceProvider({ conn, children }: { conn: { serverUrl: stri
   const cloudOrg = cloudOrgOf(target)
   // Keyed by the org's id and team-ness: the places poll hands a new object every 30 s for the same org.
   const cloudKey = orgKey(cloudOrg)
+  // Not by `conn` itself: the desktop shell hands a new one with the same values whenever it republishes its config (a theme change),
+  // and a new client drops every transcript it holds, a starting session's first message with them.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const client = useMemo(() => placeClient(conn, remoteId, cloudOrg) ?? home, [home, remoteId, cloudKey, conn])
+  const client = useMemo(() => placeClient(conn, remoteId, cloudOrg) ?? home, [home, remoteId, cloudKey, conn.serverUrl, conn.token])
   // The home server's live stream is what tells the app its cloud session changed (signed out, expired: `{t: "settings"}`). While
   // the app shows another server, or asks which Mac to connect to, no DorksProvider runs it, so it runs here.
   const homeShown = target.kind === 'home' && !resolving
