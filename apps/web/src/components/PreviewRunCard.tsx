@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import type { Block, PreviewRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
 import { CARD_BLEED, STAGE_ICON, useNow } from './ShipCard'
+import { PreviewIsland } from './PreviewIsland'
 
 // A Preview environment A/B run in the thread (docs/services.md, "Preview environment"): the agent's preview_env_run as a card of its
 // steps, live as the box reports them (fresh data, base, head, Sentry, compare), then the verdict and the PR check. Same surface card as
@@ -53,22 +54,25 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
           )}
         </span>
       </p>
-      <ol aria-label="steps" className="flex min-w-0 flex-col">
-        {run.steps.map((step, i) => {
-          const look = STAGE_ICON[step.state]
-          return (
-            <li key={i} data-step={step.state} className="flex h-7 min-w-0 items-center gap-2 text-sm">
-              <look.icon aria-label={look.label} className={`relative top-px -left-px size-4 shrink-0 ${look.className}`} />
-              <span
-                className={cn('min-w-0 truncate', step.state === 'failed' ? 'text-destructive' : step.state === 'pending' || step.state === 'skipped' ? 'text-muted-foreground' : 'text-foreground')}
-              >
-                {step.label}
-              </span>
-              {step.detail && <span className="ml-auto shrink-0 truncate pl-3 text-xs text-muted-foreground tabular-nums">{step.detail}</span>}
-            </li>
-          )
-        })}
-      </ol>
+      <div className="flex min-w-0 items-center gap-3">
+        <PreviewIsland run={run} className="hidden aspect-[200/176] w-40 shrink-0 self-start sm:block" />
+        <ol aria-label="steps" className="flex min-w-0 flex-1 flex-col">
+          {run.steps.map((step, i) => {
+            const look = STAGE_ICON[step.state]
+            return (
+              <li key={i} data-step={step.state} className="flex h-7 min-w-0 items-center gap-2 text-sm">
+                <look.icon aria-label={look.label} className={`relative top-px -left-px size-4 shrink-0 ${look.className}`} />
+                <span
+                  className={cn('min-w-0 truncate', step.state === 'failed' ? 'text-destructive' : step.state === 'pending' || step.state === 'skipped' ? 'text-muted-foreground' : 'text-foreground')}
+                >
+                  {step.label}
+                </span>
+                {step.detail && <span className="ml-auto shrink-0 truncate pl-3 text-xs text-muted-foreground tabular-nums">{step.detail}</span>}
+              </li>
+            )
+          })}
+        </ol>
+      </div>
       {/* The verdict is the Compare step's detail; under it, where the result went. */}
       {run.status === 'done' && run.checkUrl && (
         <a href={run.checkUrl} target="_blank" rel="noreferrer" className="self-start text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">

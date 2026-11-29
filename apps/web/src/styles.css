@@ -53,6 +53,27 @@
   }
 }
 
+/* PreviewIsland (components/PreviewIsland.tsx): a finished slab drops onto the stack; the slab being worked on breathes. */
+@keyframes isl-drop {
+  from {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes isl-breathe {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
 /* MessageActions (components/message-actions), ported from aicss's Message Actions. Keyframes, durations and easings are aicss's, unchanged. */
 @theme {
   --animate-ma-thumb-up: ma-thumb-up 520ms cubic-bezier(0.22, 1.15, 0.36, 1);
