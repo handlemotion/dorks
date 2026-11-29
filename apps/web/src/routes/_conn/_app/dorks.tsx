@@ -564,7 +564,6 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
 
 function Thread({ dorkId }: { dorkId: string }) {
   const { actions } = useDorksClient()
-  const navigate = useNavigate()
   const dork = useDork(dorkId)
   const { view, loading } = useDorkEvents(dorkId)
   const { run: runArchive, pending: archiving, error: archiveError } = usePending()
@@ -635,16 +634,7 @@ function Thread({ dorkId }: { dorkId: string }) {
             actions={
               <>
                 <ChatPeople chat={dork} />
-                <ChatMenu
-                  prUrl={dork.prUrl}
-                  detailsOpen={detailsOpen}
-                  onDelete={async () => {
-                    // Gone from the sidebar at once (optimistic); the page leaves without waiting for the box to be destroyed.
-                    const done = actions.deleteDork(dorkId)
-                    await navigate({ to: '/dorks', search: {} })
-                    await done
-                  }}
-                />
+                <ChatMenu dork={dork} detailsOpen={detailsOpen} />
                 {!detailsOpen && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}
               </>
             }

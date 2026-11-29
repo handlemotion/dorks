@@ -6,9 +6,9 @@ import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStart
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { ArchiveIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
-import { copyText, openContextMenu } from '../lib/contextMenu'
-import { useChatPeople } from '../lib/share'
-import { showPeopleMenu } from './ChatPeople'
+import { useDorks } from '@dorks/client/react'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
+import { ChatActionItems } from './ChatActions'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
@@ -156,8 +156,8 @@ const ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention'
  * while the dork waits on the owner, still grey when awake and a grey outline when asleep. The right edge shows the chat's pull
  * requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
  * active (`data-active`, `aria-current`) while its chat is the one in the URL. With `onArchive`, hovering the row shows an archive
- * button at its edge (the PRs move left of it). A right click opens the row's menu (natively in the desktop app): Open, Copy link, Add people in a team
- * org and, with `onArchive`, Archive.
+ * button at its edge (the PRs move left of it). A right click opens the chat's actions (ChatActions) in the app's own menu, with icons and
+ * submenus, in the desktop app too.
  */
 /**
  * Starts loading a chat before it opens (the client's `prefetchDork`): its rows call it when the pointer rests on them or presses,
@@ -197,12 +197,12 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
   const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
   const iconLabel = ICON_LABEL[iconState]
   const { team, isSelf } = useTeamView()
-  const people = useChatPeople()
   // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
   const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
   const prs = chat.prs ?? []
   const shipping = prs.some((p) => p.ship?.status === 'watching')
   const conflict = prs.some((p) => p.state === 'open' && p.conflict)
+  const [at, setAt] = useState<{ x: number; y: number }>()
   const pad = rowPad(prs.length > 0, shipping || conflict, !!onArchive)
   const link = () => {
     const { href } = router.buildLocation({ to, search: { dork: chat.id } })
@@ -210,61 +210,65 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
     return new URL(router.history.createHref(href), window.location.origin).href
   }
   return (
-    <div
-      ref={ref}
-      onContextMenu={(e) =>
-        openContextMenu(e, [
-          { label: 'Open', onSelect: () => void router.navigate({ to, search: { dork: chat.id } }) },
-          { label: 'Copy link', onSelect: () => copyText(link(), 'Link copied') },
-          ...(people ? (['separator', { label: 'Add people…', onSelect: () => showPeopleMenu({ x: e.clientX, y: e.clientY }, chat) }] as const) : []),
-          ...(onArchive ? (['separator', { label: 'Archive', onSelect: () => onArchive(chat.id) }] as const) : []),
-        ])
-      }
-      data-chat-id={chat.id}
-      data-dragging={isDragging || undefined}
-      className="group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60"
-    >
-      <Link
-        ref={handleRef}
-        to={to}
-        search={{ dork: chat.id }}
-        data-active={active || undefined}
-        aria-current={active ? 'page' : undefined}
-        // Explicit, so dnd-kit's accessibility plugin does not turn the link into role="button" when the row is sortable.
-        role="link"
-        draggable={false}
-        {...intent}
-        data-working={chat.working || undefined}
-        title={starter ? `${chat.title} · started by ${starter.name}` : chat.title}
-        className={`${SIDEBAR_ROW} ${pad}`}
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<div ref={ref} />}
+        onContextMenu={(e) => setAt({ x: e.clientX, y: e.clientY })}
+        data-chat-id={chat.id}
+        data-dragging={isDragging || undefined}
+        className="group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60"
       >
-        {chat.icon ? (
-          <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
-            {chat.icon}
-          </span>
-        ) : (
-          <DorkIcon size={14} state={iconState} label={iconLabel} />
+        <Link
+          ref={handleRef}
+          to={to}
+          search={{ dork: chat.id }}
+          data-active={active || undefined}
+          aria-current={active ? 'page' : undefined}
+          // Explicit, so dnd-kit's accessibility plugin does not turn the link into role="button" when the row is sortable.
+          role="link"
+          draggable={false}
+          {...intent}
+          data-working={chat.working || undefined}
+          title={starter ? `${chat.title} · started by ${starter.name}` : chat.title}
+          className={`${SIDEBAR_ROW} ${pad}`}
+        >
+          {chat.icon ? (
+            <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
+              {chat.icon}
+            </span>
+          ) : (
+            <DorkIcon size={14} state={iconState} label={iconLabel} />
+          )}
+          <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+          {starter && <PersonAvatar person={starter} size="xs" />}
+        </Link>
+        {prs.length > 0 && (
+          <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
         )}
-        <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-        {starter && <PersonAvatar person={starter} size="xs" />}
-      </Link>
-      {prs.length > 0 && (
-        <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
-      )}
-      {onArchive && (
-        <Tip label="Archive">
-          <button
-            type="button"
-            aria-label={`Archive ${chat.title}`}
-            onClick={() => onArchive(chat.id)}
-            className="absolute top-1/2 right-1 z-20 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden"
-          >
-            <ArchiveIcon aria-hidden className="size-3.5" />
-          </button>
-        </Tip>
-      )}
-    </div>
+        {onArchive && (
+          <Tip label="Archive">
+            <button
+              type="button"
+              aria-label={`Archive ${chat.title}`}
+              onClick={() => onArchive(chat.id)}
+              className="absolute top-1/2 right-1 z-20 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden"
+            >
+              <ArchiveIcon aria-hidden className="size-3.5" />
+            </button>
+          </Tip>
+        )}
+      </ContextMenuTrigger>
+      <ContextMenuContent className="min-w-56">
+        <RowActions id={chat.id} link={link} at={at} />
+      </ContextMenuContent>
+    </ContextMenu>
   )
+}
+
+/** A row's right-click menu: the chat's actions (ChatActions), read from the sidebar's list once the menu opens. */
+function RowActions({ id, link, at }: { id: string; link: () => string; at?: { x: number; y: number } }) {
+  const dork = useDorks(false)?.find((d) => d.id === id)
+  return dork ? <ChatActionItems dork={dork} link={link} at={at} /> : null
 }
 
 /** The PR whose colour stands for the chat: an open one first (there is still work in flight), else the newest. */
