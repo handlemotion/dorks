@@ -333,12 +333,23 @@ function killGroup(child: ChildProcess, signal: NodeJS.Signals = "SIGTERM") {
   } catch {}
 }
 
+/** Whether any process of the child's group is alive (the shell may be gone while the server it started still holds the port). */
+function groupAlive(child: ChildProcess): boolean {
+  try {
+    process.kill(-child.pid!, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Stops the child's whole process group and waits until none of it is left (5 s, then SIGKILL), so the port is free for the next half. */
 async function stop(child: ChildProcess) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const exited = new Promise((r) => child.once("exit", r));
+  if (!child.pid || !groupAlive(child)) return;
   killGroup(child);
-  await Promise.race([exited, new Promise((r) => setTimeout(r, 5_000))]);
-  if (child.exitCode === null && child.signalCode === null) killGroup(child, "SIGKILL");
+  for (const end = Date.now() + 5_000; Date.now() < end && groupAlive(child);) await new Promise((r) => setTimeout(r, 50));
+  if (groupAlive(child)) killGroup(child, "SIGKILL");
+  for (const end = Date.now() + 2_000; Date.now() < end && groupAlive(child);) await new Promise((r) => setTimeout(r, 50));
 }
 
 const START_MS = 120_000;

@@ -114,7 +114,8 @@ describe("prodlike A/B run", () => {
     git("config", "user.name", "t");
     const port = 20000 + Math.floor(Math.random() * 20000);
     // migrate records which database each half migrated: base's own branch in base's checkout, head's in the repository.
-    plan(dir, { service: { command: "node server.mjs", port, ready: "/health" }, migrate: "echo $DATABASE_URL >> migrated.log", rounds: 2, requests: 20, concurrency: 2 });
+    // "; :" keeps the shell alive around the server (as dash does on Linux): stopping a half must wait for the server, not the shell.
+    plan(dir, { service: { command: "node server.mjs; :", port, ready: "/health" }, migrate: "echo $DATABASE_URL >> migrated.log", rounds: 2, requests: 20, concurrency: 2 });
     writeFileSync(join(dir, ".dorks/load/l.mjs"), 'export default [{ path: "/v" }];');
     writeFileSync(join(dir, ".gitignore"), "migrated.log\n");
     const server = (v: string) =>
