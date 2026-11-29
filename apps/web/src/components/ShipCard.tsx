@@ -1,12 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { CircleCheckIcon, CircleDashedIcon, CircleIcon, CircleMinusIcon, CircleXIcon, ExternalLinkIcon, LoaderCircleIcon, RocketIcon } from 'lucide-react'
 import type { Block, ShipStage, ShipStageState, ShipView } from '@dorks/shared'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { workedFor } from '../lib/duration'
 
 // What a merged pull request set off (docs/shipping.md): the workflows on the merge commit, migrations, other apps' checks and
-// deployments, as the server follows them. One card per PR, on the surface fill, where the merge happened in the thread. Merges that
-// ship at the same time stack their cards together at the newest one; nothing is pinned or moved once the ships end.
+// deployments, as the server follows them. One card per PR, on the surface fill, where the merge happened in the thread. A card never
+// moves: other PRs merged around the same time keep their own places, so a merge shows only its own ship.
 
 /**
  * Cards in the thread (ships, builds, todos) bleed past the text column (`--card-bleed`, set on the transcript) by their inset, so
@@ -16,30 +16,6 @@ import { workedFor } from '../lib/duration'
 export const CARD_BLEED = '-mx-[var(--card-bleed,0px)] w-[calc(100%+2*var(--card-bleed,0px))] px-[calc(var(--card-bleed,15px)-1px)]'
 
 type ShipBlock = Extract<Block, { kind: 'ship' }>
-
-/**
- * Ships that ran at the same time: a PR that merged while the previous ship was still watched joins its stack. Each stack sits at its
- * newest merge as one card per PR; the earlier merges' places show nothing. A ship that ran nothing (`quiet`) is a line of its own.
- */
-function shipStacks(blocks: Block[]): ShipView[][] {
-  const stacks: ShipView[][] = []
-  for (const b of blocks) {
-    if (b.kind !== 'ship' || b.ship.status === 'quiet') continue
-    const last = stacks.at(-1)
-    if (last?.some((s) => s.endedAt === undefined || s.endedAt >= b.ship.startedAt)) last.push(b.ship)
-    else stacks.push([b.ship])
-  }
-  return stacks
-}
-
-/** Each ship's stack, by ship id. */
-const StacksContext = createContext<Map<number, ShipView[]>>(new Map())
-
-/** The transcript's ship stacks, worked out once per transcript rather than by every card. */
-export function ShipStacks({ blocks, children }: { blocks: Block[]; children: ReactNode }) {
-  const value = useMemo(() => new Map(shipStacks(blocks).flatMap((stack) => stack.map((s) => [s.id, stack] as const))), [blocks])
-  return <StacksContext.Provider value={value}>{children}</StacksContext.Provider>
-}
 
 /** Line icons while a stage waits or runs, filled ones once it passed (green) or failed (red). One table, so the set can be swapped. */
 export const STAGE_ICON: Record<ShipStageState, { icon: typeof CircleIcon; className: string; label: string }> = {
@@ -86,23 +62,10 @@ function lastEnd(stages: ShipStage[], fallback: number) {
 
 const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
-/**
- * A ship in the thread, where its PR merged: its card, or one line when the merge started nothing. Ships that ran at the same time
- * stack at the newest merge, one card each, oldest on top.
- */
+/** A ship in the thread, where its PR merged: its card, or one line when the merge started nothing. */
 export function ShipCard({ block }: { block: ShipBlock }) {
-  const stacks = useContext(StacksContext)
   if (block.ship.status === 'quiet') return <ShipLine ship={block.ship} />
-  const stack = stacks.get(block.ship.id) ?? [block.ship]
-  if (stack.at(-1)!.id !== block.ship.id) return null
-  if (stack.length === 1) return <ShipPanel ship={block.ship} />
-  return (
-    <div data-testid="ship-stack" className="my-1.5 flex flex-col gap-2">
-      {stack.map((ship) => (
-        <ShipPanel key={ship.id} ship={ship} stacked />
-      ))}
-    </div>
-  )
+  return <ShipPanel ship={block.ship} />
 }
 
 function ShipLine({ ship }: { ship: ShipView }) {
@@ -118,7 +81,7 @@ function ShipLine({ ship }: { ship: ShipView }) {
   )
 }
 
-function ShipPanel({ ship, stacked = false }: { ship: ShipView; stacked?: boolean }) {
+function ShipPanel({ ship }: { ship: ShipView }) {
   const watching = ship.endedAt === undefined
   const now = useNow(watching)
   const { stages } = ship
@@ -132,7 +95,7 @@ function ShipPanel({ ship, stacked = false }: { ship: ShipView; stacked?: boolea
       data-testid="ship"
       data-status={ship.status}
       // pb-1.5: the last 28px row already leaves 4px under its text, so the card's text sits as far from its bottom edge as from its top.
-      className={`${CARD_BLEED} ${stacked ? '' : 'my-1.5'} flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
+      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
     >
       <p className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
         <span className={`min-w-0 truncate ${bad ? 'text-destructive' : ''}`}>{headline(ship)}</span>
