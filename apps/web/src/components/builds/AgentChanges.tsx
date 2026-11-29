@@ -19,7 +19,7 @@ export function AgentChanges({ build }: { build: BuildView }) {
         const waiting = d.status === 'submitted'
         const who = d.dorkTitle || 'An agent'
         return (
-          <div key={d.id} className={cn(ROW, 'rounded-[6px]', waiting ? 'bg-brand/[0.08] dark:bg-brand/[0.16]' : 'bg-foreground/[0.03]')}>
+          <div key={d.id} className={cn(ROW, 'rounded-md', waiting ? 'bg-brand/8 dark:bg-brand/16' : 'bg-foreground/3')}>
             <SparklesIcon aria-hidden className="size-4 shrink-0 text-brand" />
             <RowText title={waiting ? `${who} proposed a change` : `${who} is drafting a change`} description={`${d.note ? `${firstLine(d.note)} · ` : ''}${ago(d.updatedAt)}`} />
             <Button size="sm" variant={waiting ? 'default' : 'outline'} nativeButton={false} render={<Link to="/builds" search={{ build: build.id, review: d.id }} />}>

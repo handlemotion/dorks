@@ -12,7 +12,7 @@
     "generate-routes": "tsr generate",
     "build": "vp build",
     "preview": "vp preview --port 3000",
-    "test": "vp test run",
+    "test": "node scripts/check-settings-kit.mjs && vp test run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.effect.json"
   },
   "dependencies": {

@@ -120,30 +120,19 @@ The pattern to copy for any toolbar:
 
 ## Settings pages
 
-Settings, Builds and Automations share the settings kit (`apps/web/src/components/settings/kit.tsx`): a page is titled sections,
-a section holds raised groups of rows, a row is its label on the left and one control on the right.
+Settings, Builds and Automations share the settings kit. Its parts, rules and what enforces each are in
+[`apps/web/src/components/settings/README.md`](apps/web/src/components/settings/README.md); read it before touching a settings page. In short:
 
-- **Inputs and selects are one width, 224px, alone in their row** (`SETTINGS_CONTROL_WIDTH`; `SETTINGS_INPUT`, `SettingsSelectRow`). Only buttons size to their label. Nothing sits beside an input: no Save, Add, Copy or Open button next to it.
-- **One Save per page, in a toast.** A section that edits values registers them with `useSettingsForm`; while anything is unsaved a
-  flat toast in the bottom-right corner shows `Unsaved changes`, Discard and Save (`SettingsSaveBar`), and Enter in an input saves
-  too. Nothing else saves and nothing goes in the page header for it: no Save above a section, beside an input or under a group.
-  Switches and selects apply at once.
-- **No text-only buttons in settings.** A row's button is outlined (solid for the one thing the row is for, red for the last
-  section's sign out, leave or delete). Ghost is only for icon-only buttons: a row's menu, a trash can.
-- **A section's title row holds only words**: its title, a count, a one-line description. Never a button, select or link there or
-  floating above the group. Its actions are rows inside the group: a list ends with a `SettingsAddRow` (Add a variable, Invite
-  someone, Enter an invitation code, each opening a `SettingsDialog`), and an action on the whole section is a `SettingsButtonRow`
-  (Sign out all, Manage billing, Rebuild now). A choice that changes one button sits beside that button (Billing's Monthly / Yearly).
-- **Red is for the end of the page.** Solid red (`variant="destructive"`) only for what loses the account or the workspace: sign out
-  of this computer, leave or delete an organization, delete a build, disconnect production data, each in the last section. Removing one
-  row (a device, a variable, an invitation, an allowed session) is an outlined button, as is disconnecting an account.
-- **No table of contents.** A settings page is short enough to scroll.
-- **Plan cards** (Settings › Billing) are the one place with a display number: the price at 32px, regular weight, `tabular-nums`, with
-  `$` and `/mo` at 13px. A card is 8px with 8px padding, its top strip (the Monthly / Yearly segmented control, or the plan's state) is
-  6px with 4px segments, and its action is a full-width button at the foot. No other card on a settings page.
-- **Descriptions only where a row cannot be read without one.** A state (`Signed in`, `Not set`) is fine; a sentence explaining the
-  setting usually is not.
-- **Loading is a skeleton** (`SettingsSkeleton`, `SettingsSkeletonGroup`) the size of what lands, never a `Loading…` line.
+- A page is titled sections of raised groups of rows; a section's title row holds only words, and its actions are rows (a list ends
+  with an add row).
+- Typed values save from the app's own toast (Sonner, bottom right: Unsaved changes, Discard, Save) through `useSettingsForm`, never a
+  Save above a section, in the header or beside an input.
+- Inputs and selects are one width, 224px (`SETTINGS_CONTROL_WIDTH`); only buttons size to their label.
+- Buttons are outlined (solid for the one thing a row is for, red only for sign out, leave or delete at the end of its group); no
+  text-only buttons. No section for one row; no description a simple action does not need; no table of contents.
+- Pages never restyle a `@dorks/ui` control or use arbitrary values: the look is the kit's (`pnpm check`, `pnpm test`).
+- Loading is a skeleton (`SettingsSkeleton`, `SettingsSkeletonGroup`) the size of what lands, never a `Loading…` line.
+- Plan cards (Settings › Billing) are the one place with a display number: the price at 32px (`kit/plan.tsx`).
 
 ## Motion
 
@@ -160,10 +149,7 @@ motion. No animation on tab switches, no layout shifts.
 
 ## Don't
 
-- A Save above a section, beside an input, in a footer under a group or in the page header: the page's one Save is the bottom-right toast (`SettingsSaveBar`), and the input stays alone at 224px.
-- A column of red buttons: one row's removal is an outlined button, and red waits for the last section.
-- A text-only (ghost or link) button in a settings row.
-- A button, select or link in a section's title row, or floating over the top of its group: put it in a row of the group.
+- Anything the settings kit's README lists under Not (a Save above a section, a button in a title row, a text-only button, a section for one row, a bespoke toast).
 - Shadows (outside dropdown menus), glows, blur (outside the lightbox's backdrop), gradients, glass.
 - A third font size, or `font-semibold`/`font-bold`.
 - Pills (except onboarding's step buttons) or radii other than the ones above.

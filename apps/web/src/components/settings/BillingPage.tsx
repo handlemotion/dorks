@@ -1,7 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { CheckIcon } from 'lucide-react'
-import { cn } from 'cn'
 import { ApiError, type CloudEntitlements, type CloudOrg } from '@dorks/client'
 import { useStoreValue } from '@dorks/client/react'
 import { PLAN_FEATURES, PLAN_NAMES, PLAN_PRICES, PLANS, TEAMS_TRIAL_DAYS, type PlanId } from '@dorks/shared'
@@ -10,6 +8,7 @@ import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 import { orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { EmptyState } from '../EmptyState'
+import { SettingsCardState, SettingsPlanCard, SettingsPlanGrid, SettingsSegmented } from './kit/plan'
 import { SettingsButtonRow, SettingsGroup, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, SettingsValueRow } from './kit'
 
 // Settings › Billing: the plan of the organization you work in now, side by side with the other one, and for a paid one what the
@@ -24,6 +23,15 @@ type Period = (typeof PERIODS)[number]['value']
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' })
+
+/** How a plan is billed, under its price. */
+function billedLine(id: PlanId, period: Period, current: boolean) {
+  const price = PLAN_PRICES[id]
+  if (price.monthlyCents === 0) return 'Free, on your own Mac'
+  if (period === 'year') return `${dollars(price.yearlyCents)} billed yearly, 2 months free`
+  if (current) return 'Billed monthly'
+  return `Billed monthly, cancel anytime${id === 'teams' ? ` · ${TEAMS_TRIAL_DAYS}-day free trial` : ''}`
+}
 
 /** Dorks Cloud's billing answers carry its own codes: say the common ones plainly. */
 function billingError(e: unknown): never {
@@ -53,7 +61,7 @@ function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   const ent = useStoreValue(place.home.cloudEntitlements(org.id))
   const owner = /\bowner\b/.test(org.role ?? '') || !!org.personal
   const current: PlanId = ent.data?.plan ?? (org.plan === 'teams' ? 'teams' : 'local')
-  const [period, setPeriod] = useState<Period>('month')
+  const [chosen, setPeriod] = useState<Period>('month')
   const checkout = usePending()
   // Back from Stripe's pages in the browser: read the plan again.
   useEffect(() => {
@@ -63,23 +71,34 @@ function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   }, [place.home])
   const subscribe = () =>
     void checkout.run(async () => {
-      const { url } = await place.home.api.cloudCheckout(org.id, { annual: period === 'year' }).catch(billingError)
+      const { url } = await place.home.api.cloudCheckout(org.id, { annual: chosen === 'year' }).catch(billingError)
       openExternal(url)
     })
   return (
     <SettingsSections>
       <SettingsSection title="Plan">
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <SettingsPlanGrid>
           {PLANS.map((id) => {
             const offered = id === 'teams' && current !== 'teams'
+            const period: Period = offered ? chosen : 'month'
+            const price = PLAN_PRICES[id]
             return (
-              <PlanCard
+              <SettingsPlanCard
                 key={id}
-                id={id}
+                testId={`plan-${id}`}
+                name={PLAN_NAMES[id].replace(/^Dorks /, '')}
+                cents={period === 'year' ? price.yearlyCents / 12 : price.monthlyCents}
+                billed={billedLine(id, period, id === current)}
+                features={PLAN_FEATURES[id]}
                 current={id === current}
-                period={offered ? period : 'month'}
                 // The period belongs to the plan it prices: a segmented choice at the top of the card on offer, the state on the others.
-                top={offered ? <PeriodSwitch value={period} onChange={setPeriod} /> : <PlanState>{id === current ? 'Current plan' : 'Included'}</PlanState>}
+                top={
+                  offered ? (
+                    <SettingsSegmented label="Billing period" value={chosen} options={PERIODS} onChange={setPeriod} />
+                  ) : (
+                    <SettingsCardState>{id === current ? 'Current plan' : 'Included'}</SettingsCardState>
+                  )
+                }
               >
                 {offered &&
                   (owner ? (
@@ -89,88 +108,14 @@ function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
                   ) : (
                     <p className="text-xs text-muted-foreground">The owner of {orgName(org, place.cloud)} can upgrade</p>
                   ))}
-              </PlanCard>
+              </SettingsPlanCard>
             )
           })}
-        </div>
+        </SettingsPlanGrid>
         <SettingsStatus error={checkout.error} />
       </SettingsSection>
       {current === 'teams' && <Subscription place={place} org={org} owner={owner} ent={ent.data} failed={!!ent.error && !ent.data} />}
     </SettingsSections>
-  )
-}
-
-/** Monthly or yearly, a two-segment control filling the card's top: 6px inside the card's 8px, 4px segments inside that. */
-function PeriodSwitch({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Billing period" className="grid h-8 grid-cols-2 gap-0.5 rounded-[6px] bg-foreground/[0.05] p-0.5">
-      {PERIODS.map((p) => (
-        <button
-          key={p.value}
-          type="button"
-          role="radio"
-          aria-checked={value === p.value}
-          onClick={() => onChange(p.value)}
-          className={cn(
-            'rounded-[4px] text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30',
-            value === p.value && 'bg-surface text-foreground dark:bg-foreground/10',
-          )}
-        >
-          {p.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** Where a segmented choice would be on a card that has none: the plan's state, in the same 32px strip. */
-function PlanState({ children }: { children: ReactNode }) {
-  return <div className="flex h-8 items-center justify-center rounded-[6px] bg-foreground/[0.03] text-sm text-muted-foreground">{children}</div>
-}
-
-/**
- * One plan, as a card after the classic pricing card in our proportions: the strip on top (the period switch, or the plan's state), its
- * name, the price large with `/mo` and how it is billed, what it includes, and its action at the foot. 8px card, 6px controls, no shadow.
- */
-function PlanCard({ id, current, period, top, children }: { id: PlanId; current: boolean; period: Period; top: ReactNode; children?: ReactNode }) {
-  const price = PLAN_PRICES[id]
-  const free = price.monthlyCents === 0
-  const perMonth = period === 'year' ? price.yearlyCents / 12 : price.monthlyCents
-  const billed = free
-    ? 'Free, on your own Mac'
-    : period === 'year'
-      ? `${dollars(price.yearlyCents)} billed yearly, 2 months free`
-      : current
-        ? 'Billed monthly'
-        : `Billed monthly, cancel anytime${id === 'teams' ? ` · ${TEAMS_TRIAL_DAYS}-day free trial` : ''}`
-  return (
-    <div
-      data-testid={`plan-${id}`}
-      aria-current={current || undefined}
-      className={cn('flex min-w-0 flex-col gap-4 rounded-[8px] border border-border bg-surface p-2 pb-3 dark:border-transparent', current && 'border-foreground/20 dark:border-foreground/20')}
-    >
-      {top}
-      <div className="flex flex-col gap-2 px-2">
-        <span className="text-sm">{PLAN_NAMES[id].replace(/^Dorks /, '')}</span>
-        <span className="flex items-baseline gap-0.5 tabular-nums">
-          <span className="self-start pt-1 text-sm">$</span>
-          <span className="text-[32px] leading-none tracking-tight">{(perMonth / 100).toFixed(perMonth % 100 ? 2 : 0)}</span>
-          <span className="text-sm text-muted-foreground">/mo</span>
-        </span>
-        <span className="text-xs text-muted-foreground">{billed}</span>
-      </div>
-      <ul className="flex flex-1 flex-col gap-2.5 px-2 text-sm">
-        {PLAN_FEATURES[id].map((f) => (
-          <li key={f} className="flex items-center gap-2.5">
-            <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground/[0.06]">
-              <CheckIcon className="size-2.5" strokeWidth={3} />
-            </span>
-            {f}
-          </li>
-        ))}
-      </ul>
-      {children && <div className="px-1">{children}</div>}
-    </div>
   )
 }
 

@@ -1,11 +1,9 @@
-import { PlusIcon } from 'lucide-react'
+import { SettingsAddPicker } from '../settings/kit/picker'
 import { useState } from 'react'
 import type { BuildRepo, BuildView } from '@dorks/client'
 import { useDorks, useDorksClient, useGithubRepos } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
-import { SETTINGS_ADD_ROW, SettingsGroup, SettingsGroupBody, SettingsSection } from '../settings/kit'
+import { SettingsGroup, SettingsGroupBody, SettingsSection } from '../settings/kit'
 import { RepoCommand } from '../EnvironmentPicker'
 import { OwnerAvatar, ownerOf } from '../RepoAvatar'
 import { usePending } from '../../lib/pending'
@@ -63,29 +61,22 @@ export function Repositories({ build }: { build: BuildView }) {
 
 /** Add repository: the same searchable list the new session's chooser offers (the GitHub CLI login's and the ones chats used). */
 function AddRepository({ build, disabled, onPick }: { build: BuildView; disabled: boolean; onPick: (repo: string) => void }) {
-  const [open, setOpen] = useState(false)
   const github = useGithubRepos()
   const dorks = useDorks()
   const added = new Set(build.repos.map((r) => r.repo.toLowerCase()))
   const recent = [...new Set(dorks?.map((d) => d.repo).filter(Boolean) ?? [])].sort()
   const repositories = [...new Set([...recent, ...(github?.repos ?? [])])].filter((r) => !added.has(r.toLowerCase()))
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger disabled={disabled} data-slot="settings-row" className={SETTINGS_ADD_ROW}>
-        <PlusIcon aria-hidden className="size-4 shrink-0" />
-        Add a repository
-      </PopoverTrigger>
-      <PopoverContent align="start" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
-        {open && (
-          <RepoCommand
-            repositories={repositories}
-            onPick={(repo) => {
-              setOpen(false)
-              if (!added.has(repo.toLowerCase())) onPick(repo)
-            }}
-          />
-        )}
-      </PopoverContent>
-    </Popover>
+    <SettingsAddPicker label="Add a repository" disabled={disabled}>
+      {(close) => (
+        <RepoCommand
+          repositories={repositories}
+          onPick={(repo) => {
+            close()
+            if (!added.has(repo.toLowerCase())) onPick(repo)
+          }}
+        />
+      )}
+    </SettingsAddPicker>
   )
 }

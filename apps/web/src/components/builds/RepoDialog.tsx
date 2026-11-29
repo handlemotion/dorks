@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { SettingsCodeTextarea } from '../settings/kit/fields'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import type { BuildRepo, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
-import { Textarea } from '@dorks/ui/textarea'
 import { usePending } from '../../lib/pending'
 
 /** Edits (or removes) one of the build's repositories; they are added from the list beside the section's title. */
@@ -30,10 +31,7 @@ export function RepoDialog({ build, repo, onClose }: { build: BuildView; repo: B
             void save(build.repos.map((r) => (r.repo === repo.repo ? next : r)))
           }}
         >
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">Edit {repo.repo}</DialogTitle>
-            <DialogDescription className="text-sm leading-5">Cloned when the machine is built, then its setup runs inside the clone.</DialogDescription>
-          </DialogHeader>
+          <SettingsDialogHeader title={<>Edit {repo.repo}</>} description="Cloned when the machine is built, then its setup runs inside the clone." />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <Field>
               <FieldLabel htmlFor="repo-branch">Branch</FieldLabel>
@@ -41,16 +39,7 @@ export function RepoDialog({ build, repo, onClose }: { build: BuildView; repo: B
             </Field>
             <Field>
               <FieldLabel htmlFor="repo-setup">Setup in the clone</FieldLabel>
-              <Textarea
-                id="repo-setup"
-                aria-label="repository setup"
-                rows={3}
-                spellCheck={false}
-                className="font-mono text-xs"
-                placeholder="pnpm install"
-                value={script}
-                onChange={(e) => setScript(e.target.value)}
-              />
+              <SettingsCodeTextarea id="repo-setup" aria-label="repository setup" rows={3} placeholder="pnpm install" value={script} onChange={(e) => setScript(e.target.value)} />
               <FieldDescription>Optional. Runs in the clone after the setup script.</FieldDescription>
             </Field>
             {error && (

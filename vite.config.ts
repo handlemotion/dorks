@@ -29,6 +29,30 @@ export default defineConfig({
     overrides: [
       // React Native has no Tailwind; the shadcn / AI Elements files stay as published.
       { files: ["apps/mobile/**", "packages/ui/src/components/ui/**", "packages/ui/src/components/ai-elements/**"], rules: { "shadcn/no-unknown-classes": "off" } },
+      {
+        // The settings kit (apps/web/src/components/settings/README.md): pages built on it (Settings, Builds) compose its rows and never
+        // restyle a @dorks/ui control or reach for an arbitrary value; the look lives in kit.tsx, the one file allowed to style them.
+        files: ["apps/web/src/components/settings/**", "apps/web/src/components/builds/**"],
+        rules: {
+          "shadcn/no-restyle": [
+            "error",
+            {
+              allow: ["layout"],
+              message:
+                "Settings pages don't restyle {{component}}: use the settings kit (SettingsInputRow, SettingsSelectRow, SettingsButtonRow, SettingsAddRow, SETTINGS_CONTROL_WIDTH) or a {{component}} size or variant. The kit and its rules: apps/web/src/components/settings/README.md.",
+            },
+          ],
+          "shadcn/no-arbitrary-values": [
+            "error",
+            { message: "Settings pages use the theme's scale, not arbitrary values: take the size from the settings kit (apps/web/src/components/settings/README.md) or add it to kit.tsx." },
+          ],
+        },
+      },
+      // kit.tsx and kit/ own the look; the settings sidebar is the app sidebar's chrome (sidebarChrome.ts), not a kit page.
+      {
+        files: ["apps/web/src/components/settings/kit.tsx", "apps/web/src/components/settings/kit/**", "apps/web/src/components/settings/SettingsSidebar.tsx"],
+        rules: { "shadcn/no-restyle": "off", "shadcn/no-arbitrary-values": "off" },
+      },
     ],
     ignorePatterns: ["**/dist/**", "**/node_modules/**", "**/*.gen.ts"],
     // typeCheck stays off: each package type-checks itself with its own tsconfig (`pnpm typecheck`); one shared program mixes DOM, Bun and Workers globals.

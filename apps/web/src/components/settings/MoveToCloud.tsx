@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { SettingsDialogHeader } from './kit/dialog'
 import type { CloudMoveStatus, CloudOrg } from '@dorks/client'
 import { useStoreValue } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Progress } from '@dorks/ui/progress'
 import { usePending } from '../../lib/pending'
 import { isPaidOrg, runsOnWorker } from '../../lib/place'
@@ -101,13 +102,13 @@ function MoveDialog(p: { org: CloudOrg; open: boolean; onOpenChange: (o: boolean
   return (
     <Dialog open={p.open} onOpenChange={p.onOpenChange}>
       <DialogContent>
-        <DialogHeader className="gap-2">
-          <DialogTitle className="text-sm font-medium">Move {p.org.name} to Dorks Cloud?</DialogTitle>
-          <DialogDescription className="text-sm leading-5">
+        <SettingsDialogHeader
+          title={<>Move {p.org.name} to Dorks Cloud?</>}
+          description="
             Its sessions pause, then they move with their chats, builds, automations, MCP servers, skills, shared variables and settings. Afterwards it runs in the cloud, also when this Mac is off,
             and this Mac keeps a paused copy. Sign-ins (Claude, Boat, Sentry) are entered again in the cloud.
-          </DialogDescription>
-        </DialogHeader>
+          "
+        />
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>
           <Button size="sm" disabled={p.pending} onClick={p.onConfirm}>
@@ -174,15 +175,19 @@ export function MoveIntoTeam({ place, targets }: { place: CloudPlace; targets: C
       <SettingsStatus error={error ?? (mine?.phase === 'failed' ? (mine.error ?? 'The move failed.') : undefined)} />
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">
-              Move {orgName(null, place.cloud)} into {target.name}?
-            </DialogTitle>
-            <DialogDescription className="text-sm leading-5">
-              Your sessions pause, then they move into {target.name} with their chats, builds, automations, MCP servers, skills and shared variables. Its members will see them. Afterwards they run in
-              the cloud, and they are archived on this Mac. Names {target.name} already has are kept as they are there.
-            </DialogDescription>
-          </DialogHeader>
+          <SettingsDialogHeader
+            title={
+              <>
+                Move {orgName(null, place.cloud)} into {target.name}?
+              </>
+            }
+            description={
+              <>
+                Your sessions pause, then they move into {target.name} with their chats, builds, automations, MCP servers, skills and shared variables. Its members will see them. Afterwards they run
+                in the cloud, and they are archived on this Mac. Names {target.name} already has are kept as they are there.
+              </>
+            }
+          />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>
             <Button

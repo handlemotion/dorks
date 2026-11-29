@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SettingsCodeInput, SettingsPlainTextarea } from './kit/fields'
 import { toast } from 'sonner'
 import type { Settings, SnapshotStatus } from '@dorks/client'
 import { errorMessage, useDorksClient, useSnapshotState, useStoreValue } from '@dorks/client/react'
@@ -6,7 +7,6 @@ import { Button } from '@dorks/ui/button'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Switch } from '@dorks/ui/switch'
-import { Textarea } from '@dorks/ui/textarea'
 import { HERE } from '../LocationMenu'
 import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
@@ -42,7 +42,6 @@ export function SessionsPage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
       <Behaviour settings={settings} free={free} cloud={cloud} />
-      {!cloud && <CommentPolicySection settings={settings} />}
       <Variables />
       {!free &&
         // The snapshot build is shown, never started, from another computer.
@@ -104,6 +103,8 @@ function Behaviour({ settings, free, cloud }: { settings: Settings; free: boolea
           />
         )}
         <SettingsRow label="Claude Code Mode" description="New Claude sessions start in Code Mode" htmlFor="code-mode" control={<CodeModeSwitch settings={settings} />} />
+        {/* Who may wake a session from a pull request: an org Dorks runs in the cloud wakes on every comment, so it is left out there. */}
+        {!cloud && <CommentPolicyRows settings={settings} />}
       </SettingsGroup>
       <SettingsStatus error={error} />
     </SettingsSection>
@@ -145,7 +146,7 @@ const WHO = [
   { value: 'allowlist', label: 'Only these logins' },
 ] as const
 
-function CommentPolicySection({ settings }: { settings: Settings }) {
+function CommentPolicyRows({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const policy = settings.commentPolicy
   const storedLogins = policy.mode === 'allowlist' ? policy.logins.join('\n') : ''
@@ -163,17 +164,15 @@ function CommentPolicySection({ settings }: { settings: Settings }) {
     reset: () => (setMode(policy.mode), setLogins(storedLogins)),
   })
   return (
-    <SettingsSection title="Pull request comments">
-      <SettingsGroup label="comment policy">
-        <SettingsSelectRow label="Who can wake a session" value={mode} options={WHO} onValueChange={setMode} />
-        {mode === 'allowlist' && (
-          <SettingsGroupBody>
-            <label htmlFor="allowed-logins">GitHub logins, one per line</label>
-            <Textarea id="allowed-logins" aria-label="allowed logins" rows={3} value={logins} onChange={(e) => setLogins(e.target.value)} className="text-foreground" />
-          </SettingsGroupBody>
-        )}
-      </SettingsGroup>
-    </SettingsSection>
+    <>
+      <SettingsSelectRow label="Who can wake a session from a PR" value={mode} options={WHO} onValueChange={setMode} />
+      {mode === 'allowlist' && (
+        <SettingsGroupBody>
+          <label htmlFor="allowed-logins">GitHub logins, one per line</label>
+          <SettingsPlainTextarea id="allowed-logins" aria-label="allowed logins" rows={3} value={logins} onChange={(e) => setLogins(e.target.value)} />
+        </SettingsGroupBody>
+      )}
+    </>
   )
 }
 
@@ -229,7 +228,7 @@ function Variables() {
       >
         <Field>
           <FieldLabel htmlFor="secret-name">Name</FieldLabel>
-          <Input id="secret-name" aria-label="secret name" placeholder="NAME_IN_CAPS" autoComplete="off" className="font-mono" value={name} onChange={(e) => setName(e.target.value)} />
+          <SettingsCodeInput id="secret-name" aria-label="secret name" placeholder="NAME_IN_CAPS" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field>
           <FieldLabel htmlFor="secret-value">Value</FieldLabel>

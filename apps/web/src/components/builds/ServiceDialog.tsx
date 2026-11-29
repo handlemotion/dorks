@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { SettingsCheckboxLabel, SettingsCodeInput } from '../settings/kit/fields'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import type { BuildService, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { usePending } from '../../lib/pending'
@@ -54,12 +56,10 @@ export function ServiceDialog({ build, service, onClose }: { build: BuildView; s
             void save(service ? build.services.map((s) => (s.name === service.name ? next : s)) : [...build.services, next])
           }}
         >
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">{service ? `Edit ${service.name}` : 'Add a service'}</DialogTitle>
-            <DialogDescription className="text-sm leading-5">
-              Started once while the machine is built, to check it and warm its caches. Never started at boot: agents start it when they need it.
-            </DialogDescription>
-          </DialogHeader>
+          <SettingsDialogHeader
+            title={<>{service ? `Edit ${service.name}` : 'Add a service'}</>}
+            description="Started once while the machine is built, to check it and warm its caches. Never started at boot: agents start it when they need it."
+          />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <Field>
               <FieldLabel htmlFor="service-name">Name</FieldLabel>
@@ -67,10 +67,9 @@ export function ServiceDialog({ build, service, onClose }: { build: BuildView; s
             </Field>
             <Field>
               <FieldLabel htmlFor="service-command">Command</FieldLabel>
-              <Input
+              <SettingsCodeInput
                 id="service-command"
                 aria-label="service command"
-                className="font-mono text-xs"
                 placeholder="pnpm dev --host 0.0.0.0 --port 5173"
                 value={command}
                 onChange={(e) => set({ command: e.target.value })}
@@ -80,7 +79,7 @@ export function ServiceDialog({ build, service, onClose }: { build: BuildView; s
             <div className="flex gap-3">
               <Field className="flex-1">
                 <FieldLabel htmlFor="service-cwd">Directory under ~/work</FieldLabel>
-                <Input id="service-cwd" aria-label="service directory" className="font-mono text-xs" placeholder="owner/name" value={cwd} onChange={(e) => set({ cwd: e.target.value })} />
+                <SettingsCodeInput id="service-cwd" aria-label="service directory" placeholder="owner/name" value={cwd} onChange={(e) => set({ cwd: e.target.value })} />
               </Field>
               <Field className="w-28">
                 <FieldLabel htmlFor="service-port">Port</FieldLabel>
@@ -89,9 +88,7 @@ export function ServiceDialog({ build, service, onClose }: { build: BuildView; s
             </div>
             <Field orientation="horizontal">
               <Checkbox id="service-preview" aria-label="show as a preview" checked={preview} onCheckedChange={(v) => set({ preview: v === true })} />
-              <FieldLabel htmlFor="service-preview" className="font-normal">
-                Show it to me as a running preview when an agent starts it
-              </FieldLabel>
+              <SettingsCheckboxLabel htmlFor="service-preview">Show it to me as a running preview when an agent starts it</SettingsCheckboxLabel>
             </Field>
             {error && (
               <p role="alert" className="text-xs text-destructive">

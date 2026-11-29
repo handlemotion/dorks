@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { SettingsCodeInput } from '../settings/kit/fields'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import type { BuildVarView, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
-import { Input } from '@dorks/ui/input'
 import { usePending } from '../../lib/pending'
 
 const varTitle = (v?: BuildVarView) => (!v ? 'Add a variable' : v.requested ? `Fill in ${v.name}` : `New value for ${v.name}`)
@@ -31,27 +32,21 @@ export function VarDialog({ build, variable, onClose }: { build: BuildView; vari
             })
           }}
         >
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">{varTitle(variable)}</DialogTitle>
-            <DialogDescription className="text-sm leading-5">
-              {variable?.secret ? 'Secret values are stored encrypted and never shown again.' : 'Set in every session on this machine.'}
-            </DialogDescription>
-          </DialogHeader>
+          <SettingsDialogHeader title={varTitle(variable)} description={variable?.secret ? 'Secret values are stored encrypted and never shown again.' : 'Set in every session on this machine.'} />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             {!variable && (
               <Field>
                 <FieldLabel htmlFor="var-name">Name</FieldLabel>
-                <Input id="var-name" aria-label="variable name" placeholder="NAME_IN_CAPS" className="font-mono" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+                <SettingsCodeInput id="var-name" aria-label="variable name" placeholder="NAME_IN_CAPS" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
               </Field>
             )}
             <Field>
               <FieldLabel htmlFor="var-value">Value</FieldLabel>
-              <Input
+              <SettingsCodeInput
                 id="var-value"
                 aria-label={variable ? `value of ${variable.name}` : 'variable value'}
                 type={secret ? 'password' : 'text'}
                 autoComplete="off"
-                className="font-mono"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 autoFocus={!!variable}

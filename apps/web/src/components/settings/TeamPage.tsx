@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { SettingsDialogHeader } from './kit/dialog'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDownIcon } from 'lucide-react'
 import { type CloudMember, type CloudOrg, type CloudOrgDetail } from '@dorks/client'
@@ -8,7 +9,7 @@ import { Button } from '@dorks/ui/button'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,7 +27,7 @@ import { EmptyState } from '../EmptyState'
 import { CreateOrgDialog, OrgMark } from '../OrgSwitcher'
 import { isAdminRole } from './access'
 import { moveTargets, MoveIntoTeam, showsWhereItRuns, WhereItRuns } from './MoveToCloud'
-import { PictureRow } from './PictureRow'
+import { PictureRow } from './kit/picture'
 import { PersonAvatar } from '../Teammates'
 import {
   SettingsAddRow,
@@ -85,18 +86,17 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   const targets = moveTargets(place, org, serverOrg)
   return (
     <SettingsSections>
-      <About place={place} org={org} owner={role === 'owner'} />
+      <About place={place} org={org} owner={role === 'owner'} leave={isTeamOrg(org) && <LeaveRows place={place} org={org} owner={role === 'owner'} />} />
       {showsWhereItRuns(org, serverOrg) && <WhereItRuns place={place} org={org} admin={admin} />}
       {targets.length > 0 && <MoveIntoTeam place={place} targets={targets} />}
       {/* Members, roles, invitations and leaving are team things (isTeamOrg): a personal org has only you. */}
       {isTeamOrg(org) && <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} admin={admin} />}
-      {isTeamOrg(org) && <Leave place={place} org={org} owner={role === 'owner'} />}
     </SettingsSections>
   )
 }
 
 /** Its name and logo: an owner edits them (the name is saved from the bottom-right toast). Its plan is on Settings › Billing. */
-function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
+function About({ place, org, owner, leave }: { place: CloudPlace; org: CloudOrg; owner: boolean; leave?: ReactNode }) {
   const [name, setName] = useState(org.name)
   const editable = owner && !org.personal
   useSettingsForm('organization-name', {
@@ -114,6 +114,7 @@ function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
             description={org.personal ? 'Just you. An organization shares chats and automations with others' : roleLabel(org.role ?? 'member')}
             control={org.personal && <CreateOrg />}
           />
+          {leave}
         </SettingsGroup>
       </SettingsSection>
     )
@@ -129,6 +130,7 @@ function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
           onRemove={() => place.home.actions.cloudSetOrgLogo(org.id, null)}
         />
         <SettingsInputRow id="org-name" label="Name" aria-label="organization name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        {leave}
       </SettingsGroup>
     </SettingsSection>
   )
@@ -302,7 +304,8 @@ function InviteDialog({ place, org, open, onOpenChange }: { place: CloudPlace; o
   )
 }
 
-function Leave({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
+/** Leaving and (for its owner) deleting: rows at the end of the Organization group, no section of their own. */
+function LeaveRows({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const { run, pending, error } = usePending()
@@ -311,35 +314,29 @@ function Leave({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
     void navigate({ to: '/dorks', search: {} })
   }
   return (
-    <SettingsSection title="Danger zone">
-      <SettingsGroup label="danger zone">
+    <>
+      <SettingsRow
+        label="Leave organization"
+        control={
+          <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(async () => (await place.home.actions.cloudOrgAction('leave', { organizationId: org.id }), gone()))}>
+            Leave
+          </Button>
+        }
+      />
+      {owner && (
         <SettingsRow
-          label="Leave organization"
+          label="Delete organization"
           control={
-            <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(async () => (await place.home.actions.cloudOrgAction('leave', { organizationId: org.id }), gone()))}>
-              Leave
+            <Button size="sm" variant="destructive" disabled={pending} onClick={() => setDeleting(true)}>
+              Delete
             </Button>
           }
         />
-        {owner && (
-          <SettingsRow
-            label="Delete organization"
-            description="For everyone in it. This cannot be undone"
-            control={
-              <Button size="sm" variant="destructive" disabled={pending} onClick={() => setDeleting(true)}>
-                Delete
-              </Button>
-            }
-          />
-        )}
-      </SettingsGroup>
-      <SettingsStatus error={error} />
+      )}
+      {error && <SettingsRow label={<span className="text-destructive">{error}</span>} />}
       <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent>
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">Delete {org.name}?</DialogTitle>
-            <DialogDescription className="text-sm leading-5">Everyone loses access, and its hosted server stops. This cannot be undone.</DialogDescription>
-          </DialogHeader>
+          <SettingsDialogHeader title={<>Delete {org.name}?</>} description="Everyone loses access, and its hosted server stops. This cannot be undone." />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>
             <Button
@@ -359,6 +356,6 @@ function Leave({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </SettingsSection>
+    </>
   )
 }

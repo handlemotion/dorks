@@ -4,13 +4,16 @@ import { PlusIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
+import { SettingsDialogHeader } from './kit/dialog'
 import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
 import { Skeleton } from '@dorks/ui/skeleton'
 
 /**
- * The settings kit, after Omni's: a page is a stack of titled sections, a section holds one or more groups, and a group is a column of
+ * The settings kit. Its parts, rules and what enforces them: README.md beside this file. Add a pattern here (or in kit/), never in a page.
+ *
+ * After Omni's: a page is a stack of titled sections, a section holds one or more groups, and a group is a column of
  * rows (label and description on the left, the control on the right). A group is the one raised surface on the page: `--surface` with
  * the `--surface-line` hairline in light (white on the off-white frame is under 1.15:1), rows split by full 6% hairlines.
  */
@@ -25,6 +28,8 @@ export function SettingsSections({ children }: { children: ReactNode }) {
 /**
  * A titled set of groups. The title is a muted label, inset to the rows' text, with an optional count and one-line description.
  *
+ * NOT: a section for one row. A single action (sign out, leave, disconnect) is a row at the end of the group it belongs to, with no
+ * description when its label says it all.
  * NOT: a button, select or link in the title row, or floating above the group. A section's title row holds only words. Its actions
  * live in its rows: a list ends with a `SettingsAddRow` (Add variable, Invite, Enter a code), an action on the whole section is a
  * `SettingsButtonRow` inside the group (Sign out all others, Manage billing), and saving is the bottom-right `SettingsSaveBar` toast.
@@ -52,7 +57,7 @@ export const sectionId = (title: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-const GROUP = '@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface dark:border-transparent'
+const GROUP = '@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface dark:border-transparent'
 
 /** A raised column of rows. What it edits is saved from the bottom-right toast (`useSettingsForm`), never from a button beside it. */
 export function SettingsGroup({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
@@ -164,29 +169,44 @@ export function useSaveOnEnter() {
   }
 }
 
+const UNSAVED_TOAST = 'settings-unsaved'
+
 /**
- * The page's Save: a toast in the window's bottom-right corner, shown only while something is unsaved, with Discard beside Save.
- * Nothing else on a settings page saves, and nothing sits in the page's header for it. Rendered by `SettingsFormsProvider`.
- * Flat like every surface here: `--surface` and a hairline, no shadow.
+ * The page's Save: the app's own toast (Sonner, as styled in @dorks/ui), in the bottom-right corner while something is unsaved, with
+ * Discard and Save as its buttons. Nothing else on a settings page saves, and nothing sits in the page's header for it. Rendered by
+ * `SettingsFormsProvider`; it draws nothing itself.
  */
 export function SettingsSaveBar() {
   const state = useContext(FormsState)
-  if (!state?.dirty) return null
-  return (
-    <div
-      role="region"
-      aria-label="Unsaved changes"
-      className="fixed end-4 bottom-4 z-50 flex items-center gap-3 rounded-[8px] border border-border bg-surface py-2 ps-4 pe-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2"
-    >
-      <span>Unsaved changes</span>
-      <Button type="button" size="sm" variant="outline" disabled={state.saving} onClick={state.discard}>
-        Discard
-      </Button>
-      <Button type="button" size="sm" disabled={state.saving || !state.valid} onClick={() => void state.saveAll()}>
-        {state.saving ? 'Saving…' : 'Save'}
-      </Button>
-    </div>
-  )
+  const dirty = !!state?.dirty
+  const latest = useRef(state)
+  latest.current = state
+  // Swiped away while something is still unsaved, it comes back: the changes are still there.
+  const [shown, reshow] = useState(0)
+  useEffect(() => {
+    if (!dirty) return void toast.dismiss(UNSAVED_TOAST)
+    toast('Unsaved changes', {
+      id: UNSAVED_TOAST,
+      position: 'bottom-right',
+      duration: Infinity,
+      closeButton: false,
+      onDismiss: () => latest.current?.dirty && reshow((n) => n + 1),
+      cancel: { label: 'Discard', onClick: () => latest.current?.discard() },
+      action: {
+        label: 'Save',
+        onClick: (e) => {
+          // Sonner closes a toast on its action; this one stays until the save lands (and goes when nothing is unsaved).
+          e.preventDefault()
+          const now = latest.current
+          if (!now || now.saving) return
+          if (!now.valid) return void toast.error('A value cannot be saved as it is: correct it, then save.')
+          void now.saveAll()
+        },
+      },
+    })
+  }, [dirty, shown])
+  useEffect(() => () => void toast.dismiss(UNSAVED_TOAST), [])
+  return null
 }
 
 /**
@@ -249,10 +269,7 @@ export function SettingsDialog({
             if (!disabled && !pending) onSubmit()
           }}
         >
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">{title}</DialogTitle>
-            {description && <DialogDescription className="text-sm leading-5">{description}</DialogDescription>}
-          </DialogHeader>
+          <SettingsDialogHeader title={title} description={description} />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             {children}
             {error && (
@@ -391,7 +408,7 @@ export function SettingsButtonRow({
 
 /** The add row's look, for a trigger that must be its own element (a popover's). */
 export const SETTINGS_ADD_ROW =
-  'flex min-h-11 w-full min-w-0 items-center gap-3 ps-4 pe-3 text-start text-sm text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.03] hover:text-foreground focus-visible:bg-foreground/[0.03] focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-50'
+  'flex min-h-11 w-full min-w-0 items-center gap-3 ps-4 pe-3 text-start text-sm text-muted-foreground transition-colors outline-none hover:bg-foreground/3 hover:text-foreground focus-visible:bg-foreground/3 focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-50'
 
 /**
  * The last row of a list: what adds to it (Add variable, Invite, Enter a code), as a row-wide button with a plus, inside the group.
@@ -516,7 +533,7 @@ export function SettingsSkeleton({ rows = 2, title = true }: { rows?: number; ti
     <div aria-hidden data-testid="settings-skeleton" className="flex min-w-0 flex-col gap-2">
       {title && (
         <div className="flex min-h-7 items-center px-4">
-          <Skeleton className="h-3 w-24 rounded-[6px]" />
+          <Skeleton className="h-3 w-24 rounded-md" />
         </div>
       )}
       <SettingsSkeletonGroup rows={rows} />
@@ -540,10 +557,10 @@ export function SettingsSkeletonRows({ rows = 2 }: { rows?: number }) {
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className={cn(ROW, '@md:justify-between')}>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3 rounded-[6px]" style={{ width: `${[38, 52, 30, 44][i % 4]}%` }} />
-            <Skeleton className="h-2.5 rounded-[6px]" style={{ width: `${[24, 30, 20, 34][i % 4]}%` }} />
+            <Skeleton className="h-3 rounded-md" style={{ width: `${[38, 52, 30, 44][i % 4]}%` }} />
+            <Skeleton className="h-2.5 rounded-md" style={{ width: `${[24, 30, 20, 34][i % 4]}%` }} />
           </div>
-          <Skeleton className="h-8 w-20 shrink-0 rounded-[6px]" />
+          <Skeleton className="h-8 w-20 shrink-0 rounded-md" />
         </div>
       ))}
     </>
