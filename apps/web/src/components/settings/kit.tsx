@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { PlusIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -21,17 +22,23 @@ export function SettingsSections({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-8">{children}</div>
 }
 
-/** A titled set of groups. The title is a muted label, inset to the rows' text, with an optional one-line description. */
-export function SettingsSection({ title, description, actions, children }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+/**
+ * A titled set of groups. The title is a muted label, inset to the rows' text, with an optional count and one-line description.
+ *
+ * NOT: a button, select or link in the title row, or floating above the group. A section's title row holds only words. Its actions
+ * live in its rows: a list ends with a `SettingsAddRow` (Add variable, Invite, Enter a code), an action on the whole section is a
+ * `SettingsButtonRow` inside the group (Sign out all others, Manage billing), and saving is the page header's `SettingsSaveBar`.
+ */
+export function SettingsSection({ title, count, description, children }: { title: string; count?: number; description?: ReactNode; children: ReactNode }) {
   // The id is the section's anchor, for links that open a page at one section (the setup checklist's).
   return (
     <section id={sectionId(title)} aria-label={title} className={cn('flex min-w-0 scroll-mt-8 flex-col', description ? 'gap-3' : 'gap-2')}>
-      <div className="flex min-h-7 items-center justify-between gap-3 ps-4 pe-3">
-        <div className="min-w-0">
-          <h2 className="text-sm text-muted-foreground">{title}</h2>
-          {description && <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{description}</p>}
-        </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      <div className="flex min-h-7 min-w-0 flex-col justify-center ps-4 pe-3">
+        <h2 className="text-sm text-muted-foreground">
+          {title}
+          {count !== undefined && <span className="ms-1.5 text-xs tabular-nums">{count}</span>}
+        </h2>
+        {description && <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{description}</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-2.5">{children}</div>
     </section>
@@ -147,7 +154,8 @@ export function useSettingsForm(id: string, form: SettingsForm) {
 export function useSaveOnEnter() {
   const ctx = useContext(Forms)
   return (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter' || !ctx || e.nativeEvent.isComposing) return
+    // Inside a form that does one thing (SettingsFormGroup), Enter submits that form, as a browser does.
+    if (e.key !== 'Enter' || !ctx || e.nativeEvent.isComposing || e.currentTarget.form) return
     e.preventDefault()
     void ctx.saveAll()
   }
@@ -174,18 +182,10 @@ export function SettingsSaveBar() {
 }
 
 /**
- * A form that does one thing with what is typed (Connect, Copy, Rename) rather than saving settings: its button sits in the section's
- * title row and submits the form by id. Plain settings are saved from the header (`useSettingsForm`).
+ * A form that does one thing with what is typed (Connect, Copy) rather than saving settings: its button is the last row of the form's
+ * group (`SettingsButtonRow` with `submit`). Plain settings are saved from the header (`useSettingsForm`).
  */
-export function SettingsSubmitButton({ form, disabled, pending, label }: { form: string; disabled?: boolean; pending?: boolean; label: string }) {
-  return (
-    <Button type="submit" form={form} size="sm" disabled={disabled || pending}>
-      {label}
-    </Button>
-  )
-}
-
-/** A form for `SettingsSubmitButton`: a group of rows submitted as one. */
+/** A form whose last row submits it (`SettingsButtonRow` with `submit`): a group of rows that does one thing with what is typed. */
 export function SettingsFormGroup({ children, className, onSubmit, label, id }: { children: ReactNode; className?: string; onSubmit: () => void; label?: string; id: string }) {
   return (
     <form
@@ -351,23 +351,42 @@ export function SettingsValueRow({
   )
 }
 
-/** A row whose control is one action. */
+/** A row whose control is one action; `submit` makes it submit the form it sits in (`SettingsFormGroup`). */
 export function SettingsButtonRow({
   actionLabel,
   onAction,
+  submit,
   disabled,
   variant = 'outline',
   ...text
-}: Omit<SettingsRowProps, 'control'> & { actionLabel: string; onAction: () => void; disabled?: boolean; variant?: 'outline' | 'default' | 'destructive' }) {
+}: Omit<SettingsRowProps, 'control'> & { actionLabel: string; onAction?: () => void; submit?: boolean; disabled?: boolean; variant?: 'outline' | 'default' | 'ghost' | 'destructive' }) {
   return (
     <SettingsRow
       {...text}
       control={
-        <Button type="button" size="sm" variant={variant} disabled={disabled} onClick={onAction}>
+        <Button type={submit ? 'submit' : 'button'} size="sm" variant={variant} disabled={disabled} onClick={onAction}>
           {actionLabel}
         </Button>
       }
     />
+  )
+}
+
+/** The add row's look, for a trigger that must be its own element (a popover's). */
+export const SETTINGS_ADD_ROW =
+  'flex min-h-11 w-full min-w-0 items-center gap-3 ps-4 pe-3 text-start text-sm text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.03] hover:text-foreground focus-visible:bg-foreground/[0.03] focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-50'
+
+/**
+ * The last row of a list: what adds to it (Add variable, Invite, Enter a code), as a row-wide button with a plus, inside the group.
+ * Never a button in the section's title row.
+ */
+export function SettingsAddRow({ label, onClick, disabled, children }: { label: string; onClick?: () => void; disabled?: boolean; children?: ReactNode }) {
+  return (
+    <button type="button" data-slot="settings-row" disabled={disabled} onClick={onClick} className={SETTINGS_ADD_ROW}>
+      <PlusIcon aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 truncate">{label}</span>
+      {children}
+    </button>
   )
 }
 

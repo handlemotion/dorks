@@ -1,8 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { BuildView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
-import { Button } from '@dorks/ui/button'
-import { SettingsGroup, SettingsGroupBody, SettingsSection, SettingsStatus } from '../settings/kit'
+import { SettingsButtonRow, SettingsGroup, SettingsGroupBody, SettingsSection, SettingsStatus } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ago, runStatus, runTook, byWhom } from './format'
 import { LINK_ROW, Chevron, RunIcon } from './shared'
@@ -12,14 +11,7 @@ export function Runs({ build }: { build: BuildView }) {
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection
-      title="Runs"
-      actions={
-        <Button size="sm" variant="ghost" disabled={pending || !!build.activeRun} onClick={() => void run(() => actions.startRun(build.id, 'trial'))}>
-          Try the setup
-        </Button>
-      }
-    >
+    <SettingsSection title="Runs">
       <SettingsGroup label="runs">
         {runs && runs.length === 0 && <SettingsGroupBody>No runs yet.</SettingsGroupBody>}
         {runs?.map((r) => (
@@ -36,6 +28,13 @@ export function Runs({ build }: { build: BuildView }) {
             <Chevron />
           </Link>
         ))}
+        <SettingsButtonRow
+          label="Run the setup on a fresh machine, without saving an image"
+          actionLabel="Try the setup"
+          variant="ghost"
+          disabled={pending || !!build.activeRun}
+          onAction={() => void run(() => actions.startRun(build.id, 'trial'))}
+        />
       </SettingsGroup>
       <SettingsStatus error={error} />
     </SettingsSection>

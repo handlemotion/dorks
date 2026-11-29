@@ -112,7 +112,7 @@ export function PluginsDirectory({
       ) : (
         <SettingsSections>
           {groups.map((g) => (
-            <SettingsSection key={g.id} title={g.title} actions={<span className="text-xs text-muted-foreground tabular-nums">{g.items.length}</span>}>
+            <SettingsSection key={g.id} title={g.title} count={g.items.length}>
               <SettingsGroup label={g.title}>
                 {g.items.map((item) => {
                   if (item.kind === 'server') {
@@ -289,7 +289,7 @@ export function SkillsDirectory({ skills, onAddSkill, onInspectInstalled }: { sk
       ) : (
         <SettingsSections>
           {groups.map((g) => (
-            <SettingsSection key={g.id} title={g.title} actions={<span className="text-xs text-muted-foreground tabular-nums">{g.items.length}</span>}>
+            <SettingsSection key={g.id} title={g.title} count={g.items.length}>
               <SettingsGroup label={g.title}>
                 {g.items.map((s) => (
                   <div key={s.name} className={ROW_WRAP}>

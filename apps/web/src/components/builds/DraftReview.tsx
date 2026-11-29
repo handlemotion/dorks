@@ -174,8 +174,8 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
         {script && (
           <SettingsSection
             title="Setup script"
-            actions={
-              <span className="font-mono text-xs tabular-nums">
+            description={
+              <span className="font-mono tabular-nums">
                 <span className="text-emerald-700 dark:text-emerald-400">+{added}</span> <span className="text-destructive">−{removed}</span>
               </span>
             }

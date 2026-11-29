@@ -16,6 +16,7 @@ import { useSettingsWhere } from './pages'
 import {
   SettingsGroup,
   SettingsGroupBody,
+  SettingsAddRow,
   SettingsDialog,
   SettingsInputRow,
   SettingsLoadError,
@@ -187,14 +188,7 @@ function Variables() {
   const add = usePending()
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection
-      title="Shared variables"
-      actions={
-        <Button type="button" size="sm" variant="outline" onClick={() => setAdding(true)}>
-          Add variable
-        </Button>
-      }
-    >
+    <SettingsSection title="Shared variables" description="Every session gets these as environment variables.">
       {names.data === undefined && names.status !== 'error' ? (
         <SettingsSkeletonGroup rows={2} />
       ) : (
@@ -211,7 +205,7 @@ function Variables() {
               }
             />
           ))}
-          {names.data?.length === 0 && <SettingsRow label="No variables yet" description="Every session gets these as environment variables" />}
+          <SettingsAddRow label="Add a variable" onClick={() => setAdding(true)} />
         </SettingsGroup>
       )}
       <SettingsStatus error={error} />

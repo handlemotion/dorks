@@ -28,7 +28,19 @@ import { isAdminRole } from './access'
 import { moveTargets, MoveIntoTeam, showsWhereItRuns, WhereItRuns } from './MoveToCloud'
 import { PictureRow } from './PictureRow'
 import { PersonAvatar } from '../Teammates'
-import { SettingsDialog, SettingsGroup, SettingsInputRow, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, useSettingsForm } from './kit'
+import {
+  SettingsAddRow,
+  SettingsDialog,
+  SettingsGroup,
+  SettingsInputRow,
+  SettingsPageSkeleton,
+  SettingsRow,
+  SettingsSection,
+  SettingsSections,
+  SettingsSkeletonGroup,
+  SettingsStatus,
+  useSettingsForm,
+} from './kit'
 
 // Settings › Organization: the Dorks Cloud org you work in now (the sidebar switcher's), through Better Auth's organization endpoints
 // on the relay (the local server forwards them with your session). Its name, logo and plan (owners rename it, change its logo and
@@ -163,16 +175,7 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
   // An admin manages members and admins; only an owner touches an owner.
   const canManage = (m: CloudMember) => m.userId !== meId && isAdminRole(myRole) && (strongest(m.role) !== 'owner' || myRole === 'owner')
   return (
-    <SettingsSection
-      title="Members"
-      actions={
-        admin && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setInviting(true)}>
-            Invite
-          </Button>
-        )
-      }
-    >
+    <SettingsSection title="Members" count={members.length || undefined}>
       {!detail ? (
         <SettingsSkeletonGroup rows={3} />
       ) : (
@@ -201,10 +204,7 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
               }
             />
           ))}
-        </SettingsGroup>
-      )}
-      {waiting.length > 0 && (
-        <SettingsGroup label="pending invitations">
+          {/* Invitations still waiting sit with the members they will be, then Invite. */}
           {waiting.map((i) => (
             <SettingsRow
               key={i.id}
@@ -219,6 +219,7 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
               }
             />
           ))}
+          {admin && <SettingsAddRow label="Invite someone" onClick={() => setInviting(true)} />}
         </SettingsGroup>
       )}
       <SettingsStatus error={error || cancel.error} />

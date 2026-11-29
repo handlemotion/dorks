@@ -11,7 +11,7 @@ import { usePending } from '../../lib/pending'
 import {
   SettingsGroup,
   SettingsGroupBody,
-  SettingsSubmitButton,
+  SettingsButtonRow,
   SettingsFormGroup,
   SettingsInputRow,
   SettingsPageSkeleton,
@@ -22,6 +22,7 @@ import {
   SettingsSkeletonRows,
   SettingsStatus,
   SettingsValueRow,
+  useSettingsForm,
 } from './kit'
 
 // Settings › Verification (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
@@ -204,42 +205,28 @@ function Choose({ view, act, pending }: { view: VerificationView } & Act) {
   return (
     <>
       {/* Production on Neon: sign in, then pick the production project; masking, the first copy and the nightly refresh follow. */}
-      <SettingsSection
-        title="Your Neon"
-        actions={
-          view.neon.oauthAvailable ? (
-            <Button type="button" size="sm" disabled={pending} onClick={connect}>
-              Connect Neon
-            </Button>
-          ) : (
-            <SettingsSubmitButton form="neon-key-form" label="Connect" disabled={!apiKey.trim()} pending={pending} />
-          )
-        }
-      >
+      <SettingsSection title="Your Neon">
         <SettingsFormGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
           {view.neon.oauthAvailable ? (
-            <SettingsRow label="Neon account" description="Not connected" />
+            <SettingsButtonRow label="Neon account" description="Not connected" actionLabel="Connect Neon" variant="default" disabled={pending} onAction={connect} />
           ) : (
-            <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+            <>
+              <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+              <SettingsButtonRow label="Connect with this key" actionLabel="Connect" variant="default" submit disabled={!apiKey.trim() || pending} />
+            </>
           )}
         </SettingsFormGroup>
       </SettingsSection>
       {/* No Neon account: the setup agent finds the app's database, the owner gives a read-only URL once, Dorks keeps the copy. */}
       {view.hosted.available && (
-        <SettingsSection
-          title="Hosted by Dorks"
-          actions={
-            <Button type="button" size="sm" disabled={pending || !region} onClick={() => act(() => api.verificationHosted(region))}>
-              Use hosted
-            </Button>
-          }
-        >
+        <SettingsSection title="Hosted by Dorks">
           <SettingsGroup label="hosted by dorks">
             {regions.length > 0 ? (
               <SettingsSelectRow label="Region" value={region} options={regions.map((r) => ({ value: r.id, label: r.name }))} onValueChange={setRegion} />
             ) : (
               <SettingsSkeletonRows rows={1} />
             )}
+            <SettingsButtonRow label="A copy Dorks keeps for you" actionLabel="Use hosted" variant="default" disabled={pending || !region} onAction={() => act(() => api.verificationHosted(region))} />
           </SettingsGroup>
         </SettingsSection>
       )}
@@ -259,18 +246,7 @@ function PickProduction({ act, pending }: Act) {
     )
   }, [api])
   return (
-    <SettingsSection
-      title="Production"
-      actions={
-        advanced ? (
-          <SettingsSubmitButton form="prod-url-form" label="Copy" disabled={!url.trim()} pending={pending} />
-        ) : (
-          <Button type="button" size="sm" variant="ghost" onClick={() => setAdvanced(true)}>
-            Not on Neon
-          </Button>
-        )
-      }
-    >
+    <SettingsSection title="Production">
       {/* Dorks branches it, masks personal data on the branch, checks it, and only then lets sessions branch from it. */}
       {advanced ? (
         <SettingsFormGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.verificationSource({ url: url.trim(), timezone: tz() }))}>
@@ -284,6 +260,7 @@ function PickProduction({ act, pending }: Act) {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
+          <SettingsButtonRow label="Copy it, masked, for sessions" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
         </SettingsFormGroup>
       ) : (
         <SettingsGroup label="production">
@@ -301,6 +278,7 @@ function PickProduction({ act, pending }: Act) {
               }
             />
           ))}
+          <SettingsButtonRow label="Production is not on Neon" actionLabel="Use a Postgres URL" variant="ghost" onAction={() => setAdvanced(true)} />
         </SettingsGroup>
       )}
     </SettingsSection>
@@ -311,7 +289,7 @@ function HostedUrl({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
   const [url, setUrl] = useState('')
   return (
-    <SettingsSection title="Production" actions={<SettingsSubmitButton form="hosted-url-form" label="Copy" disabled={!url.trim()} pending={pending} />}>
+    <SettingsSection title="Production">
       <SettingsFormGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.verificationHostedUrl(url.trim(), tz()))}>
         <SettingsValueRow label="Hosted by Dorks" value={view.hosted.region ?? 'Default region'} />
         {view.previewEnv && <SettingsValueRow label="Found by the setup agent" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
@@ -335,6 +313,7 @@ function HostedUrl({ view, act, pending }: { view: VerificationView } & Act) {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
+        <SettingsButtonRow label="Copy it, masked, for sessions" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
       </SettingsFormGroup>
     </SettingsSection>
   )
@@ -354,14 +333,7 @@ function Status({ view, act, pending }: { view: VerificationView } & Act) {
   const last = view.builds[0]
   const busy = last?.state === 'queued' || last?.state === 'running'
   return (
-    <SettingsSection
-      title="Production copy"
-      actions={
-        <Button type="button" size="sm" variant="outline" disabled={pending || busy} onClick={() => act(() => api.verificationRebuild())}>
-          Rebuild now
-        </Button>
-      }
-    >
+    <SettingsSection title="Production copy">
       <SettingsGroup label="status">
         <SettingsValueRow label="Production" value={sourceLabel(view)} />
         <SettingsValueRow
@@ -372,6 +344,7 @@ function Status({ view, act, pending }: { view: VerificationView } & Act) {
           valueTestId="verification-state"
         />
         {last && <LastBuild build={last} />}
+        <SettingsButtonRow label="A fresh copy from production" actionLabel="Rebuild now" disabled={pending || busy} onAction={() => act(() => api.verificationRebuild())} />
         <Refresh view={view} act={act} pending={pending} />
       </SettingsGroup>
     </SettingsSection>
@@ -407,32 +380,18 @@ function Rules({ view, act, pending }: { view: VerificationView } & Act) {
   const [edits, setEdits] = useState<Record<string, VerificationStrategy>>({})
   const key = (c: VerificationColumn) => `${c.schema}.${c.table}.${c.column}`
   const shown = useMemo(() => rules.columns.filter((c) => all || c.flagged || c.strategy !== 'keep'), [rules.columns, all])
-  const changed = Object.keys(edits).length > 0
+  // Masking edits are saved from the page's header; saving rebuilds the copy with them.
+  useSettingsForm('masking', {
+    dirty: Object.keys(edits).length > 0 && !pending,
+    save: async () => {
+      await api.verificationRules(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
+      setEdits({})
+      act(async () => {})
+    },
+    reset: () => setEdits({}),
+  })
   return (
-    <SettingsSection
-      title="Masking"
-      description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}`}
-      actions={
-        <>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setAll((a) => !a)}>
-            {all ? 'Only personal columns' : 'All columns'}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={pending || !changed}
-            onClick={() =>
-              act(async () => {
-                await api.verificationRules(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
-                setEdits({})
-              })
-            }
-          >
-            Save and rebuild
-          </Button>
-        </>
-      }
-    >
+    <SettingsSection title="Masking" description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}. Saving rebuilds the copy.`}>
       <SettingsGroup label="masking rules">
         {shown.map((c) => (
           <SettingsSelectRow
@@ -444,6 +403,12 @@ function Rules({ view, act, pending }: { view: VerificationView } & Act) {
             onValueChange={(s) => setEdits((e) => ({ ...e, [key(c)]: s }))}
           />
         ))}
+        <SettingsButtonRow
+          label={all ? 'Every column' : 'Columns with personal data'}
+          actionLabel={all ? 'Only personal columns' : 'Show all columns'}
+          variant="ghost"
+          onAction={() => setAll((a) => !a)}
+        />
       </SettingsGroup>
     </SettingsSection>
   )

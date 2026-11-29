@@ -11,15 +11,15 @@ import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 import { orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { EmptyState } from '../EmptyState'
-import { SettingsGroup, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, SettingsValueRow } from './kit'
+import { SettingsButtonRow, SettingsGroup, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, SettingsValueRow } from './kit'
 
 // Settings › Billing: the plan of the organization you work in now, side by side with the other one, and for a paid one what the
 // subscription is (renewal, trial, members). The owner subscribes (Stripe Checkout, monthly or yearly) and manages billing (Stripe's
 // customer portal: payment method, invoices, switching period, cancelling); everyone else sees the plan. Through Dorks Cloud's relay.
 
 const PERIODS = [
-  { value: 'month', label: 'Billed monthly' },
-  { value: 'year', label: 'Billed yearly' },
+  { value: 'month', label: 'Monthly' },
+  { value: 'year', label: 'Yearly' },
 ] as const
 type Period = (typeof PERIODS)[number]['value']
 
@@ -69,16 +69,20 @@ function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
     })
   return (
     <SettingsSections>
-      <SettingsSection title="Plan" actions={current === 'local' && <PeriodSelect value={period} onChange={setPeriod} />}>
+      <SettingsSection title="Plan">
         <div className="grid gap-2.5 sm:grid-cols-2">
           {PLANS.map((id) => (
             <PlanCard key={id} id={id} current={id === current} period={current === 'teams' ? 'month' : period}>
               {id === current ? (
                 <span className="text-xs text-muted-foreground">Current plan</span>
               ) : id === 'teams' && owner ? (
-                <Button size="sm" className="w-full" disabled={checkout.pending} onClick={subscribe}>
-                  {checkout.pending ? 'Opening Checkout…' : `Upgrade to ${PLAN_NAMES.teams}`}
-                </Button>
+                // How it is billed sits with the button it changes, at the card's foot.
+                <div className="flex w-full items-center gap-2">
+                  <PeriodSelect value={period} onChange={setPeriod} />
+                  <Button size="sm" className="min-w-0 flex-1" disabled={checkout.pending} onClick={subscribe}>
+                    {checkout.pending ? 'Opening Checkout…' : `Upgrade to ${PLAN_NAMES.teams}`}
+                  </Button>
+                </div>
               ) : id === 'teams' ? (
                 <span className="text-xs text-muted-foreground">The owner of {orgName(org, place.cloud)} can upgrade</span>
               ) : null}
@@ -155,16 +159,7 @@ function Subscription({ place, org, owner, ent, failed }: { place: CloudPlace; o
       openExternal(url)
     })
   return (
-    <SettingsSection
-      title="Subscription"
-      actions={
-        owner && (
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={manage}>
-            {pending ? 'Opening…' : 'Manage billing'}
-          </Button>
-        )
-      }
-    >
+    <SettingsSection title="Subscription">
       {!ent && !failed ? (
         <SettingsSkeletonGroup rows={2} />
       ) : (
@@ -173,6 +168,7 @@ function Subscription({ place, org, owner, ent, failed }: { place: CloudPlace; o
           {ent?.trial && <SettingsValueRow label="Free trial" value={ent.trial.endsAt ? `Ends ${day(ent.trial.endsAt)}` : 'On'} />}
           {ent && <SettingsValueRow label={ent.trial ? 'First charge' : 'Renews'} value={ent.periodEnd ? day(ent.periodEnd) : 'Not scheduled'} tone={ent.periodEnd ? 'default' : 'muted'} />}
           {ent && <SettingsValueRow label="Members" value={`${ent.members} of ${ent.memberLimit}`} />}
+          {owner && <SettingsButtonRow label="Payment method and invoices" description="In Stripe" actionLabel={pending ? 'Opening…' : 'Manage billing'} disabled={pending} onAction={manage} />}
         </SettingsGroup>
       )}
       <SettingsStatus error={error} />
