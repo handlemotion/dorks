@@ -7,6 +7,7 @@ import {
   desktopUrl,
   getDorkView,
   interrupt,
+  markUnread,
   sleep,
   wake,
   listDorks,
@@ -194,6 +195,10 @@ export const dorkRoutes: Routes = (api, app) => {
   api.post(
     "/api/dorks/:id/read",
     on((c) => service((a) => markRead(a, id(c))).pipe(ok(c))),
+  );
+  api.post(
+    "/api/dorks/:id/unread",
+    on((c) => service((a) => markUnread(a, id(c))).pipe(ok(c))),
   );
   api.post(
     "/api/dorks/:id/archive",

@@ -200,6 +200,7 @@ export function createApi(config: ApiConfig) {
     /** The owner read the chat: it stops showing as unread on every device. */
     markRead: (id: string) => request<object>("POST", `${dork(id)}/read`),
     debugId: (id: string) => request<{ debugId: string; expiresAt: number }>("POST", `${dork(id)}/debug-id`),
+    markUnread: (id: string) => request<object>("POST", `${dork(id)}/unread`),
     /** Who this client is to the server (docs/cloud.md). */
     me: () => request<Me>("GET", "/api/me"),
     /** This client (a tab or a phone, `client` its id) now shows `dorkId`; null: no dork. */

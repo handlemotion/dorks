@@ -339,11 +339,16 @@ export function wake(app: App, dorkId: string) {
   });
 }
 
-/** Go to sleep (a chat's menu): an idle cloud session's computer pauses now instead of when its sleep timer fires. A working one is stopped first. */
+/**
+ * Stop session (a chat's menu): the agent stops and the cloud session's computer sleeps now instead of when its sleep timer fires. A
+ * working turn is interrupted first and shows as Stopped, and the queue waits, as with Stop. A local session never sleeps.
+ */
 export function sleep(app: App, dorkId: string) {
   app.db.tx(() => {
     // A local session never sleeps (docs/local-dorks.md): its bridge costs nothing to keep.
-    if (sleepsWhenIdle(owned(app, dorkId))) dispatch(app, dorkId, { t: "sleep" });
+    if (!sleepsWhenIdle(owned(app, dorkId))) return;
+    if (dispatch(app, dorkId, { t: "sleep" })?.effects.includes("interrupt_agent"))
+      patchRuntime(app, dorkId, { interruptRequested: true, queueHold: !!app.db.get("SELECT 1 AS x FROM queued_messages WHERE dork_id = ? LIMIT 1", dorkId) });
   });
 }
 
@@ -405,6 +410,14 @@ export function markRead(app: App, dorkId: string) {
   app.db.tx(() => {
     const dork = owned(app, dorkId);
     if (isUnread(dork)) patchDork(app, dorkId, { readAt: app.now() });
+  });
+}
+
+/** Mark unread (a chat's menu): the chat shows as unread again, on every device, until it is opened or written in. */
+export function markUnread(app: App, dorkId: string) {
+  app.db.tx(() => {
+    const dork = owned(app, dorkId);
+    if (!isUnread(dork)) patchDork(app, dorkId, { repliedAt: dork.repliedAt ?? app.now(), readAt: 0 });
   });
 }
 

@@ -32,6 +32,7 @@ import type { Environment, EnvironmentBuild } from '../../../components/Environm
 import { initialEnvironment, rememberEnvironment } from '../../../lib/lastEnvironment'
 import { withImages, Composer, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
 import { startingEffort } from '../../../lib/effort'
+import { useChatShortcuts } from '../../../components/ChatActions'
 import { ChatMenu } from '../../../components/ChatMenu'
 import { ChatPeople } from '../../../components/ChatPeople'
 import { UsageMenu } from '../../../components/UsageMenu'
@@ -565,7 +566,7 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
 function Thread({ dorkId }: { dorkId: string }) {
   const { actions } = useDorksClient()
   const dork = useDork(dorkId)
-  const { view, loading } = useDorkEvents(dorkId)
+  const { view, loading, canLoadMore } = useDorkEvents(dorkId)
   const { run: runArchive, pending: archiving, error: archiveError } = usePending()
   const archiveDork = useArchiveDork()
   const [detailsOpen, setDetailsOpen] = useDetailsOpen()
@@ -575,6 +576,9 @@ function Thread({ dorkId }: { dorkId: string }) {
   // Each chat's Progress starts on its newest step.
   useEffect(() => progressStore.reset(), [dorkId])
   useMarkRead(dorkId, dork?.unread)
+  useChatShortcuts(dork)
+  // The owner's messages, for the ••• menu's details; only once the whole transcript is loaded, so the count is never short.
+  const messages = useMemo(() => (canLoadMore ? undefined : view.blocks.filter((b) => b.kind === 'user' && !b.from).length), [canLoadMore, view.blocks])
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const verificationRun = usePanelVerificationRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
@@ -634,7 +638,7 @@ function Thread({ dorkId }: { dorkId: string }) {
             actions={
               <>
                 <ChatPeople chat={dork} />
-                <ChatMenu dork={dork} detailsOpen={detailsOpen} />
+                <ChatMenu dork={dork} detailsOpen={detailsOpen} messages={messages} onShowDetails={detailsOpen ? undefined : () => setDetailsOpen(true)} />
                 {!detailsOpen && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}
               </>
             }
