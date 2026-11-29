@@ -53,8 +53,8 @@
   }
 }
 
-/* PreviewIsland (components/PreviewIsland.tsx): a finished slab drops onto the stack; the slab being worked on breathes. */
-@keyframes isl-drop {
+/* PreviewScene (components/PreviewScene.tsx): a finished floor drops in, a label fades in, the floor being worked on has a running outline. */
+@keyframes sc-drop {
   from {
     transform: translateY(-14px);
     opacity: 0;
@@ -64,13 +64,17 @@
     opacity: 1;
   }
 }
-@keyframes isl-breathe {
-  0%,
-  100% {
-    transform: none;
+@keyframes sc-fade {
+  from {
+    opacity: 0;
   }
-  50% {
-    transform: translateY(-2.5px);
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sc-march {
+  to {
+    stroke-dashoffset: -18;
   }
 }
 
