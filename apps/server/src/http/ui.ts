@@ -22,9 +22,18 @@ import { phoneRoutes } from "./ui/phone";
 import { teamRoutes } from "./ui/team";
 import { cloudRoutes } from "./ui/cloud";
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
 /** The loopback API the UI talks to (docs/architecture.md, "UI API"). Owner-token bearer auth on everything except /api/health. */
 export function uiApp(app: App): Hono {
   const api = new Hono();
+
+  // DNS rebinding: a page on an attacker's host name that resolves to 127.0.0.1 must not reach this listener, even the routes that
+  // need no token. Browsers send the name they resolved as Host; the server's own requests (the phone link) use 127.0.0.1.
+  api.use("*", async (c, next) => {
+    if (!LOOPBACK_HOSTS.has(new URL(c.req.url).hostname)) return c.json(errBody({ code: "forbidden", message: "forbidden" }), 403);
+    return next();
+  });
 
   api.use(
     "*",

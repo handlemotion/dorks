@@ -11,7 +11,7 @@ All optional.
 | `DORKS_DATA_DIR` | `~/Library/Application Support/Dorks` on macOS, `$XDG_DATA_HOME/dorks` elsewhere | Holds `dorks.db` (SQLite, WAL) and `secrets.json` (mode 600). |
 | `DORKS_UI_PORT` | `4747` (`0` picks a free port) | UI listener, bound to `127.0.0.1`. The server's only listener: it dials out to sandboxes, so nothing listens for them. |
 | `DORKS_OWNER_TOKEN` | generated | Bearer token for the UI API. When unset, one is generated into `secrets.json` on first run. |
-| `DORKS_UI_ORIGINS` | `tauri://localhost`, `http://tauri.localhost`, `http://localhost:3000`, `http://127.0.0.1:3000` | Comma-separated browser origins allowed by CORS. |
+| `DORKS_UI_ORIGINS` | `tauri://localhost`, `http://tauri.localhost` | Comma-separated browser origins allowed by CORS. `pnpm dev` adds the dev web app's. |
 | `BASE_SNAPSHOT_ID` | none | Default Boat base snapshot. The `baseSnapshotId` setting wins when set. |
 | `BOX_PROVIDER` | `boat` | The cloud provider: `boat`, or `sim` for the local simulator and tests. Local dorks always run on this computer ([local dorks](local-dorks.md)). |
 | `DORKS_LOCAL` | on | `0` turns local dorks off. A server with `DORKS_ORG_ID` never offers them. |

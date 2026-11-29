@@ -43,7 +43,7 @@ function inlineToken(t: Token, ctx: Ctx, key: string): ReactNode {
       );
     case "link":
       return (
-        <Text key={key} style={{ textDecorationLine: "underline" }} onPress={() => void Linking.openURL(t.href)}>
+        <Text key={key} style={{ textDecorationLine: "underline" }} onPress={() => void (/^(https?|mailto):/i.test(t.href) && Linking.openURL(t.href))}>
           {inline(t.tokens, ctx, key)}
         </Text>
       );

@@ -45,6 +45,9 @@ const isAuth = Schema.is(Schema.Struct({ t: Schema.Literal("auth"), dorkId: Sche
 const isRet = Schema.is(Schema.Struct({ t: Schema.Literal("ret"), id: Schema.Number, ok: Schema.Boolean, result: Schema.optional(Schema.Unknown), error: Schema.optional(Schema.Unknown) }));
 /** The codes a bridge may answer a call with; anything else is `failed`. */
 const CALL_CODES = new Set(["invalid", "not_found", "conflict", "failed"]);
+/** Rpcs a session may have running at once (pushes and heartbeats aside): a sandbox must not flood the owner's server. */
+const MAX_RPCS_IN_FLIGHT = 64;
+const UNCAPPED = new Set(["connect", "heartbeat", "push"]);
 const isRpc = Schema.is(Schema.Struct({ t: Schema.Literal("rpc"), id: Schema.Number, op: Schema.String, args: Schema.optional(Schema.Unknown) }));
 
 type Args = Record<string, unknown>;
@@ -113,6 +116,7 @@ export class BridgeSession {
   /** Calls sent to the bridge and not answered yet, by id. */
   private readonly calls = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
   private nextCall = 1;
+  private rpcsInFlight = 0;
   /** This side's handshake nonce, sent in `hello`. */
   private readonly nonce = newNonce();
 
@@ -232,8 +236,13 @@ export class BridgeSession {
     if (!isRpc(msg)) return Effect.void;
     if (DEBUG) console.error("[bridge ws] <-", dorkId.slice(-6), msg.op, raw.slice(0, 120));
     const op = OPS.get(msg.op);
+    const capped = !UNCAPPED.has(msg.op);
+    if (capped && this.rpcsInFlight >= MAX_RPCS_IN_FLIGHT)
+      return Effect.sync(() => this.send({ t: "res", id: msg.id, ok: false, error: { code: "limit", message: "Too many requests at once. Try again in a moment." } }));
+    if (capped) this.rpcsInFlight++;
     const rpc = op ? Effect.suspend(() => op(this.app, dorkId, (msg.args ?? {}) as Args)) : Effect.fail(BridgeError.of("invalid", `unknown op: ${msg.op}`));
     return answer(msg.id, rpc).pipe(
+      Effect.ensuring(Effect.sync(() => capped && this.rpcsInFlight--)),
       Effect.map((res) => this.send(res)),
       Effect.forkDetach({ startImmediately: true }),
       Effect.asVoid,

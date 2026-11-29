@@ -5,6 +5,7 @@ import { ImageLightbox, ImageTrigger, type LightboxImage } from '../ImageLightbo
 import { port, type PreviewServer } from '../PreviewBrowser'
 import { Stat, sum, type FileChange } from '../PullRequestPanel'
 import type { Artifact } from './types'
+import { PREVIEW_SANDBOX } from '../../lib/previewSandbox'
 
 /**
  * A grid of tiles split by full hairlines (each tile draws its right and bottom edge; the grid hides only the outer right one, so the last row keeps its bottom line). The first tile
@@ -155,6 +156,7 @@ function PreviewThumb({ server }: { server: PreviewServer }) {
       <iframe
         src={server.html ? undefined : server.url}
         srcDoc={server.html}
+        sandbox={server.html ? undefined : PREVIEW_SANDBOX}
         title={`${server.name} preview`}
         tabIndex={-1}
         aria-hidden

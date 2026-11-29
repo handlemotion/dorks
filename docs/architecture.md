@@ -53,7 +53,7 @@ Environment (all optional except where noted); a desktop shell sets these when i
 | `DORKS_DATA_DIR` | `~/Library/Application Support/Dorks` (macOS), `$XDG_DATA_HOME/dorks` | Holds `dorks.db` and `secrets.json` |
 | `DORKS_UI_PORT` | `4747` (`0` = random) | UI listener, bound to `127.0.0.1` |
 | `DORKS_OWNER_TOKEN` | generated | Bearer token for the UI API. Generated once into `secrets.json` if unset |
-| `DORKS_UI_ORIGINS` | tauri + localhost:3000 | Comma-separated browser origins allowed by CORS |
+| `DORKS_UI_ORIGINS` | tauri (`pnpm dev` adds the web app's) | Comma-separated browser origins allowed by CORS |
 | `BOX_PROVIDER` | `boat` | The cloud provider: `boat`, or `sim` for the local simulator and tests. A local dork always uses the local provider ([local dorks](local-dorks.md)) |
 | `DORKS_LOCAL` | on | `0` turns local dorks off. Never offered on a server with `DORKS_ORG_ID` |
 | `DORKS_NODE_BIN` | `node` on the login PATH | The Node.js local bridges run with |
