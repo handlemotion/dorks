@@ -10,6 +10,7 @@
 //   FAKE_CLAUDE_REPORT=<file>                 at startup, write {argv, cwd, envKeys, env} as JSON
 //   message text "crash"      -> exit(3) mid-turn;   "permission" -> ask the host for permission and report the answer
 //   message text "noise"      -> emit events the bridge must not forward
+//   message text "agents"     -> start subagents (one in the background) whose own calls carry `parent_tool_use_id`, over ~20s
 //   FAKE_CLAUDE_NO_SESSION=start|message   with --resume: behave like the real CLI for an unknown session id ("No conversation found", exit 1)
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -99,6 +100,7 @@ async function runTurn(text) {
     const res = await answer;
     out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: `permission:${res?.behavior}` } }, parent_tool_use_id: null });
   }
+  if (text === "agents") await subagents(mid);
   for (let i = 0; i < DELTAS && !aborted; i++) {
     out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: `w${i} ` } }, parent_tool_use_id: null, uuid: randomUUID() });
     await sleep(GAP);
@@ -145,6 +147,41 @@ async function runTurn(text) {
   out({ type: "system", subtype: "session_state_changed", state: "idle", uuid: randomUUID() });
   busy = false;
   drain();
+}
+
+/** Like the real CLI with subagents: each Agent call, then the subagent's own calls (tagged with the call's id), then its result. */
+async function subagents(mid) {
+  // Ids unique per turn, like the real CLI's, so a second run's results never land on the first run's calls.
+  const u = (id) => (id ? `${id}_${mid}` : null);
+  const call = (id, name, input, parent = null) =>
+    out({
+      type: "assistant",
+      message: { id: `${mid}_${id}`, type: "message", role: "assistant", model, content: [{ type: "tool_use", id: u(id), name, input }], stop_reason: "tool_use" },
+      parent_tool_use_id: u(parent),
+      uuid: randomUUID(),
+    });
+  const result = (id, content, parent = null) =>
+    out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: u(id), content }] }, parent_tool_use_id: u(parent), uuid: randomUUID() });
+  const wait = async (ms) => {
+    for (let t = 0; t < ms && !aborted; t += 100) await sleep(100);
+  };
+  call("ag_find", "Agent", { description: "Find every wake path", subagent_type: "Explore", prompt: "List every code path that wakes a box." });
+  call("ag_bg", "Agent", { description: "Run the e2e against the sim", run_in_background: true, prompt: "Run the e2e." });
+  result("ag_bg", "Async agent launched successfully.\nagentId: a1 (use SendMessage to continue this agent)");
+  call("ag_find_1", "Grep", { pattern: "wake\\(", path: "apps/server" }, "ag_find");
+  call("ag_bg_1", "Bash", { command: "pnpm e2e", description: "Running the server e2e" }, "ag_bg");
+  await wait(4000);
+  result("ag_find_1", "3 matches", "ag_find");
+  call("ag_find_2", "Read", { file_path: "apps/server/src/services/lifecycle.ts" }, "ag_find");
+  call("ag_review", "Agent", { description: "Review the reconnect handler", prompt: "Review the reconnect handler for races." });
+  call("ag_review_1", "Read", { file_path: "infra/bridge/src/transport.ts" }, "ag_review");
+  await wait(6000);
+  result("ag_find_2", "…", "ag_find");
+  result("ag_find", "Three paths wake a box: a message, a PR event and the owner opening the chat.");
+  await wait(6000);
+  result("ag_review_1", "…", "ag_review");
+  result("ag_review", "No race found.");
+  result("ag_bg_1", "All e2e passed", "ag_bg");
 }
 
 function drain() {

@@ -7,6 +7,7 @@ import { FrameLayout } from '../components/AppFrame'
 import { AppSidebarView } from '../components/AppSidebar'
 import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus } from '../components/AgentStatus'
+import { SubagentsCard } from '../components/SubagentsCard'
 import { ChatMessages } from '../components/ChatBlock'
 import { ChatToc } from '../components/ChatToc'
 import { ChatDetails } from '../components/ChatDetails'
@@ -16,7 +17,7 @@ import type { ChatDetailsData } from '../components/chat-details/types'
 import type { WorkspaceSource } from '../components/chat-details/Files'
 import type { PullRequestPanelData } from '../components/PullRequestPanel'
 import type { PullRequestView, WorkspaceTree } from '@dorks/client'
-import { currentStep, latestTasks, progressStore, progressTurns, stepLabel } from '../lib/progress'
+import { currentStep, latestTasks, progressStore, progressTurns, stepLabel, subagents } from '../lib/progress'
 import { Composer, type AgentProvider } from '../components/ChatComposer'
 import { ChatMenu } from '../components/ChatMenu'
 import { ArchiveButton, PageHeader } from '../components/PageHeader'
@@ -190,6 +191,46 @@ const demoBlocks: Block[] = [
     summary: 'pnpm --filter @dorks/bridge test',
     status: 'running',
     input: { command: 'pnpm --filter @dorks/bridge test', description: 'Running the bridge tests' },
+  },
+  // Subagents: one done, two running (one in the background, each with a call of its own running), shown by the agents card.
+  {
+    kind: 'tool',
+    id: 'ag1',
+    name: 'Agent',
+    summary: 'Find every wake path',
+    status: 'ok',
+    input: { description: 'Find every wake path', subagent_type: 'Explore', prompt: 'List every code path that wakes a sleeping box.' },
+    preview: 'Three paths wake a box: a message, a PR event and the owner opening the chat.',
+    at: Date.now() - 9 * 60_000,
+  },
+  {
+    kind: 'tool',
+    id: 'ag2',
+    name: 'Agent',
+    summary: 'Review the reconnect handler',
+    status: 'running',
+    input: { description: 'Review the reconnect handler', prompt: 'Review infra/bridge/src/reconnect.ts for races.' },
+    at: Date.now() - 4 * 60_000,
+  },
+  { kind: 'tool', id: 'ag2c1', name: 'Read', summary: 'infra/bridge/src/reconnect.ts', status: 'running', input: { file_path: 'infra/bridge/src/reconnect.ts' }, parentId: 'ag2' },
+  {
+    kind: 'tool',
+    id: 'ag3',
+    name: 'Agent',
+    summary: 'Run the e2e against the sim',
+    status: 'ok',
+    input: { description: 'Run the e2e against the sim', run_in_background: true, prompt: 'Run pnpm e2e and report failures.' },
+    preview: 'Async agent launched successfully.',
+    at: Date.now() - 2 * 60_000,
+  },
+  {
+    kind: 'tool',
+    id: 'ag3c1',
+    name: 'Bash',
+    summary: 'pnpm e2e',
+    status: 'running',
+    input: { command: 'pnpm e2e', description: 'Running the server e2e' },
+    parentId: 'ag3',
   },
   {
     kind: 'assistant',
@@ -688,6 +729,7 @@ export function Demo() {
                         />
                       </ShownPreviews.Provider>
                       <div>
+                        <SubagentsCard agents={stopped ? [] : subagents(blocks)} onOpen={openSteps} />
                         <AgentStatus
                           state={stopped ? 'idle' : 'working'}
                           live="live"

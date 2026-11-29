@@ -35,6 +35,7 @@ export type Block =
       preview?: string;
       input?: Record<string, unknown>;
       /** When the call started (ms since epoch). */ at?: number;
+      /** The subagent call this call ran inside, when a subagent made it. */ parentId?: string;
     }
   /** `hook`: the autonomy event it came from, when it did. `at`: when it happened. */
   | { kind: "notice"; id: string; level: "info" | "error"; text: string; hook?: NoticeHook; at?: number }
@@ -158,7 +159,16 @@ const HANDLERS: Handlers = {
     else v.blocks[i] = done; // the complete message replaces streamed partials
   },
   tool_use(v, e) {
-    v.blocks.push({ kind: "tool", id: e.toolId, name: e.name, summary: e.summary, status: "running", at: e.ts, ...(e.input ? { input: e.input } : {}) });
+    v.blocks.push({
+      kind: "tool",
+      id: e.toolId,
+      name: e.name,
+      summary: e.summary,
+      status: "running",
+      at: e.ts,
+      ...(e.input ? { input: e.input } : {}),
+      ...(e.parentId ? { parentId: e.parentId } : {}),
+    });
   },
   tool_result(v, e) {
     const i = v.blocks.findIndex((b) => b.kind === "tool" && b.id === e.toolId);

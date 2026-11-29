@@ -5,6 +5,7 @@ import { useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSe
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus } from './AgentStatus'
+import { SubagentsCard } from './SubagentsCard'
 import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
@@ -18,7 +19,7 @@ import { SEND_KEY } from './Reply'
 import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
-import { currentStep, stepLabel } from '../lib/progress'
+import { currentStep, stepLabel, subagents } from '../lib/progress'
 
 export type DorkView = NonNullable<ReturnType<typeof useDork>>
 
@@ -316,6 +317,7 @@ export function SessionChat({
   }
   const queueing = useQueueControls(dork, canReply, sendWith, restoreQueued)
   const current = dork.state === 'working' ? currentStep(view.blocks) : {}
+  const agents = useMemo(() => (dork.state === 'working' ? subagents(view.blocks) : []), [dork.state, view.blocks])
   const needsAttention =
     Boolean(dork.needsAttention) ||
     view.blocks.some(
@@ -368,6 +370,7 @@ export function SessionChat({
                 </p>
               )}
               <div>
+                <SubagentsCard agents={agents} onOpen={onOpenSteps} />
                 <AgentStatus
                   state={dork.state}
                   live={live}

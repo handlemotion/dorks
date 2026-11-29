@@ -136,13 +136,14 @@ export function useProgress() {
 }
 
 /**
- * The step the agent is on, for the status line under the transcript: the newest tool call of the latest turn that is still running,
+ * The step the agent is on, for the status line under the transcript: the newest call of its own (not a subagent's) still running,
  * with when it started. A turn with no call running (the agent is writing) has none; `since` is then when the turn began.
  */
 export function currentStep(blocks: readonly Block[]): { tool?: ProgressToolBlock; since?: number } {
   for (let i = blocks.length - 1; i >= 0; i--) {
     const block = blocks[i]
-    if (block.kind === 'tool' && block.status === 'running') return { tool: block, since: block.at }
+    // A subagent's own calls are the agents card's to show; the line says what the agent itself is on.
+    if (block.kind === 'tool' && block.status === 'running' && !block.parentId) return { tool: block, since: block.at }
     if (block.kind === 'user') return { since: block.at }
     if (block.kind === 'turn') return {}
   }
@@ -336,4 +337,53 @@ export function taskSnapshots(blocks: readonly Block[]): Map<string, ProgressTas
 /** The agent's tasks as its newest to-do call left them; none before it made a list. */
 export function latestTasks(blocks: readonly Block[]): ProgressTask[] {
   return [...taskSnapshots(blocks).values()].at(-1) ?? []
+}
+
+/** A subagent the agent started (Claude's `Agent` or `Task` tool), as the agents card under the transcript shows it. */
+export type Subagent = {
+  readonly block: ProgressToolBlock
+  /** What it was asked to do, in a few words (the call's `description`). */
+  readonly title: string
+  /** Its kind (`subagent_type`), when it is not the general one. */
+  readonly type?: string
+  readonly status: 'running' | 'done' | 'failed'
+  /** What it is doing now: its own newest running call, as the status line says it. */
+  readonly step?: string
+  readonly since?: number
+}
+
+const isAgentTool = (name: string) => name === 'Agent' || name === 'Task'
+const GENERAL_AGENTS = new Set(['general-purpose', 'claude', 'fork'])
+/** A call that only launched its agent in the background: its result comes back at once while the agent keeps going. */
+const launchedInBackground = (b: ProgressToolBlock) => b.status === 'ok' && (b.input?.run_in_background === true || /^\s*async agent launched/i.test(b.preview ?? ''))
+
+/**
+ * The subagents of the work since the owner's last message, in the order they started. One counts as running while its call runs;
+ * launched in the background, until the turn that started it ends (the agent hears it finished only in a later turn), or for as long
+ * as one of its own calls runs. Subagents of earlier messages are history: Progress has them.
+ */
+export function subagents(blocks: readonly Block[]): Subagent[] {
+  const start = blocks.findLastIndex((b) => b.kind === 'user') + 1
+  const out: Subagent[] = []
+  for (let i = start; i < blocks.length; i++) {
+    const b = blocks[i]
+    if (b.kind === 'tool' && isAgentTool(b.name) && !b.parentId) out.push(subagent(b, blocks.slice(i + 1)))
+  }
+  return out
+}
+
+/** One subagent call as the card shows it, from the call and everything after it. */
+function subagent(b: ProgressToolBlock, after: readonly Block[]): Subagent {
+  const step = after.findLast((c): c is ProgressToolBlock => c.kind === 'tool' && c.parentId === b.id && c.status === 'running')
+  const turnEnded = after.some((c) => c.kind === 'turn')
+  const running = b.status === 'running' || (launchedInBackground(b) && (!turnEnded || !!step))
+  const type = str(b.input?.subagent_type)
+  return {
+    block: b,
+    title: str(b.input?.description)?.trim() || b.summary || 'Agent',
+    ...(type && !GENERAL_AGENTS.has(type) ? { type } : {}),
+    status: running ? 'running' : b.status === 'error' ? 'failed' : 'done',
+    ...(running && step ? { step: stepLabel(step) } : {}),
+    ...(b.at !== undefined ? { since: b.at } : {}),
+  }
 }

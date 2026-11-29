@@ -31,7 +31,7 @@ function describeDork(name: string, state: DorkState | undefined, live: Live | u
 }
 
 /** A second clock while `on`, for the step's running time. */
-function useSeconds(on: boolean) {
+export function useSeconds(on: boolean) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!on) return
