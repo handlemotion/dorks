@@ -5,11 +5,10 @@ import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstrai
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { CheckIcon, ChevronDownIcon, MoreHorizontalIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
 import { useDorks } from '@dorks/client/react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
 import { ChatRowMenuItems } from './ChatActions'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
@@ -145,10 +144,10 @@ export function ChatList({
 
 /** Room for the PRs (and the conflict mark or the spinner) at the right edge, and for the archive button beside them on hover. Literal, for Tailwind. */
 function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
-  // On hover the row's buttons take its right edge: More, and Mark done before it when the row can be archived.
-  if (!hasPrs) return archivable ? 'group-hover/row:pr-14' : 'group-hover/row:pr-8'
-  if (marked) return archivable ? 'pr-16 group-hover/row:pr-[7rem]' : 'pr-16 group-hover/row:pr-[5.5rem]'
-  return archivable ? 'pr-12 group-hover/row:pr-[6rem]' : 'pr-12 group-hover/row:pr-[4.5rem]'
+  // On hover Mark done takes the row's right edge when the row can be archived.
+  if (!hasPrs) return archivable ? 'group-hover/row:pr-8' : ''
+  if (marked) return archivable ? 'pr-16 group-hover/row:pr-[5.5rem]' : 'pr-16'
+  return archivable ? 'pr-12 group-hover/row:pr-[4.5rem]' : 'pr-12'
 }
 
 const ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', unread: 'Unread', awake: 'Awake', error: 'Error', asleep: 'Asleep' }
@@ -157,9 +156,8 @@ const ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention'
  * A chat row. The leading DorkIcon (flat colours, no gradients) animates in grey while the chat is working, is blue while a finished turn is unread, yellow
  * while the dork waits on the owner, still grey when awake and a grey outline when asleep. The right edge shows the chat's pull
  * requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
- * active (`data-active`, `aria-current`) while its chat is the one in the URL. Hovering the row shows, at its edge, Mark done (with
- * `onArchive`) and More (the PRs move left of them); More and a right click open the chat's menu (ChatActions' ChatRowMenuItems) in the
- * app's own menu, with icons and submenus, in the desktop app too.
+ * active (`data-active`, `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its edge (with
+ * `onArchive`; the PRs move left of it); a right click opens the chat's menu (ChatActions' ChatRowMenuItems) in the app's own menu.
  */
 /**
  * Starts loading a chat before it opens (the client's `prefetchDork`): its rows call it when the pointer rests on them or presses,
@@ -245,34 +243,15 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
           {starter && <PersonAvatar person={starter} size="xs" />}
         </Link>
         {prs.length > 0 && (
-          <PrBadge
-            prs={prs}
-            shipping={shipping}
-            conflict={conflict}
-            className={onArchive ? 'group-hover/row:right-14' : 'group-hover/row:right-8'}
-            onClick={() => void router.navigate({ to, search: { dork: chat.id } })}
-          />
+          <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
         )}
         {onArchive && (
           <Tip label="Mark done">
-            <button type="button" aria-label={`Mark ${chat.title} done`} onClick={() => onArchive(chat.id)} className={`${ROW_BUTTON} right-7`}>
+            <button type="button" aria-label={`Mark ${chat.title} done`} onClick={() => onArchive(chat.id)} className={`${ROW_BUTTON} right-1`}>
               <CheckIcon aria-hidden className="size-3.5" />
             </button>
           </Tip>
         )}
-        <DropdownMenu modal={false}>
-          <Tip label="More">
-            <DropdownMenuTrigger
-              render={<button type="button" aria-label={`More for ${chat.title}`} className={`${ROW_BUTTON} right-1 data-popup-open:bg-foreground/[0.05] data-popup-open:opacity-100`} />}
-              onPointerDown={(e) => setAt({ x: e.clientX, y: e.clientY })}
-            >
-              <MoreHorizontalIcon aria-hidden className="size-3.5" />
-            </DropdownMenuTrigger>
-          </Tip>
-          <DropdownMenuContent align="start" side="right" className="min-w-56">
-            <RowActions id={chat.id} link={link} at={at} active={active} />
-          </DropdownMenuContent>
-        </DropdownMenu>
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-56">
         <RowActions id={chat.id} link={link} at={at} active={active} />
@@ -281,11 +260,11 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
   )
 }
 
-/** A row's hover buttons (Mark done, More): 24px, at the row's right edge, filled only on hover. */
+/** A row's hover button (Mark done): 24px, at the row's right edge, filled only on hover. */
 const ROW_BUTTON =
   'absolute top-1/2 z-20 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden'
 
-/** A row's menu (right click and its hover •••): the chat's actions (ChatActions), read from the sidebar's list once the menu opens. */
+/** A row's right-click menu: the chat's actions (ChatActions), read from the sidebar's list once the menu opens. */
 function RowActions({ id, link, at, active }: { id: string; link: () => string; at?: { x: number; y: number }; active: boolean }) {
   const dork = useDorks(false)?.find((d) => d.id === id)
   return dork ? <ChatRowMenuItems dork={dork} link={link} at={at} active={active} /> : null
