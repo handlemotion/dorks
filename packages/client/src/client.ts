@@ -440,15 +440,23 @@ export class DorksClient {
   private dorkChanged(dorkId: string) {
     this.invalidate(`dork:${dorkId}`);
     // The org runtime (a cloud org) only says which session changed: its row in the lists moved too (state, preview, title).
-    if (this.cfg.cloud) this.invalidateListsSoon();
+    if (!this.cfg.cloud) return;
+    // Its open transcript catches up too: s2 alone carries it, and a read that is not placed yet or stalled (a new session's,
+    // while its box starts) would otherwise leave the first message out until the next send.
+    this.changedFeeds.add(dorkId);
+    this.invalidateListsSoon();
   }
 
   private listsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Cloud sessions that changed since the lists were last read again: their open transcripts are tailed with them. */
+  private readonly changedFeeds = new Set<string>();
   /** The session lists read again once for a burst of cloud session changes (a turn sends several), at most every 750 ms. */
   private invalidateListsSoon() {
     this.listsTimer ??= setTimeout(() => {
       this.listsTimer = undefined;
       this.invalidate("dorks");
+      for (const id of this.changedFeeds) this.tailFeed(id);
+      this.changedFeeds.clear();
     }, 750);
   }
 
