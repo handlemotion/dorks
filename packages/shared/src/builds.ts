@@ -115,6 +115,8 @@ export const previewRunStep = z.object({
   label: z.string().min(1).max(120),
   state: z.enum(["pending", "running", "passed", "failed", "skipped"]),
   detail: z.string().max(200).optional(),
+  /** A step that failed without stopping the run (Compare, when the change regressed): what went wrong, one line each. */
+  issues: z.array(z.string().max(300)).max(20).optional(),
 });
 export type PreviewRunStep = z.infer<typeof previewRunStep>;
 

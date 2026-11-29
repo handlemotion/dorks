@@ -560,9 +560,9 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
 const AgentEntry = memo(
   function AgentEntry({ id, blocks, onOpenSteps }: { id: string; blocks: AgentBlock[]; onOpenSteps?: (keys: string[]) => void }) {
     return (
-      // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on the right
-      // for cards that bleed past the column (`CARD_BLEED`), without moving the layout.
-      <MessageScrollerItem messageId={id} className="-mt-7 -mr-[var(--card-bleed,0px)] pt-7 pr-[var(--card-bleed,0px)]">
+      // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on both sides for cards that bleed past the column
+      // (`CARD_BLEED`), without moving the layout.
+      <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
         <Message {...{ [REPLY_SOURCE]: '' }}>
           <MessageContent className="gap-3">
             {turns(blocks).map((turn, i) => (

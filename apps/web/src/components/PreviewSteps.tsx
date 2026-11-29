@@ -1,9 +1,13 @@
+import { CircleXIcon } from 'lucide-react'
 import { cn } from 'cn'
-import type { PreviewRun } from '@dorks/shared'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
+import type { PreviewRun, PreviewRunStep } from '@dorks/shared'
 import { STAGE_ICON } from './ShipCard'
 
 // The Preview environment run's steps as rows: one per floor of the graphic, top floor first, 36px each, divided by hairlines. The step
-// in play (the one running, or the last one once the run is done) is in the foreground colour; every other step is muted.
+// in play (the one running, or the last one once the run is done) is in the foreground colour; every other step is muted. The step that
+// stopped the run sits in a solid red frame, 4px wide and taller at the bottom, where the run's error is written in white. A step that
+// failed without stopping it (Compare, on a regression) counts its issues at the far right; hovering the count lists them.
 
 export function PreviewSteps({ run, link, className }: { run: PreviewRun; link?: string | null; className?: string }) {
   const n = run.steps.length
@@ -14,14 +18,31 @@ export function PreviewSteps({ run, link, className }: { run: PreviewRun; link?:
     <ol aria-label="steps" className={cn('flex min-w-0 flex-col', className)}>
       {rows.map(({ step, i }) => {
         const look = STAGE_ICON[step.state]
+        // Only the step that stopped the run is terminal; a failed step of a finished run has its issues instead.
+        const terminal = step.state === 'failed' && run.status === 'failed'
+        const issues = step.state === 'failed' && !terminal && step.issues?.length ? step.issues : null
         const body = (
           <>
             <look.icon aria-label={look.label} className={'size-4 shrink-0 ' + look.className} />
             <span className={cn('min-w-0 truncate', i === current ? 'text-foreground' : 'text-muted-foreground')}>{step.label}</span>
-            {step.detail && <span className={cn('ml-auto shrink-0 truncate pl-3 tabular-nums', step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{step.detail}</span>}
+            {issues ? (
+              <Issues step={step} issues={issues} />
+            ) : (
+              step.detail && <span className={cn('ml-auto shrink-0 truncate pl-3 tabular-nums', step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{step.detail}</span>
+            )}
           </>
         )
-        const cls = 'flex h-9 min-w-0 items-center gap-2 px-[calc(var(--card-bleed,15px)-1px)] text-sm'
+        const error = terminal ? run.error : null
+        const cls = cn('flex h-9 min-w-0 items-center gap-2 text-sm', error ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'px-[calc(var(--card-bleed,15px)-1px)]')
+        if (error)
+          return (
+            <li key={i} data-step={step.state} className="bg-destructive p-1 dark:bg-red-700">
+              <div className={cls}>{body}</div>
+              <p data-selectable className="px-[calc(var(--card-bleed,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white">
+                {error}
+              </p>
+            </li>
+          )
         return (
           <li key={i} data-step={step.state} className="border-b border-surface-line last:border-b-0">
             {link && i === n - 1 && run.status === 'done' ? (
@@ -35,5 +56,32 @@ export function PreviewSteps({ run, link, className }: { run: PreviewRun; link?:
         )
       })}
     </ol>
+  )
+}
+
+function Issues({ step, issues }: { step: PreviewRunStep; issues: string[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        openOnHover
+        delay={80}
+        aria-label={issues.length + ' issues'}
+        className="ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] pr-1 pl-2 text-destructive tabular-nums hover:bg-foreground/[0.05] data-popup-open:bg-foreground/[0.05]"
+      >
+        {issues.length}
+        <CircleXIcon className="size-4 fill-red-500 text-surface dark:fill-red-400" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuGroup>
+          {step.detail && <DropdownMenuLabel>{step.detail}</DropdownMenuLabel>}
+          {issues.map((t, i) => (
+            <DropdownMenuItem key={i} onClick={() => void navigator.clipboard?.writeText(t)} className="h-auto items-start py-1.5">
+              <CircleXIcon className="mt-0.5 size-4 shrink-0 fill-red-500 text-white! dark:fill-red-400" />
+              <span className="min-w-0 break-words whitespace-normal">{t}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

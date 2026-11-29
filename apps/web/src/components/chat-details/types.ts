@@ -53,4 +53,4 @@ export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' 
 export type TabKey = Panel | `pr:${string}` | `new:${string}`
 
 export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer', 'preview']
-export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer', preview: 'Preview env' }
+export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer', preview: 'Prod check' }

@@ -683,7 +683,7 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
   if (borrowed) notes.push(borrowed);
   await setup(plan.setup, repo, repo, halfEnv("head"), log, "head");
   steps.set("setup", basePlan.setup || plan.setup ? "passed" : "skipped");
-  const load = `${common.rounds}×${common.perRound}`;
+  const load = `${common.rounds * common.perRound} requests`;
   const half = async (which: "base" | "head", p: Plan, dir: string) => {
     steps.set(which, "running", load);
     const rounds = await runHalf(p, dir, halfEnv(which), scripts, { ...common, label: which });
