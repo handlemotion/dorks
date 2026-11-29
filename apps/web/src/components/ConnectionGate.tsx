@@ -275,7 +275,7 @@ function DesktopLinks() {
       onOpenRoute((route) => {
         const invite = /^\/invite\/([\w-]+)$/.exec(route)
         if (invite) void navigate({ to: '/invite/$id', params: { id: invite[1]! } })
-        else if (route === '/settings/phone') void navigate({ to: '/settings/$page', params: { page: 'phone' } })
+        else if (route === '/settings/phone' || route === '/settings/computer') void navigate({ to: '/settings/$page', params: { page: 'computer' } })
         else if (route.startsWith('/auth?')) {
           const q = new URLSearchParams(route.slice('/auth?'.length))
           void navigate({ to: '/auth', search: { code: q.get('code') ?? undefined, state: q.get('state') ?? undefined } })

@@ -37,7 +37,7 @@ function InvitePage() {
     })
   const body = !signedIn ? (
     <EmptyState figure="drawer" title="Sign in to accept the invitation" description="Use the email address the invitation was sent to.">
-      <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'cloud' } })}>
+      <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
         Sign in
       </Button>
     </EmptyState>

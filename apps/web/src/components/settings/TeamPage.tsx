@@ -19,9 +19,6 @@ import {
 } from '@dorks/ui/dropdown-menu'
 import { usePending } from '../../lib/pending'
 import { openExternal } from '../../lib/desktop'
-import { connectGithub, useCloudGithub } from '../../lib/githubApp'
-import { useDorksClient } from '@dorks/client/react'
-import { OwnerAvatar } from '../RepoAvatar'
 import { isTeamOrg, orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { EmptyState } from '../EmptyState'
 import { CreateOrgDialog, OrgMark } from '../OrgSwitcher'
@@ -29,11 +26,23 @@ import { isAdminRole } from './access'
 import { moveTargets, MoveIntoTeam, showsWhereItRuns, WhereItRuns } from './MoveToCloud'
 import { PictureRow } from './PictureRow'
 import { PersonAvatar } from '../Teammates'
-import { SettingsButtonRow, SettingsGroup, SettingsGroupFooter, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsStatus } from './kit'
+import {
+  SettingsGroup,
+  SettingsSaveButton,
+  SettingsInputRow,
+  SettingsPageSkeleton,
+  SettingsRow,
+  SettingsSection,
+  SettingsSections,
+  SettingsSelectRow,
+  SettingsSkeletonGroup,
+  SettingsStatus,
+} from './kit'
 
 // Settings › Organization: the Dorks Cloud org you work in now (the sidebar switcher's), through Better Auth's organization endpoints
-// on the relay (the local server forwards them with your session). Everyone sees the members; admins invite, change roles, remove and
-// cancel invitations; owners rename it, change its logo and delete it. A personal org has only you.
+// on the relay (the local server forwards them with your session). Its name, logo and plan (owners rename it, change its logo and
+// manage billing), where it runs, its members (admins invite, change roles, remove and cancel invitations), and leaving or deleting it.
+// A personal org has only you. Its GitHub connection is on Connections.
 
 const ROLES = [
   { value: 'member', label: 'Member' },
@@ -53,13 +62,13 @@ export function TeamPage() {
   if (!place?.cloud?.user)
     return (
       <EmptyState figure="cabinet" title="Not signed in to Dorks Cloud" description="Organizations share chats and servers with the people in them.">
-        <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'cloud' } })}>
+        <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
           Sign in
         </Button>
       </EmptyState>
     )
   const org = place.org ?? place.personal
-  if (!org) return <p className="px-4 text-sm text-muted-foreground">Loading…</p>
+  if (!org) return <SettingsPageSkeleton />
   return <Team key={org.id} place={place} org={org} />
 }
 
@@ -74,37 +83,37 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   return (
     <SettingsSections>
       <About place={place} org={org} owner={role === 'owner'} />
-      {role === 'owner' && org.plan === 'teams' && <Billing place={place} org={org} />}
-      {/* Members, roles, invitations and leaving are team things (isTeamOrg): a personal org has only you. */}
-      {!isTeamOrg(org) && <Personal />}
       {showsWhereItRuns(org, serverOrg) && <WhereItRuns place={place} org={org} admin={admin} />}
       {targets.length > 0 && <MoveIntoTeam place={place} targets={targets} />}
-      {place.target.kind === 'cloud' && place.target.org.id === org.id && <Github />}
-      {isTeamOrg(org) && <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} />}
-      {admin && isTeamOrg(org) && <Invite place={place} org={org} detail={detail} />}
+      {/* Members, roles, invitations and leaving are team things (isTeamOrg): a personal org has only you. */}
+      {isTeamOrg(org) ? <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} /> : <Personal />}
+      {isTeamOrg(org) && admin && <Invite place={place} org={org} detail={detail} />}
       {isTeamOrg(org) && <Leave place={place} org={org} owner={role === 'owner'} />}
     </SettingsSections>
   )
 }
 
+/** Its name and logo (an owner edits them), and its plan, with Manage billing for the owner of a paid one. */
 function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
   const [name, setName] = useState(org.name)
   const [saved, setSaved] = useState(false)
   const { run, pending, error } = usePending()
-  // The plan and what it gives; the personal org is always yours, on Dorks Local unless it pays for more.
+  // The personal org is always yours, on Dorks Free unless it pays for more.
   const id = org.plan ?? 'local'
-  const plan = `${org.personal ? 'Personal, ' : ''}${PLAN_NAMES[id]}. ${PLAN_SUMMARIES[id]}`
+  const plan = <PlanRow org={org} owner={owner} summary={PLAN_SUMMARIES[id]} name={PLAN_NAMES[id]} />
   if (!owner || org.personal)
     return (
       <SettingsSection title="Organization">
         <SettingsGroup>
-          <SettingsRow label={<NameWithMark org={org} place={place} />} description={plan} />
+          <SettingsRow label={<NameWithMark org={org} place={place} />} />
+          {plan}
         </SettingsGroup>
       </SettingsSection>
     )
   return (
-    <SettingsSection title="Organization" description={plan}>
+    <SettingsSection title="Organization" actions={<SettingsSaveButton form="organization-form" disabled={!name.trim() || name.trim() === org.name} pending={pending} />}>
       <SettingsGroup
+        id="organization-form"
         label="organization"
         onSubmit={() => {
           setSaved(false)
@@ -123,13 +132,7 @@ function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
           onRemove={() => place.home.actions.cloudSetOrgLogo(org.id, null)}
         />
         <SettingsInputRow id="org-name" label="Name" aria-label="organization name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        <SettingsGroupFooter
-          action={
-            <Button type="submit" size="sm" disabled={pending || !name.trim() || name.trim() === org.name}>
-              Save
-            </Button>
-          }
-        />
+        {plan}
       </SettingsGroup>
       <SettingsStatus saved={saved} error={error} />
     </SettingsSection>
@@ -137,11 +140,13 @@ function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
 }
 
 /**
- * The owner's way to Stripe's customer portal for a paid org: payment method, invoices, switching monthly and yearly, cancelling. A
- * subscription to the retired Dorks Cloud plan reads as Teams and is managed here too.
+ * The plan, and for the owner of a paid org the way to Stripe's customer portal: payment method, invoices, switching monthly and
+ * yearly, cancelling. A subscription to the retired Dorks Cloud plan reads as Teams and is managed here too.
  */
-function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
+function PlanRow({ org, owner, name, summary }: { org: CloudOrg; owner: boolean; name: string; summary: string }) {
+  const place = useCloudPlace()!
   const { run, pending, error } = usePending()
+  const billing = owner && org.plan === 'teams'
   const open = () =>
     void run(async () => {
       try {
@@ -155,74 +160,17 @@ function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
       }
     })
   return (
-    <SettingsSection title="Billing">
-      <SettingsGroup>
-        <SettingsButtonRow
-          label="Plan and payment"
-          description="Change the payment method, see invoices, switch between monthly and yearly, or cancel."
-          actionLabel={pending ? 'Opening…' : 'Manage billing'}
-          onAction={open}
-          disabled={pending}
-        />
-      </SettingsGroup>
-      <SettingsStatus error={error} />
-    </SettingsSection>
-  )
-}
-
-/**
- * A cloud org's GitHub: the accounts the Dorks Agents app is installed on (each with GitHub's settings page for it, where repositories
- * are added), and for an owner or admin, installing it (GitHub's round trip comes back here).
- */
-function Github() {
-  const github = useCloudGithub()
-  const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
-  if (!github) return null
-  const installations = github.connection?.installations ?? []
-  const connect = () => void run(() => connectGithub(actions, 'settings'))
-  return (
-    <SettingsSection title="GitHub" description="Sessions work in the repositories the Dorks Agents app can reach.">
-      <SettingsGroup label="github">
-        {installations.map((i) => (
-          <SettingsRow
-            key={i.id}
-            label={
-              <span className="inline-flex items-center gap-2">
-                <OwnerAvatar owner={i.account} />
-                {i.account}
-              </span>
-            }
-            description={`${i.accountType === 'Organization' ? 'Organization' : 'Account'} · ${i.suspended ? 'Suspended on GitHub' : 'Connected'}`}
-            control={
-              i.manageUrl && (
-                <Button size="sm" variant="outline" onClick={() => openExternal(i.manageUrl!)}>
-                  Manage on GitHub
-                </Button>
-              )
-            }
-          />
-        ))}
-        {!installations.length && (
-          <SettingsRow
-            label="Not connected"
-            description={github.connection && !github.connection.configured ? 'This Dorks Cloud server has no GitHub app yet.' : 'Install Dorks Agents on GitHub and pick its repositories.'}
-          />
-        )}
-        {github.admin && github.connection?.configured && (
-          <SettingsGroupFooter
-            action={
-              <Button size="sm" variant={installations.length ? 'outline' : 'default'} disabled={pending} onClick={connect}>
-                {installations.length ? 'Connect another account' : 'Connect GitHub'}
-              </Button>
-            }
-          >
-            Opens GitHub in your browser, then comes back here.
-          </SettingsGroupFooter>
-        )}
-      </SettingsGroup>
-      <SettingsStatus error={error} />
-    </SettingsSection>
+    <SettingsRow
+      label={name}
+      description={error ? <span className="text-destructive">{error}</span> : summary}
+      control={
+        billing && (
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={open}>
+            {pending ? 'Opening…' : 'Manage billing'}
+          </Button>
+        )
+      }
+    />
   )
 }
 
@@ -243,8 +191,7 @@ function Personal() {
     <SettingsSection title="Share with others">
       <SettingsGroup>
         <SettingsRow
-          label="This is your personal organization"
-          description="Create an organization to share chats and servers with friends or colleagues."
+          label="Your personal organization"
           control={
             <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
               Create organization
@@ -270,34 +217,37 @@ function Members({ place, org, detail, meId, myRole }: { place: CloudPlace; org:
   // An admin manages members and admins; only an owner touches an owner.
   const canManage = (m: CloudMember) => m.userId !== meId && isAdminRole(myRole) && (strongest(m.role) !== 'owner' || myRole === 'owner')
   return (
-    <SettingsSection title={detail ? `Members (${members.length})` : 'Members'}>
-      <SettingsGroup label="members">
-        {!detail && <SettingsRow label="Loading…" />}
-        {members.map((m) => (
-          <SettingsRow
-            key={m.id}
-            label={
-              <span className="inline-flex items-center gap-2">
-                <PersonAvatar person={{ id: m.userId, name: m.user.name || m.user.email }} size="xs" />
-                {m.userId === meId ? `${m.user.name || m.user.email} (you)` : m.user.name || m.user.email}
-              </span>
-            }
-            description={m.user.email}
-            control={
-              canManage(m) ? (
-                <MemberMenu
-                  member={m}
-                  owner={myRole === 'owner'}
-                  onRole={(role) => void run(() => place.home.actions.cloudOrgAction('update-member-role', { organizationId: org.id, memberId: m.id, role }))}
-                  onRemove={() => void run(() => place.home.actions.cloudOrgAction('remove-member', { organizationId: org.id, memberIdOrEmail: m.id }))}
-                />
-              ) : (
-                <span className="text-sm text-muted-foreground">{roleLabel(m.role)}</span>
-              )
-            }
-          />
-        ))}
-      </SettingsGroup>
+    <SettingsSection title="Members">
+      {!detail ? (
+        <SettingsSkeletonGroup rows={3} />
+      ) : (
+        <SettingsGroup label="members">
+          {members.map((m) => (
+            <SettingsRow
+              key={m.id}
+              label={
+                <span className="inline-flex items-center gap-2">
+                  <PersonAvatar person={{ id: m.userId, name: m.user.name || m.user.email }} size="xs" />
+                  {m.userId === meId ? `${m.user.name || m.user.email} (you)` : m.user.name || m.user.email}
+                </span>
+              }
+              description={m.user.email}
+              control={
+                canManage(m) ? (
+                  <MemberMenu
+                    member={m}
+                    owner={myRole === 'owner'}
+                    onRole={(role) => void run(() => place.home.actions.cloudOrgAction('update-member-role', { organizationId: org.id, memberId: m.id, role }))}
+                    onRemove={() => void run(() => place.home.actions.cloudOrgAction('remove-member', { organizationId: org.id, memberIdOrEmail: m.id }))}
+                  />
+                ) : (
+                  <span className="text-sm text-muted-foreground">{roleLabel(m.role)}</span>
+                )
+              }
+            />
+          ))}
+        </SettingsGroup>
+      )}
       <SettingsStatus error={error} />
     </SettingsSection>
   )
@@ -339,8 +289,9 @@ function Invite({ place, org, detail }: { place: CloudPlace; org: CloudOrg; deta
   const cancel = usePending()
   const pendingInvites = (detail?.invitations ?? []).filter((i) => i.status === 'pending')
   return (
-    <SettingsSection title="Invite" description="They get an email with a link and a code. A plan is one price for the organization; a fair-use limit caps its members.">
+    <SettingsSection title="Invite" actions={<SettingsSaveButton form="invite-form" label="Invite" disabled={!email.includes('@')} pending={pending} />}>
       <SettingsGroup
+        id="invite-form"
         label="invite"
         onSubmit={() => {
           setSent(false)
@@ -353,13 +304,6 @@ function Invite({ place, org, detail }: { place: CloudPlace; org: CloudOrg; deta
       >
         <SettingsInputRow id="invite-email" label="Email" aria-label="invite email" type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         <SettingsSelectRow label="Role" value={role} options={[...ROLES]} onValueChange={(v) => setRole(v)} />
-        <SettingsGroupFooter
-          action={
-            <Button type="submit" size="sm" disabled={pending || !email.includes('@')}>
-              Invite
-            </Button>
-          }
-        />
       </SettingsGroup>
       <SettingsStatus saved={sent} error={error} />
       {pendingInvites.length > 0 && (
@@ -370,8 +314,8 @@ function Invite({ place, org, detail }: { place: CloudPlace; org: CloudOrg; deta
               label={i.email}
               description={`${roleLabel(i.role)} · waiting, expires ${new Date(i.expiresAt).toLocaleDateString()}`}
               control={
-                <Button size="sm" variant="outline" disabled={cancel.pending} onClick={() => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id }))}>
-                  Cancel
+                <Button size="sm" variant="destructive" disabled={cancel.pending} onClick={() => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id }))}>
+                  Revoke
                 </Button>
               }
             />
@@ -392,13 +336,12 @@ function Leave({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
     void navigate({ to: '/dorks', search: {} })
   }
   return (
-    <SettingsSection title="Leave">
-      <SettingsGroup>
+    <SettingsSection title="Danger zone">
+      <SettingsGroup label="danger zone">
         <SettingsRow
           label="Leave organization"
-          description="Its chats and servers go away from your switcher."
           control={
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await place.home.actions.cloudOrgAction('leave', { organizationId: org.id }), gone()))}>
+            <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(async () => (await place.home.actions.cloudOrgAction('leave', { organizationId: org.id }), gone()))}>
               Leave
             </Button>
           }
@@ -406,7 +349,7 @@ function Leave({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
         {owner && (
           <SettingsRow
             label="Delete organization"
-            description="For everyone in it. Its hosted server stops."
+            description="For everyone in it. This cannot be undone"
             control={
               <Button size="sm" variant="destructive" disabled={pending} onClick={() => setDeleting(true)}>
                 Delete

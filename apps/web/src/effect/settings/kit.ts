@@ -7,14 +7,23 @@ import { cn } from 'cn'
  * are here; port the rest of kit.tsx as pages move over, and delete kit.tsx once no React page uses it.
  */
 
+/** A section's anchor, for the page's table of contents (as in kit.tsx). */
+const sectionId = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
 /** The page's stack of sections, 32px apart. */
 export const SettingsSections = <M>(h: Html.H<M>) => h.div.class('flex flex-col gap-8')
 
 /** A titled set of groups. The title is a muted label, inset to the rows' text, with an optional one-line description. */
 export const SettingsSection = <M, C extends View.Children<M>>(h: Html.H<M>, options: { readonly title: string; readonly description?: string; readonly children: C }) =>
   h.section
+    .attr('id', sectionId(options.title))
+    .attr('data-settings-section', options.title)
     .attr('aria-label', options.title)
-    .class(cn('flex min-w-0 flex-col', options.description ? 'gap-3' : 'gap-2'))
+    .class(cn('flex min-w-0 scroll-mt-8 flex-col', options.description ? 'gap-3' : 'gap-2'))
     .children(
       h.div
         .class('flex min-h-7 items-center justify-between gap-3 px-4')

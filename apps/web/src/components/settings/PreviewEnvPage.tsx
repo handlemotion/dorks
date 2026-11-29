@@ -8,7 +8,20 @@ import { Progress } from '@dorks/ui/progress'
 import { Switch } from '@dorks/ui/switch'
 import { isDesktop, openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
-import { SettingsGroup, SettingsGroupBody, SettingsGroupFooter, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsStatus, SettingsValueRow } from './kit'
+import {
+  SettingsGroup,
+  SettingsGroupBody,
+  SettingsSaveButton,
+  SettingsInputRow,
+  SettingsPageSkeleton,
+  SettingsRow,
+  SettingsSection,
+  SettingsSections,
+  SettingsSelectRow,
+  SettingsSkeletonRows,
+  SettingsStatus,
+  SettingsValueRow,
+} from './kit'
 
 // Settings › Preview environment (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
 // its own. Two ways in, each a click or two: Connect Neon (the team's own Neon account; pick production), or hosted (Dorks runs a Neon
@@ -56,7 +69,7 @@ export function PreviewEnvPage() {
   }, [busy, awaiting, load])
 
   if (missing || (view && !view.allowed)) return <UpgradePrompt />
-  if (!view) return <p className="px-4 text-sm text-muted-foreground">Loading…</p>
+  if (!view) return <SettingsPageSkeleton />
   const act = (fn: () => Promise<unknown>) => void run(async () => (await fn(), await load()))
   return <PreviewEnvBody view={view} act={act} pending={pending} error={error} awaiting={!!awaiting} />
 }
@@ -64,16 +77,11 @@ export function PreviewEnvPage() {
 function PreviewEnvBody({ view, act, pending, error, awaiting }: { view: PreviewEnvView; error: string; awaiting: boolean } & Act) {
   return (
     <SettingsSections>
-      <SettingsSection
-        title="Preview environment"
-        description="Sessions test against a scrubbed copy of production: each gets a database branch of its own, with personal data masked. The Validation Engine still checks every change on the session's own servers."
-      >
-        {!view.source && view.mode !== 'hosted' && !view.neon.connected && <Choose view={view} act={act} pending={pending} />}
-        {view.neon.connected && !view.source && <PickProduction act={act} pending={pending} />}
-        {awaiting && <HostedUrl view={view} act={act} pending={pending} />}
-        {view.source && <Status view={view} act={act} pending={pending} />}
-        <SettingsStatus error={error} />
-      </SettingsSection>
+      {!view.source && view.mode !== 'hosted' && !view.neon.connected && <Choose view={view} act={act} pending={pending} />}
+      {view.neon.connected && !view.source && <PickProduction act={act} pending={pending} />}
+      {awaiting && <HostedUrl view={view} act={act} pending={pending} />}
+      {view.source && <Status view={view} act={act} pending={pending} />}
+      <SettingsStatus error={error} />
       {view.allowance && <Allowance allowance={view.allowance} />}
       {view.source && view.rules && <Rules view={view} act={act} pending={pending} />}
       {(view.neon.connected || view.mode === 'hosted') && <Disconnect hosted={view.mode === 'hosted'} act={act} pending={pending} />}
@@ -84,7 +92,7 @@ function PreviewEnvBody({ view, act, pending, error, awaiting }: { view: Preview
 function Disconnect({ hosted, act, pending }: { hosted: boolean } & Act) {
   const { api } = useDorksClient()
   return (
-    <SettingsSection title="Disconnect">
+    <SettingsSection title="Danger zone">
       <SettingsGroup label="disconnect">
         <SettingsRow
           label={hosted ? 'Delete the hosted copy' : 'Disconnect Neon'}
@@ -112,7 +120,7 @@ const count = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 function Allowance({ allowance: a }: { allowance: PreviewEnvAllowance }) {
   const paused = [a.paused.traces, a.paused.data].filter((p): p is string => !!p)
   return (
-    <SettingsSection title="This month" description={`Included with Dorks Teams. Resets ${resetDay(a.resetsAt)}. Usage is read every hour.`}>
+    <SettingsSection title="This month" description={`Resets ${resetDay(a.resetsAt)}`}>
       <SettingsGroup label="allowance">
         {paused.map((p) => (
           <SettingsGroupBody key={p} role="alert" className="text-amber-700 dark:text-amber-400">
@@ -153,11 +161,11 @@ function Meter({ label, meter, unit }: { label: string; meter: PreviewEnvMeter; 
 function UpgradePrompt() {
   return (
     <SettingsSections>
-      <SettingsSection title="Preview environment" description="Sessions test against a scrubbed copy of production, each on a database branch of its own.">
+      <SettingsSection title="Preview environment">
         <SettingsGroup label="upgrade">
           <SettingsRow
             label="Comes with Dorks Teams"
-            description="Upgrade the organization to set it up. Until then, sessions test with the Validation Engine on their own servers."
+            description="Sessions test against a masked copy of production. Upgrade to set it up"
             control={
               <Button size="sm" render={<Link to="/settings/$page" params={{ page: 'organization' }} />}>
                 Upgrade
@@ -194,51 +202,45 @@ function Choose({ view, act, pending }: { view: PreviewEnvView } & Act) {
     })
   return (
     <>
-      <SettingsGroup label="connect neon">
-        <SettingsRow
-          label="Your Neon"
-          description="Production is on Neon: sign in, then click your production project. Masking, the first copy and the nightly refresh are set up for you."
-          control={
-            view.neon.oauthAvailable ? (
-              <Button type="button" size="sm" disabled={pending} onClick={connect}>
-                Connect Neon
-              </Button>
-            ) : undefined
-          }
-        />
-        {!view.neon.oauthAvailable && (
-          <SettingsInputRow
-            id="neon-api-key"
-            label="Neon API key"
-            description="Neon sign-in is not available here yet. A key works the same; it never leaves Dorks."
-            type="password"
-            autoComplete="off"
-            placeholder="napi_…"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            trailing={
-              <Button type="button" size="sm" disabled={pending || !apiKey.trim()} onClick={() => act(() => api.previewEnvApiKey(apiKey.trim()))}>
-                Connect
-              </Button>
-            }
-          />
-        )}
-      </SettingsGroup>
-      {view.hosted.available && (
-        <SettingsGroup label="hosted by dorks">
-          <SettingsRow
-            label="Hosted by Dorks"
-            description="No Neon account needed. Your setup agent finds the app’s database; you give a read-only URL once, in a secure form. Dorks keeps the copy in a Neon project of your team’s own."
-          />
-          {regions.length > 0 && <SettingsSelectRow label="Region" value={region} options={regions.map((r) => ({ value: r.id, label: r.name }))} onValueChange={setRegion} />}
-          <SettingsGroupFooter
-            action={
-              <Button type="button" size="sm" variant="outline" disabled={pending || !region} onClick={() => act(() => api.previewEnvHosted(region))}>
-                Use hosted
-              </Button>
-            }
-          />
+      {/* Production on Neon: sign in, then pick the production project; masking, the first copy and the nightly refresh follow. */}
+      <SettingsSection
+        title="Your Neon"
+        actions={
+          view.neon.oauthAvailable ? (
+            <Button type="button" size="sm" disabled={pending} onClick={connect}>
+              Connect Neon
+            </Button>
+          ) : (
+            <SettingsSaveButton form="neon-key-form" label="Connect" disabled={!apiKey.trim()} pending={pending} />
+          )
+        }
+      >
+        <SettingsGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.previewEnvApiKey(apiKey.trim()))}>
+          {view.neon.oauthAvailable ? (
+            <SettingsRow label="Neon account" description="Not connected" />
+          ) : (
+            <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          )}
         </SettingsGroup>
+      </SettingsSection>
+      {/* No Neon account: the setup agent finds the app's database, the owner gives a read-only URL once, Dorks keeps the copy. */}
+      {view.hosted.available && (
+        <SettingsSection
+          title="Hosted by Dorks"
+          actions={
+            <Button type="button" size="sm" disabled={pending || !region} onClick={() => act(() => api.previewEnvHosted(region))}>
+              Use hosted
+            </Button>
+          }
+        >
+          <SettingsGroup label="hosted by dorks">
+            {regions.length > 0 ? (
+              <SettingsSelectRow label="Region" value={region} options={regions.map((r) => ({ value: r.id, label: r.name }))} onValueChange={setRegion} />
+            ) : (
+              <SettingsSkeletonRows rows={1} />
+            )}
+          </SettingsGroup>
+        </SettingsSection>
       )}
     </>
   )
@@ -256,47 +258,51 @@ function PickProduction({ act, pending }: Act) {
     )
   }, [api])
   return (
-    <SettingsGroup label="production">
-      <SettingsRow label="Which project is production?" description="Dorks branches it, masks personal data on the branch, checks it, and only then lets sessions branch from it." />
-      {projects === null && <SettingsRow label="Loading your projects…" />}
-      {projects?.map((p) => (
-        <SettingsRow
-          key={p.id}
-          label={p.name}
-          description={[p.orgName, p.region].filter(Boolean).join(' · ')}
-          control={
-            <Button type="button" size="sm" disabled={pending} onClick={() => act(() => api.previewEnvSource({ projectId: p.id, timezone: tz() }))}>
-              Use as production
-            </Button>
-          }
-        />
-      ))}
-      {!advanced ? (
-        <SettingsGroupFooter
-          action={
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAdvanced(true)}>
-              Production is not on Neon
-            </Button>
-          }
-        />
+    <SettingsSection
+      title="Production"
+      actions={
+        advanced ? (
+          <SettingsSaveButton form="prod-url-form" label="Copy" disabled={!url.trim()} pending={pending} />
+        ) : (
+          <Button type="button" size="sm" variant="ghost" onClick={() => setAdvanced(true)}>
+            Not on Neon
+          </Button>
+        )
+      }
+    >
+      {/* Dorks branches it, masks personal data on the branch, checks it, and only then lets sessions branch from it. */}
+      {advanced ? (
+        <SettingsGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.previewEnvSource({ url: url.trim(), timezone: tz() }))}>
+          <SettingsInputRow
+            id="prod-url"
+            label="Read-only Postgres URL"
+            description="Stored sealed, never shown again"
+            type="password"
+            autoComplete="off"
+            placeholder="postgresql://readonly:…@host/db"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </SettingsGroup>
       ) : (
-        <SettingsInputRow
-          id="prod-url"
-          label="Read-only Postgres URL"
-          description="Copied into a project in your Neon, masked as it is copied. Stored sealed; never shown again or given to a session."
-          type="password"
-          autoComplete="off"
-          placeholder="postgresql://readonly:…@host/db"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          trailing={
-            <Button type="button" size="sm" disabled={pending || !url.trim()} onClick={() => act(() => api.previewEnvSource({ url: url.trim(), timezone: tz() }))}>
-              Copy
-            </Button>
-          }
-        />
+        <SettingsGroup label="production">
+          {projects === null && <SettingsSkeletonRows rows={2} />}
+          {projects?.length === 0 && <SettingsRow label="No projects in your Neon" />}
+          {projects?.map((p) => (
+            <SettingsRow
+              key={p.id}
+              label={p.name}
+              description={[p.orgName, p.region].filter(Boolean).join(' · ')}
+              control={
+                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => api.previewEnvSource({ projectId: p.id, timezone: tz() }))}>
+                  Use as production
+                </Button>
+              }
+            />
+          ))}
+        </SettingsGroup>
       )}
-    </SettingsGroup>
+    </SettingsSection>
   )
 }
 
@@ -304,36 +310,32 @@ function HostedUrl({ view, act, pending }: { view: PreviewEnvView } & Act) {
   const { api } = useDorksClient()
   const [url, setUrl] = useState('')
   return (
-    <SettingsGroup label="production url">
-      <SettingsValueRow label="Hosted by Dorks" value={view.hosted.region ?? 'Default region'} />
-      {view.previewEnv && <SettingsValueRow label="Found by the setup agent" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
-      {view.hosted.awaitingUrl && (
-        <SettingsRow
-          label="The setup session is asking for production’s read URL"
-          description="Answer its secure form there, or here."
-          control={
-            <Button size="sm" variant="outline" render={<Link to="/dorks" search={{ dork: view.hosted.awaitingUrl.sessionId }} />}>
-              Open the session
-            </Button>
-          }
+    <SettingsSection title="Production" actions={<SettingsSaveButton form="hosted-url-form" label="Copy" disabled={!url.trim()} pending={pending} />}>
+      <SettingsGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.previewEnvHostedUrl(url.trim(), tz()))}>
+        <SettingsValueRow label="Hosted by Dorks" value={view.hosted.region ?? 'Default region'} />
+        {view.previewEnv && <SettingsValueRow label="Found by the setup agent" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
+        {view.hosted.awaitingUrl && (
+          <SettingsRow
+            label="The setup session asks for it"
+            control={
+              <Button size="sm" variant="outline" render={<Link to="/dorks" search={{ dork: view.hosted.awaitingUrl.sessionId }} />}>
+                Open the session
+              </Button>
+            }
+          />
+        )}
+        <SettingsInputRow
+          id="hosted-url"
+          label="Read-only Postgres URL"
+          description="Stored sealed, never shown again"
+          type="password"
+          autoComplete="off"
+          placeholder="postgresql://readonly:…@host/db"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
         />
-      )}
-      <SettingsInputRow
-        id="hosted-url"
-        label="Production read URL"
-        description="A read-only role. Stored sealed; never shown again or given to a session or an agent."
-        type="password"
-        autoComplete="off"
-        placeholder="postgresql://readonly:…@host/db"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        trailing={
-          <Button type="button" size="sm" disabled={pending || !url.trim()} onClick={() => act(() => api.previewEnvHostedUrl(url.trim(), tz()))}>
-            Copy
-          </Button>
-        }
-      />
-    </SettingsGroup>
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 
@@ -347,20 +349,31 @@ function sourceLabel(view: PreviewEnvView) {
 }
 
 function Status({ view, act, pending }: { view: PreviewEnvView } & Act) {
+  const { api } = useDorksClient()
   const last = view.builds[0]
+  const busy = last?.state === 'queued' || last?.state === 'running'
   return (
-    <SettingsGroup label="status">
-      <SettingsValueRow label="Production" value={sourceLabel(view)} />
-      <SettingsValueRow
-        label="Scrubbed copy"
-        description={view.parent ? `Built ${when(view.parent.builtAt)}` : undefined}
-        value={last ? BUILD_STATE[last.state] : 'Not built yet'}
-        tone={last ? BUILD_TONE[last.state] : 'muted'}
-        valueTestId="previewEnv-state"
-      />
-      {last && <LastBuild build={last} />}
-      <Refresh view={view} act={act} pending={pending} />
-    </SettingsGroup>
+    <SettingsSection
+      title="Production copy"
+      actions={
+        <Button type="button" size="sm" variant="outline" disabled={pending || busy} onClick={() => act(() => api.previewEnvRebuild())}>
+          Rebuild now
+        </Button>
+      }
+    >
+      <SettingsGroup label="status">
+        <SettingsValueRow label="Production" value={sourceLabel(view)} />
+        <SettingsValueRow
+          label="Scrubbed copy"
+          description={view.parent ? `Built ${when(view.parent.builtAt)}` : undefined}
+          value={last ? BUILD_STATE[last.state] : 'Not built yet'}
+          tone={last ? BUILD_TONE[last.state] : 'muted'}
+          valueTestId="previewEnv-state"
+        />
+        {last && <LastBuild build={last} />}
+        <Refresh view={view} act={act} pending={pending} />
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 
@@ -372,8 +385,6 @@ function LastBuild({ build }: { build: PreviewEnvBuild }) {
 
 function Refresh({ view, act, pending }: { view: PreviewEnvView } & Act) {
   const { api } = useDorksClient()
-  const last = view.builds[0]
-  const busy = last?.state === 'queued' || last?.state === 'running'
   return (
     <>
       {view.refresh && (
@@ -384,13 +395,6 @@ function Refresh({ view, act, pending }: { view: PreviewEnvView } & Act) {
         />
       )}
       {view.hosted.usage && !view.allowance && <SettingsValueRow label="This month" value={`${view.hosted.usage.computeHours} compute h · $${(view.hosted.usage.cents / 100).toFixed(2)}`} />}
-      <SettingsGroupFooter
-        action={
-          <Button type="button" size="sm" variant="outline" disabled={pending || busy} onClick={() => act(() => api.previewEnvRebuild())}>
-            Rebuild now
-          </Button>
-        }
-      />
     </>
   )
 }
@@ -406,7 +410,27 @@ function Rules({ view, act, pending }: { view: PreviewEnvView } & Act) {
   return (
     <SettingsSection
       title="Masking"
-      description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}. A column added later is masked by default when it looks personal, and every copy is checked for email addresses before sessions can use it.`}
+      description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}`}
+      actions={
+        <>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setAll((a) => !a)}>
+            {all ? 'Only personal columns' : 'All columns'}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={pending || !changed}
+            onClick={() =>
+              act(async () => {
+                await api.previewEnvRules(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
+                setEdits({})
+              })
+            }
+          >
+            Save and rebuild
+          </Button>
+        </>
+      }
     >
       <SettingsGroup label="masking rules">
         {shown.map((c) => (
@@ -419,28 +443,6 @@ function Rules({ view, act, pending }: { view: PreviewEnvView } & Act) {
             onValueChange={(s) => setEdits((e) => ({ ...e, [key(c)]: s }))}
           />
         ))}
-        <SettingsGroupFooter
-          action={
-            <>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setAll((a) => !a)}>
-                {all ? 'Only personal columns' : 'All columns'}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={pending || !changed}
-                onClick={() =>
-                  act(async () => {
-                    await api.previewEnvRules(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
-                    setEdits({})
-                  })
-                }
-              >
-                Save and rebuild
-              </Button>
-            </>
-          }
-        />
       </SettingsGroup>
     </SettingsSection>
   )

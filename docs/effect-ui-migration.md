@@ -14,7 +14,7 @@ is the API.
 - **Interop works, in the direction we need first.** An Effect UI component mounts into a DOM node that React owns, receives new props
   from React and sends events back (below, verified in the running app). The reverse, a React component inside an Effect UI view, is
   possible through a Mount (Effect UI's hook for work on a host node) that calls `createRoot`; it is not built yet (phase 3 needs it).
-- **Ported:** Settings > Appearance (`apps/web/src/effect/settings/AppearancePage.ts`), with the settings kit pieces it needs
+- **Ported:** Settings > General, Appearance (`apps/web/src/effect/settings/AppearancePage.ts`), with the settings kit pieces it needs
   (`effect/settings/kit.ts`, `effect/settings/SettingsSelectRow.ts`) and the Base UI Select replaced by `@effect/ui-kit`'s `Select`,
   drawn with `packages/ui`'s select classes. Headless Chromium against `pnpm dev:mock`: the closed page and the dark theme are
   pixel-identical to the React page (0 differing pixels at 2x), the open popup differs by 6 of 3.7M pixels (antialiasing), trigger and

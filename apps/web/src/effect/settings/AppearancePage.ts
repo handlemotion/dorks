@@ -42,11 +42,11 @@ export const AppearancePage = Html.component({
   view: (h) =>
     SettingsSections(h).children(
       SettingsSection(h, {
-        title: 'Theme',
+        title: 'Appearance',
         children: [
           SettingsGroup(h).children(
             SettingsSelectRow(h, {
-              props: { label: 'Appearance', value: h.props.theme, options: THEMES },
+              props: { label: 'Theme', value: h.props.theme, options: THEMES },
               onEmit: { Picked: ({ value }) => AppearancePageMessage.PickedAppearance({ value }) },
             }),
           ),

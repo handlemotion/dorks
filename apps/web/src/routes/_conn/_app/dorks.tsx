@@ -267,7 +267,7 @@ function AgentNotice({ provider }: { provider: AgentProvider }) {
     <p className="mx-5 mb-2 text-sm text-destructive" role="status">
       {provider === 'antigravity' ? (
         <>
-          <Link to="/settings/$page" params={{ page: 'agents' }} className="font-medium underline underline-offset-4">
+          <Link to="/settings/$page" params={{ page: 'connections' }} hash="ai-accounts" className="font-medium underline underline-offset-4">
             Sign in with Google in settings
           </Link>{' '}
           to use Antigravity.

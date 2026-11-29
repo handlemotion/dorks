@@ -118,6 +118,19 @@ The pattern to copy for any toolbar:
 | Comments on a preview or an image | After omni's comments (`components/preview/`): a round bubble with a tail at its bottom-left on an element's top-right corner (the first author's initial, the count of messages once answered), passages highlighted amber, the thread beside its bubble (avatar column joined by a line, Resolve and a ••• menu on the first message, a compact reply box). A comment shows only its bubble and thread (and the highlight of a text comment), never an outline of what it points at. Faces, not initials: the owner's GitHub avatar (a plain person glyph without a login) and the agent's own svgl mark (Claude, Codex, OpenCode, Antigravity), on a hairline with no fill. No comments rail. Over the page, panels carry a hairline instead of a shadow. |
 | Resizing | `@dorks/ui/resizable` with `useDefaultLayout` to remember sizes; `@dorks/ui/panel-resize-handle` for the 4 × 32px grip, 6px beside the divider, shown on hover, focus and drag. A click resets the width. |
 
+## Settings pages
+
+Settings, Builds and Automations share the settings kit (`apps/web/src/components/settings/kit.tsx`): a page is titled sections,
+a section holds raised groups of rows, a row is its label on the left and one control on the right.
+
+- **Inputs are 250px, alone in their row** (`SETTINGS_INPUT`). Nothing sits beside an input: no Save, Add, Copy or Open button next to it.
+- **A form's Save is in its section's title row** (`SettingsSaveButton` in the section's `actions`, submitting the group's form by
+  `id`), disabled until something changed. Switches and selects that apply at once need no Save.
+- **Destructive actions are the solid red button** (`variant="destructive"`): delete, remove, leave, disconnect, unpair, revoke, stop and sign out.
+- **Descriptions only where a row cannot be read without one.** A state (`Signed in`, `Not set`) is fine; a sentence explaining the
+  setting usually is not.
+- **Loading is a skeleton** (`SettingsSkeleton`, `SettingsSkeletonGroup`) the size of what lands, never a `Loading…` line.
+
 ## Motion
 
 Instant for selection, short fades for hover, springs only where a library brings them (lightbox, Hairline). Respect reduced
@@ -133,6 +146,7 @@ motion. No animation on tab switches, no layout shifts.
 
 ## Don't
 
+- An input with a button floating beside it (Save, Add, Copy, Open), or a footer under a group holding its Save: the Save goes in the section's title row, the input stays alone at 250px.
 - Shadows (outside dropdown menus), glows, blur (outside the lightbox's backdrop), gradients, glass.
 - A third font size, or `font-semibold`/`font-bold`.
 - Pills (except onboarding's step buttons) or radii other than the ones above.

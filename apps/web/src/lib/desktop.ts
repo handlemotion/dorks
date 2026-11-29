@@ -121,7 +121,7 @@ function drainShell() {
 
 /**
  * `dorks://` links the desktop app receives (an invitation, a pairing code; docs/desktop.md "Links"), as UI routes (`/invite/<id>`,
- * `/settings/phone`). Each subscription first asks the shell for a link that arrived while nothing listened (the one that launched
+ * `/settings/computer`). Each subscription first asks the shell for a link that arrived while nothing listened (the one that launched
  * the app, or one that came during a gate screen), then follows new ones. A route is handled once, by the newest listener mounted
  * when it is ready, so a remount (or React's double mount in development) neither loses it nor opens it twice. Returns an
  * unsubscribe; a no-op in a browser and in a shell that predates links.

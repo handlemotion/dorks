@@ -8,7 +8,7 @@ starts, and fixed for its life.
 
 - The new-session composer has a compact **Cloud / Local** menu next to the repository picker (`apps/web/src/components/LocationMenu.tsx`).
   It appears only when the server says this client may start local dorks (`GET /api/settings` `local.available`). The last pick is
-  remembered as `settings.defaultLocation`, which Settings → Sessions → "Where sessions run" also switches.
+  remembered as `settings.defaultLocation`, which Settings → Sessions → "Start on this Mac" also switches.
 - Repositories come from the connected GitHub account, the same picker as for the cloud. There is no "choose a folder" step: Dorks never
   works in a checkout of the owner's own.
 - The menu says it once: local agents run **unsandboxed, as the owner**. The agent is told the same (`LOCAL_GUIDANCE`,

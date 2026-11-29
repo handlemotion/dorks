@@ -89,8 +89,8 @@ function StepMark({ state }: { state: StepState }) {
   return <span aria-label={state === 'failed' ? 'Failed' : 'To do'} className={`size-3.5 shrink-0 rounded-full border ${state === 'failed' ? 'border-destructive' : 'border-input bg-muted'}`} />
 }
 
-const SettingsLink = ({ page, children }: { page: string; children: ReactNode }) => (
-  <Button size="sm" variant="outline" render={<Link to="/settings/$page" params={{ page }} />} nativeButton={false}>
+const SettingsLink = ({ page, hash, children }: { page: string; hash?: string; children: ReactNode }) => (
+  <Button size="sm" variant="outline" render={<Link to="/settings/$page" params={{ page }} hash={hash} />} nativeButton={false}>
     {children}
   </Button>
 )
@@ -143,7 +143,16 @@ function boatStep(signIn: BoatSignIn | null | undefined): Step {
     case 'failed':
       return { ...step, state: 'failed', detail: signIn.error, trailing: <BoatSignInButton label="Try again" /> }
     default:
-      return { ...step, state: 'todo', detail: 'Install the Boat CLI, or add a Boat API key.', trailing: <SettingsLink page="boat">Add key</SettingsLink> }
+      return {
+        ...step,
+        state: 'todo',
+        detail: 'Install the Boat CLI, or add a Boat API key.',
+        trailing: (
+          <SettingsLink page="connections" hash="boat">
+            Add key
+          </SettingsLink>
+        ),
+      }
   }
 }
 
@@ -259,7 +268,7 @@ function ClaudeTokenForm() {
     >
       <span className="text-xs text-muted-foreground">
         Or run <code className="font-mono">claude setup-token</code> in a terminal and paste the token it prints. Or use{' '}
-        <Link to="/settings/$page" params={{ page: 'agents' }} className="underline underline-offset-4">
+        <Link to="/settings/$page" params={{ page: 'connections' }} hash="ai-accounts" className="underline underline-offset-4">
           Codex
         </Link>
         .
