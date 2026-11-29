@@ -591,3 +591,30 @@ describe("verify gate", () => {
     expect(await fallback.stop({ stop_hook_active: false, session_id: "s2" })).toBeNull();
   });
 });
+
+describe("verification gate", () => {
+  it("holds a PR back once per commit no verification_run started on, only on a box with the engine", async () => {
+    const w = checkout();
+    w.commit("a.txt");
+    const head = w.git("rev-parse", "HEAD");
+    const verified = new Set<string>();
+    let engine: { data: string | null; traces: boolean } | null = { data: "DATABASE_URL", traces: true };
+    const h = service(w.work, { verification: () => engine, verifiedHeads: () => verified });
+    const pre = (command: string) => h.svc.methods["hook.preToolUse"]!({ tool_name: "Bash", tool_input: { command }, cwd: w.dir }) as Promise<any>;
+
+    expect(await pre("pnpm test")).toBeNull();
+    const held = await pre("gh pr create --fill");
+    expect(held.hookSpecificOutput.permissionDecision).toBe("deny");
+    expect(held.hookSpecificOutput.permissionDecisionReason).toContain("verification_run");
+    expect(await pre("gh pr create --fill")).toBeNull(); // asked once: the agent may judge there is nothing to verify
+
+    w.commit("b.txt");
+    verified.add(w.git("rev-parse", "HEAD"));
+    expect(await pre("gh stack submit --auto")).toBeNull(); // a run started on this commit
+    expect(verified.has(head)).toBe(false);
+
+    w.commit("c.txt");
+    engine = null;
+    expect(await pre("gh pr create --fill")).toBeNull(); // no engine on this box: no gate
+  });
+});

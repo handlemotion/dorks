@@ -14,7 +14,7 @@ import { AgentChanges } from './AgentChanges'
 import { SetupScript } from './SetupScript'
 import { Repositories } from './Repositories'
 import { Services } from './Services'
-import { PreviewEnv } from './PreviewEnv'
+import { Verification } from './Verification'
 import { Variables } from './Variables'
 import { MachineSize } from './MachineSize'
 import { Runs } from './Runs'
@@ -78,7 +78,7 @@ function BuildDetails({ build }: { build: BuildView }) {
         <Repositories build={build} />
         <SetupScript build={build} />
         <Services build={build} />
-        <PreviewEnv build={build} />
+        <Verification build={build} />
         <Variables build={build} />
         <SettingsSection title="Machine">
           <MachineSize build={build} />

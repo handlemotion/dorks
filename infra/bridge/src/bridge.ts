@@ -9,7 +9,7 @@ import {
   type PrRef,
   type SkillRef,
   type BuildService,
-  type BuildPreviewEnv,
+  type BuildVerification,
 } from "@dorks/shared";
 import { createHash } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync } from "node:fs";
@@ -24,7 +24,7 @@ import type { Config } from "./config";
 import { GithubToken, helperCommand } from "./credentials";
 import { McpOAuthProxy, type ProxyRoute } from "./mcp-proxy";
 import { SecretInputs } from "./inputs";
-import { HookService, type PreviewEnvSummary, mcpConfigPath, settingsPath, userMcpServers, writeClaudeMcpConfig, writeClaudeSettings } from "./hooks";
+import { HookService, type VerificationSummary, mcpConfigPath, settingsPath, userMcpServers, writeClaudeMcpConfig, writeClaudeSettings } from "./hooks";
 import { resolveIdentity, type Identity } from "./runas";
 import { EventPipeline } from "./events";
 import { prepareRepo, prepareWorkDir, SetupError } from "./git";
@@ -96,8 +96,10 @@ export class Bridge {
   private hooks: HookService;
   /** The build's services (services.ts): started on demand by the agent. */
   private services: Services;
-  /** The build's Preview environment from configure (docs/services.md): what `preview_env_run` runs when the repository has no plan of its own. */
-  private previewEnv: BuildPreviewEnv | null = null;
+  /** The build's Verification from configure (docs/services.md): what `verification_run` runs when the repository has no plan of its own. */
+  private verification: BuildVerification | null = null;
+  /** The commits a `verification_run` started on in this session (the PR gate in hooks.ts asks for one before a PR opens). */
+  private readonly verifiedHeads = new Set<string>();
   private previewRpc: RpcMethods;
   /** Secure inputs (docs/secure-inputs.md): the owner's values, in memory only. */
   private inputs: SecretInputs;
@@ -179,7 +181,8 @@ export class Bridge {
       prs: this.prs,
       prStatus: prLookup(env, this.self[1], () => this.github.get()),
       services: () => this.services.summary(),
-      previewEnv: () => this.previewEnvSummary(),
+      verification: () => this.verificationSummary(),
+      verifiedHeads: () => this.verifiedHeads,
       judge: (prompt) => this.judge(prompt),
       // The agents with a judge beside them (Haiku for Claude, Codex's lightest model); a crew coordinator writes no code.
       skipVerify: () => (this.provider !== "claude" && this.provider !== "codex") || this.role === "coordinator",
@@ -187,6 +190,14 @@ export class Bridge {
       log: this.log,
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, mode: this.mode }), this.previews, this.cfg.bridgePort);
+    // The commits a Verification run started on, for the PR gate (hooks.ts): the run's own calls pass through here.
+    const verify = this.previewRpc.verification!;
+    this.previewRpc.verification = async (p) => {
+      const out = await verify(p);
+      const a = (p ?? {}) as { action?: unknown; headSha?: unknown };
+      if (a.action === "start" && typeof a.headSha === "string") this.verifiedHeads.add(a.headSha);
+      return out;
+    };
     this.services = new Services({
       workDir: this.cfg.workDir,
       logDir: "/tmp/dorks-services",
@@ -303,28 +314,28 @@ export class Bridge {
   }
 
   /** The local RPC table (rpc.ts): what the git helper, the `dorks` CLI and the `gh` shim can ask of this process. */
-  /** The build's services and Preview environment from configure (absent from an older server: none). */
-  private setBuild(cfg: { services?: BuildService[]; previewEnv?: BuildPreviewEnv | null }) {
+  /** The build's services and Verification from configure (absent from an older server: none). */
+  private setBuild(cfg: { services?: BuildService[]; previewEnv?: BuildVerification | null }) {
     this.services.set(cfg.services ?? []);
-    this.previewEnv = cfg.previewEnv ?? null;
+    this.verification = cfg.previewEnv ?? null;
   }
 
-  /** The Preview environment as the agent's context names it: none on a box without its variables (another plan, this Mac). */
-  private previewEnvSummary(): PreviewEnvSummary | null {
+  /** The Verification as the agent's context names it: none on a box without its variables (another plan, this Mac). */
+  private verificationSummary(): VerificationSummary | null {
     const e = this.agentCtx?.env;
     if (!e) return null;
     const traces = /^box-/.test(e.SENTRY_ENVIRONMENT ?? "");
-    const data = e.PREVIEW_ENV_DB_BRANCH ? (this.previewEnv?.envVar ?? "DATABASE_URL") : null;
+    const data = e.PREVIEW_ENV_DB_BRANCH ? (this.verification?.envVar ?? "DATABASE_URL") : null;
     return traces || data ? { data, traces } : null;
   }
 
-  /** The `previewEnv` rpc: the build's Preview environment and services, for the A/B run (previewEnv.ts) in the agent's MCP server. */
-  private previewEnvContext() {
-    return { previewEnv: this.previewEnv, services: this.services.list().map(({ name, command, cwd, port, state }) => ({ name, command, cwd, port, state })), workDir: this.cfg.workDir };
+  /** The `verification` rpc: the build's Verification and services, for the A/B run (verification.ts) in the agent's MCP server. */
+  private verificationContext() {
+    return { verification: this.verification, services: this.services.list().map(({ name, command, cwd, port, state }) => ({ name, command, cwd, port, state })), workDir: this.cfg.workDir };
   }
 
   private rpcMethods() {
-    return { token: this.github.rpc, ...this.prs.methods, ...this.previewRpc, ...this.inputs.methods, ...this.hooks.methods, ...this.services.methods, previewEnv: () => this.previewEnvContext() };
+    return { token: this.github.rpc, ...this.prs.methods, ...this.previewRpc, ...this.inputs.methods, ...this.hooks.methods, ...this.services.methods, verification: () => this.verificationContext() };
   }
 
   // ------------------------------------------------------------------ commands

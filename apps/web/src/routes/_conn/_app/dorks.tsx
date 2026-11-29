@@ -20,7 +20,7 @@ import { resolveSharedImages } from '../../../components/ChatBlock'
 import { CrewDetails } from '../../../components/CrewDetails'
 import { AGENT_NAMES, SessionChat } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
-import { usePreviewRunRequest } from '../../../components/PreviewRunCard'
+import { useVerificationRunRequest } from '../../../components/VerificationCard'
 import { requestPreview } from '../../../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../../../components/chat-details/layout'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
@@ -425,14 +425,14 @@ type DorkView = NonNullable<ReturnType<typeof useDork>>
 type DorksActions = ReturnType<typeof useDorksClient>['actions']
 
 /**
- * The Preview environment run Chat details shows: the one a card asked for ("open in the panel"), else the session's latest; a new run
+ * The Verification run Chat details shows: the one a card asked for ("open in the panel"), else the session's latest; a new run
  * takes over. A card's ask also shows Chat details (its Preview tab comes up there).
  */
-function usePanelPreviewRun(blocks: Block[], setDetailsOpen: (open: boolean) => void) {
-  const runs = useMemo(() => blocks.flatMap((b) => (b.kind === 'previewRun' ? [b.run] : [])), [blocks])
+function usePanelVerificationRun(blocks: Block[], setDetailsOpen: (open: boolean) => void) {
+  const runs = useMemo(() => blocks.flatMap((b) => (b.kind === 'verificationRun' ? [b.run] : [])), [blocks])
   const latest = runs.at(-1)
   const [chosen, setChosen] = useState<string | null>(null)
-  const ask = usePreviewRunRequest()
+  const ask = useVerificationRunRequest()
   const seen = useRef(ask.n)
   useEffect(() => {
     if (ask.n === seen.current) return
@@ -593,7 +593,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   useEffect(() => progressStore.reset(), [dorkId])
   useMarkRead(dorkId, dork?.unread)
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
-  const previewRun = usePanelPreviewRun(view.blocks, setDetailsOpen)
+  const verificationRun = usePanelVerificationRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
   const showsWork = detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
   const work = useMemo(
@@ -632,7 +632,7 @@ function Thread({ dorkId }: { dorkId: string }) {
         subscriptions,
         usePullRequest: usePr,
         workspace,
-        previewRun,
+        verificationRun,
       }}
       onClose={() => setDetailsOpen(false)}
       onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}

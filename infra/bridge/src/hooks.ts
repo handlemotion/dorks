@@ -1,4 +1,5 @@
 import { CI_FIX_MAX_ATTEMPTS, NOTIFY_TAG, RESERVED_MCP_NAMES, type McpServerConfig, type SubscriptionView } from "@dorks/shared";
+import { runGit } from "./git";
 import { newestChange, staleImages, staleReason } from "./fresh-shots";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -135,8 +136,10 @@ export interface HookDeps {
   prStatus: (repo: string, branch: string, timeoutMs?: number) => Promise<BranchPrStatus | null>;
   /** The build's services and their state (services.ts), for the SessionStart context and the verify gate. */
   services?: () => ServiceSummary[];
-  /** The Preview environment on this box (dorks-cloud sessions on Teams), for the SessionStart context and the verify gate; null: none. */
-  previewEnv?: () => PreviewEnvSummary | null;
+  /** The Verification on this box (dorks-cloud sessions on Teams), for the SessionStart context and the verify gate; null: none. */
+  verification?: () => VerificationSummary | null;
+  /** The commits a Verification run started on in this session (`verification_run`), for the PR gate. */
+  verifiedHeads?: () => ReadonlySet<string>;
   /** One answer from a small model (Haiku for Claude), for the verify gate; null or a rejection when none can be had. */
   judge?: (prompt: string) => Promise<string | null>;
   /** No verify gate for this session (a crew coordinator, which writes no code). */
@@ -172,6 +175,8 @@ export class HookService {
   private baseline: Promise<WorkState | null> | null = null;
 
   private pushGuard: PushGuard;
+  /** Commits the PR gate already asked to verify: it asks once per commit, then lets the PR open. */
+  private remindedHeads = new Set<string>();
 
   constructor(private d: HookDeps) {
     this.pushGuard = new PushGuard({ env: d.env, runAs: d.runAs, prStatus: d.prStatus, log: d.log });
@@ -276,10 +281,10 @@ export class HookService {
     const verdict = raw ? parseVerdict(raw) : null;
     if (verdict) {
       this.d.log("hook stop: verify verdict", verdict.verdict);
-      return verdict.verdict === "needs_live_test" ? verifyReason(verdict.what, services, !!this.d.previewEnv?.()) : null;
+      return verdict.verdict === "needs_live_test" ? verifyReason(verdict.what, services, !!this.d.verification?.()) : null;
     }
     this.d.log("hook stop: verify judge gave no verdict, using the fallback");
-    return this.activity.liveAfterEdit ? null : verifyReason("", services, !!this.d.previewEnv?.());
+    return this.activity.liveAfterEdit ? null : verifyReason("", services, !!this.d.verification?.());
   }
 
   /** The files this turn changed (committed or in the tree), relative to the work directory; none when the baseline is missing. */
@@ -313,6 +318,20 @@ export class HookService {
   }
 
   // ------------------------------------------------------------------ PreToolUse
+  /**
+   * The Verification gate: on a box with the Verification engine, opening a PR (`gh pr create`, `gh stack submit`) from a commit no
+   * `verification_run` started on is refused once, with what to run. The second try goes through: the agent may judge that the change
+   * touches no route, query or migration. Null: let it open.
+   */
+  private async verificationGate(command: string, cwd: string): Promise<string | null> {
+    if (!command || !CREATES_PRS.test(command) || !this.d.verification?.()) return null;
+    const { code, stdout } = await runGit(["rev-parse", "HEAD"], cwd, this.d.env, this.d.runAs, 10_000);
+    const head = stdout.trim();
+    if (code !== 0 || !head || this.d.verifiedHeads?.().has(head) || this.remindedHeads.has(head)) return null;
+    this.remindedHeads.add(head);
+    return verificationReminder();
+  }
+
   private async preToolUse(input: HookInput): Promise<HookOutput> {
     const command = input.tool_name === "Bash" ? text(asInput(input.tool_input).command) : "";
     const cwd = text(input.cwd) || this.d.workDir;
@@ -327,6 +346,14 @@ export class HookService {
         : null,
     ]);
     const pre = (out: Record<string, unknown>) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", ...out } });
+    const remind =
+      push?.action === "block"
+        ? null
+        : await this.verificationGate(command, cwd).catch((e) => {
+            this.d.log("hook pre-tool-use: verification gate failed:", errTag(e));
+            return null;
+          });
+    if (remind) return pre({ permissionDecision: "deny", permissionDecisionReason: remind });
     if (push?.action === "block") return pre({ permissionDecision: "deny", permissionDecisionReason: push.reason });
     if (push?.action === "warn") {
       const spec = asInput(asInput(filled).hookSpecificOutput);
@@ -378,7 +405,7 @@ export class HookService {
   private async sessionStart(): Promise<HookOutput> {
     const subs = await this.d.prs.list();
     this.d.log("hook session-start: described", subs?.length ?? "no", "subscriptions");
-    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: sessionContext(subs, this.d.services?.() ?? [], this.d.previewEnv?.() ?? null) } };
+    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: sessionContext(subs, this.d.services?.() ?? [], this.d.verification?.() ?? null) } };
   }
 }
 
@@ -417,22 +444,22 @@ function describe(s: SubscriptionView) {
 }
 
 /** `subs` is null when the backend has not answered yet. */
-/** What the Preview environment gives this box: its database is a branch of scrubbed production, its services report to its own Sentry environment. */
-export type PreviewEnvSummary = { data: string | null; traces: boolean };
+/** What the Verification gives this box: its database is a branch of scrubbed production, its services report to its own Sentry environment. */
+export type VerificationSummary = { data: string | null; traces: boolean };
 
-export function previewEnvLine(t: PreviewEnvSummary): string {
+export function verificationLine(t: VerificationSummary): string {
   const has = [
     t.data ? `${t.data} is a branch of scrubbed production, yours alone (migrate and write freely; it is deleted with the box)` : null,
     t.traces ? "services you start report to Sentry under this box's own environment (`telemetry_query`: errors, spans, p95 and queries per route)" : null,
   ].filter(Boolean);
   return (
-    `- Preview environment: ${has.length ? `${has.join("; ")}. ` : ""}` +
-    'Before you finish a change to a route, a query or a migration, run `preview_env_run` with the paths it touches (e.g. {"paths": ["/api/items", "/api/items/7"]}): ' +
-    "it runs the PR's base and your change in turn on fresh copies of the data, compares errors, queries per request and p95, and posts the Dorks / Preview environment check once committed."
+    `- Verification: ${has.length ? `${has.join("; ")}. ` : ""}` +
+    'Before you finish a change to a route, a query or a migration, run `verification_run` with the paths it touches (e.g. {"paths": ["/api/items", "/api/items/7"]}): ' +
+    "it runs the PR's base and your change in turn on fresh copies of the data, compares errors, queries per request and p95, and posts the Dorks / Verification check once committed."
   );
 }
 
-function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummary[] = [], previewEnv: PreviewEnvSummary | null = null): string {
+function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummary[] = [], verification: VerificationSummary | null = null): string {
   return [
     subs === null
       ? "Pull requests you are subscribed to: could not be loaded just now; call the `pr_list` tool (or run `dorks pr list`)."
@@ -453,10 +480,20 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
           `- This box has prebuilt services, installed and warmed but not running: ${services.map((s) => `${s.name}${s.port ? ` (port ${s.port}${s.preview ? ", UI" : ""})` : ""}`).join(", ")}. Start one with the dorks \`service_start\` tool when you need it; it waits until it listens and shows a UI as a preview. \`service_logs\` and \`service_stop\` do the rest.`,
         ]
       : []),
-    ...(previewEnv ? [previewEnvLine(previewEnv)] : []),
+    ...(verification ? [verificationLine(verification)] : []),
     '- When the user tells you in this chat to merge a PR ("merge the release PR"), that is their approval: merge it yourself with `gh pr merge` (the repo\'s allowed method) once it can merge, and say so. Do not ask again with a card.',
     "- Otherwise, when a PR you need merged to continue or finish your work is ready (CI green, review comments addressed, approved if the repo needs a review), ask the user to merge it with the `pr_merge_request` tool: they get a Merge / Not now card, and their Merge merges it (the server merges it then; you never merge it after a Merge). The outcome arrives as your next turn, so you can carry on. Never merge a PR the user has not told you to merge.",
     "- Every change you make ships as a pull request: when the work is done, validate it, commit, push and open a PR (or push to the PR it belongs to) without asking the user first. The user has authorized commits, pushes and PRs in this box.",
     "- Stopping with uncommitted changes, unpushed commits or a pushed branch without a PR is blocked: you will be told to finish shipping it.",
+  ].join("\n");
+}
+
+/** Why the PR gate held a PR back: what to run first, and when the agent may open it anyway. */
+export function verificationReminder(): string {
+  return [
+    "Before you open this PR: verify the change on this box's Verification engine. Run `verification_run` with the paths the change touches " +
+      '(e.g. {"paths": ["/api/items", "/api/items/7"]}): it runs the base and your commit on fresh copies of production data and compares errors, ' +
+      "queries per request and p95. Fix what it finds, then open the PR; the Dorks / Verification check lands on it.",
+    "If the change touches no route, query or migration (docs, styling, tests), run the same command again: it goes through this time.",
   ].join("\n");
 }

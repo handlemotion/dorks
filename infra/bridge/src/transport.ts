@@ -42,8 +42,8 @@ export interface Transport {
   ship(args: Record<string, unknown>): Promise<unknown>;
   /** The telemetry_query MCP tool: this box's own Sentry environment, read by the server with its token (dorks-cloud prodlike/traces.ts). */
   telemetry(args: Record<string, unknown>): Promise<unknown>;
-  /** The prod-like A/B run (previewEnv.ts): `action` start, report or get; the server compares and posts the PR check. */
-  previewEnv(args: Record<string, unknown>): Promise<unknown>;
+  /** The prod-like A/B run (verification.ts): `action` start, report or get; the server compares and posts the PR check. */
+  verification(args: Record<string, unknown>): Promise<unknown>;
   /**
    * A current access token for the owner's OAuth MCP server `name` (docs/mcp.md, "OAuth"). `stale` is a token the server just
    * refused, so the backend refreshes even before it expires.
@@ -353,7 +353,7 @@ export class WsTransport implements Transport {
   comment = async (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
   ship = async (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = async (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
-  previewEnv = async (args: Record<string, unknown>) => this.rpc<unknown>("preview_env", args);
+  verification = async (args: Record<string, unknown>) => this.rpc<unknown>("preview_env", args);
   shareImage = async (data: string, caption?: string) => this.rpc<{ id: string; width?: number; height?: number }>("share_image", { data, caption });
 
   subscribeSubscriptions(onList: (views: unknown) => void, onError: () => void) {

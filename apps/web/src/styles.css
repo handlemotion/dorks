@@ -53,7 +53,7 @@
   }
 }
 
-/* PreviewScene (components/PreviewScene.tsx): a finished floor drops in, a label fades in, the floor being worked on has a running outline. */
+/* VerificationScene (components/VerificationScene.tsx): a finished floor drops in, a label fades in, the floor being worked on has a running outline. */
 @keyframes sc-drop {
   from {
     transform: translateY(-14px);

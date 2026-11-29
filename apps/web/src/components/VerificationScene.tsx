@@ -1,7 +1,7 @@
-import type { PreviewRun } from '@dorks/shared'
+import type { VerificationRun } from '@dorks/shared'
 import { cn } from 'cn'
 
-// The Preview environment's graphic (docs/services.md, "Preview environment"): an isometric glass volume that fills one floor per step
+// The Verification's graphic (docs/services.md, "Verification"): an isometric glass volume that fills one floor per step
 // of the run, floor up. Every finished floor takes the run's colour (blue while it runs, then green or red with the verdict); the floor
 // being worked on is only its outline, running; a failed one is red; what is still to come is a dashed ring. No words: the step list
 // beside it says what each floor is. A fixed camera on the whole volume, so it reads the same at any size.
@@ -61,7 +61,7 @@ const TONES: Record<Tone, string> = {
   red: '[--sc-top:var(--color-red-200)] [--sc-a:var(--color-red-500)] [--sc-b:var(--color-red-400)] [--sc-edge:var(--color-red-600)] [--sc-wash:var(--color-red-500)] dark:[--sc-top:var(--color-red-300)] dark:[--sc-a:var(--color-red-700)] dark:[--sc-b:var(--color-red-600)] dark:[--sc-edge:var(--color-red-300)]',
 }
 
-export function toneOf(run: PreviewRun): Tone {
+export function toneOf(run: VerificationRun): Tone {
   if (run.status === 'failed' || run.verdict === 'failure') return 'red'
   if (run.status === 'done' && run.verdict === 'success') return 'green'
   return 'blue'
@@ -69,7 +69,7 @@ export function toneOf(run: PreviewRun): Tone {
 
 const GUIDE = 'stroke-muted-foreground/35'
 
-export function PreviewScene({ run, className }: { run: PreviewRun; className?: string }) {
+export function VerificationScene({ run, className }: { run: VerificationRun; className?: string }) {
   const n = run.steps.length
   const tone = toneOf(run)
   const vh = n * (TH + GAP) + 9

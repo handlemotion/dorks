@@ -1,4 +1,4 @@
-import { buildPreviewEnv, previewEnvRequest, type BuildPreviewEnv, type PreviewRunStep } from "@dorks/shared";
+import { buildVerification, verificationRequest, type BuildVerification, type VerificationStep } from "@dorks/shared";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -7,15 +7,15 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { pathToFileURL } from "node:url";
 import { listening, type ServiceStatus } from "./services";
 
-// The Preview environment's A/B run on the box (docs/services.md, "Preview environment"; dorks-cloud docs/prod-like-testing.md, "Gate"): the
-// `preview_env_run` MCP tool and `dorks preview-env run`. It runs the PR's base and its head one after the other on this box, on the same
+// The Verification's A/B run on the box (docs/services.md, "Verification"; dorks-cloud docs/prod-like-testing.md, "Gate"): the
+// `verification_run` MCP tool and `dorks verification run`. It runs the PR's base and its head one after the other on this box, on the same
 // port, each against a fresh branch of scrubbed production when the server gives one (`databases`: neither half sees what the other, or
 // the agent, wrote), replays the same load against both, and measures every route itself. Each half reports to Sentry under its own
-// environment (box-<id>-base, box-<id>-head). The server reads Sentry for both halves, compares, and posts the `Dorks / Preview environment`
+// environment (box-<id>-base, box-<id>-head). The server reads Sentry for both halves, compares, and posts the `Dorks / Verification`
 // check on the head commit.
 //
-// What to run comes from, in order: the repository's .dorks/preview-env.json (reviewed in the PR like any code), the build's Preview environment
-// (`previewEnv` in configure: set on the build's page, or proposed with machine_draft and approved), else the build's only service with a
+// What to run comes from, in order: the repository's .dorks/verification.json (reviewed in the PR like any code), the build's Verification
+// (`verification` in configure: set on the build's page, or proposed with machine_draft and approved), else the build's only service with a
 // port. The load: the tool's `paths`, then the plan's `load` (requests inline, or script files), else .dorks/load/*.mjs.
 //
 //   { "service": "web",                       a build service by name, or {command, port, ready?, cwd?}
@@ -56,41 +56,44 @@ export type Http = {
   head: (path: string, opts?: { route?: string; headers?: Record<string, string> }) => Promise<{ status: number; body: string }>;
   request: (method: string, path: string, opts?: { route?: string; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; body: string }>;
 };
-/** The session's build, from the bridge (`previewEnv` rpc): its Preview environment and services, and the work directory service paths start from. */
-export type BuildContext = { previewEnv: BuildPreviewEnv | null; services: Pick<ServiceStatus, "name" | "command" | "cwd" | "port" | "state">[]; workDir: string };
+/** The session's build, from the bridge (`verification` rpc): its Verification and services, and the work directory service paths start from. */
+export type BuildContext = { verification: BuildVerification | null; services: Pick<ServiceStatus, "name" | "command" | "cwd" | "port" | "state">[]; workDir: string };
 
 export class PlanError extends Error {}
 
 const READ = new Set(["GET", "HEAD"]);
-const PLAN_FILE = ".dorks/preview-env.json";
+const PLAN_FILE = ".dorks/verification.json";
+/** The plan's name before the rename, still read when a repository has only it. */
+const OLD_PLAN_FILE = ".dorks/preview-env.json";
 const DEFAULT_LOAD = ".dorks/load/*.mjs";
 
 const EXAMPLE =
-  `Fastest: call preview_env_run with the paths your change touches, e.g. {"paths": ["/api/items", "/api/items/7"]}. To keep them for every run, ` +
+  `Fastest: call verification_run with the paths your change touches, e.g. {"paths": ["/api/items", "/api/items/7"]}. To keep them for every run, ` +
   `write ${PLAN_FILE} (reviewed in the PR like any code), e.g. { "service": "web", "ready": "/health", "load": [{ "path": "/api/items" }, ` +
   `{ "path": "/api/items/7", "route": "/api/items/:id", "weight": 3 }] }, where "service" is one of the build's services (service_list) ` +
-  `or {"command": "npm start", "port": 3000}; or ask the owner to set the Preview environment on the build's page.`;
+  `or {"command": "npm start", "port": 3000}; or ask the owner to set the Verification on the build's page.`;
 
 type RawPlan = Record<string, unknown>;
 
-/** .dorks/preview-env.json in `dir`, parsed; null when there is none. */
+/** .dorks/verification.json in `dir`, parsed; null when there is none. */
 export function readRepoPlan(dir: string): RawPlan | null {
-  const path = join(dir, PLAN_FILE);
-  if (!existsSync(path)) return null;
+  const name = [PLAN_FILE, OLD_PLAN_FILE].find((f) => existsSync(join(dir, f)));
+  if (!name) return null;
+  const path = join(dir, name);
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
   } catch (e) {
-    throw new PlanError(`${PLAN_FILE} is not valid JSON: ${(e as Error).message}`);
+    throw new PlanError(`${name} is not valid JSON: ${(e as Error).message}`);
   }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new PlanError(`${PLAN_FILE} must be a JSON object`);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new PlanError(`${name} must be a JSON object`);
   return raw as RawPlan;
 }
 
-/** .dorks/preview-env.json in `dir` alone, without a build. */
+/** .dorks/verification.json in `dir` alone, without a build. */
 export function readPlan(dir: string): Plan {
   const raw = readRepoPlan(dir);
-  if (!raw) throw new PlanError(`No ${PLAN_FILE} in this repository and no Preview environment on the build. ${EXAMPLE}`);
+  if (!raw) throw new PlanError(`No ${PLAN_FILE} in this repository and no Verification on the build. ${EXAMPLE}`);
   return resolvePlan({ repo: raw, build: null, repoRoot: dir });
 }
 
@@ -118,16 +121,16 @@ function buildServiceSpec(name: string, build: BuildContext | null, repoRoot: st
   return { command: s.command, port: s.port, cwd: inside && rel ? rel : undefined, name: s.name };
 }
 
-/** The build's Preview environment, checked (configure hands it over unchecked by the server's version). */
-function previewEnvOf(build: BuildContext | null): BuildPreviewEnv | null {
-  if (!build?.previewEnv) return null;
-  const t = buildPreviewEnv.safeParse(build.previewEnv);
-  if (!t.success) throw new PlanError(`the build's Preview environment is not valid: ${t.error.issues[0]?.message ?? "invalid"}`);
+/** The build's Verification, checked (configure hands it over unchecked by the server's version). */
+function verificationOf(build: BuildContext | null): BuildVerification | null {
+  if (!build?.verification) return null;
+  const t = buildVerification.safeParse(build.verification);
+  if (!t.success) throw new PlanError(`the build's Verification is not valid: ${t.error.issues[0]?.message ?? "invalid"}`);
   return t.data;
 }
 
-/** The file's service (an object, or a build service's name), the Preview environment's, else the build's only one with a port. */
-function planService(repo: RawPlan | null, previewEnv: BuildPreviewEnv | null, build: BuildContext | null, repoRoot: string): ServiceSpec {
+/** The file's service (an object, or a build service's name), the Verification's, else the build's only one with a port. */
+function planService(repo: RawPlan | null, verification: BuildVerification | null, build: BuildContext | null, repoRoot: string): ServiceSpec {
   const s = repo?.service;
   if (typeof s === "string") return buildServiceSpec(s, build, repoRoot, PLAN_FILE);
   if (s !== undefined) {
@@ -137,12 +140,12 @@ function planService(repo: RawPlan | null, previewEnv: BuildPreviewEnv | null, b
       throw new PlanError(`${PLAN_FILE}: service must be the name of a build service, or {command, port, ready?, cwd?}`);
     return { command: x.command, port, ready: typeof x.ready === "string" ? x.ready : undefined, cwd: typeof x.cwd === "string" ? x.cwd : undefined };
   }
-  if (previewEnv?.service) return buildServiceSpec(previewEnv.service, build, repoRoot, "the build's Preview environment");
+  if (verification?.service) return buildServiceSpec(verification.service, build, repoRoot, "the build's Verification");
   const withPort = (build?.services ?? []).filter((x) => x.port);
   if (withPort.length === 1) return buildServiceSpec(withPort[0]!.name, build, repoRoot, "the build");
   throw new PlanError(
     withPort.length
-      ? `Which service should the run start? The build has ${withPort.map((x) => x.name).join(", ")}: name one as "service" in ${PLAN_FILE} or the build's Preview environment. ${EXAMPLE}`
+      ? `Which service should the run start? The build has ${withPort.map((x) => x.name).join(", ")}: name one as "service" in ${PLAN_FILE} or the build's Verification. ${EXAMPLE}`
       : `Nothing says which server to start: no ${PLAN_FILE}, and the build has no service with a port. ${EXAMPLE}`,
   );
 }
@@ -155,30 +158,30 @@ function command(repo: RawPlan | null, k: string): string | undefined {
 }
 
 /**
- * The plan: the repository's file (`repo`) over the build's Preview environment, over the build's only service with a port. Throws a PlanError
+ * The plan: the repository's file (`repo`) over the build's Verification, over the build's only service with a port. Throws a PlanError
  * that says what to write when nothing names a service.
  */
 export function resolvePlan(o: { repo: RawPlan | null; build: BuildContext | null; repoRoot: string }): Plan {
   const { repo, build, repoRoot } = o;
-  const previewEnv = previewEnvOf(build);
-  const where = repo ? PLAN_FILE : "the build's Preview environment";
+  const verification = verificationOf(build);
+  const where = repo ? PLAN_FILE : "the build's Verification";
   const int = (k: "rounds" | "requests" | "concurrency", def: number, min: number, max: number) => {
-    const v = repo?.[k] ?? previewEnv?.[k] ?? def;
+    const v = repo?.[k] ?? verification?.[k] ?? def;
     if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) throw new PlanError(`${where}: ${k} must be a whole number from ${min} to ${max}`);
     return v as number;
   };
-  const service = planService(repo, previewEnv, build, repoRoot);
-  const ready = repo ? (typeof repo.ready === "string" ? repo.ready : undefined) : previewEnv?.ready;
+  const service = planService(repo, verification, build, repoRoot);
+  const ready = repo ? (typeof repo.ready === "string" ? repo.ready : undefined) : verification?.ready;
   if (ready !== undefined) service.ready = ready;
   if (service.ready !== undefined && !service.ready.startsWith("/")) throw new PlanError(`${where}: ready must be a path, like /health`);
-  const load = repo ? repo.load : previewEnv?.load;
+  const load = repo ? repo.load : verification?.load;
   if (load !== undefined && (!Array.isArray(load) || !load.every((x) => typeof x === "string" || (x && typeof x === "object"))))
     throw new PlanError(`${where}: load must be a list of requests ({path, route?, weight?}) or script files`);
   return {
     service,
     setup: command(repo, "setup"),
-    seed: repo ? command(repo, "seed") : previewEnv?.seed,
-    migrate: (repo ? command(repo, "migrate") : undefined) ?? previewEnv?.migrations,
+    seed: repo ? command(repo, "seed") : verification?.seed,
+    migrate: (repo ? command(repo, "migrate") : undefined) ?? verification?.migrations,
     load: (load as LoadEntry[] | undefined) ?? [],
     rounds: int("rounds", 3, 1, 10),
     requests: int("requests", 200, 10, 5000),
@@ -203,15 +206,15 @@ export function loadFiles(dir: string, patterns: string[], opts: { allowNone?: b
   return out;
 }
 
-/** One request (inline in a plan, a build's Preview environment, a load script or the tool's `paths`), checked; a write is refused unless allowed. */
+/** One request (inline in a plan, a build's Verification, a load script or the tool's `paths`), checked; a write is refused unless allowed. */
 export function checkRequest(r: unknown, writes: boolean, where: string): Req {
   const v = typeof r === "string" ? { path: r } : r;
-  const p = previewEnvRequest.passthrough().safeParse(v && typeof v === "object" && typeof (v as Req).method === "string" ? { ...v, method: (v as Req).method.toUpperCase() } : v);
+  const p = verificationRequest.passthrough().safeParse(v && typeof v === "object" && typeof (v as Req).method === "string" ? { ...v, method: (v as Req).method.toUpperCase() } : v);
   if (!p.success) throw new PlanError(`${where}: ${p.error.issues[0]?.message ?? "a request is {path, method?, route?, weight?}"}`);
   const x = p.data as Record<string, unknown>;
   const method = p.data.method ?? "GET";
   if (!READ.has(method) && !writes)
-    throw new PlanError(`${where}: ${method} ${p.data.path} is a write, and this team's load is read-only (GET and HEAD). An owner can allow writes in Settings › Preview environment.`);
+    throw new PlanError(`${where}: ${method} ${p.data.path} is a write, and this team's load is read-only (GET and HEAD). An owner can allow writes in Settings › Verification.`);
   return {
     method,
     path: p.data.path,
@@ -404,7 +407,7 @@ export async function baseOf(dir: string, baseRef?: string): Promise<string> {
 // ---- checkouts and setup, kept between runs
 
 const LOCKFILES = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "Gemfile.lock", "poetry.lock", "uv.lock", "requirements.txt", "go.sum", "Cargo.lock", "composer.lock"];
-const CACHE_ROOT = join(tmpdir(), "dorks-preview-env");
+const CACHE_ROOT = join(tmpdir(), "dorks-verification");
 const KEEP_CHECKOUTS = 3;
 
 function lockDigest(dir: string): string {
@@ -498,7 +501,7 @@ function isDir(p: string): boolean {
 
 // ---- the A/B run
 
-export type Call = (op: "preview_env", args: Record<string, unknown>) => Promise<any>;
+export type Call = (op: "verification", args: Record<string, unknown>) => Promise<any>;
 /** The bridge's services, so a build service holding the run's port is stopped for the run and started again after. */
 export type ServiceControl = { list: () => Promise<Pick<ServiceStatus, "name" | "port" | "state">[]>; stop: (name: string) => Promise<unknown>; start: (name: string) => Promise<unknown> };
 export type AbOptions = {
@@ -527,17 +530,17 @@ export type AbResult = {
   notes: string[];
 };
 
-/** The run's steps as the chat's card shows them (`preview_run`): sent to the server as they change, in order, never failing the run. */
+/** The run's steps as the chat's card shows them (`verification_run`): sent to the server as they change, in order, never failing the run. */
 class Steps {
-  private list: PreviewRunStep[];
+  private list: VerificationStep[];
   private sending: Promise<unknown> = Promise.resolve();
   constructor(
     labels: Record<StepKey, string>,
-    private send: (steps: PreviewRunStep[]) => Promise<unknown>,
+    private send: (steps: VerificationStep[]) => Promise<unknown>,
   ) {
     this.list = STEP_KEYS.map((k) => ({ label: labels[k], state: "pending" as const }));
   }
-  set(key: StepKey, state: PreviewRunStep["state"], detail?: string) {
+  set(key: StepKey, state: VerificationStep["state"], detail?: string) {
     const i = STEP_KEYS.indexOf(key);
     this.list[i] = { label: this.list[i]!.label, state, ...(detail ? { detail: detail.slice(0, 200) } : {}) };
     const snapshot = this.list.map((s) => ({ ...s }));
@@ -731,7 +734,7 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
   const draft = dirty ? { draft: true } : {};
   const plan = resolvePlan({ repo: readRepoPlan(repo), build: o.build ?? null, repoRoot: repo });
   const rounds = o.rounds ?? plan.rounds;
-  const started = (await o.call("preview_env", { action: "start", baseSha, headSha, ...draft })) as Started;
+  const started = (await o.call("verification", { action: "start", baseSha, headSha, ...draft })) as Started;
   const writes = started.writes === true;
   const steps = runSteps(o, started, !!started.databases);
   let restart: string | null = null;
@@ -748,7 +751,7 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
     const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common, steps }, notes);
     if (started.environments) steps.set("sentry", "running");
     const report = (final: boolean) =>
-      o.call("preview_env", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft, steps: steps.steps });
+      o.call("verification", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft, steps: steps.steps });
     const r = started.environments ? await reportUntilIngested(report, o.reportWaitMs ?? 180_000, log, notes) : await report(true);
     if (dirty) notes.push("Head was your working tree with uncommitted changes, so no check was posted. Commit and run again to post it on the PR.");
     return { runId: started.runId, verdict: r.verdict, title: r.title, summary: r.summary, checkUrl: r.checkUrl ?? null, checkNote: r.checkNote ?? null, dirty, notes };
@@ -765,7 +768,7 @@ async function abortRun(o: AbOptions, runId: string, steps: Steps, e: unknown) {
   const why = e instanceof Error ? e.message : String(e);
   steps.fail(why);
   await steps.flushed();
-  await o.call("preview_env", { action: "abort", runId, steps: steps.steps, error: why.slice(0, 1000) }).catch(() => {});
+  await o.call("verification", { action: "abort", runId, steps: steps.steps, error: why.slice(0, 1000) }).catch(() => {});
 }
 
 /** The run's card steps, with what the server already settled (fresh data) marked. The last two settle when the server reports. */
@@ -780,7 +783,7 @@ function runSteps(o: AbOptions, started: Started, fresh: boolean): Steps {
       sentry: "Traces",
       compare: "Compare",
     },
-    (list) => o.call("preview_env", { action: "progress", runId: started.runId, steps: list }),
+    (list) => o.call("verification", { action: "progress", runId: started.runId, steps: list }),
   );
   steps.set("data", fresh ? "passed" : "skipped");
   if (!started.environments) steps.set("sentry", "skipped");
@@ -795,9 +798,9 @@ async function restartService(services: ServiceControl, name: string, notes: str
   );
 }
 
-/** What the run needs from the bridge: the build's Preview environment and services (an older bridge has no `previewEnv`: no build context). */
+/** What the run needs from the bridge: the build's Verification and services (an older bridge has no `verification`: no build context). */
 export async function boxDeps(call: (method: string, params: unknown, timeoutMs?: number) => Promise<any>): Promise<{ build: BuildContext | null; services: ServiceControl }> {
-  const build = ((await call("previewEnv", {}).catch(() => null)) as BuildContext | null) ?? null;
+  const build = ((await call("verification", {}).catch(() => null)) as BuildContext | null) ?? null;
   const services: ServiceControl = {
     list: async () => ((await call("service", { action: "list" })) as { services: ServiceStatus[] }).services,
     stop: (name) => call("service", { action: "stop", name }, 30_000),
@@ -808,8 +811,8 @@ export async function boxDeps(call: (method: string, params: unknown, timeoutMs?
 
 export function describeAb(r: AbResult): string {
   return [
-    `Preview environment A/B run ${r.runId}: ${r.verdict.toUpperCase()}, ${r.title}`,
-    r.checkUrl ? `Posted as the "Dorks / Preview environment" check: ${r.checkUrl}` : r.dirty ? "" : `No check posted${r.checkNote ? `: ${r.checkNote}` : ""}`,
+    `Verification A/B run ${r.runId}: ${r.verdict.toUpperCase()}, ${r.title}`,
+    r.checkUrl ? `Posted as the "Dorks / Verification" check: ${r.checkUrl}` : r.dirty ? "" : `No check posted${r.checkNote ? `: ${r.checkNote}` : ""}`,
     ...r.notes.map((n) => `Note: ${n}`),
     "",
     r.summary,

@@ -9,8 +9,8 @@ import { Tip } from './Tip'
 import { EmptyState } from './EmptyState'
 import { HERE } from './LocationMenu'
 import { ProgressPanel } from './ProgressPanel'
-import { PreviewEnvPanel } from './PreviewEnvPanel'
-import { usePreviewRunRequest } from './PreviewRunCard'
+import { VerificationPanel } from './VerificationPanel'
+import { useVerificationRunRequest } from './VerificationCard'
 import { useProgress } from '../lib/progress'
 import { usePreviewRequest } from './PreviewCard'
 import { PullRequestPanel, TAB_CLASS, type PrStackEntry, type PullRequestPanelData } from './PullRequestPanel'
@@ -46,8 +46,8 @@ const Files = lazy(() => import('./chat-details/Files'))
 let handledReveal = 0
 /** The same for the thread's asks to open a preview (a preview card's open button). */
 let handledPreview = 0
-/** The same for a Preview environment card's "open in the panel". */
-let handledPreviewRun = 0
+/** The same for a Verification card's "open in the panel". */
+let handledVerificationRun = 0
 
 export function ChatDetails({
   data,
@@ -124,12 +124,12 @@ export function ChatDetails({
     setPreview(s.url)
   })
   // A preview run card asked for the Preview tab; and a new run brings it up once.
-  const runAsk = usePreviewRunRequest()
+  const runAsk = useVerificationRunRequest()
   useEffect(() => {
-    if (runAsk.n !== handledPreviewRun) open('preview')
-    handledPreviewRun = runAsk.n
+    if (runAsk.n !== handledVerificationRun) open('preview')
+    handledVerificationRun = runAsk.n
   }, [runAsk, open])
-  const runId = data.previewRun?.id
+  const runId = data.verificationRun?.id
   const seenRun = useRef(runId)
   useEffect(() => {
     if (runId && runId !== seenRun.current) open('preview')
@@ -206,7 +206,7 @@ export function ChatDetails({
         />
       )
     if (key.startsWith('pr:')) return prPanel(key.slice(3))
-    if (key === 'preview') return <PreviewEnvPanel run={data.previewRun} />
+    if (key === 'preview') return <VerificationPanel run={data.verificationRun} />
     switch (key as Panel) {
       case 'progress':
         return <ProgressPanel turns={data.progress ?? []} tasks={data.tasks} />

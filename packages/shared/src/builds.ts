@@ -64,24 +64,24 @@ export const buildService = z.object({
 });
 export type BuildService = z.infer<typeof buildService>;
 
-/** Methods a Preview environment request may use. Writes are sent only when the team allows them (dorks-cloud org settings, `writes`). */
-export const PREVIEW_ENV_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
-export const MAX_PREVIEW_ENV_REQUESTS = 50;
-const previewEnvCommand = z.string().trim().min(1).max(2000);
+/** Methods a Verification request may use. Writes are sent only when the team allows them (dorks-cloud org settings, `writes`). */
+export const VERIFICATION_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
+export const MAX_VERIFICATION_REQUESTS = 50;
+const verificationCommand = z.string().trim().min(1).max(2000);
 const urlPath = z
   .string()
   .trim()
   .max(500)
   .regex(/^\/[^\s]*$/, "a path starts with / and has no spaces, e.g. /api/items?page=2");
 
-/** One request of the Preview environment's load: a path, and the parameterized route it is counted under ("/items/:id"). */
-export const previewEnvRequest = z.object({
+/** One request of the Verification's load: a path, and the parameterized route it is counted under ("/items/:id"). */
+export const verificationRequest = z.object({
   path: urlPath,
-  method: z.enum(PREVIEW_ENV_METHODS).optional(),
+  method: z.enum(VERIFICATION_METHODS).optional(),
   route: z.string().trim().min(1).max(200).optional(),
   weight: z.number().min(0.1).max(100).optional(),
 });
-export type PreviewEnvRequest = z.infer<typeof previewEnvRequest>;
+export type VerificationRequest = z.infer<typeof verificationRequest>;
 
 /** A URL with a password in it: never in a build (production's read URL goes through a secure form, dorks-cloud src/prodlike/setup.ts). */
 const CREDENTIAL_URL = /[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i;
@@ -89,49 +89,49 @@ const noCredential = (v: string) => !CREDENTIAL_URL.test(v);
 const NO_CREDENTIAL = "never put a connection string with a password here: the owner gives production's read URL in a secure form";
 
 /**
- * The Preview environment of a build (docs/services.md, "Preview environment"): how a session tests this machine's app like production. Data: the
+ * The Verification of a build (docs/services.md, "Verification"): how a session tests this machine's app like production. Data: the
  * variable the app reads its Postgres URL from (dorks-cloud gives each box a branch of scrubbed production under it), the ORM and the
- * migrate command. Run: which of the build's services `preview_env_run` starts for the PR's base and head, how it knows it is ready, the
- * seed, and the load. A repository's own `.dorks/preview-env.json` overrides the run fields. Not part of the image (no spec hash):
+ * migrate command. Run: which of the build's services `verification_run` starts for the PR's base and head, how it knows it is ready, the
+ * seed, and the load. A repository's own `.dorks/verification.json` overrides the run fields. Not part of the image (no spec hash):
  * nothing in it runs at build time.
  */
-export const buildPreviewEnv = z.object({
+export const buildVerification = z.object({
   envVar: z.string().regex(VAR_NAME, "the variable the app reads its database URL from, e.g. DATABASE_URL").optional(),
   orm: z.string().trim().min(1).max(40).optional(),
-  migrations: previewEnvCommand.refine(noCredential, NO_CREDENTIAL).optional(),
+  migrations: verificationCommand.refine(noCredential, NO_CREDENTIAL).optional(),
   evidence: z.string().trim().max(500).refine(noCredential, NO_CREDENTIAL).optional(),
   service: z.string().regex(SERVICE_NAME, "the name of one of the build's services, e.g. web").optional(),
   ready: urlPath.optional(),
-  seed: previewEnvCommand.refine(noCredential, NO_CREDENTIAL).optional(),
-  load: z.array(previewEnvRequest).max(MAX_PREVIEW_ENV_REQUESTS).optional(),
+  seed: verificationCommand.refine(noCredential, NO_CREDENTIAL).optional(),
+  load: z.array(verificationRequest).max(MAX_VERIFICATION_REQUESTS).optional(),
   rounds: z.number().int().min(1).max(10).optional(),
   requests: z.number().int().min(10).max(5000).optional(),
   concurrency: z.number().int().min(1).max(32).optional(),
 });
-export type BuildPreviewEnv = z.infer<typeof buildPreviewEnv>;
+export type BuildVerification = z.infer<typeof buildVerification>;
 
-/** A step of a Preview environment A/B run as the chat shows it: what it does, where it is, one short line of detail. */
-export const previewRunStep = z.object({
+/** A step of a Verification A/B run as the chat shows it: what it does, where it is, one short line of detail. */
+export const verificationStep = z.object({
   label: z.string().min(1).max(120),
   state: z.enum(["pending", "running", "passed", "failed", "skipped"]),
   detail: z.string().max(200).optional(),
   /** A step that failed without stopping the run (Compare, when the change regressed): what went wrong, one line each. */
   issues: z.array(z.string().max(300)).max(20).optional(),
 });
-export type PreviewRunStep = z.infer<typeof previewRunStep>;
+export type VerificationStep = z.infer<typeof verificationStep>;
 
 /**
- * A Preview environment A/B run (`preview_env_run`) in the chat: the box reports its steps as they happen, the server appends the run
+ * A Verification A/B run (`verification_run`) in the chat: the box reports its steps as they happen, the server appends the run
  * again each time, and the chat's card updates in place, then shows the verdict and the check.
  */
-export const previewRun = z.object({
+export const verificationRun = z.object({
   id: z.string(),
   status: z.enum(["running", "done", "failed"]),
   baseSha: z.string(),
   headSha: z.string(),
   /** Head was the working tree with uncommitted changes: compared, no check posted. */
   draft: z.boolean().optional(),
-  steps: z.array(previewRunStep).max(16),
+  steps: z.array(verificationStep).max(16),
   verdict: z.enum(["success", "failure", "neutral"]).nullable().optional(),
   title: z.string().max(300).nullable().optional(),
   checkUrl: z.string().max(500).nullable().optional(),
@@ -139,7 +139,7 @@ export const previewRun = z.object({
   startedAt: z.number(),
   finishedAt: z.number().nullable().optional(),
 });
-export type PreviewRun = z.infer<typeof previewRun>;
+export type VerificationRun = z.infer<typeof verificationRun>;
 
 /** What changes the image. Variable values are not part of it; the names of variables exported while building are. */
 export interface BuildSpec {
@@ -235,8 +235,8 @@ export interface DraftView {
   /** The build changed since the draft was started from it. */
   stale: boolean;
   updatedAt: number;
-  /** The Preview environment the agent proposes (servers that have one: dorks-cloud). Absent: unchanged. */
-  previewEnv?: BuildPreviewEnv | null;
+  /** The Verification the agent proposes (servers that have one: dorks-cloud). Absent: unchanged. */
+  previewEnv?: BuildVerification | null;
 }
 
 export interface BuildView {
@@ -246,8 +246,8 @@ export interface BuildView {
   setupScript: string;
   repos: BuildRepo[];
   services: BuildService[];
-  /** The Preview environment (docs/services.md). Absent: the server has none (this Mac); null: not set up for this build. */
-  previewEnv?: BuildPreviewEnv | null;
+  /** The Verification (docs/services.md). Absent: the server has none (this Mac); null: not set up for this build. */
+  previewEnv?: BuildVerification | null;
   vars: BuildVarView[];
   rev: number;
   specHash: string;
