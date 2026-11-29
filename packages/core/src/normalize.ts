@@ -53,11 +53,19 @@ function fromAssistant(m: Json): Normalized[] {
   const msg = obj(m.message);
   const messageId = str(msg?.id) ?? "";
   const out: Normalized[] = [];
+  const parentId = str(m.parent_tool_use_id);
   for (const block of blocks(msg?.content)) {
     if (block.type === "text" && str(block.text) && !m.parent_tool_use_id) out.push(event({ type: "assistant_message", messageId, text: block.text as string }));
     if (block.type === "tool_use")
       out.push(
-        event({ type: "tool_use", toolId: String(block.id), name: String(block.name), summary: summarizeTool(block.input), ...(obj(block.input) ? { input: clipDeep(block.input) as Json } : {}) }),
+        event({
+          type: "tool_use",
+          toolId: String(block.id),
+          name: String(block.name),
+          summary: summarizeTool(block.input),
+          ...(obj(block.input) ? { input: clipDeep(block.input) as Json } : {}),
+          ...(parentId ? { parentId } : {}),
+        }),
       );
   }
   return out;

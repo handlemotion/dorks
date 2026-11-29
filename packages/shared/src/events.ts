@@ -38,6 +38,8 @@ export const clientEvent = z.discriminatedUnion("type", [
     // The call's arguments, each long string clipped: the progress panel shows them and draws an edit's diff from them. Absent on events
     // stored before calls kept their input.
     input: z.record(z.string(), z.unknown()).optional(),
+    // The subagent call (Claude's Agent/Task tool) this call ran inside, when a subagent made it. Absent on the agent's own calls.
+    parentId: z.string().optional(),
   }),
   z.object({ ...base, type: z.literal("tool_result"), toolId: z.string(), ok: z.boolean(), preview: z.string() }),
   z.object({ ...base, type: z.literal("status"), state: dorkState }),
