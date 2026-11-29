@@ -741,7 +741,7 @@ export class Bridge {
               });
     this.agent = agent;
     this.watchFiles(dir);
-    this.hooks.turnBoundary(); // the verify gate judges each turn against the trees as they are now
+    void this.hooks.turnBoundary(); // the verify gate judges each turn against the trees as they are now
     this.log("agent started", resume ? "(resuming a session)" : "(new session)");
     for (const text of resend) void agent.sendUserMessage(text).catch(() => this.log("could not resend a message to the new session"));
   }
