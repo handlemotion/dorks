@@ -557,7 +557,7 @@ describe("verify gate", () => {
   it("sends an answer back once when it shows a screenshot shared before the turn's last change", async () => {
     const c = checkout();
     const h = service(c.work);
-    h.svc.turnBoundary();
+    await h.svc.turnBoundary(); // the trees as they are before the edit, as at the end of the last turn
     noteShared("shot-before", Date.now() - 60_000);
     writeFileSync(join(c.dir, "page.tsx"), "export const Page = 2\n");
     noteShared("shot-after", Date.now() + 1_000);
@@ -568,7 +568,7 @@ describe("verify gate", () => {
     expect(h.logs.join("\n")).toContain("stale-screenshots");
     // An answer with only the new one, or with an image this bridge never shared, is not held for it.
     const fresh = service(c.work);
-    fresh.svc.turnBoundary();
+    await fresh.svc.turnBoundary();
     writeFileSync(join(c.dir, "page.tsx"), "export const Page = 3\n");
     noteShared("shot-newest", Date.now() + 1_000);
     const ok = await fresh.stop({ session_id: "s3", last_assistant_message: "![Now](dorks-image:shot-newest) ![Elsewhere](dorks-image:not-ours)" });

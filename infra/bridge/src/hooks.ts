@@ -178,9 +178,10 @@ export class HookService {
   }
 
   /** A turn ended and stays ended (or the agent just started): what comes next is judged against the trees as they are now. */
-  turnBoundary() {
+  turnBoundary(): Promise<unknown> {
     this.activity.reset();
     this.baseline = workState({ workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs }).catch(() => null);
+    return this.baseline; // tests wait for it before changing the trees; the bridge does not need to
   }
 
   readonly methods: RpcMethods = {
