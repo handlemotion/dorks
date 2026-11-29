@@ -5,9 +5,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AgentModelChoice, ClientEvent, CommentAnchor, CommentView, LocalSkill, McpServerView, PullRequestView, ShipStage, ShipView, SkillCandidate, SkillView } from "@dorks/shared";
-import type { Dork, Me, PhoneStatus, Settings, SnapshotStatus, TwinView } from "./types.ts";
+import type { Dork, Me, PhoneStatus, Settings, SnapshotStatus, PreviewEnvView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
-import { mockCloud, mockProdlikeAllowance, type MockCloudPlace, type MockOrgRuntime, type MockProdlikeUsage } from "./mock-cloud.ts";
+import { mockCloud, mockPreviewEnvAllowance, type MockCloudPlace, type MockOrgRuntime, type MockPreviewEnvUsage } from "./mock-cloud.ts";
 
 /** A new session's mode (docs/modes.md) from its body: `mode`, or the older `kind: "coordinator"` for a nerd; code by default. */
 const modeOf = (body: Record<string, unknown>): "code" | "nerd" | undefined =>
@@ -39,7 +39,7 @@ export interface MockOptions {
   /** Start signed in to the fake Dorks Cloud (mock-cloud.ts). */
   cloudSignedIn?: boolean;
   /** Production-like testing's usage this month on a Teams org's server (mock-cloud.ts). */
-  prodlikeUsage?: MockProdlikeUsage;
+  previewEnvUsage?: MockPreviewEnvUsage;
   /** Chats to start with, each running the fake agent's first turn (another place's server, mock-cloud.ts). */
   seed?: MockCloudPlace["seed"];
   /** A team the Worker runs, live from real s2 (mock-cloud.ts). */
@@ -1638,7 +1638,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     // Production-like testing (dorks-cloud src/prodlike), only on a Teams org's server: a hosted copy, built, with this month's allowance.
-    ["GET /api/prodlike/data", ({ res }) => (opts.me?.plan === "teams" ? json(res, 200, mockProdlike(opts.prodlikeUsage)) : fail(res, "not_found", "Production-like testing is not on this server."))],
+    [
+      "GET /api/prodlike/data",
+      ({ res }) => (opts.me?.plan === "teams" ? json(res, 200, mockPreviewEnv(opts.previewEnvUsage)) : fail(res, "not_found", "Production-like testing is not on this server.")),
+    ],
     // The phone link (docs/mobile.md): a pairing the fake phone claims after 8 s.
     ["GET /api/phone", ({ res }) => json(res, 200, phone)],
     ["GET /api/me", ({ res }) => json(res, 200, { kind: "local", id: null, name: null, email: null, role: "owner", org: null, plan: null, serverOrg: null, ...opts.me } satisfies Me)],
@@ -1877,14 +1880,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   // Dorks Cloud (docs/mobile.md, "Desktop: Dorks Cloud"): its places are other mock servers, started the first time they are reached.
   const cloud = mockCloud({
     signedIn: opts.cloudSignedIn,
-    prodlikeUsage: opts.prodlikeUsage,
+    previewEnvUsage: opts.previewEnvUsage,
     orgRuntime: opts.orgRuntime,
     json,
     fail,
     readBody,
     broadcast,
     thisMac: () => ({ id: phone.macId, name: phone.name }),
-    startChild: (seed, me, prodlikeUsage) => startMockServer({ configured: true, tick, seed, me, prodlikeUsage }),
+    startChild: (seed, me, previewEnvUsage) => startMockServer({ configured: true, tick, seed, me, previewEnvUsage }),
   });
   const route = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://mock");
@@ -2015,7 +2018,7 @@ function mockPullRequest(repo: string, number: number, title: string): PullReque
 }
 
 /** A Teams org's production-like testing setup in the mock: hosted by Dorks, its scrubbed copy built, refreshed nightly. */
-function mockProdlike(usage?: MockProdlikeUsage): TwinView {
+function mockPreviewEnv(usage?: MockPreviewEnvUsage): PreviewEnvView {
   const built = Date.now() - 5 * 3_600_000;
   return {
     allowed: true,
@@ -2023,7 +2026,7 @@ function mockProdlike(usage?: MockProdlikeUsage): TwinView {
     mode: "hosted",
     neon: { connected: false, method: null, oauthAvailable: true, connectedAt: null },
     hosted: { available: true, region: "aws-us-east-2", projectId: "mock-neon", awaitingUrl: null, usage: null },
-    twin: { envVar: "DATABASE_URL", orm: "drizzle" },
+    previewEnv: { envVar: "DATABASE_URL", orm: "drizzle" },
     source: { kind: "url", projectId: "mock-neon", database: "app" },
     parent: { branchId: "br-mock", name: "scrubbed", builtAt: built },
     builds: [
@@ -2041,6 +2044,6 @@ function mockProdlike(usage?: MockProdlikeUsage): TwinView {
     rules: null,
     refresh: { automationId: "a1", enabled: true, nextRunAt: Date.now() + 9 * 3_600_000, schedule: "Every night at 3:00" },
     sessionsWithBranches: 2,
-    allowance: mockProdlikeAllowance(usage, true),
+    allowance: mockPreviewEnvAllowance(usage, true),
   };
 }

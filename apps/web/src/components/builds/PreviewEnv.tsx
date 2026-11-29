@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CopyIcon } from 'lucide-react'
-import type { BuildTwin, BuildView, TwinRequest } from '@dorks/client'
+import type { BuildPreviewEnv, BuildView, PreviewEnvRequest } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
@@ -13,21 +13,21 @@ import { SettingsGroup, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ROW, RowText } from './shared'
 
-// The build's Twin Engine (docs/services.md, "Twin Engine"): which service prodlike_run starts for a PR's base and head, the requests it
-// replays, and the app's database variable. Shown only by servers that have one (dorks-cloud): this Mac's server sends no `twin`.
+// The build's Preview environment (docs/services.md, "Preview environment"): which service preview_env_run starts for a PR's base and head, the requests it
+// replays, and the app's database variable. Shown only by servers that have one (dorks-cloud): this Mac's server sends no `previewEnv`.
 
 /** One request per line: the path, then optionally the route it is counted under and its weight, e.g. "/items/7 /items/:id 3". */
-export const loadText = (load: TwinRequest[] = []) =>
+export const loadText = (load: PreviewEnvRequest[] = []) =>
   load.map((r) => [r.method && r.method !== 'GET' ? r.method : null, r.path, r.route ?? null, r.weight && r.weight !== 1 ? String(r.weight) : null].filter(Boolean).join(' ')).join('\n')
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
 
-export function parseLoad(text: string): { load: TwinRequest[]; error: string | null } {
-  const load: TwinRequest[] = []
+export function parseLoad(text: string): { load: PreviewEnvRequest[]; error: string | null } {
+  const load: PreviewEnvRequest[] = []
   for (const [i, raw] of text.split('\n').entries()) {
     const words = raw.trim().split(/\s+/).filter(Boolean)
     if (!words.length) continue
-    const method = METHODS.has(words[0]!.toUpperCase()) ? (words.shift()!.toUpperCase() as TwinRequest['method']) : undefined
+    const method = METHODS.has(words[0]!.toUpperCase()) ? (words.shift()!.toUpperCase() as PreviewEnvRequest['method']) : undefined
     const [path, ...rest] = words
     if (!path?.startsWith('/')) return { load, error: `Line ${i + 1}: start with the path, like /api/items` }
     const weight = rest.length && /^\d+(\.\d+)?$/.test(rest.at(-1)!) ? Number(rest.pop()) : undefined
@@ -38,28 +38,28 @@ export function parseLoad(text: string): { load: TwinRequest[]; error: string | 
   return { load, error: null }
 }
 
-function summary(t: BuildTwin) {
+function summary(t: BuildPreviewEnv) {
   return [t.ready ? `ready at ${t.ready}` : null, t.load?.length ? `${t.load.length} request${t.load.length === 1 ? '' : 's'}` : 'no requests yet'].filter(Boolean).join(' · ')
 }
 
-export function TwinEngine({ build }: { build: BuildView }) {
+export function PreviewEnv({ build }: { build: BuildView }) {
   const [editing, setEditing] = useState(false)
-  const twin = build.twin
-  if (twin === undefined) return null
+  const previewEnv = build.previewEnv
+  if (previewEnv === undefined) return null
   const runnable = build.services.filter((s) => s.port)
   return (
     <SettingsSection
-      title="Twin Engine"
+      title="Preview environment"
       description="Agents compare their change with the PR's base on this machine, each on a fresh copy of scrubbed production, and post the result as a check."
       actions={
-        twin && (
+        previewEnv && (
           <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
             Edit
           </Button>
         )
       }
     >
-      {!twin ? (
+      {!previewEnv ? (
         <EmptyState figure="plug" title="Not set up" description={runnable.length ? 'Pick the service to start and the requests to replay.' : 'Add a service with a port first.'}>
           {runnable.length > 0 && (
             <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
@@ -68,14 +68,14 @@ export function TwinEngine({ build }: { build: BuildView }) {
           )}
         </EmptyState>
       ) : (
-        <SettingsGroup label="twin engine">
-          {twin.service && (
+        <SettingsGroup label="preview environment">
+          {previewEnv.service && (
             <div className={ROW}>
               <CopyIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <RowText title={<span className="font-mono text-xs">{twin.service}</span>} description={summary(twin)} />
+              <RowText title={<span className="font-mono text-xs">{previewEnv.service}</span>} description={summary(previewEnv)} />
             </div>
           )}
-          {(twin.load ?? []).map((r) => (
+          {(previewEnv.load ?? []).map((r) => (
             <div key={`${r.method ?? 'GET'} ${r.path}`} className={ROW}>
               <code className="min-w-0 flex-1 truncate font-mono text-xs">
                 {r.method && r.method !== 'GET' ? `${r.method} ` : ''}
@@ -85,12 +85,12 @@ export function TwinEngine({ build }: { build: BuildView }) {
               {r.weight && r.weight !== 1 && <span className="text-xs text-muted-foreground">×{r.weight}</span>}
             </div>
           ))}
-          {(twin.envVar || twin.migrations || twin.seed) && (
+          {(previewEnv.envVar || previewEnv.migrations || previewEnv.seed) && (
             <div className={ROW}>
               <RowText
-                title={twin.envVar ? <span className="font-mono text-xs">{twin.envVar}</span> : 'Database'}
+                title={previewEnv.envVar ? <span className="font-mono text-xs">{previewEnv.envVar}</span> : 'Database'}
                 description={
-                  [twin.orm, twin.migrations ? `migrate: ${twin.migrations}` : null, twin.seed ? `seed: ${twin.seed}` : null].filter(Boolean).join(' · ') ||
+                  [previewEnv.orm, previewEnv.migrations ? `migrate: ${previewEnv.migrations}` : null, previewEnv.seed ? `seed: ${previewEnv.seed}` : null].filter(Boolean).join(' · ') ||
                   'A branch of scrubbed production per session'
                 }
               />
@@ -98,24 +98,24 @@ export function TwinEngine({ build }: { build: BuildView }) {
           )}
         </SettingsGroup>
       )}
-      {editing && <TwinDialog build={build} onClose={() => setEditing(false)} />}
+      {editing && <PreviewEnvDialog build={build} onClose={() => setEditing(false)} />}
     </SettingsSection>
   )
 }
 
-function TwinDialog({ build, onClose }: { build: BuildView; onClose: () => void }) {
+function PreviewEnvDialog({ build, onClose }: { build: BuildView; onClose: () => void }) {
   const { actions } = useDorksClient()
   const runnable = build.services.filter((s) => s.port)
-  const t = build.twin ?? {}
+  const t = build.previewEnv ?? {}
   const [service, setService] = useState(t.service ?? runnable[0]?.name ?? '')
   const [ready, setReady] = useState(t.ready ?? '')
   const [load, setLoad] = useState(loadText(t.load))
   const [migrations, setMigrations] = useState(t.migrations ?? '')
   const { run, pending, error } = usePending()
   const parsed = parseLoad(load)
-  const save = (next: BuildTwin | null) =>
+  const save = (next: BuildPreviewEnv | null) =>
     run(async () => {
-      await actions.updateBuild(build.id, { twin: next })
+      await actions.updateBuild(build.id, { previewEnv: next })
       onClose()
     })
   return (
@@ -138,14 +138,16 @@ function TwinDialog({ build, onClose }: { build: BuildView; onClose: () => void 
           }}
         >
           <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">Twin Engine</DialogTitle>
-            <DialogDescription className="text-sm leading-5">What an agent's A/B run starts and sends. A repository's own .dorks/prodlike.json, when it has one, takes precedence.</DialogDescription>
+            <DialogTitle className="text-sm font-medium">Preview environment</DialogTitle>
+            <DialogDescription className="text-sm leading-5">
+              What an agent's A/B run starts and sends. A repository's own .dorks/preview-env.json, when it has one, takes precedence.
+            </DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <div className="flex gap-3">
               <Field className="flex-1">
-                <FieldLabel htmlFor="twin-service">Service</FieldLabel>
-                <NativeSelect id="twin-service" value={service} onChange={(e) => setService(e.target.value)}>
+                <FieldLabel htmlFor="previewEnv-service">Service</FieldLabel>
+                <NativeSelect id="previewEnv-service" value={service} onChange={(e) => setService(e.target.value)}>
                   {runnable.map((s) => (
                     <NativeSelectOption key={s.name} value={s.name}>
                       {s.name} (port {s.port})
@@ -154,14 +156,14 @@ function TwinDialog({ build, onClose }: { build: BuildView; onClose: () => void 
                 </NativeSelect>
               </Field>
               <Field className="w-40">
-                <FieldLabel htmlFor="twin-ready">Ready at</FieldLabel>
-                <Input id="twin-ready" aria-label="ready path" className="font-mono text-xs" placeholder="/health" value={ready} onChange={(e) => setReady(e.target.value)} />
+                <FieldLabel htmlFor="previewEnv-ready">Ready at</FieldLabel>
+                <Input id="previewEnv-ready" aria-label="ready path" className="font-mono text-xs" placeholder="/health" value={ready} onChange={(e) => setReady(e.target.value)} />
               </Field>
             </div>
             <Field>
-              <FieldLabel htmlFor="twin-load">Requests</FieldLabel>
+              <FieldLabel htmlFor="previewEnv-load">Requests</FieldLabel>
               <Textarea
-                id="twin-load"
+                id="previewEnv-load"
                 aria-label="requests"
                 className="font-mono text-xs"
                 rows={5}
@@ -170,13 +172,14 @@ function TwinDialog({ build, onClose }: { build: BuildView; onClose: () => void 
                 onChange={(e) => setLoad(e.target.value)}
               />
               <FieldDescription>
-                One per line: the path, then optionally the route it counts as and a weight. GET unless the line starts with a method; writes are sent only when Settings › Twin Engine allows them.
+                One per line: the path, then optionally the route it counts as and a weight. GET unless the line starts with a method; writes are sent only when Settings › Preview environment allows
+                them.
               </FieldDescription>
             </Field>
             <Field>
-              <FieldLabel htmlFor="twin-migrate">Migrations</FieldLabel>
+              <FieldLabel htmlFor="previewEnv-migrate">Migrations</FieldLabel>
               <Input
-                id="twin-migrate"
+                id="previewEnv-migrate"
                 aria-label="migrate command"
                 className="font-mono text-xs"
                 placeholder="npx prisma migrate deploy"
@@ -192,7 +195,7 @@ function TwinDialog({ build, onClose }: { build: BuildView; onClose: () => void 
             )}
           </div>
           <DialogFooter>
-            {build.twin && (
+            {build.previewEnv && (
               <Button type="button" variant="destructive" size="sm" className="me-auto" disabled={pending} onClick={() => void save(null)}>
                 Remove
               </Button>

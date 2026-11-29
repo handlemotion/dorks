@@ -134,8 +134,8 @@ export interface HookDeps {
   prStatus: (repo: string, branch: string, timeoutMs?: number) => Promise<BranchPrStatus | null>;
   /** The build's services and their state (services.ts), for the SessionStart context and the verify gate. */
   services?: () => ServiceSummary[];
-  /** The Twin Engine on this box (dorks-cloud sessions on Teams), for the SessionStart context and the verify gate; null: none. */
-  twin?: () => TwinSummary | null;
+  /** The Preview environment on this box (dorks-cloud sessions on Teams), for the SessionStart context and the verify gate; null: none. */
+  previewEnv?: () => PreviewEnvSummary | null;
   /** One answer from a small model (Haiku for Claude), for the verify gate; null or a rejection when none can be had. */
   judge?: (prompt: string) => Promise<string | null>;
   /** No verify gate for this session (a crew coordinator, which writes no code). */
@@ -271,10 +271,10 @@ export class HookService {
     const verdict = raw ? parseVerdict(raw) : null;
     if (verdict) {
       this.d.log("hook stop: verify verdict", verdict.verdict);
-      return verdict.verdict === "needs_live_test" ? verifyReason(verdict.what, services, !!this.d.twin?.()) : null;
+      return verdict.verdict === "needs_live_test" ? verifyReason(verdict.what, services, !!this.d.previewEnv?.()) : null;
     }
     this.d.log("hook stop: verify judge gave no verdict, using the fallback");
-    return this.activity.liveAfterEdit ? null : verifyReason("", services, !!this.d.twin?.());
+    return this.activity.liveAfterEdit ? null : verifyReason("", services, !!this.d.previewEnv?.());
   }
 
   private raisedFile() {
@@ -366,7 +366,7 @@ export class HookService {
   private async sessionStart(): Promise<HookOutput> {
     const subs = await this.d.prs.list();
     this.d.log("hook session-start: described", subs?.length ?? "no", "subscriptions");
-    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: sessionContext(subs, this.d.services?.() ?? [], this.d.twin?.() ?? null) } };
+    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: sessionContext(subs, this.d.services?.() ?? [], this.d.previewEnv?.() ?? null) } };
   }
 }
 
@@ -405,22 +405,22 @@ function describe(s: SubscriptionView) {
 }
 
 /** `subs` is null when the backend has not answered yet. */
-/** What the Twin Engine gives this box: its database is a branch of scrubbed production, its services report to its own Sentry environment. */
-export type TwinSummary = { data: string | null; traces: boolean };
+/** What the Preview environment gives this box: its database is a branch of scrubbed production, its services report to its own Sentry environment. */
+export type PreviewEnvSummary = { data: string | null; traces: boolean };
 
-export function twinLine(t: TwinSummary): string {
+export function previewEnvLine(t: PreviewEnvSummary): string {
   const has = [
     t.data ? `${t.data} is a branch of scrubbed production, yours alone (migrate and write freely; it is deleted with the box)` : null,
     t.traces ? "services you start report to Sentry under this box's own environment (`telemetry_query`: errors, spans, p95 and queries per route)" : null,
   ].filter(Boolean);
   return (
-    `- Twin Engine: ${has.length ? `${has.join("; ")}. ` : ""}` +
-    'Before you finish a change to a route, a query or a migration, run `prodlike_run` with the paths it touches (e.g. {"paths": ["/api/items", "/api/items/7"]}): ' +
-    "it runs the PR's base and your change in turn on fresh copies of the data, compares errors, queries per request and p95, and posts the Dorks / Twin Engine check once committed."
+    `- Preview environment: ${has.length ? `${has.join("; ")}. ` : ""}` +
+    'Before you finish a change to a route, a query or a migration, run `preview_env_run` with the paths it touches (e.g. {"paths": ["/api/items", "/api/items/7"]}): ' +
+    "it runs the PR's base and your change in turn on fresh copies of the data, compares errors, queries per request and p95, and posts the Dorks / Preview environment check once committed."
   );
 }
 
-function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummary[] = [], twin: TwinSummary | null = null): string {
+function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummary[] = [], previewEnv: PreviewEnvSummary | null = null): string {
   return [
     subs === null
       ? "Pull requests you are subscribed to: could not be loaded just now; call the `pr_list` tool (or run `dorks pr list`)."
@@ -441,7 +441,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
           `- This box has prebuilt services, installed and warmed but not running: ${services.map((s) => `${s.name}${s.port ? ` (port ${s.port}${s.preview ? ", UI" : ""})` : ""}`).join(", ")}. Start one with the dorks \`service_start\` tool when you need it; it waits until it listens and shows a UI as a preview. \`service_logs\` and \`service_stop\` do the rest.`,
         ]
       : []),
-    ...(twin ? [twinLine(twin)] : []),
+    ...(previewEnv ? [previewEnvLine(previewEnv)] : []),
     '- When the user tells you in this chat to merge a PR ("merge the release PR"), that is their approval: merge it yourself with `gh pr merge` (the repo\'s allowed method) once it can merge, and say so. Do not ask again with a card.',
     "- Otherwise, when a PR you need merged to continue or finish your work is ready (CI green, review comments addressed, approved if the repo needs a review), ask the user to merge it with the `pr_merge_request` tool: they get a Merge / Not now card, and their Merge merges it (the server merges it then; you never merge it after a Merge). The outcome arrives as your next turn, so you can carry on. Never merge a PR the user has not told you to merge.",
     "- Every change you make ships as a pull request: when the work is done, validate it, commit, push and open a PR (or push to the PR it belongs to) without asking the user first. The user has authorized commits, pushes and PRs in this box.",
