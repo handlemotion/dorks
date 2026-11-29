@@ -1,4 +1,5 @@
 import type { CrewRole, DorkMode } from "@dorks/shared";
+import { noteShared } from "./fresh-shots";
 import { callBackend } from "./prs";
 import type { PreviewProxies } from "./preview-proxy";
 import { errTag, type Log } from "./redact";
@@ -93,7 +94,9 @@ export function previewMethods(
       const p = (params ?? {}) as { data?: unknown; caption?: unknown };
       if (typeof p.data !== "string" || !p.data) throw new RpcError("invalid", "data must be a base64 image");
       const caption = typeof p.caption === "string" && p.caption.trim() ? p.caption.trim() : undefined;
-      return callBackend(t, log, () => t.shareImage(p.data as string, caption), true);
+      const shared = await callBackend(t, log, () => t.shareImage(p.data as string, caption), true);
+      noteShared(shared.id); // so the Stop hook can tell a screenshot older than the last change (fresh-shots.ts)
+      return shared;
     },
   };
 }

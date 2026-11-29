@@ -11,6 +11,7 @@ import type { ShownPreview } from "./previews";
 import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
+import { newestChange } from "./fresh-shots";
 import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, type LoadEntry } from "./prodlike";
 
 // `dorks mcp`: the same agent surface as `dorks pr …`, as MCP tools (Model Context Protocol) so the agent calls them as typed tools
@@ -412,7 +413,7 @@ const TOOLS: Tool[] = [
       "can see (a page, component, layout, style), screenshot the result and share it. Give exactly one source: " +
       "`url` renders a page in headless Chrome (best for your dev server: crisp PNG, at `scale` 2 by default, sized by `width`/`height`); " +
       "`path` shares a PNG/JPEG/WebP you already made (e.g. a Playwright `page.screenshot` cropped to the element, or a before/after — always capture at `deviceScaleFactor: 2` and save as PNG, since Playwright defaults to 1x); " +
-      "neither captures the whole desktop the user watches in the Computer tab. You get the image back to check it: if it is blank, " +
+      "neither captures the whole desktop the user watches in the Computer tab. Share what the work looks like now: a `path` captured before your last change is refused, and an answer that shows an image shared before your last change is sent back. You get the image back to check it: if it is blank, " +
       "half-loaded, blurry, cropped wrong or shows an error, fix that and share again. The result contains a markdown line; put it in your final " +
       "answer so the user sees the image there.",
     inputSchema: {
@@ -437,6 +438,7 @@ const TOOLS: Tool[] = [
       if (typeof args.path !== "string" && typeof args.url !== "string") {
         throw new ToolError("Give `url` (renders at 2x PNG) or `path` (an image file captured at deviceScaleFactor: 2).");
       }
+      if (typeof args.path === "string") await refuseStale(args.path);
       const bytes = typeof args.path === "string" ? readImage(args.path) : await renderPage(args.url as string, args);
       const mime = sniff(bytes);
       if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
@@ -980,6 +982,38 @@ function sniff(b: Buffer): string | null {
   return null;
 }
 
+/**
+ * A screenshot file older than the newest uncommitted change in the repository this server runs in shows work as it was, not as it
+ * is: refused, so the agent captures a new one (fresh-shots.ts holds the same rule for the final answer). Outside a repository, or when
+ * git cannot answer, nothing is refused.
+ */
+async function refuseStale(path: string) {
+  let taken: number;
+  try {
+    taken = statSync(path).mtimeMs;
+  } catch {
+    return; // readImage says there is no file
+  }
+  let files: string[];
+  let root: string;
+  try {
+    const git = (args: string[]) => run("git", args, { cwd: process.cwd(), timeout: 5_000 }).then((r) => r.stdout.toString());
+    root = (await git(["rev-parse", "--show-toplevel"])).trim();
+    files = (await git(["status", "--porcelain=v1", "--untracked-files=all"]))
+      .split("\n")
+      .map((l) => l.slice(3).trim())
+      .filter(Boolean);
+  } catch {
+    return;
+  }
+  const changed = newestChange(root, files);
+  if (changed > taken) {
+    throw new ToolError(
+      `${path} was captured before your last change (${new Date(changed).toISOString()}), so it shows work that no longer looks like that. Capture it again now, or pass a \`url\` to render the page as it is.`,
+    );
+  }
+}
+
 function readImage(path: string): Buffer {
   let st;
   try {
@@ -1126,7 +1160,7 @@ const err = (id: Id, code: number, message: string) => ({ jsonrpc: "2.0", id, er
 const INSTRUCTIONS =
   "Tools for the pull requests you work on in this box, and for showing the user your work. `gh pr create` subscribes you automatically; subscribed PRs wake you with <dorks-event> turns when CI, reviews, comments or conflicts need you. When a PR is ready, ask the user to merge it with pr_merge_request; merge one yourself (`gh pr merge`) only when the user told you to in the chat. " +
   "When you need a login, a one-time code or any secret, ask with input_request and use it as {{secret:NAME}} without reading it. " +
-  "When you start a web server the user should see, call preview_show with its port. When you change anything visual, verify it with screenshot_share and put the image it returns in your final answer. " +
+  "When you start a web server the user should see, call preview_show with its port. When you change anything visual, verify it with screenshot_share and put the image it returns in your final answer: one taken after your last change, never an earlier one. " +
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +

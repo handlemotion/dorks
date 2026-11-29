@@ -31,6 +31,14 @@ A ready PR should not end in a standby note the owner has to notice. The agent c
 
 The card is for PRs the agent needs merged without having been told to. When the owner says in the chat to merge a PR ("merge the release PR"), that is the approval: the agent merges it itself with `gh pr merge` once it can merge, without a card. It never merges a PR the owner has not told it to merge.
 
+## Fresh screenshots
+
+A screenshot is proof of what the work looks like now, so an old one proves nothing. The bridge notes when each image it shares
+goes out (`image.share`, from `screenshot_share`; `infra/bridge/src/fresh-shots.ts`). `screenshot_share` refuses a `path` captured
+before the newest uncommitted change in the repository. At the end of a turn, the Stop hook sends the agent back once when its
+final answer shows an image (`dorks-image:<id>`) shared before the newest change made in that turn, asking for new screenshots.
+Images this bridge did not share are left alone.
+
 ## Why the bridge is the channel
 
 Claude Code's native push-into-session feature, Channels, can't be used: it is a research preview behind an allowlist, and its development flag is ignored in `-p` / SDK mode, which is how `dorks-bridge` runs Claude. We don't need it: the bridge owns Claude's stdin (`--input-format stream-json`), and the server already turns `commands` rows into user turns and wakes a sleeping sandbox to deliver them. A notification is one more command kind (`notify`) on that path.
