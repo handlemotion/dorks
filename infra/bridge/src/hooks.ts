@@ -175,8 +175,10 @@ export class HookService {
   private baseline: Promise<WorkState | null> | null = null;
 
   private pushGuard: PushGuard;
-  /** Commits the PR gate already asked to verify: it asks once per commit, then lets the PR open. */
-  private remindedHeads = new Set<string>();
+  /** Commits the PR gate already sent back, per check: it asks once per commit for each, then lets the PR open. */
+  private remindedHeads = { tested: new Set<string>(), verified: new Set<string>() };
+  /** The edits there were when a PR got through the gate this turn (its testing check stood in for the Stop gate's); null: none. */
+  private gatedAtEdits: number | null = null;
 
   constructor(private d: HookDeps) {
     this.pushGuard = new PushGuard({ env: d.env, runAs: d.runAs, prStatus: d.prStatus, log: d.log });
@@ -223,7 +225,9 @@ export class HookService {
     const finalMessage = text(input.last_assistant_message);
     const changed = this.changedThisTurn();
     const stale = changed.then((files) => staleImages(finalMessage, newestChange(this.d.workDir, files))).catch(() => [] as string[]);
-    const verifying = this.verify(finalMessage, changed).catch((e) => {
+    // A PR that got through the gate this turn was tested there; edits since then are judged here again.
+    const gated = this.gatedAtEdits !== null && this.gatedAtEdits === this.activity.edits;
+    const verifying = (gated ? Promise.resolve(null) : this.verify(finalMessage, changed)).catch((e) => {
       this.d.log("hook stop: verify gate failed:", errTag(e));
       return null;
     });
@@ -261,6 +265,7 @@ export class HookService {
 
   /** The stop goes through: the next turn is judged on its own. */
   private allow(): null {
+    this.gatedAtEdits = null;
     void this.turnBoundary();
     return null;
   }
@@ -319,17 +324,29 @@ export class HookService {
 
   // ------------------------------------------------------------------ PreToolUse
   /**
-   * The Verification gate: on a box with the Verification engine, opening a PR (`gh pr create`, `gh stack submit`) from a commit no
-   * `verification_run` started on is refused once, with what to run. The second try goes through: the agent may judge that the change
-   * touches no route, query or migration. Null: let it open.
+   * The PR gate: opening a PR (`gh pr create`, `gh stack submit`) is where a change is checked, walk before run. First, was it tested
+   * against the running software (the Stop gate's judge, on the turn so far)? Then, on a box with the Verification engine, did a
+   * `verification_run` start on this commit? Each check sends the PR back once per commit with what to do; the next try goes through,
+   * since the agent may judge there is nothing to test or verify. Null: let it open.
    */
-  private async verificationGate(command: string, cwd: string): Promise<string | null> {
-    if (!command || !CREATES_PRS.test(command) || !this.d.verification?.()) return null;
+  private async prGate(command: string, cwd: string): Promise<string | null> {
+    if (!command || !CREATES_PRS.test(command)) return null;
     const { code, stdout } = await runGit(["rev-parse", "HEAD"], cwd, this.d.env, this.d.runAs, 10_000);
-    const head = stdout.trim();
-    if (code !== 0 || !head || this.d.verifiedHeads?.().has(head) || this.remindedHeads.has(head)) return null;
-    this.remindedHeads.add(head);
-    return verificationReminder();
+    const head = code === 0 ? stdout.trim() : "";
+    if (!head) return null;
+    if (!this.remindedHeads.tested.has(head)) {
+      const untested = await this.verify("", this.changedThisTurn());
+      if (untested) {
+        this.remindedHeads.tested.add(head);
+        return untested.replace(/^Before you stop:/, "Before you open this PR:");
+      }
+    }
+    if (this.d.verification?.() && !this.d.verifiedHeads?.().has(head) && !this.remindedHeads.verified.has(head)) {
+      this.remindedHeads.verified.add(head);
+      return verificationReminder();
+    }
+    this.gatedAtEdits = this.activity.edits;
+    return null;
   }
 
   private async preToolUse(input: HookInput): Promise<HookOutput> {
@@ -349,7 +366,7 @@ export class HookService {
     const remind =
       push?.action === "block"
         ? null
-        : await this.verificationGate(command, cwd).catch((e) => {
+        : await this.prGate(command, cwd).catch((e) => {
             this.d.log("hook pre-tool-use: verification gate failed:", errTag(e));
             return null;
           });
@@ -491,7 +508,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
 /** Why the PR gate held a PR back: what to run first, and when the agent may open it anyway. */
 export function verificationReminder(): string {
   return [
-    "Before you open this PR: verify the change on this box's Verification engine. Run `verification_run` with the paths the change touches " +
+    "Before you open this PR: it was tested; now verify it on this box's Verification engine. Run `verification_run` with the paths the change touches " +
       '(e.g. {"paths": ["/api/items", "/api/items/7"]}): it runs the base and your commit on fresh copies of production data and compares errors, ' +
       "queries per request and p95. Fix what it finds, then open the PR; the Dorks / Verification check lands on it.",
     "If the change touches no route, query or migration (docs, styling, tests), run the same command again: it goes through this time.",

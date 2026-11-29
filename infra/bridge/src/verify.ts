@@ -72,6 +72,11 @@ export class TurnActivity {
     return this.steps.some((s) => s.edit);
   }
 
+  /** How many edits the turn made so far (the PR gate notes it: edits after a gated PR are judged again at Stop). */
+  get edits() {
+    return this.steps.filter((s) => s.edit).length;
+  }
+
   /** Something that looks like a live check came after the last edit (the fallback when the judge cannot answer). */
   get liveAfterEdit() {
     const last = this.steps.map((s) => s.edit).lastIndexOf(true);
