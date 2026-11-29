@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronRightIcon, GitBranchIcon, ServerIcon, SparklesIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
-import type { BuildView, DraftView } from '@dorks/client'
+import type { BuildPreviewEnv, BuildView, DraftView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
@@ -15,6 +15,7 @@ import { sizeOf, ago, firstLine, runStatus, runTook } from './format'
 import { Tag, ROW, RowText, Page, BuildCrumb, RunIcon } from './shared'
 import { type DiffLine, diffLines, repoChangesOf, serviceChangesOf } from './diff'
 import { serviceWhere } from './Services'
+import { loadText } from './PreviewEnv'
 
 function Diff({ lines, label }: { lines: DiffLine[]; label: string }) {
   return (
@@ -68,6 +69,52 @@ function DraftNote({ build, draft }: { build: BuildView; draft: DraftView }) {
         </div>
       )}
     </SettingsGroup>
+  )
+}
+
+/** The Preview environment an agent's draft proposes, against the build's. */
+function PreviewEnvChange({ build, previewEnv }: { build: BuildView; previewEnv: BuildPreviewEnv | null }) {
+  return (
+    <SettingsSection title="Preview environment">
+      <SettingsGroup label="preview environment change">
+        {previewEnv === null ? (
+          <div className={ROW}>
+            <span className="flex-1">The Preview environment</span>
+            <Tag tone="removed">Removed</Tag>
+          </div>
+        ) : (
+          <>
+            {previewEnv.service && (
+              <div className={ROW}>
+                <RowText title={<span className="font-mono text-xs">{previewEnv.service}</span>} description={previewEnv.ready ? `ready at ${previewEnv.ready}` : 'the service an A/B run starts'} />
+                <Tag tone={build.previewEnv?.service === previewEnv.service ? undefined : 'added'}>{build.previewEnv?.service === previewEnv.service ? 'Service' : 'New service'}</Tag>
+              </div>
+            )}
+            {previewEnv.load && previewEnv.load.length > 0 && (
+              <pre aria-label="preview environment requests" className="overflow-x-auto px-4 py-2.5 font-mono text-xs leading-5">
+                {loadText(previewEnv.load)}
+              </pre>
+            )}
+            {(previewEnv.envVar || previewEnv.migrations || previewEnv.seed) && (
+              <div className={ROW}>
+                <RowText
+                  title={previewEnv.envVar ? <span className="font-mono text-xs">{previewEnv.envVar}</span> : 'Database'}
+                  description={[
+                    previewEnv.orm,
+                    previewEnv.migrations && `migrate: ${previewEnv.migrations}`,
+                    previewEnv.seed && `seed: ${previewEnv.seed}`,
+                    previewEnv.evidence && `from ${previewEnv.evidence}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
+                {previewEnv.envVar && previewEnv.envVar !== build.previewEnv?.envVar && <Tag tone="added">Production data</Tag>}
+              </div>
+            )}
+          </>
+        )}
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 
@@ -184,6 +231,8 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
             </SettingsGroup>
           </SettingsSection>
         )}
+
+        {draft.previewEnv !== undefined && <PreviewEnvChange build={build} previewEnv={draft.previewEnv} />}
 
         {draft.vars.length > 0 && (
           <SettingsSection title="Variables">

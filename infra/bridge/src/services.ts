@@ -184,7 +184,9 @@ export class Services {
     const wrapper = 'mkdir -p -- "$1" && exec >"$1/$2.log" 2>&1 </dev/null && exec bash -c "$3"';
     const [bin, argv] = asIdentity(this.d.runAs, "bash", ["-c", wrapper, "dorks-service", this.d.logDir, def.name, def.command]);
     // detached: its own process group, so a stop signals the dev server's children too (pnpm -> vite -> esbuild).
-    const child = spawn(bin, argv, { cwd: dir, env, detached: true, stdio: "ignore" });
+    // A service with a port gets it as PORT (most servers read it), unless the agent's environment already names one: the same as the
+    // Preview environment's A/B run (previewEnv.ts), so a server started either way listens where readiness waits.
+    const child = spawn(bin, argv, { cwd: dir, env: def.port && !env.PORT ? { ...env, PORT: String(def.port) } : env, detached: true, stdio: "ignore" });
     child.unref();
     const p: Running = { child, startedAt: Date.now(), readyMs: null, exitCode: null, exited: false };
     child.on("exit", (code, signal) => {

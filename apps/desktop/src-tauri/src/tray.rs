@@ -113,6 +113,7 @@ pub fn update_line(status: &UpdateStatus) -> (String, bool) {
     match status {
         UpdateStatus::Unsupported | UpdateStatus::Idle { checking: false } => ("Check for Updates…".into(), true),
         UpdateStatus::Idle { checking: true } => ("Checking for Updates…".into(), false),
+        UpdateStatus::Available { version, ready: true, .. } => (format!("Restart to Update to Dorks {version}"), true),
         UpdateStatus::Available { version, .. } | UpdateStatus::Failed { version, .. } => (format!("Update to Dorks {version}…"), true),
         UpdateStatus::Downloading { downloaded, total: Some(total), .. } if *total > 0 => {
             (format!("Downloading Update… {}%", downloaded * 100 / total), false)

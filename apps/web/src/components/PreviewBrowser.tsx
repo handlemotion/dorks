@@ -24,6 +24,7 @@ import { PreviewMarks, useSize } from './preview/PreviewMarks'
 import { MARGIN, RULER, Rulers } from './preview/Rulers'
 import { useOverlay, type Overlay, type Picked, type PickMode, type Rect } from './preview/useOverlay'
 import { Tip } from './Tip'
+import { PREVIEW_SANDBOX } from '../lib/previewSandbox'
 
 /** A dev server running in the sandbox. `html` renders an inline (same-origin) page instead of the URL; the dev demo uses it. */
 export type PreviewServer = {
@@ -549,6 +550,7 @@ export function PreviewBrowser({ server, onBack, onGrab, session }: { server: Pr
               ref={frame}
               src={html ? undefined : current}
               srcDoc={html}
+              sandbox={html ? undefined : PREVIEW_SANDBOX}
               title="Preview"
               className="origin-top-left bg-white"
               style={{ width: view.width, height: view.height, transform: view.scale === 1 ? undefined : `scale(${view.scale})` }}

@@ -59,7 +59,7 @@ async function setup(
     DELTA_BATCH_MS: "20",
     DORKS_BATCH_MS: "5",
     HEARTBEAT_MS: "60000",
-    ...(opts.host ?? {}),
+    ...opts.host,
   };
   if (opts.resume && opts.transcript !== false) {
     // the session exists on this box's disk (like after a sleep/wake), so resume is allowed
@@ -75,7 +75,7 @@ async function setup(
   t.connectError = opts.connectError ?? null;
   t.configureFrame = {
     t: "configure",
-    env: { CLAUDE_CODE_OAUTH_TOKEN: OAUTH, CF_TOKEN: CLI_SECRET, FAKE_CLAUDE_REPORT: report, FAKE_CLAUDE_DELTAS: String(opts.deltas ?? 3), FAKE_CLAUDE_GAP_MS: "10", ...(opts.env ?? {}) },
+    env: { CLAUDE_CODE_OAUTH_TOKEN: OAUTH, CF_TOKEN: CLI_SECRET, FAKE_CLAUDE_REPORT: report, FAKE_CLAUDE_DELTAS: String(opts.deltas ?? 3), FAKE_CLAUDE_GAP_MS: "10", ...opts.env },
     ghToken: GH_TOKEN,
     repo: { fullName: "acme/demo", branch: opts.branch ?? "dork/abc" },
     resumeSessionId: opts.resume ?? null,

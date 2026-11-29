@@ -1,0 +1,12 @@
+# Update PRs for the SHA-pinned workflow actions (SECURITY.md, "Supply chain"). npm dependencies are updated by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

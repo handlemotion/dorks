@@ -10,7 +10,8 @@ import { rpcCall } from "./rpc";
 // The `gh` shim: the bridge binary run as `gh`, installed ahead of the real gh on PATH. It asks the bridge for the current GitHub
 // token (they expire hourly, so a static GH_TOKEN would go stale), runs the real gh with it in GH_TOKEN, and passes stdio and the exit
 // code through untouched. The token travels only over the socket and in the child's environment: never in argv, never on disk.
-// After a successful command that creates PRs it subscribes the dork to the PR URLs the command printed.
+// After a successful command that creates PRs it subscribes the dork to the PR URLs the command printed. Agents never open draft PRs:
+// `--draft` is dropped from the commands that create them unless the owner allows drafts (`DORKS_DRAFT_PRS=1`, e.g. a shared variable).
 
 /** Commands whose successful output lists the PRs they just created, and whether the URLs may also be on stderr. */
 const CREATES_PRS: { args: string[]; stderrToo: boolean }[] = [
@@ -20,6 +21,20 @@ const CREATES_PRS: { args: string[]; stderrToo: boolean }[] = [
 const CAPTURE_MAX = 1024 * 1024;
 const TOKEN_WAIT_MS = 5_000;
 const SUB_WAIT_MS = 12_000;
+
+/** The draft flags of the commands that create PRs (`-d` is `gh pr create`'s short form). */
+const DRAFT_FLAGS: Record<string, string[]> = { "pr create": ["--draft", "-d", "--draft=true"], "stack submit": ["--draft", "--draft=true"] };
+
+/**
+ * A PR create without its draft flag, unless the owner allows drafts. A draft waits for someone to notice and mark it ready; the
+ * agent marks one ready (`gh pr ready`) only when the user asks.
+ */
+export function withoutDraft(argv: string[], env: NodeJS.ProcessEnv): { argv: string[]; dropped: boolean } {
+  const flags = DRAFT_FLAGS[argv.slice(0, 2).join(" ")];
+  if (!flags || env.DORKS_DRAFT_PRS === "1") return { argv, dropped: false };
+  const out = argv.filter((a, i) => i < 2 || !flags.includes(a));
+  return { argv: out, dropped: out.length !== argv.length };
+}
 
 function isExecutable(path: string) {
   try {
@@ -41,7 +56,9 @@ export function findRealGh(env: NodeJS.ProcessEnv, self: string): string | null 
   return null;
 }
 
-export async function runGhShim(argv: string[], env: NodeJS.ProcessEnv, self: string, io: Io): Promise<number> {
+export async function runGhShim(given: string[], env: NodeJS.ProcessEnv, self: string, io: Io): Promise<number> {
+  const { argv, dropped } = withoutDraft(given, env);
+  if (dropped) io.err("dorks: opening it ready for review, not as a draft (agents do not open drafts; DORKS_DRAFT_PRS=1 allows them)\n");
   const gh = findRealGh(env, self);
   if (!gh) {
     io.err("gh: the real gh is not installed in this box (set DORKS_REAL_GH or put it on PATH)\n");

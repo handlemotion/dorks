@@ -7,10 +7,19 @@ import type { Accept, BridgeSocket } from "./transport";
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 const PING_MS = 30_000;
 
-/** Listens on 127.0.0.1:`port`. A socket that misses two pings in a row is dropped, so a dead connection is noticed. */
-export function listenLoopback(port: number, onError: (e: Error) => void): Accept {
+/**
+ * Listens on 127.0.0.1:`port`. A socket that misses two pings in a row is dropped, so a dead connection is noticed.
+ * `refuseBrowsers` (a local dork's bridge, on the owner's own computer): an upgrade carrying an `Origin` comes from a web page, never
+ * from the server (its WebSocket client sends none), so it is refused before it can take a handshake slot.
+ */
+export function listenLoopback(port: number, onError: (e: Error) => void, refuseBrowsers = false): Accept {
   return (onSocket) => {
-    const wss = new WebSocketServer({ host: "127.0.0.1", port, maxPayload: MAX_FRAME_BYTES });
+    const wss = new WebSocketServer({
+      host: "127.0.0.1",
+      port,
+      maxPayload: MAX_FRAME_BYTES,
+      ...(refuseBrowsers ? { verifyClient: (info: { origin?: string }) => !info.origin } : {}),
+    });
     wss.on("error", onError);
     const alive = new WeakSet<WebSocket>();
     wss.on("connection", (ws) => {

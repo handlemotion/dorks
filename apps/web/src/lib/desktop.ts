@@ -161,7 +161,8 @@ export function onRuntimeConfig(handler: () => void): () => void {
 export type UpdateStatus =
   | { state: 'unsupported' }
   | { state: 'idle'; checking: boolean }
-  | { state: 'available'; version: string; notes?: string | null }
+  /** `ready`: the shell already downloaded and verified it, so installing is only a restart. */
+  | { state: 'available'; version: string; notes?: string | null; ready?: boolean }
   | { state: 'downloading'; version: string; downloaded: number; total?: number | null }
   | { state: 'installing'; version: string }
   | { state: 'failed'; version: string; message: string }

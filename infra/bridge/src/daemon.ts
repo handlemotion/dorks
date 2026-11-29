@@ -42,10 +42,14 @@ export async function runDaemon() {
     cfg.transport === "s2"
       ? new S2Transport({ dorkId: cfg.dorkId, secret: cfg.bridgeSecret, workerUrl: cfg.workerUrl!, log })
       : new WsTransport(
-          listenLoopback(cfg.bridgePort, (e) => {
-            log("bridge listener failed:", e.message);
-            process.exit(1);
-          }),
+          listenLoopback(
+            cfg.bridgePort,
+            (e) => {
+              log("bridge listener failed:", e.message);
+              process.exit(1);
+            },
+            cfg.local,
+          ),
           cfg.dorkId,
           cfg.bridgeSecret,
         );

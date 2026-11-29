@@ -578,11 +578,26 @@ function servicesField(app: App, dork: DorkRow) {
  * A fresh ChatGPT access token for a Codex sandbox whose token was refused (`codex_token`): Codex on this computer refreshes Dorks'
  * sign-in first. Same gating as `configure`; `not_configured` when Dorks has no ChatGPT sign-in.
  */
+/** A sandbox looping `codex_token` must not make this computer rotate the shared ChatGPT sign-in on every call. */
+const CODEX_REFRESH_MS = 60_000;
+let codexRefreshedAt = 0;
+/** The forced refresh last started: a caller inside the cooldown waits for it, so it gets the new token, not the refused one. */
+let codexRefresh: Promise<unknown> = Promise.resolve();
+
 export async function codexToken(app: App, dorkId: string): Promise<CodexAuth | null> {
   const dork = getDork(app.db, dorkId);
   if (!dork || dork.deleting || dork.provider !== "codex") fail("forbidden", "forbidden");
   if (!mayMintSecrets(dork)) return null;
-  const auth = await app.codexCli.tokens(true).catch(() => null);
+  let auth: CodexAuth | null;
+  if (Date.now() - codexRefreshedAt >= CODEX_REFRESH_MS) {
+    codexRefreshedAt = Date.now();
+    const refresh = app.codexCli.tokens(true).catch(() => null);
+    codexRefresh = refresh;
+    auth = await refresh;
+  } else {
+    await codexRefresh;
+    auth = await app.codexCli.tokens(false).catch(() => null);
+  }
   return auth ?? fail("not_configured", "Codex is not signed in with ChatGPT on this computer.");
 }
 

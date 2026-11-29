@@ -2,7 +2,7 @@ import type { PrRef, SubscriptionView } from "@dorks/shared";
 import { parsePrRef, prLabel } from "./pr-ref";
 import { runHook } from "./hook-cli";
 import { RpcError, rpcCall } from "./rpc";
-import { describeAb, describeTelemetry, PlanError, runAb } from "./prodlike";
+import { boxDeps, describeAb, describeTelemetry, PlanError, runAb } from "./previewEnv";
 
 // `dorks`: the agent-facing CLI. It is the bridge binary run under another name (see cli.ts) and talks to the running bridge over the
 // local RPC socket (DORKS_SOCK, set in the Claude child's environment).
@@ -24,9 +24,9 @@ const USAGE = `usage:
   dorks hook <event>       (run by Claude Code, not by hand) stop | post-tool-use | session-start
   dorks mcp                (run by Claude Code, not by hand) the same PR tools as an MCP server
   dorks telemetry [errors|spans|p95|usage] [--route R] [--op O] [--since 1h] [--half base|head] [--json]
-                           this box's own Sentry telemetry (Twin Engine)
-  dorks prodlike run [--rounds N] [--requests N] [--base REF]
-                           A/B the PR's base and head on this box; posts the Dorks / Twin Engine check
+                           this box's own Sentry telemetry (Preview environment)
+  dorks preview-env run [--path /x]... [--rounds N] [--requests N] [--base REF]
+                           A/B the PR's base and head on this box; posts the Dorks / Preview environment check
 <pr> is https://github.com/owner/name/pull/12 or owner/name#12`;
 
 /** The socket path for a client of the bridge's RPC, or null when this process is not inside a dork box. */
@@ -48,7 +48,7 @@ export async function runDorks(argv: string[], env: NodeJS.ProcessEnv, io: Dorks
     return group ? 0 : 2;
   }
   if (group === "hook") return runHook(verb, env, io.readInput, io.out);
-  if (group === "telemetry" || group === "prodlike") return runProdlike(group, verb, rest, env, io);
+  if (group === "telemetry" || group === "preview-env") return runPreviewEnv(group, verb, rest, env, io);
   if (group !== "pr" || !["sub", "unsub", "list"].includes(verb ?? "")) {
     io.err(`dorks: unknown command "${argv.slice(0, 2).join(" ")}"\n${USAGE}\n`);
     return 2;
@@ -92,8 +92,8 @@ async function runPr(sock: string, verb: string, ref: PrRef | null, json: boolea
   io.out(`${verb === "sub" ? "Subscribed to" : "Unsubscribed from"} ${prLabel(ref!)}\n`);
 }
 
-/** `dorks telemetry …` and `dorks prodlike run …`: the telemetry_query and prodlike_run MCP tools, from a shell. */
-async function runProdlike(group: string, verb: string | undefined, rest: string[], env: NodeJS.ProcessEnv, io: Io): Promise<number> {
+/** `dorks telemetry …` and `dorks preview-env run …`: the telemetry_query and preview_env_run MCP tools, from a shell. */
+async function runPreviewEnv(group: string, verb: string | undefined, rest: string[], env: NodeJS.ProcessEnv, io: Io): Promise<number> {
   const sock = socketOf(env);
   if (!sock) {
     io.err("dorks: DORKS_SOCK is not set; this only works inside a dork box\n");
@@ -114,13 +114,16 @@ async function runProdlike(group: string, verb: string | undefined, rest: string
       return 0;
     }
     if (verb !== "run") {
-      io.err(`dorks: unknown command "prodlike ${verb ?? ""}"\n${USAGE}\n`);
+      io.err(`dorks: unknown command "preview-env ${verb ?? ""}"\n${USAGE}\n`);
       return 2;
     }
     const num = (k: string) => (flag(k) ? Number(flag(k)) : undefined);
+    const paths = args.flatMap((a, i) => (args[i - 1] === "--path" ? [a] : []));
     const r = await runAb({
       dir: process.cwd(),
       call: (op, a) => rpcCall(sock, op, a, 60_000),
+      ...(await boxDeps((m, p, ms) => rpcCall(sock, m, p, ms))),
+      paths,
       baseRef: flag("base"),
       rounds: num("rounds"),
       requests: num("requests"),

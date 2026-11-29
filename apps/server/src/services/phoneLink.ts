@@ -17,14 +17,24 @@ const MAX_IN_FLIGHT = 64;
 /**
  * What the cloud says of this server (docs/mobile.md, `PATCH /v1/mac`): the organization that owns it, and who paired it (the local
  * owner's name and id for attribution, services/team.ts). A field the cloud does not send is kept as it was.
+ *
+ * The answer is unsigned, and these two decide who counts as this computer's owner (services/localDorks.ts), so the relay may only
+ * fill them in: an organization or owner already known is never replaced (pairing again, which clears them, is how they change).
  */
 function saveMac(app: App, r: { orgId?: unknown; pairedBy?: unknown }) {
   const patch: Record<string, unknown> = {};
-  if (typeof r.orgId === "string" && r.orgId) patch.cloudOrgId = r.orgId;
-  const p = r.pairedBy as { id?: unknown; name?: unknown; email?: unknown } | undefined;
-  if (p && typeof p.id === "string" && p.id)
-    patch.cloudOwner = { id: p.id, name: typeof p.name === "string" ? p.name.slice(0, 80) : "", ...(typeof p.email === "string" ? { email: p.email.slice(0, 200) } : {}) };
   const was = app.db.get<{ cloud_org_id: string | null; cloud_owner: string | null }>("SELECT cloud_org_id, cloud_owner FROM settings WHERE id = 1");
+  if (typeof r.orgId === "string" && r.orgId && !was?.cloud_org_id) patch.cloudOrgId = r.orgId;
+  const p = r.pairedBy as { id?: unknown; name?: unknown; email?: unknown } | undefined;
+  const ownerId = (() => {
+    try {
+      return was?.cloud_owner ? (JSON.parse(was.cloud_owner) as { id?: string }).id : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  if (p && typeof p.id === "string" && p.id && (!ownerId || ownerId === p.id))
+    patch.cloudOwner = { id: p.id, name: typeof p.name === "string" ? p.name.slice(0, 80) : "", ...(typeof p.email === "string" ? { email: p.email.slice(0, 200) } : {}) };
   const same = (patch.cloudOrgId ?? was?.cloud_org_id) === was?.cloud_org_id && (patch.cloudOwner ? JSON.stringify(patch.cloudOwner) : was?.cloud_owner) === was?.cloud_owner;
   if (same) return;
   app.db.tx(() => {

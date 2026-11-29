@@ -4,6 +4,7 @@ import type {
   AgentModelChoice,
   BuildRepo,
   BuildService,
+  BuildPreviewEnv,
   ClientEvent,
   CommentPolicy,
   DorkLocation,
@@ -25,6 +26,8 @@ export type {
   RunView,
   BuildRepo,
   BuildService,
+  BuildPreviewEnv,
+  PreviewEnvRequest,
   MachineType,
   McpServerView,
   McpServerInput,
@@ -217,6 +220,8 @@ export interface BuildInput {
   setupScript?: string;
   repos?: BuildRepo[];
   services?: BuildService[];
+  /** The Preview environment (servers that have one); null removes it. */
+  previewEnv?: BuildPreviewEnv | null;
 }
 
 export interface BuildVarInput {
@@ -437,7 +442,7 @@ export interface CloudPlaces {
 export type CloudTrial = { kind: "teams_days"; endsAt: number | null };
 
 /** The monthly allowance for production-like testing on Dorks Teams: spans and error events sent to Dorks' Sentry, and hosted data (Dorks' Neon). */
-export interface ProdlikeLimits {
+export interface PreviewEnvLimits {
   spans: number;
   errors: number;
   hostedStorageGb: number;
@@ -455,7 +460,7 @@ export interface CloudEntitlements {
   orgRuntime: boolean;
   periodEnd: number | null;
   trial: CloudTrial | null;
-  prodlike: ProdlikeLimits;
+  prodlike: PreviewEnvLimits;
   /** @deprecated The retired Dorks Cloud plan's; always off (false, 0) for older apps. */
   cloudCredit?: boolean;
   /** @deprecated Always 0. */
@@ -604,22 +609,22 @@ export interface UsageCount {
 }
 
 /**
- * The Twin Engine's setup for a Worker-run org (dorks-cloud src/prodlike/setup.ts, `GET /api/prodlike`): a scrubbed copy of production
+ * The Preview environment's setup for a Worker-run org (dorks-cloud src/prodlike/setup.ts, `GET /api/prodlike`): a scrubbed copy of production
  * that each session branches. Connect Neon (the owner's account) or hosted (Dorks runs a Neon project for the org).
  */
-export type TwinStrategy = "keep" | "email" | "name" | "phone" | "address" | "ip" | "date" | "hash" | "redact" | "null";
-export interface TwinColumn {
+export type PreviewEnvStrategy = "keep" | "email" | "name" | "phone" | "address" | "ip" | "date" | "hash" | "redact" | "null";
+export interface PreviewEnvColumn {
   schema: string;
   table: string;
   column: string;
   type: string;
   nullable: boolean;
-  strategy: TwinStrategy;
+  strategy: PreviewEnvStrategy;
   reason: string;
   flagged: boolean;
   approved: boolean;
 }
-export interface TwinBuild {
+export interface PreviewEnvBuild {
   id: string;
   state: "queued" | "running" | "ready" | "failed";
   trigger: "setup" | "manual" | "automation";
@@ -629,7 +634,7 @@ export interface TwinBuild {
   createdAt: number;
   finishedAt: number | null;
 }
-export interface TwinView {
+export interface PreviewEnvView {
   allowed: boolean;
   plan: string;
   mode: "connect" | "hosted" | null;
@@ -641,19 +646,19 @@ export interface TwinView {
     awaitingUrl: { sessionId: string; requestId: string } | null;
     usage: { computeHours: number; storageGbMonths: number; cents: number; since: number } | null;
   };
-  twin: { envVar: string; orm?: string; migrations?: string; evidence?: string } | null;
+  previewEnv: { envVar: string; orm?: string; migrations?: string; evidence?: string } | null;
   source: { kind: "neon"; projectId: string; branchId: string; database: string } | { kind: "url"; projectId: string; database: string; url?: string } | null;
   parent: { branchId: string; name: string; builtAt: number } | null;
-  builds: TwinBuild[];
-  rules: { columns: TwinColumn[]; masked: number; flagged: number; reviewedBy: string | null; reviewedAt: number | null; strategies: Record<TwinStrategy, string> } | null;
+  builds: PreviewEnvBuild[];
+  rules: { columns: PreviewEnvColumn[]; masked: number; flagged: number; reviewedBy: string | null; reviewedAt: number | null; strategies: Record<PreviewEnvStrategy, string> } | null;
   refresh: { automationId: string; enabled: boolean; nextRunAt: number | null; schedule: string } | null;
   sessionsWithBranches: number;
   /** This month's allowance (Dorks Teams); absent from older clouds. */
-  allowance?: ProdlikeAllowance;
+  allowance?: PreviewEnvAllowance;
 }
 
 /** Used of the limit, this month. */
-export interface ProdlikeMeter {
+export interface PreviewEnvMeter {
   used: number;
   limit: number;
 }
@@ -663,15 +668,15 @@ export interface ProdlikeMeter {
  * when Dorks hosts the org's Neon data, its storage and compute. Read hourly, so it lags up to an hour. Past a limit that part pauses
  * until `resetsAt`; `paused` says what is paused, as sentences to show as they are.
  */
-export interface ProdlikeAllowance {
+export interface PreviewEnvAllowance {
   since: number;
   resetsAt: number;
-  spans: ProdlikeMeter;
-  errors: ProdlikeMeter;
-  hosted: { storageGb: ProdlikeMeter; computeCuHours: ProdlikeMeter } | null;
+  spans: PreviewEnvMeter;
+  errors: PreviewEnvMeter;
+  hosted: { storageGb: PreviewEnvMeter; computeCuHours: PreviewEnvMeter } | null;
   paused: { traces: string | null; data: string | null };
 }
-export interface TwinNeonProject {
+export interface PreviewEnvNeonProject {
   id: string;
   name: string;
   region: string | null;

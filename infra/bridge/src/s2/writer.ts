@@ -88,7 +88,7 @@ export class BridgeWriter {
           if (r) {
             w.lastBseq = w.lastQueuedBseq = r.lastBseq;
             w.cursor = r.cursor;
-            return void w.seedAckedAhead(r.ackedAhead);
+            return w.seedAckedAhead(r.ackedAhead);
           }
         }
         if (k >= tail.seq_num || k >= 1000) break; // only command records near the tail (fresh stream, or many fences)
