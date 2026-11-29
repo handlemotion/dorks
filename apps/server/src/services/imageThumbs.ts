@@ -24,6 +24,12 @@ export function thumbWidth(requested: unknown): number | null {
   return THUMB_WIDTHS.find((t) => t >= w) ?? THUMB_WIDTHS[THUMB_WIDTHS.length - 1];
 }
 
+/** Past this many pixels an image is served as it is: decoding a small file of huge, flat dimensions takes gigabytes. */
+const MAX_THUMB_PIXELS = 50_000_000;
+
+/** Copies are made one at a time, so a grid of large images cannot decode them all at once. */
+let queue: Promise<unknown> = Promise.resolve();
+
 const making = new Map<string, Promise<{ mime: string; bytes: Uint8Array } | null>>();
 
 /**
@@ -38,7 +44,8 @@ export async function imageThumb(app: App, id: string, width: number): Promise<{
   const key = `${id}:${width}`;
   let job = making.get(key);
   if (!job) {
-    job = makeThumb(app, id, width, original).finally(() => making.delete(key));
+    job = queue.then(() => makeThumb(app, id, width, original)).finally(() => making.delete(key));
+    queue = job;
     making.set(key, job);
   }
   return job;
@@ -47,8 +54,8 @@ export async function imageThumb(app: App, id: string, width: number): Promise<{
 async function makeThumb(app: App, id: string, width: number, original: { mime: string; bytes: Uint8Array }) {
   try {
     const image = new BunImage!(original.bytes);
-    const { width: full } = await image.metadata();
-    if (full <= width) return original;
+    const { width: full, height } = await image.metadata();
+    if (full <= width || full * height > MAX_THUMB_PIXELS) return original;
     const bytes = await image.resize(width).webp({ quality: 92 }).bytes();
     if (bytes.length >= original.bytes.length) return original;
     // The image may have been deleted meanwhile (the reference fails): the copy is simply not kept.

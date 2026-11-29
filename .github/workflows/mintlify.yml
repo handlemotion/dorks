@@ -4,14 +4,19 @@ on:
     branches: ["main"]
     paths: ["apps/docs/**", ".github/workflows/mintlify.yml"]
 permissions:
-  id-token: write
   contents: read
 concurrency:
   group: mintlify-deploy
   cancel-in-progress: true
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # Mintlify authenticates the deploy with the workflow's OIDC token
     steps:
-      - uses: actions/checkout@v4
-      - run: npx mint@latest deploy --subdomain dorks --directory apps/docs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npx --yes mint@4.3.97 deploy --subdomain dorks --directory apps/docs

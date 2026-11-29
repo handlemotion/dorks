@@ -110,9 +110,11 @@ jobs:
           {
             echo "version=$version"
             echo "tag=$tag"
-            echo "notes<<DORKS_NOTES_EOF"
+            # A random delimiter: a changeset line cannot end the notes early and set other outputs.
+            eof="DORKS_NOTES_$(openssl rand -hex 16)"
+            echo "notes<<$eof"
             node apps/desktop/scripts/release-notes.mjs "$version"
-            echo "DORKS_NOTES_EOF"
+            echo "$eof"
           } >> "$GITHUB_OUTPUT"
 
       - run: pnpm install --frozen-lockfile

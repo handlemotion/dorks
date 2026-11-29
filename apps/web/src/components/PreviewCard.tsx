@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { originOf } from './preview/useOverlay'
 import type { PreviewServer } from './PreviewBrowser'
+import { PREVIEW_SANDBOX } from '../lib/previewSandbox'
 
 // A running preview in the thread: where the agent called `preview_show` (its tool line, "Opened a preview", says so above), the page
 // itself, scaled down like a screenshot, with one button that opens it in Chat details' Artifacts (or a new tab where there is no
@@ -87,6 +88,7 @@ export function PreviewCard({ input }: { input?: Record<string, unknown> }) {
         ref={frame}
         src={server.html ? undefined : server.url}
         srcDoc={server.html}
+        sandbox={server.html ? undefined : PREVIEW_SANDBOX}
         onLoad={onLoad}
         title={`${server.name} preview`}
         tabIndex={-1}

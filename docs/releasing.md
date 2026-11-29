@@ -45,3 +45,7 @@ Merge to published release takes about 5 minutes, nearly all of it on the macOS 
 
 - 0.0.1 had the updater but never checked for updates, so 0.0.1 users download 0.1.0 by hand once. From 0.1.0 on, updates arrive in the app.
 - The release PR is the only place versions change. Do not edit the version fields by hand; `pnpm release:version` does what the workflow does if you need it locally.
+
+## Signing secrets
+
+The Apple and updater signing secrets let whoever holds them ship an update every installed app accepts. Keep them in a GitHub Environment (Settings > Environments, e.g. `release`) whose deployment branches are limited to `main`, with a required reviewer if you can, and add `environment: release` to the `release` job of `desktop-release.yml`. As plain repository secrets, `workflow_dispatch` on any branch would build that branch's code with them.

@@ -10,7 +10,7 @@ Dorks is a single-owner app. The owner runs the server on their own machine, and
 
 | Surface | Exposure | Protection |
 |---|---|---|
-| UI API and live stream | `127.0.0.1:<ui port>` only | Bearer owner token, CORS limited to `DORKS_UI_ORIGINS`. |
+| UI API and live stream | `127.0.0.1:<ui port>` only | Bearer owner token, CORS limited to `DORKS_UI_ORIGINS` (the desktop app's origin by default), and a `Host` check that refuses any name but `127.0.0.1`, `localhost` and `[::1]` (DNS rebinding). |
 | Bridge socket | Inside each sandbox, reached by the server through Boat's hosted-port URL for that box | Boat's per-port token (`_port_auth` cookie) in front; then a challenge-response in both directions proving the per-dork HMAC secret before anything else crosses the socket. The secret is never sent. |
 | Data at rest | `<data dir>/dorks.db` and `secrets.json` | Boat key, Claude token and CLI secrets are AES-GCM encrypted (the GitHub token is never stored: the server reads it from the GitHub CLI when needed), with additional data binding each to its purpose. `secrets.json` is mode 600 and holds the three server keys. |
 | Secrets in transit to a sandbox | Bridge socket | Decrypted only inside the `configure` rpc of an authenticated socket. Never stored in a command row, never in the sandbox's creation environment. The creation environment holds only `DORK_ID`, `BRIDGE_PORT` and `BRIDGE_SECRET`. |
@@ -32,6 +32,12 @@ Code running in a sandbox runs with the agent's privileges and should be treated
 
 The Computer tab's stream URL is a bearer credential to that interactive desktop. The server mints it per view, returns it only over the owner-authenticated UI API with `Cache-Control: no-store`, and never stores or logs it ([computer use](docs/computer-use.md)).
 
+A sandbox's calls to the server are bounded: at most 64 rpcs in flight per bridge session, image thumbnails made one at a time and never for images over 50 megapixels, and at most one forced ChatGPT token refresh a minute. A local dork's bridge refuses WebSocket upgrades from web pages (any `Origin` header).
+
+The desktop app hands the owner token only to its own bundled page (`tauri://localhost`): the window can also load preview origins, so the injected config checks the page's origin first. Preview iframes are sandboxed without `allow-top-navigation`, so a preview cannot replace the app's window.
+
+A coordinator (nerd) dork can read and leave notes on the owner's other sessions ([modes](docs/modes.md)), so text a malicious repository puts in one session's transcript can reach others through it.
+
 So: use dorks only on repositories you trust, and remember the GitHub token is your GitHub CLI login's: it can do everything you can. To narrow it, sign `gh` in as a dedicated account that only has the repositories dorks should touch ([GitHub](docs/github.md)). A sandbox cannot reach other dorks' bridge sessions (secrets are per dork) or the UI API (loopback only).
 
 ### Dev server previews
@@ -42,8 +48,9 @@ When the agent shows a dev server (`preview_show`), the port is hosted on Boat *
 
 - Anyone with access to your user account on the machine (they can read `secrets.json`).
 - A malicious repository run by the agent, which can use the credentials above.
+- A compromised cloud relay, while this computer has no organization: tokenless relayed requests count as the owner's paired phone, which may start and drive local sessions. Once the relay has told the server its organization and owner, it cannot change them (pairing again does).
 - A leaked per-dork secret together with that box's hosted-port token: whoever holds both could pass the challenge-response as that dork's server. Deleting the dork ends that. Changing `bridgeSecretKey` in `secrets.json` invalidates every existing sandbox.
 
 ## Supply chain
 
-CI runs with no repository secrets. Workflow actions are pinned by commit SHA. Do not add secrets to workflows that run on pull requests from forks.
+CI runs with no repository secrets. Workflow actions are pinned by commit SHA (Dependabot proposes updates after a 7-day cooldown), checkouts do not persist credentials, and every job's permissions are the least it needs. Keep the release signing secrets in a GitHub Environment limited to `main` (see [releasing](docs/releasing.md)). Do not add secrets to workflows that run on pull requests from forks.
