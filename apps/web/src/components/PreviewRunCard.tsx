@@ -1,6 +1,6 @@
 import type { Block, PreviewRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
-import { useNow } from './ShipCard'
+import { CARD_BLEED, useNow } from './ShipCard'
 import { PreviewScene } from './PreviewScene'
 
 // A Preview environment A/B run in the thread (docs/services.md, "Preview environment"): the agent's preview_env_run shown as the
@@ -32,23 +32,17 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
       data-testid="preview-run"
       data-status={run.status}
       data-verdict={run.verdict ?? undefined}
-      className="my-2 flex min-w-0 flex-col gap-1"
+      className={CARD_BLEED + ' my-1.5 flex max-w-[680px] min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line bg-surface !px-0'}
     >
-      <PreviewScene
-        run={run}
-        link={run.checkUrl}
-        className="max-w-[640px]"
-        header={
-          <>
-            <span className={s.className}>{s.label}</span>
-            <span className="text-muted-foreground tabular-nums">
-              {' · '}
-              {what}
-              {took ? ' · ' + took : ''}
-            </span>
-          </>
-        }
-      />
+      {/* the rail: how it stands, what it compares, how long; the scene under it */}
+      <p className="flex min-w-0 items-center gap-1.5 border-b border-surface-line px-3 py-2 text-sm tabular-nums">
+        <span className={s.className}>{s.label}</span>
+        <span className="min-w-0 truncate text-muted-foreground">
+          {what}
+          {took ? ' · ' + took : ''}
+        </span>
+      </p>
+      <PreviewScene run={run} link={run.checkUrl} />
       <ol className="sr-only">
         {run.steps.map((step, i) => (
           <li key={i}>
@@ -58,7 +52,7 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
         ))}
       </ol>
       {run.status === 'failed' && run.error && (
-        <pre data-selectable className="max-h-32 max-w-[640px] overflow-auto rounded-[6px] bg-destructive/[0.05] px-2.5 py-1.5 font-mono text-xs leading-5 whitespace-pre-wrap text-destructive">
+        <pre data-selectable className="max-h-32 overflow-auto border-t border-surface-line bg-destructive/[0.05] px-2.5 py-1.5 font-mono text-xs leading-5 whitespace-pre-wrap text-destructive">
           {run.error}
         </pre>
       )}

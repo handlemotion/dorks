@@ -71,11 +71,11 @@ export function toneOf(run: PreviewRun): Tone {
 const GUIDE = 'stroke-muted-foreground/35'
 
 /** The run as a scene: the island, and one column of words beside it (the header, then each reached floor). The last floor links to link once the run is done. */
-export function PreviewScene({ run, header, link, className }: { run: PreviewRun; header?: React.ReactNode; link?: string | null; className?: string }) {
+export function PreviewScene({ run, link, className }: { run: PreviewRun; link?: string | null; className?: string }) {
   const n = run.steps.length
   const tone = toneOf(run)
   const vh = n * (TH + GAP) + 9
-  const cx = 128
+  const cx = 96
   const P = (x: number, y: number, z: number): Pt => [cx + (x - y) * COS * S, VB_H - 34 + ((x + y) * COS * 0.5 - z * ELEV) * S - (SIDE * COS * 0.5 + 6) * S]
   const pad = 8
   const vol = footprint(-pad, -pad, SIDE + pad, SIDE + pad, 7)
@@ -91,7 +91,7 @@ export function PreviewScene({ run, header, link, className }: { run: PreviewRun
   const fz = live && at >= 0 ? zOf(at) + TH / 2 : vh / 2.4
   const [fx, fy] = P(SIDE / 2, SIDE / 2, fz)
   const zoom = live && at >= 0 ? 1.12 : 1
-  const tx = (live ? cx + 30 : cx + 20) - fx * zoom
+  const tx = cx + 12 - fx * zoom
   const ty = VB_H / 2 + 6 - fy * zoom
   const base = ring(vol, 0)
   const pick = (f: (a: Pt, b: Pt) => boolean) => base.reduce((b, q, i) => (f(q, base[b]!) ? i : b), 0)
@@ -106,7 +106,8 @@ export function PreviewScene({ run, header, link, className }: { run: PreviewRun
   // where a floor's label sits: level with the floor's right corner, out to the right of the volume
   const right = slab.reduce((b, q) => (P(q[0], q[1], 0)[0] > P(b[0], b[1], 0)[0] ? q : b))
   // the words' column: clear of the volume's right edge, through the camera
-  const col = tx + P(SIDE + pad, -pad, 0)[0] * zoom + 16
+  // the words' column: fixed, well clear of the stack, so the leaders carry the eye across
+  const col = 268
   // each reached floor's anchor on screen, through the camera
   const rows = run.steps.flatMap((step, i) => {
     if (step.state === 'pending') return []
@@ -115,8 +116,8 @@ export function PreviewScene({ run, header, link, className }: { run: PreviewRun
     return [{ i, current, ax: tx + x * zoom, ay: ty + y * zoom }]
   })
   return (
-    <div className={cn('relative w-full', TONES[tone], className)}>
-      <svg viewBox={'0 0 ' + VB_W + ' ' + VB_H} className="block h-auto w-full overflow-visible" aria-hidden>
+    <div className={cn('relative w-full overflow-hidden', TONES[tone], className)}>
+      <svg viewBox={'0 0 ' + VB_W + ' ' + VB_H} className="block h-auto w-full" aria-hidden>
         <defs>
           <linearGradient id={id + '-side'} x1="0" x2="1">
             <stop offset="0" style={{ stopColor: 'var(--sc-a)', ...tint }} />
@@ -130,8 +131,8 @@ export function PreviewScene({ run, header, link, className }: { run: PreviewRun
         <ellipse cx={cx} cy={VB_H - 52} rx={124} ry={50} fill={'url(#' + id + '-wash)'} />
         <g className="motion-reduce:!transition-none" style={{ transform: 'translate(' + tx + 'px, ' + ty + 'px) scale(' + zoom + ')', transformOrigin: '0 0', transition: 'transform 900ms ' + EASE }}>
           {/* the plate, and the seat the volume stands in */}
-          <path d={d(hull([...ring(plate, -5), ...ring(plate, 0)]))} className="fill-background" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.35} strokeWidth={0.7} />
-          <path d={d(ring(plate, 0))} className="fill-background" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.25} strokeWidth={0.7} />
+          <path d={d(hull([...ring(plate, -5), ...ring(plate, 0)]))} className="fill-surface" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.35} strokeWidth={0.7} />
+          <path d={d(ring(plate, 0))} className="fill-surface" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.25} strokeWidth={0.7} />
           <path d={d(ring(vol, 0))} fill="none" style={{ stroke: 'var(--sc-edge)', ...tint }} strokeOpacity={0.4} strokeWidth={0.7} />
           <path d={drop(far)} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6" />
           {run.steps.map((step, i) => {
@@ -143,7 +144,7 @@ export function PreviewScene({ run, header, link, className }: { run: PreviewRun
               const failed = step.state === 'failed'
               return (
                 <g key={i} className={failed ? 'text-red-500 dark:text-red-400' : 'text-blue-500 dark:text-blue-400'}>
-                  <path d={sil} className="fill-background" stroke="currentColor" strokeOpacity={0.3} strokeWidth={0.8} />
+                  <path d={sil} className="fill-surface" stroke="currentColor" strokeOpacity={0.3} strokeWidth={0.8} />
                   <path
                     d={sil}
                     fill="none"
@@ -180,8 +181,7 @@ export function PreviewScene({ run, header, link, className }: { run: PreviewRun
         ))}
       </svg>
       {/* the words: one column, one size, one weight; the floor in play in the foreground colour */}
-      <div className="absolute top-0 right-0 bottom-0" style={{ left: (col / VB_W) * 100 + '%', transition: 'left 900ms ' + EASE }}>
-        {header && <div className="absolute top-1 left-0 max-w-full truncate text-sm">{header}</div>}
+      <div className="absolute top-0 right-0 bottom-0" style={{ left: (col / VB_W) * 100 + '%' }}>
         {rows.map((r) => {
           const step = run.steps[r.i]!
           const text = (
