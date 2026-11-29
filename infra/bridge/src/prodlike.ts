@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { listening, type ServiceStatus } from "./services";
 
@@ -94,11 +94,13 @@ export function readPlan(dir: string): Plan {
   return resolvePlan({ repo: raw, build: null, repoRoot: dir });
 }
 
+/** The real path of `p`, through its deepest existing ancestor when it does not exist yet. */
 function realPath(p: string): string {
   try {
     return realpathSync(p);
   } catch {
-    return p;
+    const parent = dirname(p);
+    return parent === p ? p : join(realPath(parent), basename(p));
   }
 }
 
