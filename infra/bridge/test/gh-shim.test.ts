@@ -1,7 +1,9 @@
 import { readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
-import { RpcError } from "../src/rpc";
+import { execFileSync } from "node:child_process";
+import { HookService } from "../src/hooks";
+import { RpcError, RpcServer } from "../src/rpc";
 import { builtCli, closeBridges, FAKE_GH, fakeBridge, runAs, tmp } from "./helpers";
 
 const TOKEN = "ghs_fakeInstallationToken";
@@ -19,9 +21,9 @@ function realGhDir() {
   return dir;
 }
 
-async function gh(args: string[], env: NodeJS.ProcessEnv, opts: { path?: string[]; input?: string } = {}) {
+async function gh(args: string[], env: NodeJS.ProcessEnv, opts: { path?: string[]; input?: string; cwd?: string } = {}) {
   const report = join(tmp("report-"), "gh.json");
-  const r = await runAs(cli, "gh", args, { FAKE_GH_REPORT: report, ...env }, opts.path ?? [realGhDir()], opts.input);
+  const r = await runAs(cli, "gh", args, { FAKE_GH_REPORT: report, ...env }, opts.path ?? [realGhDir()], opts.input, opts.cwd);
   let seen: { argv: string[]; token: string | null; hasSocket: boolean } | null = null;
   try {
     seen = JSON.parse(readFileSync(report, "utf8"));
@@ -57,8 +59,25 @@ describe("gh shim", () => {
     const b = await fakeBridge();
     const r = await gh(["pr", "create", "--fill"], { ...b.env, FAKE_GH_STDOUT: `${PR}\n`, FAKE_GH_STDERR: "Creating pull request for dork/x into main in acme/demo\n" });
     expect(r).toMatchObject({ code: 0, stdout: `${PR}\n`, stderr: "Creating pull request for dork/x into main in acme/demo\n" });
-    expect(b.calls.map((c) => c.method)).toEqual(["token", "pr.sub"]);
+    expect(b.calls.map((c) => c.method)).toEqual(["token", "pr.sub"]); // this bridge has no hook.prGate: the gate fails open
     expect(b.calls[1]!.params).toEqual({ repo: "acme/demo", number: 12, source: "auto" });
+  });
+
+  it("asks the PR gate before a command that creates PRs, and does not run gh when it holds the PR back", async () => {
+    const asked: unknown[] = [];
+    const b = await fakeBridge({ "hook.prGate": (p) => (asked.push(p), { reason: "Before you open this PR: run verification_run." }) });
+    const r = await gh(["pr", "create", "--fill"], { ...b.env, FAKE_GH_STDOUT: `${PR}\n` });
+    expect(r.seen).toBeNull(); // the real gh never ran
+    expect(r).toMatchObject({ code: 1, stdout: "", stderr: "dorks: not opened yet.\nBefore you open this PR: run verification_run.\n" });
+    expect(asked).toHaveLength(1);
+    expect(b.calls.map((c) => c.method)).toEqual(["token"]); // no subscription: nothing was created
+
+    const open = await fakeBridge({ "hook.prGate": () => ({ reason: null }) });
+    expect((await gh(["pr", "create", "--fill"], { ...open.env, FAKE_GH_STDOUT: `${PR}\n` })).code).toBe(0);
+    const otherAsked: unknown[] = [];
+    const other = await fakeBridge({ "hook.prGate": (p) => (otherAsked.push(p), { reason: "held" }) });
+    expect((await gh(["issue", "list"], other.env)).code).toBe(0);
+    expect(otherAsked).toEqual([]); // not a command that creates PRs: never asked
   });
 
   it("opens a PR ready for review, not as a draft, unless the owner allows drafts", async () => {
@@ -142,5 +161,40 @@ describe("gh shim", () => {
     const r = await runAs(cli, "gh", ["--version"], b.env);
     expect(r.code).toBe(127);
     expect(r.stderr).toMatch(/^gh: the real gh is not installed/);
+  });
+});
+
+describe("gh shim and the PR gate, end to end", () => {
+  it("a Codex-style gh pr create meets the bridge's gate: tested and not verified is held once, then opens", async () => {
+    const repo = tmp("gate-repo-");
+    const git = (...a: string[]) =>
+      execFileSync("git", a, { cwd: repo, stdio: "pipe", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "change");
+    const hooks = new HookService({
+      workDir: repo,
+      stateDir: tmp("gate-state-"),
+      env: process.env,
+      runAs: null,
+      prs: { list: async () => [], subscribe: async () => ({}) as never, unsubscribe: async () => ({}) as never },
+      prStatus: async () => null,
+      verification: () => ({ data: "DATABASE_URL", traces: true }),
+      verifiedHeads: () => new Set(),
+      judge: async () => '{"verdict": "verified", "what": ""}',
+      log: () => {},
+    });
+    const server = new RpcServer(join(tmp("gate-bridge-"), "cred.sock"), { token: () => ({ token: TOKEN }), "pr.sub": () => null, ...hooks.methods });
+    await server.start();
+    try {
+      const env = { DORKS_SOCK: server.sockPath, FAKE_GH_STDOUT: `${PR}\n` };
+      const held = await gh(["pr", "create", "--fill"], env, { cwd: repo });
+      expect(held.code).toBe(1);
+      expect(held.seen).toBeNull();
+      expect(held.stderr).toContain("verification_run");
+      const opened = await gh(["pr", "create", "--fill"], env, { cwd: repo });
+      expect(opened).toMatchObject({ code: 0, stdout: `${PR}\n` });
+    } finally {
+      server.close();
+    }
   });
 });
