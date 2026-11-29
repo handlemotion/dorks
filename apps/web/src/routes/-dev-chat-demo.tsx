@@ -19,7 +19,6 @@ import type { PullRequestPanelData } from '../components/PullRequestPanel'
 import type { PullRequestView, WorkspaceTree } from '@dorks/client'
 import { currentStep, latestTasks, progressStore, progressTurns, stepLabel, subagents } from '../lib/progress'
 import { Composer, type AgentProvider } from '../components/ChatComposer'
-import { ChatMenu } from '../components/ChatMenu'
 import { ArchiveButton, PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
 import demoChatShot from '../assets/demo-chat.png'
@@ -684,12 +683,7 @@ export function Demo() {
           <PageHeader
             title={showNew ? 'New session' : 'Fix flaky bridge reconnect after wake'}
             titleActions={!showNew && <ArchiveButton archived={archived} onClick={() => setArchived((a) => !a)} />}
-            actions={
-              <>
-                {!showNew && <ChatMenu prUrl="https://github.com/acme/demo/pull/142" detailsOpen={detailsOpen} onDelete={() => setShowNew(true)} />}
-                {!detailsOpen && !showNew && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}
-              </>
-            }
+            actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}</>}
           />
           {showNew ? (
             <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-4 py-8">
