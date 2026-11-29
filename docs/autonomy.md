@@ -21,7 +21,7 @@ Claude Code stays stock. Autonomy is built from the bridge, plus hooks, a `gh` s
 
 ## Asking to merge
 
-A ready PR should not end in a standby note the owner has to notice. The agent calls `pr_merge_request { pr, note }` (MCP, bridge op `merge`, `services/mergeRequests.ts`) as soon as a PR is ready: CI green, comments addressed, approved when the repo needs it. The server checks the PR is one the session opened or follows and is open and not a draft, stores the head commit, and appends a `merge_request` event: a card with the PR, the agent's note, **Merge** and **Not now**. The dork needs attention until it is answered. Asking again for the same PR (after a push) replaces the waiting card.
+A ready PR should not end in a standby note the owner has to notice. The agent calls `pr_merge_request { pr, note }` (MCP, bridge op `merge`, `services/mergeRequests.ts`) as soon as a PR is ready: CI green, comments addressed, approved when the repo needs it. The server checks the PR is one the session opened or follows and is open and not a draft, stores the head commit, and appends a `merge_request` event: one row in the chat with the PR and its title, **Not now** and **Merge** (the agent's note and the commit are in its tooltip). The dork needs attention until it is answered. Asking again for the same PR (after a push) replaces the waiting card.
 
 - **Merge** (`POST /api/dorks/:id/merge-requests/:requestId {merge: true}`) merges with the repository's first allowed method (squash, merge, rebase), pinned to the stored commit, through the same path as the PR tab. The request is claimed first, so it merges once.
 - **Not now** (`{merge: false}`) declines.
