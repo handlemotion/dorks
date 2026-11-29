@@ -7,7 +7,6 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, Messa
 import { AgentStatus } from './AgentStatus'
 import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages } from './ChatBlock'
-import { ShipStacks } from './ShipCard'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { UsageMenu } from './UsageMenu'
@@ -351,19 +350,17 @@ export function SessionChat({
             <MessageScrollerContent className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`} data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
-                <ShipStacks blocks={blocks}>
-                  <ShownPreviews.Provider value={previews}>
-                    <ChatMessages
-                      blocks={shown}
-                      all={blocks}
-                      imageUrl={actions.imageUrl}
-                      agent={agent}
-                      onOpenSteps={onOpenSteps}
-                      onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
-                      onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                    />
-                  </ShownPreviews.Provider>
-                </ShipStacks>
+                <ShownPreviews.Provider value={previews}>
+                  <ChatMessages
+                    blocks={shown}
+                    all={blocks}
+                    imageUrl={actions.imageUrl}
+                    agent={agent}
+                    onOpenSteps={onOpenSteps}
+                    onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
+                    onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                  />
+                </ShownPreviews.Provider>
               </LocalAccessProvider>
               {eventsError && (
                 <p role="alert" className="text-sm text-destructive">

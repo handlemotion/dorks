@@ -28,7 +28,8 @@ import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
 import { latestTasks, progressStore, progressTurns } from '../../../lib/progress'
 import { useMarkRead } from '../../../lib/markRead'
-import { environmentOf, type Environment, type EnvironmentBuild } from '../../../components/EnvironmentPicker'
+import type { Environment, EnvironmentBuild } from '../../../components/EnvironmentPicker'
+import { initialEnvironment, rememberEnvironment } from '../../../lib/lastEnvironment'
 import { withImages, Composer, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
 import { startingEffort } from '../../../lib/effort'
 import { ChatMenu } from '../../../components/ChatMenu'
@@ -195,17 +196,6 @@ function useNewSessionRepos(dorks: { repo: string }[] | undefined): string[] {
 }
 
 /**
- * Where a new session starts until the owner picks: the preset repository (the sidebar's +) in the build that holds it, else the default
- * build, else the first repository, in its build if one holds it.
- */
-function initialEnvironment(builds: EnvironmentBuild[], repositories: string[], initialRepo: string | undefined, defaultBuildId: string | null | undefined): Environment {
-  if (initialRepo) return environmentOf(builds, initialRepo)
-  const preferred = builds.find((b) => b.id === defaultBuildId)
-  if (preferred) return { buildId: preferred.id, repo: preferred.repos[0]! }
-  return environmentOf(builds, repositories[0] ?? '')
-}
-
-/**
  * Whether the chosen agent can start (sending stays off until it can, like the server's `missingForSession`), and whether to say so
  * above the box: with no agent at all the setup checklist asks for the token, so only an owner who has Codex and picked Claude.
  */
@@ -323,7 +313,7 @@ function NewDork({
   const repositories = useNewSessionRepos(dorks)
   const [picked, setPicked] = useState<Environment | undefined>(undefined)
   // A picked build that is gone (deleted, or its image removed) falls back like an unpicked one.
-  const env = picked && (picked.buildId === null || built.some((b) => b.id === picked.buildId)) ? picked : initialEnvironment(built, repositories, initialRepo, settings?.defaultBuildId)
+  const env = picked && (picked.buildId === null || built.some((b) => b.id === picked.buildId)) ? picked : initialEnvironment(built, repositories, initialRepo, settings?.defaultBuildId, dorks)
   const { buildId, repo } = env
   const location = useNewSessionLocation(initialLocation)
   const local = location?.value === 'local'
@@ -387,6 +377,7 @@ function NewDork({
                 })
               ).id,
             )
+            if (mode === 'code') rememberEnvironment({ buildId, repo: repo.trim() })
             setMessage('')
           })
         }

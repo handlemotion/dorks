@@ -60,9 +60,8 @@ failed), its name, a few words and its time, linking to the run, check or deploy
 under its row.
 
 **One card per PR, where it merged**: each merge is its own card at the place in the thread where the PR merged, and it stays there
-while it updates (`ShipCard.tsx`); nothing is pinned to the end of the chat. PRs that ship at the same time (one merged while the
-previous ship was still watched) stack their cards together at the newest merge, oldest on top, and the earlier merges' places show
-nothing. Each card keeps its own headline, merge commit and stages; a stage two of them see (a deploy that included both) shows on each.
+while it updates (`ShipCard.tsx`); nothing is pinned to the end of the chat, and other PRs that ship at the same time keep their own
+places, so a merge shows only its own card. A stage two ships see (a deploy that included both) shows on each.
 A merge that started nothing is one line.
 
 Archived sessions are still watched (people archive after merging); deleting a session drops its ships.
