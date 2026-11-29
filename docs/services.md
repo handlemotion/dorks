@@ -121,8 +121,8 @@ What to start and replay comes from, in order:
    draft. Configure hands it to the bridge (`verification`); it is outside the spec hash, so editing it never makes the image stale.
 3. Else the build's only service with a port.
 
-The load is the tool's `paths` (the routes the change touches: the fastest way), then the plan's `load` (requests inline, or script
-files: a weighted list or a function), else `.dorks/load/*.mjs`. A request is `{path, route?, method?, weight?}`; `route` names the
+The load is the tool's `paths` (the routes the change touches: the fastest way), then the plan's `load` (requests inline, or files:
+a `.mjs` weighted list or function, a `.json` list), else `.dorks/load/*.mjs` and `.dorks/load/*.json`. A request is `{path, route?, method?, weight?}`; `route` names the
 parameterized route (`/items/:id`) so the box's numbers line up with Sentry's transaction names.
 
 How it runs, fast and like production:
@@ -142,6 +142,42 @@ How it runs, fast and like production:
   either half is named in the notes, and when that is every route the run stops instead of posting a pass on nothing.
 - When Sentry has seen none of the requests after 45 s the app does not report to it: the run compares the box's own numbers and says
   how to add the SDK, instead of waiting three minutes.
+
+- **Stress** (`profile: "stress"`, the tool's argument or a plan field, `dorks verification run --stress`): round 1 runs at the plan's
+  concurrency and each round after doubles it (4, 8, 16; at most 64), the same for base and head round for round, so the server's
+  comparison stays paired. The request count does not change, so neither does the span budget. The server's table has one p95 per
+  route, so under stress the runner adds a note with the box's p95 per round for the busiest routes, base then head: a gap that widens
+  round by round is a load problem (a lock, a pool, an N+1).
+
+### Production traffic as load (`verification_traffic`)
+
+`verification_traffic {file, out?, top?, samples?}` (`dorks verification traffic <file>`; `infra/bridge/src/traffic.ts`) turns an export of
+what production served into the load: a HAR, an nginx or Apache access log, an NDJSON request log, or a Sentry transaction or span
+export (`transaction` like `GET /items/:id` names the route). It keeps GET and HEAD with a 2xx or 3xx status, groups by route (numbers
+become `:id`, UUIDs `:uuid`, unless the export names the route), keeps the `top` busiest routes (30) with up to `samples` concrete paths
+each (3), weights them by share, and writes `.dorks/load/traffic.json` (`{about, requests}`), which every later run reads by itself.
+
+Sanitizing is fail-closed. It never reads headers, cookies, bodies, hosts or client addresses. It drops a request whose path holds an
+email, a JWT or known key, a long token, a phone number or an IP address, and it drops writes (no bodies, real side effects), errors and
+static files. It strips query parameters with a sensitive name (`token`, `session`, `email`, `q`, `search`, `name`, …) or a personal
+value. Then it scans the whole output again and writes nothing when anything personal is left. A raw export inside the repository is
+refused, so it cannot be committed by accident. The written file carries the export's file name, never its path.
+
+### Skills for prod-like testing
+
+The `dorks` MCP server serves two skills beside `machine-setup` over the MCP Skills extension ([builds](builds.md), "machine-setup"),
+markdown in `infra/bridge/skills/`:
+
+- **`verification`**: the fastest run, how to make it faithful (production traffic, then data, then stress, then a plan that keeps it),
+  and the rules. References: `plan.md` (every `.dorks/verification.json` field), `load.md` (formats, what is sanitized, load scripts,
+  stress), `results.md` (each failing metric, what it usually means and the `telemetry_query` that shows where).
+- **`prod-like-data`**: getting production's shape without its people, safest first: traffic as load, a deterministic seed shaped by
+  production's aggregates (row counts, fan-out percentiles, null rates, enums), a scrubbed export checked before use, the Teams data
+  source. References: `sanitize.md` (columns by name, values by pattern, the checks after loading), `shape.md` (the aggregate queries
+  and the seed).
+
+The server's `instructions`, `verification_run`'s description and the SessionStart Verification line name the skill URIs, so an agent
+without native skill loading reads them as resources.
 
 The SessionStart context names the Verification when the box has it (its database a branch of production, its own Sentry
 environment) and asks for `verification_run` on changes to a route, a query or a migration; the verify gate's reason says the same.

@@ -1,4 +1,11 @@
 import { createHash } from "node:crypto";
+import PROD_LIKE_DATA from "../skills/prod-like-data/SKILL.md?raw";
+import PROD_LIKE_DATA_SANITIZE from "../skills/prod-like-data/references/sanitize.md?raw";
+import PROD_LIKE_DATA_SHAPE from "../skills/prod-like-data/references/shape.md?raw";
+import VERIFICATION from "../skills/verification/SKILL.md?raw";
+import VERIFICATION_LOAD from "../skills/verification/references/load.md?raw";
+import VERIFICATION_PLAN from "../skills/verification/references/plan.md?raw";
+import VERIFICATION_RESULTS from "../skills/verification/references/results.md?raw";
 
 // Skills the `dorks` MCP server serves (the MCP Skills extension, `io.modelcontextprotocol/skills`, SEP-2640): each file of a skill is a
 // resource under `skill://<name>/<path>`, listed with its SHA-256 digest and size by `skills/list` and read with `resources/read`. A host
@@ -78,18 +85,44 @@ the repository needs real setup (a toolchain, installs, services) that every ses
 
 const sha256 = (s: string) => "sha256:" + createHash("sha256").update(s, "utf8").digest("hex");
 
-function skill(name: string, description: string, body: string): Skill {
+const file = (uri: string, text: string): SkillFile => ({ uri, text, mimeType: "text/markdown", digest: sha256(text), size: Buffer.byteLength(text, "utf8") });
+
+/** A skill: its SKILL.md (frontmatter written here) and the files beside it, by their path in the skill (`references/load.md`). */
+function skill(name: string, description: string, body: string, more: Record<string, string> = {}): Skill {
   // JSON strings are valid YAML double-quoted scalars, so the frontmatter parses back to exactly these values.
   const text = `---\nname: ${JSON.stringify(name)}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`;
   const uri = `skill://${name}/SKILL.md`;
   return {
     uri,
     frontmatter: { name, description },
-    files: [{ uri, text, mimeType: "text/markdown", digest: sha256(text), size: Buffer.byteLength(text, "utf8") }],
+    files: [file(uri, text), ...Object.entries(more).map(([path, t]) => file(`skill://${name}/${path}`, t))],
   };
 }
 
-export const SKILLS: Skill[] = [skill("machine-setup", MACHINE_SETUP_DESCRIPTION, MACHINE_SETUP)];
+const VERIFICATION_DESCRIPTION =
+  "Test a change like production with the Verification: verification_run (A/B of the PR's base and head on fresh scrubbed data), " +
+  "verification_traffic (production traffic as a sanitized load), the stress profile, .dorks/verification.json, and reading the result. " +
+  "Use before opening a PR that touches a route, a query, a migration or the hot path, when a verification_run fails or is neutral, or " +
+  "when asked to make testing more like production.";
+
+const PROD_LIKE_DATA_DESCRIPTION =
+  "Get production's shape into this box without its people: realistic seeds generated from production's row counts and distributions, " +
+  "sanitizing a dump, export, CSV or fixture someone hands you (fail-closed PII and secret checks), and what never to commit. Use when " +
+  "a test needs realistic data, when the user offers production data, logs or exports, or when the database here is empty or toy-sized.";
+
+// The skills' files are markdown beside the bridge (infra/bridge/skills), bundled as text: `?raw` in Vite, the build's raw plugin in esbuild.
+export const SKILLS: Skill[] = [
+  skill("machine-setup", MACHINE_SETUP_DESCRIPTION, MACHINE_SETUP),
+  skill("verification", VERIFICATION_DESCRIPTION, VERIFICATION, {
+    "references/plan.md": VERIFICATION_PLAN,
+    "references/load.md": VERIFICATION_LOAD,
+    "references/results.md": VERIFICATION_RESULTS,
+  }),
+  skill("prod-like-data", PROD_LIKE_DATA_DESCRIPTION, PROD_LIKE_DATA, {
+    "references/sanitize.md": PROD_LIKE_DATA_SANITIZE,
+    "references/shape.md": PROD_LIKE_DATA_SHAPE,
+  }),
+];
 
 /** A skill's `skills/list` / `skills/get` entry: its frontmatter and the manifest of its files. */
 export const skillEntry = (s: Skill) => ({

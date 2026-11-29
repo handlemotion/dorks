@@ -3,6 +3,7 @@ import { parsePrRef, prLabel } from "./pr-ref";
 import { runHook } from "./hook-cli";
 import { RpcError, rpcCall } from "./rpc";
 import { readFileSync } from "node:fs";
+import { importTraffic, TrafficError } from "./traffic";
 import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, runCheck } from "./verification";
 
 // `dorks`: the agent-facing CLI. It is the bridge binary run under another name (see cli.ts) and talks to the running bridge over the
@@ -26,10 +27,12 @@ const USAGE = `usage:
   dorks mcp                (run by Claude Code, not by hand) the same PR tools as an MCP server
   dorks telemetry [errors|spans|p95|usage] [--route R] [--op O] [--since 1h] [--half base|head] [--json]
                            this box's own Sentry telemetry (Verification)
-  dorks verification run [--path /x]... [--rounds N] [--requests N] [--base REF]
+  dorks verification run [--path /x]... [--rounds N] [--requests N] [--base REF] [--stress]
                            A/B the PR's base and head on this box; posts the Dorks / Verification check
   dorks verification check [--path /x]... [--plan plan.json]
                            quick look: the plan, its service started once, each request's status; posts nothing
+  dorks verification traffic <file> [--out .dorks/load/traffic.json] [--top N]
+                           production traffic (HAR, access log, Sentry export) as a sanitized load file
 <pr> is https://github.com/owner/name/pull/12 or owner/name#12`;
 
 /** The socket path for a client of the bridge's RPC, or null when this process is not inside a dork box. */
@@ -51,6 +54,7 @@ export async function runDorks(argv: string[], env: NodeJS.ProcessEnv, io: Dorks
     return group ? 0 : 2;
   }
   if (group === "hook") return runHook(verb, env, io.readInput, io.out);
+  if (group === "verification" && verb === "traffic") return runTraffic(rest, io);
   if (group === "telemetry" || group === "verification") return runVerification(group, verb, rest, env, io);
   if (group !== "pr" || !["sub", "unsub", "list"].includes(verb ?? "")) {
     io.err(`dorks: unknown command "${argv.slice(0, 2).join(" ")}"\n${USAGE}\n`);
@@ -104,6 +108,28 @@ function readPlanFile(file: string): Record<string, unknown> {
   }
 }
 
+const stressFlag = (args: string[]) => (args.includes("--stress") ? ("stress" as const) : undefined);
+
+/** `dorks verification traffic <file>`: the verification_traffic MCP tool, from a shell. Local only: it needs no bridge. */
+function runTraffic(args: string[], io: Io): number {
+  const flag = (name: string) => {
+    const i = args.indexOf(`--${name}`);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const file = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
+  if (!file) {
+    io.err(`dorks: give the traffic file: dorks verification traffic <file>\n${USAGE}\n`);
+    return 2;
+  }
+  try {
+    io.out(importTraffic({ file, dir: process.cwd(), out: flag("out"), top: flag("top") ? Number(flag("top")) : undefined }) + "\n");
+    return 0;
+  } catch (e) {
+    io.err(`dorks: ${e instanceof TrafficError ? e.message : "could not write the load"}\n`);
+    return 1;
+  }
+}
+
 /** `dorks telemetry …` and `dorks verification run …`: the telemetry_query and verification_run MCP tools, from a shell. */
 async function runVerification(group: string, verb: string | undefined, rest: string[], env: NodeJS.ProcessEnv, io: Io): Promise<number> {
   const sock = socketOf(env);
@@ -152,6 +178,7 @@ async function runVerification(group: string, verb: string | undefined, rest: st
       baseRef: flag("base"),
       rounds: num("rounds"),
       requests: num("requests"),
+      profile: stressFlag(args),
       log: (s) => io.err(`${s}\n`),
       env,
     });

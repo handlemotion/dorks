@@ -107,6 +107,8 @@ export const buildVerification = z.object({
   rounds: z.number().int().min(1).max(10).optional(),
   requests: z.number().int().min(10).max(5000).optional(),
   concurrency: z.number().int().min(1).max(32).optional(),
+  /** steady (default): every round at `concurrency`; stress: each round doubles it, the same for base and head. */
+  profile: z.enum(["steady", "stress"]).optional(),
 });
 export type BuildVerification = z.infer<typeof buildVerification>;
 
