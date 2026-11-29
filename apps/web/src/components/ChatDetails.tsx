@@ -121,6 +121,8 @@ export function ChatDetails({
     handledPreview = previewAsk.n
   }, [previewAsk, open])
 
+  // Until the session's PRs are listed, a PR tab's state is only not known yet: no GitHub read for it.
+  const prsLoaded = data.subscriptions !== undefined
   const label = (key: TabKey): { icon: ReactNode; text: ReactNode; title: string } => {
     if (key.startsWith('new:')) return { icon: <SearchIcon />, text: 'New tab', title: 'New tab' }
     if (key.startsWith('pr:')) {
@@ -133,12 +135,16 @@ export function ChatDetails({
         const root = stack[0].number ? `#${stack[0].number}` : ''
         const name = `Stack ${root}`.trim()
         return {
-          icon: <PrIcon state={pr?.state} draft={pr?.draft} />,
+          icon: <TabPrIcon url={url} state={pr?.state} draft={pr?.draft} usePr={prsLoaded ? data.usePullRequest : undefined} />,
           text: <span className="tabular-nums">{name}</span>,
           title: `${name}: ${stack.map((p) => (p.number ? `#${p.number}` : 'PR')).join(', ')}`,
         }
       }
-      return { icon: <PrIcon state={pr?.state} draft={pr?.draft} />, text: <span className="tabular-nums">{text}</span>, title: pr?.title ?? text }
+      return {
+        icon: <TabPrIcon url={url} state={pr?.state} draft={pr?.draft} usePr={prsLoaded ? data.usePullRequest : undefined} />,
+        text: <span className="tabular-nums">{text}</span>,
+        title: pr?.title ?? text,
+      }
     }
     const panel = key as Panel
     return { icon: PANEL_ICON[panel], text: PANEL_LABEL[panel], title: PANEL_LABEL[panel] }
@@ -296,6 +302,17 @@ export function OpenTab({ value, icon, title, onClose, children }: { value: stri
       </button>
     </div>
   )
+}
+
+/** A PR tab's icon: the state the session knows, else (with `usePr`) the PR's live read; a skeleton until either is known, never a guessed state. */
+function TabPrIcon({ url, state, draft, usePr }: { url: string; state?: PrStatusState; draft?: boolean; usePr?: (url: string) => PullRequestPanelData | undefined }) {
+  if (state || !usePr) return <PrIcon state={state} draft={draft} />
+  return <LivePrIcon url={url} usePr={usePr} />
+}
+
+function LivePrIcon({ url, usePr }: { url: string; usePr: (url: string) => PullRequestPanelData | undefined }) {
+  const view = usePr(url)?.view
+  return <PrIcon state={view?.state} draft={view?.draft} />
 }
 
 /** A PR of the session other than its headline: read live through the host's hook when there is one. */

@@ -23,8 +23,12 @@ export function prStatus(state: PrStatusState | undefined, draft?: boolean): PrS
   return UNKNOWN
 }
 
-/** The state's icon in its colour. */
+/**
+ * The state's icon in its colour. A state not known yet is a skeleton dot where the icon goes: a grey PR icon reads as a draft, and
+ * nothing says this one is.
+ */
 export function PrIcon({ state, draft, className = '' }: { state: PrStatusState | undefined; draft?: boolean; className?: string }) {
+  if (!state) return <span role="img" aria-label="Pull request" data-slot="skeleton" className={`inline-block size-3.5 shrink-0 animate-pulse rounded-full bg-muted ${className}`} />
   const { Icon, label, iconClassName } = prStatus(state, draft)
   return <Icon aria-label={label} className={`${iconClassName} ${className}`} />
 }

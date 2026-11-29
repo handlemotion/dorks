@@ -880,8 +880,8 @@ export class DorksClient {
       await this.api.resumeSubscription(id, pr);
       this.invalidate(`subs:${id}`);
     },
-    /** Reads the pull request from GitHub again. */
-    refreshPullRequest: (id: string) => this.invalidate(`pr:${id}`),
+    /** Reads the pull request at `url` from GitHub again; without `url`, every one of the session's. */
+    refreshPullRequest: (id: string, url?: string) => this.invalidate(url ? `pr:${id}:${url}` : `pr:${id}`),
     /**
      * Merges, and once GitHub says it merged shows the PR merged in its panel and on the session's row (GitHub's own read of it
      * lags). Not before: the confirm button spins while GitHub merges, so a click does not read as merged before anything happened.

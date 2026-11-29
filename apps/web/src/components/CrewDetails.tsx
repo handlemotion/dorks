@@ -352,10 +352,7 @@ function WorkerPr({ worker, url, state, onAsk }: { worker: Worker; url: string; 
   const { actions } = useDorksClient()
   // Read by URL: a session can hold several PRs, and its headline moves to each one it opens.
   const pr = usePullRequest(worker.id, url)
-  useEffect(() => {
-    if (url) actions.refreshPullRequest(worker.id)
-  }, [actions, worker.id, url])
-  const refresh = useCallback(() => actions.refreshPullRequest(worker.id), [actions, worker.id])
+  const refresh = useCallback(() => actions.refreshPullRequest(worker.id, url), [actions, worker.id, url])
   const data: PullRequestPanelData = {
     view: pr.data,
     error: pr.error?.message,
