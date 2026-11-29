@@ -21,6 +21,8 @@ const CREATES_PRS: { args: string[]; stderrToo: boolean }[] = [
 const CAPTURE_MAX = 1024 * 1024;
 const TOKEN_WAIT_MS = 5_000;
 const SUB_WAIT_MS = 12_000;
+/** The PR gate may ask a small model whether the change was tested. */
+const GATE_WAIT_MS = 45_000;
 
 /** The draft flags of the commands that create PRs (`-d` is `gh pr create`'s short form). */
 const DRAFT_FLAGS: Record<string, string[]> = { "pr create": ["--draft", "-d", "--draft=true"], "stack submit": ["--draft", "--draft=true"] };
@@ -75,6 +77,15 @@ export async function runGhShim(given: string[], env: NodeJS.ProcessEnv, self: s
   }
 
   const rule = argv.includes("-h") || argv.includes("--help") ? undefined : CREATES_PRS.find((r) => r.args.every((a, i) => argv[i] === a));
+  // The PR gate (hooks.ts): tested, then verified, before a PR opens. Claude meets it in PreToolUse; this is where Codex does. It
+  // fails open: a bridge that cannot answer never keeps a PR from opening.
+  if (rule && sock) {
+    const gate = await rpcCall<{ reason?: string | null } | null>(sock, "hook.prGate", { cwd: process.cwd() }, GATE_WAIT_MS).catch(() => null);
+    if (gate?.reason) {
+      io.err("dorks: not opened yet.\n" + gate.reason + "\n");
+      return 1;
+    }
+  }
   const capture = !!rule && !isatty(1); // a pipe changes what gh prints on a terminal; only watch when output is not interactive
   const stdio: StdioOptions = ["inherit", capture ? "pipe" : "inherit", capture && rule!.stderrToo ? "pipe" : "inherit"];
   const child = spawn(gh, argv, { env: childEnv, stdio });

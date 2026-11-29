@@ -179,6 +179,8 @@ export class HookService {
   private remindedHeads = { tested: new Set<string>(), verified: new Set<string>() };
   /** The edits there were when a PR got through the gate this turn (its testing check stood in for the Stop gate's); null: none. */
   private gatedAtEdits: number | null = null;
+  /** Commits that got through the gate: asked again (Claude's PreToolUse, then the gh shim), they pass at once. */
+  private passedHeads = new Set<string>();
 
   constructor(private d: HookDeps) {
     this.pushGuard = new PushGuard({ env: d.env, runAs: d.runAs, prStatus: d.prStatus, log: d.log });
@@ -196,6 +198,8 @@ export class HookService {
     "hook.preToolUse": (p) => this.run("pre-tool-use", () => this.preToolUse(asInput(p))),
     "hook.postToolUse": (p) => this.run("post-tool-use", () => this.postToolUse(asInput(p))),
     "hook.sessionStart": (p) => this.run("session-start", () => this.sessionStart()),
+    // The gh shim, before a command that creates PRs: the same gate, for agents whose commands no PreToolUse hook sees (Codex).
+    "hook.prGate": (p) => this.run("pre-tool-use", async () => ({ reason: await this.prGateAt(text(asInput(p).cwd) || this.d.workDir) })),
   };
 
   /** What the agent was last asked to do: the kinds of the `notify` turn just written to it (none for a user message), and its text. */
@@ -330,10 +334,14 @@ export class HookService {
    * since the agent may judge there is nothing to test or verify. Null: let it open.
    */
   private async prGate(command: string, cwd: string): Promise<string | null> {
-    if (!command || !CREATES_PRS.test(command)) return null;
+    return command && CREATES_PRS.test(command) ? this.prGateAt(cwd) : null;
+  }
+
+  /** The PR gate for the repository at `cwd` (also the gh shim's `hook.prGate`, for agents without a PreToolUse hook: Codex). */
+  private async prGateAt(cwd: string): Promise<string | null> {
     const { code, stdout } = await runGit(["rev-parse", "HEAD"], cwd, this.d.env, this.d.runAs, 10_000);
     const head = code === 0 ? stdout.trim() : "";
-    if (!head) return null;
+    if (!head || this.passedHeads.has(head)) return null;
     if (!this.remindedHeads.tested.has(head)) {
       const untested = await this.verify("", this.changedThisTurn());
       if (untested) {
@@ -345,6 +353,7 @@ export class HookService {
       this.remindedHeads.verified.add(head);
       return verificationReminder();
     }
+    this.passedHeads.add(head);
     this.gatedAtEdits = this.activity.edits;
     return null;
   }
