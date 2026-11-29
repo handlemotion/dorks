@@ -124,9 +124,14 @@ Settings, Builds and Automations share the settings kit (`apps/web/src/component
 a section holds raised groups of rows, a row is its label on the left and one control on the right.
 
 - **Inputs are 250px, alone in their row** (`SETTINGS_INPUT`). Nothing sits beside an input: no Save, Add, Copy or Open button next to it.
-- **A form's Save is in its section's title row** (`SettingsSaveButton` in the section's `actions`, submitting the group's form by
-  `id`), disabled until something changed. Switches and selects that apply at once need no Save.
-- **Destructive actions are the solid red button** (`variant="destructive"`): delete, remove, leave, disconnect, unpair, revoke, stop and sign out.
+- **One Save per page, in the header rail.** A section that edits values registers them with `useSettingsForm`; while anything is
+  unsaved the page header (its bottom border is the rail) shows `Unsaved changes`, Discard and Save (`SettingsSaveBar`), and Enter in
+  an input saves too. Nothing else saves: no Save above a section, beside an input or under a group. Switches and selects apply at once.
+- **Adding something is a dialog** (`SettingsDialog`): Add variable, Invite, Enter a code open one from the section's title row.
+- **Red is for the end of the page.** Solid red (`variant="destructive"`) only for what loses the account or the workspace: sign out
+  of this computer, leave or delete an organization, delete a build, disconnect production data, each in the last section. Removing one
+  row (a device, a variable, an invitation, an allowed session) is a quiet ghost button; disconnecting an account is outline.
+- **No table of contents.** A settings page is short enough to scroll.
 - **Descriptions only where a row cannot be read without one.** A state (`Signed in`, `Not set`) is fine; a sentence explaining the
   setting usually is not.
 - **Loading is a skeleton** (`SettingsSkeleton`, `SettingsSkeletonGroup`) the size of what lands, never a `Loading…` line.
@@ -146,7 +151,8 @@ motion. No animation on tab switches, no layout shifts.
 
 ## Don't
 
-- An input with a button floating beside it (Save, Add, Copy, Open), or a footer under a group holding its Save: the Save goes in the section's title row, the input stays alone at 250px.
+- A Save above a section, beside an input or in a footer under a group: the page's one Save is in its header (`SettingsSaveBar`), and the input stays alone at 250px.
+- A column of red buttons: one row's removal is a ghost button, and red waits for the last section.
 - Shadows (outside dropdown menus), glows, blur (outside the lightbox's backdrop), gradients, glass.
 - A third font size, or `font-semibold`/`font-bold`.
 - Pills (except onboarding's step buttons) or radii other than the ones above.

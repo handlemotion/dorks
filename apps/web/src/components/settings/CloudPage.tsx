@@ -5,13 +5,14 @@ import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import { startCloudSignIn } from '../../lib/cloudSignIn'
 import { usePending } from '../../lib/pending'
-import { orgName, useCloudInvitations, useCloudPlace } from '../CloudPlace'
+import { useCloudInvitations, useCloudPlace } from '../CloudPlace'
 import { EmptyState } from '../EmptyState'
-import { OrgMark } from '../OrgSwitcher'
+import { Field, FieldLabel } from '@dorks/ui/field'
+import { Input } from '@dorks/ui/input'
 import {
+  SettingsDialog,
   SettingsGroup,
   SettingsInputRow,
-  SettingsSaveButton,
   SettingsLoadError,
   SettingsPageSkeleton,
   SettingsRow,
@@ -19,7 +20,8 @@ import {
   SettingsSections,
   SettingsSkeletonGroup,
   SettingsStatus,
-  StatusDot,
+  SettingsValueRow,
+  useSettingsForm,
 } from './kit'
 import { PictureRow } from './PictureRow'
 import { initials } from '../Teammates'
@@ -60,104 +62,37 @@ function SignIn() {
   )
 }
 
+/**
+ * Signed in: who you are (picture, name, email), invitations waiting for you, the devices signed in to the account, and signing this
+ * computer out, last. The organizations themselves are the sidebar's switcher and Settings › Organization.
+ */
 function SignedIn() {
   const place = useCloudPlace()!
-  const navigate = useNavigate()
-  const { run, pending, error } = usePending()
   const user = place.cloud!.user!
-  const orgs = place.places?.orgs ?? []
   return (
     <SettingsSections>
       <Profile user={user} />
-      <SettingsSection title="Sign-in">
-        <SettingsGroup>
-          <SettingsRow
-            label={user.email}
-            description="Signed in on this computer"
-            control={
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={pending}
-                onClick={() =>
-                  void run(async () => {
-                    place.chooseOrg(null)
-                    await place.home.actions.cloudSignOut()
-                  })
-                }
-              >
-                Sign out
-              </Button>
-            }
-          />
-        </SettingsGroup>
-        <SettingsStatus error={error} />
-      </SettingsSection>
-      <Sessions />
       <Invitations />
-      {orgs.length > 0 && (
-        <SettingsSection title="Organizations">
-          <SettingsGroup>
-            {orgs.map((o) => {
-              const online = o.servers.filter((s) => s.online).length
-              return (
-                <SettingsRow
-                  key={o.id}
-                  label={
-                    <span className="inline-flex items-center gap-2">
-                      <OrgMark org={o} />
-                      {orgName(o, place.cloud)}
-                    </span>
-                  }
-                  description={
-                    <span className="inline-flex items-center gap-1.5">
-                      <StatusDot tone={online ? 'success' : 'idle'} />
-                      {[o.personal ? 'Personal' : o.role, o.servers.length ? `${online} of ${o.servers.length} servers online` : 'No servers yet'].filter(Boolean).join(' · ')}
-                    </span>
-                  }
-                  control={
-                    place.org?.id === o.id || (!place.org && o.personal) ? (
-                      <span className="text-xs text-muted-foreground">In use</span>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          place.chooseOrg(o.id)
-                          void navigate({ to: '/dorks', search: {} })
-                        }}
-                      >
-                        Switch
-                      </Button>
-                    )
-                  }
-                />
-              )
-            })}
-          </SettingsGroup>
-        </SettingsSection>
-      )}
+      <Sessions />
+      <SignOut email={user.email} />
     </SettingsSections>
   )
 }
 
-/** Your name and picture, as teammates see them on messages, in presence and in the switcher. */
+/** Your name and picture, as teammates see them on messages, in presence and in the switcher; the name is saved from the header. */
 function Profile({ user }: { user: CloudUser }) {
   const place = useCloudPlace()!
   const actions = place.home.actions
   const [name, setName] = useState(user.name)
-  const [saved, setSaved] = useState(false)
-  const { run, pending, error } = usePending()
+  useSettingsForm('profile', {
+    dirty: name.trim() !== user.name,
+    valid: !!name.trim(),
+    save: () => actions.cloudRename(name.trim()),
+    reset: () => setName(user.name),
+  })
   return (
-    <SettingsSection title="Profile" actions={<SettingsSaveButton form="profile-form" disabled={!name.trim() || name.trim() === user.name} pending={pending} />}>
-      <SettingsGroup
-        id="profile-form"
-        label="profile"
-        onSubmit={() => {
-          setSaved(false)
-          void run(async () => (await actions.cloudRename(name.trim()), setSaved(true)))
-        }}
-      >
+    <SettingsSection title="Profile">
+      <SettingsGroup label="profile">
         <PictureRow
           label="Picture"
           shape="round"
@@ -166,9 +101,41 @@ function Profile({ user }: { user: CloudUser }) {
           onUpload={(p) => actions.cloudSetAvatar(p)}
           onRemove={() => actions.cloudRemoveAvatar()}
         />
-        <SettingsInputRow id="account-name" label="Name" aria-label="your name" value={name} maxLength={80} autoComplete="name" onChange={(e) => (setName(e.target.value), setSaved(false))} />
+        <SettingsInputRow id="account-name" label="Name" aria-label="your name" value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+        <SettingsValueRow label="Email" value={user.email} />
       </SettingsGroup>
-      <SettingsStatus saved={saved} error={error} />
+    </SettingsSection>
+  )
+}
+
+/** Signing this computer out of Dorks Cloud: the one red button on the page, at its end. */
+function SignOut({ email }: { email: string }) {
+  const place = useCloudPlace()!
+  const { run, pending, error } = usePending()
+  return (
+    <SettingsSection title="Sign out">
+      <SettingsGroup label="sign out">
+        <SettingsRow
+          label="Sign out of Dorks Cloud"
+          description={`Signed in as ${email} on this computer`}
+          control={
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={pending}
+              onClick={() =>
+                void run(async () => {
+                  place.chooseOrg(null)
+                  await place.home.actions.cloudSignOut()
+                })
+              }
+            >
+              Sign out
+            </Button>
+          }
+        />
+      </SettingsGroup>
+      <SettingsStatus error={error} />
     </SettingsSection>
   )
 }
@@ -193,7 +160,7 @@ const ago = (iso: string) => {
   return m < 1 ? 'Active now' : m < 60 ? `Active ${m} min ago` : m < 48 * 60 ? `Active ${Math.round(m / 60)} h ago` : `Active ${Math.round(m / 1440)} days ago`
 }
 
-/** Where the account is signed in: sign one out, or all but this computer (this one's is Sign out above). */
+/** Where the account is signed in: sign one out, or all but this computer (this one's is Sign out below). */
 function Sessions() {
   const place = useCloudPlace()!
   const actions = place.home.actions
@@ -206,7 +173,7 @@ function Sessions() {
       title="Devices"
       actions={
         others.length > 1 ? (
-          <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(() => actions.cloudSignOutOthers())}>
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.cloudSignOutOthers())}>
             Sign out all others
           </Button>
         ) : undefined
@@ -220,13 +187,11 @@ function Sessions() {
           {sessions.map((s) => (
             <SettingsRow
               key={s.id}
-              label={describeSession(s)}
+              label={s.current ? 'This computer' : describeSession(s)}
               description={[s.current ? 'Active now' : ago(s.updatedAt), s.ipAddress].filter(Boolean).join(' · ')}
               control={
-                s.current ? (
-                  <span className="text-xs text-muted-foreground">This session</span>
-                ) : (
-                  <Button size="sm" variant="destructive" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
+                s.current ? null : (
+                  <Button size="sm" variant="ghost" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
                     Sign out
                   </Button>
                 )
@@ -240,11 +205,12 @@ function Sessions() {
   )
 }
 
-/** Invitations waiting for you (accept, then work in the org), and the code from an invitation email for one that is not listed. */
+/** Invitations waiting for you (join, then work in the org), and the code from an invitation email for one that is not listed. */
 function Invitations() {
   const place = useCloudPlace()!
   const navigate = useNavigate()
   const invitations = useCloudInvitations()
+  const [entering, setEntering] = useState(false)
   const [code, setCode] = useState('')
   const { run, pending, error } = usePending()
   const answer = (id: string, orgId: string, accept: boolean) =>
@@ -255,32 +221,49 @@ function Invitations() {
       void navigate({ to: '/dorks', search: {} })
     })
   return (
-    <SettingsSection title="Invitations" actions={<SettingsSaveButton form="invite-code-form" label="Open" disabled={!code.trim()} />}>
-      {invitations.length > 0 && (
-        <SettingsGroup label="invitations">
-          {invitations.map((i) => (
-            <SettingsRow
-              key={i.id}
-              label={i.organizationName ?? 'An organization'}
-              description={`${i.inviterEmail ? `From ${i.inviterEmail}, as` : 'As'} ${i.role}`}
-              control={
-                <>
-                  <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
-                    Decline
-                  </Button>
-                  <Button size="sm" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>
-                    Join
-                  </Button>
-                </>
-              }
-            />
-          ))}
-        </SettingsGroup>
-      )}
-      <SettingsGroup id="invite-code-form" label="invitation code" onSubmit={() => void navigate({ to: '/invite/$id', params: { id: code.trim() } })}>
-        <SettingsInputRow id="invite-code" label="Invitation code" aria-label="invitation code" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
+    <SettingsSection
+      title="Invitations"
+      actions={
+        <Button type="button" size="sm" variant="outline" onClick={() => setEntering(true)}>
+          Enter a code
+        </Button>
+      }
+    >
+      <SettingsGroup label="invitations">
+        {invitations.map((i) => (
+          <SettingsRow
+            key={i.id}
+            label={i.organizationName ?? 'An organization'}
+            description={`${i.inviterEmail ? `From ${i.inviterEmail}, as` : 'As'} ${i.role}`}
+            control={
+              <>
+                <Button size="sm" variant="ghost" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
+                  Decline
+                </Button>
+                <Button size="sm" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>
+                  Join
+                </Button>
+              </>
+            }
+          />
+        ))}
+        {!invitations.length && <SettingsRow label="No invitations" description="Invitations to an organization show up here" />}
       </SettingsGroup>
       <SettingsStatus error={error} />
+      <SettingsDialog
+        open={entering}
+        onOpenChange={setEntering}
+        title="Open an invitation"
+        description="Paste the code from the invitation email."
+        submitLabel="Open"
+        disabled={!code.trim()}
+        onSubmit={() => void navigate({ to: '/invite/$id', params: { id: code.trim() } })}
+      >
+        <Field>
+          <FieldLabel htmlFor="invite-code">Invitation code</FieldLabel>
+          <Input id="invite-code" aria-label="invitation code" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
+        </Field>
+      </SettingsDialog>
     </SettingsSection>
   )
 }

@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import type { Settings, SnapshotStatus } from '@dorks/client'
-import { useDorksClient, useSnapshotState, useStoreValue } from '@dorks/client/react'
+import { errorMessage, useDorksClient, useSnapshotState, useStoreValue } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
+import { Field, FieldLabel } from '@dorks/ui/field'
+import { Input } from '@dorks/ui/input'
 import { Switch } from '@dorks/ui/switch'
 import { Textarea } from '@dorks/ui/textarea'
 import { HERE } from '../LocationMenu'
@@ -9,10 +12,11 @@ import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { StepProgress } from '../StepProgress'
 import { ReadOnly, useSettingsAccess } from './access'
+import { useSettingsWhere } from './pages'
 import {
   SettingsGroup,
   SettingsGroupBody,
-  SettingsSaveButton,
+  SettingsDialog,
   SettingsInputRow,
   SettingsLoadError,
   SettingsRow,
@@ -22,18 +26,22 @@ import {
   SettingsSkeletonGroup,
   SETTINGS_TONE,
   SettingsStatus,
+  useSettingsForm,
 } from './kit'
 
 // Settings › Sessions: how the workspace's sessions behave (sleep, where they start, Code Mode), who can wake one from a pull request,
-// the variables every session gets, and, where sessions run in sandboxes, the base snapshot they start from.
+// the variables every session gets, and, where sessions run in sandboxes, the base snapshot they start from. Typed values are saved
+// from the page's header; switches and selects apply at once. An org Dorks runs in the cloud sets its own sleep and wakes on every
+// comment, so those are left out there.
 
 export function SessionsPage({ settings }: { settings: Settings }) {
   const free = isFree(settings)
+  const cloud = useSettingsWhere() === 'cloud'
   const { remote, admin } = useSettingsAccess()
   return (
     <SettingsSections>
-      <Behaviour settings={settings} free={free} />
-      <CommentPolicySection settings={settings} />
+      <Behaviour settings={settings} free={free} cloud={cloud} />
+      {!cloud && <CommentPolicySection settings={settings} />}
       <Variables />
       {!free &&
         // The snapshot build is shown, never started, from another computer.
@@ -48,31 +56,26 @@ export function SessionsPage({ settings }: { settings: Settings }) {
   )
 }
 
-/** Sleep (saved with the section's Save), where new sessions start and Code Mode (switches, saved at once). */
-function Behaviour({ settings, free }: { settings: Settings; free: boolean }) {
+/** Sleep (saved from the header), where new sessions start and Code Mode (switches, saved at once). */
+function Behaviour({ settings, free, cloud }: { settings: Settings; free: boolean; cloud: boolean }) {
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
-  const save = usePending()
-  const [minutes, setMinutes] = useState(String(settings.sleepMinutes))
-  const [saved, setSaved] = useState(false)
+  const stored = String(settings.sleepMinutes)
+  const [minutes, setMinutes] = useState(stored)
   const n = Number(minutes)
-  const dirty = minutes.trim() !== String(settings.sleepMinutes) && minutes.trim() !== '' && Number.isFinite(n)
+  const sleeps = !free && !cloud
+  useSettingsForm('sleep', {
+    dirty: sleeps && minutes.trim() !== stored,
+    valid: minutes.trim() !== '' && Number.isFinite(n) && n > 0,
+    save: () => actions.updateSettings({ sleepMinutes: n }),
+    reset: () => setMinutes(stored),
+  })
   const local = settings.local?.available
   return (
-    <SettingsSection title="Behaviour" actions={!free && <SettingsSaveButton form="behaviour-form" disabled={!dirty} pending={save.pending} />}>
-      <SettingsGroup
-        id="behaviour-form"
-        label="behaviour"
-        onSubmit={() => {
-          setSaved(false)
-          void save.run(async () => {
-            await actions.updateSettings({ sleepMinutes: n })
-            setSaved(true)
-          })
-        }}
-      >
+    <SettingsSection title="Behaviour">
+      <SettingsGroup label="behaviour">
         {/* Cloud sessions sleep after this long idle; local ones stay awake until archived. */}
-        {!free && (
+        {sleeps && (
           <SettingsInputRow
             id="sleep-minutes"
             label="Sleep after idle, in minutes"
@@ -82,7 +85,7 @@ function Behaviour({ settings, free }: { settings: Settings; free: boolean }) {
             max={1440}
             step="any"
             value={minutes}
-            onChange={(e) => (setMinutes(e.target.value), setSaved(false))}
+            onChange={(e) => setMinutes(e.target.value)}
           />
         )}
         {local && !free && (
@@ -99,14 +102,40 @@ function Behaviour({ settings, free }: { settings: Settings; free: boolean }) {
             }
           />
         )}
-        <SettingsRow
-          label="Claude Code Mode"
-          htmlFor="code-mode"
-          control={<Switch id="code-mode" checked={settings.claudeCodeMode ?? true} disabled={pending} onCheckedChange={(v) => void run(() => actions.updateSettings({ claudeCodeMode: v }))} />}
-        />
+        <SettingsRow label="Claude Code Mode" description="New Claude sessions start in Code Mode" htmlFor="code-mode" control={<CodeModeSwitch settings={settings} />} />
       </SettingsGroup>
-      <SettingsStatus saved={saved && !dirty} error={save.error || error} />
+      <SettingsStatus error={error} />
     </SettingsSection>
+  )
+}
+
+/**
+ * Code Mode, applied at once. It shows the choice as soon as it is made (the settings come back on the live stream a moment later), and
+ * goes back if the server refused it.
+ */
+function CodeModeSwitch({ settings }: { settings: Settings }) {
+  const { actions } = useDorksClient()
+  const stored = settings.claudeCodeMode ?? false
+  const [shown, setShown] = useState<boolean | null>(null)
+  const { run, pending } = usePending()
+  useEffect(() => setShown(null), [stored])
+  return (
+    <Switch
+      id="code-mode"
+      checked={shown ?? stored}
+      disabled={pending}
+      onCheckedChange={(v) => {
+        setShown(v)
+        void run(async () => {
+          try {
+            await actions.updateSettings({ claudeCodeMode: v })
+          } catch (e) {
+            setShown(null)
+            toast.error(errorMessage(e))
+          }
+        })
+      }}
+    />
   )
 }
 
@@ -118,29 +147,23 @@ const WHO = [
 function CommentPolicySection({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const policy = settings.commentPolicy
+  const storedLogins = policy.mode === 'allowlist' ? policy.logins.join('\n') : ''
   const [mode, setMode] = useState<'all' | 'allowlist'>(policy.mode)
-  const [logins, setLogins] = useState(policy.mode === 'allowlist' ? policy.logins.join('\n') : '')
-  const [saved, setSaved] = useState(false)
-  const { run, pending, error } = usePending()
+  const [logins, setLogins] = useState(storedLogins)
   const list = logins
     .split(/[\s,]+/)
     .map((l) => l.trim())
     .filter(Boolean)
   // The agent's own comments never count.
-  const dirty = mode !== policy.mode || (mode === 'allowlist' && list.join('\n') !== (policy.mode === 'allowlist' ? policy.logins.join('\n') : ''))
+  useSettingsForm('comment-policy', {
+    dirty: mode !== policy.mode || (mode === 'allowlist' && list.join('\n') !== storedLogins),
+    valid: mode === 'all' || list.length > 0,
+    save: () => actions.updateSettings({ commentPolicy: mode === 'all' ? { mode: 'all' } : { mode: 'allowlist', logins: list } }),
+    reset: () => (setMode(policy.mode), setLogins(storedLogins)),
+  })
   return (
-    <SettingsSection title="Pull request comments" actions={<SettingsSaveButton form="comment-policy-form" disabled={!dirty || (mode === 'allowlist' && list.length === 0)} pending={pending} />}>
-      <SettingsGroup
-        id="comment-policy-form"
-        label="comment policy"
-        onSubmit={() => {
-          setSaved(false)
-          void run(async () => {
-            await actions.updateSettings({ commentPolicy: mode === 'all' ? { mode: 'all' } : { mode: 'allowlist', logins: list } })
-            setSaved(true)
-          })
-        }}
-      >
+    <SettingsSection title="Pull request comments">
+      <SettingsGroup label="comment policy">
         <SettingsSelectRow label="Who can wake a session" value={mode} options={WHO} onValueChange={setMode} />
         {mode === 'allowlist' && (
           <SettingsGroupBody>
@@ -149,21 +172,29 @@ function CommentPolicySection({ settings }: { settings: Settings }) {
           </SettingsGroupBody>
         )}
       </SettingsGroup>
-      <SettingsStatus saved={saved} error={error} />
     </SettingsSection>
   )
 }
 
-/** The variables every session gets: their names (values never come back), removed one by one, and a form to add one. */
+/** The variables every session gets: their names (values never come back), removed one by one, and Add for a new one. */
 function Variables() {
   const client = useDorksClient()
   const { actions } = client
   const names = useStoreValue(client.secretNames())
+  const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
+  const add = usePending()
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection title="Shared variables" actions={<SettingsSaveButton form="add-variable-form" label="Add" disabled={!name.trim() || !value} pending={pending} />}>
+    <SettingsSection
+      title="Shared variables"
+      actions={
+        <Button type="button" size="sm" variant="outline" onClick={() => setAdding(true)}>
+          Add variable
+        </Button>
+      }
+    >
       {names.data === undefined && names.status !== 'error' ? (
         <SettingsSkeletonGroup rows={2} />
       ) : (
@@ -174,30 +205,43 @@ function Variables() {
               key={n}
               label={<code className="font-mono text-xs">{n}</code>}
               control={
-                <Button type="button" variant="destructive" size="sm" aria-label={`delete ${n}`} disabled={pending} onClick={() => void run(() => actions.deleteSecret(n))}>
+                <Button type="button" variant="ghost" size="sm" aria-label={`delete ${n}`} disabled={pending} onClick={() => void run(() => actions.deleteSecret(n))}>
                   Remove
                 </Button>
               }
             />
           ))}
-          {names.data?.length === 0 && <SettingsRow label="No variables yet" />}
+          {names.data?.length === 0 && <SettingsRow label="No variables yet" description="Every session gets these as environment variables" />}
         </SettingsGroup>
       )}
-      <SettingsGroup
-        id="add-variable-form"
-        label="add a variable"
+      <SettingsStatus error={error} />
+      <SettingsDialog
+        open={adding}
+        onOpenChange={(o) => (setAdding(o), add.setError(''))}
+        title="Add a shared variable"
+        description="Every new session gets it as an environment variable. Its value is never shown again."
+        submitLabel="Add"
+        disabled={!name.trim() || !value}
+        pending={add.pending}
+        error={add.error}
         onSubmit={() =>
-          void run(async () => {
+          void add.run(async () => {
             await actions.setSecret(name.trim(), value)
             setName('')
             setValue('')
+            setAdding(false)
           })
         }
       >
-        <SettingsInputRow id="secret-name" label="Name" aria-label="secret name" placeholder="NAME_IN_CAPS" value={name} onChange={(e) => setName(e.target.value)} inputClassName="font-mono" />
-        <SettingsInputRow id="secret-value" label="Value" aria-label="secret value" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
-      </SettingsGroup>
-      <SettingsStatus error={error} />
+        <Field>
+          <FieldLabel htmlFor="secret-name">Name</FieldLabel>
+          <Input id="secret-name" aria-label="secret name" placeholder="NAME_IN_CAPS" autoComplete="off" className="font-mono" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="secret-value">Value</FieldLabel>
+          <Input id="secret-value" aria-label="secret value" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
+        </Field>
+      </SettingsDialog>
     </SettingsSection>
   )
 }
@@ -231,14 +275,16 @@ function Snapshot({ settings }: { settings: Settings }) {
   const { run, pending, error } = usePending()
   const build = (force = false) => void run(async () => void (await actions.buildSnapshot(force)))
   // A snapshot built some other way, entered by name or share code: only from people you trust, it runs with your tokens.
-  const [manual, setManual] = useState(settings.baseSnapshotId ?? '')
-  const [saved, setSaved] = useState(false)
-  const manualSave = usePending()
+  const stored = settings.baseSnapshotId ?? ''
+  const [manual, setManual] = useState(stored)
+  useSettingsForm('base-snapshot', {
+    dirty: manual.trim() !== stored,
+    valid: !!manual.trim(),
+    save: () => actions.updateSettings({ baseSnapshotId: manual.trim() }),
+    reset: () => setManual(stored),
+  })
   return (
-    <SettingsSection
-      title="Base snapshot"
-      actions={<SettingsSaveButton form="manual-snapshot-form" label="Use" disabled={!manual.trim() || manual.trim() === (settings.baseSnapshotId ?? '')} pending={manualSave.pending} />}
-    >
+    <SettingsSection title="Base snapshot">
       {snap.data ? (
         <SnapshotGroup snap={snap.data} inUse={settings.baseSnapshotId} pending={pending} build={build} />
       ) : snap.status === 'error' ? (
@@ -249,28 +295,17 @@ function Snapshot({ settings }: { settings: Settings }) {
         <SettingsSkeletonGroup rows={1} />
       )}
       <SettingsStatus error={error} />
-      <SettingsGroup
-        id="manual-snapshot-form"
-        label="manual snapshot"
-        onSubmit={() => {
-          setSaved(false)
-          void manualSave.run(async () => {
-            await actions.updateSettings({ baseSnapshotId: manual.trim() })
-            setSaved(true)
-          })
-        }}
-      >
+      <SettingsGroup label="manual snapshot">
         <SettingsInputRow
           id="base-snapshot"
           label="Your own snapshot"
           description="A name or bsh_ share code"
           aria-label="base snapshot"
           value={manual}
-          onChange={(e) => (setManual(e.target.value), setSaved(false))}
+          onChange={(e) => setManual(e.target.value)}
           placeholder="dorks-base-20260101"
         />
       </SettingsGroup>
-      <SettingsStatus saved={saved} error={manualSave.error} />
     </SettingsSection>
   )
 }
@@ -341,5 +376,3 @@ function SnapshotNotes({ snap, inUse }: { snap: SnapshotStatus; inUse: string | 
     </>
   )
 }
-
-/** A snapshot built some other way, entered by name or share code. */

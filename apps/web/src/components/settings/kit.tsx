@@ -1,6 +1,9 @@
-import type { ComponentProps, ComponentType, ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { cn } from 'cn'
+import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
 import { Skeleton } from '@dorks/ui/skeleton'
@@ -20,9 +23,9 @@ export function SettingsSections({ children }: { children: ReactNode }) {
 
 /** A titled set of groups. The title is a muted label, inset to the rows' text, with an optional one-line description. */
 export function SettingsSection({ title, description, actions, children }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  // `data-settings-section` and the id are what the page's table of contents lists and scrolls to (SettingsToc.tsx).
+  // The id is the section's anchor, for links that open a page at one section (the setup checklist's).
   return (
-    <section id={sectionId(title)} data-settings-section={title} aria-label={title} className={cn('flex min-w-0 scroll-mt-8 flex-col', description ? 'gap-3' : 'gap-2')}>
+    <section id={sectionId(title)} aria-label={title} className={cn('flex min-w-0 scroll-mt-8 flex-col', description ? 'gap-3' : 'gap-2')}>
       <div className="flex min-h-7 items-center justify-between gap-3 ps-4 pe-3">
         <div className="min-w-0">
           <h2 className="text-sm text-muted-foreground">{title}</h2>
@@ -44,25 +47,8 @@ export const sectionId = (title: string) =>
 
 const GROUP = '@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface dark:border-transparent'
 
-/**
- * A raised column of rows. Pass `onSubmit` and `id` to make it a form: its Save button is a `SettingsSaveButton` in the section's title
- * row (`actions`), pointing at the form by `id`. Never a button beside an input or a footer under the rows.
- */
-export function SettingsGroup({ children, className, onSubmit, label, id }: { children: ReactNode; className?: string; onSubmit?: () => void; label?: string; id?: string }) {
-  if (onSubmit)
-    return (
-      <form
-        id={id}
-        aria-label={label}
-        className={cn(GROUP, className)}
-        onSubmit={(e) => {
-          e.preventDefault()
-          onSubmit()
-        }}
-      >
-        {children}
-      </form>
-    )
+/** A raised column of rows. What it edits is saved from the page's header (`useSettingsForm`), never from a button beside it. */
+export function SettingsGroup({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
   return (
     <div aria-label={label} className={cn(GROUP, className)}>
       {children}
@@ -80,14 +66,202 @@ export function SettingsGroupBody({ children, className, ...props }: ComponentPr
 }
 
 /**
- * The Save of a form group, in its section's title row: it submits the form by id, so it can sit outside it. Disabled until something
- * changed; `label` for what it does when it is not saving (Add, Invite).
+ * Unsaved edits on a settings page, saved together from the header rail (`SettingsSaveBar`): each section that edits values calls
+ * `useSettingsForm` with whether it changed, whether it can be saved, how to save it and how to put its stored values back. Switches
+ * and selects that apply at once need none of this.
  */
-export function SettingsSaveButton({ form, disabled, pending, label = 'Save' }: { form: string; disabled?: boolean; pending?: boolean; label?: string }) {
+export interface SettingsForm {
+  /** Something differs from what is stored. */
+  dirty: boolean
+  /** What is typed can be saved (a name is not empty, a number is a number). Defaults to true. */
+  valid?: boolean
+  /** Saves it; throws to keep the page dirty and say why. */
+  save: () => Promise<unknown>
+  /** Back to the stored values. */
+  reset: () => void
+}
+
+interface FormsContext {
+  set: (id: string, form: SettingsForm | null) => void
+  saveAll: () => Promise<void>
+}
+
+const Forms = createContext<FormsContext | null>(null)
+const FormsState = createContext<{ dirty: boolean; valid: boolean; saving: boolean; saveAll: () => Promise<void>; discard: () => void } | null>(null)
+
+/** Keeps a settings page's unsaved forms, for its header's Save and Discard. Key it by page so a page opens with stored values. */
+export function SettingsFormsProvider({ children }: { children: ReactNode }) {
+  const forms = useRef(new Map<string, SettingsForm>())
+  const [flags, setFlags] = useState<Record<string, { dirty: boolean; valid: boolean }>>({})
+  const [saving, setSaving] = useState(false)
+  const set = useCallback((id: string, form: SettingsForm | null) => {
+    if (form) forms.current.set(id, form)
+    else forms.current.delete(id)
+    setFlags((prev) => {
+      const next = { ...prev }
+      if (form) next[id] = { dirty: form.dirty, valid: form.valid ?? true }
+      else delete next[id]
+      return prev[id]?.dirty === next[id]?.dirty && prev[id]?.valid === next[id]?.valid ? prev : next
+    })
+  }, [])
+  const saveAll = useCallback(async () => {
+    const dirty = [...forms.current.values()].filter((f) => f.dirty)
+    if (!dirty.length || dirty.some((f) => f.valid === false)) return
+    setSaving(true)
+    try {
+      // One after another: two saves of the same settings row must not race.
+      for (const f of dirty) await f.save()
+      toast.success('Saved')
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+  const discard = useCallback(() => forms.current.forEach((f) => f.dirty && f.reset()), [])
+  const all = Object.values(flags)
+  const dirty = all.some((f) => f.dirty)
+  const valid = all.every((f) => !f.dirty || f.valid)
+  const api = useMemo(() => ({ set, saveAll }), [set, saveAll])
+  const state = useMemo(() => ({ dirty, valid, saving, saveAll, discard }), [dirty, valid, saving, saveAll, discard])
+  return (
+    <Forms.Provider value={api}>
+      <FormsState.Provider value={state}>{children}</FormsState.Provider>
+    </Forms.Provider>
+  )
+}
+
+/** Registers a section's form with the page (see `SettingsForm`). Outside a settings page (Builds), it does nothing. */
+export function useSettingsForm(id: string, form: SettingsForm) {
+  const ctx = useContext(Forms)
+  const latest = useRef(form)
+  latest.current = form
+  const { dirty, valid = true } = form
+  useEffect(() => {
+    ctx?.set(id, { dirty, valid, save: () => latest.current.save(), reset: () => latest.current.reset() })
+  }, [ctx, id, dirty, valid])
+  useEffect(() => () => ctx?.set(id, null), [ctx, id])
+}
+
+/** Enter in a settings input saves the page, as a form would. */
+export function useSaveOnEnter() {
+  const ctx = useContext(Forms)
+  return (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || !ctx || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    void ctx.saveAll()
+  }
+}
+
+/**
+ * The page's Save, in its header rail: shown only while something is unsaved, with Discard beside it. Nothing else on a settings page
+ * saves.
+ */
+export function SettingsSaveBar() {
+  const state = useContext(FormsState)
+  if (!state?.dirty) return null
+  return (
+    <div className="flex items-center gap-2" role="group" aria-label="Unsaved changes">
+      <span className="me-1 text-xs text-muted-foreground">Unsaved changes</span>
+      <Button type="button" size="sm" variant="ghost" disabled={state.saving} onClick={state.discard}>
+        Discard
+      </Button>
+      <Button type="button" size="sm" disabled={state.saving || !state.valid} onClick={() => void state.saveAll()}>
+        {state.saving ? 'Saving…' : 'Save'}
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * A form that does one thing with what is typed (Connect, Copy, Rename) rather than saving settings: its button sits in the section's
+ * title row and submits the form by id. Plain settings are saved from the header (`useSettingsForm`).
+ */
+export function SettingsSubmitButton({ form, disabled, pending, label }: { form: string; disabled?: boolean; pending?: boolean; label: string }) {
   return (
     <Button type="submit" form={form} size="sm" disabled={disabled || pending}>
-      {pending ? 'Saving…' : label}
+      {label}
     </Button>
+  )
+}
+
+/** A form for `SettingsSubmitButton`: a group of rows submitted as one. */
+export function SettingsFormGroup({ children, className, onSubmit, label, id }: { children: ReactNode; className?: string; onSubmit: () => void; label?: string; id: string }) {
+  return (
+    <form
+      id={id}
+      aria-label={label}
+      className={cn(GROUP, className)}
+      onSubmit={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onSubmit()
+      }}
+    >
+      {children}
+    </form>
+  )
+}
+
+/**
+ * Adding something from a settings page (a variable, an invitation, an invitation code): a dialog with its fields stacked and the
+ * action in its footer, opened from a button in the section's title row. The dialog closes when `onSubmit` succeeds.
+ */
+export function SettingsDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  submitLabel,
+  disabled,
+  pending,
+  error,
+  onSubmit,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  description?: ReactNode
+  submitLabel: string
+  disabled?: boolean
+  pending?: boolean
+  error?: string
+  onSubmit: () => void
+  children: ReactNode
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form
+          className="contents"
+          onSubmit={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            if (!disabled && !pending) onSubmit()
+          }}
+        >
+          <DialogHeader className="gap-2">
+            <DialogTitle className="text-sm font-medium">{title}</DialogTitle>
+            {description && <DialogDescription className="text-sm leading-5">{description}</DialogDescription>}
+          </DialogHeader>
+          <div data-slot="dialog-body" className="flex flex-col gap-4">
+            {children}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
+            <Button type="submit" size="sm" disabled={disabled || pending}>
+              {submitLabel}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -127,7 +301,7 @@ export function SettingsRow({ control, className, ...text }: SettingsRowProps) {
 /** Every settings input is this one size: 250px wide (the row's width on a phone), as tall as the small buttons and selects. */
 export const SETTINGS_INPUT = 'h-8 w-full min-w-0 @md:w-[250px] @md:flex-none'
 
-/** A short text value edited in place. Nothing sits beside the input: its form's Save is in the section's title row. */
+/** A short text value edited in place. Nothing sits beside the input: the page saves from its header, and Enter saves too. */
 export function SettingsInputRow({
   id,
   icon,
@@ -136,7 +310,16 @@ export function SettingsInputRow({
   inputClassName,
   ...input
 }: Omit<ComponentProps<'input'>, 'id' | 'className'> & { id: string; icon?: SettingsIcon; label: ReactNode; description?: ReactNode; inputClassName?: string }) {
-  return <SettingsRow icon={icon} label={label} description={description} htmlFor={id} control={<Input id={id} className={cn(SETTINGS_INPUT, inputClassName)} {...input} />} />
+  const enter = useSaveOnEnter()
+  return (
+    <SettingsRow
+      icon={icon}
+      label={label}
+      description={description}
+      htmlFor={id}
+      control={<Input id={id} className={cn(SETTINGS_INPUT, inputClassName)} {...input} onKeyDown={input.onKeyDown ?? enter} />}
+    />
+  )
 }
 
 /** How a value reads: data, a state (Not set), a failure, or done. */

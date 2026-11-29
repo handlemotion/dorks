@@ -4,7 +4,7 @@ import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
-import { SettingsGroup, SettingsInputRow, SettingsSaveButton, SettingsRow, SettingsSection, SettingsStatus } from '../settings/kit'
+import { SettingsGroup, SettingsInputRow, SettingsRow, SettingsSection, SettingsStatus, useSettingsForm } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 
 export function NameAndDelete({ build }: { build: BuildView }) {
@@ -14,9 +14,15 @@ export function NameAndDelete({ build }: { build: BuildView }) {
   useEffect(() => setName(build.name), [build.name])
   const [confirming, setConfirming] = useState(false)
   const { run, pending, error } = usePending()
+  useSettingsForm('build-name', {
+    dirty: name !== build.name,
+    valid: !!name.trim(),
+    save: () => actions.updateBuild(build.id, { name: name.trim() }),
+    reset: () => setName(build.name),
+  })
   return (
-    <SettingsSection title="Build" actions={<SettingsSaveButton form="build-name-form" label="Rename" disabled={!name.trim() || name === build.name} pending={pending} />}>
-      <SettingsGroup id="build-name-form" label="build name" onSubmit={() => void run(() => actions.updateBuild(build.id, { name }))}>
+    <SettingsSection title="Build">
+      <SettingsGroup label="build name">
         <SettingsInputRow id="build-name" aria-label="build name" label="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <SettingsRow
           label="Delete build"

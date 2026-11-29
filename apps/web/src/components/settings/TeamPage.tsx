@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDownIcon } from 'lucide-react'
-import { ApiError, type CloudMember, type CloudOrg, type CloudOrgDetail } from '@dorks/client'
+import { type CloudMember, type CloudOrg, type CloudOrgDetail } from '@dorks/client'
 import { useStoreValue } from '@dorks/client/react'
-import { PLAN_NAMES, PLAN_SUMMARIES } from '@dorks/shared'
+import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
+import { Field, FieldLabel } from '@dorks/ui/field'
+import { Input } from '@dorks/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import {
   DropdownMenu,
@@ -18,7 +21,6 @@ import {
   DropdownMenuTrigger,
 } from '@dorks/ui/dropdown-menu'
 import { usePending } from '../../lib/pending'
-import { openExternal } from '../../lib/desktop'
 import { isTeamOrg, orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { EmptyState } from '../EmptyState'
 import { CreateOrgDialog, OrgMark } from '../OrgSwitcher'
@@ -26,22 +28,11 @@ import { isAdminRole } from './access'
 import { moveTargets, MoveIntoTeam, showsWhereItRuns, WhereItRuns } from './MoveToCloud'
 import { PictureRow } from './PictureRow'
 import { PersonAvatar } from '../Teammates'
-import {
-  SettingsGroup,
-  SettingsSaveButton,
-  SettingsInputRow,
-  SettingsPageSkeleton,
-  SettingsRow,
-  SettingsSection,
-  SettingsSections,
-  SettingsSelectRow,
-  SettingsSkeletonGroup,
-  SettingsStatus,
-} from './kit'
+import { SettingsDialog, SettingsGroup, SettingsInputRow, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, useSettingsForm } from './kit'
 
 // Settings › Organization: the Dorks Cloud org you work in now (the sidebar switcher's), through Better Auth's organization endpoints
 // on the relay (the local server forwards them with your session). Its name, logo and plan (owners rename it, change its logo and
-// manage billing), where it runs, its members (admins invite, change roles, remove and cancel invitations), and leaving or deleting it.
+// its plan is on Billing), where it runs, its members (admins invite, change roles, remove and cancel invitations), and leaving or deleting it.
 // A personal org has only you. Its GitHub connection is on Connections.
 
 const ROLES = [
@@ -86,43 +77,37 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
       {showsWhereItRuns(org, serverOrg) && <WhereItRuns place={place} org={org} admin={admin} />}
       {targets.length > 0 && <MoveIntoTeam place={place} targets={targets} />}
       {/* Members, roles, invitations and leaving are team things (isTeamOrg): a personal org has only you. */}
-      {isTeamOrg(org) ? <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} /> : <Personal />}
-      {isTeamOrg(org) && admin && <Invite place={place} org={org} detail={detail} />}
+      {isTeamOrg(org) && <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} admin={admin} />}
       {isTeamOrg(org) && <Leave place={place} org={org} owner={role === 'owner'} />}
     </SettingsSections>
   )
 }
 
-/** Its name and logo (an owner edits them), and its plan, with Manage billing for the owner of a paid one. */
+/** Its name and logo: an owner edits them (the name is saved from the header). Its plan is on Settings › Billing. */
 function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
   const [name, setName] = useState(org.name)
-  const [saved, setSaved] = useState(false)
-  const { run, pending, error } = usePending()
-  // The personal org is always yours, on Dorks Free unless it pays for more.
-  const id = org.plan ?? 'local'
-  const plan = <PlanRow org={org} owner={owner} summary={PLAN_SUMMARIES[id]} name={PLAN_NAMES[id]} />
-  if (!owner || org.personal)
+  const editable = owner && !org.personal
+  useSettingsForm('organization-name', {
+    dirty: editable && name.trim() !== org.name,
+    valid: !!name.trim(),
+    save: () => place.home.actions.cloudOrgAction('update', { organizationId: org.id, data: { name: name.trim() } }),
+    reset: () => setName(org.name),
+  })
+  if (!editable)
     return (
       <SettingsSection title="Organization">
         <SettingsGroup>
-          <SettingsRow label={<NameWithMark org={org} place={place} />} />
-          {plan}
+          <SettingsRow
+            label={<NameWithMark org={org} place={place} />}
+            description={org.personal ? 'Just you. An organization shares chats and automations with others' : roleLabel(org.role ?? 'member')}
+            control={org.personal && <CreateOrg />}
+          />
         </SettingsGroup>
       </SettingsSection>
     )
   return (
-    <SettingsSection title="Organization" actions={<SettingsSaveButton form="organization-form" disabled={!name.trim() || name.trim() === org.name} pending={pending} />}>
-      <SettingsGroup
-        id="organization-form"
-        label="organization"
-        onSubmit={() => {
-          setSaved(false)
-          void run(async () => {
-            await place.home.actions.cloudOrgAction('update', { organizationId: org.id, data: { name: name.trim() } })
-            setSaved(true)
-          })
-        }}
-      >
+    <SettingsSection title="Organization">
+      <SettingsGroup label="organization">
         <PictureRow
           label="Logo"
           shape="square"
@@ -132,45 +117,8 @@ function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
           onRemove={() => place.home.actions.cloudSetOrgLogo(org.id, null)}
         />
         <SettingsInputRow id="org-name" label="Name" aria-label="organization name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        {plan}
       </SettingsGroup>
-      <SettingsStatus saved={saved} error={error} />
     </SettingsSection>
-  )
-}
-
-/**
- * The plan, and for the owner of a paid org the way to Stripe's customer portal: payment method, invoices, switching monthly and
- * yearly, cancelling. A subscription to the retired Dorks Cloud plan reads as Teams and is managed here too.
- */
-function PlanRow({ org, owner, name, summary }: { org: CloudOrg; owner: boolean; name: string; summary: string }) {
-  const place = useCloudPlace()!
-  const { run, pending, error } = usePending()
-  const billing = owner && org.plan === 'teams'
-  const open = () =>
-    void run(async () => {
-      try {
-        openExternal((await place.home.api.cloudBillingPortal(org.id)).url)
-      } catch (e) {
-        // Dorks Cloud's billing codes are not the app's, so its answer can read as a bare status: say it plainly.
-        const status = e instanceof ApiError ? e.status : 0
-        if (status === 403) throw new Error("Only the organization's owner can change its billing.")
-        if (status === 503) throw new Error('Billing is not available right now. Try again later.')
-        throw e
-      }
-    })
-  return (
-    <SettingsRow
-      label={name}
-      description={error ? <span className="text-destructive">{error}</span> : summary}
-      control={
-        billing && (
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={open}>
-            {pending ? 'Opening…' : 'Manage billing'}
-          </Button>
-        )
-      }
-    />
   )
 }
 
@@ -183,22 +131,16 @@ function NameWithMark({ org, place }: { org: CloudOrg; place: CloudPlace }) {
   )
 }
 
-function Personal() {
+/** A new organization, from the personal one: it opens on its own Organization page. */
+function CreateOrg() {
   const [creating, setCreating] = useState(false)
   const place = useCloudPlace()!
   const navigate = useNavigate()
   return (
-    <SettingsSection title="Share with others">
-      <SettingsGroup>
-        <SettingsRow
-          label="Your personal organization"
-          control={
-            <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-              Create organization
-            </Button>
-          }
-        />
-      </SettingsGroup>
+    <>
+      <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+        Create organization
+      </Button>
       <CreateOrgDialog
         open={creating}
         onOpenChange={setCreating}
@@ -207,17 +149,30 @@ function Personal() {
           void navigate({ to: '/settings/$page', params: { page: 'organization' }, replace: true })
         }}
       />
-    </SettingsSection>
+    </>
   )
 }
 
-function Members({ place, org, detail, meId, myRole }: { place: CloudPlace; org: CloudOrg; detail: CloudOrgDetail | undefined; meId: string; myRole: string }) {
+/** Who is in it, with their roles (an admin changes them), invitations still waiting, and Invite for an admin. */
+function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlace; org: CloudOrg; detail: CloudOrgDetail | undefined; meId: string; myRole: string; admin: boolean }) {
   const { run, error } = usePending()
+  const cancel = usePending()
+  const [inviting, setInviting] = useState(false)
   const members = detail?.members ?? []
+  const waiting = (detail?.invitations ?? []).filter((i) => i.status === 'pending')
   // An admin manages members and admins; only an owner touches an owner.
   const canManage = (m: CloudMember) => m.userId !== meId && isAdminRole(myRole) && (strongest(m.role) !== 'owner' || myRole === 'owner')
   return (
-    <SettingsSection title="Members">
+    <SettingsSection
+      title="Members"
+      actions={
+        admin && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setInviting(true)}>
+            Invite
+          </Button>
+        )
+      }
+    >
       {!detail ? (
         <SettingsSkeletonGroup rows={3} />
       ) : (
@@ -248,7 +203,26 @@ function Members({ place, org, detail, meId, myRole }: { place: CloudPlace; org:
           ))}
         </SettingsGroup>
       )}
-      <SettingsStatus error={error} />
+      {waiting.length > 0 && (
+        <SettingsGroup label="pending invitations">
+          {waiting.map((i) => (
+            <SettingsRow
+              key={i.id}
+              label={i.email}
+              description={`${roleLabel(i.role)} · invited, expires ${new Date(i.expiresAt).toLocaleDateString()}`}
+              control={
+                admin && (
+                  <Button size="sm" variant="ghost" disabled={cancel.pending} onClick={() => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id }))}>
+                    Revoke
+                  </Button>
+                )
+              }
+            />
+          ))}
+        </SettingsGroup>
+      )}
+      <SettingsStatus error={error || cancel.error} />
+      {admin && <InviteDialog place={place} org={org} open={inviting} onOpenChange={setInviting} />}
     </SettingsSection>
   )
 }
@@ -281,49 +255,49 @@ function MemberMenu({ member, owner, onRole, onRemove }: { member: CloudMember; 
   )
 }
 
-function Invite({ place, org, detail }: { place: CloudPlace; org: CloudOrg; detail: CloudOrgDetail | undefined }) {
+function InviteDialog({ place, org, open, onOpenChange }: { place: CloudPlace; org: CloudOrg; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
-  const [sent, setSent] = useState(false)
-  const { run, pending, error } = usePending()
-  const cancel = usePending()
-  const pendingInvites = (detail?.invitations ?? []).filter((i) => i.status === 'pending')
+  const { run, pending, error, setError } = usePending()
   return (
-    <SettingsSection title="Invite" actions={<SettingsSaveButton form="invite-form" label="Invite" disabled={!email.includes('@')} pending={pending} />}>
-      <SettingsGroup
-        id="invite-form"
-        label="invite"
-        onSubmit={() => {
-          setSent(false)
-          void run(async () => {
-            await place.home.actions.cloudOrgAction('invite-member', { organizationId: org.id, email: email.trim(), role })
-            setEmail('')
-            setSent(true)
-          })
-        }}
-      >
-        <SettingsInputRow id="invite-email" label="Email" aria-label="invite email" type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <SettingsSelectRow label="Role" value={role} options={[...ROLES]} onValueChange={(v) => setRole(v)} />
-      </SettingsGroup>
-      <SettingsStatus saved={sent} error={error} />
-      {pendingInvites.length > 0 && (
-        <SettingsGroup label="pending invitations">
-          {pendingInvites.map((i) => (
-            <SettingsRow
-              key={i.id}
-              label={i.email}
-              description={`${roleLabel(i.role)} · waiting, expires ${new Date(i.expiresAt).toLocaleDateString()}`}
-              control={
-                <Button size="sm" variant="destructive" disabled={cancel.pending} onClick={() => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id }))}>
-                  Revoke
-                </Button>
-              }
-            />
-          ))}
-        </SettingsGroup>
-      )}
-      <SettingsStatus error={cancel.error} />
-    </SettingsSection>
+    <SettingsDialog
+      open={open}
+      onOpenChange={(o) => (onOpenChange(o), setError(''))}
+      title={`Invite to ${org.name}`}
+      description="They get an email with a link to join."
+      submitLabel="Invite"
+      disabled={!/^[^\s@]+@[^\s@]+$/.test(email.trim())}
+      pending={pending}
+      error={error}
+      onSubmit={() =>
+        void run(async () => {
+          await place.home.actions.cloudOrgAction('invite-member', { organizationId: org.id, email: email.trim(), role })
+          setEmail('')
+          onOpenChange(false)
+          toast.success(`Invited ${email.trim()}`)
+        })
+      }
+    >
+      <Field>
+        <FieldLabel htmlFor="invite-email">Email</FieldLabel>
+        <Input id="invite-email" aria-label="invite email" type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="invite-role">Role</FieldLabel>
+        <Select items={ROLES} value={role} onValueChange={(v) => v && setRole(v as 'member' | 'admin')}>
+          <SelectTrigger id="invite-role" aria-label="Role" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ROLES.map((r) => (
+              <SelectItem key={r.value} value={r.value}>
+                {r.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </SettingsDialog>
   )
 }
 
