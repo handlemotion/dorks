@@ -208,6 +208,24 @@ function entries(blocks: Block[], all: Block[]): Entry[] {
   return result
 }
 
+/**
+ * A React key per agent entry that holds while the entry grows at either end: drawing more of the transcript or loading older pages
+ * moves where a long turn starts (and so its `id`), and a new key would mount the whole turn afresh. WebKit (the desktop app) draws
+ * a freshly mounted `content-visibility: auto` item at its placeholder size for a frame, so the transcript shrinks under the reader
+ * and the view is thrown to the top. `known` maps each block drawn so far to its entry's key, for this transcript.
+ */
+function entryKeys(list: Entry[], known: Map<string, string>): string[] {
+  const used = new Set<string>()
+  return list.map((entry) => {
+    if (entry.kind === 'user') return entry.block.id
+    const kept = entry.blocks.map((b) => known.get(b.id)).find((k) => k !== undefined && !used.has(k))
+    const key = kept ?? entry.id
+    used.add(key)
+    for (const b of entry.blocks) known.set(b.id, key)
+    return key
+  })
+}
+
 /** What a tool did, as a verb and a countable noun: "ran" + "command", or a whole phrase when it has no count. */
 function toolAction(name: string): { verb: string; one: string; many: string } {
   const mcp = /^mcp__[^_]+(?:_[^_]+)*?__(.+)$/.exec(name)
@@ -614,17 +632,14 @@ export function ChatMessages({
   const images = useStableImages(useMemo(() => transcriptImages(everything, refs), [everything, refs]))
   const snapshots = useMemo(() => taskSnapshots(all), [all])
   const reply = useMemo<ReplyHandlers>(() => ({ onReply, onSend: onReplySend, agent, refOf: (src) => refs.get(src) }), [onReply, onReplySend, agent, refs])
-  const messages = useMemo(
-    () =>
-      entries(blocks, all).map((entry) =>
-        entry.kind === 'user' ? (
-          <UserEntry key={entry.block.id} block={entry.block} imageUrl={imageUrl} />
-        ) : (
-          <AgentEntry key={entry.id} id={entry.id} blocks={entry.blocks} onOpenSteps={onOpenSteps} />
-        ),
-      ),
-    [blocks, all, imageUrl, onOpenSteps],
-  )
+  const keys = useRef(new Map<string, string>())
+  const messages = useMemo(() => {
+    const list = entries(blocks, all)
+    const keyOf = entryKeys(list, keys.current)
+    return list.map((entry, i) =>
+      entry.kind === 'user' ? <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} /> : <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} onOpenSteps={onOpenSteps} />,
+    )
+  }, [blocks, all, imageUrl, onOpenSteps])
   return (
     <ReplyContext.Provider value={reply}>
       <TaskSnapshots.Provider value={snapshots}>
