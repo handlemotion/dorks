@@ -152,7 +152,7 @@ function releaseQueued(app: App, dorkId: string) {
 /** Apply an input: persist the new state, then run effects. All of it in the caller's transaction. */
 export function dispatch(app: App, dorkId: string, input: Input): Result | null {
   // A move to the cloud copies this Mac's sessions: nothing may start or wake one meanwhile (lifecycle/freeze.ts).
-  if (input.t === "start" || input.t === "user_message" || input.t === "notify") assertNotFrozen(app);
+  if (input.t === "start" || input.t === "user_message" || input.t === "notify" || input.t === "wake") assertNotFrozen(app);
   const dork = getDork(app.db, dorkId);
   if (!dork || dork.deleting) return null;
   const before = machineCtx(app, dork);

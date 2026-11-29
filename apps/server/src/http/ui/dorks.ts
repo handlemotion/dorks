@@ -7,6 +7,8 @@ import {
   desktopUrl,
   getDorkView,
   interrupt,
+  sleep,
+  wake,
   listDorks,
   listEvents,
   markRead,
@@ -156,6 +158,14 @@ export const dorkRoutes: Routes = (api, app) => {
   api.post(
     "/api/dorks/:id/interrupt",
     on((c) => ok(c)(service((a) => interrupt(a, id(c))))),
+  );
+  api.post(
+    "/api/dorks/:id/wake",
+    on((c) => ok(c)(drive(c).pipe(Effect.flatMap(() => service((a) => wake(a, id(c))))))),
+  );
+  api.post(
+    "/api/dorks/:id/sleep",
+    on((c) => ok(c)(drive(c).pipe(Effect.flatMap(() => service((a) => sleep(a, id(c))))))),
   );
   api.post(
     "/api/dorks/:id/desktop",

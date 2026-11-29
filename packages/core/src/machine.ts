@@ -35,6 +35,8 @@ export type Input =
   | { t: "archive" }
   | { t: "unarchive" }
   | { t: "interrupt" }
+  | { t: "wake" } // the owner wakes a sleeping (or failed) dork without a message: it comes up and waits, idle
+  | { t: "sleep" } // the owner puts an idle dork to sleep now instead of when its sleep timer fires
   | { t: "reconnect" };
 
 export type Effect =
@@ -56,7 +58,7 @@ export interface Result {
   state: DorkState;
   archived: boolean;
   effects: Effect[];
-  /** The input was refused (message or notify to an archived dork). Callers must not persist it. */
+  /** The input was refused (a message, notify or wake for an archived dork). Callers must not persist it. */
   rejected?: "archived";
 }
 
@@ -137,6 +139,14 @@ const onArchive: Handler = (c, { stay, go }) => {
   }
 };
 
+/** The owner's Wake up: a message's wake without the message. The agent comes up with nothing to do, so it lands in idle and its sleep timer runs. */
+const onWake: Handler = ({ archived, state, hasBox }, { stay, go }) => {
+  if (archived) return { ...stay(), rejected: "archived" };
+  if (state === "sleeping") return go("waking", ["resume_box", "arm_watchdog"]);
+  if (state === "error") return hasBox ? go("waking", ["resume_box", "arm_watchdog"]) : go("creating", ["create_box", "arm_watchdog"]);
+  return stay(); // already awake or on its way up
+};
+
 const HANDLERS: Record<Input["t"], Handler> = {
   start: (c, { stay }) => (c.state === "creating" && !c.hasBox ? stay(["create_box", "arm_watchdog"]) : stay()),
   user_message: onMessage,
@@ -156,6 +166,10 @@ const HANDLERS: Record<Input["t"], Handler> = {
   archive: onArchive,
   unarchive: (c, { go }) => go(c.state, [], false), // never wakes
   interrupt: (c, { stay }) => (c.state === "working" ? stay(["interrupt_agent"]) : stay()),
+  wake: onWake,
+  // What the sleep timer does, now. Only between turns with nothing in flight: a working dork is stopped first (Stop), and a message
+  // on its way keeps it up.
+  sleep: (c, { stay }) => (c.state === "idle" && !c.queued ? stay(["cancel_sleep", "pause_box"]) : stay()),
   reconnect: (c, { stay, go }) => (c.state === "idle" ? go("waking", ["cancel_sleep", "arm_watchdog"]) : stay()),
 };
 

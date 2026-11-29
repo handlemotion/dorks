@@ -93,6 +93,8 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `DELETE /api/dorks/:id/queue/:queuedId` | | `{}`: removes a queued message (the web app puts its text back in the composer) |
 | `POST /api/dorks/:id/queue/:queuedId/send` | | `{}`: sends a queued message now instead, steering the running turn |
 | `POST /api/dorks/:id/interrupt` | | `{}` |
+| `POST /api/dorks/:id/wake` | | `{}`: Wake up, a message's wake without the message (the machine's `wake`): a `sleeping` dork resumes, one in `error` resumes or starts a fresh box, then waits `idle` until its sleep timer. A no-op while awake; error `archived` for an archived dork |
+| `POST /api/dorks/:id/sleep` | | `{}`: Go to sleep, the sleep timer now (the machine's `sleep`): only an `idle` cloud dork with nothing in flight; otherwise (and for a local dork) a no-op |
 | `POST /api/dorks/:id/desktop` | `{theme?: "light"\|"dark"}` | `{url}`: a fresh live view of the dork's computer for an iframe ([computer use](computer-use.md)). Never stored or logged; minted per view because Boat's URL must be opened within 10 minutes. Error `sleeping` (409) unless the dork is `working` or `idle` (this never wakes it), `timeout` (504) while the stream is still starting. Under the sim it is a path to a stand-in page, `GET /sim/desktop` |
 | `POST /api/dorks/:id/read` | none | `{}`; the owner read the chat. A dork is `unread: true` from the end of a turn (working → idle) until this or the owner's next message, on every device |
 | `POST /api/dorks/:id/archive` | `{archived: boolean}` | `{}` |

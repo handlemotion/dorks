@@ -191,6 +191,8 @@ export function createApi(config: ApiConfig) {
     removeQueued: (id: string, queuedId: string) => request<object>("DELETE", `${dork(id)}/queue/${enc(queuedId)}`),
     sendQueued: (id: string, queuedId: string) => request<object>("POST", `${dork(id)}/queue/${enc(queuedId)}/send`),
     interrupt: (id: string) => request<object>("POST", `${dork(id)}/interrupt`),
+    wake: (id: string) => request<object>("POST", `${dork(id)}/wake`),
+    sleep: (id: string) => request<object>("POST", `${dork(id)}/sleep`),
     /** A fresh live-view URL of the dork's computer; a bearer credential, so never cache or log it. */
     /** Uploads an image to attach to a message; the message names it as `![name](dorks-image:<id>)`. */
     uploadImage: (image: Blob) => request<{ id: string }>("POST", "/api/images", image),

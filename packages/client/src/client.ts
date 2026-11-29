@@ -799,6 +799,18 @@ export class DorksClient {
       await this.api.interrupt(id);
       this.invalidate(`dork:${id}`);
     },
+    /** Wakes a sleeping (or failed) session without a message: it comes up and waits, idle. */
+    wake: async (id: string) => {
+      await this.api.wake(id);
+      this.invalidate(`dork:${id}`);
+      this.invalidate("dorks");
+    },
+    /** Puts an idle session to sleep now instead of when its sleep timer fires. */
+    sleep: async (id: string) => {
+      await this.api.sleep(id);
+      this.invalidate(`dork:${id}`);
+      this.invalidate("dorks");
+    },
     /** Switches the session's mode (docs/modes.md); an awake agent restarts with it once its turn ends. */
     setMode: async (id: string, mode: DorkMode) => {
       await this.optimistic(

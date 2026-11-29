@@ -19,6 +19,8 @@ const INPUTS: Input["t"][] = [
   "archive",
   "unarchive",
   "interrupt",
+  "wake",
+  "sleep",
   "reconnect",
 ];
 const ctx = (state: DorkState, o: Partial<Ctx> = {}): Ctx => ({ state, archived: false, hasBox: true, queued: false, ...o });
@@ -98,6 +100,16 @@ describe("machine: spec behaviours", () => {
     const a = run(ctx("creating", { hasBox: false }), "archive");
     expect(a).toMatchObject({ state: "creating", archived: true });
     expect(reduce(ctx("creating", { archived: true }), { t: "agent_ready" }).effects).toContain("pause_box");
+  });
+  it("wake brings a sleeping or failed dork up with no message, and it lands idle; sleep pauses an idle one now", () => {
+    expect(run(ctx("sleeping"), "wake")).toMatchObject({ state: "waking", effects: ["resume_box", "arm_watchdog"] });
+    expect(run(ctx("error", { hasBox: false }), "wake")).toMatchObject({ state: "creating", effects: ["create_box", "arm_watchdog"] });
+    expect(run(ctx("waking"), "agent_ready")).toMatchObject({ state: "idle", effects: ["cancel_watchdog", "arm_sleep"] });
+    expect(run(ctx("sleeping", { archived: true }), "wake").rejected).toBe("archived");
+    for (const s of ["idle", "working", "waking", "creating"] as const) expect(run(ctx(s), "wake")).toMatchObject({ state: s, effects: [] });
+    expect(run(ctx("idle"), "sleep").effects).toEqual(["cancel_sleep", "pause_box"]);
+    expect(run(ctx("idle", { queued: true }), "sleep").effects).toEqual([]);
+    expect(run(ctx("working"), "sleep").effects).toEqual([]);
   });
   it("error: the next message retries (wake if a box exists, else create)", () => {
     expect(run(ctx("error"), "user_message")).toMatchObject({ state: "waking", effects: ["resume_box", "arm_watchdog"] });
