@@ -682,8 +682,8 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
   const borrowed = await setup(basePlan.setup, baseDir, repo, halfEnv("base"), log, "base");
   if (borrowed) notes.push(borrowed);
   await setup(plan.setup, repo, repo, halfEnv("head"), log, "head");
-  steps.set("setup", basePlan.setup || plan.setup ? "passed" : "skipped", basePlan.setup || plan.setup ? undefined : "nothing to install");
-  const load = `${common.rounds} × ${common.perRound} requests`;
+  steps.set("setup", basePlan.setup || plan.setup ? "passed" : "skipped");
+  const load = `${common.rounds}×${common.perRound}`;
   const half = async (which: "base" | "head", p: Plan, dir: string) => {
     steps.set(which, "running", load);
     const rounds = await runHalf(p, dir, halfEnv(which), scripts, { ...common, label: which });
@@ -733,7 +733,7 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
   const rounds = o.rounds ?? plan.rounds;
   const started = (await o.call("preview_env", { action: "start", baseSha, headSha, ...draft })) as Started;
   const writes = started.writes === true;
-  const steps = runSteps(o, started, baseSha, !!started.databases);
+  const steps = runSteps(o, started, !!started.databases);
   let restart: string | null = null;
   try {
     const scripts = await loadScripts(repo, plan.load, o.paths ?? [], writes);
@@ -769,21 +769,21 @@ async function abortRun(o: AbOptions, runId: string, steps: Steps, e: unknown) {
 }
 
 /** The run's card steps, with what the server already settled (fresh data) marked. The last two settle when the server reports. */
-function runSteps(o: AbOptions, started: Started, baseSha: string, fresh: boolean): Steps {
+function runSteps(o: AbOptions, started: Started, fresh: boolean): Steps {
   const steps = new Steps(
     {
-      data: fresh ? "Fresh copy of production data for each half" : "Box's own database for both halves",
-      checkout: `Check out base ${baseSha.slice(0, 7)}`,
-      setup: "Set up",
-      base: "Run base",
-      head: "Run your change",
-      sentry: "Read errors and queries from Sentry",
+      data: fresh ? "Prod data" : "Box data",
+      checkout: "Checkout",
+      setup: "Setup",
+      base: "Base",
+      head: "Your change",
+      sentry: "Traces",
       compare: "Compare",
     },
     (list) => o.call("preview_env", { action: "progress", runId: started.runId, steps: list }),
   );
   steps.set("data", fresh ? "passed" : "skipped");
-  if (!started.environments) steps.set("sentry", "skipped", "no traces on this server");
+  if (!started.environments) steps.set("sentry", "skipped");
   return steps;
 }
 

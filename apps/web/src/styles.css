@@ -53,6 +53,31 @@
   }
 }
 
+/* PreviewScene (components/PreviewScene.tsx): a finished floor drops in, a label fades in, the floor being worked on has a running outline. */
+@keyframes sc-drop {
+  from {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes sc-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sc-march {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
 /* MessageActions (components/message-actions), ported from aicss's Message Actions. Keyframes, durations and easings are aicss's, unchanged. */
 @theme {
   --animate-ma-thumb-up: ma-thumb-up 520ms cubic-bezier(0.22, 1.15, 0.36, 1);

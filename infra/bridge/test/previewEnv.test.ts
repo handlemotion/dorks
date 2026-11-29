@@ -164,7 +164,7 @@ describe("preview environment A/B run", () => {
     expect(calls.filter((c) => c.action === "report").map((c) => c.final)).toEqual([false, false]);
     // The chat's card: the steps as they moved, and every one settled by the report.
     const progress = calls.filter((c) => c.action === "progress");
-    expect(progress.some((c) => c.steps.find((s: any) => s.label === "Run base")?.state === "running")).toBe(true);
+    expect(progress.some((c) => c.steps.find((s: any) => s.label === "Base")?.state === "running")).toBe(true);
     expect(rep.steps.map((s: any) => s.state)).toEqual(["passed", "passed", "skipped", "passed", "passed", "running", "pending"]);
     expect(r.verdict).toBe("success");
     expect(describeAb(r)).toContain("https://github.com/acme/api/runs/1");
@@ -193,7 +193,7 @@ describe("preview environment A/B run", () => {
       const abort = calls.at(-1);
       expect([abort.action, abort.runId]).toEqual(["abort", "run-1"]);
       expect(abort.error).toMatch(/is in use by another process/);
-      expect(abort.steps.find((s: any) => s.state === "failed")?.label).toBe("Set up");
+      expect(abort.steps.find((s: any) => s.state === "failed")?.label).toBe("Setup");
     } finally {
       squatter.close();
     }
