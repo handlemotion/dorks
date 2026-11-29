@@ -70,7 +70,7 @@ the repository needs real setup (a toolchain, installs, services) that every ses
 ## Rules
 
 - Never put a secret value in a draft, a script or a note, and never print one. Name the variable and say why; the owner fills it in.
-- One draft per session. A submitted draft is frozen until the owner decides.
+- One draft per session. Editing a submitted draft withdraws it from the owner; fix it with machine_draft and submit again.
 - \`machine_run\` with \`kind: "image"\` only rebuilds a spec the owner already approved (for example after the base image was updated); to
   change the build, submit a draft.
 `;
