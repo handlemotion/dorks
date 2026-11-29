@@ -3,12 +3,13 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, PlusIcon } from 'lucide-react'
 import type { DorkLocation, DorkState } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
-import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, useUsage } from '@dorks/client/react'
+import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings, useUsage } from '@dorks/client/react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
+import { isFree } from '../lib/onboarding'
 import { AccountMenu } from './AccountMenu'
 import { useDisconnect } from './ConnectionGate'
 import { PeopleMenuHost } from './ChatPeople'
@@ -67,6 +68,10 @@ export function AppSidebar() {
   // Until a personal org's existing ones are deleted, the page stays so they can still be paused or deleted.
   const team = useIsTeamOrg()
   const existing = (useAutomations()?.length ?? 0) > 0
+  // Builds are cloud images, and Dorks Free runs chats on this Mac only (no sandboxes): the page shows once sandboxes are allowed,
+  // or while the workspace still has builds from before, so they can still be deleted.
+  const settings = useSettings()
+  const buildsShown = !settings || !isFree(settings) || !!builds?.length
   const reviews = (builds ?? []).reduce((n, b) => n + b.drafts.filter((d) => d.status === 'submitted').length, 0)
   return (
     <ChatPrefetch.Provider value={client.prefetchDork.bind(client)}>
@@ -75,6 +80,7 @@ export function AppSidebar() {
         accounts={github}
         counts={{ '/builds': reviews }}
         automations={team || existing}
+        builds={buildsShown}
         onDisconnect={disconnect}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
         switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
@@ -177,10 +183,13 @@ export function AppSidebarView({
   switcher,
   machines,
   automations = true,
+  builds = true,
 }: {
   chats: Chat[]
   /** Whether the nav lists Automations: only a team org runs them (a personal org has no always-on server). */
   automations?: boolean
+  /** Whether the nav lists Builds: only where sessions may run in sandboxes (Dorks Free runs them on this Mac, builds are cloud images). */
+  builds?: boolean
   /** The org switcher (OrgSwitcher); a static Personal row without one (demos). */
   switcher?: ReactNode
   /** Under it, inside an org with several Macs: which one the app is connected to (MachineRow). */
@@ -235,7 +244,7 @@ export function AppSidebarView({
                 <PlusIcon className="-mx-px size-4!" />
                 New session
               </Link>
-              {PAGES.filter((page) => automations || page.to !== '/automations').map(({ to, label, icon: Icon }) => (
+              {PAGES.filter((page) => (automations || page.to !== '/automations') && (builds || page.to !== '/builds')).map(({ to, label, icon: Icon }) => (
                 <Link key={to} to={to} {...rowLink(pathname === to)}>
                   <Icon />
                   {label}
