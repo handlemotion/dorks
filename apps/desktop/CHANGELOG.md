@@ -1,5 +1,21 @@
 # @dorks/desktop
 
+## 0.23.1
+
+### Patch Changes
+
+- [#394](https://github.com/handlemotion/dorks/pull/394) [`0ec36e9`](https://github.com/handlemotion/dorks/commit/0ec36e960f865cb51f214dc6e44137d5de1674c9) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The Set up Dorks card is one line per step again, with at most one button on the right and no explanations.
+
+- [#398](https://github.com/handlemotion/dorks/pull/398) [`22ad501`](https://github.com/handlemotion/dorks/commit/22ad501c76aff78c8f0e591220058d38345acfce) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - In a cloud workspace, a new chat's first message shows as soon as the session starts, even when the live stream lags; changing the theme no longer reloads every open chat.
+
+- [#399](https://github.com/handlemotion/dorks/pull/399) [`560c180`](https://github.com/handlemotion/dorks/commit/560c180ad34727b088533c8a002cccfd9c847bc5) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The agent's request to merge a pull request is now one row in the chat: the PR, its title, Not now and Merge.
+
+- [#397](https://github.com/handlemotion/dorks/pull/397) [`5f44f0a`](https://github.com/handlemotion/dorks/commit/5f44f0a5c16d2ee7512ab87f52fd5d5630aa54d1) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Pull request tabs load faster and show a skeleton while they load, instead of "No changes yet" and a grey icon that looked like a draft.
+
+- [#391](https://github.com/handlemotion/dorks/pull/391) [`b7880da`](https://github.com/handlemotion/dorks/commit/b7880da342be7304f66f75c3667ce89715a04e35) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Removing a queued message now puts it back in the composer (its text, images and reply) instead of discarding it. Queued messages can be reordered by dragging their handle, or with Space and the arrow keys.
+
+- [#396](https://github.com/handlemotion/dorks/pull/396) [`09eff8e`](https://github.com/handlemotion/dorks/commit/09eff8ef530836fb04fe8693943cc9ccaacff249) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Each merged pull request now has its own shipping card that stays where the PR merged in the chat; merges that ship at the same time stack their cards together instead of sharing one. Skipped checks show as skipped in a pull request's Checks.
+
 ## 0.23.0
 
 ### Minor Changes
