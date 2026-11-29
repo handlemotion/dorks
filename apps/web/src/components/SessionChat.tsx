@@ -12,13 +12,13 @@ import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { UsageMenu } from './UsageMenu'
 import { useMentions } from './ComposerMenu'
-import { Composer, withImages, type AttachedImage, type ModelPicker } from './ChatComposer'
+import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker } from './ChatComposer'
 import { LocalAccessProvider } from './LocalRequest'
 import { QueuedMessages } from './QueuedMessages'
 import { SEND_KEY } from './Reply'
 import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { usePending } from '../lib/pending'
-import { withReply, type Reply } from '../lib/reply'
+import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, stepLabel } from '../lib/progress'
 
 export type DorkView = NonNullable<ReturnType<typeof useDork>>
@@ -33,9 +33,10 @@ type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Att
 
 /**
  * Steering and the queue. While a turn is running (or about to), Enter sends now and steers it; ⌘ Enter (Ctrl Enter) queues the
- * message for when the turn ends. Queued messages show at the top of the composer, each with Send now and Remove.
+ * message for when the turn ends. Queued messages show at the top of the composer, each with a grip to reorder it, Send now, and
+ * Remove, which takes it back into the composer (`restore`) instead of dropping it.
  */
-function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith) {
+function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith, restore: (text: string) => void) {
   const { actions } = useDorksClient()
   const action = usePending()
   const busy = canReply && (dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking')
@@ -50,11 +51,15 @@ function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith)
           queue={queue}
           disabled={action.pending || !canReply}
           onSend={(id) => void action.run(() => actions.takeQueued(dork.id, id, true))}
-          onRemove={(id) => void action.run(() => actions.takeQueued(dork.id, id, false))}
+          onRemove={(q) => void action.run(() => actions.takeQueued(dork.id, q.id, false)).then((ok) => ok && restore(q.text))}
+          onReorder={(ids) => void action.run(() => actions.reorderQueue(dork.id, ids))}
         />
       ) : undefined,
   }
 }
+
+const RESTORED_IMAGE = /!\[([^\]]*)\]\(\s*dorks-image:([0-9a-f]{32})\s*\)/g
+const IMAGE_REF = /^dorks-image:([0-9a-f]{32})$/
 
 /** Keys that scroll a focused transcript. */
 const SCROLL_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' '])
@@ -290,7 +295,27 @@ export function SessionChat({
         throw e
       }
     })
-  const queueing = useQueueControls(dork, canReply, sendWith)
+  /**
+   * A queued message back in the composer: its words after what is already written, its images attached again, its reply in the
+   * banner (when the composer has none; otherwise the quote stays in the text, so nothing is lost).
+   */
+  const restoreQueued = (text: string) => {
+    const parsed = parseReply(text)
+    const quoted = parsed.reply && !reply ? parsed.reply : undefined
+    const images = [...parsed.body.matchAll(RESTORED_IMAGE)].map((m) => ({ id: m[2], name: m[1] || 'Image', preview: actions.imageUrl(m[2], 160) }))
+    const body = parsed.body
+      .replace(RESTORED_IMAGE, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+    const words = parsed.reply && !quoted ? withReply(parsed.reply, body) : body
+    restoreAttachments(dorkId, images)
+    if (quoted) {
+      const id = quoted.kind === 'image' ? IMAGE_REF.exec(quoted.src)?.[1] : undefined
+      setReply(id && quoted.kind === 'image' ? { ...quoted, src: actions.imageUrl(id) } : quoted)
+    }
+    if (words) setText((current) => [current.trimEnd(), words].filter(Boolean).join('\n\n'))
+  }
+  const queueing = useQueueControls(dork, canReply, sendWith, restoreQueued)
   const current = dork.state === 'working' ? currentStep(view.blocks) : {}
   const needsAttention =
     Boolean(dork.needsAttention) ||

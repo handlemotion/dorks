@@ -695,4 +695,10 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX merge_requests_dork ON merge_requests (dork_id, status);
   `,
+  `
+  -- The owner reorders queued messages by dragging them (services/dorks.ts, reorderQueue): the queue goes out by position, oldest
+  -- first among equals. Existing messages keep their order.
+  ALTER TABLE queued_messages ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+  UPDATE queued_messages SET position = rowid;
+  `,
 ];

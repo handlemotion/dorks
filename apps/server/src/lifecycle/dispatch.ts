@@ -138,9 +138,9 @@ export function persistUserMessage(app: App, dorkId: string, text: string, from?
   patchDork(app, dorkId, { preview: messagePreview(text), lastActivityAt: app.now(), ...(from ? {} : { readAt: app.now() }) });
 }
 
-/** The oldest queued message goes out: it becomes the next turn's user message. */
+/** The first queued message (by position, the owner can reorder them) goes out: it becomes the next turn's user message. */
 function releaseQueued(app: App, dorkId: string) {
-  const next = app.db.get<{ id: string; text: string; sent_by: string | null }>("SELECT id, text, sent_by FROM queued_messages WHERE dork_id = ? ORDER BY created_at, rowid LIMIT 1", dorkId);
+  const next = app.db.get<{ id: string; text: string; sent_by: string | null }>("SELECT id, text, sent_by FROM queued_messages WHERE dork_id = ? ORDER BY position, created_at, rowid LIMIT 1", dorkId);
   if (!next) return;
   app.db.run("DELETE FROM queued_messages WHERE id = ?", next.id);
   persistUserMessage(app, dorkId, next.text, undefined, json<By>(next.sent_by));
