@@ -7,7 +7,7 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, Messa
 import { AgentStatus } from './AgentStatus'
 import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages } from './ChatBlock'
-import { ShipPin } from './ShipCard'
+import { ShipStacks } from './ShipCard'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { UsageMenu } from './UsageMenu'
@@ -351,7 +351,7 @@ export function SessionChat({
             <MessageScrollerContent className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`} data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
-                <ShipPin blocks={blocks} state={dork.state}>
+                <ShipStacks blocks={blocks}>
                   <ShownPreviews.Provider value={previews}>
                     <ChatMessages
                       blocks={shown}
@@ -363,7 +363,7 @@ export function SessionChat({
                       onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
                     />
                   </ShownPreviews.Provider>
-                </ShipPin>
+                </ShipStacks>
               </LocalAccessProvider>
               {eventsError && (
                 <p role="alert" className="text-sm text-destructive">

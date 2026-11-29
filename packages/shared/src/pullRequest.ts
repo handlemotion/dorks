@@ -47,15 +47,17 @@ export interface PullRequestChecks {
   passed: number;
   failed: number;
   pending: number;
+  /** Checks GitHub skipped (a job's `if:` was false): counted in `total`, neither passed nor failed. */
+  skipped: number;
   /** The failing checks' names (at most a few). */
   failing: string[];
-  /** Every check, failing first, then running, then passed. */
+  /** Every check, failing first, then running, then passed, then skipped. */
   runs: PullRequestCheck[];
 }
 
 export interface PullRequestCheck {
   name: string;
-  outcome: "pass" | "fail" | "pending";
+  outcome: "pass" | "fail" | "pending" | "skip";
   /** GitHub's page for it (the run's log), when it has one. */
   url?: string;
   /** What it said: a run's title, a status's description. */
