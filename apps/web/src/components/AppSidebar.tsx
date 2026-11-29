@@ -274,7 +274,7 @@ export function AppSidebarView({
           </div>
           <div className="flex shrink-0 flex-col gap-2 pt-1.5">
             {usage}
-            <AccountMenu login={accounts?.login} version={version} usage={limits} onDisconnect={onDisconnect} />
+            <AccountMenu version={version} usage={limits} onDisconnect={onDisconnect} />
           </div>
         </div>
       </div>

@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
-import { ArrowUpRightIcon, BookOpenIcon, BugIcon, ChartNoAxesColumnIcon, GlobeIcon, LogOutIcon, SettingsIcon, UserRoundIcon } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { ArrowUpRightIcon, BookOpenIcon, BugIcon, ChartNoAxesColumnIcon, CircleHelpIcon, GlobeIcon, LogOutIcon, SettingsIcon, UserRoundIcon } from 'lucide-react'
 import type { Usage } from '@dorks/client'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuLinkItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -21,7 +19,6 @@ import { cn } from './onboarding/Frame'
 import { SEND_KEY } from './Reply'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { fullestUsed, UsageSections, usedPercent } from './UsageMenu'
-import { useCloudPlace } from './CloudPlace'
 
 const DOCS_URL = `${REPO_URL}/tree/main/docs`
 const ISSUES_URL = `${REPO_URL}/issues/new`
@@ -65,23 +62,20 @@ function useSettingsShortcut() {
 /** A trailing icon in a menu row, muted (rows paint their icons in the foreground). */
 const TRAILING = 'ms-auto text-muted-foreground!'
 
+/** A sidebar row sized to its content, to sit several in one line. */
+const FOOT_ROW = SIDEBAR_ROW.replace(' w-full', ' w-auto')
+
 /**
- * The sidebar's foot: the owner's avatar and GitHub login, opening one menu (upwards) with who is signed in and the app's version,
- * What's new (the latest releases on a timeline, then the full changelog), then Settings (`⌘,`), Usage, Docs and Report a problem,
- * and Change server.
+ * The sidebar's foot, one row: Change server (an icon, when there is another server to pick), Settings (`⌘,`), and the app's version
+ * at the end, which opens a menu (upwards) with What's new (the latest releases on a timeline, then the full changelog), Usage, Docs
+ * and Report a problem.
  */
 export function AccountMenu({
-  login,
-  email,
   version,
   usage,
   releases = RELEASES,
   onDisconnect,
 }: {
-  /** The GitHub CLI's login; null when GitHub is not connected. */
-  login: string | null | undefined
-  /** The Dorks cloud account's email, once signed in to the cloud: shown under the name in place of the version. */
-  email?: string | null
   /** The running app's version (the desktop shell's), when known. */
   version?: string
   usage?: Usage
@@ -89,91 +83,74 @@ export function AccountMenu({
   onDisconnect?: (() => void) | null
 }) {
   useSettingsShortcut()
-  const navigate = useNavigate()
   const used = usage && fullestUsed(usage, 'claude')
-  // Signed in to Dorks Cloud, the account's picture (Settings › Account) stands for you, and its name without a GitHub login.
-  const cloudUser = useCloudPlace()?.cloud?.user
-  const name = login ?? (cloudUser?.name || 'You')
-  const picture = cloudUser?.image
   const shown = releases.slice(0, RELEASES_SHOWN)
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger aria-label="Account and help" className={`${SIDEBAR_ROW} aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground`}>
-        <UserAvatar login={login} src={picture} className="-mx-px" />
-        <span className="min-w-0 truncate">{name}</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-[max(calc(var(--anchor-width)+1.5rem),16rem)]">
-        {/* The avatar sits a little inside the two lines beside it (20px + 16px), so it weighs no more than the text. */}
-        <div className="flex items-center gap-2.5 px-2 pt-1.5 pb-2">
-          <UserAvatar login={login} src={picture} size={32} />
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm leading-5">{name}</span>
-            <span className="truncate text-xs leading-4 text-muted-foreground tabular-nums">
-              {email ?? cloudUser?.email ?? (version ? `Dorks ${version}` : login ? 'Signed in with GitHub' : 'GitHub not connected')}
-            </span>
-          </div>
-        </div>
-        <DropdownMenuSeparator />
-        {shown.length > 0 && (
-          <>
-            <DropdownMenuGroup aria-label="What's new">
-              <DropdownMenuLabel className="min-h-6 pt-1">What's new</DropdownMenuLabel>
-              {shown.map((r) => (
-                <DropdownMenuLinkItem key={r.version} href={r.url} target="_blank" rel="noreferrer" title={r.headline} className={JOINED}>
-                  <Dot current={r.version === version} />
-                  <span className="min-w-0 flex-1 truncate">{r.headline}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{r.version}</span>
+    <div className="flex min-w-0 items-center gap-0.5">
+      {onDisconnect && (
+        <button type="button" aria-label="Change server" title="Change server" onClick={onDisconnect} className={cn(FOOT_ROW.replace(' w-auto', ' w-[30px]').replace(' px-2', ''), 'justify-center')}>
+          <LogOutIcon />
+        </button>
+      )}
+      <Link to="/settings" title={`Settings (${SETTINGS_KEY})`} className={FOOT_ROW}>
+        <SettingsIcon />
+        Settings
+      </Link>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger
+          aria-label="What's new and help"
+          className={cn(FOOT_ROW.replace(' text-foreground/75', ' text-muted-foreground'), 'ms-auto tabular-nums aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground')}
+        >
+          {version ? `v${version}` : <CircleHelpIcon />}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="end" sideOffset={6} className="w-72">
+          {shown.length > 0 && (
+            <>
+              <DropdownMenuGroup aria-label="What's new">
+                <DropdownMenuLabel className="min-h-6 pt-1">What's new</DropdownMenuLabel>
+                {shown.map((r) => (
+                  <DropdownMenuLinkItem key={r.version} href={r.url} target="_blank" rel="noreferrer" title={r.headline} className={JOINED}>
+                    <Dot current={r.version === version} />
+                    <span className="min-w-0 flex-1 truncate">{r.headline}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{r.version}</span>
+                  </DropdownMenuLinkItem>
+                ))}
+                <DropdownMenuLinkItem href={CHANGELOG_URL} target="_blank" rel="noreferrer">
+                  <Dot />
+                  Full changelog
+                  <GlobeIcon className={TRAILING} />
                 </DropdownMenuLinkItem>
-              ))}
-              <DropdownMenuLinkItem href={CHANGELOG_URL} target="_blank" rel="noreferrer">
-                <Dot />
-                Full changelog
-                <GlobeIcon className={TRAILING} />
-              </DropdownMenuLinkItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => void navigate({ to: '/settings' })}>
-            <SettingsIcon />
-            Settings
-            <DropdownMenuShortcut>{SETTINGS_KEY}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          {usage && used !== undefined && (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="[&>svg:last-child]:-ml-1">
-                <ChartNoAxesColumnIcon />
-                Usage
-                <span className="ms-auto text-xs text-muted-foreground tabular-nums">{usedPercent(used)}</span>
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-80 gap-0 p-0 text-[13px]">
-                <UsageSections usage={usage} provider="claude" />
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
           )}
-          <DropdownMenuLinkItem href={DOCS_URL} target="_blank" rel="noreferrer">
-            <BookOpenIcon />
-            Docs
-            <ArrowUpRightIcon className={TRAILING} />
-          </DropdownMenuLinkItem>
-          <DropdownMenuLinkItem href={ISSUES_URL} target="_blank" rel="noreferrer">
-            <BugIcon />
-            Report a problem
-            <ArrowUpRightIcon className={TRAILING} />
-          </DropdownMenuLinkItem>
-        </DropdownMenuGroup>
-        {onDisconnect && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onDisconnect}>
-              <LogOutIcon />
-              Change server
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuGroup>
+            {usage && used !== undefined && (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="[&>svg:last-child]:-ml-1">
+                  <ChartNoAxesColumnIcon />
+                  Usage
+                  <span className="ms-auto text-xs text-muted-foreground tabular-nums">{usedPercent(used)}</span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-80 gap-0 p-0 text-[13px]">
+                  <UsageSections usage={usage} provider="claude" />
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            )}
+            <DropdownMenuLinkItem href={DOCS_URL} target="_blank" rel="noreferrer">
+              <BookOpenIcon />
+              Docs
+              <ArrowUpRightIcon className={TRAILING} />
+            </DropdownMenuLinkItem>
+            <DropdownMenuLinkItem href={ISSUES_URL} target="_blank" rel="noreferrer">
+              <BugIcon />
+              Report a problem
+              <ArrowUpRightIcon className={TRAILING} />
+            </DropdownMenuLinkItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }
 
