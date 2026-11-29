@@ -957,6 +957,15 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "PATCH ",
       ({ body, res }, d) => {
+        // A team org's people (docs/cloud.md): the whole list, each `{id, name}`.
+        if (Array.isArray(body.people)) {
+          d.people = (body.people as unknown[]).flatMap((p) => {
+            const { id, name } = (p ?? {}) as Record<string, unknown>;
+            return typeof id === "string" && typeof name === "string" ? [{ id, name }] : [];
+          });
+          touched(d);
+          return json(res, 200, {});
+        }
         const title = str(body.title)?.trim();
         if (!title) return fail(res, "invalid", "title is required");
         d.title = title;

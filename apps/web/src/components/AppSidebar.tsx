@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
 import { AccountMenu } from './AccountMenu'
 import { useDisconnect } from './ConnectionGate'
+import { PeopleMenuHost } from './ChatPeople'
 import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
 import { MachineRow, OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
 import { SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
@@ -59,7 +60,7 @@ export function AppSidebar() {
       mode: d.mode,
       parentId: d.parentId,
       createdBy: d.createdBy,
-      shared: d.shared,
+      people: d.people,
     }))
   // Agents' changes waiting for the owner: a count beside Builds, so a proposal is found from anywhere.
   // Automations are a team's: a personal org has no server that is always on to run them (this Mac sleeps, goes offline).
@@ -83,6 +84,7 @@ export function AppSidebar() {
         usage={<UpdatePrompt />}
         onArchive={(id) => void archive(id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not archive the chat'))}
       />
+      <PeopleMenuHost />
     </ChatPrefetch.Provider>
   )
 }

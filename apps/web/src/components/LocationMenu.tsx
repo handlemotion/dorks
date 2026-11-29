@@ -10,8 +10,8 @@ import { InputGroupButton } from '@dorks/ui/input-group'
 export interface LocationChoice {
   value: DorkLocation
   onChange: (location: DorkLocation) => void
-  /** Why Cloud cannot be picked (Dorks Free runs chats on this Mac); undefined when it can. */
-  cloudBlocked?: string
+  /** Cloud cannot be picked (Dorks Free runs chats on this Mac): the session is local and the menu does not show. */
+  cloudBlocked?: boolean
 }
 
 /** "this Mac" in the desktop app; the dev web app may run elsewhere. */
@@ -22,6 +22,7 @@ const NAMES: Record<DorkLocation, string> = { cloud: 'Cloud', local: 'Local' }
 const DETAILS: Record<DorkLocation, string> = { cloud: 'In its own sandbox', local: `On ${HERE}, with your CLIs` }
 
 export function LocationMenu({ choice, disabled }: { choice: LocationChoice; disabled?: boolean }) {
+  if (choice.cloudBlocked) return null
   const Icon = LOCATION_ICONS[choice.value]
   return (
     <DropdownMenu>
@@ -46,10 +47,10 @@ export function LocationMenu({ choice, disabled }: { choice: LocationChoice; dis
           {(['cloud', 'local'] as const).map((l) => {
             const ItemIcon = LOCATION_ICONS[l]
             return (
-              <DropdownMenuRadioItem key={l} value={l} disabled={l === 'cloud' && !!choice.cloudBlocked}>
+              <DropdownMenuRadioItem key={l} value={l}>
                 <ItemIcon />
                 <span>{NAMES[l]}</span>
-                <span className="text-muted-foreground">{l === 'cloud' && choice.cloudBlocked ? 'Needs Teams' : DETAILS[l]}</span>
+                <span className="text-muted-foreground">{DETAILS[l]}</span>
               </DropdownMenuRadioItem>
             )
           })}

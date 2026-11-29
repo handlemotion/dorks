@@ -7,7 +7,8 @@ import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { ArchiveIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
 import { copyText, openContextMenu } from '../lib/contextMenu'
-import { useChatSharing } from '../lib/share'
+import { useChatPeople } from '../lib/share'
+import { showPeopleMenu } from './ChatPeople'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
@@ -49,8 +50,8 @@ export type Chat = {
   parentId?: string | null
   /** The teammate who started it, on a team server (docs/cloud.md). */
   createdBy?: Person
-  /** Dorks Cloud: the team sees it; false, only who started it. */
-  shared?: boolean
+  /** In a team org: the teammates added to it (docs/cloud.md). */
+  people?: Person[]
 }
 
 type RoutesByPath = RegisteredRouter['routesByPath']
@@ -155,8 +156,8 @@ const ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention'
  * while the dork waits on the owner, still grey when awake and a grey outline when asleep. The right edge shows the chat's pull
  * requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
  * active (`data-active`, `aria-current`) while its chat is the one in the URL. With `onArchive`, hovering the row shows an archive
- * button at its edge (the PRs move left of it). A right click opens the row's menu (natively in the desktop app): Open, Copy link and,
- * with `onArchive`, Archive.
+ * button at its edge (the PRs move left of it). A right click opens the row's menu (natively in the desktop app): Open, Copy link, Add people in a team
+ * org and, with `onArchive`, Archive.
  */
 /**
  * Starts loading a chat before it opens (the client's `prefetchDork`): its rows call it when the pointer rests on them or presses,
@@ -196,7 +197,7 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
   const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
   const iconLabel = ICON_LABEL[iconState]
   const { team, isSelf } = useTeamView()
-  const sharing = useChatSharing()(chat)
+  const people = useChatPeople()
   // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
   const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
   const prs = chat.prs ?? []
@@ -215,7 +216,7 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
         openContextMenu(e, [
           { label: 'Open', onSelect: () => void router.navigate({ to, search: { dork: chat.id } }) },
           { label: 'Copy link', onSelect: () => copyText(link(), 'Link copied') },
-          ...(sharing ? (['separator', { label: sharing.label, onSelect: sharing.toggle }] as const) : []),
+          ...(people ? (['separator', { label: 'Add people…', onSelect: () => showPeopleMenu({ x: e.clientX, y: e.clientY }, chat) }] as const) : []),
           ...(onArchive ? (['separator', { label: 'Archive', onSelect: () => onArchive(chat.id) }] as const) : []),
         ])
       }

@@ -33,7 +33,7 @@ import { initialEnvironment, rememberEnvironment } from '../../../lib/lastEnviro
 import { withImages, Composer, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
 import { startingEffort } from '../../../lib/effort'
 import { ChatMenu } from '../../../components/ChatMenu'
-import { PresenceAvatars } from '../../../components/Teammates'
+import { ChatPeople } from '../../../components/ChatPeople'
 import { UsageMenu } from '../../../components/UsageMenu'
 import { useMentions } from '../../../components/ComposerMenu'
 import { ArchiveButton, PageHeader } from '../../../components/PageHeader'
@@ -43,7 +43,6 @@ import { usePending } from '../../../lib/pending'
 import { useDraft, useDraftSetter } from '../../../lib/draft'
 import { useArchiveDork } from '../../../lib/archive'
 import { THUMB_WIDTH } from '../../../lib/images'
-import { useChatSharing, useNewChatSharing } from '../../../lib/share'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
 export const Route = createFileRoute('/_conn/_app/dorks')({
@@ -331,9 +330,6 @@ function NewDork({
   // Only a code session starts in its repository, so only its `@` menu has files to offer.
   const mentions = useMentions(provider, { repo: mode === 'code' ? repo || undefined : undefined })
   const picker = newSessionPicker(provider, settings, choice, setChoice)
-  // In a team on Dorks Cloud a chat is yours alone until you share it; this picks it for the new one.
-  const canShare = useNewChatSharing()
-  const [shared, setShared] = useState(false)
   return (
     <div className="[&>div]:max-w-none">
       {agent.notice && <AgentNotice provider={provider} />}
@@ -343,7 +339,6 @@ function NewDork({
         // Builds are cloud machines (docs/builds.md): a local session picks only its repository.
         environment={{ builds: local ? [] : built, repositories, value: local ? { buildId: null, repo } : env, onChange: setPicked }}
         location={location}
-        visibility={canShare ? { shared, onChange: setShared } : undefined}
         mode={{ value: mode }}
         provider={provider}
         setProvider={setProvider}
@@ -370,7 +365,6 @@ function NewDork({
                   // build (the server's fallback when buildId is omitted, a build without repositories included).
                   ...(mode === 'code' ? { repo: repo.trim(), buildId: local ? null : buildId } : {}),
                   ...(local ? { location: 'local' as const } : {}),
-                  ...(canShare && shared ? { shared: true } : {}),
                   message: withImages(message, images),
                   provider,
                   ...startChoice(provider, picker),
@@ -395,8 +389,8 @@ function useNewSessionLocation(preset?: DorkLocation) {
   const { actions } = useDorksClient()
   const [picked, setPicked] = useState<DorkLocation>()
   if (!settings?.local?.available) return undefined
-  // Dorks Free runs chats on this Mac only (docs/cloud.md): Cloud shows, but needs Teams.
-  const cloudBlocked = settings.sandboxes?.available === false ? (settings.sandboxes.reason ?? 'Sandboxes need Dorks Teams.') : undefined
+  // Dorks Free runs chats on this Mac only (docs/cloud.md): there is nothing to choose, so no menu shows and the chat is local.
+  const cloudBlocked = settings.sandboxes?.available === false
   return {
     cloudBlocked,
     value: cloudBlocked ? 'local' : (picked ?? preset ?? settings.defaultLocation ?? 'cloud'),
@@ -570,7 +564,6 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
 
 function Thread({ dorkId }: { dorkId: string }) {
   const { actions } = useDorksClient()
-  const sharing = useChatSharing()
   const navigate = useNavigate()
   const dork = useDork(dorkId)
   const { view, loading } = useDorkEvents(dorkId)
@@ -641,11 +634,10 @@ function Thread({ dorkId }: { dorkId: string }) {
             titleActions={<ArchiveButton archived={dork.archived} disabled={archiving} onClick={() => void runArchive(() => archiveDork(dorkId, !dork.archived))} />}
             actions={
               <>
-                <PresenceAvatars dorkId={dorkId} />
+                <ChatPeople chat={dork} />
                 <ChatMenu
                   prUrl={dork.prUrl}
                   detailsOpen={detailsOpen}
-                  sharing={sharing(dork)}
                   onDelete={async () => {
                     // Gone from the sidebar at once (optimistic); the page leaves without waiting for the box to be destroyed.
                     const done = actions.deleteDork(dorkId)
