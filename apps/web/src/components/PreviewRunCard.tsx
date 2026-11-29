@@ -1,4 +1,4 @@
-import { PanelRightOpenIcon } from 'lucide-react'
+import { PanelLeftIcon } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import type { Block, PreviewRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
@@ -77,7 +77,7 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
               onClick={() => requestPreviewRun(run.id)}
               className="-mr-1 flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground"
             >
-              <PanelRightOpenIcon className="size-4" />
+              <PanelLeftIcon className="size-4 rotate-180" />
             </button>
           </Tip>
         }
@@ -88,15 +88,6 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
         </div>
         <PreviewSteps run={run} link={run.checkUrl} className="self-center" />
       </div>
-      {/* Why it could not run, here too: a narrow window has no Chat details to open. */}
-      {run.status === 'failed' && run.error && (
-        <pre
-          data-selectable
-          className="max-h-32 overflow-auto border-t border-surface-line bg-destructive/[0.05] px-[calc(var(--card-bleed,15px)-1px)] py-2 font-mono text-xs leading-5 whitespace-pre-wrap text-destructive"
-        >
-          {run.error}
-        </pre>
-      )}
     </section>
   )
 }
