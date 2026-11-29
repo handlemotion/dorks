@@ -32,7 +32,7 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
       data-testid="preview-run"
       data-status={run.status}
       data-verdict={run.verdict ?? undefined}
-      className={CARD_BLEED + ' my-1.5 flex max-w-[680px] min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line bg-surface !px-0'}
+      className={CARD_BLEED + ' my-1.5 flex max-w-[520px] min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line bg-surface !px-0'}
     >
       {/* the rail: how it stands, what it compares, how long; the scene under it */}
       <p className="flex min-w-0 items-center gap-1.5 border-b border-surface-line px-3 py-2 text-sm tabular-nums">

@@ -9,7 +9,7 @@ import { cn } from 'cn'
 
 type Pt = [number, number]
 
-const VB_W = 420
+const VB_W = 360
 const VB_H = 190
 const SIDE = 54
 const TH = 7
@@ -75,7 +75,7 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
   const n = run.steps.length
   const tone = toneOf(run)
   const vh = n * (TH + GAP) + 9
-  const cx = 96
+  const cx = 92
   const P = (x: number, y: number, z: number): Pt => [cx + (x - y) * COS * S, VB_H - 34 + ((x + y) * COS * 0.5 - z * ELEV) * S - (SIDE * COS * 0.5 + 6) * S]
   const pad = 8
   const vol = footprint(-pad, -pad, SIDE + pad, SIDE + pad, 7)
@@ -86,13 +86,12 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
   // The floor in play: the one running, else the next to come (between two reports nothing runs).
   const running = run.steps.findIndex((s) => s.state === 'running')
   const at = running >= 0 ? running : run.steps.findIndex((s) => s.state === 'pending')
-  // The camera: on the floor being worked on, a little closer; once the run ends, back on the whole island.
+  // A fixed camera on the whole island: the run reads by what fills, not by a moving view.
   const live = run.status === 'running'
-  const fz = live && at >= 0 ? zOf(at) + TH / 2 : vh / 2.4
-  const [fx, fy] = P(SIDE / 2, SIDE / 2, fz)
-  const zoom = live && at >= 0 ? 1.12 : 1
-  const tx = cx + 12 - fx * zoom
-  const ty = VB_H / 2 + 6 - fy * zoom
+  const [fx, fy] = P(SIDE / 2, SIDE / 2, vh / 2.2)
+  const zoom = 1
+  const tx = cx + 4 - fx
+  const ty = VB_H / 2 - 8 - fy
   const base = ring(vol, 0)
   const pick = (f: (a: Pt, b: Pt) => boolean) => base.reduce((b, q, i) => (f(q, base[b]!) ? i : b), 0)
   const drop = (i: number) => {
@@ -105,19 +104,18 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
   const id = 'sc-' + run.id.replace(/[^a-z0-9]/gi, '').slice(0, 12)
   // where a floor's label sits: level with the floor's right corner, out to the right of the volume
   const right = slab.reduce((b, q) => (P(q[0], q[1], 0)[0] > P(b[0], b[1], 0)[0] ? q : b))
-  // the words' column: clear of the volume's right edge, through the camera
-  // the words' column: fixed, well clear of the stack, so the leaders carry the eye across
-  const col = 268
-  // each reached floor's anchor on screen, through the camera
-  const rows = run.steps.flatMap((step, i) => {
-    if (step.state === 'pending') return []
+  // The words: only the floor in play (the one running, else the next; once done, the comparison), beside the stack. The other floors
+  // say what they are on hover.
+  const col = tx + P(SIDE + pad, -pad, 0)[0] + 22
+  const shown = live ? (at >= 0 ? at : n - 1) : run.steps.findIndex((s) => s.state === 'failed') >= 0 && run.status === 'failed' ? run.steps.findIndex((s) => s.state === 'failed') : n - 1
+  const rows = [shown].flatMap((i) => {
     const [x, y] = P(right[0], right[1], zOf(i) + TH / 2)
-    const current = step.state === 'running' || step.state === 'failed' || (!live && i === n - 1)
-    return [{ i, current, ax: tx + x * zoom, ay: ty + y * zoom }]
+    return [{ i, current: true, ax: tx + x, ay: ty + y }]
   })
+  const hint = (step: PreviewRun['steps'][number]) => step.label + (step.detail ? ' · ' + step.detail : '') + (step.state === 'skipped' ? ' · skipped' : '')
   return (
     <div className={cn('relative w-full overflow-hidden', TONES[tone], className)}>
-      <svg viewBox={'0 0 ' + VB_W + ' ' + VB_H} className="block h-auto w-full" aria-hidden>
+      <svg viewBox={'0 0 ' + VB_W + ' ' + VB_H} className="block h-auto w-full">
         <defs>
           <linearGradient id={id + '-side'} x1="0" x2="1">
             <stop offset="0" style={{ stopColor: 'var(--sc-a)', ...tint }} />
@@ -139,11 +137,17 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
             const z = zOf(i)
             const sil = d(hull([...ring(slab, z), ...ring(slab, z + TH)]))
             const top = d(ring(slab, z + TH))
-            if (step.state === 'pending') return <path key={i} d={d(ring(slab, z))} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6" />
+            if (step.state === 'pending')
+              return (
+                <path key={i} d={d(ring(slab, z))} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6">
+                  <title>{hint(step)}</title>
+                </path>
+              )
             if (step.state === 'running' || step.state === 'failed') {
               const failed = step.state === 'failed'
               return (
                 <g key={i} className={failed ? 'text-red-500 dark:text-red-400' : 'text-blue-500 dark:text-blue-400'}>
+                  <title>{hint(step)}</title>
                   <path d={sil} className="fill-surface" stroke="currentColor" strokeOpacity={0.3} strokeWidth={0.8} />
                   <path
                     d={sil}
@@ -159,6 +163,7 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
             }
             return (
               <g key={i} className="motion-safe:animate-[sc-drop_700ms_cubic-bezier(.32,.72,0,1)_both]" opacity={step.state === 'skipped' ? 0.45 : 1}>
+                <title>{hint(step)}</title>
                 <path d={sil} fill={'url(#' + id + '-side)'} style={{ stroke: 'var(--sc-edge)', ...tint }} strokeWidth={0.6} />
                 <path d={top} style={{ fill: 'var(--sc-top)', stroke: 'var(--sc-edge)', ...tint }} strokeWidth={0.6} />
               </g>
@@ -167,21 +172,21 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
           <path d={d(ring(vol, vh))} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6" />
           <path d={near.map(drop).join('')} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6" />
         </g>
-        {/* leaders: from each reached floor, through the camera, to the one column the words stand in */}
+        {/* the leader, from the floor in play to its words */}
         {rows.map((r) => (
           <path
-            key={r.i}
+            key={'leader' + r.i}
             d={'M' + (r.ax + 2) + ' ' + r.ay + 'L' + (col - 4) + ' ' + r.ay}
             fill="none"
             className={r.current ? 'stroke-foreground/35' : GUIDE}
             strokeWidth={0.5}
             strokeDasharray={r.current ? undefined : '1.4 1.6'}
-            style={{ transition: 'd 900ms ' + EASE }}
+            style={{ transition: 'd 700ms ' + EASE }}
           />
         ))}
       </svg>
       {/* the words: one column, one size, one weight; the floor in play in the foreground colour */}
-      <div className="absolute top-0 right-0 bottom-0" style={{ left: (col / VB_W) * 100 + '%' }}>
+      <div className="pointer-events-none absolute top-0 right-3 bottom-0 [&_a]:pointer-events-auto" style={{ left: (col / VB_W) * 100 + '%' }}>
         {rows.map((r) => {
           const step = run.steps[r.i]!
           const text = (
@@ -191,7 +196,7 @@ export function PreviewScene({ run, link, className }: { run: PreviewRun; link?:
             </>
           )
           const cls = 'absolute left-0 flex max-w-full -translate-y-1/2 gap-2 truncate text-sm leading-5 motion-safe:animate-[sc-fade_500ms_ease-out_both]'
-          const style = { top: (r.ay / VB_H) * 100 + '%', transition: 'top 900ms ' + EASE }
+          const style = { top: (r.ay / VB_H) * 100 + '%', transition: 'top 700ms ' + EASE }
           return link && r.i === n - 1 && run.status === 'done' ? (
             <a key={r.i} href={link} target="_blank" rel="noreferrer" className={cls + ' hover:[&>span]:text-foreground'} style={style}>
               {text}
