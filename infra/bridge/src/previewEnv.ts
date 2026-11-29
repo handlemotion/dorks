@@ -1,4 +1,4 @@
-import { buildTwin, twinRequest, type BuildTwin } from "@dorks/shared";
+import { buildPreviewEnv, previewEnvRequest, type BuildPreviewEnv, type PreviewRunStep } from "@dorks/shared";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -7,15 +7,15 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { pathToFileURL } from "node:url";
 import { listening, type ServiceStatus } from "./services";
 
-// The Twin Engine's A/B run on the box (docs/services.md, "Twin Engine"; dorks-cloud docs/prod-like-testing.md, "Gate"): the
-// `prodlike_run` MCP tool and `dorks prodlike run`. It runs the PR's base and its head one after the other on this box, on the same
+// The Preview environment's A/B run on the box (docs/services.md, "Preview environment"; dorks-cloud docs/prod-like-testing.md, "Gate"): the
+// `preview_env_run` MCP tool and `dorks preview-env run`. It runs the PR's base and its head one after the other on this box, on the same
 // port, each against a fresh branch of scrubbed production when the server gives one (`databases`: neither half sees what the other, or
 // the agent, wrote), replays the same load against both, and measures every route itself. Each half reports to Sentry under its own
-// environment (box-<id>-base, box-<id>-head). The server reads Sentry for both halves, compares, and posts the `Dorks / Twin Engine`
+// environment (box-<id>-base, box-<id>-head). The server reads Sentry for both halves, compares, and posts the `Dorks / Preview environment`
 // check on the head commit.
 //
-// What to run comes from, in order: the repository's .dorks/prodlike.json (reviewed in the PR like any code), the build's Twin Engine
-// (`twin` in configure: set on the build's page, or proposed with machine_draft and approved), else the build's only service with a
+// What to run comes from, in order: the repository's .dorks/preview-env.json (reviewed in the PR like any code), the build's Preview environment
+// (`previewEnv` in configure: set on the build's page, or proposed with machine_draft and approved), else the build's only service with a
 // port. The load: the tool's `paths`, then the plan's `load` (requests inline, or script files), else .dorks/load/*.mjs.
 //
 //   { "service": "web",                       a build service by name, or {command, port, ready?, cwd?}
@@ -56,24 +56,24 @@ export type Http = {
   head: (path: string, opts?: { route?: string; headers?: Record<string, string> }) => Promise<{ status: number; body: string }>;
   request: (method: string, path: string, opts?: { route?: string; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; body: string }>;
 };
-/** The session's build, from the bridge (`twin` rpc): its Twin Engine and services, and the work directory service paths start from. */
-export type BuildContext = { twin: BuildTwin | null; services: Pick<ServiceStatus, "name" | "command" | "cwd" | "port" | "state">[]; workDir: string };
+/** The session's build, from the bridge (`previewEnv` rpc): its Preview environment and services, and the work directory service paths start from. */
+export type BuildContext = { previewEnv: BuildPreviewEnv | null; services: Pick<ServiceStatus, "name" | "command" | "cwd" | "port" | "state">[]; workDir: string };
 
 export class PlanError extends Error {}
 
 const READ = new Set(["GET", "HEAD"]);
-const PLAN_FILE = ".dorks/prodlike.json";
+const PLAN_FILE = ".dorks/preview-env.json";
 const DEFAULT_LOAD = ".dorks/load/*.mjs";
 
 const EXAMPLE =
-  `Fastest: call prodlike_run with the paths your change touches, e.g. {"paths": ["/api/items", "/api/items/7"]}. To keep them for every run, ` +
+  `Fastest: call preview_env_run with the paths your change touches, e.g. {"paths": ["/api/items", "/api/items/7"]}. To keep them for every run, ` +
   `write ${PLAN_FILE} (reviewed in the PR like any code), e.g. { "service": "web", "ready": "/health", "load": [{ "path": "/api/items" }, ` +
   `{ "path": "/api/items/7", "route": "/api/items/:id", "weight": 3 }] }, where "service" is one of the build's services (service_list) ` +
-  `or {"command": "npm start", "port": 3000}; or ask the owner to set the Twin Engine on the build's page.`;
+  `or {"command": "npm start", "port": 3000}; or ask the owner to set the Preview environment on the build's page.`;
 
 type RawPlan = Record<string, unknown>;
 
-/** .dorks/prodlike.json in `dir`, parsed; null when there is none. */
+/** .dorks/preview-env.json in `dir`, parsed; null when there is none. */
 export function readRepoPlan(dir: string): RawPlan | null {
   const path = join(dir, PLAN_FILE);
   if (!existsSync(path)) return null;
@@ -87,10 +87,10 @@ export function readRepoPlan(dir: string): RawPlan | null {
   return raw as RawPlan;
 }
 
-/** .dorks/prodlike.json in `dir` alone, without a build. */
+/** .dorks/preview-env.json in `dir` alone, without a build. */
 export function readPlan(dir: string): Plan {
   const raw = readRepoPlan(dir);
-  if (!raw) throw new PlanError(`No ${PLAN_FILE} in this repository and no Twin Engine on the build. ${EXAMPLE}`);
+  if (!raw) throw new PlanError(`No ${PLAN_FILE} in this repository and no Preview environment on the build. ${EXAMPLE}`);
   return resolvePlan({ repo: raw, build: null, repoRoot: dir });
 }
 
@@ -118,16 +118,16 @@ function buildServiceSpec(name: string, build: BuildContext | null, repoRoot: st
   return { command: s.command, port: s.port, cwd: inside && rel ? rel : undefined, name: s.name };
 }
 
-/** The build's Twin Engine, checked (configure hands it over unchecked by the server's version). */
-function twinOf(build: BuildContext | null): BuildTwin | null {
-  if (!build?.twin) return null;
-  const t = buildTwin.safeParse(build.twin);
-  if (!t.success) throw new PlanError(`the build's Twin Engine is not valid: ${t.error.issues[0]?.message ?? "invalid"}`);
+/** The build's Preview environment, checked (configure hands it over unchecked by the server's version). */
+function previewEnvOf(build: BuildContext | null): BuildPreviewEnv | null {
+  if (!build?.previewEnv) return null;
+  const t = buildPreviewEnv.safeParse(build.previewEnv);
+  if (!t.success) throw new PlanError(`the build's Preview environment is not valid: ${t.error.issues[0]?.message ?? "invalid"}`);
   return t.data;
 }
 
-/** The file's service (an object, or a build service's name), the Twin Engine's, else the build's only one with a port. */
-function planService(repo: RawPlan | null, twin: BuildTwin | null, build: BuildContext | null, repoRoot: string): ServiceSpec {
+/** The file's service (an object, or a build service's name), the Preview environment's, else the build's only one with a port. */
+function planService(repo: RawPlan | null, previewEnv: BuildPreviewEnv | null, build: BuildContext | null, repoRoot: string): ServiceSpec {
   const s = repo?.service;
   if (typeof s === "string") return buildServiceSpec(s, build, repoRoot, PLAN_FILE);
   if (s !== undefined) {
@@ -137,12 +137,12 @@ function planService(repo: RawPlan | null, twin: BuildTwin | null, build: BuildC
       throw new PlanError(`${PLAN_FILE}: service must be the name of a build service, or {command, port, ready?, cwd?}`);
     return { command: x.command, port, ready: typeof x.ready === "string" ? x.ready : undefined, cwd: typeof x.cwd === "string" ? x.cwd : undefined };
   }
-  if (twin?.service) return buildServiceSpec(twin.service, build, repoRoot, "the build's Twin Engine");
+  if (previewEnv?.service) return buildServiceSpec(previewEnv.service, build, repoRoot, "the build's Preview environment");
   const withPort = (build?.services ?? []).filter((x) => x.port);
   if (withPort.length === 1) return buildServiceSpec(withPort[0]!.name, build, repoRoot, "the build");
   throw new PlanError(
     withPort.length
-      ? `Which service should the run start? The build has ${withPort.map((x) => x.name).join(", ")}: name one as "service" in ${PLAN_FILE} or the build's Twin Engine. ${EXAMPLE}`
+      ? `Which service should the run start? The build has ${withPort.map((x) => x.name).join(", ")}: name one as "service" in ${PLAN_FILE} or the build's Preview environment. ${EXAMPLE}`
       : `Nothing says which server to start: no ${PLAN_FILE}, and the build has no service with a port. ${EXAMPLE}`,
   );
 }
@@ -155,30 +155,30 @@ function command(repo: RawPlan | null, k: string): string | undefined {
 }
 
 /**
- * The plan: the repository's file (`repo`) over the build's Twin Engine, over the build's only service with a port. Throws a PlanError
+ * The plan: the repository's file (`repo`) over the build's Preview environment, over the build's only service with a port. Throws a PlanError
  * that says what to write when nothing names a service.
  */
 export function resolvePlan(o: { repo: RawPlan | null; build: BuildContext | null; repoRoot: string }): Plan {
   const { repo, build, repoRoot } = o;
-  const twin = twinOf(build);
-  const where = repo ? PLAN_FILE : "the build's Twin Engine";
+  const previewEnv = previewEnvOf(build);
+  const where = repo ? PLAN_FILE : "the build's Preview environment";
   const int = (k: "rounds" | "requests" | "concurrency", def: number, min: number, max: number) => {
-    const v = repo?.[k] ?? twin?.[k] ?? def;
+    const v = repo?.[k] ?? previewEnv?.[k] ?? def;
     if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) throw new PlanError(`${where}: ${k} must be a whole number from ${min} to ${max}`);
     return v as number;
   };
-  const service = planService(repo, twin, build, repoRoot);
-  const ready = repo ? (typeof repo.ready === "string" ? repo.ready : undefined) : twin?.ready;
+  const service = planService(repo, previewEnv, build, repoRoot);
+  const ready = repo ? (typeof repo.ready === "string" ? repo.ready : undefined) : previewEnv?.ready;
   if (ready !== undefined) service.ready = ready;
   if (service.ready !== undefined && !service.ready.startsWith("/")) throw new PlanError(`${where}: ready must be a path, like /health`);
-  const load = repo ? repo.load : twin?.load;
+  const load = repo ? repo.load : previewEnv?.load;
   if (load !== undefined && (!Array.isArray(load) || !load.every((x) => typeof x === "string" || (x && typeof x === "object"))))
     throw new PlanError(`${where}: load must be a list of requests ({path, route?, weight?}) or script files`);
   return {
     service,
     setup: command(repo, "setup"),
-    seed: repo ? command(repo, "seed") : twin?.seed,
-    migrate: (repo ? command(repo, "migrate") : undefined) ?? twin?.migrations,
+    seed: repo ? command(repo, "seed") : previewEnv?.seed,
+    migrate: (repo ? command(repo, "migrate") : undefined) ?? previewEnv?.migrations,
     load: (load as LoadEntry[] | undefined) ?? [],
     rounds: int("rounds", 3, 1, 10),
     requests: int("requests", 200, 10, 5000),
@@ -203,15 +203,15 @@ export function loadFiles(dir: string, patterns: string[], opts: { allowNone?: b
   return out;
 }
 
-/** One request (inline in a plan, a build's Twin Engine, a load script or the tool's `paths`), checked; a write is refused unless allowed. */
+/** One request (inline in a plan, a build's Preview environment, a load script or the tool's `paths`), checked; a write is refused unless allowed. */
 export function checkRequest(r: unknown, writes: boolean, where: string): Req {
   const v = typeof r === "string" ? { path: r } : r;
-  const p = twinRequest.passthrough().safeParse(v && typeof v === "object" && typeof (v as Req).method === "string" ? { ...v, method: (v as Req).method.toUpperCase() } : v);
+  const p = previewEnvRequest.passthrough().safeParse(v && typeof v === "object" && typeof (v as Req).method === "string" ? { ...v, method: (v as Req).method.toUpperCase() } : v);
   if (!p.success) throw new PlanError(`${where}: ${p.error.issues[0]?.message ?? "a request is {path, method?, route?, weight?}"}`);
   const x = p.data as Record<string, unknown>;
   const method = p.data.method ?? "GET";
   if (!READ.has(method) && !writes)
-    throw new PlanError(`${where}: ${method} ${p.data.path} is a write, and this team's load is read-only (GET and HEAD). An owner can allow writes in Settings › Twin Engine.`);
+    throw new PlanError(`${where}: ${method} ${p.data.path} is a write, and this team's load is read-only (GET and HEAD). An owner can allow writes in Settings › Preview environment.`);
   return {
     method,
     path: p.data.path,
@@ -404,7 +404,7 @@ export async function baseOf(dir: string, baseRef?: string): Promise<string> {
 // ---- checkouts and setup, kept between runs
 
 const LOCKFILES = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "Gemfile.lock", "poetry.lock", "uv.lock", "requirements.txt", "go.sum", "Cargo.lock", "composer.lock"];
-const CACHE_ROOT = join(tmpdir(), "dorks-prodlike");
+const CACHE_ROOT = join(tmpdir(), "dorks-preview-env");
 const KEEP_CHECKOUTS = 3;
 
 function lockDigest(dir: string): string {
@@ -498,7 +498,7 @@ function isDir(p: string): boolean {
 
 // ---- the A/B run
 
-export type Call = (op: "prodlike", args: Record<string, unknown>) => Promise<any>;
+export type Call = (op: "preview_env", args: Record<string, unknown>) => Promise<any>;
 /** The bridge's services, so a build service holding the run's port is stopped for the run and started again after. */
 export type ServiceControl = { list: () => Promise<Pick<ServiceStatus, "name" | "port" | "state">[]>; stop: (name: string) => Promise<unknown>; start: (name: string) => Promise<unknown> };
 export type AbOptions = {
@@ -526,6 +526,39 @@ export type AbResult = {
   dirty: boolean;
   notes: string[];
 };
+
+/** The run's steps as the chat's card shows them (`preview_run`): sent to the server as they change, in order, never failing the run. */
+class Steps {
+  private list: PreviewRunStep[];
+  private sending: Promise<unknown> = Promise.resolve();
+  constructor(
+    labels: Record<StepKey, string>,
+    private send: (steps: PreviewRunStep[]) => Promise<unknown>,
+  ) {
+    this.list = STEP_KEYS.map((k) => ({ label: labels[k], state: "pending" as const }));
+  }
+  set(key: StepKey, state: PreviewRunStep["state"], detail?: string) {
+    const i = STEP_KEYS.indexOf(key);
+    this.list[i] = { label: this.list[i]!.label, state, ...(detail ? { detail: detail.slice(0, 200) } : {}) };
+    const snapshot = this.list.map((s) => ({ ...s }));
+    this.sending = this.sending.then(() => this.send(snapshot)).catch(() => {});
+  }
+  /** The step that was running when the run failed is the one that failed (else the next one to run). */
+  fail(detail: string) {
+    const running = this.list.findIndex((s) => s.state === "running");
+    const i = running >= 0 ? running : this.list.findIndex((s) => s.state === "pending");
+    if (i >= 0) this.set(STEP_KEYS[i]!, "failed", detail.split("\n")[0]);
+  }
+  get steps() {
+    return this.list.map((s) => ({ ...s }));
+  }
+  flushed() {
+    return this.sending;
+  }
+}
+
+const STEP_KEYS = ["data", "checkout", "setup", "base", "head", "sentry", "compare"] as const;
+type StepKey = (typeof STEP_KEYS)[number];
 
 /** Spans one request is assumed to make, to size the load inside the box's span budget. */
 const SPANS_PER_REQUEST = 10;
@@ -623,11 +656,21 @@ async function freePort(port: number, services: ServiceControl | undefined, log:
   return holder.name;
 }
 
-type Halves = { plan: Plan; basePlan: Plan; repo: string; baseDir: string; scripts: LoadScript[]; started: Started; env: NodeJS.ProcessEnv; common: Omit<Parameters<typeof runHalf>[4], "label"> };
+type Halves = {
+  plan: Plan;
+  basePlan: Plan;
+  repo: string;
+  baseDir: string;
+  scripts: LoadScript[];
+  started: Started;
+  env: NodeJS.ProcessEnv;
+  common: Omit<Parameters<typeof runHalf>[4], "label">;
+  steps: Steps;
+};
 
 /** Both halves, each on its own fresh branch when the server made them, else on the box's database with base first. */
 async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<string, RouteStats>[]; head: Record<string, RouteStats>[] }> {
-  const { plan, basePlan, repo, baseDir, scripts, started, common } = h;
+  const { plan, basePlan, repo, baseDir, scripts, started, common, steps } = h;
   const log = common.log;
   const db = started.databases ?? null;
   const halfEnv = (which: "base" | "head"): NodeJS.ProcessEnv => ({
@@ -635,24 +678,33 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
     ...(started.environments ? { SENTRY_ENVIRONMENT: started.environments[which], SENTRY_DSN: started.dsn ?? "", SENTRY_TRACES_SAMPLE_RATE: String(started.sampleRate) } : {}),
     ...(db ? { [db.envVar]: db[which] } : {}),
   });
+  steps.set("setup", "running");
   const borrowed = await setup(basePlan.setup, baseDir, repo, halfEnv("base"), log, "base");
   if (borrowed) notes.push(borrowed);
   await setup(plan.setup, repo, repo, halfEnv("head"), log, "head");
+  steps.set("setup", basePlan.setup || plan.setup ? "passed" : "skipped", basePlan.setup || plan.setup ? undefined : "nothing to install");
+  const load = `${common.rounds} × ${common.perRound} requests`;
+  const half = async (which: "base" | "head", p: Plan, dir: string) => {
+    steps.set(which, "running", load);
+    const rounds = await runHalf(p, dir, halfEnv(which), scripts, { ...common, label: which });
+    steps.set(which, "passed", load);
+    return rounds;
+  };
   if (!db) {
     // One database for both: seed once, base first, then head's migrations (they could break base).
     notes.push("Both halves ran on this box's own database (the server gave no fresh branches), so base saw whatever the agent wrote to it.");
     await step(plan.seed, "seed", repo, halfEnv("head"), log);
-    const base = await runHalf(basePlan, baseDir, halfEnv("base"), scripts, { ...common, label: "base" });
+    const base = await half("base", basePlan, baseDir);
     await step(plan.migrate, "head migrate", repo, halfEnv("head"), log);
-    return { base, head: await runHalf(plan, repo, halfEnv("head"), scripts, { ...common, label: "head" }) };
+    return { base, head: await half("head", plan, repo) };
   }
   // Each half on its own fresh branch: base migrated by base, head by head, both seeded by head's seed (the PR's data needs).
   await step(basePlan.migrate, "base migrate", baseDir, halfEnv("base"), log);
   await step(plan.seed, "base seed", repo, halfEnv("base"), log);
-  const base = await runHalf(basePlan, baseDir, halfEnv("base"), scripts, { ...common, label: "base" });
+  const base = await half("base", basePlan, baseDir);
   await step(plan.migrate, "head migrate", repo, halfEnv("head"), log);
   await step(plan.seed, "head seed", repo, halfEnv("head"), log);
-  return { base, head: await runHalf(plan, repo, halfEnv("head"), scripts, { ...common, label: "head" }) };
+  return { base, head: await half("head", plan, repo) };
 }
 
 /** Base's plan: its own file when it has one (its command may differ), else head's. Both must listen on the same port. */
@@ -679,28 +731,60 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
   const draft = dirty ? { draft: true } : {};
   const plan = resolvePlan({ repo: readRepoPlan(repo), build: o.build ?? null, repoRoot: repo });
   const rounds = o.rounds ?? plan.rounds;
-  const started = (await o.call("prodlike", { action: "start", baseSha, headSha, ...draft })) as Started;
+  const started = (await o.call("preview_env", { action: "start", baseSha, headSha, ...draft })) as Started;
   const writes = started.writes === true;
+  const steps = runSteps(o, started, baseSha, !!started.databases);
   let restart: string | null = null;
   try {
     const scripts = await loadScripts(repo, plan.load, o.paths ?? [], writes);
     const perRound = sizeRounds(started, rounds, o.requests ?? plan.requests, log);
+    steps.set("checkout", "running");
     const baseDir = await checkout(repo, baseSha);
     const basePlan = basePlanOf(baseDir, repo, plan, o.build ?? null);
+    steps.set("checkout", "passed");
+    steps.set("setup", "running", `port ${plan.service.port}`);
     restart = await freePort(plan.service.port, o.services, log);
     const common = { rounds, perRound, concurrency: plan.concurrency, writes, log };
-    const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common }, notes);
-    const report = (final: boolean) => o.call("prodlike", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft });
+    const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common, steps }, notes);
+    if (started.environments) steps.set("sentry", "running");
+    const report = (final: boolean) =>
+      o.call("preview_env", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft, steps: steps.steps });
     const r = started.environments ? await reportUntilIngested(report, o.reportWaitMs ?? 180_000, log, notes) : await report(true);
     if (dirty) notes.push("Head was your working tree with uncommitted changes, so no check was posted. Commit and run again to post it on the PR.");
     return { runId: started.runId, verdict: r.verdict, title: r.title, summary: r.summary, checkUrl: r.checkUrl ?? null, checkNote: r.checkNote ?? null, dirty, notes };
   } catch (e) {
-    // The server's fresh branches go now rather than at the run's expiry.
-    await o.call("prodlike", { action: "abort", runId: started.runId }).catch(() => {});
+    await abortRun(o, started.runId, steps, e);
     throw e;
   } finally {
     if (restart && o.services) await restartService(o.services, restart, notes);
   }
+}
+
+/** The run failed on the box: the server's fresh branches go now rather than at the run's expiry, and the card shows which step failed and why. */
+async function abortRun(o: AbOptions, runId: string, steps: Steps, e: unknown) {
+  const why = e instanceof Error ? e.message : String(e);
+  steps.fail(why);
+  await steps.flushed();
+  await o.call("preview_env", { action: "abort", runId, steps: steps.steps, error: why.slice(0, 1000) }).catch(() => {});
+}
+
+/** The run's card steps, with what the server already settled (fresh data) marked. The last two settle when the server reports. */
+function runSteps(o: AbOptions, started: Started, baseSha: string, fresh: boolean): Steps {
+  const steps = new Steps(
+    {
+      data: fresh ? "Fresh copy of production data for each half" : "Box's own database for both halves",
+      checkout: `Check out base ${baseSha.slice(0, 7)}`,
+      setup: "Set up",
+      base: "Run base",
+      head: "Run your change",
+      sentry: "Read errors and queries from Sentry",
+      compare: "Compare",
+    },
+    (list) => o.call("preview_env", { action: "progress", runId: started.runId, steps: list }),
+  );
+  steps.set("data", fresh ? "passed" : "skipped");
+  if (!started.environments) steps.set("sentry", "skipped", "no traces on this server");
+  return steps;
 }
 
 /** Starts again the build service the run stopped, and says so in the result. */
@@ -711,9 +795,9 @@ async function restartService(services: ServiceControl, name: string, notes: str
   );
 }
 
-/** What the run needs from the bridge: the build's Twin Engine and services (an older bridge has no `twin`: no build context). */
+/** What the run needs from the bridge: the build's Preview environment and services (an older bridge has no `previewEnv`: no build context). */
 export async function boxDeps(call: (method: string, params: unknown, timeoutMs?: number) => Promise<any>): Promise<{ build: BuildContext | null; services: ServiceControl }> {
-  const build = ((await call("twin", {}).catch(() => null)) as BuildContext | null) ?? null;
+  const build = ((await call("previewEnv", {}).catch(() => null)) as BuildContext | null) ?? null;
   const services: ServiceControl = {
     list: async () => ((await call("service", { action: "list" })) as { services: ServiceStatus[] }).services,
     stop: (name) => call("service", { action: "stop", name }, 30_000),
@@ -724,8 +808,8 @@ export async function boxDeps(call: (method: string, params: unknown, timeoutMs?
 
 export function describeAb(r: AbResult): string {
   return [
-    `Twin Engine A/B run ${r.runId}: ${r.verdict.toUpperCase()}, ${r.title}`,
-    r.checkUrl ? `Posted as the "Dorks / Twin Engine" check: ${r.checkUrl}` : r.dirty ? "" : `No check posted${r.checkNote ? `: ${r.checkNote}` : ""}`,
+    `Preview environment A/B run ${r.runId}: ${r.verdict.toUpperCase()}, ${r.title}`,
+    r.checkUrl ? `Posted as the "Dorks / Preview environment" check: ${r.checkUrl}` : r.dirty ? "" : `No check posted${r.checkNote ? `: ${r.checkNote}` : ""}`,
     ...r.notes.map((n) => `Note: ${n}`),
     "",
     r.summary,

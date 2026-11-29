@@ -61,9 +61,9 @@ import type {
   GithubConnection,
   GithubRepos,
   SentryProjects,
-  TwinNeonProject,
-  TwinStrategy,
-  TwinView,
+  PreviewEnvNeonProject,
+  PreviewEnvStrategy,
+  PreviewEnvView,
 } from "./types.ts";
 
 /** A new comment thread on a running preview: where it points and the preview's port. */
@@ -354,19 +354,20 @@ export function createApi(config: ApiConfig) {
     deleteAutomation: (id: string) => request<object>("DELETE", `/api/automations/${enc(id)}`),
     listAutomationRuns: (id: string) => request<AutomationRunView[]>("GET", `/api/automations/${enc(id)}/runs`),
     runAutomation: (id: string) => request<AutomationRunView>("POST", `/api/automations/${enc(id)}/runs`),
-    // the Twin Engine (dorks-cloud src/prodlike): Worker-run orgs only; elsewhere these answer 404
-    twin: () => request<TwinView>("GET", "/api/prodlike/data"),
-    twinConnect: (returnTo?: string) => request<{ url: string }>("POST", "/api/prodlike/data/neon/connect", { returnTo }),
-    twinApiKey: (apiKey: string) => request<TwinView>("PUT", "/api/prodlike/data/neon", { apiKey }),
-    twinProjects: () => request<{ projects: TwinNeonProject[] }>("GET", "/api/prodlike/data/neon/projects"),
-    twinSource: (body: { projectId: string; timezone?: string } | { url: string; timezone?: string }) => request<TwinView & { buildId: string }>("PUT", "/api/prodlike/data/source", body),
-    twinRules: (rules: { schema: string; table: string; column: string; strategy: TwinStrategy }[]) => request<TwinView & { buildId: string }>("PUT", "/api/prodlike/data/rules", { rules }),
-    twinRebuild: () => request<TwinView & { buildId: string }>("POST", "/api/prodlike/data/builds"),
-    twinRefresh: (enabled: boolean, timezone?: string) => request<TwinView>("PUT", "/api/prodlike/data/refresh", { enabled, timezone }),
-    twinRegions: () => request<{ regions: { id: string; name: string; default: boolean }[] }>("GET", "/api/prodlike/data/hosted/regions"),
-    twinHosted: (region: string) => request<TwinView>("PUT", "/api/prodlike/data/hosted", { region }),
-    twinHostedUrl: (url: string, timezone?: string) => request<TwinView & { buildId: string }>("PUT", "/api/prodlike/data/hosted/url", { url, timezone }),
-    twinDisconnect: () => request<object>("DELETE", "/api/prodlike/data"),
+    // the Preview environment (dorks-cloud src/prodlike): Worker-run orgs only; elsewhere these answer 404
+    previewEnv: () => request<PreviewEnvView>("GET", "/api/prodlike/data"),
+    previewEnvConnect: (returnTo?: string) => request<{ url: string }>("POST", "/api/prodlike/data/neon/connect", { returnTo }),
+    previewEnvApiKey: (apiKey: string) => request<PreviewEnvView>("PUT", "/api/prodlike/data/neon", { apiKey }),
+    previewEnvProjects: () => request<{ projects: PreviewEnvNeonProject[] }>("GET", "/api/prodlike/data/neon/projects"),
+    previewEnvSource: (body: { projectId: string; timezone?: string } | { url: string; timezone?: string }) => request<PreviewEnvView & { buildId: string }>("PUT", "/api/prodlike/data/source", body),
+    previewEnvRules: (rules: { schema: string; table: string; column: string; strategy: PreviewEnvStrategy }[]) =>
+      request<PreviewEnvView & { buildId: string }>("PUT", "/api/prodlike/data/rules", { rules }),
+    previewEnvRebuild: () => request<PreviewEnvView & { buildId: string }>("POST", "/api/prodlike/data/builds"),
+    previewEnvRefresh: (enabled: boolean, timezone?: string) => request<PreviewEnvView>("PUT", "/api/prodlike/data/refresh", { enabled, timezone }),
+    previewEnvRegions: () => request<{ regions: { id: string; name: string; default: boolean }[] }>("GET", "/api/prodlike/data/hosted/regions"),
+    previewEnvHosted: (region: string) => request<PreviewEnvView>("PUT", "/api/prodlike/data/hosted", { region }),
+    previewEnvHostedUrl: (url: string, timezone?: string) => request<PreviewEnvView & { buildId: string }>("PUT", "/api/prodlike/data/hosted/url", { url, timezone }),
+    previewEnvDisconnect: () => request<object>("DELETE", "/api/prodlike/data"),
   };
 }
 

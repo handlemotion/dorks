@@ -6,15 +6,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { createServer as netServer } from "node:net";
 import { readFileSync } from "node:fs";
-import { describeAb, importLoad, loadFiles, loadScripts, p95, PlanError, readPlan, resolvePlan, routeKey, runAb, runLoad } from "../src/prodlike";
+import { describeAb, importLoad, loadFiles, loadScripts, p95, PlanError, readPlan, resolvePlan, routeKey, runAb, runLoad } from "../src/previewEnv";
 import { tmp } from "./helpers";
 
-const plan = (dir: string, p: unknown) => (mkdirSync(join(dir, ".dorks/load"), { recursive: true }), writeFileSync(join(dir, ".dorks/prodlike.json"), JSON.stringify(p)));
+const plan = (dir: string, p: unknown) => (mkdirSync(join(dir, ".dorks/load"), { recursive: true }), writeFileSync(join(dir, ".dorks/preview-env.json"), JSON.stringify(p)));
 
-describe("prodlike plan and load scripts", () => {
-  it("says what to write when .dorks/prodlike.json is missing, and checks its fields", () => {
+describe("preview environment plan and load scripts", () => {
+  it("says what to write when .dorks/preview-env.json is missing, and checks its fields", () => {
     const dir = tmp();
-    expect(() => readPlan(dir)).toThrow(/No \.dorks\/prodlike\.json.*"service"/s);
+    expect(() => readPlan(dir)).toThrow(/No \.dorks\/preview-env\.json.*"service"/s);
     plan(dir, { service: { command: "npm start" } });
     expect(() => readPlan(dir)).toThrow(/service must be/);
     plan(dir, { service: { command: "npm start", port: 3000 }, rounds: 99 });
@@ -23,13 +23,13 @@ describe("prodlike plan and load scripts", () => {
     expect(readPlan(dir)).toMatchObject({ service: { port: 3000, ready: "/health" }, rounds: 3, requests: 200, concurrency: 4, load: [], source: "repository" });
   });
 
-  it("without a file, runs the build's Twin Engine service from its directory in the repository; the file's fields win", () => {
+  it("without a file, runs the build's Preview environment service from its directory in the repository; the file's fields win", () => {
     const work = tmp();
     const repo = join(work, "acme/shop");
     mkdirSync(repo, { recursive: true });
     const build = {
       workDir: work,
-      twin: { service: "api", ready: "/health", migrations: "npm run migrate", load: [{ path: "/items/7", route: "/items/:id" }] },
+      previewEnv: { service: "api", ready: "/health", migrations: "npm run migrate", load: [{ path: "/items/7", route: "/items/:id" }] },
       services: [
         { name: "web", command: "pnpm dev", cwd: "acme/shop/apps/web", port: 5173, state: "stopped" as const },
         { name: "api", command: "node server.mjs", cwd: "acme/shop/apps/api", port: 3010, state: "stopped" as const },
@@ -42,7 +42,7 @@ describe("prodlike plan and load scripts", () => {
       source: "build",
     });
     expect(resolvePlan({ repo: { service: "web", load: [".dorks/load/a.mjs"] }, build, repoRoot: repo })).toMatchObject({ service: { port: 5173, cwd: "apps/web" }, load: [".dorks/load/a.mjs"] });
-    expect(() => resolvePlan({ repo: null, build: { ...build, twin: null }, repoRoot: repo })).toThrow(/Which service.*web, api/s);
+    expect(() => resolvePlan({ repo: null, build: { ...build, previewEnv: null }, repoRoot: repo })).toThrow(/Which service.*web, api/s);
     expect(() => resolvePlan({ repo: { service: "db" }, build, repoRoot: repo })).toThrow(/no build service is called "db"/);
   });
 
@@ -105,7 +105,7 @@ describe("prodlike plan and load scripts", () => {
   });
 });
 
-describe("prodlike A/B run", () => {
+describe("preview environment A/B run", () => {
   it("runs base (a kept checkout) then head (the repository) on the same port, each on its own database, reports both halves, waits out Sentry", async () => {
     const dir = tmp();
     const git = (...a: string[]) => execFileSync("git", a, { cwd: dir, stdio: "pipe" }).toString().trim();
@@ -143,6 +143,7 @@ describe("prodlike A/B run", () => {
           databases: { envVar: "DATABASE_URL", base: "postgres://base-branch", head: "postgres://head-branch" },
         };
       if (a.action === "abort") return { state: "aborted" };
+      if (a.action === "progress") return {};
       if (++reports === 1) return { state: "ingesting", seen: { base: 1, head: 0 }, sent: { base: 40, head: 40 } };
       return {
         runId: "run-1",
@@ -161,6 +162,10 @@ describe("prodlike A/B run", () => {
     expect(rep.head.rounds).toHaveLength(2);
     expect(rep.base.rounds[0]["GET /v"].requests).toBe(20);
     expect(calls.filter((c) => c.action === "report").map((c) => c.final)).toEqual([false, false]);
+    // The chat's card: the steps as they moved, and every one settled by the report.
+    const progress = calls.filter((c) => c.action === "progress");
+    expect(progress.some((c) => c.steps.find((s: any) => s.label === "Run base")?.state === "running")).toBe(true);
+    expect(rep.steps.map((s: any) => s.state)).toEqual(["passed", "passed", "skipped", "passed", "passed", "running", "pending"]);
     expect(r.verdict).toBe("success");
     expect(describeAb(r)).toContain("https://github.com/acme/api/runs/1");
     expect(readFileSync(join(dir, "migrated.log"), "utf8").trim()).toBe("postgres://head-branch");
@@ -185,7 +190,10 @@ describe("prodlike A/B run", () => {
     await new Promise((res) => squatter.once("listening", res));
     try {
       await expect(runAb({ dir, baseRef: "main", call })).rejects.toThrow(/Port \d+ is in use by another process/);
-      expect(calls.at(-1)).toEqual({ action: "abort", runId: "run-1" });
+      const abort = calls.at(-1);
+      expect([abort.action, abort.runId]).toEqual(["abort", "run-1"]);
+      expect(abort.error).toMatch(/is in use by another process/);
+      expect(abort.steps.find((s: any) => s.state === "failed")?.label).toBe("Set up");
     } finally {
       squatter.close();
     }

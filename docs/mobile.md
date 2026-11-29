@@ -206,7 +206,7 @@ server belongs to one org: a member's Mac (normally in its owner's personal org)
 | `* /api/cloud/servers/:id/api/*` | any | that server's UI API through the relay |
 | `GET /cloud/servers/:id/images/:imageId` | | that server's shared image (no owner token) |
 
-`pnpm dev:mock` has the same routes with a fake account (any email, any six digits; `MOCK_CLOUD=1` starts signed in), three orgs (`MOCK_PRODLIKE=ok|near|paused` sets this month's production-like testing usage on the Teams orgs' servers) and
+`pnpm dev:mock` has the same routes with a fake account (any email, any six digits; `MOCK_CLOUD=1` starts signed in), three orgs (`MOCK_PREVIEW_ENV=ok|near|paused` sets this month's production-like testing usage on the Teams orgs' servers) and
 one in-memory mock server per remote server, so switching visibly changes the chats.
 
 ## Dorks Cloud

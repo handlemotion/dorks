@@ -184,9 +184,9 @@ export class FakeTransport implements Transport {
   telemetryCalls: Record<string, unknown>[] = [];
   telemetryResult: unknown = { kind: "errors", environment: "box-test", since: "1h", errors: [] };
   telemetry = async (args: Record<string, unknown>) => (this.telemetryCalls.push(args), this.telemetryResult);
-  prodlikeCalls: Record<string, unknown>[] = [];
-  prodlikeResult: (args: Record<string, unknown>) => unknown = () => null;
-  prodlike = async (args: Record<string, unknown>) => (this.prodlikeCalls.push(args), this.prodlikeResult(args));
+  previewEnvCalls: Record<string, unknown>[] = [];
+  previewEnvResult: (args: Record<string, unknown>) => unknown = () => null;
+  previewEnv = async (args: Record<string, unknown>) => (this.previewEnvCalls.push(args), this.previewEnvResult(args));
   unsubscribePr = async (ref: PrRef) => {
     this.prCalls.push({ op: "unsub", ref });
     if (this.prError) throw this.prError;
