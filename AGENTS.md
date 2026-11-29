@@ -11,6 +11,8 @@ Start with [docs/development.md](docs/development.md) (layout, dev loop, tests) 
   - Update after `main` moves or a lower layer changes: `gh stack rebase` (resolve, `git add`, `gh stack rebase --continue`), then `gh stack submit --auto --open` to push, open missing PRs, set every base and link the stack on GitHub.
   - A layer was merged: `gh stack rebase` again. If its now-empty branch stays in the stack, `gh stack unstack --local` and `gh stack init` the open branches again (`gh stack modify` needs an interactive terminal).
 
+- **Never open a draft PR.** Open every PR ready for review (no `--draft`), unless the user asked for drafts. When the user asks, mark a draft ready with `gh pr ready`. In a Dorks box the `gh` shim drops `--draft` unless `DORKS_DRAFT_PRS=1`.
+
 ## Releases
 
 A PR that changes what users get in the app adds a changeset (`pnpm changeset`, `@dorks/desktop`, `patch` or `minor`, one or two user-facing sentences). Merging the **Release Dorks** PR ships it; never edit version fields by hand. [docs/releasing.md](docs/releasing.md).

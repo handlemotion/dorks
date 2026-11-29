@@ -1124,7 +1124,7 @@ const err = (id: Id, code: number, message: string) => ({ jsonrpc: "2.0", id, er
 
 /** What the agent reads about this server before it loads any tool: `instructions` in both eras. */
 const INSTRUCTIONS =
-  "Tools for the pull requests you work on in this box, and for showing the user your work. `gh pr create` subscribes you automatically; subscribed PRs wake you with <dorks-event> turns when CI, reviews, comments or conflicts need you. When a PR is ready, ask the user to merge it with pr_merge_request; merge one yourself (`gh pr merge`) only when the user told you to in the chat. " +
+  "Tools for the pull requests you work on in this box, and for showing the user your work. Open PRs ready for review, never as drafts unless the user asked for drafts (mark one ready with `gh pr ready` when the user asks). `gh pr create` subscribes you automatically; subscribed PRs wake you with <dorks-event> turns when CI, reviews, comments or conflicts need you. When a PR is ready, ask the user to merge it with pr_merge_request; merge one yourself (`gh pr merge`) only when the user told you to in the chat. " +
   "When you need a login, a one-time code or any secret, ask with input_request and use it as {{secret:NAME}} without reading it. " +
   "When you start a web server the user should see, call preview_show with its port. When you change anything visual, verify it with screenshot_share and put the image it returns in your final answer. " +
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
