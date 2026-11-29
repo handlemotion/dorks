@@ -12,7 +12,7 @@ import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
 import { newestChange } from "./fresh-shots";
-import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, type LoadEntry } from "./verification";
+import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, runCheck, type LoadEntry } from "./verification";
 
 // `dorks mcp`: the same agent surface as `dorks pr …`, as MCP tools (Model Context Protocol) so the agent calls them as typed tools
 // instead of shelling out. It is a stdio MCP server: Claude Code starts it from the bridge-written `mcp.json` (hooks.ts `claudeMcpConfig`,
@@ -390,7 +390,10 @@ const TOOLS: Tool[] = [
       "routes your change touches (GET and HEAD only unless the team allows writes). It starts the build's service itself (stopping and " +
       "restarting yours if it holds the port); the repository's .dorks/verification.json, when there is one, says what to start and load " +
       'instead. Committed, the result is posted as the "Dorks / Verification" check on the head commit; with uncommitted changes they ' +
-      "are tested too, but no check is posted. Takes one to three minutes.",
+      "are tested too, but no check is posted. Takes one to three minutes. " +
+      "`check: true` is the quick look first (seconds, nothing posted, no data branches): the plan it would run and where it came from, the " +
+      "service started once on this box's own data, each request sent once with its status (a 404 or 401 means the load is wrong). " +
+      "With `check`, `plan` tries a plan before you save it (same fields as .dorks/verification.json or machine_draft verification).",
     inputSchema: {
       type: "object",
       properties: {
@@ -414,16 +417,32 @@ const TOOLS: Tool[] = [
         requests: { type: "integer", minimum: 10, maximum: 5000, description: "Requests per round (default 200; less when the span budget is short)." },
         base: { type: "string", description: "Optional: the base ref (default: the merge base with origin's default branch)." },
         dir: { type: "string", description: "Optional: the repository (default: the current directory)." },
+        check: { type: "boolean", description: "Optional: only check the plan and its requests on your change, quickly, without a run or a check." },
+        plan: {
+          type: "object",
+          description: 'Optional, with check only: a plan to try instead of the repository\'s, e.g. {"service": "api", "ready": "/health", "load": [{"path": "/api/items"}]}.',
+        },
       },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
     async run(args, sock) {
       try {
+        if (args.plan !== undefined && args.check !== true) throw new ToolError("`plan` goes with `check: true`: a run uses the repository's plan or the build's Verification, the ones reviewed.");
+        const deps = await boxDeps((m, p, ms) => rpcCall(sock, m, p, ms));
+        if (args.check === true)
+          return (
+            await runCheck({
+              dir: typeof args.dir === "string" ? args.dir : process.cwd(),
+              ...deps,
+              paths: Array.isArray(args.paths) ? (args.paths as LoadEntry[]) : undefined,
+              plan: args.plan as Record<string, unknown> | undefined,
+            })
+          ).text;
         const r = await runAb({
           dir: typeof args.dir === "string" ? args.dir : process.cwd(),
           call: (op, a) => rpcCall(sock, op, a, 60_000),
-          ...(await boxDeps((m, p, ms) => rpcCall(sock, m, p, ms))),
+          ...deps,
           paths: Array.isArray(args.paths) ? (args.paths as LoadEntry[]) : undefined,
           baseRef: typeof args.base === "string" ? args.base : undefined,
           rounds: typeof args.rounds === "number" ? args.rounds : undefined,

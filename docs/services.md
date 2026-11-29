@@ -88,7 +88,7 @@ stopping; the gate is the backstop.
 
 ## Verification: A/B on the box (Dorks Teams)
 
-The PR gate (the bridge's PreToolUse hook, `hooks.ts`): opening a PR is where a change is checked, walk before run. First, was it tested against the running software (the testing judge, on the turn so far)? Then, on a box with the Verification engine, did a `verification_run` start on this commit? Each check refuses the PR once per commit with what to do; the agent does it, or opens the PR again when there is nothing to test or verify. The Stop-time testing gate still covers turns that change code without opening a PR, and edits made after a gated PR.
+The PR gate (the bridge's PreToolUse hook, `hooks.ts`): opening a PR is where a change is checked, walk before run. First, was it tested against the running software (the testing judge, on the turn so far)? Then, on a box with the Verification engine, did a `verification_run` start on this commit? Each check refuses the PR once per commit with what to do; the agent does it, or opens the PR again when there is nothing to test or verify. A commit counts as verified once a run *reported* on it (a run that failed on the box, or a draft run on uncommitted changes, does not). A `git push` to the branch of an open PR is asked the same once per commit no run reported on, since it moves the PR past its check (Claude: the push is held once; Codex and the others: told right after it). The Stop-time testing gate still covers turns that change code without opening a PR, and edits made after a gated PR.
 
 The **Validation Engine** is the testing above: the agent starts the build's services and exercises its change before it stops. The
 **Verification** (dorks-cloud docs/prod-like-testing.md) adds production's shape: a database branch of scrubbed production as
@@ -102,13 +102,19 @@ The **Validation Engine** is the testing above: the agent starts the build's ser
   `start` answer; deleted when the run reports or aborts, or with the session), replays the same load against both, and reports both
   halves. The server compares them and posts the `Dorks / Verification` check on the head commit. Only GET and HEAD are sent unless the
   team allows writes.
+- `verification_run` with `check: true` (`dorks verification check [--path /x]… [--plan plan.json]`): the quick look before a run, in
+  seconds. It says which plan it resolved and from where, starts head's service once on the box's own data (no branches, no migrate or
+  seed, no check), sends each distinct request once and reports each status (404: a wrong path; 401/403: it needs headers); writes are
+  listed, never sent. Only a check takes `plan`, a plan to try before it is saved to the build or the repository (a run uses only the
+  reviewed ones).
 
 ### Configuring the run: the build, or the repository
 
 What to start and replay comes from, in order:
 
 1. The repository's `.dorks/verification.json` (reviewed in the PR like any code): `service` (a build service's name, or
-   `{command, port, cwd?}`), `ready`, `setup`, `seed`, `migrate`, `load`, `rounds`, `requests`, `concurrency`.
+   `{command, port, cwd?}`), `ready`, `setup`, `seed`, `migrate`, `load`, `rounds`, `requests`, `concurrency`. Field by field over
+   the build's Verification: a field the file leaves out keeps the build's (`ready` only when the file names no service of its own).
 2. The build's **Verification** (`verification` on the build, `buildVerification` in `packages/shared/src/builds.ts`): `service` (one of the build's
    services with a port), `ready`, `migrations`, `seed`, `load`, plus the data half (`envVar`, `orm`, `evidence`). The owner sets it
    on the build's page (Verification section); a setup agent proposes it with `machine_draft` `verification` and the owner approves it with the
@@ -129,7 +135,11 @@ How it runs, fast and like production:
 - **Each half on its own branch**: base migrated by base's `migrate`, head by head's, both seeded by head's `seed`. Without branches
   (no data source, hosted data paused) both share the box's database, base first, and the result says so.
 - **The port is checked first**: a build service holding it is stopped for the run and started again after; anything else refuses the
-  run (it would be measured instead of the change).
+  run (it would be measured instead of the change). It is checked again before each half: a process base forked out of its group (a
+  daemon, a container) would otherwise answer for head.
+- **Status codes count**: the server fails only on 5xx and network errors, so the box judges 4xx itself. A route base served (2xx/3xx,
+  never 4xx) that answers 4xx on head is a route the change broke: those answers count as head's failures. A route with no 2xx/3xx on
+  either half is named in the notes, and when that is every route the run stops instead of posting a pass on nothing.
 - When Sentry has seen none of the requests after 45 s the app does not report to it: the run compares the box's own numbers and says
   how to add the SDK, instead of waiting three minutes.
 
