@@ -3,7 +3,7 @@ import { ServerIcon } from 'lucide-react'
 import type { BuildService, BuildView } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
-import { SettingsGroup, SettingsSection } from '../settings/kit'
+import { SettingsAddRow, SettingsGroup, SettingsSection } from '../settings/kit'
 import { ROW, RowText, Tag } from './shared'
 import { ServiceDialog } from './ServiceDialog'
 
@@ -15,14 +15,7 @@ export function serviceWhere(s: BuildService) {
 export function Services({ build }: { build: BuildView }) {
   const [editing, setEditing] = useState<BuildService | 'new' | null>(null)
   return (
-    <SettingsSection
-      title="Services"
-      actions={
-        <Button size="sm" variant="ghost" onClick={() => setEditing('new')}>
-          Add service
-        </Button>
-      }
-    >
+    <SettingsSection title="Services">
       {build.services.length === 0 ? (
         <EmptyState figure="plug" title="No services yet" description="Add the dev server, and agents start it warm to test their changes against it.">
           <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
@@ -43,11 +36,12 @@ export function Services({ build }: { build: BuildView }) {
                 description={serviceWhere(s)}
               />
               {s.preview && <Tag>Preview</Tag>}
-              <Button size="sm" variant="ghost" aria-label={`edit ${s.name}`} onClick={() => setEditing(s)}>
+              <Button size="sm" variant="outline" aria-label={`edit ${s.name}`} onClick={() => setEditing(s)}>
                 Edit
               </Button>
             </div>
           ))}
+          <SettingsAddRow label="Add a service" onClick={() => setEditing('new')} />
         </SettingsGroup>
       )}
       {editing && <ServiceDialog build={build} service={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}

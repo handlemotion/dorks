@@ -54,7 +54,7 @@ export function OrgMark({
   if (org.logo && failed !== org.logo) return <img alt="" src={org.logo} width={16} height={16} className={cn(box, 'object-cover')} onError={() => setFailed(org.logo)} />
   if (owner) return <OwnerAvatar owner={owner} className={className} />
   return (
-    <span aria-hidden className={cn(box, 'grid place-items-center bg-foreground/10 text-[10px] leading-none text-muted-foreground')}>
+    <span aria-hidden className={cn(box, 'grid place-items-center bg-foreground/[0.06] text-[10px] leading-none text-muted-foreground')}>
       {org.name.trim().charAt(0).toUpperCase() || '·'}
     </span>
   )

@@ -96,24 +96,22 @@ function GithubCli({ settings }: { settings: Settings }) {
   const problem = configured ? githubProblem(github) : null
   const login = github?.login ?? settings.github.login
   return (
-    <SettingsSection
-      title="GitHub"
-      actions={
-        configured && (
-          <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => void run(actions.refreshGithub)}>
-            Check again
-          </Button>
-        )
-      }
-    >
+    <SettingsSection title="GitHub">
       <SettingsGroup label="github">
         <SettingsRow
           label="GitHub CLI"
           description={!configured ? 'Not connected' : problem ? 'Not working' : login ? `Signed in as ${login}` : 'Connected'}
           control={
-            <Button type="button" size="sm" variant={configured ? 'outline' : 'default'} disabled={pending} onClick={() => void run(() => actions.updateSettings({ githubConnected: !configured }))}>
-              {configured ? 'Disconnect' : 'Connect'}
-            </Button>
+            <>
+              {configured && (
+                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void run(actions.refreshGithub)}>
+                  Check again
+                </Button>
+              )}
+              <Button type="button" size="sm" variant={configured ? 'outline' : 'default'} disabled={pending} onClick={() => void run(() => actions.updateSettings({ githubConnected: !configured }))}>
+                {configured ? 'Disconnect' : 'Connect'}
+              </Button>
+            </>
           }
         />
         {(problem || !configured) && (
@@ -325,16 +323,7 @@ function Sentry({ settings }: { settings: Settings }) {
     reset: () => (setToken(''), setOrg(sentry.org ?? ''), setUrl(sentry.url ?? '')),
   })
   return (
-    <SettingsSection
-      title="Sentry"
-      actions={
-        sentry.connected && (
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.updateSettings({ sentryToken: '' }))}>
-            Disconnect
-          </Button>
-        )
-      }
-    >
+    <SettingsSection title="Sentry">
       <SettingsGroup label="sentry account">
         <SettingsInputRow
           id="sentry-token"
@@ -358,6 +347,7 @@ function Sentry({ settings }: { settings: Settings }) {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
+        {sentry.connected && <SettingsButtonRow label="Sentry account" actionLabel="Disconnect" disabled={pending} onAction={() => void run(() => actions.updateSettings({ sentryToken: '' }))} />}
       </SettingsGroup>
       <SettingsStatus error={error} />
     </SettingsSection>

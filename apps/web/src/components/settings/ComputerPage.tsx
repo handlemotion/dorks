@@ -4,7 +4,7 @@ import { Button } from '@dorks/ui/button'
 import { Switch } from '@dorks/ui/switch'
 import { usePending } from '../../lib/pending'
 import { PhoneSection } from './PhoneSection'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeleton, SettingsStatus } from './kit'
+import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeleton, SettingsStatus } from './kit'
 
 // Settings › This computer: local access (docs/local-access.md): whether agents may ask to use this computer, whether every session
 // may without asking (Always allow, also set from a chat's access card), and the sessions allowed from the chat (turning access off
@@ -41,21 +41,15 @@ export function ComputerPage({ settings }: { settings: Settings }) {
         </SettingsGroup>
         <SettingsStatus error={error} />
       </SettingsSection>
-      <SettingsSection
-        title="Allowed sessions"
-        actions={
-          access.sessions.length > 1 ? (
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions())}>
-              Stop all
-            </Button>
-          ) : undefined
-        }
-      >
+      <SettingsSection title="Allowed sessions">
         <SettingsGroup label="allowed sessions">
           {access.sessions.map((s) => (
             <SessionRow key={s.dorkId} session={s} />
           ))}
           {!access.sessions.length && <SettingsRow label="No sessions allowed" />}
+          {access.sessions.length > 1 && (
+            <SettingsButtonRow label="Every allowed session" actionLabel="Stop all" variant="outline" disabled={pending} onAction={() => void run(() => actions.revokeLocalSessions())} />
+          )}
         </SettingsGroup>
       </SettingsSection>
       <PhoneSection />
@@ -71,7 +65,7 @@ function SessionRow({ session }: { session: LocalSession }) {
       label={session.dorkTitle || 'A session'}
       description={`Allowed ${new Date(session.allowedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}
       control={
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions(session.dorkId))}>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions(session.dorkId))}>
           Stop
         </Button>
       }

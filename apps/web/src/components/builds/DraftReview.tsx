@@ -63,7 +63,7 @@ function DraftNote({ build, draft }: { build: BuildView; draft: DraftView }) {
               {trial.finishedAt ? ` · ${runTook(trial)}` : ''} · {ago(trial.createdAt)}
             </span>
           </span>
-          <Button size="sm" variant="ghost" nativeButton={false} render={<Link to="/builds" search={{ build: build.id, run: trial.id }} />}>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: build.id, run: trial.id }} />}>
             Open log
           </Button>
         </div>
@@ -152,7 +152,7 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
         actions={
           !waiting && (
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRejecting(true)}>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => setRejecting(true)}>
                 Reject
               </Button>
               <Button size="sm" disabled={pending} onClick={() => void approve()}>
@@ -174,8 +174,8 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
         {script && (
           <SettingsSection
             title="Setup script"
-            actions={
-              <span className="font-mono text-xs tabular-nums">
+            description={
+              <span className="font-mono tabular-nums">
                 <span className="text-emerald-700 dark:text-emerald-400">+{added}</span> <span className="text-destructive">−{removed}</span>
               </span>
             }

@@ -119,7 +119,7 @@ function ServerDetail({ server: s, onEdit, onRemoved }: { server: McpServerView;
                       </Button>
                     )}
                     {s.oauth === 'signed_in' && (
-                      <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => actions.mcpSignOut(s.name))}>
+                      <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.mcpSignOut(s.name))}>
                         Sign out
                       </Button>
                     )}

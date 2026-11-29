@@ -150,7 +150,7 @@ function DeviceCode({ url, code }: { url: string; code: string }) {
         </code>
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           aria-label="Copy code"
           onClick={() =>
             void navigator.clipboard?.writeText(code).then(
@@ -201,7 +201,7 @@ function Waiting({
           Open sign-in
         </Button>
         {!elsewhere && (
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => (otherComputer ? void run(otherComputer) : setElsewhere(true))}>
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => (otherComputer ? void run(otherComputer) : setElsewhere(true))}>
             Other computer
           </Button>
         )}

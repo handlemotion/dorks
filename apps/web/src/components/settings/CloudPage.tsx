@@ -10,6 +10,8 @@ import { EmptyState } from '../EmptyState'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import {
+  SettingsAddRow,
+  SettingsButtonRow,
   SettingsDialog,
   SettingsGroup,
   SettingsInputRow,
@@ -79,7 +81,7 @@ function SignedIn() {
   )
 }
 
-/** Your name and picture, as teammates see them on messages, in presence and in the switcher; the name is saved from the header. */
+/** Your name and picture, as teammates see them on messages, in presence and in the switcher; the name is saved from the bottom-right toast. */
 function Profile({ user }: { user: CloudUser }) {
   const place = useCloudPlace()!
   const actions = place.home.actions
@@ -169,16 +171,7 @@ function Sessions() {
   const others = sessions.filter((s) => !s.current)
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection
-      title="Devices"
-      actions={
-        others.length > 1 ? (
-          <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.cloudSignOutOthers())}>
-            Sign out all others
-          </Button>
-        ) : undefined
-      }
-    >
+    <SettingsSection title="Devices">
       {!account.data && !account.error ? (
         <SettingsSkeletonGroup rows={2} />
       ) : (
@@ -191,13 +184,16 @@ function Sessions() {
               description={[s.current ? 'Active now' : ago(s.updatedAt), s.ipAddress].filter(Boolean).join(' · ')}
               control={
                 s.current ? null : (
-                  <Button size="sm" variant="ghost" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
+                  <Button size="sm" variant="outline" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
                     Sign out
                   </Button>
                 )
               }
             />
           ))}
+          {others.length > 1 && (
+            <SettingsButtonRow label="Every other device" actionLabel="Sign out all" variant="outline" disabled={pending} onAction={() => void run(() => actions.cloudSignOutOthers())} />
+          )}
         </SettingsGroup>
       )}
       <SettingsStatus error={error} />
@@ -221,14 +217,7 @@ function Invitations() {
       void navigate({ to: '/dorks', search: {} })
     })
   return (
-    <SettingsSection
-      title="Invitations"
-      actions={
-        <Button type="button" size="sm" variant="outline" onClick={() => setEntering(true)}>
-          Enter a code
-        </Button>
-      }
-    >
+    <SettingsSection title="Invitations">
       <SettingsGroup label="invitations">
         {invitations.map((i) => (
           <SettingsRow
@@ -237,7 +226,7 @@ function Invitations() {
             description={`${i.inviterEmail ? `From ${i.inviterEmail}, as` : 'As'} ${i.role}`}
             control={
               <>
-                <Button size="sm" variant="ghost" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
                   Decline
                 </Button>
                 <Button size="sm" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>
@@ -247,7 +236,7 @@ function Invitations() {
             }
           />
         ))}
-        {!invitations.length && <SettingsRow label="No invitations" description="Invitations to an organization show up here" />}
+        <SettingsAddRow label="Enter an invitation code" onClick={() => setEntering(true)} />
       </SettingsGroup>
       <SettingsStatus error={error} />
       <SettingsDialog

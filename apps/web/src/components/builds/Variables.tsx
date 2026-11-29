@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import type { BuildVarView, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { SettingsGroup, SettingsGroupBody, SettingsSection, SettingsStatus } from '../settings/kit'
+import { SettingsAddRow, SettingsGroup, SettingsSection, SettingsStatus } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { Tag, ROW } from './shared'
 import { VarDialog } from './VarDialog'
@@ -15,16 +15,8 @@ export function Variables({ build }: { build: BuildView }) {
   const [filling, setFilling] = useState<BuildVarView | null>(null)
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection
-      title="Variables"
-      actions={
-        <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
-          Add variable
-        </Button>
-      }
-    >
+    <SettingsSection title="Variables">
       <SettingsGroup label="variables">
-        {build.vars.length === 0 && <SettingsGroupBody>No variables yet.</SettingsGroupBody>}
         {build.vars.map((v) => (
           <div key={v.name} className={cn(ROW, 'flex-wrap md:flex-nowrap')}>
             <code className="w-56 shrink-0 truncate font-mono text-xs">{v.name}</code>
@@ -33,7 +25,7 @@ export function Variables({ build }: { build: BuildView }) {
             </span>
             {v.secret && <Tag>Secret</Tag>}
             {v.buildTime && <Tag>Build time</Tag>}
-            <Button size="sm" variant={v.requested ? 'outline' : 'ghost'} disabled={pending} onClick={() => setFilling(v)}>
+            <Button size="sm" variant={v.requested ? 'default' : 'outline'} disabled={pending} onClick={() => setFilling(v)}>
               {v.requested ? 'Fill in' : v.secret ? 'Replace' : 'Edit'}
             </Button>
             <Button size="icon-sm" variant="ghost" disabled={pending} aria-label={`remove ${v.name}`} onClick={() => void run(() => actions.deleteBuildVar(build.id, v.name))}>
@@ -41,6 +33,7 @@ export function Variables({ build }: { build: BuildView }) {
             </Button>
           </div>
         ))}
+        <SettingsAddRow label="Add a variable" onClick={() => setAdding(true)} />
       </SettingsGroup>
       <SettingsStatus error={error} />
       {adding && <VarDialog build={build} onClose={() => setAdding(false)} />}

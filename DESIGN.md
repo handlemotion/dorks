@@ -123,15 +123,24 @@ The pattern to copy for any toolbar:
 Settings, Builds and Automations share the settings kit (`apps/web/src/components/settings/kit.tsx`): a page is titled sections,
 a section holds raised groups of rows, a row is its label on the left and one control on the right.
 
-- **Inputs are 250px, alone in their row** (`SETTINGS_INPUT`). Nothing sits beside an input: no Save, Add, Copy or Open button next to it.
-- **One Save per page, in the header rail.** A section that edits values registers them with `useSettingsForm`; while anything is
-  unsaved the page header (its bottom border is the rail) shows `Unsaved changes`, Discard and Save (`SettingsSaveBar`), and Enter in
-  an input saves too. Nothing else saves: no Save above a section, beside an input or under a group. Switches and selects apply at once.
-- **Adding something is a dialog** (`SettingsDialog`): Add variable, Invite, Enter a code open one from the section's title row.
+- **Inputs and selects are one width, 224px, alone in their row** (`SETTINGS_CONTROL_WIDTH`; `SETTINGS_INPUT`, `SettingsSelectRow`). Only buttons size to their label. Nothing sits beside an input: no Save, Add, Copy or Open button next to it.
+- **One Save per page, in a toast.** A section that edits values registers them with `useSettingsForm`; while anything is unsaved a
+  flat toast in the bottom-right corner shows `Unsaved changes`, Discard and Save (`SettingsSaveBar`), and Enter in an input saves
+  too. Nothing else saves and nothing goes in the page header for it: no Save above a section, beside an input or under a group.
+  Switches and selects apply at once.
+- **No text-only buttons in settings.** A row's button is outlined (solid for the one thing the row is for, red for the last
+  section's sign out, leave or delete). Ghost is only for icon-only buttons: a row's menu, a trash can.
+- **A section's title row holds only words**: its title, a count, a one-line description. Never a button, select or link there or
+  floating above the group. Its actions are rows inside the group: a list ends with a `SettingsAddRow` (Add a variable, Invite
+  someone, Enter an invitation code, each opening a `SettingsDialog`), and an action on the whole section is a `SettingsButtonRow`
+  (Sign out all, Manage billing, Rebuild now). A choice that changes one button sits beside that button (Billing's Monthly / Yearly).
 - **Red is for the end of the page.** Solid red (`variant="destructive"`) only for what loses the account or the workspace: sign out
   of this computer, leave or delete an organization, delete a build, disconnect production data, each in the last section. Removing one
-  row (a device, a variable, an invitation, an allowed session) is a quiet ghost button; disconnecting an account is outline.
+  row (a device, a variable, an invitation, an allowed session) is an outlined button, as is disconnecting an account.
 - **No table of contents.** A settings page is short enough to scroll.
+- **Plan cards** (Settings › Billing) are the one place with a display number: the price at 32px, regular weight, `tabular-nums`, with
+  `$` and `/mo` at 13px. A card is 8px with 8px padding, its top strip (the Monthly / Yearly segmented control, or the plan's state) is
+  6px with 4px segments, and its action is a full-width button at the foot. No other card on a settings page.
 - **Descriptions only where a row cannot be read without one.** A state (`Signed in`, `Not set`) is fine; a sentence explaining the
   setting usually is not.
 - **Loading is a skeleton** (`SettingsSkeleton`, `SettingsSkeletonGroup`) the size of what lands, never a `Loading…` line.
@@ -151,8 +160,10 @@ motion. No animation on tab switches, no layout shifts.
 
 ## Don't
 
-- A Save above a section, beside an input or in a footer under a group: the page's one Save is in its header (`SettingsSaveBar`), and the input stays alone at 250px.
-- A column of red buttons: one row's removal is a ghost button, and red waits for the last section.
+- A Save above a section, beside an input, in a footer under a group or in the page header: the page's one Save is the bottom-right toast (`SettingsSaveBar`), and the input stays alone at 224px.
+- A column of red buttons: one row's removal is an outlined button, and red waits for the last section.
+- A text-only (ghost or link) button in a settings row.
+- A button, select or link in a section's title row, or floating over the top of its group: put it in a row of the group.
 - Shadows (outside dropdown menus), glows, blur (outside the lightbox's backdrop), gradients, glass.
 - A third font size, or `font-semibold`/`font-bold`.
 - Pills (except onboarding's step buttons) or radii other than the ones above.

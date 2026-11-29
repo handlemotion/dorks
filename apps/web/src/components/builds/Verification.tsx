@@ -9,7 +9,7 @@ import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { Textarea } from '@dorks/ui/textarea'
 import { EmptyState } from '../EmptyState'
-import { SettingsGroup, SettingsSection } from '../settings/kit'
+import { SettingsButtonRow, SettingsGroup, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ROW, RowText } from './shared'
 
@@ -48,17 +48,7 @@ export function Verification({ build }: { build: BuildView }) {
   if (verification === undefined) return null
   const runnable = build.services.filter((s) => s.port)
   return (
-    <SettingsSection
-      title="Verification"
-      description="Agents compare their change with the PR's base on this machine, each on a fresh copy of scrubbed production, and post the result as a check."
-      actions={
-        verification && (
-          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        )
-      }
-    >
+    <SettingsSection title="Verification" description="Agents compare their change with the PR's base on this machine, each on a fresh copy of scrubbed production, and post the result as a check.">
       {!verification ? (
         <EmptyState figure="plug" title="Not set up" description={runnable.length ? 'Pick the service to start and the requests to replay.' : 'Add a service with a port first.'}>
           {runnable.length > 0 && (
@@ -96,6 +86,7 @@ export function Verification({ build }: { build: BuildView }) {
               />
             </div>
           )}
+          <SettingsButtonRow label="The service, its requests and its data" actionLabel="Edit" variant="outline" onAction={() => setEditing(true)} />
         </SettingsGroup>
       )}
       {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
