@@ -12,6 +12,7 @@ import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
 import { newestChange } from "./fresh-shots";
+import { importTraffic, TrafficError } from "./traffic";
 import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, runCheck, type LoadEntry } from "./verification";
 
 // `dorks mcp`: the same agent surface as `dorks pr …`, as MCP tools (Model Context Protocol) so the agent calls them as typed tools
@@ -390,10 +391,12 @@ const TOOLS: Tool[] = [
       "routes your change touches (GET and HEAD only unless the team allows writes). It starts the build's service itself (stopping and " +
       "restarting yours if it holds the port); the repository's .dorks/verification.json, when there is one, says what to start and load " +
       'instead. Committed, the result is posted as the "Dorks / Verification" check on the head commit; with uncommitted changes they ' +
-      "are tested too, but no check is posted. Takes one to three minutes. " +
+      "are tested too, but no check is posted. Without `paths` it replays .dorks/load/ (verification_traffic writes one from production's " +
+      'traffic). `profile: "stress"` doubles the concurrency each round to find what breaks under load. Takes one to three minutes. ' +
       "`check: true` is the quick look first (seconds, nothing posted, no data branches): the plan it would run and where it came from, the " +
       "service started once on this box's own data, each request sent once with its status (a 404 or 401 means the load is wrong). " +
-      "With `check`, `plan` tries a plan before you save it (same fields as .dorks/verification.json or machine_draft verification).",
+      "With `check`, `plan` tries a plan before you save it (same fields as .dorks/verification.json or machine_draft verification). " +
+      "The verification skill (skill://verification/SKILL.md) covers configuring, load and reading the result.",
     inputSchema: {
       type: "object",
       properties: {
@@ -414,6 +417,11 @@ const TOOLS: Tool[] = [
           },
         },
         rounds: { type: "integer", minimum: 1, maximum: 10, description: "Rounds per half (default 3). p95 fails only when slower in 3 or more." },
+        profile: {
+          type: "string",
+          enum: ["steady", "stress"],
+          description: "Optional: steady (default, or the plan's) runs every round at the plan's concurrency; stress doubles it each round (4, 8, 16…, at most 64), the same for base and head.",
+        },
         requests: { type: "integer", minimum: 10, maximum: 5000, description: "Requests per round (default 200; less when the span budget is short)." },
         base: { type: "string", description: "Optional: the base ref (default: the merge base with origin's default branch)." },
         dir: { type: "string", description: "Optional: the repository (default: the current directory)." },
@@ -447,10 +455,48 @@ const TOOLS: Tool[] = [
           baseRef: typeof args.base === "string" ? args.base : undefined,
           rounds: typeof args.rounds === "number" ? args.rounds : undefined,
           requests: typeof args.requests === "number" ? args.requests : undefined,
+          profile: args.profile === "stress" || args.profile === "steady" ? args.profile : undefined,
         });
         return describeAb(r);
       } catch (e) {
         if (e instanceof PlanError) throw new ToolError(e.message);
+        throw e;
+      }
+    },
+  },
+  {
+    name: "verification_traffic",
+    title: "Turn production traffic into a sanitized Verification load",
+    description:
+      "Verification: make verification_run replay what production really serves. Give it a file of production traffic in this box (a HAR, " +
+      "an nginx or Apache access log, an NDJSON request log, or a Sentry transaction or span export): it keeps the read requests, drops " +
+      "every request with an email, token or key in its path, strips sensitive query parameters, never reads headers, cookies or bodies, " +
+      "weights each route by its share of traffic and writes a load file (default .dorks/load/traffic.json) that verification_run reads " +
+      "by itself. Fail-closed: when anything personal is left, nothing is written. Commit the file with your change; never commit the raw export.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        file: { type: "string", description: "The traffic export, a path in this box (keep it outside the repository, e.g. /tmp/access.log)." },
+        out: { type: "string", description: "Optional: where to write the load, inside the repository (default .dorks/load/traffic.json)." },
+        top: { type: "integer", minimum: 1, maximum: 200, description: "Optional: the busiest routes to keep (default 30)." },
+        samples: { type: "integer", minimum: 1, maximum: 10, description: "Optional: concrete paths per route (default 3, the most frequent)." },
+        dir: { type: "string", description: "Optional: the repository (default: the current directory)." },
+      },
+      required: ["file"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args) {
+      try {
+        return importTraffic({
+          file: String(args.file),
+          dir: typeof args.dir === "string" ? args.dir : process.cwd(),
+          out: typeof args.out === "string" ? args.out : undefined,
+          top: typeof args.top === "number" ? args.top : undefined,
+          samples: typeof args.samples === "number" ? args.samples : undefined,
+        });
+      } catch (e) {
+        if (e instanceof TrafficError || e instanceof PlanError) throw new ToolError(e.message);
         throw e;
       }
     },
@@ -804,6 +850,7 @@ const TOOLS: Tool[] = [
                 additionalProperties: false,
               },
             },
+            profile: { type: "string", enum: ["steady", "stress"], description: "Optional: stress doubles the concurrency each round, for apps where load is the risk." },
           },
           additionalProperties: false,
         },
@@ -1006,6 +1053,7 @@ function describeVerification(t: BuildVerification): string {
     t.migrations ? `migrations \`${t.migrations}\`` : null,
     t.service ? `verification_run starts ${t.service}${t.ready ? ` (ready at ${t.ready})` : ""}` : null,
     t.seed ? `seed \`${t.seed}\`` : null,
+    t.profile === "stress" ? "stress profile (concurrency doubles each round)" : null,
     t.load?.length ? `load ${t.load.map((r) => `${r.method && r.method !== "GET" ? `${r.method} ` : ""}${r.path}${r.weight && r.weight !== 1 ? ` ×${r.weight}` : ""}`).join(", ")}` : null,
   ].filter(Boolean);
   return `Verification: ${parts.join("; ") || "(empty)"}.`;
@@ -1257,6 +1305,7 @@ const INSTRUCTIONS =
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
+  "To test like production (verification_run, verification_traffic, stress, realistic data), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
   "In a crew (a coordinator and its worker dorks), the dork_ tools start, message and follow the other dorks.";
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };

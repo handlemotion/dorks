@@ -1,6 +1,7 @@
 // Bundles src/cli.ts into one self-contained file (shared schemas included), so the base snapshot only
 // needs Node: copy dist/cli.mjs into the image as `dorks-bridge`.
-import { chmodSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -19,7 +20,16 @@ const overlay = await build({
   legalComments: "none",
   logLevel: "warning",
 });
+// `import text from "./x.md?raw"` (Vite's syntax, so the tests read the same files): the file's bytes as a string.
+const raw = {
+  name: "raw",
+  setup(b) {
+    b.onResolve({ filter: /\?raw$/ }, (args) => ({ path: join(args.resolveDir, args.path.slice(0, -"?raw".length)), namespace: "raw" }));
+    b.onLoad({ filter: /.*/, namespace: "raw" }, (args) => ({ contents: readFileSync(args.path, "utf8"), loader: "text" }));
+  },
+};
 await build({
+  plugins: [raw],
   define: { __DORKS_OVERLAY__: JSON.stringify(overlay.outputFiles[0].text) },
   entryPoints: [`${root}src/cli.ts`],
   outfile,

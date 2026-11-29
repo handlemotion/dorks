@@ -24,10 +24,12 @@ import { listening, type ServiceStatus } from "./services";
 //     "seed": "node .dorks/seed.mjs",         data the branch lacks, before a half's first request (optional)
 //     "migrate": "npm run migrate",           before each half, on its own branch (head only, on a shared database) (optional)
 //     "load": [{ "path": "/items/7", "route": "/items/:id", "weight": 3 }, ".dorks/load/*.mjs"],
-//     "rounds": 3, "requests": 200, "concurrency": 4 }
+//     "rounds": 3, "requests": 200, "concurrency": 4,
+//     "profile": "steady" }                   or "stress": each round doubles the concurrency (4, 8, 16), the same for both halves
 //
 // A load script exports a list of requests ({path, method?, route?, weight?, headers?, body?}) or a function the runner calls again
-// and again with a small HTTP client until the round's request count is reached. Only GET and HEAD are sent unless the team allows
+// and again with a small HTTP client until the round's request count is reached. A .json load file is a list of requests, or
+// {requests: [...]}: what `verification_traffic` writes from production's traffic (traffic.ts). Only GET and HEAD are sent unless the team allows
 // writes (server setting `writes`): the branch's data is scrubbed, but the app's side effects (mail, payments, webhooks) are real.
 //
 // Fast by default: head runs in the repository itself (installed and warm; uncommitted changes included, and then no check is posted),
@@ -46,9 +48,12 @@ export type Plan = {
   rounds: number;
   requests: number;
   concurrency: number;
+  /** steady: every round at `concurrency`; stress: each round doubles it (capped at MAX_STRESS), the same for base and head. */
+  profile: Profile;
   /** Where the plan came from, for the result. */
   source: "repository" | "build";
 };
+export type Profile = "steady" | "stress";
 export type LoadScript = { file: string; requests?: Req[]; fn?: (http: Http) => Promise<void> };
 export type RouteStats = { requests: number; failures: number; p95Ms: number | null };
 /** How a route answered in one round, kept on the box (the server's RouteStats stay as they are): 2xx/3xx, and 4xx. */
@@ -67,7 +72,9 @@ const READ = new Set(["GET", "HEAD"]);
 const PLAN_FILE = ".dorks/verification.json";
 /** The plan's name before the rename, still read when a repository has only it. */
 const OLD_PLAN_FILE = ".dorks/preview-env.json";
-const DEFAULT_LOAD = ".dorks/load/*.mjs";
+const DEFAULT_LOAD = [".dorks/load/*.mjs", ".dorks/load/*.json"];
+/** The stress profile's ceiling: the box's own CPU runs the load and the service, so past this the box is measured, not the change. */
+export const MAX_STRESS = 64;
 
 const EXAMPLE =
   `Fastest: call verification_run with the paths your change touches, e.g. {"paths": ["/api/items", "/api/items/7"]}. To keep them for every run, ` +
@@ -182,6 +189,13 @@ function planLoad(repo: RawPlan | null, verification: BuildVerification | null, 
   return (load as LoadEntry[] | undefined) ?? [];
 }
 
+/** The plan's load profile: steady unless it says stress. */
+function planProfile(v: unknown, where: string): Profile {
+  if (v === undefined) return "steady";
+  if (v !== "steady" && v !== "stress") throw new PlanError(`${where}: profile must be "steady" or "stress"`);
+  return v;
+}
+
 /**
  * The plan: the repository's file (`repo`) over the build's Verification, over the build's only service with a port. Throws a PlanError
  * that says what to write when nothing names a service.
@@ -199,6 +213,7 @@ export function resolvePlan(o: { repo: RawPlan | null; build: BuildContext | nul
   const ready = planReady(repo, verification);
   if (ready !== undefined) service.ready = ready;
   if (service.ready !== undefined && !service.ready.startsWith("/")) throw new PlanError(`${where}: ready must be a path, like /health`);
+  const profile = planProfile(repo ? repo.profile : verification?.profile, where);
   return {
     service,
     ...planCommands(repo, verification),
@@ -206,19 +221,22 @@ export function resolvePlan(o: { repo: RawPlan | null; build: BuildContext | nul
     rounds: int("rounds", 3, 1, 10),
     requests: int("requests", 200, 10, 5000),
     concurrency: int("concurrency", 4, 1, 32),
+    profile,
     source: repo ? "repository" : "build",
   };
 }
 
-/** The files a plan's load list names, inside `dir` (a trailing *.mjs is a directory's .mjs files). */
+/** The files a plan's load list names, inside `dir` (a trailing *.mjs or *.json is a directory's files of that kind). */
 export function loadFiles(dir: string, patterns: string[], opts: { allowNone?: boolean } = {}): string[] {
   const out: string[] = [];
   for (const p of patterns) {
-    const abs = resolve(dir, p.replace(/\/\*\.m?js$/, ""));
+    const glob = p.match(/\/\*\.(m?js|json)$/)?.[1];
+    const abs = resolve(dir, glob ? p.slice(0, -`/*.${glob}`.length) : p);
     if (relative(dir, abs).startsWith("..") || isAbsolute(relative(dir, abs))) throw new PlanError(`load file ${p} is outside the repository`);
-    if (p.endsWith("*.mjs") || p.endsWith("*.js")) {
+    if (glob) {
       if (!existsSync(abs)) continue;
-      for (const f of readdirSync(abs).sort()) if (/\.m?js$/.test(f)) out.push(join(abs, f));
+      const kind = glob === "json" ? /\.json$/ : /\.m?js$/;
+      for (const f of readdirSync(abs).sort()) if (kind.test(f)) out.push(join(abs, f));
     } else if (existsSync(abs)) out.push(abs);
     else throw new PlanError(`load file ${p} does not exist`);
   }
@@ -245,8 +263,19 @@ export function checkRequest(r: unknown, writes: boolean, where: string): Req {
   };
 }
 
-/** Imports a load script: a list of requests or a function. Writes are refused here unless the team allows them. */
+/** Imports a load script: a list of requests or a function (a .json file: a list, or {requests}). Writes are refused here unless the team allows them. */
 export async function importLoad(file: string, writes: boolean): Promise<LoadScript> {
+  if (file.endsWith(".json")) {
+    let doc: unknown;
+    try {
+      doc = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      throw new PlanError(`${file} is not valid JSON: ${(e as Error).message}`);
+    }
+    const list = Array.isArray(doc) ? doc : (doc as { requests?: unknown } | null)?.requests;
+    if (!Array.isArray(list) || !list.length) throw new PlanError(`${file}: a JSON load file is a list of requests ({path, method?, route?, weight?}), or {requests: [...]}`);
+    return { file, requests: list.map((r, i) => checkRequest(r, writes, `${file}, request ${i + 1}`)) };
+  }
   const mod = (await import(`${pathToFileURL(file).href}?t=${Date.now()}`)) as { default?: unknown; requests?: unknown };
   const v = mod.default ?? mod.requests;
   if (typeof v === "function") return { file, fn: v as LoadScript["fn"] };
@@ -262,7 +291,7 @@ export async function loadScripts(dir: string, entries: LoadEntry[], extra: Load
     if (typeof e === "string" && !e.startsWith("/")) files.push(e);
     else inline.push(checkRequest(e, writes, i < extra.length ? "paths" : `load entry ${i - extra.length + 1}`));
   });
-  const fromFiles = files.length ? loadFiles(dir, files) : loadFiles(dir, [DEFAULT_LOAD], { allowNone: true });
+  const fromFiles = files.length ? loadFiles(dir, files) : loadFiles(dir, DEFAULT_LOAD, { allowNone: true });
   const scripts: LoadScript[] = [...(inline.length ? [{ file: "inline", requests: inline }] : []), ...(await Promise.all(fromFiles.map((f) => importLoad(f, writes))))];
   if (!scripts.length) throw new PlanError(`No load: nothing says which requests to send. ${EXAMPLE}`);
   return scripts;
@@ -547,6 +576,8 @@ export type AbOptions = {
   baseRef?: string;
   rounds?: number;
   requests?: number;
+  /** Overrides the plan's profile: "stress" ramps the concurrency each round. */
+  profile?: Profile;
   /** Extra requests from the tool (`paths`): strings or {path, method?, route?, weight?}. */
   paths?: LoadEntry[];
   log?: (s: string) => void;
@@ -640,7 +671,7 @@ async function runHalf(
   dir: string,
   env: NodeJS.ProcessEnv,
   scripts: LoadScript[],
-  o: { rounds: number; perRound: number; concurrency: number; writes: boolean; label: string; log: (s: string) => void },
+  o: { rounds: number; perRound: number; concurrency: number; profile: Profile; writes: boolean; label: string; log: (s: string) => void },
 ) {
   const rounds: Record<string, RouteStats>[] = [];
   const answers: Answers[] = [];
@@ -653,9 +684,10 @@ async function runHalf(
     for (let r = 0; r < o.rounds; r++) {
       if (child.exitCode !== null || child.signalCode !== null) throw new PlanError(`the ${o.label} service exited during round ${r + 1}`);
       const a: Answers = {};
-      rounds.push(await runLoad(origin, scripts, { count: o.perRound, concurrency: o.concurrency, writes: o.writes, answers: a }));
+      const concurrency = roundConcurrency(o.profile, o.concurrency, r);
+      rounds.push(await runLoad(origin, scripts, { count: o.perRound, concurrency, writes: o.writes, answers: a }));
       answers.push(a);
-      o.log(`${o.label} round ${r + 1}/${o.rounds}: ${o.perRound} requests`);
+      o.log(`${o.label} round ${r + 1}/${o.rounds}: ${o.perRound} requests, ${concurrency} at a time`);
     }
     await new Promise((res) => setTimeout(res, FLUSH_MS)); // the SDK sends its last spans before the service stops
   } finally {
@@ -698,6 +730,32 @@ export function judgeAnswers(base: Half, head: Half, notes: string[]): void {
     );
   if (broke.length) notes.push(`${broke.join(", ")}: base answered 2xx/3xx and your change 4xx, so those answers count as failures.`);
   if (dead.length) notes.push(`${dead.join(", ")}: answered no 2xx or 3xx on either half, so it was not compared (a wrong path, or it needs auth headers).`);
+}
+
+/** A round's concurrency: the plan's, or under stress doubled each round up to MAX_STRESS. Base and head get the same for the same round. */
+export const roundConcurrency = (profile: Profile, concurrency: number, round: number) => (profile === "stress" ? Math.min(MAX_STRESS, concurrency * 2 ** round) : concurrency);
+
+/**
+ * Under stress, the box's p95 per round for the busiest routes, base then head: the server's table has one p95 per route, and a load
+ * problem shows as a gap that widens round by round.
+ */
+export function stressNote(base: Record<string, RouteStats>[], head: Record<string, RouteStats>[], concurrency: number[], max = 6): string {
+  const total = new Map<string, number>();
+  for (const r of [...base, ...head]) for (const [k, v] of Object.entries(r)) total.set(k, (total.get(k) ?? 0) + v.requests);
+  const ms = (v: number | null | undefined) => (v === null || v === undefined ? "–" : String(Math.round(v)));
+  const lines = [...total.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, max)
+    .map(([k]) => {
+      const fails = (rs: Record<string, RouteStats>[]) => rs.reduce((n, r) => n + (r[k]?.failures ?? 0), 0);
+      const f = [fails(base), fails(head)];
+      return `${k}: base ${base.map((r) => ms(r[k]?.p95Ms)).join("/")} ms, head ${head.map((r) => ms(r[k]?.p95Ms)).join("/")} ms${f[0] || f[1] ? ` (failures ${f[0]} → ${f[1]})` : ""}`;
+    });
+  return [
+    `Stress: ${concurrency.join(", ")} requests in flight in rounds 1 to ${concurrency.length}, the same for base and head. A gap that widens ` +
+      "round by round is a load problem (locks, pool exhaustion, N+1 queries). The box's p95 per round:",
+    ...lines,
+  ].join("\n  ");
 }
 
 /** Reports until the server has Sentry's data for both halves (or the wait is over, or Sentry sees nothing at all: then it compares). */
@@ -804,6 +862,12 @@ function basePlanOf(baseDir: string, repo: string, plan: Plan, build: BuildConte
   return basePlan;
 }
 
+/** The run's plan: the repository's file or the build's, with the tool's profile over the plan's. */
+function planOf(o: AbOptions, repo: string): Plan {
+  const plan = resolvePlan({ repo: readRepoPlan(repo), build: o.build ?? null, repoRoot: repo });
+  return o.profile ? { ...plan, profile: o.profile } : plan;
+}
+
 export async function runAb(o: AbOptions): Promise<AbResult> {
   const log = o.log ?? (() => {});
   const notes: string[] = [];
@@ -816,7 +880,7 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
   if (baseSha === headSha && !dirty)
     throw new PlanError("HEAD is its base and nothing is uncommitted: there is no change to compare. Commit your change on a branch, or run with uncommitted changes to compare them with HEAD.");
   const draft = dirty ? { draft: true } : {};
-  const plan = resolvePlan({ repo: readRepoPlan(repo), build: o.build ?? null, repoRoot: repo });
+  const plan = planOf(o, repo);
   const rounds = o.rounds ?? plan.rounds;
   const started = (await o.call("verification_ab", { action: "start", baseSha, headSha, ...draft })) as Started;
   const writes = started.writes === true;
@@ -831,9 +895,17 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
     steps.set("checkout", "passed");
     steps.set("setup", "running", `port ${plan.service.port}`);
     restart = await freePort(plan.service.port, o.services, log);
-    const common = { rounds, perRound, concurrency: plan.concurrency, writes, log };
+    const common = { rounds, perRound, concurrency: plan.concurrency, profile: plan.profile, writes, log };
     const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common, steps }, notes);
     judgeOrFail(base, head, notes, steps);
+    if (plan.profile === "stress")
+      notes.unshift(
+        stressNote(
+          base.rounds,
+          head.rounds,
+          Array.from({ length: rounds }, (_, r) => roundConcurrency("stress", plan.concurrency, r)),
+        ),
+      );
     if (started.environments) steps.set("sentry", "running");
     const report = (final: boolean) =>
       o.call("verification_ab", {

@@ -269,6 +269,10 @@ approves → image run → `machine_logs` until it succeeds. Done means the imag
   digested manifest, and the file through `resources/read` at `skill://machine-setup/SKILL.md`. A host that loads MCP skills lists it
   by name and description and loads the body on use. Claude Code 2.1.330 does so behind a staged rollout, so the instructions also name
   the URI: without native skill loading the agent reads it with `ReadMcpResourceTool` (verified live with `claude -p`).
+- **The same server ships the `verification` and `prod-like-data` skills** ([services](services.md), "Skills for prod-like testing"),
+  each a SKILL.md with reference files beside it (`skill://verification/references/load.md`, …), so a session loads the overview
+  and reads a reference only when it needs it. Their markdown lives in `infra/bridge/skills/` and is bundled as text (`?raw`), served
+  byte for byte so the digests hold.
 - **The server is dual-era** (MCP 2026-07-28): a request with `_meta["io.modelcontextprotocol/protocolVersion"]` is served statelessly
   (`server/discover`, `resultType`, `ttlMs` / `cacheScope`, `-32022` for another version); `initialize` still negotiates
   2025-11-25 and earlier for Codex and older clients. Skills need the modern era; legacy clients see the skill file as a resource.
