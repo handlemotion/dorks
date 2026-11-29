@@ -200,8 +200,8 @@ create passes the build's `type`. Existing boxes are untouched by rebuilds; a re
 - **New session composer**: one chooser for where the session runs. It lists the built builds that hold a repository (each by name, with
   its repositories' owners as stacked avatars), then every other repository under "Base machine". A repository and the build holding it
   are one choice: a build's repositories are only offered through it, and a build starts the session in its first repository.
-- **Chat**: an agent's submitted draft is a card in the transcript ("Proposed a change to the machine web. Waiting for you.", the note,
-  "Review the change"); the owner's decision updates the card and reaches the agent as its next turn.
+- **Chat**: an agent's submitted draft is a card in the transcript (the agent's note, a short diff of the setup script, then Review and Approve on the right); the owner's
+  decision updates the card and reaches the agent as its next turn.
 
 ## How dorks pick a build
 
@@ -245,10 +245,10 @@ local RPC method, `build`, that forwards it. No secret ever crosses the socket.
 | `machine_submit` | Submits the draft with a `note` for the owner's approval: a card in the chat and on the build's page. The decision comes back as a turn. |
 
 **In the chat** the build shows as cards, so the owner follows it without opening the Builds page
-(`apps/web/src/components/BuildCards.tsx`): the submitted change (the agent's note, a short scrollable diff of the setup script and one
-row per repository, service, variable or size it changes, taken when it submitted, because the build is the draft once approved), and
-an image build the agent starts as a card of its steps (a trial stays its `machine_run` tool row). Approving turns the change's own card into the image
-build's steps (the client folds that `build_run` into the approved `build` block), with an animated switch.
+(`apps/web/src/components/BuildCards.tsx`): the submitted change (the agent's note, a short scrollable diff of the setup script taken when it submitted, Review,
+which opens it on the Builds page, and Approve, which builds it), and an image build the agent starts as a card of its steps (a trial stays its `machine_run` tool row).
+Approving turns the change's own card into the image build's steps (the client folds that `build_run` into the latest approved `build`
+block of the build, whoever started it, and again for a rebuild after it failed or was cancelled), with an animated switch.
 The server appends a `build_run` event at each step of a run with a `dork_id` (`announce` in `services/buildRuns.ts`); an owner's own
 runs show on the Builds page only.
 

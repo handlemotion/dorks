@@ -3,15 +3,17 @@ import { Link } from '@tanstack/react-router'
 import { BoxIcon, HammerIcon } from 'lucide-react'
 import { cn } from 'cn'
 import type { Block, ChatRun, DraftChanges, RunStep } from '@dorks/shared'
+import { toast } from 'sonner'
+import { useDorksClient, useBuild } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
+import { usePending } from '../lib/pending'
 import { workedFor } from '../lib/duration'
 import { CARD_BLEED, STAGE_ICON, useNow } from './ShipCard'
-import { sizeOf, STEP_NAMES } from './builds/format'
+import { STEP_NAMES } from './builds/format'
 
 // Builds in the thread (docs/builds.md), cards on the surface fill like the to-dos and the ship card, told apart by the icon heading
-// them: the machine change an agent submitted (its note and a short scrollable diff, taken when it submitted), and each build run of the
-// session (its trials, and the image build approving the change set off) with its steps as they happen. The Builds page keeps the full
-// review and the log.
+// them: the machine change an agent submitted (its note, Review and Approve), which becomes the image build it set off once approved,
+// and the session's other runs (its trials) with their steps as they happen. The Builds page keeps the full review and the log.
 
 type DraftBlock = Extract<Block, { kind: 'build' }>
 type RunBlock = Extract<Block, { kind: 'buildRun' }>
@@ -33,13 +35,13 @@ function Header({ icon: Icon, title, children }: { icon: typeof BoxIcon; title: 
 const Sep = () => <span aria-hidden>·</span>
 
 /**
- * The agent asked the owner to approve a change to its machine. While it waits: the note, a short diff and Review the change. Once
- * approved, the image build that the approval started takes the diff's place, its steps live (an animated switch), so the change and
- * the build are one card.
+ * The agent asked the owner to approve a change to its machine. While it waits: the note, a short diff of the setup script, then Review and
+ * Approve on the right. Once approved, the image build it set off takes their place, its steps live (an animated switch), so the change
+ * and its build are one card.
  */
 export function BuildDraftCard({ block }: { block: DraftBlock }) {
   const waiting = block.approved === null && !block.withdrawn
-  const state = block.approved === true ? 'Approved' : block.approved === false ? 'Rejected' : block.withdrawn ? 'Withdrawn' : 'Waiting for you'
+  const state = draftState(block)
   const run = block.approved ? block.run : undefined
   return (
     <section
@@ -50,12 +52,8 @@ export function BuildDraftCard({ block }: { block: DraftBlock }) {
       data-run={run?.status}
       className={cn(CARD, run ? 'pb-1.5' : 'pb-3')}
     >
-      <Header icon={BoxIcon} title={`${run ? 'Building the machine' : 'Machine change'} · ${block.buildName}`}>
-        {run ? (
-          <RunMeta run={run} />
-        ) : (
-          <span className={cn(block.approved === true && 'text-emerald-700 dark:text-emerald-400', block.approved === false && 'text-destructive', waiting && 'text-foreground')}>{state}</span>
-        )}
+      <Header icon={run ? HammerIcon : BoxIcon} title={`${run ? 'Building the machine' : 'Machine change'} · ${block.buildName}`}>
+        {run ? <RunMeta run={run} /> : !waiting && <DecidedState block={block} state={state} />}
       </Header>
       {block.note && <p className="text-sm leading-5 text-foreground">{block.note}</p>}
       {block.approved === false && block.reason && <p className="text-sm leading-5 text-muted-foreground">{block.reason}</p>}
@@ -65,26 +63,48 @@ export function BuildDraftCard({ block }: { block: DraftBlock }) {
             <RunSteps run={run} />
           </div>
         ) : (
-          <ChangeBody key="change" block={block} />
+          <div key="change" className="flex min-w-0 flex-col gap-2">
+            {block.changes?.script && <ScriptDiff script={block.changes.script} />}
+            {waiting && block.buildId && <Decide buildId={block.buildId} draftId={block.draftId} />}
+          </div>
         )}
       </AutoHeight>
     </section>
   )
 }
 
-/** What the change does, and the way to review it while it waits. */
-function ChangeBody({ block }: { block: DraftBlock }) {
-  const c = block.changes
+const draftState = (b: DraftBlock) => (b.approved === true ? 'Approved' : b.approved === false ? 'Rejected' : b.withdrawn ? 'Withdrawn' : 'Waiting for you')
+
+/** Approved, Rejected or Withdrawn, for the header once the change is no longer waiting (while it waits, its buttons say so). */
+function DecidedState({ block, state }: { block: DraftBlock; state: string }) {
+  return <span className={cn(block.approved === true && 'text-emerald-700 dark:text-emerald-400', block.approved === false && 'text-destructive')}>{state}</span>
+}
+
+/** Review (the whole change on the Builds page) and Approve, on the right. Approve takes the version the Builds page would show. */
+function Decide({ buildId, draftId }: { buildId: string; draftId: string }) {
+  const { actions } = useDorksClient()
+  const draft = useBuild(buildId)?.drafts.find((d) => d.id === draftId && d.status === 'submitted')
+  const { run, pending, error } = usePending()
+  const approve = () =>
+    draft &&
+    void run(async () => {
+      const r = await actions.approveDraft(buildId, draftId, draft.updatedAt)
+      if (r.missing.length) toast(`Approved. Fill in ${r.missing.join(', ')}, then build.`)
+    })
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {c?.script && <ScriptDiff script={c.script} />}
-      {c && <ChangeRows changes={c} />}
-      {block.buildId && block.approved === null && !block.withdrawn && (
-        <div>
-          <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: block.buildId }} />}>
-            Review the change
-          </Button>
-        </div>
+    <div className="flex min-w-0 flex-col gap-2 pt-1">
+      <div className="flex items-center justify-end gap-2">
+        <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: buildId }} />}>
+          Review
+        </Button>
+        <Button size="sm" disabled={!draft || pending} onClick={approve}>
+          Approve
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-right text-xs text-destructive">
+          {error}
+        </p>
       )}
     </div>
   )
@@ -193,64 +213,23 @@ export function BuildRunCard({ block }: { block: RunBlock }) {
   )
 }
 
-/** A short window on the setup script's diff: it scrolls both ways, the Builds page has the whole thing. */
+/** A short window on the setup script's diff, taken when the agent submitted: it scrolls both ways, the Builds page has the whole thing. */
 function ScriptDiff({ script }: { script: NonNullable<DraftChanges['script']> }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span>Setup script</span>
-        <span className="font-mono tabular-nums">
-          <span className="text-emerald-700 dark:text-emerald-400">+{script.added}</span> <span className="text-destructive">−{script.removed}</span>
+    <pre aria-label="setup script changes" data-selectable className="max-h-44 overflow-auto rounded-[4px] border border-surface-line bg-foreground/[0.03] py-1.5 font-mono text-xs leading-5">
+      {script.lines.map((l, i) => (
+        <span
+          key={i}
+          className={cn(
+            'block min-w-max px-2.5 whitespace-pre',
+            l.kind === '+' && 'bg-emerald-600/[0.08] text-emerald-800 dark:text-emerald-300',
+            l.kind === '-' && 'bg-destructive/[0.07] text-destructive',
+            l.kind === '…' && 'text-muted-foreground/70',
+          )}
+        >
+          {l.kind === '…' ? `⋯ ${l.text}` : `${l.kind} ${l.text}`}
         </span>
-      </p>
-      {/* A short window on the diff: it scrolls both ways, the Builds page has the whole thing. */}
-      <pre aria-label="setup script changes" data-selectable className="max-h-44 overflow-auto rounded-[4px] border border-surface-line bg-foreground/[0.03] py-1.5 font-mono text-xs leading-5">
-        {script.lines.map((l, i) => (
-          <span
-            key={i}
-            className={cn(
-              'block min-w-max px-2.5 whitespace-pre',
-              l.kind === '+' && 'bg-emerald-600/[0.08] text-emerald-800 dark:text-emerald-300',
-              l.kind === '-' && 'bg-destructive/[0.07] text-destructive',
-              l.kind === '…' && 'text-muted-foreground/70',
-            )}
-          >
-            {l.kind === '…' ? `⋯ ${l.text}` : `${l.kind} ${l.text}`}
-          </span>
-        ))}
-      </pre>
-    </div>
-  )
-}
-
-/** The repositories, services, variables and size the change touches, one short row each. */
-function ChangeRows({ changes: c }: { changes: DraftChanges }) {
-  const rows = [
-    ...(c.repos ?? []).map((r) => ({ key: `repo:${r.name}`, what: r.what, label: 'repository', name: r.name })),
-    ...(c.services ?? []).map((s) => ({ key: `svc:${s.name}`, what: s.what, label: 'service', name: s.name })),
-    ...(c.vars ?? []).map((v) => ({ key: `var:${v.name}`, what: v.what, label: v.secret ? 'secret' : 'variable', name: v.name })),
-  ]
-  if (!rows.length && !c.size) return null
-  return (
-    <ul className="flex min-w-0 flex-col text-sm">
-      {rows.map((r) => (
-        <li key={r.key} className="flex h-6 min-w-0 items-center gap-2">
-          <span className={cn('w-16 shrink-0 text-xs', r.what === 'Added' ? 'text-emerald-700 dark:text-emerald-400' : r.what === 'Removed' ? 'text-destructive' : 'text-muted-foreground')}>
-            {r.what}
-          </span>
-          <span className="shrink-0 text-xs text-muted-foreground">{r.label}</span>
-          <code className="min-w-0 truncate font-mono text-xs">{r.name}</code>
-        </li>
       ))}
-      {c?.size && (
-        <li className="flex h-6 min-w-0 items-center gap-2">
-          <span className="w-16 shrink-0 text-xs text-muted-foreground">Changed</span>
-          <span className="shrink-0 text-xs text-muted-foreground">size</span>
-          <span className="min-w-0 truncate text-xs">
-            {sizeOf(c.size.from).short} → {sizeOf(c.size.to).short}
-          </span>
-        </li>
-      )}
-    </ul>
+    </pre>
   )
 }

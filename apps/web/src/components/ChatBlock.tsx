@@ -298,7 +298,8 @@ function ToolLine({ tools, onOpen }: { tools: ToolBlock[]; onOpen?: (keys: strin
     </TraceLine>
   )
   return (
-    // `my-1.5`: 22px from the text around it, a step more than a paragraph break (19px), so the tool line reads as its own beat.
+    // `my-1.5`: 18px from the text around it (the turn's 12px gap plus 6px), a step more than a paragraph break, so the tool line
+    // reads as its own beat. Every line and card in a turn takes the same `my-1.5`, so they all sit the same distance from the text.
     <Trace data-testid="tool-steps" className="my-1.5">
       {onOpen ? (
         <button type="button" aria-label={`${title}: show in Progress`} onClick={() => onOpen(tools.map((t) => t.id))}>
@@ -442,7 +443,7 @@ function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => vo
     } else if (block.kind === 'crew') {
       content.push(<CrewCard key={block.id} block={block} />)
     } else if (block.kind === 'notice') {
-      content.push(<Notice key={block.id} block={block} />)
+      content.push(<Notice key={block.id} block={block} className="my-1.5" />)
     }
   }
   return content
@@ -495,7 +496,7 @@ function TurnContent({ blocks, end, onOpenSteps }: { blocks: AgentBlock[]; end?:
     <>
       {agentContent(blocks, onOpenSteps)}
       {end?.outcome === 'stopped' && (
-        <Trace role="status" data-testid="turn-stopped">
+        <Trace role="status" data-testid="turn-stopped" className="my-1.5">
           <TraceLine>
             <TraceIcon>
               <CircleStopIcon />
@@ -670,7 +671,7 @@ function CrewCard({ block }: { block: Extract<Block, { kind: 'crew' }> }) {
   const peer = block.peer.title
   const title = block.note ? (block.direction === 'in' ? `Note from ${peer}` : `Note to ${peer}`) : block.direction === 'in' ? `Report from ${peer}` : `Reported to ${peer}`
   return (
-    <Trace data-crew={block.note ? 'note' : 'report'}>
+    <Trace data-crew={block.note ? 'note' : 'report'} className="my-1.5">
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
           <TraceLine>

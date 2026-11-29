@@ -225,9 +225,17 @@ const HANDLERS: Handlers = {
     v.blocks.push({ kind: "build", id: `b${e.seq}`, draftId: e.draftId, buildId: e.buildId, buildName: e.buildName, note: e.note, changes: e.changes, approved: null, at: e.ts });
   },
   build_run(v, e) {
-    // The image build that approving a change set off becomes that change's card (its steps replace the diff); any other run is a card
-    // of its own, kept where it started.
-    const draft = v.blocks.findIndex((b) => b.kind === "build" && (b.run?.id === e.run.id || (!b.run && b.approved === true && e.run.kind === "image" && b.buildId === e.run.buildId)));
+    // An image build of an approved change becomes that change's card (its steps replace Review and Approve), whoever started it, and so
+    // does a rebuild after it failed or was cancelled: one card per change. Trials, and rebuilds after a success, are cards of their own,
+    // kept where they started.
+    let draft = v.blocks.findIndex((b) => b.kind === "build" && b.run?.id === e.run.id);
+    if (draft < 0 && e.run.kind === "image")
+      for (let k = v.blocks.length - 1; k >= 0; k--) {
+        const b = v.blocks[k];
+        if (b.kind !== "build" || b.buildId !== e.run.buildId || b.approved !== true) continue;
+        if (!b.run || b.run.status === "failed" || b.run.status === "cancelled") draft = k;
+        break;
+      }
     if (draft >= 0) {
       v.blocks[draft] = { ...(v.blocks[draft] as Extract<Block, { kind: "build" }>), run: e.run };
       return;
