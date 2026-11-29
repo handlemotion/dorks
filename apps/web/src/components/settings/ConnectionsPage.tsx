@@ -15,7 +15,7 @@ import {
   SettingsButtonRow,
   SettingsGroup,
   SettingsGroupBody,
-  SettingsGroupFooter,
+  SettingsSaveButton,
   SettingsInputRow,
   SettingsRow,
   SettingsSection,
@@ -56,7 +56,7 @@ function AiAccounts({ settings, remote }: { settings: Settings; remote: boolean 
   const [saved, setSaved] = useState(false)
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection title="AI accounts">
+    <SettingsSection title="AI accounts" actions={<SettingsSaveButton form="claude-token-form" disabled={!token.trim()} pending={pending} />}>
       <SettingsGroup label="ai accounts">
         <SettingsRow label="Claude Code" description={signedIn(!!settings.claudeToken)} control={!remote && <ClaudeSignIn settings={settings} />} />
         <SettingsRow
@@ -68,6 +68,7 @@ function AiAccounts({ settings, remote }: { settings: Settings; remote: boolean 
         {!remote && <SettingsRow label="Antigravity" description={signedIn(!!settings.antigravityToken)} control={<AntigravitySignIn settings={settings} signOut />} />}
       </SettingsGroup>
       <SettingsGroup
+        id="claude-token-form"
         label="claude token"
         onSubmit={() => {
           setSaved(false)
@@ -81,22 +82,12 @@ function AiAccounts({ settings, remote }: { settings: Settings; remote: boolean 
         <SettingsInputRow
           id="claude-token"
           label="Claude token"
-          description={
-            <>
-              From <code>claude setup-token</code>
-            </>
-          }
           aria-label="claude token"
           type="password"
           autoComplete="off"
           placeholder={settings.claudeToken ? 'Replace the token' : 'sk-ant-oat01-…'}
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          trailing={
-            <Button type="submit" size="sm" variant="outline" disabled={pending || !token.trim()}>
-              Save
-            </Button>
-          }
         />
       </SettingsGroup>
       <SettingsStatus saved={saved} error={error} />
@@ -117,7 +108,6 @@ function CliLogins() {
         {rows.map((r) => (
           <SettingsValueRow key={r.label} label={r.label} value={r.command} mono tone="muted" />
         ))}
-        <SettingsGroupBody>Agents use their own CLI’s login on this computer.</SettingsGroupBody>
       </SettingsGroup>
     </SettingsSection>
   )
@@ -238,15 +228,14 @@ function GithubApp() {
         ))}
         {!installations.length && <SettingsRow label="Dorks Agents app" description={github.connection && !github.connection.configured ? 'Not set up on this Dorks Cloud server' : 'Not connected'} />}
         {github.admin && github.connection?.configured && (
-          <SettingsGroupFooter
-            action={
+          <SettingsRow
+            label={installations.length ? 'Another account' : 'Connect GitHub'}
+            control={
               <Button size="sm" variant={installations.length ? 'outline' : 'default'} disabled={pending} onClick={() => void run(() => connectGithub(actions, 'settings'))}>
-                {installations.length ? 'Add account' : 'Connect GitHub'}
+                {installations.length ? 'Add account' : 'Connect'}
               </Button>
             }
-          >
-            Sessions work in the repositories the app can reach.
-          </SettingsGroupFooter>
+          />
         )}
       </SettingsGroup>
       <SettingsStatus error={error} />
@@ -271,7 +260,7 @@ function Boat({ settings }: { settings: Settings }) {
   const oauth = settings.boatOAuth
   const keySaved = oauth ? (oauth.keySaved ?? (settings.boatKey && !oauth.connected)) : settings.boatKey
   return (
-    <SettingsSection title="Boat">
+    <SettingsSection title="Boat" actions={<SettingsSaveButton form="boat-form" disabled={!key.trim() && org.trim() === (settings.boatOrg ?? '')} pending={pending} />}>
       {oauth && (
         <SettingsGroup label="sign in with boat">
           <SettingsRow
@@ -327,6 +316,7 @@ function Boat({ settings }: { settings: Settings }) {
       )}
       <SettingsStatus error={signIn.error} />
       <SettingsGroup
+        id="boat-form"
         label="boat account"
         onSubmit={() => {
           setSaved(false)
@@ -348,25 +338,7 @@ function Boat({ settings }: { settings: Settings }) {
           value={key}
           onChange={(e) => setKey(e.target.value)}
         />
-        <SettingsInputRow
-          id="boat-org"
-          label="Organization"
-          description="Optional"
-          aria-label="boat organization"
-          autoComplete="off"
-          placeholder="Personal wallet"
-          value={org}
-          onChange={(e) => setOrg(e.target.value)}
-        />
-        <SettingsGroupFooter
-          action={
-            <Button type="submit" size="sm" disabled={pending || (!key && !keySaved)}>
-              {pending ? 'Saving…' : 'Save'}
-            </Button>
-          }
-        >
-          Needs access to create, use and delete sandboxes.
-        </SettingsGroupFooter>
+        <SettingsInputRow id="boat-org" label="Organization" aria-label="boat organization" autoComplete="off" placeholder="Personal wallet" value={org} onChange={(e) => setOrg(e.target.value)} />
       </SettingsGroup>
       <SettingsStatus saved={saved} error={error} />
     </SettingsSection>
@@ -385,8 +357,18 @@ function Sentry({ settings }: { settings: Settings }) {
   const [saved, setSaved] = useState(false)
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection title="Sentry">
+    <SettingsSection
+      title="Sentry"
+      actions={
+        <SettingsSaveButton
+          form="sentry-form"
+          disabled={!org.trim() || (!token.trim() && (!sentry.connected || (org.trim() === (sentry.org ?? '') && url.trim() === (sentry.url ?? ''))))}
+          pending={pending}
+        />
+      }
+    >
       <SettingsGroup
+        id="sentry-form"
         label="sentry account"
         onSubmit={() => {
           setSaved(false)
@@ -400,7 +382,7 @@ function Sentry({ settings }: { settings: Settings }) {
         <SettingsInputRow
           id="sentry-token"
           label="Auth token"
-          description={sentry.connected ? 'Saved' : 'Not set'}
+          description={sentry.connected ? 'Saved' : 'org:read, project:read, event:read'}
           aria-label="sentry auth token"
           type="password"
           autoComplete="off"
@@ -419,35 +401,31 @@ function Sentry({ settings }: { settings: Settings }) {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
-        <SettingsGroupFooter
-          action={
-            <>
-              {sentry.connected && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  disabled={pending}
-                  onClick={() =>
-                    void run(async () => {
-                      setSaved(false)
-                      await actions.updateSettings({ sentryToken: '' })
-                      setSaved(true)
-                    })
-                  }
-                >
-                  Disconnect
-                </Button>
-              )}
-              <Button type="submit" size="sm" disabled={pending || !org.trim() || (!token.trim() && !sentry.connected)}>
-                {pending ? 'Saving…' : 'Save'}
-              </Button>
-            </>
-          }
-        >
-          Scopes: org:read, project:read, event:read.
-        </SettingsGroupFooter>
       </SettingsGroup>
+      {sentry.connected && (
+        <SettingsGroup label="disconnect sentry">
+          <SettingsRow
+            label="Disconnect Sentry"
+            control={
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={pending}
+                onClick={() =>
+                  void run(async () => {
+                    setSaved(false)
+                    await actions.updateSettings({ sentryToken: '' })
+                    setSaved(true)
+                  })
+                }
+              >
+                Disconnect
+              </Button>
+            }
+          />
+        </SettingsGroup>
+      )}
       <SettingsStatus saved={saved} error={error} />
     </SettingsSection>
   )

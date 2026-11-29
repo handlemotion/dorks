@@ -49,7 +49,6 @@ export function PhoneSection() {
         <SettingsGroup label="phone">
           <SettingsRow
             label="No phone paired"
-            description="Open Dorks on your iPhone and scan the code"
             control={
               <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.pairPhone())}>
                 Pair a phone

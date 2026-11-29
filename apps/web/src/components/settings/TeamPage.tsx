@@ -28,7 +28,7 @@ import { PictureRow } from './PictureRow'
 import { PersonAvatar } from '../Teammates'
 import {
   SettingsGroup,
-  SettingsGroupFooter,
+  SettingsSaveButton,
   SettingsInputRow,
   SettingsPageSkeleton,
   SettingsRow,
@@ -86,7 +86,8 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
       {showsWhereItRuns(org, serverOrg) && <WhereItRuns place={place} org={org} admin={admin} />}
       {targets.length > 0 && <MoveIntoTeam place={place} targets={targets} />}
       {/* Members, roles, invitations and leaving are team things (isTeamOrg): a personal org has only you. */}
-      {isTeamOrg(org) ? <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} admin={admin} /> : <Personal />}
+      {isTeamOrg(org) ? <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} /> : <Personal />}
+      {isTeamOrg(org) && admin && <Invite place={place} org={org} detail={detail} />}
       {isTeamOrg(org) && <Leave place={place} org={org} owner={role === 'owner'} />}
     </SettingsSections>
   )
@@ -110,8 +111,9 @@ function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
       </SettingsSection>
     )
   return (
-    <SettingsSection title="Organization">
+    <SettingsSection title="Organization" actions={<SettingsSaveButton form="organization-form" disabled={!name.trim() || name.trim() === org.name} pending={pending} />}>
       <SettingsGroup
+        id="organization-form"
         label="organization"
         onSubmit={() => {
           setSaved(false)
@@ -129,19 +131,7 @@ function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
           onUpload={(p) => place.home.actions.cloudSetOrgLogo(org.id, p)}
           onRemove={() => place.home.actions.cloudSetOrgLogo(org.id, null)}
         />
-        <SettingsInputRow
-          id="org-name"
-          label="Name"
-          aria-label="organization name"
-          value={name}
-          maxLength={80}
-          onChange={(e) => setName(e.target.value)}
-          trailing={
-            <Button type="submit" size="sm" variant="outline" disabled={pending || !name.trim() || name.trim() === org.name}>
-              Save
-            </Button>
-          }
-        />
+        <SettingsInputRow id="org-name" label="Name" aria-label="organization name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
         {plan}
       </SettingsGroup>
       <SettingsStatus saved={saved} error={error} />
@@ -202,7 +192,6 @@ function Personal() {
       <SettingsGroup>
         <SettingsRow
           label="Your personal organization"
-          description="Create one to share chats and servers"
           control={
             <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
               Create organization
@@ -222,7 +211,7 @@ function Personal() {
   )
 }
 
-function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlace; org: CloudOrg; detail: CloudOrgDetail | undefined; meId: string; myRole: string; admin: boolean }) {
+function Members({ place, org, detail, meId, myRole }: { place: CloudPlace; org: CloudOrg; detail: CloudOrgDetail | undefined; meId: string; myRole: string }) {
   const { run, error } = usePending()
   const members = detail?.members ?? []
   // An admin manages members and admins; only an owner touches an owner.
@@ -260,7 +249,6 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
         </SettingsGroup>
       )}
       <SettingsStatus error={error} />
-      {admin && <Invite place={place} org={org} detail={detail} />}
     </SettingsSection>
   )
 }
@@ -301,8 +289,9 @@ function Invite({ place, org, detail }: { place: CloudPlace; org: CloudOrg; deta
   const cancel = usePending()
   const pendingInvites = (detail?.invitations ?? []).filter((i) => i.status === 'pending')
   return (
-    <>
+    <SettingsSection title="Invite" actions={<SettingsSaveButton form="invite-form" label="Invite" disabled={!email.includes('@')} pending={pending} />}>
       <SettingsGroup
+        id="invite-form"
         label="invite"
         onSubmit={() => {
           setSent(false)
@@ -313,17 +302,8 @@ function Invite({ place, org, detail }: { place: CloudPlace; org: CloudOrg; deta
           })
         }}
       >
-        <SettingsInputRow id="invite-email" label="Invite by email" aria-label="invite email" type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <SettingsInputRow id="invite-email" label="Email" aria-label="invite email" type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         <SettingsSelectRow label="Role" value={role} options={[...ROLES]} onValueChange={(v) => setRole(v)} />
-        <SettingsGroupFooter
-          action={
-            <Button type="submit" size="sm" disabled={pending || !email.includes('@')}>
-              Invite
-            </Button>
-          }
-        >
-          They get an email with a link and a code.
-        </SettingsGroupFooter>
       </SettingsGroup>
       <SettingsStatus saved={sent} error={error} />
       {pendingInvites.length > 0 && (
@@ -343,7 +323,7 @@ function Invite({ place, org, detail }: { place: CloudPlace; org: CloudOrg; deta
         </SettingsGroup>
       )}
       <SettingsStatus error={cancel.error} />
-    </>
+    </SettingsSection>
   )
 }
 
@@ -360,7 +340,6 @@ function Leave({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner:
       <SettingsGroup label="danger zone">
         <SettingsRow
           label="Leave organization"
-          description="You lose its chats and servers"
           control={
             <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(async () => (await place.home.actions.cloudOrgAction('leave', { organizationId: org.id }), gone()))}>
               Leave

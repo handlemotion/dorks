@@ -23,7 +23,7 @@ export function SettingsSection({ title, description, actions, children }: { tit
   // `data-settings-section` and the id are what the page's table of contents lists and scrolls to (SettingsToc.tsx).
   return (
     <section id={sectionId(title)} data-settings-section={title} aria-label={title} className={cn('flex min-w-0 scroll-mt-8 flex-col', description ? 'gap-3' : 'gap-2')}>
-      <div className="flex min-h-7 items-center justify-between gap-3 px-4">
+      <div className="flex min-h-7 items-center justify-between gap-3 ps-4 pe-3">
         <div className="min-w-0">
           <h2 className="text-sm text-muted-foreground">{title}</h2>
           {description && <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{description}</p>}
@@ -44,11 +44,15 @@ export const sectionId = (title: string) =>
 
 const GROUP = '@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface dark:border-transparent'
 
-/** A raised column of rows. Pass `onSubmit` to make it a form (its Save button lives in a `SettingsGroupFooter`). */
-export function SettingsGroup({ children, className, onSubmit, label }: { children: ReactNode; className?: string; onSubmit?: () => void; label?: string }) {
+/**
+ * A raised column of rows. Pass `onSubmit` and `id` to make it a form: its Save button is a `SettingsSaveButton` in the section's title
+ * row (`actions`), pointing at the form by `id`. Never a button beside an input or a footer under the rows.
+ */
+export function SettingsGroup({ children, className, onSubmit, label, id }: { children: ReactNode; className?: string; onSubmit?: () => void; label?: string; id?: string }) {
   if (onSubmit)
     return (
       <form
+        id={id}
         aria-label={label}
         className={cn(GROUP, className)}
         onSubmit={(e) => {
@@ -75,13 +79,15 @@ export function SettingsGroupBody({ children, className, ...props }: ComponentPr
   )
 }
 
-/** A group's last row when its rows are saved together: what saving does on the left, the button on the right. */
-export function SettingsGroupFooter({ children, action }: { children?: ReactNode; action: ReactNode }) {
+/**
+ * The Save of a form group, in its section's title row: it submits the form by id, so it can sit outside it. Disabled until something
+ * changed; `label` for what it does when it is not saving (Add, Invite).
+ */
+export function SettingsSaveButton({ form, disabled, pending, label = 'Save' }: { form: string; disabled?: boolean; pending?: boolean; label?: string }) {
   return (
-    <div className="flex min-h-13 flex-col items-stretch gap-3 bg-app/40 py-2.5 ps-4 pe-3 @md:flex-row @md:items-center @md:justify-between @md:gap-4">
-      <div className="min-w-0 text-xs text-pretty text-muted-foreground">{children}</div>
-      <div className="flex shrink-0 items-center gap-2">{action}</div>
-    </div>
+    <Button type="submit" form={form} size="sm" disabled={disabled || pending}>
+      {pending ? 'Saving…' : label}
+    </Button>
   )
 }
 
@@ -118,33 +124,19 @@ export function SettingsRow({ control, className, ...text }: SettingsRowProps) {
   )
 }
 
-/** Every settings input is this one size: as tall as the small buttons and selects beside it. */
-export const SETTINGS_INPUT = 'h-8 min-w-0 flex-1 @md:w-56 @md:flex-none'
+/** Every settings input is this one size: 250px wide (the row's width on a phone), as tall as the small buttons and selects. */
+export const SETTINGS_INPUT = 'h-8 w-full min-w-0 @md:w-[250px] @md:flex-none'
 
-/** A short text value edited in place; `trailing` is the button that commits it, if the row saves on its own. */
+/** A short text value edited in place. Nothing sits beside the input: its form's Save is in the section's title row. */
 export function SettingsInputRow({
   id,
   icon,
   label,
   description,
-  trailing,
   inputClassName,
   ...input
-}: Omit<ComponentProps<'input'>, 'id' | 'className'> & { id: string; icon?: SettingsIcon; label: ReactNode; description?: ReactNode; trailing?: ReactNode; inputClassName?: string }) {
-  return (
-    <SettingsRow
-      icon={icon}
-      label={label}
-      description={description}
-      htmlFor={id}
-      control={
-        <>
-          <Input id={id} className={cn(SETTINGS_INPUT, inputClassName)} {...input} />
-          {trailing}
-        </>
-      }
-    />
-  )
+}: Omit<ComponentProps<'input'>, 'id' | 'className'> & { id: string; icon?: SettingsIcon; label: ReactNode; description?: ReactNode; inputClassName?: string }) {
+  return <SettingsRow icon={icon} label={label} description={description} htmlFor={id} control={<Input id={id} className={cn(SETTINGS_INPUT, inputClassName)} {...input} />} />
 }
 
 /** How a value reads: data, a state (Not set), a failure, or done. */

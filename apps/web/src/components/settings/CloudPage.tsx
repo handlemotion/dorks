@@ -8,7 +8,19 @@ import { usePending } from '../../lib/pending'
 import { orgName, useCloudInvitations, useCloudPlace } from '../CloudPlace'
 import { EmptyState } from '../EmptyState'
 import { OrgMark } from '../OrgSwitcher'
-import { SettingsGroup, SettingsInputRow, SettingsLoadError, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, StatusDot } from './kit'
+import {
+  SettingsGroup,
+  SettingsInputRow,
+  SettingsSaveButton,
+  SettingsLoadError,
+  SettingsPageSkeleton,
+  SettingsRow,
+  SettingsSection,
+  SettingsSections,
+  SettingsSkeletonGroup,
+  SettingsStatus,
+  StatusDot,
+} from './kit'
 import { PictureRow } from './PictureRow'
 import { initials } from '../Teammates'
 
@@ -65,7 +77,7 @@ function SignedIn() {
             control={
               <Button
                 size="sm"
-                variant="outline"
+                variant="destructive"
                 disabled={pending}
                 onClick={() =>
                   void run(async () => {
@@ -137,8 +149,9 @@ function Profile({ user }: { user: CloudUser }) {
   const [saved, setSaved] = useState(false)
   const { run, pending, error } = usePending()
   return (
-    <SettingsSection title="Profile">
+    <SettingsSection title="Profile" actions={<SettingsSaveButton form="profile-form" disabled={!name.trim() || name.trim() === user.name} pending={pending} />}>
       <SettingsGroup
+        id="profile-form"
         label="profile"
         onSubmit={() => {
           setSaved(false)
@@ -153,20 +166,7 @@ function Profile({ user }: { user: CloudUser }) {
           onUpload={(p) => actions.cloudSetAvatar(p)}
           onRemove={() => actions.cloudRemoveAvatar()}
         />
-        <SettingsInputRow
-          id="account-name"
-          label="Name"
-          aria-label="your name"
-          value={name}
-          maxLength={80}
-          autoComplete="name"
-          onChange={(e) => (setName(e.target.value), setSaved(false))}
-          trailing={
-            <Button type="submit" size="sm" variant="outline" disabled={pending || !name.trim() || name.trim() === user.name}>
-              Save
-            </Button>
-          }
-        />
+        <SettingsInputRow id="account-name" label="Name" aria-label="your name" value={name} maxLength={80} autoComplete="name" onChange={(e) => (setName(e.target.value), setSaved(false))} />
       </SettingsGroup>
       <SettingsStatus saved={saved} error={error} />
     </SettingsSection>
@@ -206,7 +206,7 @@ function Sessions() {
       title="Devices"
       actions={
         others.length > 1 ? (
-          <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.cloudSignOutOthers())}>
+          <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(() => actions.cloudSignOutOthers())}>
             Sign out all others
           </Button>
         ) : undefined
@@ -226,7 +226,7 @@ function Sessions() {
                 s.current ? (
                   <span className="text-xs text-muted-foreground">This session</span>
                 ) : (
-                  <Button size="sm" variant="outline" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
+                  <Button size="sm" variant="destructive" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
                     Sign out
                   </Button>
                 )
@@ -255,39 +255,30 @@ function Invitations() {
       void navigate({ to: '/dorks', search: {} })
     })
   return (
-    <SettingsSection title="Invitations">
-      <SettingsGroup label="invitations">
-        {invitations.map((i) => (
-          <SettingsRow
-            key={i.id}
-            label={i.organizationName ?? 'An organization'}
-            description={`${i.inviterEmail ? `From ${i.inviterEmail}, as` : 'As'} ${i.role}`}
-            control={
-              <>
-                <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
-                  Decline
-                </Button>
-                <Button size="sm" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>
-                  Join
-                </Button>
-              </>
-            }
-          />
-        ))}
-        <SettingsInputRow
-          id="invite-code"
-          label="Invitation code"
-          description={invitations.length ? 'From an invitation email' : 'No invitations waiting. Have a code from an email?'}
-          aria-label="invitation code"
-          autoComplete="off"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          trailing={
-            <Button size="sm" variant="outline" disabled={!code.trim()} onClick={() => void navigate({ to: '/invite/$id', params: { id: code.trim() } })}>
-              Open
-            </Button>
-          }
-        />
+    <SettingsSection title="Invitations" actions={<SettingsSaveButton form="invite-code-form" label="Open" disabled={!code.trim()} />}>
+      {invitations.length > 0 && (
+        <SettingsGroup label="invitations">
+          {invitations.map((i) => (
+            <SettingsRow
+              key={i.id}
+              label={i.organizationName ?? 'An organization'}
+              description={`${i.inviterEmail ? `From ${i.inviterEmail}, as` : 'As'} ${i.role}`}
+              control={
+                <>
+                  <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
+                    Decline
+                  </Button>
+                  <Button size="sm" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>
+                    Join
+                  </Button>
+                </>
+              }
+            />
+          ))}
+        </SettingsGroup>
+      )}
+      <SettingsGroup id="invite-code-form" label="invitation code" onSubmit={() => void navigate({ to: '/invite/$id', params: { id: code.trim() } })}>
+        <SettingsInputRow id="invite-code" label="Invitation code" aria-label="invitation code" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
       </SettingsGroup>
       <SettingsStatus error={error} />
     </SettingsSection>

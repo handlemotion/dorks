@@ -77,6 +77,7 @@ No drop shadows (dropdown menus excepted), minimal borders, a flat off-white app
 - **Buttons and inputs are 6px** (`--control-radius`), not pills. Only onboarding's step buttons are pills.
 - Verify UI headless (Playwright, headless Chromium); never launch a headed browser or take over the screen.
 - Use the shadcn preset tokens and components (`@dorks/ui`), not bespoke CSS. The preset code and how to change it are in `packages/ui/README.md`.
+- **No button beside an input.** Settings inputs are a fixed 250px, alone in their row; a form's Save (or Add, Invite) is a `SettingsSaveButton` in its section's title row, never next to the input or in a footer under the group. Destructive actions, sign out included, are `variant="destructive"`. [DESIGN.md](DESIGN.md), "Settings pages".
 - **Empty states** all use `EmptyState` (`apps/web/src/components/EmptyState.tsx`, on shadcn's `Empty`), top to bottom:
   1. a small figure from `@lucasmarkes/hairline` (an object shown holding nothing: a bare drawer, a laptop with a blank screen), never an icon or a sad face. Pick one of its 33 figures and add it to `FIGURES`; when none fits, make one with `/hairline-create`;
   2. one or two lines: a short title (`No artifacts yet`), and a one-sentence description only when it says what will show up or how;

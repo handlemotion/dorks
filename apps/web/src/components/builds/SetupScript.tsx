@@ -3,7 +3,7 @@ import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Textarea } from '@dorks/ui/textarea'
-import { SettingsGroup, SettingsGroupFooter, SettingsSection, SettingsStatus } from '../settings/kit'
+import { SettingsGroup, SettingsSaveButton, SettingsSection, SettingsStatus } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { Runs } from './Runs'
 
@@ -15,13 +15,23 @@ export function SetupScript({ build }: { build: BuildView }) {
   return (
     <SettingsSection
       title="Setup script"
+      actions={
+        text !== build.setupScript && (
+          <>
+            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setText(build.setupScript)}>
+              Discard
+            </Button>
+            <SettingsSaveButton form="setup-script-form" pending={pending} />
+          </>
+        )
+      }
       description={
         <>
           Runs once while building, as <code>user</code> with sudo. Stops at the first failure.
         </>
       }
     >
-      <SettingsGroup label="setup script form" onSubmit={() => void run(() => actions.updateBuild(build.id, { setupScript: text }))}>
+      <SettingsGroup id="setup-script-form" label="setup script form" onSubmit={() => void run(() => actions.updateBuild(build.id, { setupScript: text }))}>
         <Textarea
           aria-label="setup script"
           rows={8}
@@ -31,22 +41,6 @@ export function SetupScript({ build }: { build: BuildView }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        {text !== build.setupScript && (
-          <SettingsGroupFooter
-            action={
-              <>
-                <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setText(build.setupScript)}>
-                  Discard
-                </Button>
-                <Button type="submit" size="sm" disabled={pending}>
-                  Save
-                </Button>
-              </>
-            }
-          >
-            Unsaved changes
-          </SettingsGroupFooter>
-        )}
       </SettingsGroup>
       <SettingsStatus error={error} />
     </SettingsSection>

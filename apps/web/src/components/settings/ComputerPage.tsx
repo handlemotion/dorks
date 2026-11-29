@@ -32,17 +32,10 @@ export function ComputerPage({ settings }: { settings: Settings }) {
     <SettingsSections>
       <SettingsSection title="Local access">
         <SettingsGroup>
-          <SettingsSelectRow
-            label="Agents can ask"
-            description="To use CLIs and files that only exist here"
-            value={access.enabled ? 'ask' : 'off'}
-            options={MODES}
-            onValueChange={(v) => void run(() => actions.setLocalAccess(v === 'ask'))}
-          />
+          <SettingsSelectRow label="Agents can ask" value={access.enabled ? 'ask' : 'off'} options={MODES} onValueChange={(v) => void run(() => actions.setLocalAccess(v === 'ask'))} />
           <SettingsRow
             label="Always allow"
             htmlFor="local-always-allow"
-            description="Sessions use this computer without asking"
             control={<Switch id="local-always-allow" checked={always} disabled={pending || !access.enabled} onCheckedChange={(v) => void run(() => actions.updateSettings({ localAlwaysAllow: v }))} />}
           />
         </SettingsGroup>
@@ -62,7 +55,7 @@ export function ComputerPage({ settings }: { settings: Settings }) {
           {access.sessions.map((s) => (
             <SessionRow key={s.dorkId} session={s} />
           ))}
-          {!access.sessions.length && <SettingsRow label="No sessions allowed" description="Sessions you allow from a chat show here" />}
+          {!access.sessions.length && <SettingsRow label="No sessions allowed" />}
         </SettingsGroup>
       </SettingsSection>
       <PhoneSection />
