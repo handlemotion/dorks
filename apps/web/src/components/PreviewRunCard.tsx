@@ -13,7 +13,7 @@ const short = (sha: string) => sha.slice(0, 7)
 
 function state(run: PreviewRun) {
   if (run.status === 'failed') return { label: 'Could not run', className: 'text-destructive' }
-  if (run.status === 'running' || !run.verdict) return { label: 'Testing like production', className: 'text-foreground' }
+  if (run.status === 'running' || !run.verdict) return { label: 'Preview', className: 'text-foreground' }
   if (run.verdict === 'success') return { label: 'No regression', className: 'text-emerald-700 dark:text-emerald-400' }
   if (run.verdict === 'failure') return { label: 'Regressed', className: 'text-destructive' }
   return { label: 'Inconclusive', className: 'text-muted-foreground' }
@@ -24,7 +24,7 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
   const now = useNow(run.status === 'running')
   const took = workedFor((run.finishedAt ?? now) - run.startedAt)
   const s = state(run)
-  const what = short(run.baseSha) + ' → ' + (run.draft ? 'your changes' : short(run.headSha))
+  const what = short(run.baseSha) + ' → ' + (run.draft ? 'uncommitted' : short(run.headSha))
   return (
     <section
       role={run.status === 'failed' || run.verdict === 'failure' ? 'alert' : 'status'}
@@ -34,19 +34,21 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
       data-verdict={run.verdict ?? undefined}
       className="my-2 flex min-w-0 flex-col gap-1"
     >
-      <PreviewScene run={run} className="max-w-[640px]">
-        <p className={'text-sm font-medium ' + s.className}>{s.label}</p>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          Preview environment · {what}
-          {took ? ' · ' + took : ''}
-        </p>
-        {run.status === 'done' && run.checkUrl && (
-          <a href={run.checkUrl} target="_blank" rel="noreferrer" className="mt-0.5 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
-            View the check
-          </a>
-        )}
-        {run.status === 'done' && !run.checkUrl && run.draft && <p className="text-xs text-muted-foreground">Uncommitted changes: no check posted</p>}
-      </PreviewScene>
+      <PreviewScene
+        run={run}
+        link={run.checkUrl}
+        className="max-w-[640px]"
+        header={
+          <>
+            <span className={s.className}>{s.label}</span>
+            <span className="text-muted-foreground tabular-nums">
+              {' · '}
+              {what}
+              {took ? ' · ' + took : ''}
+            </span>
+          </>
+        }
+      />
       <ol className="sr-only">
         {run.steps.map((step, i) => (
           <li key={i}>

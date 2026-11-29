@@ -70,8 +70,8 @@ export function toneOf(run: PreviewRun): Tone {
 
 const GUIDE = 'stroke-muted-foreground/35'
 
-/** The run as a scene. Its children float in its top-left corner: what the run compares and how it stands. */
-export function PreviewScene({ run, className, children }: { run: PreviewRun; className?: string; children?: React.ReactNode }) {
+/** The run as a scene: the island, and one column of words beside it (the header, then each reached floor). The last floor links to link once the run is done. */
+export function PreviewScene({ run, header, link, className }: { run: PreviewRun; header?: React.ReactNode; link?: string | null; className?: string }) {
   const n = run.steps.length
   const tone = toneOf(run)
   const vh = n * (TH + GAP) + 9
@@ -105,7 +105,15 @@ export function PreviewScene({ run, className, children }: { run: PreviewRun; cl
   const id = 'sc-' + run.id.replace(/[^a-z0-9]/gi, '').slice(0, 12)
   // where a floor's label sits: level with the floor's right corner, out to the right of the volume
   const right = slab.reduce((b, q) => (P(q[0], q[1], 0)[0] > P(b[0], b[1], 0)[0] ? q : b))
-  const labelX = P(SIDE + pad, -pad, 0)[0] + 26
+  // the words' column: clear of the volume's right edge, through the camera
+  const col = tx + P(SIDE + pad, -pad, 0)[0] * zoom + 16
+  // each reached floor's anchor on screen, through the camera
+  const rows = run.steps.flatMap((step, i) => {
+    if (step.state === 'pending') return []
+    const [x, y] = P(right[0], right[1], zOf(i) + TH / 2)
+    const current = step.state === 'running' || step.state === 'failed' || (!live && i === n - 1)
+    return [{ i, current, ax: tx + x * zoom, ay: ty + y * zoom }]
+  })
   return (
     <div className={cn('relative w-full', TONES[tone], className)}>
       <svg viewBox={'0 0 ' + VB_W + ' ' + VB_H} className="block h-auto w-full overflow-visible" aria-hidden>
@@ -157,45 +165,44 @@ export function PreviewScene({ run, className, children }: { run: PreviewRun; cl
           })}
           <path d={d(ring(vol, vh))} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6" />
           <path d={near.map(drop).join('')} fill="none" className={GUIDE} strokeWidth={0.6} strokeDasharray="1.6 1.6" />
-          {/* each reached floor's name, in the scene, on a leader from its corner */}
-          {run.steps.map((step, i) => {
-            if (step.state === 'pending') return null
-            const [ax, ay] = P(right[0], right[1], zOf(i) + TH / 2)
-            const current = step.state === 'running' || step.state === 'failed' || (!live && i === n - 1)
-            return (
-              <g key={'l' + i} className="motion-safe:animate-[sc-fade_500ms_ease-out_both]">
-                <path
-                  d={'M' + (ax + 3) + ' ' + ay + 'L' + (labelX - 6) + ' ' + ay}
-                  fill="none"
-                  className={current ? 'stroke-foreground/40' : GUIDE}
-                  strokeWidth={0.5}
-                  strokeDasharray={current ? undefined : '1.4 1.6'}
-                />
-                <circle cx={ax + 2} cy={ay} r={1.1} className={current ? 'fill-foreground/60' : 'fill-muted-foreground/50'} />
-                <text
-                  x={labelX}
-                  y={ay}
-                  dominantBaseline="middle"
-                  className={cn('font-sans', current ? 'fill-foreground' : 'fill-muted-foreground')}
-                  style={{ fontSize: current ? 8.6 : 7.4, fontWeight: current ? 500 : 400 }}
-                >
-                  {step.label}
-                  {step.detail && (
-                    <tspan className={step.state === 'failed' ? 'fill-destructive' : 'fill-muted-foreground'} style={{ fontSize: 7 }} dx={6}>
-                      {step.detail}
-                    </tspan>
-                  )}
-                </text>
-              </g>
-            )
-          })}
         </g>
+        {/* leaders: from each reached floor, through the camera, to the one column the words stand in */}
+        {rows.map((r) => (
+          <path
+            key={r.i}
+            d={'M' + (r.ax + 2) + ' ' + r.ay + 'L' + (col - 4) + ' ' + r.ay}
+            fill="none"
+            className={r.current ? 'stroke-foreground/35' : GUIDE}
+            strokeWidth={0.5}
+            strokeDasharray={r.current ? undefined : '1.4 1.6'}
+            style={{ transition: 'd 900ms ' + EASE }}
+          />
+        ))}
       </svg>
-      {children && (
-        <div className="pointer-events-none absolute top-1 flex flex-col gap-0.5 [&_a]:pointer-events-auto" style={{ left: ((labelX - 8) / VB_W) * 100 + '%' }}>
-          {children}
-        </div>
-      )}
+      {/* the words: one column, one size, one weight; the floor in play in the foreground colour */}
+      <div className="absolute top-0 right-0 bottom-0" style={{ left: (col / VB_W) * 100 + '%', transition: 'left 900ms ' + EASE }}>
+        {header && <div className="absolute top-1 left-0 max-w-full truncate text-sm">{header}</div>}
+        {rows.map((r) => {
+          const step = run.steps[r.i]!
+          const text = (
+            <>
+              <span className={r.current ? 'text-foreground' : 'text-muted-foreground'}>{step.label}</span>
+              {step.detail && <span className={step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>{step.detail}</span>}
+            </>
+          )
+          const cls = 'absolute left-0 flex max-w-full -translate-y-1/2 gap-2 truncate text-sm leading-5 motion-safe:animate-[sc-fade_500ms_ease-out_both]'
+          const style = { top: (r.ay / VB_H) * 100 + '%', transition: 'top 900ms ' + EASE }
+          return link && r.i === n - 1 && run.status === 'done' ? (
+            <a key={r.i} href={link} target="_blank" rel="noreferrer" className={cls + ' hover:[&>span]:text-foreground'} style={style}>
+              {text}
+            </a>
+          ) : (
+            <p key={r.i} className={cls} style={style}>
+              {text}
+            </p>
+          )
+        })}
+      </div>
     </div>
   )
 }
