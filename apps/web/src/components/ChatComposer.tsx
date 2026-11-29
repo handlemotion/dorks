@@ -124,6 +124,15 @@ function updateDraft(key: string, next: (current: Pending[]) => Pending[]) {
   draftListeners.forEach((listener) => listener())
 }
 
+/**
+ * Attaches images already on the server (a queued message taken back into the composer) to `draftKey`'s next message, after the ones
+ * attached there; `preview` is the server's image URL.
+ */
+export function restoreAttachments(draftKey: string, images: { id: string; name: string; preview: string }[]) {
+  if (!images.length) return
+  updateDraft(draftKey, (current) => [...current, ...images.map((i) => ({ key: crypto.randomUUID(), name: i.name, preview: i.preview, state: 'done' as const, imageId: i.id }))])
+}
+
 /** Images attached to the next message: added, uploaded at once, removed, and cleared once sent. Kept per `draftKey` across visits. */
 function useAttachments(upload: ((file: File) => Promise<string>) | undefined, draftKey: string | undefined) {
   const ownKey = useId()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { interrupt, queueMessage, takeQueued } from "../src/services/dorks";
+import { interrupt, queueMessage, reorderQueue, takeQueued } from "../src/services/dorks";
 import { insert } from "../src/db";
 import { harness } from "./harness";
 
@@ -18,7 +18,7 @@ const setup = () => {
         .map((c) => ({ t: "ack", id: c.cid })),
     );
   const queue = (id: string, text: string) => queueMessage(h.app, id, text);
-  const queued = (id: string) => h.app.db.all("SELECT text FROM queued_messages WHERE dork_id = ? ORDER BY created_at, rowid", id).map((r) => r.text);
+  const queued = (id: string) => h.app.db.all("SELECT text FROM queued_messages WHERE dork_id = ? ORDER BY position, created_at, rowid", id).map((r) => r.text);
   const sent = (id: string) => h.events(id).flatMap((e) => (e.body.type === "user_message" ? [e.body.text] : []));
   return { h, turnIdle, ackAll, queue, queued, sent };
 };
@@ -120,5 +120,19 @@ describe("queued messages", () => {
     takeQueued(s.h.app, id, b!, false);
     expect(s.queued(id)).toEqual([]);
     expect(() => takeQueued(s.h.app, id, b!, true)).toThrow();
+  });
+
+  it("go out in the order the owner dragged them into, keeping one queued meanwhile", () => {
+    const s = setup();
+    const id = s.h.seed("working");
+    for (const t of ["a", "b", "c"]) s.queue(id, t);
+    const [a, b, c] = s.h.app.db.all("SELECT id FROM queued_messages WHERE dork_id = ? ORDER BY position", id).map((r) => r.id as string);
+    s.queue(id, "d"); // queued after the owner picked the order up: not named, it keeps its place at the end
+    reorderQueue(s.h.app, id, [c!, "gone", a!, b!]);
+    expect(s.queued(id)).toEqual(["c", "a", "b", "d"]);
+    s.turnIdle(id);
+    expect(s.sent(id)).toEqual(["c"]);
+    s.queue(id, "e");
+    expect(s.queued(id)).toEqual(["a", "b", "d", "e"]);
   });
 });

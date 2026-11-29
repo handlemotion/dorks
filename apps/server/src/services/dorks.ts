@@ -255,7 +255,8 @@ export function queueMessage(app: App, dorkId: string, text: string, by?: By): {
     const n = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM queued_messages WHERE dork_id = ?", dorkId)?.n ?? 0;
     if (n >= MAX_QUEUED_MESSAGES) fail("limit", `at most ${MAX_QUEUED_MESSAGES} messages can wait in the queue`);
     claimImages(app, dorkId, t);
-    app.db.run("INSERT INTO queued_messages (id, dork_id, text, created_at, sent_by) VALUES (?, ?, ?, ?, ?)", app.uuid(), dorkId, t, app.now(), by ? JSON.stringify(by) : null);
+    const last = app.db.get<{ p: number | null }>("SELECT MAX(position) AS p FROM queued_messages WHERE dork_id = ?", dorkId)?.p ?? 0;
+    app.db.run("INSERT INTO queued_messages (id, dork_id, text, created_at, sent_by, position) VALUES (?, ?, ?, ?, ?, ?)", app.uuid(), dorkId, t, app.now(), by ? JSON.stringify(by) : null, last + 1);
     touch(app, { t: "dork", dorkId });
     return { queued: true };
   });
@@ -270,6 +271,21 @@ export function takeQueued(app: App, dorkId: string, queuedId: string, send: boo
     app.db.run("DELETE FROM queued_messages WHERE id = ?", queuedId);
     touch(app, { t: "dork", dorkId });
     if (send) deliverNow(app, dork, row.text, undefined, row.sent_by ? (JSON.parse(row.sent_by) as By) : undefined);
+  });
+}
+
+/**
+ * Puts the queue in the order of `ids` (the composer's drag handle). Ids no longer queued (one just went out) are skipped, and a
+ * message queued meanwhile that `ids` does not name keeps its place after them, so a reorder racing the queue never loses a message.
+ */
+export function reorderQueue(app: App, dorkId: string, ids: string[]) {
+  app.db.tx(() => {
+    owned(app, dorkId);
+    const current = app.db.all("SELECT id FROM queued_messages WHERE dork_id = ? ORDER BY position, created_at, rowid", dorkId).map((r) => r.id as string);
+    const named = ids.filter((qid, i) => current.includes(qid) && ids.indexOf(qid) === i);
+    const order = [...named, ...current.filter((qid) => !named.includes(qid))];
+    order.forEach((qid, i) => app.db.run("UPDATE queued_messages SET position = ? WHERE id = ?", i + 1, qid));
+    touch(app, { t: "dork", dorkId });
   });
 }
 

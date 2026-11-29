@@ -206,7 +206,7 @@ export const isUnread = (d: Pick<DorkRow, "repliedAt" | "readAt">): boolean => d
 export type QueuedMessage = { id: string; text: string; createdAt: number; by?: { id: string; name: string } };
 
 export const queuedMessagesOf = (db: Db, dorkId: string): QueuedMessage[] =>
-  db.all("SELECT id, text, created_at, sent_by FROM queued_messages WHERE dork_id = ? ORDER BY created_at, rowid", dorkId).map((r) => {
+  db.all("SELECT id, text, created_at, sent_by FROM queued_messages WHERE dork_id = ? ORDER BY position, created_at, rowid", dorkId).map((r) => {
     const by = json<{ id: string; name: string }>(r.sent_by);
     return { id: r.id as string, text: r.text as string, createdAt: r.created_at as number, ...(by ? { by: { id: by.id, name: by.name } } : {}) };
   });

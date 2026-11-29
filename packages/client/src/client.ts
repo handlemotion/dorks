@@ -845,6 +845,11 @@ export class DorksClient {
       this.invalidate(`dork:${id}`);
       if (send) this.events(id).requestTail();
     },
+    /** Puts the queue in this order (the composer's drag handle). */
+    reorderQueue: async (id: string, ids: string[]) => {
+      await this.api.reorderQueue(id, ids);
+      this.invalidate(`dork:${id}`);
+    },
     addComment: async (id: string, input: NewComment) => {
       const r = await this.api.addComment(id, input);
       this.invalidate(`comments:${id}`);

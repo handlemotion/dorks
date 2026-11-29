@@ -1000,6 +1000,17 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     [
+      "PUT queue",
+      ({ body, res }, d) => {
+        const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];
+        const queue = d.queue ?? [];
+        const named = ids.flatMap((qid) => queue.filter((q) => q.id === qid));
+        d.queue = [...new Set([...named, ...queue])];
+        broadcast({ t: "dork", dorkId: d.id });
+        return json(res, 200, {});
+      },
+    ],
+    [
       "POST interrupt",
       ({ res }, d) => {
         if (d.state === "working") {

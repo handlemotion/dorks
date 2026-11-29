@@ -12,6 +12,7 @@ import {
   markRead,
   queueMessage,
   removeDork,
+  reorderQueue,
   renameDork,
   sendMessage,
   setArchived,
@@ -41,6 +42,7 @@ const CreateDork = Schema.Struct({
 });
 const Mode = Schema.Struct({ mode: Loose });
 const Text = Schema.Struct({ text: Loose });
+const QueueOrder = Schema.Struct({ ids: Schema.Array(Schema.String) });
 const Title = Schema.Struct({ title: Loose });
 const Theme = Schema.Struct({ theme: Loose });
 const Archived = Schema.Struct({ archived: Schema.Boolean });
@@ -131,6 +133,15 @@ export const dorkRoutes: Routes = (api, app) => {
         Effect.tap(() => drive(c)),
         Effect.flatMap((b) => service((a) => queueMessage(a, id(c), str(b.text), byOfRequest(c, a)))),
         Effect.map((r) => c.json(r)),
+      ),
+    ),
+  );
+  api.put(
+    "/api/dorks/:id/queue",
+    on((c) =>
+      body(c, QueueOrder).pipe(
+        Effect.flatMap((b) => service((a) => reorderQueue(a, id(c), [...b.ids]))),
+        ok(c),
       ),
     ),
   );

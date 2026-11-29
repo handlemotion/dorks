@@ -88,8 +88,9 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `PATCH /api/dorks/:id` | `{title}` | `{}` |
 | `DELETE /api/dorks/:id` | | `{}` (box is destroyed in the background, then rows are purged) |
 | `POST /api/dorks/:id/messages` | `{text}` | `{}`. While the agent works the message steers the running turn (Claude reads it at its next tool call); otherwise it starts a turn |
-| `POST /api/dorks/:id/queue` | `{text}` | `{queued}`. While a turn runs (`creating`, `waking`, `working`) the message waits in the dork's `queue`; each queued message goes out as its own turn when the current one ends, oldest first (the machine's `release_queue`). A Stop holds the queue until a turn ends again. With no turn running it is sent at once (`queued: false`). At most 20 |
-| `DELETE /api/dorks/:id/queue/:queuedId` | | `{}`: removes a queued message |
+| `POST /api/dorks/:id/queue` | `{text}` | `{queued}`. While a turn runs (`creating`, `waking`, `working`) the message waits in the dork's `queue`; each queued message goes out as its own turn when the current one ends, in the queue's order (oldest first unless reordered) (the machine's `release_queue`). A Stop holds the queue until a turn ends again. With no turn running it is sent at once (`queued: false`). At most 20 |
+| `PUT /api/dorks/:id/queue` | `{ids}` | `{}`: reorders the queue (the composer's drag handle); ids no longer queued are skipped, a message `ids` leaves out keeps its place after them |
+| `DELETE /api/dorks/:id/queue/:queuedId` | | `{}`: removes a queued message (the web app puts its text back in the composer) |
 | `POST /api/dorks/:id/queue/:queuedId/send` | | `{}`: sends a queued message now instead, steering the running turn |
 | `POST /api/dorks/:id/interrupt` | | `{}` |
 | `POST /api/dorks/:id/desktop` | `{theme?: "light"\|"dark"}` | `{url}`: a fresh live view of the dork's computer for an iframe ([computer use](computer-use.md)). Never stored or logged; minted per view because Boat's URL must be opened within 10 minutes. Error `sleeping` (409) unless the dork is `working` or `idle` (this never wakes it), `timeout` (504) while the stream is still starting. Under the sim it is a path to a stand-in page, `GET /sim/desktop` |
