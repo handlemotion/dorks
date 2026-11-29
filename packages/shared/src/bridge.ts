@@ -3,7 +3,7 @@ import { mcpServerConfig } from "./mcp";
 import { skillRef } from "./skills";
 import { agentCommand, filePath, MAX_AGENT_COMMANDS, MAX_FILE_PATHS } from "./mentions";
 import { notifyKind, prRef } from "./autonomy";
-import { buildService, MAX_BUILD_SERVICES } from "./builds";
+import { buildService, buildTwin, MAX_BUILD_SERVICES } from "./builds";
 import { DORK_MODES, dorkModeOf } from "./modes";
 
 /**
@@ -102,6 +102,8 @@ export const toBridge = z.discriminatedUnion("t", [
     skills: z.array(skillRef).max(200).optional(),
     // The dork's build's services (docs/services.md): what `service_start` can start. Absent: none (base machine, or an older server).
     services: z.array(buildService).max(MAX_BUILD_SERVICES).optional(),
+    // The build's Twin Engine (docs/services.md): what `prodlike_run` starts and replays when the repository has no .dorks/prodlike.json.
+    twin: buildTwin.nullable().optional(),
   }),
   z.object({ t: z.literal("user_message"), id: z.string(), text: z.string() }), // bridge dedupes by id
   notifyFrame(),

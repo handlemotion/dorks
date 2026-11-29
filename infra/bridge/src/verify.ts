@@ -202,7 +202,7 @@ export function parseVerdict(raw: string): { verdict: Verdict; what: string } | 
 }
 
 /** What the Stop hook tells the agent when its change was not exercised live. */
-export function verifyReason(what: string, services: ServiceSummary[]): string {
+export function verifyReason(what: string, services: ServiceSummary[], twin = false): string {
   const listed = services.map((s) => `\`${s.name}\`${s.port ? ` (port ${s.port}${s.preview ? ", opens as a preview" : ""})` : ""}`).join(", ");
   return [
     "Before you stop: test this change against the real running software, not only with unit tests or a typecheck." + (what ? ` ${what}` : ""),
@@ -210,6 +210,7 @@ export function verifyReason(what: string, services: ServiceSummary[]): string {
       ? `- Start what it needs. This box has prebuilt services, installed and warmed: start them with the dorks \`service_start\` tool (${listed}); \`service_logs\` shows their output. Otherwise start the server yourself in the background (on 0.0.0.0) and wait until it answers.`
       : "- Start what it needs, in the background (on 0.0.0.0), and wait until it answers. The dorks `service_start` tool does that for you (give it a name, the command and the port) and keeps its log.",
     "- Exercise the changed behaviour for real. For UI: show it with `preview_show` and look at it with `screenshot_share` (or Playwright against the running server), going through what changed. For a backend: send real requests (curl) to the changed endpoints and check the responses, the server's log and the data.",
+    ...(twin ? ["- A change to a route, a query or a migration: also run `prodlike_run` with the paths it touches, which compares it with the PR's base on production-like data."] : []),
     "- Unit tests, typecheck, lint, builds, mocks, jsdom and Vitest or Jest runs do not count as this check.",
     "- If it truly cannot run in this box (a credential or an external service it lacks), say exactly what is missing in your final answer instead.",
     "Then report what you ran and what you saw.",

@@ -14,6 +14,7 @@ import { AgentChanges } from './AgentChanges'
 import { SetupScript } from './SetupScript'
 import { Repositories } from './Repositories'
 import { Services } from './Services'
+import { TwinEngine } from './TwinEngine'
 import { Variables } from './Variables'
 import { MachineSize } from './MachineSize'
 import { Runs } from './Runs'
@@ -77,6 +78,7 @@ function BuildDetails({ build }: { build: BuildView }) {
         <Repositories build={build} />
         <SetupScript build={build} />
         <Services build={build} />
+        <TwinEngine build={build} />
         <Variables build={build} />
         <SettingsSection title="Machine">
           <MachineSize build={build} />

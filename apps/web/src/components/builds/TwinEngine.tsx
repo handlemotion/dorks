@@ -1,0 +1,209 @@
+import { useState } from 'react'
+import { CopyIcon } from 'lucide-react'
+import type { BuildTwin, BuildView, TwinRequest } from '@dorks/client'
+import { useDorksClient } from '@dorks/client/react'
+import { Button } from '@dorks/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
+import { Input } from '@dorks/ui/input'
+import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
+import { Textarea } from '@dorks/ui/textarea'
+import { EmptyState } from '../EmptyState'
+import { SettingsGroup, SettingsSection } from '../settings/kit'
+import { usePending } from '../../lib/pending'
+import { ROW, RowText } from './shared'
+
+// The build's Twin Engine (docs/services.md, "Twin Engine"): which service prodlike_run starts for a PR's base and head, the requests it
+// replays, and the app's database variable. Shown only by servers that have one (dorks-cloud): this Mac's server sends no `twin`.
+
+/** One request per line: the path, then optionally the route it is counted under and its weight, e.g. "/items/7 /items/:id 3". */
+export const loadText = (load: TwinRequest[] = []) =>
+  load.map((r) => [r.method && r.method !== 'GET' ? r.method : null, r.path, r.route ?? null, r.weight && r.weight !== 1 ? String(r.weight) : null].filter(Boolean).join(' ')).join('\n')
+
+const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
+
+export function parseLoad(text: string): { load: TwinRequest[]; error: string | null } {
+  const load: TwinRequest[] = []
+  for (const [i, raw] of text.split('\n').entries()) {
+    const words = raw.trim().split(/\s+/).filter(Boolean)
+    if (!words.length) continue
+    const method = METHODS.has(words[0]!.toUpperCase()) ? (words.shift()!.toUpperCase() as TwinRequest['method']) : undefined
+    const [path, ...rest] = words
+    if (!path?.startsWith('/')) return { load, error: `Line ${i + 1}: start with the path, like /api/items` }
+    const weight = rest.length && /^\d+(\.\d+)?$/.test(rest.at(-1)!) ? Number(rest.pop()) : undefined
+    const route = rest[0]
+    if (rest.length > 1 || (route && !route.startsWith('/'))) return { load, error: `Line ${i + 1}: a path, then optionally its route (/items/:id) and a weight` }
+    load.push({ path, ...(method && method !== 'GET' ? { method } : {}), ...(route ? { route } : {}), ...(weight ? { weight } : {}) })
+  }
+  return { load, error: null }
+}
+
+function summary(t: BuildTwin) {
+  return [t.ready ? `ready at ${t.ready}` : null, t.load?.length ? `${t.load.length} request${t.load.length === 1 ? '' : 's'}` : 'no requests yet'].filter(Boolean).join(' · ')
+}
+
+export function TwinEngine({ build }: { build: BuildView }) {
+  const [editing, setEditing] = useState(false)
+  const twin = build.twin
+  if (twin === undefined) return null
+  const runnable = build.services.filter((s) => s.port)
+  return (
+    <SettingsSection
+      title="Twin Engine"
+      description="Agents compare their change with the PR's base on this machine, each on a fresh copy of scrubbed production, and post the result as a check."
+      actions={
+        twin && (
+          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        )
+      }
+    >
+      {!twin ? (
+        <EmptyState figure="plug" title="Not set up" description={runnable.length ? 'Pick the service to start and the requests to replay.' : 'Add a service with a port first.'}>
+          {runnable.length > 0 && (
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+              Set up
+            </Button>
+          )}
+        </EmptyState>
+      ) : (
+        <SettingsGroup label="twin engine">
+          {twin.service && (
+            <div className={ROW}>
+              <CopyIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <RowText title={<span className="font-mono text-xs">{twin.service}</span>} description={summary(twin)} />
+            </div>
+          )}
+          {(twin.load ?? []).map((r) => (
+            <div key={`${r.method ?? 'GET'} ${r.path}`} className={ROW}>
+              <code className="min-w-0 flex-1 truncate font-mono text-xs">
+                {r.method && r.method !== 'GET' ? `${r.method} ` : ''}
+                {r.path}
+              </code>
+              {r.route && <span className="truncate font-mono text-xs text-muted-foreground">{r.route}</span>}
+              {r.weight && r.weight !== 1 && <span className="text-xs text-muted-foreground">×{r.weight}</span>}
+            </div>
+          ))}
+          {(twin.envVar || twin.migrations || twin.seed) && (
+            <div className={ROW}>
+              <RowText
+                title={twin.envVar ? <span className="font-mono text-xs">{twin.envVar}</span> : 'Database'}
+                description={
+                  [twin.orm, twin.migrations ? `migrate: ${twin.migrations}` : null, twin.seed ? `seed: ${twin.seed}` : null].filter(Boolean).join(' · ') ||
+                  'A branch of scrubbed production per session'
+                }
+              />
+            </div>
+          )}
+        </SettingsGroup>
+      )}
+      {editing && <TwinDialog build={build} onClose={() => setEditing(false)} />}
+    </SettingsSection>
+  )
+}
+
+function TwinDialog({ build, onClose }: { build: BuildView; onClose: () => void }) {
+  const { actions } = useDorksClient()
+  const runnable = build.services.filter((s) => s.port)
+  const t = build.twin ?? {}
+  const [service, setService] = useState(t.service ?? runnable[0]?.name ?? '')
+  const [ready, setReady] = useState(t.ready ?? '')
+  const [load, setLoad] = useState(loadText(t.load))
+  const [migrations, setMigrations] = useState(t.migrations ?? '')
+  const { run, pending, error } = usePending()
+  const parsed = parseLoad(load)
+  const save = (next: BuildTwin | null) =>
+    run(async () => {
+      await actions.updateBuild(build.id, { twin: next })
+      onClose()
+    })
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="contents"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (parsed.error) return
+            // Fields this dialog does not show (the database variable, the ORM, the seed, rounds) keep their value.
+            const { service: _s, ready: _r, load: _l, migrations: _m, ...rest } = t
+            void save({
+              ...rest,
+              service,
+              ...(ready.trim() ? { ready: ready.trim() } : {}),
+              ...(parsed.load.length ? { load: parsed.load } : {}),
+              ...(migrations.trim() ? { migrations: migrations.trim() } : {}),
+            })
+          }}
+        >
+          <DialogHeader className="gap-2">
+            <DialogTitle className="text-sm font-medium">Twin Engine</DialogTitle>
+            <DialogDescription className="text-sm leading-5">What an agent's A/B run starts and sends. A repository's own .dorks/prodlike.json, when it has one, takes precedence.</DialogDescription>
+          </DialogHeader>
+          <div data-slot="dialog-body" className="flex flex-col gap-4">
+            <div className="flex gap-3">
+              <Field className="flex-1">
+                <FieldLabel htmlFor="twin-service">Service</FieldLabel>
+                <NativeSelect id="twin-service" value={service} onChange={(e) => setService(e.target.value)}>
+                  {runnable.map((s) => (
+                    <NativeSelectOption key={s.name} value={s.name}>
+                      {s.name} (port {s.port})
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field className="w-40">
+                <FieldLabel htmlFor="twin-ready">Ready at</FieldLabel>
+                <Input id="twin-ready" aria-label="ready path" className="font-mono text-xs" placeholder="/health" value={ready} onChange={(e) => setReady(e.target.value)} />
+              </Field>
+            </div>
+            <Field>
+              <FieldLabel htmlFor="twin-load">Requests</FieldLabel>
+              <Textarea
+                id="twin-load"
+                aria-label="requests"
+                className="font-mono text-xs"
+                rows={5}
+                placeholder={'/api/items\n/api/items/7 /api/items/:id 3'}
+                value={load}
+                onChange={(e) => setLoad(e.target.value)}
+              />
+              <FieldDescription>
+                One per line: the path, then optionally the route it counts as and a weight. GET unless the line starts with a method; writes are sent only when Settings › Twin Engine allows them.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="twin-migrate">Migrations</FieldLabel>
+              <Input
+                id="twin-migrate"
+                aria-label="migrate command"
+                className="font-mono text-xs"
+                placeholder="npx prisma migrate deploy"
+                value={migrations}
+                onChange={(e) => setMigrations(e.target.value)}
+              />
+              <FieldDescription>Run on each half's own copy of the data before its requests.</FieldDescription>
+            </Field>
+            {(parsed.error || error) && (
+              <p role="alert" className="text-xs text-destructive">
+                {parsed.error ?? error}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            {build.twin && (
+              <Button type="button" variant="destructive" size="sm" className="me-auto" disabled={pending} onClick={() => void save(null)}>
+                Remove
+              </Button>
+            )}
+            <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
+            <Button type="submit" size="sm" disabled={pending || !service || !!parsed.error}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

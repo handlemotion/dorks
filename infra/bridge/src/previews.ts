@@ -67,7 +67,7 @@ export function previewMethods(
     // `prodlike`: the A/B run's calls (prodlike.ts). The server checks the run is this box's, compares and posts the check.
     prodlike: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
-      if (!["start", "report", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown prodlike action");
+      if (!["start", "report", "abort", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown prodlike action");
       return callBackend(t, log, () => t.prodlike(p), true);
     },
     // `build`: the machine_* MCP tools. The server validates everything and scopes it to this dork's build; this only forwards.

@@ -64,6 +64,52 @@ export const buildService = z.object({
 });
 export type BuildService = z.infer<typeof buildService>;
 
+/** Methods a Twin Engine request may use. Writes are sent only when the team allows them (dorks-cloud org settings, `writes`). */
+export const TWIN_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
+export const MAX_TWIN_REQUESTS = 50;
+const twinCommand = z.string().trim().min(1).max(2000);
+const urlPath = z
+  .string()
+  .trim()
+  .max(500)
+  .regex(/^\/[^\s]*$/, "a path starts with / and has no spaces, e.g. /api/items?page=2");
+
+/** One request of the Twin Engine's load: a path, and the parameterized route it is counted under ("/items/:id"). */
+export const twinRequest = z.object({
+  path: urlPath,
+  method: z.enum(TWIN_METHODS).optional(),
+  route: z.string().trim().min(1).max(200).optional(),
+  weight: z.number().min(0.1).max(100).optional(),
+});
+export type TwinRequest = z.infer<typeof twinRequest>;
+
+/** A URL with a password in it: never in a build (production's read URL goes through a secure form, dorks-cloud src/prodlike/setup.ts). */
+const CREDENTIAL_URL = /[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i;
+const noCredential = (v: string) => !CREDENTIAL_URL.test(v);
+const NO_CREDENTIAL = "never put a connection string with a password here: the owner gives production's read URL in a secure form";
+
+/**
+ * The Twin Engine of a build (docs/services.md, "Twin Engine"): how a session tests this machine's app like production. Data: the
+ * variable the app reads its Postgres URL from (dorks-cloud gives each box a branch of scrubbed production under it), the ORM and the
+ * migrate command. Run: which of the build's services `prodlike_run` starts for the PR's base and head, how it knows it is ready, the
+ * seed, and the load. A repository's own `.dorks/prodlike.json` overrides the run fields. Not part of the image (no spec hash):
+ * nothing in it runs at build time.
+ */
+export const buildTwin = z.object({
+  envVar: z.string().regex(VAR_NAME, "the variable the app reads its database URL from, e.g. DATABASE_URL").optional(),
+  orm: z.string().trim().min(1).max(40).optional(),
+  migrations: twinCommand.refine(noCredential, NO_CREDENTIAL).optional(),
+  evidence: z.string().trim().max(500).refine(noCredential, NO_CREDENTIAL).optional(),
+  service: z.string().regex(SERVICE_NAME, "the name of one of the build's services, e.g. web").optional(),
+  ready: urlPath.optional(),
+  seed: twinCommand.refine(noCredential, NO_CREDENTIAL).optional(),
+  load: z.array(twinRequest).max(MAX_TWIN_REQUESTS).optional(),
+  rounds: z.number().int().min(1).max(10).optional(),
+  requests: z.number().int().min(10).max(5000).optional(),
+  concurrency: z.number().int().min(1).max(32).optional(),
+});
+export type BuildTwin = z.infer<typeof buildTwin>;
+
 /** What changes the image. Variable values are not part of it; the names of variables exported while building are. */
 export interface BuildSpec {
   machineType: MachineType;
@@ -158,6 +204,8 @@ export interface DraftView {
   /** The build changed since the draft was started from it. */
   stale: boolean;
   updatedAt: number;
+  /** The Twin Engine the agent proposes (servers that have one: dorks-cloud). Absent: unchanged. */
+  twin?: BuildTwin | null;
 }
 
 export interface BuildView {
@@ -167,6 +215,8 @@ export interface BuildView {
   setupScript: string;
   repos: BuildRepo[];
   services: BuildService[];
+  /** The Twin Engine (docs/services.md). Absent: the server has none (this Mac); null: not set up for this build. */
+  twin?: BuildTwin | null;
   vars: BuildVarView[];
   rev: number;
   specHash: string;

@@ -1,4 +1,16 @@
-import { commandFrame, effortLevel, type EffortLevel, type CrewRole, type DorkMode, type FromBridge, type McpServerConfig, type PrRef, type SkillRef } from "@dorks/shared";
+import {
+  commandFrame,
+  effortLevel,
+  type EffortLevel,
+  type CrewRole,
+  type DorkMode,
+  type FromBridge,
+  type McpServerConfig,
+  type PrRef,
+  type SkillRef,
+  type BuildService,
+  type BuildTwin,
+} from "@dorks/shared";
 import { createHash } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -12,7 +24,7 @@ import type { Config } from "./config";
 import { GithubToken, helperCommand } from "./credentials";
 import { McpOAuthProxy, type ProxyRoute } from "./mcp-proxy";
 import { SecretInputs } from "./inputs";
-import { HookService, mcpConfigPath, settingsPath, userMcpServers, writeClaudeMcpConfig, writeClaudeSettings } from "./hooks";
+import { HookService, type TwinSummary, mcpConfigPath, settingsPath, userMcpServers, writeClaudeMcpConfig, writeClaudeSettings } from "./hooks";
 import { resolveIdentity, type Identity } from "./runas";
 import { EventPipeline } from "./events";
 import { prepareRepo, prepareWorkDir, SetupError } from "./git";
@@ -84,6 +96,8 @@ export class Bridge {
   private hooks: HookService;
   /** The build's services (services.ts): started on demand by the agent. */
   private services: Services;
+  /** The build's Twin Engine from configure (docs/services.md): what `prodlike_run` runs when the repository has no plan of its own. */
+  private twin: BuildTwin | null = null;
   private previewRpc: RpcMethods;
   /** Secure inputs (docs/secure-inputs.md): the owner's values, in memory only. */
   private inputs: SecretInputs;
@@ -165,6 +179,7 @@ export class Bridge {
       prs: this.prs,
       prStatus: prLookup(env, this.self[1], () => this.github.get()),
       services: () => this.services.summary(),
+      twin: () => this.twinSummary(),
       judge: (prompt) => this.judge(prompt),
       // The agents with a judge beside them (Haiku for Claude, Codex's lightest model); a crew coordinator writes no code.
       skipVerify: () => (this.provider !== "claude" && this.provider !== "codex") || this.role === "coordinator",
@@ -288,8 +303,28 @@ export class Bridge {
   }
 
   /** The local RPC table (rpc.ts): what the git helper, the `dorks` CLI and the `gh` shim can ask of this process. */
+  /** The build's services and Twin Engine from configure (absent from an older server: none). */
+  private setBuild(cfg: { services?: BuildService[]; twin?: BuildTwin | null }) {
+    this.services.set(cfg.services ?? []);
+    this.twin = cfg.twin ?? null;
+  }
+
+  /** The Twin Engine as the agent's context names it: none on a box without its variables (another plan, this Mac). */
+  private twinSummary(): TwinSummary | null {
+    const e = this.agentCtx?.env;
+    if (!e) return null;
+    const traces = /^box-/.test(e.SENTRY_ENVIRONMENT ?? "");
+    const data = e.TWIN_ENGINE_DB_BRANCH ? (this.twin?.envVar ?? "DATABASE_URL") : null;
+    return traces || data ? { data, traces } : null;
+  }
+
+  /** The `twin` rpc: the build's Twin Engine and services, for the A/B run (prodlike.ts) in the agent's MCP server. */
+  private twinContext() {
+    return { twin: this.twin, services: this.services.list().map(({ name, command, cwd, port, state }) => ({ name, command, cwd, port, state })), workDir: this.cfg.workDir };
+  }
+
   private rpcMethods() {
-    return { token: this.github.rpc, ...this.prs.methods, ...this.previewRpc, ...this.inputs.methods, ...this.hooks.methods, ...this.services.methods };
+    return { token: this.github.rpc, ...this.prs.methods, ...this.previewRpc, ...this.inputs.methods, ...this.hooks.methods, ...this.services.methods, twin: () => this.twinContext() };
   }
 
   // ------------------------------------------------------------------ commands
@@ -476,7 +511,7 @@ export class Bridge {
     writeClaudeMcpConfig(this.cfg.stateDir, this.self, this.rpc.sockPath, userMcp.config);
     this.userMcp = userMcp.config;
     this.agentCtx = { dir, env };
-    this.services.set(cfg.services ?? []);
+    this.setBuild(cfg);
     this.agentKey = key;
     this.provider = provider;
     this.role = cfg.role ?? null;
