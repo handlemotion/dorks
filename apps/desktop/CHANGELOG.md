@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.24.0
+
+### Minor Changes
+
+- [#402](https://github.com/handlemotion/dorks/pull/402) [`6f902ec`](https://github.com/handlemotion/dorks/commit/6f902ece71a822cf96c1bd5137c7b58c03c8a182) Thanks [@handlemotion](https://github.com/handlemotion)! - The Twin Engine is now the Preview environment, and an agent's prod-like A/B run shows up in the chat as a card: its steps live, then the verdict and a link to the check.
+
+### Patch Changes
+
+- [#407](https://github.com/handlemotion/dorks/pull/407) [`4bb70d5`](https://github.com/handlemotion/dorks/commit/4bb70d5bd2ae79f6a755faa6ad5e447419291cbe) Thanks [@handlemotion](https://github.com/handlemotion)! - Codex sessions now meet the same check as Claude before opening a pull request: tested on the running software, then verified where Verification is set up.
+
+- [#403](https://github.com/handlemotion/dorks/pull/403) [`9c514f0`](https://github.com/handlemotion/dorks/commit/9c514f0aea8803605901df82f7702ba1c363c4ac) Thanks [@handlemotion](https://github.com/handlemotion)! - A preview run that could not finish shows its error in a red frame around the step that stopped it; a regression shows its count of issues on the Compare row, listed on hover. The Chat details tab is now called Prod check, and cards in the thread keep their left border again.
+
+- [#406](https://github.com/handlemotion/dorks/pull/406) [`a8a4c85`](https://github.com/handlemotion/dorks/commit/a8a4c8559146477f50cff3a1d8ba862a30fdb0ba) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A merged PR's ship card stays where it merged instead of pulling every other recent ship in with it. A new session starts in the build and repository of the last one you sent (a repository group's + uses the build last used with that repository) instead of the first repository.
+
+- [#400](https://github.com/handlemotion/dorks/pull/400) [`db39cd4`](https://github.com/handlemotion/dorks/commit/db39cd4b078508c2129be94ba5df1e06ca5b118a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A message's time now always shows in its hover toolbar instead of the left margin, and the chat's table of contents sits 2px closer to the edge.
+
+- [#404](https://github.com/handlemotion/dorks/pull/404) [`5183e23`](https://github.com/handlemotion/dorks/commit/5183e23d03912d9b86a4257f49e08e005826ed84) Thanks [@handlemotion](https://github.com/handlemotion)! - The Preview environment is now Verification: the Chat details tab is Verifications, and the agent's tool is `verification_run`. Opening a pull request is now where a change is checked: the agent is asked to test it on the running software first, then, where Verification is set up, to run it. The card has dividers in dark mode.
+
 ## 0.23.1
 
 ### Patch Changes
