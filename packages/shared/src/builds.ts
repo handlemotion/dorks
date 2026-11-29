@@ -110,6 +110,35 @@ export const buildPreviewEnv = z.object({
 });
 export type BuildPreviewEnv = z.infer<typeof buildPreviewEnv>;
 
+/** A step of a Preview environment A/B run as the chat shows it: what it does, where it is, one short line of detail. */
+export const previewRunStep = z.object({
+  label: z.string().min(1).max(120),
+  state: z.enum(["pending", "running", "passed", "failed", "skipped"]),
+  detail: z.string().max(200).optional(),
+});
+export type PreviewRunStep = z.infer<typeof previewRunStep>;
+
+/**
+ * A Preview environment A/B run (`preview_env_run`) in the chat: the box reports its steps as they happen, the server appends the run
+ * again each time, and the chat's card updates in place, then shows the verdict and the check.
+ */
+export const previewRun = z.object({
+  id: z.string(),
+  status: z.enum(["running", "done", "failed"]),
+  baseSha: z.string(),
+  headSha: z.string(),
+  /** Head was the working tree with uncommitted changes: compared, no check posted. */
+  draft: z.boolean().optional(),
+  steps: z.array(previewRunStep).max(16),
+  verdict: z.enum(["success", "failure", "neutral"]).nullable().optional(),
+  title: z.string().max(300).nullable().optional(),
+  checkUrl: z.string().max(500).nullable().optional(),
+  error: z.string().max(1000).nullable().optional(),
+  startedAt: z.number(),
+  finishedAt: z.number().nullable().optional(),
+});
+export type PreviewRun = z.infer<typeof previewRun>;
+
 /** What changes the image. Variable values are not part of it; the names of variables exported while building are. */
 export interface BuildSpec {
   machineType: MachineType;
