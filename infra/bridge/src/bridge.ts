@@ -191,8 +191,8 @@ export class Bridge {
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, mode: this.mode }), this.previews, this.cfg.bridgePort);
     // The commits a Verification run started on, for the PR gate (hooks.ts): the run's own calls pass through here.
-    const verify = this.previewRpc.verification!;
-    this.previewRpc.verification = async (p) => {
+    const verify = this.previewRpc.verification_ab!;
+    this.previewRpc.verification_ab = async (p) => {
       const out = await verify(p);
       const a = (p ?? {}) as { action?: unknown; headSha?: unknown };
       if (a.action === "start" && typeof a.headSha === "string") this.verifiedHeads.add(a.headSha);
