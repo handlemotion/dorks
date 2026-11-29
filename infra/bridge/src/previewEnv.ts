@@ -1,4 +1,4 @@
-import { buildPreviewEnv, previewEnvRequest, type BuildPreviewEnv } from "@dorks/shared";
+import { buildPreviewEnv, previewEnvRequest, type BuildPreviewEnv, type PreviewRunStep } from "@dorks/shared";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -527,6 +527,39 @@ export type AbResult = {
   notes: string[];
 };
 
+/** The run's steps as the chat's card shows them (`preview_run`): sent to the server as they change, in order, never failing the run. */
+class Steps {
+  private list: PreviewRunStep[];
+  private sending: Promise<unknown> = Promise.resolve();
+  constructor(
+    labels: Record<StepKey, string>,
+    private send: (steps: PreviewRunStep[]) => Promise<unknown>,
+  ) {
+    this.list = STEP_KEYS.map((k) => ({ label: labels[k], state: "pending" as const }));
+  }
+  set(key: StepKey, state: PreviewRunStep["state"], detail?: string) {
+    const i = STEP_KEYS.indexOf(key);
+    this.list[i] = { label: this.list[i]!.label, state, ...(detail ? { detail: detail.slice(0, 200) } : {}) };
+    const snapshot = this.list.map((s) => ({ ...s }));
+    this.sending = this.sending.then(() => this.send(snapshot)).catch(() => {});
+  }
+  /** The step that was running when the run failed is the one that failed (else the next one to run). */
+  fail(detail: string) {
+    const running = this.list.findIndex((s) => s.state === "running");
+    const i = running >= 0 ? running : this.list.findIndex((s) => s.state === "pending");
+    if (i >= 0) this.set(STEP_KEYS[i]!, "failed", detail.split("\n")[0]);
+  }
+  get steps() {
+    return this.list.map((s) => ({ ...s }));
+  }
+  flushed() {
+    return this.sending;
+  }
+}
+
+const STEP_KEYS = ["data", "checkout", "setup", "base", "head", "sentry", "compare"] as const;
+type StepKey = (typeof STEP_KEYS)[number];
+
 /** Spans one request is assumed to make, to size the load inside the box's span budget. */
 const SPANS_PER_REQUEST = 10;
 /** Idle time after a half before its service stops, so the Sentry SDK flushes (a SIGTERM can drop the last batch). */
@@ -623,11 +656,21 @@ async function freePort(port: number, services: ServiceControl | undefined, log:
   return holder.name;
 }
 
-type Halves = { plan: Plan; basePlan: Plan; repo: string; baseDir: string; scripts: LoadScript[]; started: Started; env: NodeJS.ProcessEnv; common: Omit<Parameters<typeof runHalf>[4], "label"> };
+type Halves = {
+  plan: Plan;
+  basePlan: Plan;
+  repo: string;
+  baseDir: string;
+  scripts: LoadScript[];
+  started: Started;
+  env: NodeJS.ProcessEnv;
+  common: Omit<Parameters<typeof runHalf>[4], "label">;
+  steps: Steps;
+};
 
 /** Both halves, each on its own fresh branch when the server made them, else on the box's database with base first. */
 async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<string, RouteStats>[]; head: Record<string, RouteStats>[] }> {
-  const { plan, basePlan, repo, baseDir, scripts, started, common } = h;
+  const { plan, basePlan, repo, baseDir, scripts, started, common, steps } = h;
   const log = common.log;
   const db = started.databases ?? null;
   const halfEnv = (which: "base" | "head"): NodeJS.ProcessEnv => ({
@@ -635,24 +678,33 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
     ...(started.environments ? { SENTRY_ENVIRONMENT: started.environments[which], SENTRY_DSN: started.dsn ?? "", SENTRY_TRACES_SAMPLE_RATE: String(started.sampleRate) } : {}),
     ...(db ? { [db.envVar]: db[which] } : {}),
   });
+  steps.set("setup", "running");
   const borrowed = await setup(basePlan.setup, baseDir, repo, halfEnv("base"), log, "base");
   if (borrowed) notes.push(borrowed);
   await setup(plan.setup, repo, repo, halfEnv("head"), log, "head");
+  steps.set("setup", basePlan.setup || plan.setup ? "passed" : "skipped", basePlan.setup || plan.setup ? undefined : "nothing to install");
+  const load = `${common.rounds} × ${common.perRound} requests`;
+  const half = async (which: "base" | "head", p: Plan, dir: string) => {
+    steps.set(which, "running", load);
+    const rounds = await runHalf(p, dir, halfEnv(which), scripts, { ...common, label: which });
+    steps.set(which, "passed", load);
+    return rounds;
+  };
   if (!db) {
     // One database for both: seed once, base first, then head's migrations (they could break base).
     notes.push("Both halves ran on this box's own database (the server gave no fresh branches), so base saw whatever the agent wrote to it.");
     await step(plan.seed, "seed", repo, halfEnv("head"), log);
-    const base = await runHalf(basePlan, baseDir, halfEnv("base"), scripts, { ...common, label: "base" });
+    const base = await half("base", basePlan, baseDir);
     await step(plan.migrate, "head migrate", repo, halfEnv("head"), log);
-    return { base, head: await runHalf(plan, repo, halfEnv("head"), scripts, { ...common, label: "head" }) };
+    return { base, head: await half("head", plan, repo) };
   }
   // Each half on its own fresh branch: base migrated by base, head by head, both seeded by head's seed (the PR's data needs).
   await step(basePlan.migrate, "base migrate", baseDir, halfEnv("base"), log);
   await step(plan.seed, "base seed", repo, halfEnv("base"), log);
-  const base = await runHalf(basePlan, baseDir, halfEnv("base"), scripts, { ...common, label: "base" });
+  const base = await half("base", basePlan, baseDir);
   await step(plan.migrate, "head migrate", repo, halfEnv("head"), log);
   await step(plan.seed, "head seed", repo, halfEnv("head"), log);
-  return { base, head: await runHalf(plan, repo, halfEnv("head"), scripts, { ...common, label: "head" }) };
+  return { base, head: await half("head", plan, repo) };
 }
 
 /** Base's plan: its own file when it has one (its command may differ), else head's. Both must listen on the same port. */
@@ -681,26 +733,58 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
   const rounds = o.rounds ?? plan.rounds;
   const started = (await o.call("preview_env", { action: "start", baseSha, headSha, ...draft })) as Started;
   const writes = started.writes === true;
+  const steps = runSteps(o, started, baseSha, !!started.databases);
   let restart: string | null = null;
   try {
     const scripts = await loadScripts(repo, plan.load, o.paths ?? [], writes);
     const perRound = sizeRounds(started, rounds, o.requests ?? plan.requests, log);
+    steps.set("checkout", "running");
     const baseDir = await checkout(repo, baseSha);
     const basePlan = basePlanOf(baseDir, repo, plan, o.build ?? null);
+    steps.set("checkout", "passed");
+    steps.set("setup", "running", `port ${plan.service.port}`);
     restart = await freePort(plan.service.port, o.services, log);
     const common = { rounds, perRound, concurrency: plan.concurrency, writes, log };
-    const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common }, notes);
-    const report = (final: boolean) => o.call("preview_env", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft });
+    const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common, steps }, notes);
+    if (started.environments) steps.set("sentry", "running");
+    const report = (final: boolean) =>
+      o.call("preview_env", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft, steps: steps.steps });
     const r = started.environments ? await reportUntilIngested(report, o.reportWaitMs ?? 180_000, log, notes) : await report(true);
     if (dirty) notes.push("Head was your working tree with uncommitted changes, so no check was posted. Commit and run again to post it on the PR.");
     return { runId: started.runId, verdict: r.verdict, title: r.title, summary: r.summary, checkUrl: r.checkUrl ?? null, checkNote: r.checkNote ?? null, dirty, notes };
   } catch (e) {
-    // The server's fresh branches go now rather than at the run's expiry.
-    await o.call("preview_env", { action: "abort", runId: started.runId }).catch(() => {});
+    await abortRun(o, started.runId, steps, e);
     throw e;
   } finally {
     if (restart && o.services) await restartService(o.services, restart, notes);
   }
+}
+
+/** The run failed on the box: the server's fresh branches go now rather than at the run's expiry, and the card shows which step failed and why. */
+async function abortRun(o: AbOptions, runId: string, steps: Steps, e: unknown) {
+  const why = e instanceof Error ? e.message : String(e);
+  steps.fail(why);
+  await steps.flushed();
+  await o.call("preview_env", { action: "abort", runId, steps: steps.steps, error: why.slice(0, 1000) }).catch(() => {});
+}
+
+/** The run's card steps, with what the server already settled (fresh data) marked. The last two settle when the server reports. */
+function runSteps(o: AbOptions, started: Started, baseSha: string, fresh: boolean): Steps {
+  const steps = new Steps(
+    {
+      data: fresh ? "Fresh copy of production data for each half" : "Box's own database for both halves",
+      checkout: `Check out base ${baseSha.slice(0, 7)}`,
+      setup: "Set up",
+      base: "Run base",
+      head: "Run your change",
+      sentry: "Read errors and queries from Sentry",
+      compare: "Compare",
+    },
+    (list) => o.call("preview_env", { action: "progress", runId: started.runId, steps: list }),
+  );
+  steps.set("data", fresh ? "passed" : "skipped");
+  if (!started.environments) steps.set("sentry", "skipped", "no traces on this server");
+  return steps;
 }
 
 /** Starts again the build service the run stopped, and says so in the result. */

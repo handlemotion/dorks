@@ -143,6 +143,7 @@ describe("preview environment A/B run", () => {
           databases: { envVar: "DATABASE_URL", base: "postgres://base-branch", head: "postgres://head-branch" },
         };
       if (a.action === "abort") return { state: "aborted" };
+      if (a.action === "progress") return {};
       if (++reports === 1) return { state: "ingesting", seen: { base: 1, head: 0 }, sent: { base: 40, head: 40 } };
       return {
         runId: "run-1",
@@ -161,6 +162,10 @@ describe("preview environment A/B run", () => {
     expect(rep.head.rounds).toHaveLength(2);
     expect(rep.base.rounds[0]["GET /v"].requests).toBe(20);
     expect(calls.filter((c) => c.action === "report").map((c) => c.final)).toEqual([false, false]);
+    // The chat's card: the steps as they moved, and every one settled by the report.
+    const progress = calls.filter((c) => c.action === "progress");
+    expect(progress.some((c) => c.steps.find((s: any) => s.label === "Run base")?.state === "running")).toBe(true);
+    expect(rep.steps.map((s: any) => s.state)).toEqual(["passed", "passed", "skipped", "passed", "passed", "running", "pending"]);
     expect(r.verdict).toBe("success");
     expect(describeAb(r)).toContain("https://github.com/acme/api/runs/1");
     expect(readFileSync(join(dir, "migrated.log"), "utf8").trim()).toBe("postgres://head-branch");
@@ -185,7 +190,10 @@ describe("preview environment A/B run", () => {
     await new Promise((res) => squatter.once("listening", res));
     try {
       await expect(runAb({ dir, baseRef: "main", call })).rejects.toThrow(/Port \d+ is in use by another process/);
-      expect(calls.at(-1)).toEqual({ action: "abort", runId: "run-1" });
+      const abort = calls.at(-1);
+      expect([abort.action, abort.runId]).toEqual(["abort", "run-1"]);
+      expect(abort.error).toMatch(/is in use by another process/);
+      expect(abort.steps.find((s: any) => s.state === "failed")?.label).toBe("Set up");
     } finally {
       squatter.close();
     }
