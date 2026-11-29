@@ -14,10 +14,11 @@ import { Tip } from './Tip'
 type PreviewRunBlock = Extract<Block, { kind: 'previewRun' }>
 
 /** The thread asked Chat details to show the Preview tab: bumped per ask, so a panel that mounts later (it was hidden) acts on it. */
-let ask = 0
+let ask: { n: number; runId: string | null } = { n: 0, runId: null }
 const listeners = new Set<() => void>()
-export function requestPreviewRun() {
-  ask++
+/** Asks for the Preview tab showing run `runId` (an older run's card shows that run, not the latest). */
+export function requestPreviewRun(runId: string) {
+  ask = { n: ask.n + 1, runId }
   for (const l of listeners) l()
 }
 export const usePreviewRunRequest = () =>
@@ -73,7 +74,7 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
             <button
               type="button"
               aria-label="Open in the panel"
-              onClick={requestPreviewRun}
+              onClick={() => requestPreviewRun(run.id)}
               className="-mr-1 flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground"
             >
               <PanelRightOpenIcon className="size-4" />
@@ -87,6 +88,15 @@ export function PreviewRunCard({ block }: { block: PreviewRunBlock }) {
         </div>
         <PreviewSteps run={run} link={run.checkUrl} className="self-center" />
       </div>
+      {/* Why it could not run, here too: a narrow window has no Chat details to open. */}
+      {run.status === 'failed' && run.error && (
+        <pre
+          data-selectable
+          className="max-h-32 overflow-auto border-t border-surface-line bg-destructive/[0.05] px-[calc(var(--card-bleed,15px)-1px)] py-2 font-mono text-xs leading-5 whitespace-pre-wrap text-destructive"
+        >
+          {run.error}
+        </pre>
+      )}
     </section>
   )
 }

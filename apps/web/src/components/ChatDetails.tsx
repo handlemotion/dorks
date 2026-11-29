@@ -126,8 +126,8 @@ export function ChatDetails({
   // A preview run card asked for the Preview tab; and a new run brings it up once.
   const runAsk = usePreviewRunRequest()
   useEffect(() => {
-    if (runAsk !== handledPreviewRun) open('preview')
-    handledPreviewRun = runAsk
+    if (runAsk.n !== handledPreviewRun) open('preview')
+    handledPreviewRun = runAsk.n
   }, [runAsk, open])
   const runId = data.previewRun?.id
   const seenRun = useRef(runId)

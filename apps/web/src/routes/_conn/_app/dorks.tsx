@@ -424,22 +424,24 @@ function newSessionMode(initialRepo: string | undefined, preset: DorkMode | unde
 type DorkView = NonNullable<ReturnType<typeof useDork>>
 type DorksActions = ReturnType<typeof useDorksClient>['actions']
 
-/** The session's latest Preview environment run; a card's "open in the panel" shows Chat details (its Preview tab comes up there). */
-function useLatestPreviewRun(blocks: Block[], setDetailsOpen: (open: boolean) => void) {
-  const run = useMemo(() => {
-    for (let i = blocks.length - 1; i >= 0; i--) {
-      const b = blocks[i]!
-      if (b.kind === 'previewRun') return b.run
-    }
-    return undefined
-  }, [blocks])
+/**
+ * The Preview environment run Chat details shows: the one a card asked for ("open in the panel"), else the session's latest; a new run
+ * takes over. A card's ask also shows Chat details (its Preview tab comes up there).
+ */
+function usePanelPreviewRun(blocks: Block[], setDetailsOpen: (open: boolean) => void) {
+  const runs = useMemo(() => blocks.flatMap((b) => (b.kind === 'previewRun' ? [b.run] : [])), [blocks])
+  const latest = runs.at(-1)
+  const [chosen, setChosen] = useState<string | null>(null)
   const ask = usePreviewRunRequest()
-  const seen = useRef(ask)
+  const seen = useRef(ask.n)
   useEffect(() => {
-    if (ask !== seen.current) setDetailsOpen(true)
-    seen.current = ask
+    if (ask.n === seen.current) return
+    seen.current = ask.n
+    setChosen(ask.runId)
+    setDetailsOpen(true)
   }, [ask, setDetailsOpen])
-  return run
+  useEffect(() => setChosen(null), [latest?.id])
+  return runs.find((r) => r.id === chosen) ?? latest
 }
 
 /** Chat details for a session: the agent's work, its pull request, screenshots (newest first), previews and computer. */
@@ -591,7 +593,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   useEffect(() => progressStore.reset(), [dorkId])
   useMarkRead(dorkId, dork?.unread)
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
-  const previewRun = useLatestPreviewRun(view.blocks, setDetailsOpen)
+  const previewRun = usePanelPreviewRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
   const showsWork = detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
   const work = useMemo(
