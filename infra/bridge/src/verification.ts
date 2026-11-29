@@ -51,6 +51,8 @@ export type Plan = {
 };
 export type LoadScript = { file: string; requests?: Req[]; fn?: (http: Http) => Promise<void> };
 export type RouteStats = { requests: number; failures: number; p95Ms: number | null };
+/** How a route answered in one round, kept on the box (the server's RouteStats stay as they are): 2xx/3xx, and 4xx. */
+export type Answers = Record<string, { ok: number; client: number }>;
 export type Http = {
   get: (path: string, opts?: { route?: string; headers?: Record<string, string> }) => Promise<{ status: number; body: string }>;
   head: (path: string, opts?: { route?: string; headers?: Record<string, string> }) => Promise<{ status: number; body: string }>;
@@ -157,6 +159,29 @@ function command(repo: RawPlan | null, k: string): string | undefined {
   return v as string | undefined;
 }
 
+// Field by field: the file's fields over the build's Verification.
+
+/** `ready` belongs to the service: the build's only when the file names no service of its own. */
+function planReady(repo: RawPlan | null, verification: BuildVerification | null): string | undefined {
+  if (typeof repo?.ready === "string") return repo.ready;
+  return repo?.service === undefined ? verification?.ready : undefined;
+}
+
+function planCommands(repo: RawPlan | null, verification: BuildVerification | null): Pick<Plan, "setup" | "seed" | "migrate"> {
+  return {
+    setup: command(repo, "setup"),
+    seed: command(repo, "seed") ?? verification?.seed,
+    migrate: command(repo, "migrate") ?? command(repo, "migrations") ?? verification?.migrations, // `migrations`: the build's name for it
+  };
+}
+
+function planLoad(repo: RawPlan | null, verification: BuildVerification | null, where: string): LoadEntry[] {
+  const load = repo?.load ?? verification?.load;
+  if (load !== undefined && (!Array.isArray(load) || !load.every((x) => typeof x === "string" || (x && typeof x === "object"))))
+    throw new PlanError(`${where}: load must be a list of requests ({path, route?, weight?}) or script files`);
+  return (load as LoadEntry[] | undefined) ?? [];
+}
+
 /**
  * The plan: the repository's file (`repo`) over the build's Verification, over the build's only service with a port. Throws a PlanError
  * that says what to write when nothing names a service.
@@ -171,18 +196,13 @@ export function resolvePlan(o: { repo: RawPlan | null; build: BuildContext | nul
     return v as number;
   };
   const service = planService(repo, verification, build, repoRoot);
-  const ready = repo ? (typeof repo.ready === "string" ? repo.ready : undefined) : verification?.ready;
+  const ready = planReady(repo, verification);
   if (ready !== undefined) service.ready = ready;
   if (service.ready !== undefined && !service.ready.startsWith("/")) throw new PlanError(`${where}: ready must be a path, like /health`);
-  const load = repo ? repo.load : verification?.load;
-  if (load !== undefined && (!Array.isArray(load) || !load.every((x) => typeof x === "string" || (x && typeof x === "object"))))
-    throw new PlanError(`${where}: load must be a list of requests ({path, route?, weight?}) or script files`);
   return {
     service,
-    setup: command(repo, "setup"),
-    seed: repo ? command(repo, "seed") : verification?.seed,
-    migrate: (repo ? command(repo, "migrate") : undefined) ?? verification?.migrations,
-    load: (load as LoadEntry[] | undefined) ?? [],
+    ...planCommands(repo, verification),
+    load: planLoad(repo, verification, where),
     rounds: int("rounds", 3, 1, 10),
     requests: int("requests", 200, 10, 5000),
     concurrency: int("concurrency", 4, 1, 32),
@@ -261,7 +281,11 @@ export const routeKey = (method: string, path: string, route?: string) => `${met
  * One round against `origin`: `count` requests from the scripts (weighted lists picked in proportion, functions called in turn),
  * `concurrency` at a time. Returns per-route stats; a failure is a 5xx or a network error.
  */
-export async function runLoad(origin: string, scripts: LoadScript[], o: { count: number; concurrency: number; writes: boolean; timeoutMs?: number }): Promise<Record<string, RouteStats>> {
+export async function runLoad(
+  origin: string,
+  scripts: LoadScript[],
+  o: { count: number; concurrency: number; writes: boolean; timeoutMs?: number; answers?: Answers },
+): Promise<Record<string, RouteStats>> {
   const times = new Map<string, number[]>();
   const fails = new Map<string, number>();
   let sent = 0;
@@ -285,6 +309,11 @@ export async function runLoad(origin: string, scripts: LoadScript[], o: { count:
     if (!times.has(key)) times.set(key, []);
     times.get(key)!.push(ms);
     if (status === 0 || status >= 500) fails.set(key, (fails.get(key) ?? 0) + 1);
+    if (o.answers) {
+      const a = (o.answers[key] ??= { ok: 0, client: 0 });
+      if (status >= 200 && status < 400) a.ok++;
+      else if (status >= 400 && status < 500) a.client++;
+    }
     return { status, body };
   };
   const http: Http = { get: (p, x) => send("GET", p, x), head: (p, x) => send("HEAD", p, x), request: (m, p, x) => send(m, p, x) };
@@ -357,8 +386,14 @@ async function stop(child: ChildProcess) {
 
 const START_MS = 120_000;
 
-/** Starts the service and waits until its ready path answers below 500. The port was free before, so what answers is this child. */
-async function start(spec: ServiceSpec, dir: string, env: NodeJS.ProcessEnv, log: (s: string) => void): Promise<ChildProcess> {
+/** Starts the service and waits until its ready path answers below 500. The port is checked free first, so what answers is this child. */
+async function start(spec: ServiceSpec, dir: string, env: NodeJS.ProcessEnv, log: (s: string) => void, label = "the service"): Promise<ChildProcess> {
+  // Something outlived the half before (a daemon the base's command forked off its group, a `docker compose up -d`): it would answer
+  // instead of this half, and the run would compare base with itself.
+  if (await listening(spec.port))
+    throw new PlanError(
+      `Port ${spec.port} is still in use before ${label} starts: a process the previous half started outlived it (out of its process group, e.g. a daemon or a container), and it would be measured instead. Make the command run in the foreground.`,
+    );
   const child = spawn("sh", ["-c", spec.command], { cwd: resolve(dir, spec.cwd ?? "."), env: { ...env, PORT: String(spec.port) }, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let tail = "";
   const keep = (d: Buffer) => (tail = (tail + d.toString()).slice(-4000));
@@ -608,22 +643,61 @@ async function runHalf(
   o: { rounds: number; perRound: number; concurrency: number; writes: boolean; label: string; log: (s: string) => void },
 ) {
   const rounds: Record<string, RouteStats>[] = [];
+  const answers: Answers[] = [];
   const origin = `http://127.0.0.1:${p.service.port}`;
   const t0 = Date.now();
-  const child = await start(p.service, dir, env, o.log);
+  const child = await start(p.service, dir, env, o.log, o.label === "head" ? "your change" : o.label);
   o.log(`${o.label}: up in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   try {
     await runLoad(origin, scripts, { count: Math.min(20, o.perRound), concurrency: Math.min(2, o.concurrency), writes: o.writes }); // warm-up, not counted
     for (let r = 0; r < o.rounds; r++) {
       if (child.exitCode !== null || child.signalCode !== null) throw new PlanError(`the ${o.label} service exited during round ${r + 1}`);
-      rounds.push(await runLoad(origin, scripts, { count: o.perRound, concurrency: o.concurrency, writes: o.writes }));
+      const a: Answers = {};
+      rounds.push(await runLoad(origin, scripts, { count: o.perRound, concurrency: o.concurrency, writes: o.writes, answers: a }));
+      answers.push(a);
       o.log(`${o.label} round ${r + 1}/${o.rounds}: ${o.perRound} requests`);
     }
     await new Promise((res) => setTimeout(res, FLUSH_MS)); // the SDK sends its last spans before the service stops
   } finally {
     await stop(child);
   }
-  return rounds;
+  return { rounds, answers };
+}
+
+type Half = Awaited<ReturnType<typeof runHalf>>;
+
+const sum = (rounds: Answers[], key: string) => rounds.reduce((t, r) => ({ ok: t.ok + (r[key]?.ok ?? 0), client: t.client + (r[key]?.client ?? 0) }), { ok: 0, client: 0 });
+
+/**
+ * What the status codes say about the comparison, before it is reported. The server counts only 5xx and network errors as failures, so:
+ * - a route base served (2xx/3xx, never 4xx) that answers 4xx on head is a route the change broke (a 404, a 401): those answers count
+ *   as head's failures;
+ * - a route that answered no 2xx/3xx on either half was never exercised (a wrong path, a missing auth header): said in the notes;
+ * - when that is every route, there is nothing to compare, and the run stops instead of posting a pass.
+ */
+export function judgeAnswers(base: Half, head: Half, notes: string[]): void {
+  const keys = new Set([...base.answers, ...head.answers].flatMap((r) => Object.keys(r)));
+  const dead: string[] = [];
+  const broke: string[] = [];
+  for (const key of keys) {
+    const b = sum(base.answers, key);
+    const h = sum(head.answers, key);
+    if (!b.ok && !h.ok) dead.push(key);
+    else if (b.ok && !b.client && h.client) {
+      broke.push(key);
+      head.rounds.forEach((round, i) => {
+        const st = round[key];
+        if (st) st.failures = Math.min(st.requests, st.failures + (head.answers[i]?.[key]?.client ?? 0));
+      });
+    }
+  }
+  if (keys.size && dead.length === keys.size)
+    throw new PlanError(
+      `No request answered 2xx or 3xx on base or on your change (${dead.slice(0, 5).join(", ")}${dead.length > 5 ? ", …" : ""}), so nothing was compared. ` +
+        "Check the paths exist on the base too (a 404), and give requests the headers they need (a 401 or 403: a load script can set headers).",
+    );
+  if (broke.length) notes.push(`${broke.join(", ")}: base answered 2xx/3xx and your change 4xx, so those answers count as failures.`);
+  if (dead.length) notes.push(`${dead.join(", ")}: answered no 2xx or 3xx on either half, so it was not compared (a wrong path, or it needs auth headers).`);
 }
 
 /** Reports until the server has Sentry's data for both halves (or the wait is over, or Sentry sees nothing at all: then it compares). */
@@ -672,7 +746,7 @@ type Halves = {
 };
 
 /** Both halves, each on its own fresh branch when the server made them, else on the box's database with base first. */
-async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<string, RouteStats>[]; head: Record<string, RouteStats>[] }> {
+async function runHalves(h: Halves, notes: string[]): Promise<{ base: Half; head: Half }> {
   const { plan, basePlan, repo, baseDir, scripts, started, common, steps } = h;
   const log = common.log;
   const db = started.databases ?? null;
@@ -689,9 +763,9 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
   const load = `${common.rounds * common.perRound} requests`;
   const half = async (which: "base" | "head", p: Plan, dir: string) => {
     steps.set(which, "running", load);
-    const rounds = await runHalf(p, dir, halfEnv(which), scripts, { ...common, label: which });
+    const result = await runHalf(p, dir, halfEnv(which), scripts, { ...common, label: which });
     steps.set(which, "passed", load);
-    return rounds;
+    return result;
   };
   if (!db) {
     // One database for both: seed once, base first, then head's migrations (they could break base).
@@ -708,6 +782,16 @@ async function runHalves(h: Halves, notes: string[]): Promise<{ base: Record<str
   await step(plan.migrate, "head migrate", repo, halfEnv("head"), log);
   await step(plan.seed, "head seed", repo, halfEnv("head"), log);
   return { base, head: await half("head", plan, repo) };
+}
+
+/** judgeAnswers, with the card's Compare step (not Traces) the one marked failed when nothing was compared. */
+function judgeOrFail(base: Half, head: Half, notes: string[], steps: Steps) {
+  try {
+    judgeAnswers(base, head, notes);
+  } catch (e) {
+    steps.set("sentry", "skipped");
+    throw e;
+  }
 }
 
 /** Base's plan: its own file when it has one (its command may differ), else head's. Both must listen on the same port. */
@@ -749,9 +833,18 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
     restart = await freePort(plan.service.port, o.services, log);
     const common = { rounds, perRound, concurrency: plan.concurrency, writes, log };
     const { base, head } = await runHalves({ plan, basePlan, repo, baseDir, scripts, started, env: o.env ?? process.env, common, steps }, notes);
+    judgeOrFail(base, head, notes, steps);
     if (started.environments) steps.set("sentry", "running");
     const report = (final: boolean) =>
-      o.call("verification_ab", { action: "report", runId: started.runId, base: { sha: baseSha, rounds: base }, head: { sha: headSha, rounds: head }, final, ...draft, steps: steps.steps });
+      o.call("verification_ab", {
+        action: "report",
+        runId: started.runId,
+        base: { sha: baseSha, rounds: base.rounds },
+        head: { sha: headSha, rounds: head.rounds },
+        final,
+        ...draft,
+        steps: steps.steps,
+      });
     const r = started.environments ? await reportUntilIngested(report, o.reportWaitMs ?? 180_000, log, notes) : await report(true);
     if (dirty) notes.push("Head was your working tree with uncommitted changes, so no check was posted. Commit and run again to post it on the PR.");
     return { runId: started.runId, verdict: r.verdict, title: r.title, summary: r.summary, checkUrl: r.checkUrl ?? null, checkNote: r.checkNote ?? null, dirty, notes };
@@ -761,6 +854,118 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
   } finally {
     if (restart && o.services) await restartService(o.services, restart, notes);
   }
+}
+
+// ---- the check: is the plan right, before a run spends production branches on it
+
+export type CheckOptions = Pick<AbOptions, "dir" | "build" | "services" | "paths" | "log" | "env"> & {
+  /** A plan to try instead of the repository's file (same shape as .dorks/verification.json); only a check takes one. */
+  plan?: Record<string, unknown>;
+};
+export type CheckResult = { ok: boolean; text: string };
+
+/**
+ * A quick check of what `verification_run` would do, on head only and on this box's own data: the plan it resolves (and from where),
+ * its service started once, each request sent once (writes listed, never sent), and what answered. No branches, no check, a few
+ * seconds: the way to get a build's Verification or a .dorks/verification.json right before saving it.
+ */
+export async function runCheck(o: CheckOptions): Promise<CheckResult> {
+  const log = o.log ?? (() => {});
+  const repo = await git(o.dir, "rev-parse", "--show-toplevel");
+  if (o.plan !== undefined && (!o.plan || typeof o.plan !== "object" || Array.isArray(o.plan))) throw new PlanError("plan must be an object, like .dorks/verification.json");
+  const raw = o.plan ?? readRepoPlan(repo);
+  const plan = resolvePlan({ repo: raw, build: o.build ?? null, repoRoot: repo });
+  const scripts = await loadScripts(repo, plan.load, o.paths ?? [], true); // shapes only: writes are listed, never sent
+  const lines = describePlan(plan, o.plan ? "the plan you gave" : raw ? PLAN_FILE : "the build's Verification");
+  const restart = await freePort(plan.service.port, o.services, log);
+  const env = o.env ?? process.env;
+  const results: string[] = [];
+  let ok = true;
+  try {
+    await setup(plan.setup, repo, repo, env, log, "head");
+    const t0 = Date.now();
+    const child = await start(plan.service, repo, env, log, "your change");
+    lines.push(`Up in ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+    try {
+      ok = await sendOnce(`http://127.0.0.1:${plan.service.port}`, scripts, results);
+    } finally {
+      await stop(child);
+    }
+  } catch (e) {
+    if (!(e instanceof PlanError)) throw e;
+    ok = false;
+    results.push(`Failed: ${e.message}`);
+  } finally {
+    if (restart && o.services) await restartService(o.services, restart, results);
+  }
+  return {
+    ok,
+    text: [
+      ok ? "Verification check passed: the service starts and every request answers 2xx or 3xx." : "Verification check found problems:",
+      ...lines,
+      "Requests:",
+      ...results,
+      ok ? "Next: verification_run (it runs base and your change on fresh copies of production data and posts the check)." : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
+function describePlan(plan: Plan, from: string): string[] {
+  return [
+    `Plan from ${from}: start \`${plan.service.command}\`${plan.service.cwd ? ` in ${plan.service.cwd}` : ""} on port ${plan.service.port}, ready at ${plan.service.ready ?? "/"}.`,
+    `Setup: ${plan.setup ?? "none"}. Migrate: ${plan.migrate ?? "none"}. Seed: ${plan.seed ?? "none"} (a run does these on each half's own branch; this check does not).`,
+    `A run: ${plan.rounds} rounds of ${plan.requests} requests, ${plan.concurrency} at a time, per half.`,
+  ];
+}
+
+/** What a status says about a request of the load. */
+function statusWhy(status: number): string {
+  if (status === 0) return "no answer";
+  if (status === 404) return "404: the path does not exist";
+  if (status === 401 || status === 403) return `${status}: it needs auth headers (a load script can set them)`;
+  return String(status);
+}
+
+/** Each distinct request of the load once (writes listed, not sent), and each script function once. Whether all answered 2xx or 3xx. */
+async function sendOnce(origin: string, scripts: LoadScript[], results: string[]): Promise<boolean> {
+  let ok = true;
+  const once = async (method: string, path: string, opts: { route?: string; headers?: Record<string, string>; body?: string } = {}) => {
+    method = method.toUpperCase();
+    const what = `${method} ${path}${opts.route ? ` (${opts.route})` : ""}`;
+    if (!READ.has(method)) {
+      results.push(`- ${what}: a write, not sent in a check (sent in a run only when the team allows writes)`);
+      return { status: 0, body: "" };
+    }
+    const t = performance.now();
+    let status = 0;
+    let body = "";
+    try {
+      const res = await fetch(origin + path, { method, headers: opts.headers, signal: AbortSignal.timeout(30_000) });
+      body = await res.text();
+      status = res.status;
+    } catch {}
+    const bad = status === 0 || status >= 400;
+    if (bad) ok = false;
+    results.push(`- ${what}: ${statusWhy(status)}, ${Math.round(performance.now() - t)} ms${bad ? "  <- fix this before a run" : ""}`);
+    return { status, body };
+  };
+  const http: Http = { get: (p, x) => once("GET", p, x), head: (p, x) => once("HEAD", p, x), request: (m, p, x) => once(m, p, x) };
+  const seen = new Set<string>();
+  for (const sc of scripts) {
+    for (const r of sc.requests ?? []) {
+      if (seen.has(`${r.method} ${r.path}`)) continue;
+      seen.add(`${r.method} ${r.path}`);
+      await once(r.method, r.path, r);
+    }
+    if (sc.fn)
+      await sc.fn(http).catch((e) => {
+        ok = false;
+        results.push(`- ${sc.file}: the script threw: ${(e as Error).message ?? e}`);
+      });
+  }
+  return ok;
 }
 
 /** The run failed on the box: the server's fresh branches go now rather than at the run's expiry, and the card shows which step failed and why. */

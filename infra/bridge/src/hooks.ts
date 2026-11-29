@@ -380,6 +380,8 @@ export class HookService {
             return null;
           });
     if (remind) return pre({ permissionDecision: "deny", permissionDecisionReason: remind });
+    const unverified = push && push.action !== "block" ? await this.pushVerification(command, cwd, false) : null;
+    if (unverified) return pre({ permissionDecision: "deny", permissionDecisionReason: unverified });
     if (push?.action === "block") return pre({ permissionDecision: "deny", permissionDecisionReason: push.reason });
     if (push?.action === "warn") {
       const spec = asInput(asInput(filled).hookSpecificOutput);
@@ -394,10 +396,28 @@ export class HookService {
    * of a PR that already merged or closed, what to tell the agent now. Never throws.
    */
   async afterShell(command: string, cwd = this.d.workDir): Promise<string | null> {
-    return this.pushGuard.afterPush(command, cwd).catch((e) => {
+    const ended = await this.pushGuard.afterPush(command, cwd).catch((e) => {
       this.d.log("push guard (after push) failed:", errTag(e));
       return null;
     });
+    return ended ?? this.pushVerification(command, cwd, true);
+  }
+
+  /**
+   * A push to an open PR's branch moves its head past the commit its Dorks / Verification check is on. On a box with the Verification,
+   * the first push of a commit no run reported on is asked for one, once per commit (the PR gate's set: a commit asked about at
+   * `gh pr create` is not asked again); `ran`: the push already happened (agents without a pre-run hook). Never throws.
+   */
+  private async pushVerification(command: string, cwd: string, ran: boolean): Promise<string | null> {
+    if (!command || !this.d.verification?.()) return null;
+    const open = await this.pushGuard.openPrPushes(command, cwd, ran).catch((e) => {
+      this.d.log("hook: verification ask on push failed:", errTag(e));
+      return [];
+    });
+    const sha = open.map((t) => t.sha!).find((s) => !this.d.verifiedHeads?.().has(s) && !this.remindedHeads.verified.has(s));
+    if (!sha) return null;
+    this.remindedHeads.verified.add(sha);
+    return verificationReminder(ran ? "pushed" : "push");
   }
 
   // ------------------------------------------------------------------ PostToolUse
@@ -514,12 +534,20 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
   ].join("\n");
 }
 
-/** Why the PR gate held a PR back: what to run first, and when the agent may open it anyway. */
-export function verificationReminder(): string {
+/**
+ * Why the PR gate held a PR back, or a push to an open PR (`push`; `pushed`: it already went out), what to run first, and when the
+ * agent may go ahead anyway.
+ */
+export function verificationReminder(at: "pr" | "push" | "pushed" = "pr"): string {
+  const run =
+    'Run `verification_run` with the paths the change touches (e.g. {"paths": ["/api/items", "/api/items/7"]}; `check: true` first when you are unsure ' +
+    "of them): it runs the base and your commit on fresh copies of production data and compares errors, queries per request and p95.";
+  if (at === "pushed")
+    return `Dorks: your push moved an open PR to a commit no Verification run has checked, so its Dorks / Verification check is out of date. ${run} Fix what it finds and push again. If the change touches no route, query or migration (docs, styling, tests), carry on.`;
   return [
-    "Before you open this PR: it was tested; now verify it on this box's Verification engine. Run `verification_run` with the paths the change touches " +
-      '(e.g. {"paths": ["/api/items", "/api/items/7"]}): it runs the base and your commit on fresh copies of production data and compares errors, ' +
-      "queries per request and p95. Fix what it finds, then open the PR; the Dorks / Verification check lands on it.",
+    at === "push"
+      ? `Before you push to this open PR: verify the commit on this box's Verification engine, so the PR's Dorks / Verification check covers it. ${run} Fix what it finds, then push.`
+      : `Before you open this PR: it was tested; now verify it on this box's Verification engine. ${run} Fix what it finds, then open the PR; the Dorks / Verification check lands on it.`,
     "If the change touches no route, query or migration (docs, styling, tests), run the same command again: it goes through this time.",
   ].join("\n");
 }

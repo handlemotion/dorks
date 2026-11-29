@@ -278,6 +278,13 @@ export class PushGuard {
     return verdicts.find((v) => v.action === "block") ?? verdicts.find((v) => v.action === "warn") ?? { action: "allow" };
   }
 
+  /** The branches a command pushes that have an open PR, with the commit pushed (the Verification's ask in hooks.ts). Uses the cached lookups. */
+  async openPrPushes(command: string, cwd: string, ran = false): Promise<PushTarget[]> {
+    const targets = (await Promise.all(findPushes(command, cwd, ran).map((c) => pushTargets(c, this.d.env, this.d.runAs)))).flat();
+    const open = await Promise.all(targets.map(async (t) => (t.sha && (await this.status(t.repo, t.branch))?.state === "open" ? t : null)));
+    return open.filter((t): t is PushTarget => t !== null);
+  }
+
   /** After a push already ran (agents without a pre-run hook): what to tell the agent at once, or null. */
   async afterPush(command: string, cwd: string): Promise<string | null> {
     const v = await this.check(command, cwd, true);

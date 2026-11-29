@@ -618,4 +618,21 @@ describe("PR gate", () => {
     engine = null;
     expect(await pre("gh pr create --fill")).toBeNull(); // tested; no engine on this box, so no run is asked for
   });
+
+  it("at a push to an open PR's branch: a commit no run reported on is asked for one, once", async () => {
+    const w = checkout();
+    w.git("checkout", "-q", "-b", "dork/x");
+    w.commit("a.txt");
+    const verified = new Set<string>();
+    const h = service(w.work, { verification: () => ({ data: null, traces: true }), verifiedHeads: () => verified, prStatus: async () => ({ state: "open" as const }) });
+    const pre = (command: string) => h.svc.methods["hook.preToolUse"]!({ tool_name: "Bash", tool_input: { command }, cwd: w.dir }) as Promise<any>;
+    const reason = async (command: string) => (await pre(command))?.hookSpecificOutput?.permissionDecisionReason ?? null;
+    expect(await reason("git push origin dork/x")).toMatch(/^Before you push to this open PR: .*verification_run/);
+    expect(await reason("git push origin dork/x")).toBeNull(); // once per commit
+    w.commit("b.txt");
+    verified.add(w.git("rev-parse", "HEAD"));
+    expect(await reason("git push origin dork/x")).toBeNull(); // a run reported on it
+    w.commit("c.txt");
+    expect(await h.svc.afterShell("git push origin dork/x", w.dir)).toMatch(/^Dorks: your push moved an open PR/); // Codex: after the fact
+  });
 });

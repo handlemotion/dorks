@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { createServer as netServer } from "node:net";
 import { readFileSync } from "node:fs";
-import { describeAb, importLoad, loadFiles, loadScripts, p95, PlanError, readPlan, resolvePlan, routeKey, runAb, runLoad } from "../src/verification";
+import { describeAb, importLoad, judgeAnswers, loadFiles, loadScripts, p95, PlanError, readPlan, resolvePlan, routeKey, runAb, runCheck, runLoad } from "../src/verification";
 import { tmp } from "./helpers";
 
 const plan = (dir: string, p: unknown) => (mkdirSync(join(dir, ".dorks/load"), { recursive: true }), writeFileSync(join(dir, ".dorks/verification.json"), JSON.stringify(p)));
@@ -44,6 +44,13 @@ describe("verification plan and load scripts", () => {
     expect(resolvePlan({ repo: { service: "web", load: [".dorks/load/a.mjs"] }, build, repoRoot: repo })).toMatchObject({ service: { port: 5173, cwd: "apps/web" }, load: [".dorks/load/a.mjs"] });
     expect(() => resolvePlan({ repo: null, build: { ...build, verification: null }, repoRoot: repo })).toThrow(/Which service.*web, api/s);
     expect(() => resolvePlan({ repo: { service: "db" }, build, repoRoot: repo })).toThrow(/no build service is called "db"/);
+    // Field by field: a file that only tunes the run keeps the build's service, ready, migrations and load.
+    expect(resolvePlan({ repo: { rounds: 5 }, build, repoRoot: repo })).toMatchObject({
+      service: { port: 3010, ready: "/health" },
+      migrate: "npm run migrate",
+      load: [{ path: "/items/7" }],
+      rounds: 5,
+    });
   });
 
   it("finds the load scripts inside the repository only, and refuses writes unless the team allows them", async () => {
@@ -102,6 +109,22 @@ describe("verification plan and load scripts", () => {
     }
     expect(p95([5, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])).toBe(19);
     expect(routeKey("GET", "/c/1?q", "/c/:id")).toBe("GET /c/:id");
+  });
+});
+
+describe("what the status codes say", () => {
+  const half = (answers: Record<string, { ok: number; client: number }>) => ({
+    rounds: [Object.fromEntries(Object.entries(answers).map(([k, a]) => [k, { requests: a.ok + a.client, failures: 0, p95Ms: 1 }]))],
+    answers: [answers],
+  });
+  it("counts a route base served and the change 4xx's as failures, and refuses a run where nothing answered 2xx/3xx", () => {
+    const notes: string[] = [];
+    const head = half({ "GET /a": { ok: 0, client: 10 }, "GET /b": { ok: 10, client: 0 }, "GET /typo": { ok: 0, client: 5 } });
+    judgeAnswers(half({ "GET /a": { ok: 10, client: 0 }, "GET /b": { ok: 10, client: 0 }, "GET /typo": { ok: 0, client: 5 } }), head, notes);
+    expect(head.rounds[0]!["GET /a"]!.failures).toBe(10); // a route the change broke (a 404 or 401) fails the check
+    expect(head.rounds[0]!["GET /b"]!.failures).toBe(0);
+    expect(notes.join("\n")).toMatch(/GET \/typo: answered no 2xx or 3xx on either half/);
+    expect(() => judgeAnswers(half({ "GET /x": { ok: 0, client: 9 } }), half({ "GET /x": { ok: 0, client: 9 } }), [])).toThrow(/nothing was compared/);
   });
 });
 
@@ -198,4 +221,25 @@ describe("verification A/B run", () => {
       squatter.close();
     }
   }, 90_000);
+});
+
+describe("verification check", () => {
+  it("names the plan's source, starts the service once, and says which request does not answer 2xx/3xx; a write is not sent", async () => {
+    const dir = tmp();
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    writeFileSync(
+      join(dir, "server.mjs"),
+      'import { createServer } from "node:http"; createServer((q, s) => { s.writeHead(q.url === "/missing" ? 404 : 200); s.end(q.method); }).listen(Number(process.env.PORT));',
+    );
+    const tried = { service: { command: "node server.mjs", port }, load: ["/ok", "/missing", { path: "/notes", method: "POST" }] };
+    const r = await runCheck({ dir, plan: tried });
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/Plan from the plan you gave: start `node server.mjs` on port \d+/);
+    expect(r.text).toMatch(/GET \/ok: 200/);
+    expect(r.text).toMatch(/GET \/missing: 404: the path does not exist.*fix this/);
+    expect(r.text).toMatch(/POST \/notes: a write, not sent/);
+    const good = await runCheck({ dir, plan: { ...tried, load: ["/ok"] } });
+    expect([good.ok, good.text]).toEqual([true, expect.stringMatching(/check passed/)]);
+  }, 30_000);
 });

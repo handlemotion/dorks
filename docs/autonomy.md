@@ -18,7 +18,7 @@ Claude Code stays stock. Autonomy is built from the bridge, plus hooks, a `gh` s
 | 8 | **Validate locally before pushing.** The Stop hook and every CI-failure notification tell the agent to reproduce the failure and run the repo's checks locally before it pushes. |
 | 9 | **Merge conflicts and restacks are fixed autonomously.** |
 | 10 | **Test against running software.** A Claude turn that changed code is judged by Haiku from its tool calls; one that was not exercised against the running program (only unit tests, mocks or a typecheck) is sent back once with what to start and exercise ([services](services.md), "Live verification"). |
-| 11 | **Test, then verify, before the PR.** `gh pr create` or `gh stack submit` is where a change is checked, in order: tested against the running software (row 10's judge, on the turn so far), then, on a box with the Verification engine (Dorks Teams), a `verification_run` started on the commit. Each check refuses the PR once per commit with what to do; the next try goes through. A PR that passed is not judged again at Stop unless the agent edited after it ([services](services.md), "Verification"). |
+| 11 | **Test, then verify, before the PR.** `gh pr create` or `gh stack submit` is where a change is checked, in order: tested against the running software (row 10's judge, on the turn so far), then, on a box with the Verification engine (Dorks Teams), a `verification_run` started on the commit. Each check refuses the PR once per commit with what to do; the next try goes through. A PR that passed is not judged again at Stop unless the agent edited after it. A `git push` to an open PR's branch is asked for a run once per commit no run reported on ([services](services.md), "Verification"). |
 
 ## Asking to merge
 

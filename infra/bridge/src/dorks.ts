@@ -2,7 +2,8 @@ import type { PrRef, SubscriptionView } from "@dorks/shared";
 import { parsePrRef, prLabel } from "./pr-ref";
 import { runHook } from "./hook-cli";
 import { RpcError, rpcCall } from "./rpc";
-import { boxDeps, describeAb, describeTelemetry, PlanError, runAb } from "./verification";
+import { readFileSync } from "node:fs";
+import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, runCheck } from "./verification";
 
 // `dorks`: the agent-facing CLI. It is the bridge binary run under another name (see cli.ts) and talks to the running bridge over the
 // local RPC socket (DORKS_SOCK, set in the Claude child's environment).
@@ -27,6 +28,8 @@ const USAGE = `usage:
                            this box's own Sentry telemetry (Verification)
   dorks verification run [--path /x]... [--rounds N] [--requests N] [--base REF]
                            A/B the PR's base and head on this box; posts the Dorks / Verification check
+  dorks verification check [--path /x]... [--plan plan.json]
+                           quick look: the plan, its service started once, each request's status; posts nothing
 <pr> is https://github.com/owner/name/pull/12 or owner/name#12`;
 
 /** The socket path for a client of the bridge's RPC, or null when this process is not inside a dork box. */
@@ -92,6 +95,15 @@ async function runPr(sock: string, verb: string, ref: PrRef | null, json: boolea
   io.out(`${verb === "sub" ? "Subscribed to" : "Unsubscribed from"} ${prLabel(ref!)}\n`);
 }
 
+/** `--plan file.json` of `dorks verification check`. */
+function readPlanFile(file: string): Record<string, unknown> {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  } catch (e) {
+    throw new PlanError(`${file}: ${(e as Error).message}`);
+  }
+}
+
 /** `dorks telemetry …` and `dorks verification run …`: the telemetry_query and verification_run MCP tools, from a shell. */
 async function runVerification(group: string, verb: string | undefined, rest: string[], env: NodeJS.ProcessEnv, io: Io): Promise<number> {
   const sock = socketOf(env);
@@ -112,6 +124,19 @@ async function runVerification(group: string, verb: string | undefined, rest: st
       const r = await rpcCall(sock, "telemetry", q, 30_000);
       io.out((args.includes("--json") ? JSON.stringify(r, null, 2) : describeTelemetry(r)) + "\n");
       return 0;
+    }
+    if (verb === "check") {
+      const file = flag("plan");
+      const r = await runCheck({
+        dir: process.cwd(),
+        ...(await boxDeps((m, p, ms) => rpcCall(sock, m, p, ms))),
+        paths: args.flatMap((a, i) => (args[i - 1] === "--path" ? [a] : [])),
+        plan: file ? readPlanFile(file) : undefined,
+        log: (s) => io.err(`${s}\n`),
+        env,
+      });
+      io.out(r.text + "\n");
+      return r.ok ? 0 : 3;
     }
     if (verb !== "run") {
       io.err(`dorks: unknown command "verification ${verb ?? ""}"\n${USAGE}\n`);

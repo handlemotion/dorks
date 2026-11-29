@@ -44,7 +44,8 @@ does not hit it too. The owner approves every change; nothing changes until they
   URL in a secure form once they approve.
 - The app serves HTTP and the build's \`verification\` does not say how to A/B it: add \`verification.service\` (the build service \`verification_run\` starts),
   \`verification.ready\` (a path that answers once it is up) and \`verification.load\` (its main read routes, with \`route\` for parameterized ones), so every
-  session's \`verification_run\` works with no setup. Check them with \`verification_run\` in this box first.
+  session's \`verification_run\` works with no setup. Try them in this box first with \`verification_run\` \`{"check": true, "plan": {…}}\` (the
+  same fields): it starts the service once and sends each request, and every request should answer 2xx or 3xx before you draft them.
 
 Do not propose one-off experiments, anything specific to your branch or task, personal preferences, or a bigger machine unless the
 work clearly cannot run on this one. When in doubt, mention it in your final answer instead.

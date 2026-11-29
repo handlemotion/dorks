@@ -98,7 +98,7 @@ export class Bridge {
   private services: Services;
   /** The build's Verification from configure (docs/services.md): what `verification_run` runs when the repository has no plan of its own. */
   private verification: BuildVerification | null = null;
-  /** The commits a `verification_run` started on in this session (the PR gate in hooks.ts asks for one before a PR opens). */
+  /** The commits a `verification_run` reported on in this session (the PR gate in hooks.ts asks for one before a PR opens). */
   private readonly verifiedHeads = new Set<string>();
   private previewRpc: RpcMethods;
   /** Secure inputs (docs/secure-inputs.md): the owner's values, in memory only. */
@@ -190,12 +190,13 @@ export class Bridge {
       log: this.log,
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, mode: this.mode }), this.previews, this.cfg.bridgePort);
-    // The commits a Verification run started on, for the PR gate (hooks.ts): the run's own calls pass through here.
+    // The commits a Verification run reported on, for the PR gate (hooks.ts): the run's own calls pass through here. A run that only
+    // started (and then failed on the box) verified nothing, and a draft's head is HEAD without the uncommitted change it tested.
     const verify = this.previewRpc.verification_ab!;
     this.previewRpc.verification_ab = async (p) => {
       const out = await verify(p);
-      const a = (p ?? {}) as { action?: unknown; headSha?: unknown };
-      if (a.action === "start" && typeof a.headSha === "string") this.verifiedHeads.add(a.headSha);
+      const a = (p ?? {}) as { action?: unknown; draft?: unknown; head?: { sha?: unknown } };
+      if (a.action === "report" && a.draft !== true && typeof a.head?.sha === "string") this.verifiedHeads.add(a.head.sha);
       return out;
     };
     this.services = new Services({
