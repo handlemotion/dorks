@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { ServerIcon } from 'lucide-react'
 import type { BuildService, BuildView } from '@dorks/client'
+import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
-import { SettingsAddRow, SettingsGroup } from '../settings/kit'
+import { SettingsAddRow, SettingsButtonRow, SettingsGroup } from '../settings/kit'
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 import { ROW, RowText, Tag } from './shared'
 import { ServiceDialog } from './ServiceDialog'
 
@@ -12,7 +14,26 @@ export function serviceWhere(s: BuildService) {
   return `~/work${s.cwd ? `/${s.cwd}` : ''}${s.port ? ` · port ${s.port}` : ''}`
 }
 
-export function Services({ build }: { build: BuildView }) {
+export function Services({ build, compact = false }: { build: BuildView; compact?: boolean }) {
+  const [open, setOpen] = useState(false)
+  if (!compact) return <ServiceList build={build} />
+  const count = build.services.length
+  return (
+    <>
+      <SettingsButtonRow label="Services" description={count ? `${count} configured` : 'None configured'} actionLabel="Manage" onAction={() => setOpen(true)} />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex max-h-dvh flex-col">
+          <SettingsDialogHeader title="Services" />
+          <div data-slot="dialog-body" className="min-h-0 overflow-y-auto">
+            <ServiceList build={build} />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+function ServiceList({ build }: { build: BuildView }) {
   const [editing, setEditing] = useState<BuildService | 'new' | null>(null)
   return (
     <>
@@ -27,14 +48,7 @@ export function Services({ build }: { build: BuildView }) {
           {build.services.map((s) => (
             <div key={s.name} className={ROW}>
               <ServerIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <RowText
-                title={
-                  <>
-                    <span className="font-mono text-xs">{s.name}</span> <code className="font-mono text-xs text-muted-foreground">{s.command}</code>
-                  </>
-                }
-                description={serviceWhere(s)}
-              />
+              <RowText title={<span className="font-mono text-xs">{s.name}</span>} description={serviceWhere(s)} />
               {s.preview && <Tag>Preview</Tag>}
               <Button size="sm" variant="outline" aria-label={`edit ${s.name}`} onClick={() => setEditing(s)}>
                 Edit

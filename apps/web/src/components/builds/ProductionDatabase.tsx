@@ -3,21 +3,12 @@ import { Link } from '@tanstack/react-router'
 import type { BuildProductionView, BuildView, VerificationColumn, VerificationNeonProject, VerificationStrategy } from '@dorks/client'
 import { ApiError } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
+import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../../lib/pending'
-import {
-  SettingsButtonRow,
-  SettingsFormGroup,
-  SettingsGroup,
-  SettingsInputRow,
-  SettingsRow,
-  SettingsSection,
-  SettingsSelectRow,
-  SettingsSkeletonRows,
-  SettingsStatus,
-  SettingsValueRow,
-  useSettingsForm,
-} from '../settings/kit'
+import { SettingsButtonRow, SettingsFormGroup, SettingsGroup, SettingsInputRow, SettingsRow, SettingsSelectRow, SettingsSkeletonRows, SettingsStatus, SettingsValueRow } from '../settings/kit'
+
+import { SettingsDialogHeader } from '../settings/kit/dialog'
 
 // The build's production database (dorks-cloud src/prodlike/setup.ts): what this build's sessions get a masked copy of, each on a
 // branch of its own. Production is the build's, not the team's: Settings › Verification only says where the copies are kept. The
@@ -35,19 +26,18 @@ const STATE: Record<BuildProductionView['state'], { label: string; tone: 'succes
   failed: { label: 'Failed', tone: 'danger' },
 }
 
-/** The build's production, loaded and kept fresh while a copy runs. null: not on this server (or `enabled` is false). */
-export function useBuildProduction(buildId: string, enabled: boolean) {
+/** The build's production, loaded and kept fresh while a copy runs. null when unavailable. */
+function useBuildProduction(buildId: string) {
   const { api } = useDorksClient()
   const [view, setView] = useState<BuildProductionView | null | undefined>(undefined)
   const load = useCallback(async () => {
-    if (!enabled) return setView(null)
     try {
       setView(await api.buildProduction(buildId))
     } catch (e) {
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) setView(null)
       else throw e
     }
-  }, [api, buildId, enabled])
+  }, [api, buildId])
   useEffect(() => {
     void load()
   }, [load])
@@ -69,20 +59,38 @@ function facts(v: BuildProductionView) {
   return sourceOf(v)
 }
 
-/** The Production database group, inside the build's Verification section. */
-export function ProductionDatabase({ build, production }: { build: BuildView; production: ReturnType<typeof useBuildProduction> }) {
+/** The copy's state is visible on the build; connection and masking settings live in the dialog. */
+export function ProductionDatabase({ build }: { build: BuildView }) {
+  const { view, setView } = useBuildProduction(build.id)
+  const [open, setOpen] = useState(false)
+  if (view === null) return null
+  if (view === undefined) return <SettingsSkeletonRows rows={1} />
+  const state = STATE[view.state]
+  return (
+    <>
+      <SettingsButtonRow
+        label="Production database"
+        description={<span data-testid="production-state">{state.label}</span>}
+        actionLabel={view.state === 'none' ? 'Set up' : 'Manage'}
+        onAction={() => setOpen(true)}
+      />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex max-h-dvh flex-col">
+          <SettingsDialogHeader title="Production database" />
+          <div data-slot="dialog-body" className="grid min-h-0 auto-rows-max content-start gap-3 overflow-y-auto">
+            <ProductionSettings build={build} view={view} setView={setView} />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+function ProductionSettings({ build, view, setView }: { build: BuildView; view: BuildProductionView; setView: (view: BuildProductionView) => void }) {
   const { api } = useDorksClient()
-  const { view, setView } = production
   const { run, pending, error } = usePending()
   const [url, setUrl] = useState('')
-  if (view === null) return null
-  if (view === undefined) {
-    return (
-      <SettingsGroup label="production database">
-        <SettingsSkeletonRows rows={2} />
-      </SettingsGroup>
-    )
-  }
+  const [showMasking, setShowMasking] = useState(false)
   const act = (fn: () => Promise<BuildProductionView>) => void run(async () => setView(await fn()))
   const state = STATE[view.state]
   const set = view.source !== null
@@ -100,7 +108,7 @@ export function ProductionDatabase({ build, production }: { build: BuildView; pr
           })
         }
       >
-        <SettingsValueRow label="Production database" description={facts(view)} value={state.label} tone={state.tone} valueTestId="production-state" />
+        <SettingsValueRow label="Masked copy" description={facts(view)} value={state.label} tone={state.tone} />
         {view.state === 'failed' && view.error && (
           <SettingsRow label="Why it failed" description={view.parent ? `${view.error}. Sessions keep the copy from ${when(view.parent.builtAt)}.` : view.error} />
         )}
@@ -141,6 +149,12 @@ export function ProductionDatabase({ build, production }: { build: BuildView; pr
           />
         )}
       </SettingsFormGroup>
+      {view.rules && (
+        <SettingsGroup label="Masking rules">
+          <SettingsButtonRow label="Masking rules" actionLabel={showMasking ? 'Hide rules' : 'Show rules'} disabled={pending} onAction={() => setShowMasking(!showMasking)} />
+          {showMasking && <MaskingRules rules={view.rules} pending={pending} onSave={(rules) => run(async () => setView(await api.buildProductionRules(build.id, rules)))} />}
+        </SettingsGroup>
+      )}
       <SettingsStatus error={error} />
     </>
   )
@@ -188,52 +202,44 @@ const STRATEGY_LABEL: Record<VerificationStrategy, string> = {
   null: 'Empty (NULL)',
 }
 
-/** The build's masking rules, over the columns its last copy found. Saved from the bottom-right toast; saving copies again. */
-export function Masking({ buildId, production }: { buildId: string; production: ReturnType<typeof useBuildProduction> }) {
-  const rules = production.view?.rules
-  if (!rules) return null
-  return <MaskingRules buildId={buildId} rules={rules} onSaved={production.setView} />
-}
-
-function MaskingRules({ buildId, rules, onSaved }: { buildId: string; rules: NonNullable<BuildProductionView['rules']>; onSaved: (v: BuildProductionView) => void }) {
-  const { api } = useDorksClient()
+function MaskingRules({
+  rules,
+  pending,
+  onSave,
+}: {
+  rules: NonNullable<BuildProductionView['rules']>
+  pending: boolean
+  onSave: (rules: { schema: string; table: string; column: string; strategy: VerificationStrategy }[]) => Promise<boolean>
+}) {
   const [all, setAll] = useState(false)
   const [edits, setEdits] = useState<Record<string, VerificationStrategy>>({})
   const key = (c: VerificationColumn) => `${c.schema}.${c.table}.${c.column}`
   const shown = useMemo(() => rules.columns.filter((c) => all || c.flagged || c.strategy !== 'keep'), [rules.columns, all])
-  useSettingsForm('masking', {
-    dirty: Object.keys(edits).length > 0,
-    save: async () => {
-      onSaved(
-        await api.buildProductionRules(
-          buildId,
-          rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })),
-        ),
-      )
-      setEdits({})
-    },
-    reset: () => setEdits({}),
-  })
+  const save = async () => {
+    const saved = await onSave(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
+    if (saved) setEdits({})
+  }
   return (
-    <SettingsSection title="Masking" description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}. Saving copies production again.`}>
-      <SettingsGroup label="masking rules">
-        {shown.map((c) => (
-          <SettingsSelectRow
-            key={key(c)}
-            label={`${c.table}.${c.column}`}
-            description={c.reason || c.type}
-            value={edits[key(c)] ?? c.strategy}
-            options={(Object.keys(STRATEGY_LABEL) as VerificationStrategy[]).map((s) => ({ value: s, label: STRATEGY_LABEL[s] }))}
-            onValueChange={(s) => setEdits((e) => ({ ...e, [key(c)]: s }))}
-          />
-        ))}
-        <SettingsButtonRow
-          label={all ? 'Every column' : 'Columns with personal data'}
-          actionLabel={all ? 'Only personal columns' : 'Show all columns'}
-          variant="outline"
-          onAction={() => setAll((a) => !a)}
+    <>
+      {shown.map((c) => (
+        <SettingsSelectRow
+          key={key(c)}
+          label={`${c.table}.${c.column}`}
+          description={c.reason || c.type}
+          value={edits[key(c)] ?? c.strategy}
+          options={(Object.keys(STRATEGY_LABEL) as VerificationStrategy[]).map((s) => ({ value: s, label: STRATEGY_LABEL[s] }))}
+          onValueChange={(s) => {
+            if (!pending) setEdits((e) => ({ ...e, [key(c)]: s }))
+          }}
         />
-      </SettingsGroup>
-    </SettingsSection>
+      ))}
+      <SettingsButtonRow
+        label={all ? 'Every column' : 'Columns with personal data'}
+        actionLabel={all ? 'Only personal columns' : 'Show all columns'}
+        variant="outline"
+        onAction={() => setAll((a) => !a)}
+      />
+      <SettingsButtonRow label="Saving rebuilds the masked copy" actionLabel="Save rules" disabled={pending || !Object.keys(edits).length} onAction={() => void save()} />
+    </>
   )
 }
