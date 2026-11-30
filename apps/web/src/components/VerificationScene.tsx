@@ -51,13 +51,15 @@ function hull(pts: Pt[]): Pt[] {
 
 const d = (pts: Pt[]) => 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + 'Z'
 
-type Tone = 'blue' | 'green' | 'red'
+type Tone = 'blue' | 'green' | 'red' | 'white'
 
 /** The fill of finished floors: blue while the run goes, the verdict's colour once it is compared. Both themes. */
 const TONES: Record<Tone, string> = {
   blue: '[--sc-top:var(--color-blue-200)] [--sc-a:var(--color-blue-500)] [--sc-b:var(--color-blue-400)] [--sc-edge:var(--color-blue-600)] [--sc-wash:var(--color-blue-500)] dark:[--sc-top:var(--color-blue-300)] dark:[--sc-a:var(--color-blue-700)] dark:[--sc-b:var(--color-blue-600)] dark:[--sc-edge:var(--color-blue-300)]',
   green:
     '[--sc-top:var(--color-emerald-200)] [--sc-a:var(--color-emerald-500)] [--sc-b:var(--color-emerald-400)] [--sc-edge:var(--color-emerald-600)] [--sc-wash:var(--color-emerald-500)] dark:[--sc-top:var(--color-emerald-300)] dark:[--sc-a:var(--color-emerald-700)] dark:[--sc-b:var(--color-emerald-600)] dark:[--sc-edge:var(--color-emerald-300)]',
+  /** White floors with green edges, for the graphic on a green fill (Settings › Verification's card). One look in both themes. */
+  white: '[--sc-top:var(--color-white)] [--sc-a:var(--color-emerald-50)] [--sc-b:var(--color-emerald-100)] [--sc-edge:var(--color-emerald-700)]',
   red: '[--sc-top:var(--color-red-200)] [--sc-a:var(--color-red-500)] [--sc-b:var(--color-red-400)] [--sc-edge:var(--color-red-600)] [--sc-wash:var(--color-red-500)] dark:[--sc-top:var(--color-red-300)] dark:[--sc-a:var(--color-red-700)] dark:[--sc-b:var(--color-red-600)] dark:[--sc-edge:var(--color-red-300)]',
 }
 
@@ -67,11 +69,10 @@ export function toneOf(run: VerificationRun): Tone {
   return 'blue'
 }
 
-const GUIDE = 'stroke-muted-foreground/35'
-
-export function VerificationScene({ run, className }: { run: VerificationRun; className?: string }) {
+export function VerificationScene({ run, tone: forced, className }: { run: VerificationRun; tone?: Tone; className?: string }) {
   const n = run.steps.length
-  const tone = toneOf(run)
+  const tone = forced ?? toneOf(run)
+  const GUIDE = tone === 'white' ? 'stroke-white/60' : 'stroke-muted-foreground/35'
   const vh = n * (TH + GAP) + 9
   const pad = 8
   const vol = footprint(-pad, -pad, SIDE + pad, SIDE + pad, 7)

@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link } from '@tanstack/react-router'
 import type { VerificationAllowance, VerificationBuild, VerificationColumn, VerificationMeter, VerificationNeonProject, VerificationStrategy, VerificationView } from '@dorks/client'
 import { ApiError } from '@dorks/client'
+import type { VerificationRun } from '@dorks/shared'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { SettingsMeterRow } from './kit/meter'
 import { SettingsFeatureCard } from './kit/feature'
 import { EmptyState } from '../EmptyState'
+import { VerificationScene } from '../VerificationScene'
 import { Switch } from '@dorks/ui/switch'
 import { isDesktop, openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
@@ -234,11 +236,16 @@ function Privacy({ view }: { view: VerificationView }) {
   const own = view.mode === 'connect' || (view.neon.connected && view.mode !== 'hosted')
   return (
     <SettingsFeatureCard
-      graphic={<MaskedTable />}
-      title="Real shape, no real people"
-      description={own ? 'Dorks only reads production, and masks personal data before any session uses the copy.' : 'Dorks only reads production, and masks personal data as it copies.'}
+      graphic={<VerificationScene run={STACK} tone="white" className="h-60 w-auto max-w-full" />}
+      graphicClassName="bg-emerald-600 dark:bg-emerald-700"
+      title="Sessions use a masked copy of production"
+      description={
+        own
+          ? 'Dorks copies production into your Neon with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values before any session uses the copy.'
+          : 'Dorks copies production with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values during the copy, so sessions never see them.'
+      }
       action={
-        <Button size="sm" variant="outline" onClick={() => openExternal(VERIFICATION_DATA_DOCS)}>
+        <Button size="sm" onClick={() => openExternal(VERIFICATION_DATA_DOCS)}>
           How your data is kept
         </Button>
       }
@@ -246,28 +253,15 @@ function Privacy({ view }: { view: VerificationView }) {
   )
 }
 
-const MASKED: { real: string; masked: string }[] = [
-  { real: 'Ada Lovelace', masked: 'Person 3f9a' },
-  { real: 'ada@lovelace.io', masked: 'u81f2c@example.com' },
-  { real: '+44 20 7946 0018', masked: '+15550192837' },
-]
-
-/** The card's graphic: a few cells of a customers table, each real value struck through over what its mask writes (scrub.ts STRATEGY_TEXT). */
-function MaskedTable() {
-  return (
-    <div className="w-full max-w-64 overflow-hidden rounded-lg bg-surface text-xs">
-      <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5 text-muted-foreground">
-        <span>customers</span>
-        <span>masked</span>
-      </div>
-      {MASKED.map((r) => (
-        <div key={r.real} className="flex flex-col gap-0.5 border-t border-border px-3 py-2">
-          <span className="truncate text-muted-foreground/70 line-through">{r.real}</span>
-          <span className="truncate text-foreground">{r.masked}</span>
-        </div>
-      ))}
-    </div>
-  )
+/** The card's graphic: Verification's stack, every floor finished (VerificationScene), white on green. */
+const STACK: VerificationRun = {
+  id: 'settings-card',
+  status: 'done',
+  baseSha: '',
+  headSha: '',
+  verdict: 'success',
+  startedAt: 0,
+  steps: ['Copy', 'Mask', 'Check', 'Branch'].map((label) => ({ label, state: 'passed' as const })),
 }
 
 function PickProduction({ act, pending, tail }: Act & Tail) {
