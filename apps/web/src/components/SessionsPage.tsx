@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from '@tanstack/react-router'
+import { ArchiveIcon } from 'lucide-react'
+import type { Dork } from '@dorks/client'
+import { useDorks, useGithubRepos } from '@dorks/client/react'
+import { Button, buttonVariants } from '@dorks/ui/button'
+import { ago } from '../lib/time'
+import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
+import { EmptyState } from './EmptyState'
+import { LOCATION_ICONS } from './LocationMenu'
+import { PageHeader } from './PageHeader'
+import { ownerOf } from './RepoAvatar'
+import { SESSION_GROUPS, SessionGroupSection, sessionGroup, type SessionGroup } from './SessionGroups'
+import { SessionOwnerFilter } from './SessionOwnerFilter'
+import { ownersOf, useOwnerScope } from './ownerScope'
+
+const ARCHIVED = 'archived'
+type Group = SessionGroup | typeof ARCHIVED
+const GROUPS = [...SESSION_GROUPS, { id: ARCHIVED, label: 'Archived' }] as const
+
+function groupSessions(active: Dork[], archived: Dork[], scope: string) {
+  // Each list refreshes independently. An archive or restore can briefly put a session in both.
+  const sessions = [...new Map([...archived, ...active].map((dork) => [dork.id, dork])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+  const groups = new Map<Group, Dork[]>()
+  for (const dork of sessions) {
+    if (scope && ownerOf(dork.repo) !== scope) continue
+    const group = dork.archived ? ARCHIVED : sessionGroup(dork)
+    const rows = groups.get(group) ?? []
+    rows.push(dork)
+    groups.set(group, rows)
+  }
+  return groups
+}
+
+export function SessionsPage() {
+  const active = useDorks()
+  const archived = useDorks(true)
+  const github = useGithubRepos()
+  const owners = ownersOf(
+    [...(active ?? []), ...(archived ?? [])].map((dork) => dork.repo),
+    github,
+  )
+  const [scope, setScope] = useOwnerScope(owners)
+  const [closed, setClosed] = useState<Set<Group>>(() => new Set())
+  const { hash, state } = useLocation()
+  const ready = active !== undefined && archived !== undefined
+  const groups = ready ? groupSessions(active, archived, scope) : undefined
+  const archiveLink = hash === ARCHIVED
+  const scroller = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!ready) return
+    if (!archiveLink) {
+      if (!state.sessionsVisit) return
+      const frame = requestAnimationFrame(() => scroller.current?.scrollTo(0, 0))
+      return () => cancelAnimationFrame(frame)
+    }
+    setClosed((previous) => {
+      if (!previous.has(ARCHIVED)) return previous
+      const open = new Set(previous)
+      open.delete(ARCHIVED)
+      return open
+    })
+    // Direct links can arrive before the list has loaded and mounted the archive section.
+    const frame = requestAnimationFrame(() => document.getElementById(ARCHIVED)?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [ready, archiveLink, state.sessionsVisit])
+
+  const toggle = (group: Group, open: boolean) => {
+    setClosed((previous) => {
+      const next = new Set(previous)
+      if (open) next.delete(group)
+      else next.add(group)
+      return next
+    })
+  }
+
+  return (
+    <>
+      <PageHeader title="Sessions" actions={<SessionOwnerFilter owners={owners} scope={scope} setScope={setScope} />} />
+      <div ref={scroller} data-scroll-restoration-id="sessions" className="@container flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
+        {groups === undefined ? (
+          <p role="status" className="px-2.5 py-2 text-sm text-muted-foreground">
+            Loading sessions…
+          </p>
+        ) : groups.size === 0 && !archiveLink ? (
+          <NoSessions scope={scope} clearScope={() => setScope('')} />
+        ) : (
+          GROUPS.map(({ id, label }) => {
+            const rows = groups.get(id) ?? []
+            if (rows.length === 0 && !(id === ARCHIVED && archiveLink)) return null
+            return (
+              <SessionGroupSection key={id} id={id} anchor={id === ARCHIVED ? ARCHIVED : undefined} label={label} count={rows.length} open={!closed.has(id)} onOpenChange={(open) => toggle(id, open)}>
+                {rows.length === 0 ? (
+                  <li>
+                    <EmptyState figure="drawer" title={scope ? `No archived sessions from ${scope}` : 'No archived sessions'} />
+                  </li>
+                ) : (
+                  rows.map((dork) => <SessionRow key={dork.id} dork={dork} />)
+                )}
+              </SessionGroupSection>
+            )
+          })
+        )}
+      </div>
+    </>
+  )
+}
+
+function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => void }) {
+  return (
+    <EmptyState figure="drawer" title={scope ? `No sessions from ${scope}` : 'No sessions yet'}>
+      {scope ? (
+        <Button size="sm" variant="outline" onClick={clearScope}>
+          Show all owners
+        </Button>
+      ) : (
+        <Link to="/dorks" search={{}} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          Start a session
+        </Link>
+      )}
+    </EmptyState>
+  )
+}
+
+function SessionRow({ dork }: { dork: Dork }) {
+  const state = dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread })
+  const location = dork.location ?? 'cloud'
+  const Location = LOCATION_ICONS[location]
+  const activity = new Date(dork.lastActivityAt)
+  return (
+    <li>
+      <Link
+        to="/dorks"
+        search={{ dork: dork.id }}
+        className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span className="inline-flex shrink-0" title={dork.archived ? 'Archived' : DORK_ICON_LABEL[state]}>
+          {dork.archived ? <ArchiveIcon aria-label="Archived" role="img" className="size-3.5 text-muted-foreground" /> : <DorkIcon state={state} label={DORK_ICON_LABEL[state]} />}
+        </span>
+        <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] @lg:items-center">
+          <span className="truncate" title={dork.title}>
+            {dork.title}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
+            <Location aria-hidden className="size-3.5 shrink-0" />
+            <span className="sr-only">{location === 'local' ? 'Local' : 'Cloud'}</span>
+            <span className="truncate">{dork.repo || 'No repository'}</span>
+          </span>
+        </span>
+        <time className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums" dateTime={activity.toISOString()} title={activity.toLocaleString()}>
+          <span className="sr-only">Last activity: </span>
+          {ago(dork.lastActivityAt)}
+        </time>
+      </Link>
+    </li>
+  )
+}

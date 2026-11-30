@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDork, useDorks, useDorksClient, usePullRequest } from '@dorks/client/react'
-import { ArchiveIcon, ChevronDownIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon, XIcon } from 'lucide-react'
+import { ArchiveIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 import { Tabs, TabsContent, TabsList } from '@dorks/ui/tabs'
 import { toast } from 'sonner'
 import { Artifacts } from './chat-details/Artifacts'
@@ -22,6 +21,7 @@ import { Tip } from './Tip'
 import { setDraft } from '../lib/draft'
 import { THUMB_WIDTH } from '../lib/images'
 import { ago } from '../lib/time'
+import { SESSION_GROUPS, SessionGroupSection, sessionGroup, type SessionGroup } from './SessionGroups'
 
 type Worker = NonNullable<ReturnType<typeof useDorks>>[number]
 type CrewPanel = 'sessions' | 'artifacts'
@@ -197,28 +197,6 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   )
 }
 
-type SessionGroup = 'needs' | 'progress' | 'review' | 'failed' | 'done'
-const GROUPS: { id: SessionGroup; label: string }[] = [
-  { id: 'needs', label: 'Needs you' },
-  { id: 'progress', label: 'In progress' },
-  { id: 'review', label: 'In review' },
-  { id: 'failed', label: 'Failed' },
-  { id: 'done', label: 'Done' },
-]
-const MOVING = new Set(['creating', 'working', 'waking'])
-
-/**
- * Where a worker sits in Sessions: waiting on the owner (a secure input, their computer, a merge, a machine change, or the worker's own
- * `status_set` saying it needs them) first, then working, then holding an open pull request, failed, and done.
- */
-export function sessionGroup(w: Pick<Worker, 'state' | 'needsAttention' | 'prUrl' | 'prState'>): SessionGroup {
-  if (w.needsAttention) return 'needs'
-  if (w.state === 'error') return 'failed'
-  if (MOVING.has(w.state)) return 'progress'
-  if (w.prUrl && w.prState !== 'merged' && w.prState !== 'closed') return 'review'
-  return 'done'
-}
-
 const ATTENTION_LABEL: Partial<Record<NonNullable<Worker['attention']>['kind'], string>> = { input: 'Secure input', computer: 'Computer access' }
 
 /** A row's second line: what the owner has to do, else what the worker says it is doing, else the start of its latest message. */
@@ -263,25 +241,18 @@ function Sessions({ dorkId, workers, loading, onOpen, onAsk }: { dorkId: string;
   const sorted = [...workers].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   return (
     <div aria-label="Sessions" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
-      {GROUPS.map(({ id, label }) => {
+      {SESSION_GROUPS.map(({ id, label }) => {
         const rows = sorted.filter((w) => sessionGroup(w) === id)
         if (!rows.length) return null
         const open = !closed.has(id)
         return (
-          <Collapsible key={id} open={open} onOpenChange={(o) => toggle(id, o)} render={<section aria-label={label} data-group={id} className="flex flex-col gap-0.5" />}>
-            <CollapsibleTrigger className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-[6px] bg-foreground/[0.04] px-2.5 text-left text-sm outline-none hover:bg-foreground/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-              <span>{label}</span>
-              <span className="text-muted-foreground tabular-nums">{rows.length}</span>
-              <ChevronDownIcon aria-hidden className={`size-3.5 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none ${open ? '' : '-rotate-90'}`} />
-            </CollapsibleTrigger>
-            <CollapsibleContent render={<ul className="flex flex-col gap-0.5" />}>
-              {rows.map((w) => (
-                <li key={w.id}>
-                  <SessionRow worker={w} onOpen={() => onOpen(w.id)} />
-                </li>
-              ))}
-            </CollapsibleContent>
-          </Collapsible>
+          <SessionGroupSection key={id} id={id} label={label} count={rows.length} open={open} onOpenChange={(o) => toggle(id, o)}>
+            {rows.map((w) => (
+              <li key={w.id}>
+                <SessionRow worker={w} onOpen={() => onOpen(w.id)} />
+              </li>
+            ))}
+          </SessionGroupSection>
         )
       })}
     </div>

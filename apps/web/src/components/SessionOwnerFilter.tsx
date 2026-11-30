@@ -7,19 +7,18 @@ import { OwnerAvatar } from './RepoAvatar'
 const ALL = ''
 
 /**
- * The archived sessions' GitHub owner filter (ownerScope.ts): All owners, or one GitHub user or organization, as a small menu under the
- * list's title. Shown only when the archived sessions span two owners or more, or one is picked.
+ * The Sessions page’s GitHub owner filter. Shown when there are multiple owners to choose from or an owner is selected.
  */
-export function ArchivedOwnerFilter({ owners, scope, setScope }: { owners: string[]; scope: string; setScope: (scope: string) => void }) {
+export function SessionOwnerFilter({ owners, scope, setScope }: { owners: string[]; scope: string; setScope: (scope: string) => void }) {
   if (owners.length < 2 && !scope) return null
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Filter archived sessions by GitHub owner, currently ${scope || 'all owners'}`} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Filter sessions by GitHub owner, currently ${scope || 'all owners'}`} />}>
         {scope ? <OwnerAvatar owner={scope} size={16} /> : <Logo {...LOGOS.github} className="size-4 shrink-0" />}
-        {scope || 'All owners'}
-        <ChevronDownIcon className="text-muted-foreground" />
+        <span className="max-w-24 truncate">{scope || 'All owners'}</span>
+        <ChevronDownIcon aria-hidden className="text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="w-56">
+      <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>GitHub owner</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={scope} onValueChange={(value) => setScope(value as string)}>

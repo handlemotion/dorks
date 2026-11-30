@@ -4,6 +4,8 @@ import { DORKS_MARK_PATH } from '@dorks/ui/logo'
 
 export type DorkIconState = 'working' | 'unread' | 'awake' | 'asleep' | 'attention' | 'error'
 
+export const DORK_ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', unread: 'Unread', awake: 'Awake', error: 'Error', asleep: 'Asleep' }
+
 /** The fill for a state, one flat colour, never a gradient. Grey is the foreground colour (`tone`) at one opacity. */
 type Fill = { color: string; opacity?: number; tone: string }
 

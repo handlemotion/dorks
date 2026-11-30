@@ -21,6 +21,7 @@ import { Route as ConnAppBuildsRouteImport } from './routes/_conn/_app/builds'
 import { Route as ConnAppCustomizeRouteImport } from './routes/_conn/_app/customize'
 import { Route as ConnAppDorksRouteImport } from './routes/_conn/_app/dorks'
 import { Route as ConnAppPluginsRouteImport } from './routes/_conn/_app/plugins'
+import { Route as ConnAppSessionsRouteImport } from './routes/_conn/_app/sessions'
 import { Route as ConnSettingsIndexRouteImport } from './routes/_conn/settings/index'
 import { Route as ConnSettingsPageRouteImport } from './routes/_conn/settings/$page'
 import { Route as ConnAppInviteIdRouteImport } from './routes/_conn/_app/invite.$id'
@@ -83,6 +84,11 @@ const ConnAppPluginsRoute = ConnAppPluginsRouteImport.update({
   path: '/plugins',
   getParentRoute: () => ConnAppRoute,
 } as any)
+const ConnAppSessionsRoute = ConnAppSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => ConnAppRoute,
+} as any)
 const ConnSettingsIndexRoute = ConnSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/customize': typeof ConnAppCustomizeRoute
   '/dorks': typeof ConnAppDorksRoute
   '/plugins': typeof ConnAppPluginsRoute
+  '/sessions': typeof ConnAppSessionsRoute
   '/settings/$page': typeof ConnSettingsPageRoute
   '/settings/': typeof ConnSettingsIndexRoute
   '/invite/$id': typeof ConnAppInviteIdRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/customize': typeof ConnAppCustomizeRoute
   '/dorks': typeof ConnAppDorksRoute
   '/plugins': typeof ConnAppPluginsRoute
+  '/sessions': typeof ConnAppSessionsRoute
   '/settings/$page': typeof ConnSettingsPageRoute
   '/settings': typeof ConnSettingsIndexRoute
   '/invite/$id': typeof ConnAppInviteIdRoute
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/_conn/_app/customize': typeof ConnAppCustomizeRoute
   '/_conn/_app/dorks': typeof ConnAppDorksRoute
   '/_conn/_app/plugins': typeof ConnAppPluginsRoute
+  '/_conn/_app/sessions': typeof ConnAppSessionsRoute
   '/_conn/settings/$page': typeof ConnSettingsPageRoute
   '/_conn/settings/': typeof ConnSettingsIndexRoute
   '/_conn/_app/invite/$id': typeof ConnAppInviteIdRoute
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/customize'
     | '/dorks'
     | '/plugins'
+    | '/sessions'
     | '/settings/$page'
     | '/settings/'
     | '/invite/$id'
@@ -173,6 +183,7 @@ export interface FileRouteTypes {
     | '/customize'
     | '/dorks'
     | '/plugins'
+    | '/sessions'
     | '/settings/$page'
     | '/settings'
     | '/invite/$id'
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/_conn/_app/customize'
     | '/_conn/_app/dorks'
     | '/_conn/_app/plugins'
+    | '/_conn/_app/sessions'
     | '/_conn/settings/$page'
     | '/_conn/settings/'
     | '/_conn/_app/invite/$id'
@@ -287,6 +299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnAppPluginsRouteImport
       parentRoute: typeof ConnAppRoute
     }
+    '/_conn/_app/sessions': {
+      id: '/_conn/_app/sessions'
+      path: '/sessions'
+      fullPath: '/sessions'
+      preLoaderRoute: typeof ConnAppSessionsRouteImport
+      parentRoute: typeof ConnAppRoute
+    }
     '/_conn/settings/': {
       id: '/_conn/settings/'
       path: '/'
@@ -318,6 +337,7 @@ interface ConnAppRouteChildren {
   ConnAppCustomizeRoute: typeof ConnAppCustomizeRoute
   ConnAppDorksRoute: typeof ConnAppDorksRoute
   ConnAppPluginsRoute: typeof ConnAppPluginsRoute
+  ConnAppSessionsRoute: typeof ConnAppSessionsRoute
   ConnAppInviteIdRoute: typeof ConnAppInviteIdRoute
 }
 
@@ -328,6 +348,7 @@ const ConnAppRouteChildren: ConnAppRouteChildren = {
   ConnAppCustomizeRoute: ConnAppCustomizeRoute,
   ConnAppDorksRoute: ConnAppDorksRoute,
   ConnAppPluginsRoute: ConnAppPluginsRoute,
+  ConnAppSessionsRoute: ConnAppSessionsRoute,
   ConnAppInviteIdRoute: ConnAppInviteIdRoute,
 }
 

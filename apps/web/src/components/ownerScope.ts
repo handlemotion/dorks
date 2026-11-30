@@ -30,7 +30,7 @@ const subscribe = (l: () => void) => {
 }
 
 /**
- * The GitHub owner the archived sessions list is filtered to ('' for all), remembered per browser (ArchivedOwnerFilter). A scope that
+ * The GitHub owner the Sessions page is filtered to ('' for all), remembered per browser (SessionOwnerFilter). A scope that
  * names no owner of the list falls back to all.
  */
 export function useOwnerScope(owners: readonly string[]): [string, (owner: string) => void] {
