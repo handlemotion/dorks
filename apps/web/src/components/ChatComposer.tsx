@@ -456,9 +456,9 @@ const menuLocked = (pending: boolean, disabled: boolean | undefined, canSwitch: 
 function modelMenuState(provider: AgentProvider, picker: ModelPicker | undefined, agentLabel: string | undefined) {
   const models = picker
   const choices = models?.choices ?? []
-  // The trigger names the model the agent confirmed when it has, else the one chosen (or what the default resolves to).
+  // The trigger shows the selected model. The menu separately shows what the agent has confirmed.
   const active = models?.active?.model ? models.active : undefined
-  const chosen = models && (modelName(choices, active?.model) ?? modelName(choices, models.model ?? DEFAULT))
+  const chosen = models && (modelName(choices, models.model) ?? modelName(choices, active?.model) ?? modelName(choices, DEFAULT))
   // Always a model, never the agent ("Claude Code") or "Default model": what the agent runs, else what was chosen, else the model the
   // agent starts on (the short list's first of that agent).
   const label = chosen || agentLabel || startingModelName(provider)
