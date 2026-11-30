@@ -12,9 +12,11 @@ import { EmptyState } from '../EmptyState'
 import { SettingsButtonRow, SettingsGroup, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ROW, RowText } from './shared'
+import { Masking, ProductionDatabase, useBuildProduction } from './ProductionDatabase'
 
 // The build's Verification (docs/services.md, "Verification"): which service verification_run starts for a PR's base and head, the requests it
-// replays, and the app's database variable. Shown only by servers that have one (dorks-cloud): this Mac's server sends no `verification`.
+// replays, and the app's database variable, then the build's production database (ProductionDatabase.tsx) and its masking rules.
+// Shown only by servers that have one (dorks-cloud): this Mac's server sends no `verification`.
 
 /** One request per line: the path, then optionally the route it is counted under and its weight, e.g. "/items/7 /items/:id 3". */
 export const loadText = (load: VerificationRequest[] = []) =>
@@ -45,52 +47,60 @@ function summary(t: BuildVerification) {
 export function Verification({ build }: { build: BuildView }) {
   const [editing, setEditing] = useState(false)
   const verification = build.previewEnv
+  const production = useBuildProduction(build.id, verification !== undefined)
   if (verification === undefined) return null
   const runnable = build.services.filter((s) => s.port)
   return (
-    <SettingsSection title="Verification" description="Agents compare their change with the PR's base on this machine, each on a fresh copy of scrubbed production, and post the result as a check.">
-      {!verification ? (
-        <EmptyState figure="plug" title="Not set up" description={runnable.length ? 'Pick the service to start and the requests to replay.' : 'Add a service with a port first.'}>
-          {runnable.length > 0 && (
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-              Set up
-            </Button>
-          )}
-        </EmptyState>
-      ) : (
-        <SettingsGroup label="verification">
-          {verification.service && (
-            <div className={ROW}>
-              <CopyIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <RowText title={<span className="font-mono text-xs">{verification.service}</span>} description={summary(verification)} />
-            </div>
-          )}
-          {(verification.load ?? []).map((r) => (
-            <div key={`${r.method ?? 'GET'} ${r.path}`} className={ROW}>
-              <code className="min-w-0 flex-1 truncate font-mono text-xs">
-                {r.method && r.method !== 'GET' ? `${r.method} ` : ''}
-                {r.path}
-              </code>
-              {r.route && <span className="truncate font-mono text-xs text-muted-foreground">{r.route}</span>}
-              {r.weight && r.weight !== 1 && <span className="text-xs text-muted-foreground">×{r.weight}</span>}
-            </div>
-          ))}
-          {(verification.envVar || verification.migrations || verification.seed) && (
-            <div className={ROW}>
-              <RowText
-                title={verification.envVar ? <span className="font-mono text-xs">{verification.envVar}</span> : 'Database'}
-                description={
-                  [verification.orm, verification.migrations ? `migrate: ${verification.migrations}` : null, verification.seed ? `seed: ${verification.seed}` : null].filter(Boolean).join(' · ') ||
-                  'A branch of scrubbed production per session'
-                }
-              />
-            </div>
-          )}
-          <SettingsButtonRow label="The service, its requests and its data" actionLabel="Edit" variant="outline" onAction={() => setEditing(true)} />
-        </SettingsGroup>
-      )}
-      {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
-    </SettingsSection>
+    <>
+      <SettingsSection
+        title="Verification"
+        description="Agents compare their change with the PR's base on this machine, each on a fresh copy of this build's masked production, and post the result as a check."
+      >
+        {!verification ? (
+          <EmptyState figure="plug" title="Not set up" description={runnable.length ? 'Pick the service to start and the requests to replay.' : 'Add a service with a port first.'}>
+            {runnable.length > 0 && (
+              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                Set up
+              </Button>
+            )}
+          </EmptyState>
+        ) : (
+          <SettingsGroup label="verification">
+            {verification.service && (
+              <div className={ROW}>
+                <CopyIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <RowText title={<span className="font-mono text-xs">{verification.service}</span>} description={summary(verification)} />
+              </div>
+            )}
+            {(verification.load ?? []).map((r) => (
+              <div key={`${r.method ?? 'GET'} ${r.path}`} className={ROW}>
+                <code className="min-w-0 flex-1 truncate font-mono text-xs">
+                  {r.method && r.method !== 'GET' ? `${r.method} ` : ''}
+                  {r.path}
+                </code>
+                {r.route && <span className="truncate font-mono text-xs text-muted-foreground">{r.route}</span>}
+                {r.weight && r.weight !== 1 && <span className="text-xs text-muted-foreground">×{r.weight}</span>}
+              </div>
+            ))}
+            {(verification.envVar || verification.migrations || verification.seed) && (
+              <div className={ROW}>
+                <RowText
+                  title={verification.envVar ? <span className="font-mono text-xs">{verification.envVar}</span> : 'Database'}
+                  description={
+                    [verification.orm, verification.migrations ? `migrate: ${verification.migrations}` : null, verification.seed ? `seed: ${verification.seed}` : null].filter(Boolean).join(' · ') ||
+                    'A branch of scrubbed production per session'
+                  }
+                />
+              </div>
+            )}
+            <SettingsButtonRow label="The service, its requests and its data" actionLabel="Edit" variant="outline" onAction={() => setEditing(true)} />
+          </SettingsGroup>
+        )}
+        <ProductionDatabase build={build} production={production} />
+        {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
+      </SettingsSection>
+      <Masking buildId={build.id} production={production} />
+    </>
   )
 }
 

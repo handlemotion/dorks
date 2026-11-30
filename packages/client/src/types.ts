@@ -607,8 +607,9 @@ export interface UsageCount {
 }
 
 /**
- * The Verification's setup for a Worker-run org (dorks-cloud src/prodlike/setup.ts, `GET /api/prodlike`): a scrubbed copy of production
- * that each session branches. Connect Neon (the owner's account) or hosted (Dorks runs a Neon project for the org).
+ * The Verification for a Worker-run org (dorks-cloud src/prodlike/setup.ts). The org's part (`GET /api/prodlike/data`, Settings ›
+ * Verification): where the masked copies are kept (hosted by Dorks in a region, or the team's own Neon), the allowance, the nightly
+ * refresh. Production itself is each build's (`BuildProductionView`, the build's page).
  */
 export type VerificationStrategy = "keep" | "email" | "name" | "phone" | "address" | "ip" | "date" | "hash" | "redact" | "null";
 export interface VerificationColumn {
@@ -622,7 +623,8 @@ export interface VerificationColumn {
   flagged: boolean;
   approved: boolean;
 }
-export interface VerificationBuild {
+/** One copy of a build's production: masked, checked, then its sessions' parent. */
+export interface VerificationCopy {
   id: string;
   state: "queued" | "running" | "ready" | "failed";
   trigger: "setup" | "manual" | "automation";
@@ -641,18 +643,33 @@ export interface VerificationView {
     available: boolean;
     region: string | null;
     projectId: string | null;
-    awaitingUrl: { sessionId: string; requestId: string } | null;
     usage: { computeHours: number; storageGbMonths: number; cents: number; since: number } | null;
   };
-  previewEnv: { envVar: string; orm?: string; migrations?: string; evidence?: string } | null;
-  source: { kind: "neon"; projectId: string; branchId: string; database: string } | { kind: "url"; projectId: string; database: string; url?: string } | null;
-  parent: { branchId: string; name: string; builtAt: number } | null;
-  builds: VerificationBuild[];
-  rules: { columns: VerificationColumn[]; masked: number; flagged: number; reviewedBy: string | null; reviewedAt: number | null; strategies: Record<VerificationStrategy, string> } | null;
+  /** How many builds have a production database. */
+  productions: number;
   refresh: { automationId: string; enabled: boolean; nextRunAt: number | null; schedule: string } | null;
   sessionsWithBranches: number;
   /** This month's allowance (Dorks Teams); absent from older clouds. */
   allowance?: VerificationAllowance;
+}
+
+/**
+ * A build's production database (`GET /api/prodlike/data/build/:id`). state: none (not given), awaiting (a session's secure form asks
+ * for it), copying, ready (sessions branch from its masked copy), failed (the last copy's `error`; sessions keep the copy they had).
+ * A URL source shows only its host.
+ */
+export interface BuildProductionView {
+  buildId: string;
+  state: "none" | "awaiting" | "copying" | "ready" | "failed";
+  error: string | null;
+  mode: "connect" | "hosted" | null;
+  region: string | null;
+  source: { kind: "neon"; projectId: string; branchId: string; database: string } | { kind: "url"; host: string } | null;
+  parent: { branchId: string; name: string; builtAt: number } | null;
+  copies: VerificationCopy[];
+  rules: { columns: VerificationColumn[]; masked: number; flagged: number; reviewedBy: string | null; reviewedAt: number | null; strategies: Record<VerificationStrategy, string> } | null;
+  awaitingUrl: { sessionId: string; requestId: string } | null;
+  sessionsWithBranches: number;
 }
 
 /** Used of the limit, this month. */
