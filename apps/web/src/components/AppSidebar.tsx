@@ -4,6 +4,7 @@ import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, EllipsisIcon, P
 import type { DorkLocation, DorkState } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings, useUsage } from '@dorks/client/react'
+import { cn } from '@dorks/ui/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
@@ -166,7 +167,7 @@ const PAGES = [
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher (where
  * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the nerds, then the code
- * sessions under a Sessions label (13px, one larger than the groups in it), grouped by repository and where they run (a label per repository, alphabetical, its local sessions in a section of their
+ * sessions under a Sessions label, grouped by repository and where they run (a label per repository, alphabetical, its local sessions in a section of their
  * own after its cloud one, each with a Cloud or Laptop icon once any session runs locally; a label folds its section shut and remembers it),
  * each group reorderable and remembering its order; the account menu (the owner's avatar) at the foot. Rows are 30px, 2px apart, with one hover fill springing between them; groups are 16px apart. It sits
  * flat on the app fill in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
@@ -263,11 +264,11 @@ export function AppSidebarView({
               ))}
             </nav>
             {/* Always shown: its + is where a nerd starts (the composer has no mode menu). */}
-            <Group id="nerds" label="Nerds" add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
+            <Group id="nerds" label="Nerds" emphasized add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
               <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
             </Group>
             {/* The code sessions under one label of their own, apart from the nerds: a section per repository and place inside it. */}
-            <Group id="sessions" label="Sessions" large action={<SessionsMenu />} open={!collapsed.has('sessions')} onOpenChange={(next) => toggle('sessions', next)} contentClassName="gap-4">
+            <Group id="sessions" label="Sessions" emphasized action={<SessionsMenu />} open={!collapsed.has('sessions')} onOpenChange={(next) => toggle('sessions', next)} contentClassName="gap-4">
               {groups.map(([key, { repo, location, list }]) => {
                 const local = location === 'local'
                 const where = local ? ` on ${HERE}` : placed ? ' in the cloud' : ''
@@ -336,14 +337,14 @@ function Group({
   action,
   open,
   onOpenChange,
-  large,
+  emphasized,
   contentClassName = 'gap-0.5',
   children,
 }: {
   id: string
   label: string
-  /** A label one pixel larger (13px): the group that holds other groups (Sessions). */
-  large?: boolean
+  /** Top-level labels use the foreground at medium weight. */
+  emphasized?: boolean
   /** The gap between the group's children: rows sit 2px apart, nested groups 16px. */
   contentClassName?: string
   /** Where the section's sessions run, before its label: shown once some sessions run locally. */
@@ -357,20 +358,17 @@ function Group({
   children: ReactNode
 }) {
   const hasContent = Children.count(children) > 0
-  const labelColor = large ? 'font-medium text-foreground' : ''
   return (
     <Collapsible data-group={id} open={open} onOpenChange={onOpenChange} render={<nav aria-label={navLabel ?? label} className="flex shrink-0 flex-col gap-0.5" />}>
-      <div className={`group/section ${SIDEBAR_SECTION} pr-1 pl-0 ${large ? 'text-[13px]' : ''}`} title={title}>
+      <div className={cn(SIDEBAR_SECTION, 'group/section pr-1 pl-0', emphasized && 'font-medium text-foreground')} title={title}>
         {hasContent ? (
-          <CollapsibleTrigger
-            className={`flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${labelColor}`}
-          >
+          <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
             <span className="min-w-0 truncate">{label}</span>
             <ChevronRightIcon aria-hidden className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
           </CollapsibleTrigger>
         ) : (
-          <span className={`flex-1 pl-2 ${labelColor}`}>{label}</span>
+          <span className="flex-1 pl-2">{label}</span>
         )}
         {action}
         {add && (
