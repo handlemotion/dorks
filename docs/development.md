@@ -10,7 +10,7 @@ Dorks is a local-first app. Read [docs/architecture.md](architecture.md) first: 
 |---|---|
 | `apps/server` | The local server: SQLite, lifecycle machine, timers, Boat driver, GitHub poller, UI API, bridge socket. Bun at runtime, tests run on Node. |
 | `apps/web` | The UI, a static React SPA. |
-| `apps/desktop` | Tauri 2 macOS shell that supervises the server. |
+| `apps/desktop` | Tauri 2 macOS shell that supervises the server. `shell.ts` (`@dorks/desktop/shell`) types its contract with the page. |
 | `apps/mobile` | The iPhone app (Expo), a second UI for the Mac's server through the cloud relay ([mobile](mobile.md)). |
 | `apps/site` | `dorks.build`: the marketing site (Astro, static) and the edge Worker `dorks-site` that serves it and `/docs` ([site notes](../apps/site/AGENTS.md)). The relay is `dorks-cloud` on `api.dorks.build`, in its own repository. |
 | `apps/docs` | The public docs (Mintlify) at `dorks.build/docs`, deployed from `main` by `.github/workflows/mintlify.yml`. This `docs/` folder stays the internal contract. |
@@ -18,6 +18,7 @@ Dorks is a local-first app. Read [docs/architecture.md](architecture.md) first: 
 | `packages/client` | Typed client, live stream and React hooks for the UI API, plus an in-memory mock server. |
 | `packages/shared` | Wire types shared by the server, bridge and clients (zod), published as `@dorks/shared`. |
 | `packages/ui` | shadcn-style components used by the web app. |
+| `packages/release` | The Mac app's release metadata (`@dorks/release`): repository, tag and asset names, and the changelog with its parser. |
 | `infra/bridge` | The agent bridge that runs inside each Boat sandbox. |
 | `infra/snapshot` | Installer for the Boat base snapshot. |
 | `infra/bridge-sim` | Local sandbox simulator: runs one bridge process per simulated sandbox (`BOX_PROVIDER=sim`). |

@@ -1,5 +1,5 @@
-//! Window chrome glue: the transparent window with its native material, the traffic-light buttons, and the two modes
-//! (`onboarding`, `app`). The decisions (geometry, which material, frame sanity) are in `dorks_shell_core::window`.
+//! Window chrome glue: the traffic-light buttons, the theme and the two modes (`onboarding`, `app`). The decisions (geometry,
+//! frame sanity) are in `dorks_shell_core::window`.
 //!
 //! Everything here that touches AppKit must run on the main thread: `show_main` does, and `set_window_mode` is a plain
 //! (non-async) command, which Tauri runs on the main thread.
@@ -7,45 +7,29 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use dorks_shell_core::window::{centered, choose_effect, ChromeInfo, Effect, Rect, WindowFrame, WindowMode, WindowTheme, TRAFFIC_LIGHTS_POSITION};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
+use dorks_shell_core::window::{centered, Rect, WindowFrame, WindowMode, WindowTheme};
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
 use crate::boot;
 use crate::state::AppState;
 
-/// `glass`, `vibrancy` or `none`: caps the window material (debugging, or for someone who dislikes transparency). It can
-/// lower the effect but never ask for one the OS cannot draw.
-pub const ENV_WINDOW_EFFECT: &str = "DORKS_WINDOW_EFFECT";
-pub const EVENT_CHROME: &str = "dorks://window-chrome";
 /// A burst of move/resize events is written to disk once, this long after the last one.
 const FRAME_SAVE_DELAY: Duration = Duration::from_millis(600);
 
-/// The material this machine can draw, after the `DORKS_WINDOW_EFFECT` cap.
-pub fn detect_effect() -> Effect {
-    choose_effect(cfg!(target_os = "macos"), native::glass_available(), std::env::var(ENV_WINDOW_EFFECT).ok().as_deref())
-}
-
+#[cfg(target_os = "macos")]
 pub fn traffic_light_position() -> LogicalPosition<f64> {
-    LogicalPosition::new(TRAFFIC_LIGHTS_POSITION.0, TRAFFIC_LIGHTS_POSITION.1)
+    let (x, y) = dorks_shell_core::window::TRAFFIC_LIGHTS_POSITION;
+    LogicalPosition::new(x, y)
 }
 
-/// Finishes a freshly built (still hidden) main window: material, mode geometry, then shows it. Main thread.
-pub fn finish(app: &AppHandle, window: &WebviewWindow, mode: WindowMode, theme: WindowTheme, wanted: Effect) {
-    let actual = native::apply_effect(window, wanted);
-    // Re-assert after the material is attached, which can drop it: the native window shadow.
-    let _ = window.set_shadow(true);
-    let state = app.state::<AppState>();
-    *state.chrome.lock().unwrap() = ChromeInfo::new(mode.spec(), actual, theme);
+/// Finishes a freshly built (still hidden) main window: mode geometry, then shows it. Main thread.
+pub fn finish(app: &AppHandle, window: &WebviewWindow, mode: WindowMode) {
     apply_mode(app, window, mode);
     let _ = window.show();
     if !verification_mode() {
         let _ = window.set_focus();
     }
     log_state(window, "opened");
-    if actual != wanted {
-        // The page's init script was written for the effect we hoped for; tell it what is really behind it.
-        boot::publish_config(app);
-    }
 }
 
 /// Switches the window to `mode`: size, resizability, centring or the remembered frame, and the traffic lights. Main thread.
@@ -132,66 +116,49 @@ pub fn tauri_theme(theme: WindowTheme) -> Option<tauri::Theme> {
     }
 }
 
-/// The `set_window_theme` command: the window takes the app's appearance, which is what the native material (glass or
-/// vibrancy) and the page's `prefers-color-scheme` follow. Remembered for the next launch. Main thread.
-pub fn set_theme(app: &AppHandle, theme: WindowTheme) -> Result<ChromeInfo, String> {
-    let state = app.state::<AppState>();
-    state.settings.lock().unwrap().window_theme = theme;
-    let chrome = {
-        let mut chrome = state.chrome.lock().unwrap();
-        chrome.theme = theme;
-        chrome.clone()
-    };
+/// The `set_window_theme` command: the window takes the app's appearance, which is what the title bar and the page's
+/// `prefers-color-scheme` follow. Remembered for the next launch. Main thread.
+pub fn set_theme(app: &AppHandle, theme: WindowTheme) -> Result<(), String> {
+    app.state::<AppState>().settings.lock().unwrap().window_theme = theme;
     if let Some(window) = app.get_webview_window("main") {
         window.set_theme(tauri_theme(theme)).map_err(|e| format!("cannot change the window theme: {e}"))?;
+        if let Some((r, g, b)) = theme.backdrop() {
+            window.set_background_color(Some(tauri::window::Color(r, g, b, 255))).map_err(|e| format!("cannot change the window colour: {e}"))?;
+        }
         log_state(&window, &format!("theme {theme}"));
     }
     flush(app);
-    boot::publish_config(app);
-    let _ = app.emit(EVENT_CHROME, &chrome);
-    Ok(chrome)
+    Ok(())
 }
 
 /// Called for the `Focused` event: AppKit can bring hidden buttons back (full screen, theme changes), so re-assert the mode.
 pub fn reassert(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
-    let mode = app.state::<AppState>().chrome.lock().unwrap().mode;
+    let mode = *app.state::<AppState>().window_mode.lock().unwrap();
     native::set_traffic_lights_hidden(&window, !mode.spec().traffic_lights);
 }
 
 /// The `set_window_mode` command: remembers the mode (so the next launch opens in it), re-chromes the window, and tells the
-/// page (the `data-window-*` attributes and CSS variables, and the `dorks://window-chrome` event). Main thread.
-pub fn set_mode(app: &AppHandle, mode: WindowMode) -> Result<ChromeInfo, String> {
+/// page (`window.__DORKS__.chrome`, mirrored onto `<html>`). Main thread.
+pub fn set_mode(app: &AppHandle, mode: WindowMode) {
     let state = app.state::<AppState>();
-    let changed = {
-        let mut settings = state.settings.lock().unwrap();
-        let changed = settings.window_mode != mode;
-        settings.window_mode = mode;
-        changed
-    };
-    let chrome = {
-        let mut chrome = state.chrome.lock().unwrap();
-        let unchanged = chrome.mode == mode;
-        *chrome = ChromeInfo::new(mode.spec(), chrome.effect, chrome.theme);
-        if unchanged && !changed {
-            return Ok(chrome.clone());
-        }
-        chrome.clone()
-    };
+    let remembered = std::mem::replace(&mut state.settings.lock().unwrap().window_mode, mode) == mode;
+    let current = std::mem::replace(&mut *state.window_mode.lock().unwrap(), mode) == mode;
+    if remembered && current {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         apply_mode(app, &window, mode);
         log_state(&window, &format!("mode {mode}"));
     }
     flush(app);
     boot::publish_config(app);
-    let _ = app.emit(EVENT_CHROME, &chrome);
-    Ok(chrome)
 }
 
 /// Remembers the app-mode frame (debounced). Ignored in onboarding, minimised and full screen.
 pub fn remember_frame(app: &AppHandle) {
     let state = app.state::<AppState>();
-    if state.chrome.lock().unwrap().mode != WindowMode::App {
+    if *state.window_mode.lock().unwrap() != WindowMode::App {
         return;
     }
     let Some(window) = app.get_webview_window("main") else { return };
@@ -241,36 +208,8 @@ fn screens(app: &AppHandle) -> Vec<Rect> {
 
 #[cfg(target_os = "macos")]
 mod native {
-    use dorks_shell_core::window::Effect;
-    use objc2_app_kit::{NSAppKitVersionNumber, NSAppearanceCustomization, NSWindow, NSWindowButton};
+    use objc2_app_kit::{NSAppearanceCustomization, NSWindow, NSWindowButton};
     use tauri::WebviewWindow;
-    use window_vibrancy::{apply_liquid_glass, apply_vibrancy, LiquidGlassOptions, NSGlassEffectViewStyle, NSVisualEffectMaterial, NSVisualEffectState};
-
-    /// `NSAppKitVersionNumber` of macOS 26.0, the first with `NSGlassEffectView` (the same bound window-vibrancy checks).
-    const APPKIT_MACOS_26: f64 = 2685.0;
-
-    pub fn glass_available() -> bool {
-        // SAFETY: a read-only AppKit constant.
-        unsafe { NSAppKitVersionNumber >= APPKIT_MACOS_26 }
-    }
-
-    /// Puts `wanted` behind the webview; returns what actually got applied (glass falls back to vibrancy, vibrancy to none).
-    pub fn apply_effect(window: &WebviewWindow, wanted: Effect) -> Effect {
-        if wanted == Effect::LiquidGlass {
-            match apply_liquid_glass(window, LiquidGlassOptions::new(NSGlassEffectViewStyle::Regular)) {
-                Ok(()) => return Effect::LiquidGlass,
-                Err(e) => eprintln!("dorks: liquid glass unavailable ({e}); using vibrancy"),
-            }
-        }
-        if wanted != Effect::None {
-            // Active, so the material stays translucent when the window is not key (the default greys it out).
-            match apply_vibrancy(window, NSVisualEffectMaterial::Sidebar, Some(NSVisualEffectState::Active), None) {
-                Ok(()) => return Effect::Vibrancy,
-                Err(e) => eprintln!("dorks: vibrancy unavailable ({e}); using an opaque window"),
-            }
-        }
-        Effect::None
-    }
 
     /// What AppKit has for the window right now, for the log: shadow, opacity, whether the three buttons are hidden, the
     /// resolved appearance, and the frame in points.
@@ -315,15 +254,8 @@ mod native {
 
 #[cfg(not(target_os = "macos"))]
 mod native {
-    use dorks_shell_core::window::Effect;
     use tauri::WebviewWindow;
 
-    pub fn glass_available() -> bool {
-        false
-    }
-    pub fn apply_effect(_: &WebviewWindow, _: Effect) -> Effect {
-        Effect::None
-    }
     pub fn set_traffic_lights_hidden(_: &WebviewWindow, _: bool) {}
     pub fn describe(_: &WebviewWindow) -> String {
         "n/a".into()

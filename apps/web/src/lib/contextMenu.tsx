@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@dorks/ui/dropdown-menu'
+import { nativeMenu } from '@dorks/desktop/shell'
 import { copyNative, isDesktop, openExternal } from './desktop'
 
 /**
@@ -13,15 +14,6 @@ export type ContextMenuItem = { label: string; onSelect: () => void; disabled?: 
 
 type Point = { x: number; y: number }
 
-interface TauriMenu {
-  popup: () => Promise<void>
-  close: () => Promise<void>
-}
-interface TauriMenuApi {
-  Menu: { new: (opts: { items: unknown[] }) => Promise<TauriMenu> }
-}
-const nativeMenu = () => (window.__TAURI__ as { menu?: TauriMenuApi } | undefined)?.menu
-
 /** Shows `items` at the pointer for a `contextmenu` event, natively in the desktop app. Separators at the ends or doubled are dropped. */
 export function openContextMenu(event: { preventDefault: () => void; stopPropagation?: () => void; clientX: number; clientY: number }, items: ContextMenuItem[]) {
   event.preventDefault()
@@ -32,7 +24,7 @@ export function openContextMenu(event: { preventDefault: () => void; stopPropaga
 }
 
 export function showContextMenu(at: Point, items: ContextMenuItem[]) {
-  const api = isDesktop() ? nativeMenu() : undefined
+  const api = nativeMenu()
   if (!api) return setWebMenu({ at, items, key: Date.now() })
   // An action runs after the menu closes, so a handler that opens a dialog or moves focus does it on the page, not under the menu.
   const options = items.map((item, i) =>
@@ -60,8 +52,8 @@ function tidy(items: ContextMenuItem[]) {
 /** Copies `text` and says so. */
 export const copyText = (text: string, what = 'Copied') => void writeText(text).then(() => toast(what))
 
-/** The desktop shell's clipboard when it has one (WebKit refuses writes from a native menu item), else the browser's. */
-const writeText = (text: string) => (isDesktop() ? copyNative(text).catch(() => navigator.clipboard.writeText(text)) : navigator.clipboard.writeText(text))
+/** The desktop shell's clipboard in the desktop app (WebKit refuses writes from a native menu item), else the browser's. */
+const writeText = (text: string) => (isDesktop() ? copyNative(text) : navigator.clipboard.writeText(text))
 
 /**
  * Copies text that is still being fetched. WebKit (the desktop app) refuses a clipboard write that comes after an await, so the

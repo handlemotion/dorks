@@ -10,6 +10,7 @@ import { SettingsFeatureCard } from './kit/feature'
 import { EmptyState } from '../EmptyState'
 import { VerificationScene } from '../VerificationScene'
 import { Switch } from '@dorks/ui/switch'
+import { RETURN_LINKS } from '@dorks/desktop/shell'
 import { isDesktop, openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 import {
@@ -170,7 +171,7 @@ function Choose({ view, act, pending }: { view: VerificationView } & Act) {
   }, [api, view.hosted.available])
   const connect = () =>
     act(async () => {
-      const returnTo = isDesktop() ? 'dorks://prodlike' : window.location.href
+      const returnTo = isDesktop() ? RETURN_LINKS.neon : window.location.href
       const { url } = await api.verificationConnect(returnTo)
       if (isDesktop()) openExternal(url)
       else window.location.href = url

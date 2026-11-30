@@ -55,6 +55,7 @@ Token settings are write-only: reads return booleans, and an empty string clears
 |---|---|
 | `DORKS_APP_DIR` | App support directory (default `~/Library/Application Support/Dorks`). Use a throwaway one when testing. |
 | `DORKS_SERVER_BIN` | Run this server binary instead of the bundled sidecar. |
+| `DORKS_WINDOW_NOFOCUS` | `1` for automated checks: no Dock icon, the window never takes focus and is parked off the screen. See [desktop.md](desktop.md), "Checking the chrome without taking the screen". |
 | `DORKS_SERVER_DIST`, `DORKS_WEB_DIST` | Build-time inputs for `prepare:sidecar` and `prepare:ui`. See [desktop.md](desktop.md). |
 
 ## Web (`apps/web`)

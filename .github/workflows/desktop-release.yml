@@ -5,7 +5,7 @@ name: Desktop release
 # release `desktop-v<version>` with the .dmg, the signed updater bundle and latest.json. Installed apps read latest.json from
 # the latest release (docs/desktop.md, "Updates"). Assets are named dorks-v<version>.dmg, dorks-v<version>.app.tar.gz(.sig);
 # latest.json points at those names (scripts/updater-manifest.mjs), and dorks.build/download redirects to the .dmg
-# (apps/site/src/worker.ts). Everything goes up to a draft first and is published last, the order immutable releases need.
+# (apps/site/src/worker.ts). The tag and asset names are packages/release's (`@dorks/release`). Everything goes up to a draft first and is published last, the order immutable releases need.
 #
 # Normally called by release.yml when a merged release PR puts a new version on main (docs/releasing.md). Run it by hand
 # to retry the current version's release, or with `unsigned` for a test build in a draft pre-release.
@@ -91,6 +91,9 @@ jobs:
           done
           if [ -n "$missing" ]; then echo "::error::missing repository secrets/variables:$missing (see docs/desktop.md)"; exit 1; fi
 
+      # Before the version step: release-notes.mjs reads the changelog through @dorks/release.
+      - run: pnpm install --frozen-lockfile
+
       - name: Read the version and its release notes
         id: release
         if: env.UNSIGNED != 'true'
@@ -102,7 +105,7 @@ jobs:
           tauri="$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
           [ "$version" = "$tauri" ] || { echo "::error::apps/desktop/package.json says $version, tauri.conf.json says $tauri (run pnpm release:version)"; exit 1; }
           [ -z "$EXPECTED" ] || [ "$EXPECTED" = "$version" ] || { echo "::error::asked to release $EXPECTED, but the commit is $version"; exit 1; }
-          tag="desktop-v$version"
+          tag="$(cd apps/desktop && node --input-type=module -e 'import { releaseTag } from "@dorks/release"; console.log(releaseTag(process.argv[1]))' "$version")"
           case "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo missing)" in
             false) echo "::error::Dorks $version is already released"; exit 1 ;;
             true) echo "Deleting the draft a failed run left"; gh release delete "$tag" --yes ;;
@@ -116,8 +119,6 @@ jobs:
             node apps/desktop/scripts/release-notes.mjs "$version"
             echo "$eof"
           } >> "$GITHUB_OUTPUT"
-
-      - run: pnpm install --frozen-lockfile
 
       - name: Build the dorks-server sidecar (Bun) and the web UI
         # prepare-sidecar compiles apps/server with `bun build --compile` (or runs the server's own build script when it has

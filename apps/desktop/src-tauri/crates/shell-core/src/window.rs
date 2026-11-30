@@ -1,8 +1,7 @@
-//! Window chrome, platform independent: the two window modes, the geometry each one wants, which background material to use,
-//! and the sanity checks for a remembered window frame. The Tauri/AppKit glue lives in the parent crate (`src/window.rs`).
+//! Window chrome, platform independent: the two window modes, the geometry each one wants, the theme, and the sanity checks
+//! for a remembered window frame. The Tauri/AppKit glue lives in the parent crate (`src/window.rs`).
 
 use std::fmt;
-use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
@@ -36,7 +35,6 @@ impl WindowMode {
                 size: (920.0, 680.0),
                 min_size: (920.0, 680.0),
                 titlebar_inset_left: 0.0,
-                titlebar_height: 0.0,
             },
             WindowMode::App => ChromeSpec {
                 mode: self,
@@ -45,7 +43,6 @@ impl WindowMode {
                 size: (1200.0, 800.0),
                 min_size: (900.0, 600.0),
                 titlebar_inset_left: TRAFFIC_LIGHTS_INSET_LEFT,
-                titlebar_height: TITLEBAR_HEIGHT,
             },
         }
     }
@@ -57,19 +54,8 @@ impl fmt::Display for WindowMode {
     }
 }
 
-impl FromStr for WindowMode {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "onboarding" => Ok(WindowMode::Onboarding),
-            "app" => Ok(WindowMode::App),
-            other => Err(format!("unknown window mode {other:?}; use \"onboarding\" or \"app\"")),
-        }
-    }
-}
-
-/// Which appearance the window (and with it the native material behind the page, and the page's `prefers-color-scheme`)
-/// uses. The web app has its own theme switch; it reports the active theme here so a light app never sits on a dark dim.
+/// Which appearance the window (and with it the title bar and the page's `prefers-color-scheme`) uses. The web app has its own
+/// theme switch and reports the active theme here, so the window follows the app, not macOS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum WindowTheme {
@@ -88,6 +74,16 @@ impl WindowTheme {
             WindowTheme::System => "system",
         }
     }
+
+    /// The page's `--app` fill in this theme (packages/ui/src/theme.css), painted behind the webview so a window shown before
+    /// the page's first paint is the app's colour, not white. `None` for `system`, before the app has said which it shows.
+    pub fn backdrop(self) -> Option<(u8, u8, u8)> {
+        match self {
+            WindowTheme::Light => Some((0xf2, 0xf2, 0xf2)),
+            WindowTheme::Dark => Some((0x0e, 0x0e, 0x0e)),
+            WindowTheme::System => None,
+        }
+    }
 }
 
 impl fmt::Display for WindowTheme {
@@ -96,25 +92,11 @@ impl fmt::Display for WindowTheme {
     }
 }
 
-impl FromStr for WindowTheme {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "light" => Ok(WindowTheme::Light),
-            "dark" => Ok(WindowTheme::Dark),
-            "system" => Ok(WindowTheme::System),
-            other => Err(format!("unknown window theme {other:?}; use \"light\", \"dark\" or \"system\"")),
-        }
-    }
-}
-
 /// Where AppKit puts the buttons (Tauri's inset: x is the close button's left edge) and how much room they take. x lines the
 /// close button up with the sidebar's row icons (14pt); y centres the buttons on the header controls, whose centre is 24pt down
 /// (AppFrame's 48px strip). Measured on macOS 26: the buttons' centre lands about 2pt below y (26 put them 4pt under the icons).
 pub const TRAFFIC_LIGHTS_POSITION: (f64, f64) = (14.0, 22.0);
 pub const TRAFFIC_LIGHTS_INSET_LEFT: f64 = 78.0;
-/// Height of the draggable header strip the web app should reserve at the top in app mode.
-pub const TITLEBAR_HEIGHT: f64 = 52.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChromeSpec {
@@ -125,86 +107,30 @@ pub struct ChromeSpec {
     pub min_size: (f64, f64),
     /// Width the web app should leave free at the left of the header for the traffic lights (0 when they are hidden).
     pub titlebar_inset_left: f64,
-    /// Height of the drag strip (0 when there is none).
-    pub titlebar_height: f64,
 }
 
-/// Which native background sits behind the transparent webview.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Effect {
-    /// macOS 26+: `NSGlassEffectView`.
-    LiquidGlass,
-    /// `NSVisualEffectView` behind the window (macOS 10.14+).
-    Vibrancy,
-    /// Opaque window; the page paints its own background.
-    None,
-}
-
-impl Effect {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Effect::LiquidGlass => "liquid-glass",
-            Effect::Vibrancy => "vibrancy",
-            Effect::None => "none",
-        }
-    }
-}
-
-/// The best effect the platform supports, optionally capped by `DORKS_WINDOW_EFFECT` (`glass`, `vibrancy`, `none`; anything
-/// else is ignored). The override can lower the effect but never request one the OS cannot draw.
-pub fn choose_effect(is_macos: bool, glass_available: bool, override_value: Option<&str>) -> Effect {
-    let best = if !is_macos {
-        Effect::None
-    } else if glass_available {
-        Effect::LiquidGlass
-    } else {
-        Effect::Vibrancy
-    };
-    match (override_value.map(str::trim), best) {
-        (Some("none"), _) => Effect::None,
-        (Some("vibrancy"), Effect::LiquidGlass | Effect::Vibrancy) => Effect::Vibrancy,
-        _ => best,
-    }
-}
-
-/// What the page is told about its window: `window.__DORKS__.chrome`, plus attributes and CSS variables on `<html>`.
+/// What the page is told about its window: `window.__DORKS__.chrome`, plus an attribute and a CSS variable on `<html>`
+/// (`@dorks/desktop/shell`'s `ChromeInfo`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChromeInfo {
     pub mode: WindowMode,
-    /// The material that is actually behind the page (what is applied, not what was asked for).
-    pub effect: Effect,
-    pub traffic_lights: bool,
     /// Pixels to keep free at the left of the header for the traffic lights; `--titlebar-inset-left`.
     pub titlebar_inset_left: f64,
-    /// Height of the header strip that should be draggable; `--titlebar-height`.
-    pub titlebar_height: f64,
-    /// The appearance the app asked for (`system` until it calls `set_window_theme`).
-    pub theme: WindowTheme,
 }
 
 impl ChromeInfo {
-    pub fn new(spec: ChromeSpec, effect: Effect, theme: WindowTheme) -> Self {
-        Self {
-            mode: spec.mode,
-            effect,
-            traffic_lights: spec.traffic_lights,
-            titlebar_inset_left: spec.titlebar_inset_left,
-            titlebar_height: spec.titlebar_height,
-            theme,
-        }
+    pub fn of(mode: WindowMode) -> Self {
+        Self { mode, titlebar_inset_left: mode.spec().titlebar_inset_left }
     }
 
-    /// JavaScript that mirrors this onto `<html>` (`data-window-mode`, `data-window-effect`, `data-traffic-lights`,
-    /// `--titlebar-inset-left`, `--titlebar-height`). It runs before the page's own scripts, when `<html>` may not exist yet,
-    /// so it retries on `readystatechange`. Safe to run again after a mode change.
+    /// JavaScript that mirrors this onto `<html>` (`data-window-mode`, `--titlebar-inset-left`). It runs before the page's own
+    /// scripts, when `<html>` may not exist yet, so it retries on `readystatechange`. Safe to run again after a mode change.
     pub fn page_script(&self) -> String {
         let json = serde_json::to_string(self).unwrap_or_else(|_| "{}".into());
         format!(
             "(function(c){{var s=function(){{var r=document.documentElement;if(!r)return false;\
-r.setAttribute('data-window-mode',c.mode);r.setAttribute('data-window-effect',c.effect);r.setAttribute('data-window-theme',c.theme);r.setAttribute('data-traffic-lights',String(c.trafficLights));\
-r.style.setProperty('--titlebar-inset-left',c.titlebarInsetLeft+'px');r.style.setProperty('--titlebar-height',c.titlebarHeight+'px');return true;}};\
+r.setAttribute('data-window-mode',c.mode);r.style.setProperty('--titlebar-inset-left',c.titlebarInsetLeft+'px');return true;}};\
 if(!s())document.addEventListener('readystatechange',s);}})({json});"
         )
     }
@@ -261,19 +187,6 @@ mod tests {
     use super::*;
 
     const SCREEN: Rect = Rect { x: 0, y: 0, width: 1728, height: 1117 };
-
-    #[test]
-    fn effect_follows_the_platform_and_the_override_can_only_lower_it() {
-        assert_eq!(choose_effect(true, true, None), Effect::LiquidGlass);
-        assert_eq!(choose_effect(true, false, None), Effect::Vibrancy);
-        assert_eq!(choose_effect(false, true, None), Effect::None);
-        assert_eq!(choose_effect(true, true, Some("vibrancy")), Effect::Vibrancy);
-        assert_eq!(choose_effect(true, true, Some("none")), Effect::None);
-        assert_eq!(choose_effect(true, false, Some("glass")), Effect::Vibrancy, "glass cannot be forced on an OS without it");
-        assert_eq!(choose_effect(true, true, Some("glass")), Effect::LiquidGlass);
-        assert_eq!(choose_effect(false, false, Some("vibrancy")), Effect::None);
-        assert_eq!(choose_effect(true, true, Some("sparkles")), Effect::LiquidGlass);
-    }
 
     #[test]
     fn centring_uses_the_new_size_and_stays_inside_the_usable_area() {

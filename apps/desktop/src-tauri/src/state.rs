@@ -7,11 +7,12 @@ use dorks_shell_core::paths::Paths;
 use dorks_shell_core::power::KeepAwake;
 use dorks_shell_core::settings::Settings;
 use dorks_shell_core::supervisor::{Status, Supervisor};
-use dorks_shell_core::window::{ChromeInfo, Effect, WindowMode, WindowTheme};
+use dorks_shell_core::window::{ChromeInfo, WindowMode};
 use serde::Serialize;
 use tauri::async_runtime::JoinHandle;
 
-/// What the UI needs to talk to the server. Contains the owner token, so it only ever goes to the app's own window.
+/// What the UI needs to talk to the server (`@dorks/desktop/shell`'s `RuntimeConfig`). Contains the owner token, so it only ever
+/// goes to the app's own window.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeConfig {
@@ -23,7 +24,7 @@ pub struct RuntimeConfig {
     pub version: String,
 }
 
-/// Set on `window.__DORKS__` before any page script runs.
+/// Set on `window.__DORKS__` before any page script runs (`@dorks/desktop/shell`'s `WindowConfig`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowConfig {
@@ -31,7 +32,6 @@ pub struct WindowConfig {
     pub config: Option<RuntimeConfig>,
     /// Why the server could not be started, if it could not.
     pub boot_error: Option<String>,
-    /// The window chrome: mode, material, and the room to leave for the traffic lights.
     pub chrome: ChromeInfo,
 }
 
@@ -68,8 +68,8 @@ pub struct AppState {
     /// True once the sidecar is stopped and the app may exit.
     pub shutdown_done: AtomicBool,
     pub quitting: AtomicBool,
-    /// The mode and material the main window currently has (see `window.rs`).
-    pub chrome: Mutex<ChromeInfo>,
+    /// The mode the main window has now (see `window.rs`).
+    pub window_mode: Mutex<WindowMode>,
     /// Bumped on every move/resize; the debounced save only runs if it is still the latest.
     pub frame_gen: AtomicU64,
     /// The UI route of a `dorks://` link the UI has not taken yet (`deep_link.rs`).
@@ -89,7 +89,7 @@ impl AppState {
             ui_active: AtomicBool::new(false),
             shutdown_done: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
-            chrome: Mutex::new(ChromeInfo::new(WindowMode::default().spec(), Effect::None, WindowTheme::default())),
+            window_mode: Mutex::new(WindowMode::default()),
             frame_gen: AtomicU64::new(0),
             open_route: Mutex::new(None),
         }
@@ -99,7 +99,7 @@ impl AppState {
         WindowConfig {
             config: self.config.lock().unwrap().clone(),
             boot_error: self.boot_error.lock().unwrap().clone(),
-            chrome: self.chrome.lock().unwrap().clone(),
+            chrome: ChromeInfo::of(*self.window_mode.lock().unwrap()),
         }
     }
 }

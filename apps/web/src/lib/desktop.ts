@@ -1,49 +1,27 @@
+import { invoke, isDesktop, listen, type Commands, type DeepLinkRoute, type UpdateStatus, type WindowMode } from '@dorks/desktop/shell'
+
 /**
- * The desktop shell's contract (docs/desktop.md). Everything here is a no-op or `undefined` in a plain browser, so the same
- * build runs in the Tauri webview and in a tab.
+ * The page's side of the desktop shell (the contract is `@dorks/desktop/shell`). Everything here is a no-op or `undefined` in a plain
+ * browser, so the same build runs in the Tauri webview and in a tab. The UI ships inside the shell it runs in, so every command
+ * exists; a failure is a real one.
  */
-export interface RuntimeConfig {
-  apiUrl?: string
-  uiPort?: number
-  ownerToken?: string
-  dataDir?: string
-  version?: string
-  /** The window is natively translucent (macOS vibrancy): the page must leave its backdrop transparent. */
-  vibrancy?: boolean
-  /** Present instead of the rest when the shell could not set the server up. */
-  bootError?: string
+export { isDesktop, shellConfig, type UpdateStatus } from '@dorks/desktop/shell'
+
+/** Runs a command whose answer nobody waits for; a failure is logged. */
+function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
+  if (!isDesktop()) return
+  const call = invoke as (command: C, args: Commands[C]['args']) => Promise<unknown>
+  void call(command, args).catch((e: unknown) => console.error(`desktop: ${command} failed`, e))
 }
 
-interface TauriGlobal {
-  core?: { invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T> }
-  event?: { listen: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void> }
-}
-
-declare global {
-  interface Window {
-    __DORKS__?: RuntimeConfig
-    __TAURI__?: TauriGlobal
-  }
-}
-
-const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
-  const core = window.__TAURI__?.core
-  return core ? core.invoke<T>(cmd, args) : Promise.reject(new Error('not running in the desktop app'))
-}
-
-export const isDesktop = () => !!window.__TAURI__?.core
-
-/** Opens a web page in the default browser: invokes the shell's `open_url` command directly in the desktop app (falling back to `window.open` on older shells or in a plain browser). */
+/** Opens a web page in the default browser: through the shell in the desktop app, where WKWebView can drop `window.open`. */
 export function openExternal(url: string) {
-  if (isDesktop()) {
-    void invoke('open_url', { url }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
-    return
-  }
-  window.open(url, '_blank', 'noopener,noreferrer')
+  if (isDesktop()) send('open_url', { url })
+  else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-/** Copies `text` with the desktop shell's `copy_text` command, which WebKit's user-gesture rule does not apply to. Rejects in a browser and on older shells. */
-export const copyNative = (text: string): Promise<void> => invoke<void>('copy_text', { text })
+/** Copies `text` with the shell's clipboard, which WebKit's user-gesture rule does not apply to. Rejects in a browser. */
+export const copyNative = (text: string): Promise<void> => invoke('copy_text', { text })
 
 /** Returns the external URL to open in the OS browser for an anchor click, or null when the link should stay inside the app. */
 export function externalLinkHref(rawHref: string | null, resolvedHref: string, target: string, pageOrigin: string): string | null {
@@ -76,33 +54,21 @@ export function installDesktopLinkHandler() {
   })
 }
 
-/** Tells the shell whether dorks are working, so it can hold the Mac awake (a no-op outside the app). */
-/** `scheduled` is left out until the automations are known, so a slow load never removes the login item. */
-export function setKeepAwake(active: boolean, scheduled?: boolean) {
-  if (isDesktop()) void invoke('set_keep_awake', { active, scheduled }).catch(() => {})
-}
-
-export type WindowMode = 'onboarding' | 'app'
-
 /**
- * Tells the shell which window chrome to show: `onboarding` hides the traffic lights, `app` shows them (a no-op outside the
- * app). Safe to call repeatedly; an older shell without the command just keeps its default chrome.
+ * Tells the shell whether dorks are working, so it can hold the Mac awake. `scheduled` is left out until the automations are known,
+ * so a slow load never removes the login item.
  */
-export function setWindowMode(mode: WindowMode) {
-  if (isDesktop()) void invoke('set_window_mode', { mode }).catch(() => {})
-}
+export const setKeepAwake = (active: boolean, scheduled?: boolean) => send('set_keep_awake', { active, scheduled })
 
-/**
- * Tells the shell which theme the app is showing, so the native window material (vibrancy) follows the app and not the OS. A no-op
- * outside the app, and when the shell predates the command: the page already lays a theme-matched tint over whatever material shows.
- */
-export function setWindowTheme(theme: 'light' | 'dark') {
-  if (isDesktop()) void invoke('set_window_theme', { theme }).catch(() => {})
-}
+/** `onboarding` hides the traffic lights, `app` shows them. Safe to call repeatedly. */
+export const setWindowMode = (mode: WindowMode) => send('set_window_mode', { mode })
+
+/** The window follows the app's theme, not the OS's, so the native title bar and the page's `prefers-color-scheme` match it. */
+export const setWindowTheme = (theme: 'light' | 'dark') => send('set_window_theme', { theme })
 
 /** A link's route not handled yet, and the listeners mounted now (the newest handles it). */
-let unhandled: string | null = null
-const routeListeners: ((route: string) => void)[] = []
+let unhandled: DeepLinkRoute | null = null
+const routeListeners: ((route: DeepLinkRoute) => void)[] = []
 
 function deliver() {
   const handler = routeListeners.at(-1)
@@ -114,81 +80,38 @@ function deliver() {
 
 /** Takes the shell's pending route (a link that came while nothing listened) into `unhandled`, then hands it on. */
 function drainShell() {
-  void invoke<string | null>('take_open_route')
-    .then((route) => {
-      if (route) unhandled = route
-      deliver()
-    })
-    .catch(() => {})
+  void invoke('take_open_route').then((route) => {
+    if (route) unhandled = route
+    deliver()
+  })
 }
 
 /**
- * `dorks://` links the desktop app receives (an invitation, a pairing code; docs/desktop.md "Links"), as UI routes (`/invite/<id>`,
- * `/settings/computer`). Each subscription first asks the shell for a link that arrived while nothing listened (the one that launched
- * the app, or one that came during a gate screen), then follows new ones. A route is handled once, by the newest listener mounted
- * when it is ready, so a remount (or React's double mount in development) neither loses it nor opens it twice. Returns an
- * unsubscribe; a no-op in a browser and in a shell that predates links.
+ * `dorks://` links the desktop app receives (an invitation, a pairing code; docs/desktop.md "Links"), as UI routes. Each subscription
+ * first asks the shell for a link that arrived while nothing listened (the one that launched the app, or one that came during a gate
+ * screen), then follows new ones. A route is handled once, by the newest listener mounted when it is ready, so a remount (or React's
+ * double mount in development) neither loses it nor opens it twice. Returns an unsubscribe.
  */
-export function onOpenRoute(handler: (route: string) => void): () => void {
+export function onOpenRoute(handler: (route: DeepLinkRoute) => void): () => void {
   if (!isDesktop()) return () => {}
   routeListeners.push(handler)
-  let off: (() => void) | undefined
-  let closed = false
   drainShell()
-  void window.__TAURI__?.event?.listen<string>('dorks://open-route', () => drainShell()).then((u) => (closed ? u() : (off = u)))
+  const off = listen('dorks://open-route', drainShell)
   return () => {
-    closed = true
-    off?.()
+    off()
     const i = routeListeners.lastIndexOf(handler)
     if (i >= 0) routeListeners.splice(i, 1)
   }
 }
 
-/** Calls `handler` when the shell publishes a changed config (for example after the window chrome changed). Returns an unsubscribe. */
-export function onRuntimeConfig(handler: () => void): () => void {
-  const listen = window.__TAURI__?.event?.listen
-  if (!listen) return () => {}
-  let off: (() => void) | undefined
-  let closed = false
-  void listen('dorks://runtime-config', handler).then((u) => (closed ? u() : (off = u)))
-  return () => {
-    closed = true
-    off?.()
-  }
-}
+/** Calls `handler` when the shell replaces `window.__DORKS__` (after the window chrome changed). Returns an unsubscribe. */
+export const onRuntimeConfig = (handler: () => void) => listen('dorks://runtime-config', handler)
 
-/**
- * Where the shell's in-app update stands (`updater.rs` in the desktop app). `unsupported` in a plain browser and in builds that
- * cannot update themselves (local and unsigned ones).
- */
-export type UpdateStatus =
-  | { state: 'unsupported' }
-  | { state: 'idle'; checking: boolean }
-  /** `ready`: the shell already downloaded and verified it, so installing is only a restart. */
-  | { state: 'available'; version: string; notes?: string | null; ready?: boolean }
-  | { state: 'downloading'; version: string; downloaded: number; total?: number | null }
-  | { state: 'installing'; version: string }
-  | { state: 'failed'; version: string; message: string }
-
-const UNSUPPORTED: UpdateStatus = { state: 'unsupported' }
-
-/** The current update status; `unsupported` outside the app and from a shell that predates updates. */
-export function updateStatus(): Promise<UpdateStatus> {
-  return isDesktop() ? invoke<UpdateStatus>('update_status').catch(() => UNSUPPORTED) : Promise.resolve(UNSUPPORTED)
-}
+/** The current update status; `unsupported` outside the app. */
+export const updateStatus = (): Promise<UpdateStatus> => (isDesktop() ? invoke('update_status') : Promise.resolve({ state: 'unsupported' }))
 
 /** Calls `handler` with every change of the update status. Returns an unsubscribe. */
-export function onUpdateStatus(handler: (status: UpdateStatus) => void): () => void {
-  const listen = window.__TAURI__?.event?.listen
-  if (!listen) return () => {}
-  let off: (() => void) | undefined
-  let closed = false
-  void listen<UpdateStatus>('dorks://update', (e) => handler(e.payload)).then((u) => (closed ? u() : (off = u)))
-  return () => {
-    closed = true
-    off?.()
-  }
-}
+export const onUpdateStatus = (handler: (status: UpdateStatus) => void) => listen('dorks://update', handler)
 
 /** Downloads and installs the offered update, then the app relaunches. Progress arrives through `onUpdateStatus`. */
 export async function installUpdate(): Promise<void> {

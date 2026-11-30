@@ -1,6 +1,6 @@
 /*
  * Surfaces. The app is opaque and flat: one fill, --app (#f2f2f2 in light), behind everything, and --surface (white) for the few
- * raised things on it. Nothing is translucent, in the browser or in the desktop app (the page paints over the native material).
+ * raised things on it. Nothing is translucent, in the browser or in the desktop app.
  * Radii are concentric: an inner radius is the outer radius minus the padding between them.
  *
  * UI rules (also in README.md and AGENTS.md):
@@ -8,7 +8,7 @@
  *     are no-ops. No inset highlights either.
  *   - Borders are the exception: only where fill contrast truly fails (light-theme form controls). The default border colour is nearly
  *     transparent. Surfaces are separated by fill and spacing (see scripts/contrast.mjs).
- *   - The tint follows the theme, never the OS or the native material.
+ *   - The tint follows the theme, never the OS.
  */
 
 /* Nothing is heavier than medium (500). The heavier weights are mapped to 500, so the heavy weight classes in the published

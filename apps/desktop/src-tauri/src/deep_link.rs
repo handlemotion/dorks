@@ -5,12 +5,11 @@
 //! (`take_open_route`, which the UI calls once it has loaded) and also sent as `dorks://open-route` to a UI that is already listening.
 //! Either way the window is shown.
 
+use dorks_shell_core::contract::EVENT_OPEN_ROUTE;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 use crate::{boot, state::AppState};
-
-pub const EVENT_OPEN_ROUTE: &str = "dorks://open-route";
 
 /// Starts listening for links, and handles the one the app was launched with, if any.
 pub fn start(app: &AppHandle) {
