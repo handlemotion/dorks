@@ -38,6 +38,8 @@ export interface Transport {
   crew(args: Record<string, unknown>): Promise<unknown>;
   /** The comment_* MCP tools: the owner's comments on the running preview (docs/architecture.md, "Preview comments"). */
   comment(args: Record<string, unknown>): Promise<unknown>;
+  /** The feedback_send MCP tool (docs/feedback.md): the server files the report as an issue in the Dorks repository. */
+  feedback(args: Record<string, unknown>): Promise<unknown>;
   /** The ship_verify MCP tool: the agent's check of a merged PR's live deployment (docs/shipping.md, "The agent"). */
   ship(args: Record<string, unknown>): Promise<unknown>;
   /** The telemetry_query MCP tool: this box's own Sentry environment, read by the server with its token (dorks-cloud prodlike/traces.ts). */
@@ -353,6 +355,7 @@ export class WsTransport implements Transport {
   input = async (args: Record<string, unknown>) => this.rpc<unknown>("input", args);
   crew = async (args: Record<string, unknown>) => this.rpc<unknown>("crew", args);
   comment = async (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
+  feedback = async (args: Record<string, unknown>) => this.rpc<unknown>("feedback", args);
   ship = async (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = async (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
   debug = async (args: Record<string, unknown>) => this.rpc<unknown>("debug", args);

@@ -64,11 +64,14 @@ const TOKEN_SHAPES: [RegExp, string][] = [
   [/([?&](?:_token|token|access_token|key|sig|signature)=)[^&\s"']+/g, "$1[redacted]"],
 ];
 
-async function scrubberFor(app: App, dork: DorkRow): Promise<(text: string) => string> {
+/** Scrubs `dork`'s secrets (none without one), the Boat key and well-known token shapes. Also feedback's (services/feedback.ts). */
+export async function scrubberFor(app: App, dork?: DorkRow): Promise<(text: string) => string> {
   const values = new Set<string>();
   const add = (v: string | undefined | null) => v && v.length >= MIN_SECRET && values.add(v);
-  for (const v of await boxSecretValues(app, dork).catch(() => [])) add(v);
-  add(await bridgeSecret(app.cfg.bridgeSecretKey, dork.id).catch(() => undefined));
+  if (dork) {
+    for (const v of await boxSecretValues(app, dork).catch(() => [])) add(v);
+    add(await bridgeSecret(app.cfg.bridgeSecretKey, dork.id).catch(() => undefined));
+  }
   add(await boatKey(app).catch(() => undefined));
   const sorted = [...values].sort((a, b) => b.length - a.length);
   return (text) => {

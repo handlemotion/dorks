@@ -1,3 +1,4 @@
+import { FEEDBACK_SKILL, FEEDBACK_SKILL_DESCRIPTION, FEEDBACK_SKILL_NAME } from "@dorks/shared";
 import { createHash } from "node:crypto";
 import PROD_LIKE_DATA from "../skills/prod-like-data/SKILL.md?raw";
 import PROD_LIKE_DATA_SANITIZE from "../skills/prod-like-data/references/sanitize.md?raw";
@@ -118,6 +119,8 @@ export const SKILLS: Skill[] = [
     "references/load.md": VERIFICATION_LOAD,
     "references/results.md": VERIFICATION_RESULTS,
   }),
+  // The same skill the server's `POST /mcp` serves to the owner's other agents (packages/shared/src/feedback.ts).
+  skill(FEEDBACK_SKILL_NAME, FEEDBACK_SKILL_DESCRIPTION, FEEDBACK_SKILL),
   skill("prod-like-data", PROD_LIKE_DATA_DESCRIPTION, PROD_LIKE_DATA, {
     "references/sanitize.md": PROD_LIKE_DATA_SANITIZE,
     "references/shape.md": PROD_LIKE_DATA_SHAPE,

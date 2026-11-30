@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { MAX_FEEDBACK_PER_HOUR } from "@dorks/shared";
 import { AppFail } from "../src/app";
 import { update } from "../src/db";
 import { uiApp } from "../src/http/ui";
@@ -198,18 +199,69 @@ describe("external MCP endpoint", () => {
     expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${TOKEN}`, Origin: "https://evil.example" })).status).toBe(403);
     expect((await ui.request("/mcp", { method: "GET", headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(405);
 
-    const init = await json(await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {} } }));
+    const init = await json(await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } }));
     expect(init.result.protocolVersion).toBe("2025-06-18");
     expect((await rpc({ jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
 
     const tools = (await json(await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }))).result.tools!.map((t) => t.name);
     expect(tools).toContain("dork_create");
     expect(tools).toContain("dork_delete");
+    expect(tools).toContain("feedback_send");
 
     const created = await json(await rpc({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "dork_create", arguments: { message: "Fix the flaky test", repo: "acme/app" } } }));
     expect(created.result.isError).toBe(false);
     expect(created.result.structuredContent?.tool).toBe("dork_create");
     const bad = await json(await rpc({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "dork_get", arguments: { id: "nope" } } }));
     expect(bad.result.isError).toBe(true);
+  });
+
+  it("feedback_send files a scrubbed issue in the feedback repo, serves its skill, and refuses past the hourly limit", async () => {
+    const filed: { url: string; body: { title: string; body: string; labels: string[] } }[] = [];
+    const fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+      const url = String(u);
+      if (url.endsWith("/user")) return Response.json({ login: "agent-bot" });
+      if (url.endsWith("/issues") && init?.method === "POST") {
+        filed.push({ url, body: JSON.parse(init.body as string) });
+        return Response.json({ number: filed.length, html_url: `https://github.com/acme/feedback/issues/${filed.length}` }, { status: 201 });
+      }
+      return new Response("{}", { status: 404 });
+    }) as typeof globalThis.fetch;
+    const h = harness({ fetch, config: { feedbackRepo: "acme/feedback" } });
+    await updateSettings(h.app, { githubConnected: true });
+    const ui = uiApp(h.app);
+    const modern = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
+    const rpc = async (method: string, params: Record<string, unknown>) => {
+      const r = await ui.request("/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "MCP-Protocol-Version": "2026-07-28",
+          "Mcp-Method": method,
+          ...(typeof (params.name ?? params.uri) === "string" ? { "Mcp-Name": (params.name ?? params.uri) as string } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: modern } }),
+      });
+      return ((await r.json()) as { result: Record<string, unknown> }).result;
+    };
+
+    const skills = (await rpc("skills/list", {})).skills as { uri: string }[];
+    expect(skills.map((s) => s.uri)).toEqual(["skill://send-feedback/SKILL.md"]);
+    const body = (await rpc("resources/read", { uri: "skill://send-feedback/SKILL.md" })).contents as { text: string }[];
+    expect(body[0].text).toContain("feedback_send");
+
+    const report = { kind: "hook", title: "Push guard blocks a push to the dork's own branch", summary: "Token ghp_abcdefghijklmnopqrstuvwxyz0123 leaked in the hook output." };
+    const sent = await rpc("tools/call", { name: "feedback_send", arguments: report });
+    expect(sent.isError).toBeFalsy();
+    expect(filed[0].url).toBe("https://api.github.com/repos/acme/feedback/issues");
+    expect(filed[0].body.labels).toEqual(["feedback", "feedback:hook"]);
+    expect(filed[0].body.body).not.toContain("ghp_");
+    expect((await rpc("tools/call", { name: "feedback_send", arguments: { kind: "nope", title: "x", summary: "y" } })).isError).toBe(true);
+
+    for (let i = 1; i < MAX_FEEDBACK_PER_HOUR; i++) await rpc("tools/call", { name: "feedback_send", arguments: report });
+    const limited = await rpc("tools/call", { name: "feedback_send", arguments: report });
+    expect(limited.isError).toBe(true);
+    expect(filed).toHaveLength(MAX_FEEDBACK_PER_HOUR);
   });
 });
