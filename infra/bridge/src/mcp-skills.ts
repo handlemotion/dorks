@@ -50,10 +50,11 @@ does not hit it too. The owner approves every change; nothing changes until they
   folder) and the build has no \`verification\` yet: add \`verification\` to the draft (the variable, the ORM, the migrate command, the files you read) so
   sessions test against a scrubbed copy of production, the Verification. Never a URL or a password: the owner gives production's read
   URL in a secure form once they approve.
-- The app serves HTTP and the build's \`verification\` does not say how to A/B it: add \`verification.service\` (the build service \`verification_run\` starts),
+- The app serves HTTP and neither its repository plan nor the build's \`verification\` says how to A/B it: add \`verification.service\` (the build service \`verification_run\` starts),
   \`verification.ready\` (a path that answers once it is up) and \`verification.load\` (its main read routes, with \`route\` for parameterized ones), so every
   session's \`verification_run\` works with no setup. Try them in this box first with \`verification_run\` \`{"check": true, "plan": {…}}\` (the
   same fields): it starts the service once and sends each request, and every request should answer 2xx or 3xx before you draft them.
+  These run settings work without Postgres. Use \`.dorks/verification.json\` for repository-specific overrides, such as a scripted load.
 
 Do not propose one-off experiments, anything specific to your branch or task, personal preferences, or a bigger machine unless the
 work clearly cannot run on this one. When in doubt, mention it in your final answer instead.

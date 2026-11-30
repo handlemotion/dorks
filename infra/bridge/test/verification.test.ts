@@ -23,6 +23,17 @@ describe("verification plan and load scripts", () => {
     expect(readPlan(dir)).toMatchObject({ service: { port: 3000, ready: "/health" }, rounds: 3, requests: 200, concurrency: 4, load: [], source: "repository" });
   });
 
+  it("reads the prodlike plan when it is the only file and prefers the canonical plan", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, ".dorks"), { recursive: true });
+    writeFileSync(join(dir, ".dorks/prodlike.json"), JSON.stringify({ service: { command: "npm start", port: 4790 } }));
+    expect(readPlan(dir)).toMatchObject({ service: { port: 4790 }, source: "repository" });
+    writeFileSync(join(dir, ".dorks/preview-env.json"), JSON.stringify({ service: { command: "npm start", port: 4000 } }));
+    expect(readPlan(dir).service.port).toBe(4000);
+    plan(dir, { service: { command: "npm start", port: 3000 } });
+    expect(readPlan(dir).service.port).toBe(3000);
+  });
+
   it("without a file, runs the build's Verification service from its directory in the repository; the file's fields win", () => {
     const work = tmp();
     const repo = join(work, "acme/shop");

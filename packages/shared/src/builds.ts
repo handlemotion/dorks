@@ -248,8 +248,10 @@ export interface BuildView {
   setupScript: string;
   repos: BuildRepo[];
   services: BuildService[];
-  /** The Verification (docs/services.md). Absent: the server has none (this Mac); null: not set up for this build. */
+  /** The build's Verification defaults. Absent: the server has no Verification; null: no defaults are saved. */
   previewEnv?: BuildVerification | null;
+  /** Plan files found on the build's repository branches. Entries without a path could not be checked. */
+  repositoryVerification?: { repo: string; branch?: string; path?: string }[];
   vars: BuildVarView[];
   rev: number;
   specHash: string;

@@ -140,11 +140,15 @@ What to start and replay comes from, in order:
 1. The repository's `.dorks/verification.json` (reviewed in the PR like any code): `service` (a build service's name, or
    `{command, port, cwd?}`), `ready`, `setup`, `seed`, `migrate`, `load`, `rounds`, `requests`, `concurrency`. Field by field over
    the build's Verification: a field the file leaves out keeps the build's (`ready` only when the file names no service of its own).
+   Existing `.dorks/preview-env.json` and `.dorks/prodlike.json` plans are recognized in that order when the canonical file is absent.
 2. The build's **Verification** (`verification` on the build, `buildVerification` in `packages/shared/src/builds.ts`): `service` (one of the build's
    services with a port), `ready`, `migrations`, `seed`, `load`, plus the data half (`envVar`, `orm`, `evidence`). The owner sets it
    on the build's page (Verification section); a setup agent proposes it with `machine_draft` `verification` and the owner approves it with the
    draft. Configure hands it to the bridge (`verification`); it is outside the spec hash, so editing it never makes the image stale.
 3. Else the build's only service with a port.
+
+The build page links to plan files on the build's configured repository branches (or the default branches). Runs read the
+actual base and head checkouts. Build defaults and repository plans both work without a Postgres copy.
 
 The load is the tool's `paths` (the routes the change touches: the fastest way), then the plan's `load` (requests inline, or files:
 a `.mjs` weighted list or function, a `.json` list), else `.dorks/load/*.mjs` and `.dorks/load/*.json`. A request is `{path, route?, method?, weight?}`; `route` names the
