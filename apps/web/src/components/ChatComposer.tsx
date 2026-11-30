@@ -49,7 +49,10 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
 function MutedMark({ provider, model }: { provider: AgentProvider; model?: string }) {
   const Mark = provider === 'codex' ? (model ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
   return (
-    <span aria-hidden className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px text-muted-foreground/80 [&_path]:fill-current [&_svg]:size-full ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
+    <span
+      aria-hidden
+      className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px text-muted-foreground/80 [&_path]:fill-current [&_svg]:size-full ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}
+    >
       <Mark />
     </span>
   )
