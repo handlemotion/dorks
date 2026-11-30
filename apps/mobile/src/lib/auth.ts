@@ -9,8 +9,3 @@ export const authClient = createAuthClient({
   baseURL: CLOUD_URL,
   plugins: [expoClient({ scheme: "dorks", storagePrefix: "dorks", storage: SecureStore }), emailOTPClient()],
 });
-
-/** The signed-in session's token: the relay reads it as a bearer token, for its own routes and the relayed UI API alike. */
-export function useSessionToken(): string | undefined {
-  return authClient.useSession().data?.session.token;
-}

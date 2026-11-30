@@ -1,8 +1,10 @@
-import type { Dork } from "@dorks/client";
-import { useBuilds, useConnection, useDork, useDorkEvents, useDorks, useDorksClient, useGithubRepos, useSettings } from "@dorks/client/react";
-import { useState, type ReactNode } from "react";
+import type { Dork, Settings } from "@dorks/client";
+import { useBuilds, useConnection, useDork, useDorkEvents, useDorks, useDorksClient, useGithubRepos, usePresence, useSettings, useSettingsState } from "@dorks/client/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button as NativeButton, Menu } from "@expo/ui/swift-ui";
 import { GlassView } from "expo-glass-effect";
 import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import { WorkspaceSetup } from "@/components/WorkspaceSetup";
 import { Composer } from "@/components/Composer";
 import { BuildMenu, ModelMenu, RepoMenu } from "@/components/ComposerMenus";
 import { GlassIconButton } from "@/components/Glass";
@@ -14,6 +16,7 @@ import { Thread } from "@/components/Thread";
 import { useCurrentChat } from "@/lib/chat";
 import { errorText, greeting } from "@/lib/format";
 import { type as size, useColors } from "@/lib/theme";
+import { useWorkspace } from "@/lib/workspaces";
 
 /** The page under the header: the tab bar's inset at the bottom, and the keyboard's while it is up. */
 function Page({ title, right, children }: { title?: string; right?: ReactNode; children: ReactNode }) {
@@ -33,28 +36,87 @@ export default function ChatTab() {
   return dorkId ? <SessionChat key={dorkId} dorkId={dorkId} /> : <NewChat />;
 }
 
-/** An empty chat: the greeting, the latest chat as a card, and the composer; its + menu picks the repository, model and build. */
-function NewChat() {
-  const c = useColors();
-  const { actions } = useDorksClient();
-  const { setDorkId } = useCurrentChat();
-  const settings = useSettings();
+const AGENTS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" } as const;
+type Agent = keyof typeof AGENTS;
+
+function modelsFor(provider: Dork["provider"], settings?: Settings) {
+  switch (provider) {
+    case "claude":
+      return settings?.claudeModels ?? [];
+    case "codex":
+      return settings?.codexModels ?? [];
+    case "antigravity":
+      return settings?.antigravityModels ?? [];
+    default:
+      return [];
+  }
+}
+
+function defaultAgent(settings?: Settings): Agent {
+  if (settings?.claudeToken) return "claude";
+  if (settings?.codexAccount) return "codex";
+  return settings?.antigravityReady ? "antigravity" : "claude";
+}
+
+function useNewChatOptions(settings?: Settings) {
+  const { target } = useWorkspace();
   const github = useGithubRepos();
   const builds = (useBuilds() ?? []).filter((b) => b.image);
   const recent = useDorks()?.[0]?.repo;
   const [repo, setRepo] = useState<string>();
+  const [pickedProvider, setProvider] = useState<Agent>();
+  const provider = target?.kind === "cloud" ? (pickedProvider ?? defaultAgent(settings)) : "claude";
   const [model, setModel] = useState<{ model: string | null; effort: string | null }>({ model: null, effort: null });
   const [buildId, setBuildId] = useState<string>();
-  const chosenRepo = repo ?? recent ?? "";
+  const chosenRepo = repo ?? (recent && github?.repos.includes(recent) ? recent : "");
   const chosenBuild = buildId ?? settings?.defaultBuildId ?? "";
+  const menu = (
+    <>
+      <RepoMenu repos={github?.repos ?? []} value={chosenRepo} onChange={setRepo} />
+      {target?.kind === "cloud" && (
+        <AgentMenu
+          provider={provider}
+          onChange={(choice) => {
+            setProvider(choice);
+            setModel({ model: null, effort: null });
+          }}
+        />
+      )}
+      <ModelMenu choices={modelsFor(provider, settings)} model={model.model ?? undefined} effort={model.effort ?? undefined} onChange={(m, e) => setModel({ model: m, effort: e })} />
+      <BuildMenu builds={builds} value={chosenBuild} onChange={setBuildId} />
+    </>
+  );
+  return { provider, chosenRepo, chosenBuild, model, menu };
+}
+
+function AgentMenu({ provider, onChange }: { provider: Agent; onChange: (choice: Agent) => void }) {
+  return (
+    <Menu label="Agent" systemImage="cpu">
+      {(Object.keys(AGENTS) as Agent[]).map((choice) => (
+        <NativeButton key={choice} label={AGENTS[choice]} systemImage={provider === choice ? "checkmark" : undefined} onPress={() => onChange(choice)} />
+      ))}
+    </Menu>
+  );
+}
+
+function NewChat() {
+  const c = useColors();
+  const { actions } = useDorksClient();
+  const { setDorkId } = useCurrentChat();
+  const { data: settings, error: settingsError } = useSettingsState();
+  const { live } = useConnection();
+  const { target } = useWorkspace();
+  const { chosenRepo, chosenBuild, provider, model, menu } = useNewChatOptions(settings);
+  const error = settingsError?.message ?? (live === "offline" ? "Reconnecting to the workspace…" : undefined);
 
   const start = async (message: string) => {
     const { id } = await actions.createDork({
       message,
-      // No repository: a nerd, which plans and runs code sessions (chat mode is retired, docs/modes.md).
+      provider,
+      location: "cloud",
       ...(chosenRepo ? { repo: chosenRepo, mode: "code" as const } : { mode: "nerd" as const }),
-      ...(model.model ? { model: model.model } : {}),
-      ...(model.effort ? { effort: model.effort } : {}),
+      model: model.model ?? undefined,
+      effort: model.effort ?? undefined,
       buildId: chosenBuild || null,
     });
     setDorkId(id);
@@ -67,19 +129,15 @@ function NewChat() {
           <Text style={[s.hello, { color: c.text }]}>{greeting()} 👋</Text>
           <Text style={[s.hello, { color: c.muted }]}>What are we tackling today?</Text>
         </View>
+        {error && (
+          <Text accessibilityRole="alert" style={[s.error, { color: c.danger }]}>
+            {error}
+          </Text>
+        )}
+        {target?.kind === "cloud" && settings && <WorkspaceSetup settings={settings} />}
         <RecentChats onOpen={setDorkId} />
       </View>
-      <Composer
-        busy={false}
-        onSend={start}
-        menu={
-          <>
-            <RepoMenu repos={github?.repos ?? []} value={chosenRepo} onChange={setRepo} />
-            <ModelMenu choices={settings?.claudeModels ?? []} model={model.model ?? undefined} effort={model.effort ?? undefined} onChange={(m, e) => setModel({ model: m, effort: e })} />
-            {builds.length > 0 && <BuildMenu builds={builds} value={chosenBuild} onChange={setBuildId} />}
-          </>
-        }
-      />
+      <Composer busy={false} onSend={start} menu={menu} />
     </Page>
   );
 }
@@ -94,6 +152,12 @@ function SessionChat({ dorkId }: { dorkId: string }) {
   const { actions } = useDorksClient();
   const { live } = useConnection();
   const settings = useSettings();
+  const { target } = useWorkspace();
+  const people = usePresence(dorkId);
+  const unread = dork?.unread;
+  useEffect(() => {
+    if (unread) void actions.markRead(dorkId).catch(() => {});
+  }, [actions, dorkId, unread]);
   const { setDorkId } = useCurrentChat();
   const [error, setError] = useState<string>();
   const run = (p: Promise<unknown>) =>
@@ -115,7 +179,17 @@ function SessionChat({ dorkId }: { dorkId: string }) {
   const busy = BUSY.has(dork.state);
   return (
     <Page title={dork.title} right={<GlassIconButton icon="square.and.pencil" label="New chat" onPress={() => setDorkId(null)} />}>
-      <Thread blocks={view.blocks} onLoadMore={() => canLoadMore && loadMore()} footer={<StatusLine state={dork.state} live={live} blocks={view.blocks} />} />
+      <Thread
+        dork={dork}
+        blocks={view.blocks}
+        onLoadMore={() => canLoadMore && loadMore()}
+        footer={
+          <View style={s.footer}>
+            {people.length > 1 && <Text style={[s.error, { color: c.muted }]}>{people.map((person) => person.name).join(", ")}</Text>}
+            <StatusLine destination={target?.kind === "mac" ? "mac" : "cloud"} state={dork.state} live={live} blocks={view.blocks} />
+          </View>
+        }
+      />
       <Composer
         busy={busy && !dork.archived}
         onSend={send}
@@ -129,8 +203,8 @@ function SessionChat({ dorkId }: { dorkId: string }) {
           </>
         }
         menu={
-          dork.provider === "claude" ? (
-            <ModelMenu choices={dork.modelChoices ?? settings?.claudeModels ?? []} model={dork.model} effort={dork.effort} onChange={(m, e) => void run(actions.chooseModel(dorkId, m, e))} />
+          dork.provider === "claude" || target?.kind === "cloud" ? (
+            <ModelMenu choices={dork.modelChoices ?? modelsFor(dork.provider, settings)} model={dork.model} effort={dork.effort} onChange={(m, e) => void run(actions.chooseModel(dorkId, m, e))} />
           ) : undefined
         }
       />
@@ -169,6 +243,7 @@ const s = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", gap: 28, paddingHorizontal: 28 },
   greeting: { alignItems: "center", gap: 2 },
   hello: { fontSize: 20, lineHeight: 26, textAlign: "center" },
+  footer: { gap: 6 },
   error: { fontSize: size.small, paddingHorizontal: 10 },
   stack: { paddingBottom: 10 },
   card: { borderRadius: 24 },

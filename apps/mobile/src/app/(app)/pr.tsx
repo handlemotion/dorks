@@ -21,7 +21,7 @@ const BLOCKED: Partial<Record<PullRequestView["mergeableState"], string>> = {
 
 export default function PullRequestSheet() {
   const c = useColors();
-  const { dork, url } = useLocalSearchParams<{ dork: string; url?: string }>();
+  const { dork, url, sha } = useLocalSearchParams<{ dork: string; url?: string; sha?: string }>();
   const { data: pr, status, error } = usePullRequest(dork, url);
 
   if (!pr) {
@@ -40,7 +40,7 @@ export default function PullRequestSheet() {
         </Text>
       </View>
 
-      {pr.state === "open" && <MergeCard dork={dork} pr={pr} c={c} />}
+      {pr.state === "open" && <MergeCard dork={dork} pr={pr} c={c} requestedSha={sha} />}
 
       <Checks pr={pr} c={c} />
 
@@ -64,7 +64,7 @@ export default function PullRequestSheet() {
 }
 
 /** "Merge via squash", base ← head, and the slide, pinned to the head SHA shown. */
-function MergeCard({ dork, pr, c }: { dork: string; pr: PullRequestView; c: Colors }) {
+function MergeCard({ dork, pr, c, requestedSha }: { dork: string; pr: PullRequestView; c: Colors; requestedSha?: string }) {
   const subs = useSubscriptions(dork);
   const { actions } = useDorksClient();
   const [merged, setMerged] = useState<string>();
@@ -72,7 +72,8 @@ function MergeCard({ dork, pr, c }: { dork: string; pr: PullRequestView; c: Colo
   // Stacked on another open PR of this session: GitHub merges every open PR below it too.
   const stacked = (subs ?? []).some((p) => p.state === "open" && p.number !== pr.number && p.headRef === pr.baseRef);
   const method = pr.mergeMethods[0] ?? "merge";
-  const canMerge = !pr.draft && pr.mergeableState !== "dirty";
+  const changed = !!requestedSha && pr.headSha !== requestedSha;
+  const canMerge = !changed && !pr.draft && pr.mergeableState !== "dirty" && !!pr.headSha;
   const merge = async () => {
     setMergeError(undefined);
     try {
@@ -83,7 +84,7 @@ function MergeCard({ dork, pr, c }: { dork: string; pr: PullRequestView; c: Colo
       throw e;
     }
   };
-  const note = mergeError ?? BLOCKED[pr.mergeableState];
+  const note = mergeError ?? (changed ? "This pull request changed after the merge request." : BLOCKED[pr.mergeableState]);
   return (
     <View style={[s.merge, { backgroundColor: c.card }]}>
       <MergeFacts method={method} base={pr.baseRef} head={pr.headRef} />

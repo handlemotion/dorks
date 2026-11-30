@@ -8,7 +8,7 @@ import { ActionSheetIOS, ActivityIndicator, Pressable, StyleSheet, Text, TextInp
 import { GlassCapsule } from "@/components/Glass";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
-import { useMacs } from "@/lib/macs";
+import { useWorkspace } from "@/lib/workspaces";
 import { radius, type as size, useColors } from "@/lib/theme";
 
 type Attachment = { key: string; uri: string; name: string; id?: string; failed?: boolean };
@@ -38,7 +38,7 @@ export function Composer({
   menu?: ReactNode;
 }) {
   const c = useColors();
-  const { mac, token } = useMacs();
+  const { target, token } = useWorkspace();
   const [text, setText] = useState("");
   const [images, setImages] = useState<Attachment[]>([]);
   const [sending, setSending] = useState(false);
@@ -47,13 +47,13 @@ export function Composer({
   const ready = (text.trim().length > 0 || images.some((i) => i.id)) && !uploading && !sending;
 
   async function pick() {
-    if (!mac) return;
+    if (!target) return;
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: 6, quality: 0.85 });
     if (picked.canceled) return;
     const added = picked.assets.map((a, n) => ({ key: `${Date.now()}-${n}`, uri: a.uri, name: a.fileName ?? "Image", mime: a.mimeType ?? "image/jpeg" }));
     setImages((xs) => [...xs, ...added.map(({ mime: _mime, ...a }) => a)]);
     for (const a of added) {
-      uploadImage(mac.id, token, a.uri, a.mime).then(
+      uploadImage(target.baseUrl, token, a.uri, a.mime).then(
         (id) => setImages((xs) => xs.map((x) => (x.key === a.key ? { ...x, id } : x))),
         (e) => {
           setError(errorText(e));

@@ -56,6 +56,8 @@ import type {
 } from "./types.ts";
 
 export interface ClientConfig extends ApiConfig {
+  /** A per-client presence identifier, supplied by runtimes without Web Crypto. */
+  clientId?: string;
   /** Events fetched for a transcript's first (newest) page. */
   pageSize?: number;
   /** Events fetched per older page (`loadMore`); the server caps a page at 200, a cloud org's Worker at 500. Default: 150, or `pageSize` when that is larger. */
@@ -121,7 +123,7 @@ export class DorksClient {
   private readonly qopts: QueryOptions;
   private lastSweep = Date.now();
   /** This tab's id for presence (docs/cloud.md): random per client, never stored. */
-  readonly clientId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+  readonly clientId: string;
   /** Who looks at each dork, as the live stream last said; replaced at every `hello`. */
   private presence = new Map<string, Person[]>();
   private readonly presenceListeners = new Set<() => void>();
@@ -160,8 +162,15 @@ export class DorksClient {
 
   constructor(config: ClientConfig) {
     this.cfg = config;
+    this.clientId = config.clientId ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
     this.api = createApi(config);
     this.qopts = { retryDelay: config.retryDelay ?? defaultRetry, onUnauthorized: () => this.setConnection({ unauthorized: true }) };
+  }
+
+  /** Reopen cloud reads when a native app returns to the foreground. */
+  reconnect() {
+    this.onOnline();
+    this.flushStale();
   }
 
   /**
@@ -184,9 +193,9 @@ export class DorksClient {
     if (this.closeLive) return;
     this.greeted = false;
     this.startedAt = Date.now();
-    if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisibility);
-    if (typeof window !== "undefined") window.addEventListener("focus", this.onVisibility);
-    if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
+    if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", this.onVisibility);
+    if (typeof window !== "undefined") window.addEventListener?.("focus", this.onVisibility);
+    if (typeof window !== "undefined") window.addEventListener?.("online", this.onOnline);
     const onStatus = (live: LiveStatus) => {
       // A connection that failed before its first hello is retried from a later time: that hello must resync everything.
       if (live === "offline" || live === "unauthorized") this.greeted = true;
@@ -213,9 +222,9 @@ export class DorksClient {
   close() {
     this.holders = 0;
     if (this.closeLive) this.setConnection({ live: "connecting" }); // no stream: never claim to be live
-    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisibility);
-    if (typeof window !== "undefined") window.removeEventListener("focus", this.onVisibility);
-    if (typeof window !== "undefined") window.removeEventListener("online", this.onOnline);
+    if (typeof document !== "undefined") document.removeEventListener?.("visibilitychange", this.onVisibility);
+    if (typeof window !== "undefined") window.removeEventListener?.("focus", this.onVisibility);
+    if (typeof window !== "undefined") window.removeEventListener?.("online", this.onOnline);
     clearTimeout(this.staleTimer);
     this.staleTimer = undefined;
     this.closeLive?.();
