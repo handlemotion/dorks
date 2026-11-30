@@ -1,0 +1,10 @@
+{
+  "service": {
+    "command": "DORKS_DATA_DIR=$(mktemp -d) DORKS_UI_PORT=4790 DORKS_OWNER_TOKEN=prodlike-owner-token DORKS_SANDBOXES_WITHOUT_PLAN=1 apps/server/dist/dorks-server",
+    "port": 4790,
+    "ready": "/api/health"
+  },
+  "setup": "export PATH=\"$HOME/.bun/bin:$PATH\" && pnpm install --frozen-lockfile && pnpm --filter @dorks/server build",
+  "load": [".dorks/load/browse.mjs"],
+  "rounds": 3
+}
