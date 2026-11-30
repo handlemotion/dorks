@@ -14,6 +14,7 @@ import openaiLight from '@dorks/onboarding/assets/providers/openai-light.svg'
 import opencodeDark from '@dorks/onboarding/assets/providers/opencode-dark.svg'
 import opencodeLight from '@dorks/onboarding/assets/providers/opencode.svg'
 import { Logo } from './onboarding/List'
+import { ClaudeAI, CodexLight, GoogleAntigravity, OpenAILight, OpenCodeLight } from '@ridemountainpig/svgl-react'
 import { OwnerAvatar, ownerOf, REPO_ITEM } from './RepoAvatar'
 import { EnvironmentPicker, type EnvironmentChoice } from './EnvironmentPicker'
 import { HERE, LocationMenu, type LocationChoice } from './LocationMenu'
@@ -40,6 +41,30 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
   return <Logo light={claudeLogo} className="size-3.5" />
 }
 
+/**
+ * The model menu's mark: the agent's svgl logo in one off grey (every shape filled with the text colour), as Claude's own app shows it.
+ * OpenCode's logo is a frame on a tile, so only the frame is kept.
+ */
+function MutedMark({ provider, model }: { provider: AgentProvider; model?: string }) {
+  const Mark = provider === 'codex' ? (model ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
+  return (
+    <span aria-hidden className={`flex size-3.5 shrink-0 text-muted-foreground/80 [&_path]:fill-current [&_svg]:size-full ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
+      <Mark />
+    </span>
+  )
+}
+
+/** The model menu's trigger: the agent's grey mark, the model without the maker's name (`Opus 5.5`), then the effort in a dimmer grey. */
+function ModelTriggerLabel({ provider, model, label, effort }: { provider: AgentProvider; model?: string; label: string; effort?: string }) {
+  return (
+    <>
+      <MutedMark provider={provider} model={model} />
+      <span data-testid="model-label">{label.replace(/^Claude /, '')}</span>
+      {effort && <span className="text-muted-foreground/60">{effortName(effort)}</span>}
+    </>
+  )
+}
+
 /** The effort as signal bars: `level` of three filled, the rest faint. */
 function EffortBars({ level }: { level: number }) {
   return (
@@ -52,8 +77,7 @@ function EffortBars({ level }: { level: number }) {
 }
 /** The main button (send or stop) is the one brand-blue action. */
 // Disabled: a quiet grey disc with a dimmed arrow, not faded blue.
-const MAIN =
-  'size-7 rounded-(--control-radius) [--control-radius:6px] [&_svg]:size-3.5 bg-brand text-brand-foreground hover:bg-brand-hover disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
+const MAIN_BUTTON = 'size-7 [&_svg]:size-3.5 bg-brand text-brand-foreground hover:bg-brand-hover disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
 const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 const DEFAULT = 'default'
 /** The model a new session starts on when nothing else is chosen: Opus, the family's current version. */
@@ -309,6 +333,24 @@ function QueueFrame({ queued, children }: { queued?: ReactNode; children: ReactN
   )
 }
 
+/** The + that attaches images. In a running chat it keeps a grey fill, rounded like the main button across the row; the new session form's is bare. */
+function AttachButton({ inline, disabled, onClick }: { inline: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <Tip label="Attach images">
+      <InputGroupButton
+        size="icon-sm"
+        variant="ghost"
+        className={`size-7 text-muted-foreground hover:text-foreground ${inline ? 'rounded-[9px] bg-foreground/[0.06] hover:bg-foreground/[0.1]' : '[--control-radius:6px]'}`}
+        aria-label="Attach images"
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <PlusIcon className="size-4" />
+      </InputGroupButton>
+    </Tip>
+  )
+}
+
 /** The send arrow: lucide's ArrowUp is drawn short and sits high at 14px; this one is 16px with the shaft spanning the box, centered on its middle. */
 function SendArrow() {
   return (
@@ -319,6 +361,8 @@ function SendArrow() {
 }
 
 function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onStop?: () => void; isNewSession: boolean; pending: boolean; canSend: boolean; canQueue: boolean }) {
+  // In a running chat's row it is rounder (9px), like the attach button beside it; the new session form keeps the 6px control.
+  const MAIN = `${MAIN_BUTTON} ${isNewSession ? 'rounded-[6px]' : 'rounded-[9px]'}`
   // While the agent works the button is Stop, until there is something to send: then it sends now, steering the turn.
   if (onStop && !canSend) {
     return (
@@ -791,12 +835,7 @@ function ModelMenu({
           />
         }
       >
-        <span data-testid="model-label">{shownLabel}</span>
-        {effortNow?.effort && (
-          <span className="text-muted-foreground">
-            <EffortBars level={barsFor(effortNow.efforts, effortNow.effort)} />
-          </span>
-        )}
+        <ModelTriggerLabel provider={provider} model={models?.model} label={shownLabel} effort={effortNow?.effort} />
         {fast && <ZapIcon className="fill-current text-muted-foreground" />}
         <ChevronDownIcon />
       </PopoverTrigger>
@@ -967,20 +1006,7 @@ export function Composer({
   const inline = !isNewSession
   // The text and attached images start 14px in under the row's attach in a running chat, else 42px in, past attach.
   const inset = inline ? 'px-3.5' : 'px-[42px]'
-  const attachButton = (
-    <Tip label="Attach images">
-      <InputGroupButton
-        size="icon-sm"
-        variant="ghost"
-        className="size-7 text-muted-foreground hover:text-foreground [--control-radius:6px]"
-        aria-label="Attach images"
-        disabled={!upload || locked}
-        onClick={() => fileRef.current?.click()}
-      >
-        <PlusIcon className="size-4" />
-      </InputGroupButton>
-    </Tip>
-  )
+  const attachButton = <AttachButton inline={inline} disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelMenu = (

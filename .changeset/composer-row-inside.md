@@ -2,4 +2,4 @@
 '@dorks/desktop': patch
 ---
 
-In a running chat, the composer's controls (attach, where it runs, model, usage and send or stop) now sit in a row inside the message box, under the text. In the new session form, the first control under the box lines up with the attach button.
+In a running chat, the composer's controls (attach, where it runs, model, usage and send or stop) now sit in a row inside the message box, under the text. The model menu shows the agent's logo in grey and the effort as text (`Opus 5.5 Medium`). A new session without a chosen effort starts Opus 5.5 at medium.

@@ -1,4 +1,4 @@
-import { isDorkMode, MAX_LIVE_WORKERS, MODES, type ClientEvent, type DorkLocation, type DorkMode, type SessionPr } from "@dorks/shared";
+import { isDorkMode, MAX_LIVE_WORKERS, MODES, type AgentModelChoice, type ClientEvent, type DorkLocation, type DorkMode, type SessionPr } from "@dorks/shared";
 import { defaultLocationOf, NO_SANDBOXES, sandboxes } from "./plan";
 import { fail, touch, type App } from "../app";
 import { dorkOf, dorkView, eventOf, getDork, isUnread, needsAttentionOf, prStateOf, queuedMessagesOf, type DorkRow, type DorkView, type Provider } from "../data";
@@ -126,6 +126,11 @@ function checkBuild(app: App, input: unknown, setup: boolean): string | null {
   return buildId;
 }
 
+/** Opus with no effort named starts at medium (Anthropic's default for Opus 5.5), not the CLI's own default. */
+function opusEffort(choices: AgentModelChoice[], model: unknown): string | undefined {
+  return model === "opus" && choices.find((c) => c.model === "opus")?.efforts.includes("medium") ? "medium" : undefined;
+}
+
 /**
  * The session's mode (docs/modes.md), code when omitted. A nerd (a coordinator, docs/crew.md) is a top-level session, never a setup
  * session or a worker, and a setup session is always code; its icon is one emoji.
@@ -174,9 +179,10 @@ export function createDork(
   // A Claude session with no model chosen starts on Opus (the current one, by its alias) when the agent offers it, not the CLI's default.
   const choices = provider === "claude" ? knownModelChoices(app) : [];
   const model = input.model || (choices.some((c) => c.model === "opus") ? "opus" : input.model);
+  const effort = input.effort || opusEffort(choices, model);
   const choice =
     provider === "claude"
-      ? validModelChoice(choices, model, input.effort, input.fast)
+      ? validModelChoice(choices, model, effort, input.fast)
       : provider === "opencode"
         ? validOpenCodeModel(undefined, input.model)
         : provider === "antigravity"
