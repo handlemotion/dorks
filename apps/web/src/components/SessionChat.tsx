@@ -343,8 +343,12 @@ export function SessionChat({
   const attention = useAttention(viewport, needsAttention, blocks, shown, transcript.reveal)
   const keepPlace = useKeepPlace(viewport, transcript.from)
   const previews = useMemo(
-    () => ({ servers: (dork.previews ?? []).map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })), onOpen: onOpenPreview }),
-    [dork.previews, onOpenPreview],
+    () => ({
+      servers: (dork.previews ?? []).map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })),
+      onOpen: onOpenPreview,
+      session: { id: dork.id, agent, provider: dork.provider },
+    }),
+    [agent, dork.id, dork.previews, dork.provider, onOpenPreview],
   )
   const showOlder = () => {
     // A step from memory draws above at once; a fetch only adds to memory, drawing nothing.
