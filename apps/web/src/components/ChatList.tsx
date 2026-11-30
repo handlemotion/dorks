@@ -12,7 +12,7 @@ import { ChatRowMenuItems } from './ChatActions'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
-import { DorkIcon, dorkIconState, type DorkIconState } from './DorkIcon'
+import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PrIcon, prStatus } from './PrStatus'
 import { STAGE_ICON } from './ShipCard'
@@ -150,8 +150,6 @@ function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
   return archivable ? 'pr-12 group-hover/row:pr-[4.5rem]' : 'pr-12'
 }
 
-const ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', unread: 'Unread', awake: 'Awake', error: 'Error', asleep: 'Asleep' }
-
 /**
  * A chat row. The leading DorkIcon (flat colours, no gradients) animates in grey while the chat is working, is blue while a finished turn is unread, yellow
  * while the dork waits on the owner, still grey when awake and a grey outline when asleep. The right edge shows the chat's pull
@@ -195,7 +193,7 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
   const intent = usePrefetchIntent(chat.id)
   const router = useRouter()
   const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
-  const iconLabel = ICON_LABEL[iconState]
+  const iconLabel = DORK_ICON_LABEL[iconState]
   const { team, isSelf } = useTeamView()
   // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
   const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined

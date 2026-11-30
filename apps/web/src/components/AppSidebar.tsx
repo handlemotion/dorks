@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Children, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, PlusIcon } from 'lucide-react'
+import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
 import type { DorkLocation, DorkState } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings, useUsage } from '@dorks/client/react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
+import { Button } from '@dorks/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
@@ -15,7 +17,7 @@ import { useDisconnect } from './ConnectionGate'
 import { PeopleMenuHost } from './ChatPeople'
 import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
 import { MachineRow, OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
-import { SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
+import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
 import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
 import { useIsTeamOrg } from './CloudPlace'
 import { HERE, LOCATION_ICONS } from './LocationMenu'
@@ -265,29 +267,27 @@ export function AppSidebarView({
               <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
             </Group>
             {/* The code sessions under one label of their own, apart from the nerds: a section per repository and place inside it. */}
-            {groups.length > 0 && (
-              <Group id="sessions" label="Sessions" large open={!collapsed.has('sessions')} onOpenChange={(next) => toggle('sessions', next)} contentClassName="gap-4">
-                {groups.map(([key, { repo, location, list }]) => {
-                  const local = location === 'local'
-                  const where = local ? ` on ${HERE}` : placed ? ' in the cloud' : ''
-                  return (
-                    <Group
-                      key={key}
-                      id={key}
-                      label={label(repo)}
-                      icon={placed ? LOCATION_ICONS[location] : undefined}
-                      title={repo ? `${repo}${where}` : undefined}
-                      navLabel={`${repo || 'Other chats'}${where}`}
-                      add={repo ? { search: { repo, ...(placed ? { location } : {}) }, label: `New session in ${repo}${where}` } : undefined}
-                      open={!collapsed.has(key)}
-                      onOpenChange={(next) => toggle(key, next)}
-                    >
-                      <ChatList chats={list} orderKey={`${orderKey}.${key}`} to={chatTo} activeId={activeId} onArchive={onArchive} />
-                    </Group>
-                  )
-                })}
-              </Group>
-            )}
+            <Group id="sessions" label="Sessions" large action={<SessionsMenu />} open={!collapsed.has('sessions')} onOpenChange={(next) => toggle('sessions', next)} contentClassName="gap-4">
+              {groups.map(([key, { repo, location, list }]) => {
+                const local = location === 'local'
+                const where = local ? ` on ${HERE}` : placed ? ' in the cloud' : ''
+                return (
+                  <Group
+                    key={key}
+                    id={key}
+                    label={label(repo)}
+                    icon={placed ? LOCATION_ICONS[location] : undefined}
+                    title={repo ? `${repo}${where}` : undefined}
+                    navLabel={`${repo || 'Other chats'}${where}`}
+                    add={repo ? { search: { repo, ...(placed ? { location } : {}) }, label: `New session in ${repo}${where}` } : undefined}
+                    open={!collapsed.has(key)}
+                    onOpenChange={(next) => toggle(key, next)}
+                  >
+                    <ChatList chats={list} orderKey={`${orderKey}.${key}`} to={chatTo} activeId={activeId} onArchive={onArchive} />
+                  </Group>
+                )
+              })}
+            </Group>
           </div>
           <div className="flex shrink-0 flex-col gap-2 pt-1.5">
             {usage}
@@ -296,6 +296,29 @@ export function AppSidebarView({
         </div>
       </div>
     </Sidebar>
+  )
+}
+
+function SessionsMenu() {
+  const { isMobile, setOpenMobile } = useSidebar()
+  const closeSidebar = () => {
+    if (isMobile) setOpenMobile(false)
+  }
+  const visit = () => ({ sessionsVisit: Date.now() })
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className={SIDEBAR_ICON_BUTTON} aria-label="Sessions menu" />}>
+        <EllipsisIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
+          All sessions
+        </DropdownMenuLinkItem>
+        <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="archived" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
+          Archived sessions
+        </DropdownMenuLinkItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -310,6 +333,7 @@ function Group({
   title,
   navLabel,
   add,
+  action,
   open,
   onOpenChange,
   large,
@@ -327,18 +351,28 @@ function Group({
   title?: string
   navLabel?: string
   add?: { search: { repo?: string; location?: DorkLocation; mode?: 'nerd' }; label: string }
+  action?: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
 }) {
+  const hasContent = Children.count(children) > 0
+  const labelColor = large ? 'font-medium text-foreground' : ''
   return (
     <Collapsible data-group={id} open={open} onOpenChange={onOpenChange} render={<nav aria-label={navLabel ?? label} className="flex shrink-0 flex-col gap-0.5" />}>
       <div className={`group/section ${SIDEBAR_SECTION} pr-1 pl-0 ${large ? 'text-[13px]' : ''}`} title={title}>
-        <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
-          <span className="min-w-0 truncate">{label}</span>
-          <ChevronRightIcon aria-hidden className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
-        </CollapsibleTrigger>
+        {hasContent ? (
+          <CollapsibleTrigger
+            className={`flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${labelColor}`}
+          >
+            {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
+            <span className="min-w-0 truncate">{label}</span>
+            <ChevronRightIcon aria-hidden className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
+          </CollapsibleTrigger>
+        ) : (
+          <span className={`flex-1 pl-2 ${labelColor}`}>{label}</span>
+        )}
+        {action}
         {add && (
           <Link
             to="/dorks"
