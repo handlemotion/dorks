@@ -121,7 +121,7 @@ export function StepForm({ onSubmit, className, children }: { onSubmit: () => vo
 }
 
 /**
- * Validation and failures go to a toast (top center), not under the field: the step's buttons stay enabled, and pressing one with
+ * Validation and failures go to a toast (bottom right), not under the field: the step's buttons stay enabled, and pressing one with
  * something missing says what. The same message twice replaces itself instead of stacking.
  */
 export const notify = (message: string) => void toast.error(message, { id: message });
