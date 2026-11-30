@@ -201,14 +201,11 @@ export interface Settings {
   claudeModels?: AgentModelChoice[];
   /** The build new sessions start on; null: the base snapshot. */
   defaultBuildId?: string | null;
-  /** Sentry, for automations' Sentry triggers: connected when a token and organization are saved (the token never leaves the server). */
-  sentry?: { connected: boolean; org: string | null; url: string | null };
 }
 
-/** The connected Sentry organization's projects, for a Sentry trigger; `error` when Sentry is not connected or cannot be read. */
+/** The projects the `sentry` plugin's token sees, in every organization, for a Sentry trigger; `error` when Sentry is not connected or cannot be read. */
 export interface SentryProjects {
-  org: string | null;
-  projects: { slug: string; name: string; platform: string | null }[];
+  projects: { org: string; slug: string; name: string; platform: string | null }[];
   error?: string;
 }
 
@@ -255,10 +252,6 @@ export interface SettingsPatch {
   localAlwaysAllow?: boolean;
   /** Where new sessions start by default (the owner on this computer only). */
   defaultLocation?: DorkLocation;
-  /** Sentry's personal token ("" disconnects), organization slug and a self-hosted Sentry's URL ("" for sentry.io). */
-  sentryToken?: string;
-  sentryOrg?: string;
-  sentryUrl?: string;
 }
 
 /**

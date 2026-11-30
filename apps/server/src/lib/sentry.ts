@@ -1,6 +1,6 @@
-// A small Sentry API client for automations' Sentry triggers (docs/automations.md, "Sentry"). It reads with the owner's Sentry token
-// (a personal token with org:read, project:read and event:read) from the organization's own region (`links.regionUrl`), or from a
-// self-hosted Sentry. Failures are SentryError with a reason a person can be told about.
+// A small Sentry API client for automations' Sentry triggers (docs/automations.md, "Sentry"). It reads with the token of the `sentry`
+// plugin (a user auth token with org:read, project:read and event:read; lib/sentryWatch.ts) from each organization's own region
+// (`links.regionUrl`), or from a self-hosted Sentry. Failures are SentryError with a reason a person can be told about.
 
 export const SENTRY_URL = "https://sentry.io";
 
@@ -101,13 +101,6 @@ export async function listIssues(c: SentryClient, org: string, params: Record<st
   return list.filter(isIssue);
 }
 
-/** The organization's own API origin (its region), checking the token can read it. */
-export async function organizationApi(c: SentryClient, org: string): Promise<string> {
-  const o = await sentryGet<{ slug?: unknown; links?: { regionUrl?: unknown } }>(c, `/organizations/${encodeURIComponent(org)}/`);
-  const region = typeof o.links?.regionUrl === "string" ? sentryOrigin(o.links.regionUrl) : null;
-  return region ?? c.base;
-}
-
 /** The project's numeric id, which the issues list filters by. */
 export async function projectId(c: SentryClient, org: string, project: string): Promise<string> {
   const p = await sentryGet<{ id?: unknown }>(c, `/projects/${encodeURIComponent(org)}/${encodeURIComponent(project)}/`);
@@ -186,12 +179,4 @@ export async function latestEventDigest(c: SentryClient, org: string, issueId: s
   const exceptions: SentryException[] = entry("exception")?.values ?? [];
   const lines = [...(exceptions.length ? exceptionLines(exceptions) : e.message ? [e.message] : []), ...contextLines(e, entry("request"))];
   return lines.length ? lines.join("\n").slice(0, 3_000) : null;
-}
-
-/** What a failure means for the person who set it up. */
-export function sentryProblem(e: SentryError, what: string): string | null {
-  if (e.reason === "auth") return "Sentry rejected the saved token. Save a new one in Settings, Sentry.";
-  if (e.reason === "forbidden") return `Your Sentry token cannot read the ${what}. It needs org:read, project:read and event:read.`;
-  if (e.reason === "not_found") return `Sentry has no ${what} that your token can see.`;
-  return null;
 }

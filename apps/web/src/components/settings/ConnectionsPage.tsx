@@ -8,7 +8,6 @@ import { GH_LOGIN_COMMAND, GH_ORG_ACCESS_URL, githubProblem, missingScopesText, 
 import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { AntigravitySignIn, ClaudeSignIn, CodexSignIn } from '../AntigravitySignIn'
-import { useIsTeamOrg } from '../CloudPlace'
 import { OwnerAvatar } from '../RepoAvatar'
 import {
   SettingsButtonRow,
@@ -27,19 +26,17 @@ import { useSettingsWhere } from './pages'
 
 // Settings › Connections: the accounts the workspace's agents work with. AI accounts (Dorks' sign-ins where sessions run in sandboxes;
 // on Dorks Free each agent uses its CLI's own login on this Mac, so there is nothing to set here), GitHub (the GitHub CLI's login on
-// this computer; an org Dorks runs in the cloud has the Dorks Agents app's installations on Settings › Organization), Boat where sessions run in sandboxes, and Sentry for a team's automations. Token fields are
+// this computer; an org Dorks runs in the cloud has the Dorks Agents app's installations on Settings › Organization), and Boat where sessions run in sandboxes (Sentry, for automations, is the Sentry plugin). Token fields are
 // write-only: the server only says whether one is stored, and the input is cleared after saving.
 
 export function ConnectionsPage({ settings }: { settings: Settings }) {
   const where = useSettingsWhere()
-  const team = useIsTeamOrg()
   const free = isFree(settings)
   return (
     <SettingsSections>
       {!free && <AiAccounts settings={settings} remote={where === 'remote'} />}
       {where === 'home' && <GithubCli settings={settings} />}
       {!free && <Boat settings={settings} />}
-      {team && <Sentry settings={settings} />}
     </SettingsSections>
   )
 }
@@ -245,59 +242,6 @@ function Boat({ settings }: { settings: Settings }) {
         />
         <SettingsInputRow id="boat-org" label="Organization" aria-label="boat organization" autoComplete="off" placeholder="Personal wallet" value={org} onChange={(e) => setOrg(e.target.value)} />
       </SettingsGroup>
-    </SettingsSection>
-  )
-}
-
-// ---------------------------------------------------------------- Sentry
-
-/** Sentry, for automations' Sentry triggers: a personal token (write-only, checked with Sentry on save), the organization, a self-hosted URL. */
-function Sentry({ settings }: { settings: Settings }) {
-  const { actions } = useDorksClient()
-  const sentry = settings.sentry ?? { connected: false, org: null, url: null }
-  const [token, setToken] = useState('')
-  const [org, setOrg] = useState(sentry.org ?? '')
-  const [url, setUrl] = useState(sentry.url ?? '')
-  const { run, pending, error } = usePending()
-  const changed = !!token.trim() || org.trim() !== (sentry.org ?? '') || url.trim() !== (sentry.url ?? '')
-  useSettingsForm('sentry', {
-    dirty: changed,
-    // A new connection needs its token; a saved one can change its organization or URL alone.
-    valid: !!org.trim() && (!!token.trim() || sentry.connected),
-    save: async () => {
-      await actions.updateSettings({ ...(token.trim() ? { sentryToken: token.trim() } : {}), sentryOrg: org.trim(), sentryUrl: url.trim() })
-      setToken('')
-    },
-    reset: () => (setToken(''), setOrg(sentry.org ?? ''), setUrl(sentry.url ?? '')),
-  })
-  return (
-    <SettingsSection title="Sentry">
-      <SettingsGroup label="sentry account">
-        <SettingsInputRow
-          id="sentry-token"
-          label="Auth token"
-          description={sentry.connected ? 'Saved' : 'org:read, project:read, event:read'}
-          aria-label="sentry auth token"
-          type="password"
-          autoComplete="off"
-          placeholder={sentry.connected ? 'Replace the token' : 'sntryu_…'}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-        />
-        <SettingsInputRow id="sentry-org" label="Organization" aria-label="sentry organization" autoComplete="off" placeholder="my-company" value={org} onChange={(e) => setOrg(e.target.value)} />
-        <SettingsInputRow
-          id="sentry-url"
-          label="Sentry URL"
-          description="Self-hosted only"
-          aria-label="sentry url"
-          autoComplete="off"
-          placeholder="https://sentry.io"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        {sentry.connected && <SettingsButtonRow label="Sentry account" actionLabel="Disconnect" disabled={pending} onAction={() => void run(() => actions.updateSettings({ sentryToken: '' }))} />}
-      </SettingsGroup>
-      <SettingsStatus error={error} />
     </SettingsSection>
   )
 }

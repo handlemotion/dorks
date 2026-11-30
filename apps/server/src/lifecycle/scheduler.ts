@@ -8,6 +8,7 @@ import { recoverBuildRuns } from "../services/buildRuns";
 import { recoverLocal } from "../services/local";
 import { recoverMergeRequests } from "../services/mergeRequests";
 import { recoverAutomations } from "../services/automations";
+import { adoptSentrySettings } from "../services/automationSentry";
 import { pollable } from "../services/subscriptions";
 import { AppEnv } from "../http/route";
 import { autoConnectBoat } from "../services/boatSignIn";
@@ -70,6 +71,7 @@ export class Scheduler implements SchedulerLike {
     recoverSnapshotBuild(app); // a build that was running when the process died runs again, as a new attempt
     recoverBuildRuns(app); // likewise for build runs (docs/builds.md)
     recoverAutomations(app); // schedules, and the repository watcher (docs/automations.md)
+    void adoptSentrySettings(app); // a Sentry token Settings held becomes the sentry plugin (docs/automations.md, "Sentry")
     recoverLocal(app); // a command that was running on the owner's computer is reported as lost (docs/local-access.md)
     recoverMergeRequests(app); // a merge a restart interrupted can be answered again (docs/autonomy.md, "Asking to merge")
     void recoverMove(app); // a move to the cloud cut off mid-commit asks the cloud whether it committed (docs/move-to-cloud.md)

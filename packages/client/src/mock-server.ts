@@ -426,7 +426,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     local: { available: true },
     sandboxes: { available: true },
     defaultLocation: "cloud",
-    sentry: { connected: false, org: null, url: null },
     claudeModels: MOCK_MODELS,
   };
 
@@ -1409,7 +1408,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     }
     if (body.commentPolicy) settings.commentPolicy = body.commentPolicy as Settings["commentPolicy"];
     savePreferences(body);
-    return saveSentry(body);
+    return null;
   };
 
   /** The owner's plain preferences in a settings PUT: Code Mode, Always allow, where new sessions start. */
@@ -1417,17 +1416,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (typeof body.claudeCodeMode === "boolean") settings.claudeCodeMode = body.claudeCodeMode;
     if (typeof body.localAlwaysAllow === "boolean") settings.localAlwaysAllow = body.localAlwaysAllow;
     if (body.defaultLocation === "cloud" || body.defaultLocation === "local") settings.defaultLocation = body.defaultLocation;
-  };
-
-  /** Sentry's fields of a settings PUT. Like apps/server, which checks a Sentry token with Sentry before saving it. */
-  const saveSentry = (body: Record<string, unknown>): string | null => {
-    if (typeof body.sentryToken === "string" && body.sentryToken.startsWith("bad")) return "Sentry rejected that token.";
-    if (body.sentryToken === undefined && body.sentryOrg === undefined && body.sentryUrl === undefined) return null;
-    const s = settings.sentry ?? { connected: false, org: null, url: null };
-    const org = typeof body.sentryOrg === "string" ? body.sentryOrg.trim() || null : s.org;
-    const hasToken = typeof body.sentryToken === "string" ? body.sentryToken !== "" : s.connected;
-    settings.sentry = { connected: hasToken && !!org, org, url: typeof body.sentryUrl === "string" ? body.sentryUrl.trim() || null : s.url };
-    return null;
   };
 
   /** Fixed paths, keyed by `METHOD path`. */
@@ -1558,12 +1546,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "GET /api/sentry/projects",
       ({ res }) =>
-        settings.sentry?.connected
+        mcpServers.has("sentry")
           ? json(res, 200, {
-              org: settings.sentry.org,
-              projects: ["api", "web", "worker"].map((slug) => ({ slug, name: slug, platform: slug === "web" ? "javascript-react" : "node" })),
+              projects: ["api", "web", "worker"].map((slug) => ({ org: "acme", slug, name: slug, platform: slug === "web" ? "javascript-react" : "node" })),
             })
-          : fail(res, "not_configured", "Connect Sentry in Settings first."),
+          : fail(res, "not_configured", "Connect Sentry in Plugins so its triggers can watch your projects."),
     ],
     [
       "GET /api/repo-files",
