@@ -102,13 +102,14 @@ const ORG_KEY = 'dorks.placeOrg'
 /**
  * The org picked last time, as the places last listed it, so the next start connects to it at once instead of after a round trip
  * to Dorks Cloud for the places. Only a place that does not hang on which Macs are online now is kept: the org runtime (Worker),
- * or this Mac. The places read again right after, and the app follows whatever they say.
+ * or this Mac. With nothing picked, the personal org when it was the one kept. The places read again right after, and the app
+ * follows whatever they say.
  */
 export function rememberedOrg(home: string, orgId: string | null, thisMacId: string | null): CloudOrg | null {
-  if (!orgId) return null
   try {
     const v = JSON.parse(localStorage.getItem(ORG_KEY) ?? 'null') as { home?: string; org?: CloudOrg } | null
-    const org = v?.home === home && v.org?.id === orgId ? v.org : null
+    // Nothing picked means the personal org: the one kept, when it was the personal one.
+    const org = v?.home === home && (orgId ? v.org?.id === orgId : v.org?.personal === true) ? v.org! : null
     const kind = org && resolveTarget(org, thisMacId).kind
     return kind === 'cloud' || kind === 'home' ? org : null
   } catch {
@@ -141,5 +142,8 @@ export function cloudOrgClientConfig(home: { serverUrl: string; token: string },
     // Shared images load in plain <img> tags (no owner token): through the home server's public `/cloud/orgs/:id/images/:image`.
     imageBaseUrl: `${home.serverUrl}/cloud/orgs/${encodeURIComponent(org.id)}`,
     cloud: { realtimeUrl: `${base}/realtime`, presence: !org.personal },
+    // The Worker reads a page from s2 in one round trip whatever its size (up to 500), and that round trip is most of the wait:
+    // scrolling back through a long chat takes a third as many.
+    olderPageSize: 400,
   }
 }

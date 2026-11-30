@@ -64,8 +64,8 @@ const PLACES_POLL_MS = 30_000
  * deleted). Before the places are read, the picked org as they listed it last time (`remembered`).
  */
 function pickOrg(orgId: string | null, orgs: CloudOrg[] | undefined, remembered: CloudOrg | null, personal: CloudOrg | null): CloudOrg | null {
-  if (!orgId) return personal
   if (!orgs) return remembered ?? personal
+  if (!orgId) return personal
   return orgs.find((o) => o.id === orgId) ?? personal
 }
 

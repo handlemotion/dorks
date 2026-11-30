@@ -58,7 +58,7 @@ import type {
 export interface ClientConfig extends ApiConfig {
   /** Events fetched for a transcript's first (newest) page. */
   pageSize?: number;
-  /** Events fetched per older page (`loadMore`); the server caps a page at 200. Default: 150, or `pageSize` when that is larger. */
+  /** Events fetched per older page (`loadMore`); the server caps a page at 200, a cloud org's Worker at 500. Default: 150, or `pageSize` when that is larger. */
   olderPageSize?: number;
   /** Delay before retry n of a failed read and before reconnect attempt n of the live stream. */
   retryDelay?: (n: number) => number;
@@ -366,10 +366,13 @@ export class DorksClient {
     // stream opened: the org feed reads from the time `start()` made its reader, so it has every change after those reads
     // began, and reading them twice on startup only queues the next screen's reads behind them (a browser opens 6
     // connections a host). `/api/live` replays nothing from before its request reached the server, so it always resyncs.
-    // DorksProvider opens the stream before anything subscribes.
-    const first = !this.greeted && !!this.cfg.cloud;
+    // DorksProvider opens the stream before anything subscribes. Nor, at the first hello, the Dorks Cloud account's reads (`cloud:*`:
+    // its places, invitations): `/api/live` never carries their changes (they are polled; a sign-in or out is `settings`), so the
+    // stream opening says nothing about them, and each is a round trip to Dorks Cloud taking a connection the first screen needs.
+    const first = !this.greeted;
+    const kept = (key: string, q: { startedAt: number }) => first && (key.startsWith("cloud:") || (!!this.cfg.cloud && q.startedAt >= this.startedAt));
     this.greeted = true;
-    for (const q of this.queries.values()) if (!(first && q.startedAt >= this.startedAt)) q.invalidate();
+    for (const [key, q] of this.queries) if (!kept(key, q)) q.invalidate();
     for (const id of this.feeds.keys()) this.tailFeed(id);
   }
 
