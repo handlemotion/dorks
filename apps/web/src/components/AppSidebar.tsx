@@ -164,7 +164,7 @@ const PAGES = [
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher (where
  * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the nerds, then the code
- * sessions, grouped by repository and where they run (a label per repository, alphabetical, its local sessions in a section of their
+ * sessions under a Sessions label (13px, one larger than the groups in it), grouped by repository and where they run (a label per repository, alphabetical, its local sessions in a section of their
  * own after its cloud one, each with a Cloud or Laptop icon once any session runs locally; a label folds its section shut and remembers it),
  * each group reorderable and remembering its order; the account menu (the owner's avatar) at the foot. Rows are 30px, 2px apart, with one hover fill springing between them; groups are 16px apart. It sits
  * flat on the app fill in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
@@ -264,25 +264,30 @@ export function AppSidebarView({
             <Group id="nerds" label="Nerds" add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
               <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
             </Group>
-            {groups.map(([key, { repo, location, list }]) => {
-              const local = location === 'local'
-              const where = local ? ` on ${HERE}` : placed ? ' in the cloud' : ''
-              return (
-                <Group
-                  key={key}
-                  id={key}
-                  label={label(repo)}
-                  icon={placed ? LOCATION_ICONS[location] : undefined}
-                  title={repo ? `${repo}${where}` : undefined}
-                  navLabel={`${repo || 'Other chats'}${where}`}
-                  add={repo ? { search: { repo, ...(placed ? { location } : {}) }, label: `New session in ${repo}${where}` } : undefined}
-                  open={!collapsed.has(key)}
-                  onOpenChange={(next) => toggle(key, next)}
-                >
-                  <ChatList chats={list} orderKey={`${orderKey}.${key}`} to={chatTo} activeId={activeId} onArchive={onArchive} />
-                </Group>
-              )
-            })}
+            {/* The code sessions under one label of their own, apart from the nerds: a section per repository and place inside it. */}
+            {groups.length > 0 && (
+              <Group id="sessions" label="Sessions" large open={!collapsed.has('sessions')} onOpenChange={(next) => toggle('sessions', next)} contentClassName="gap-4">
+                {groups.map(([key, { repo, location, list }]) => {
+                  const local = location === 'local'
+                  const where = local ? ` on ${HERE}` : placed ? ' in the cloud' : ''
+                  return (
+                    <Group
+                      key={key}
+                      id={key}
+                      label={label(repo)}
+                      icon={placed ? LOCATION_ICONS[location] : undefined}
+                      title={repo ? `${repo}${where}` : undefined}
+                      navLabel={`${repo || 'Other chats'}${where}`}
+                      add={repo ? { search: { repo, ...(placed ? { location } : {}) }, label: `New session in ${repo}${where}` } : undefined}
+                      open={!collapsed.has(key)}
+                      onOpenChange={(next) => toggle(key, next)}
+                    >
+                      <ChatList chats={list} orderKey={`${orderKey}.${key}`} to={chatTo} activeId={activeId} onArchive={onArchive} />
+                    </Group>
+                  )
+                })}
+              </Group>
+            )}
           </div>
           <div className="flex shrink-0 flex-col gap-2 pt-1.5">
             {usage}
@@ -295,8 +300,8 @@ export function AppSidebarView({
 }
 
 /**
- * A group of rows under a label that folds it shut (remembered), with a + on hover that starts a session for the group (a repository's,
- * or a nerd).
+ * A group of rows (or of other groups) under a label that folds it shut (remembered), with a + on hover that starts a session for the
+ * group (a repository's, or a nerd).
  */
 function Group({
   id,
@@ -307,10 +312,16 @@ function Group({
   add,
   open,
   onOpenChange,
+  large,
+  contentClassName = 'gap-0.5',
   children,
 }: {
   id: string
   label: string
+  /** A label one pixel larger (13px): the group that holds other groups (Sessions). */
+  large?: boolean
+  /** The gap between the group's children: rows sit 2px apart, nested groups 16px. */
+  contentClassName?: string
   /** Where the section's sessions run, before its label: shown once some sessions run locally. */
   icon?: (typeof LOCATION_ICONS)[DorkLocation]
   title?: string
@@ -322,7 +333,7 @@ function Group({
 }) {
   return (
     <Collapsible data-group={id} open={open} onOpenChange={onOpenChange} render={<nav aria-label={navLabel ?? label} className="flex shrink-0 flex-col gap-0.5" />}>
-      <div className={`group/section ${SIDEBAR_SECTION} pr-1 pl-0`} title={title}>
+      <div className={`group/section ${SIDEBAR_SECTION} pr-1 pl-0 ${large ? 'text-[13px]' : ''}`} title={title}>
         <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
           <span className="min-w-0 truncate">{label}</span>
@@ -340,7 +351,7 @@ function Group({
           </Link>
         )}
       </div>
-      <CollapsibleContent className="flex flex-col gap-0.5">{children}</CollapsibleContent>
+      <CollapsibleContent className={`flex flex-col ${contentClassName}`}>{children}</CollapsibleContent>
     </Collapsible>
   )
 }
