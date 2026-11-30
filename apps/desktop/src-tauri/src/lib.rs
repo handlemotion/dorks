@@ -48,6 +48,7 @@ pub fn run() {
             commands::restart_server,
             commands::open_data_dir,
             commands::open_url,
+            commands::copy_text,
             commands::set_keep_awake,
             commands::keep_awake_mode,
             commands::set_keep_awake_mode,

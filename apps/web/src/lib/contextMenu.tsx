@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@dorks/ui/dropdown-menu'
-import { isDesktop, openExternal } from './desktop'
+import { copyNative, isDesktop, openExternal } from './desktop'
 
 /**
  * Right-click menus. In the desktop app they are the OS's own menus (Tauri's `Menu.popup`), built from what was clicked; in a browser
@@ -58,13 +58,18 @@ function tidy(items: ContextMenuItem[]) {
 }
 
 /** Copies `text` and says so. */
-export const copyText = (text: string, what = 'Copied') => void navigator.clipboard.writeText(text).then(() => toast(what))
+export const copyText = (text: string, what = 'Copied') => void writeText(text).then(() => toast(what))
+
+/** The desktop shell's clipboard when it has one (WebKit refuses writes from a native menu item), else the browser's. */
+const writeText = (text: string) => (isDesktop() ? copyNative(text).catch(() => navigator.clipboard.writeText(text)) : navigator.clipboard.writeText(text))
 
 /**
  * Copies text that is still being fetched. WebKit (the desktop app) refuses a clipboard write that comes after an await, so the
- * clipboard gets the promise inside the click; browsers without ClipboardItem write once it resolves.
+ * desktop app copies through its shell once the text arrives; a browser gets the promise inside the click (`ClipboardItem`), or
+ * writes once it resolves where there is none.
  */
 export function copyFetched(text: Promise<string>): Promise<void> {
+  if (isDesktop()) return text.then(writeText)
   if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
     const blob = text.then((t) => new Blob([t], { type: 'text/plain' }))
     return navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).then(() => blob.then(() => undefined))

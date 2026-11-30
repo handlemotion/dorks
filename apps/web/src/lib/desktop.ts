@@ -42,6 +42,9 @@ export function openExternal(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+/** Copies `text` with the desktop shell's `copy_text` command, which WebKit's user-gesture rule does not apply to. Rejects in a browser and on older shells. */
+export const copyNative = (text: string): Promise<void> => invoke<void>('copy_text', { text })
+
 /** Returns the external URL to open in the OS browser for an anchor click, or null when the link should stay inside the app. */
 export function externalLinkHref(rawHref: string | null, resolvedHref: string, target: string, pageOrigin: string): string | null {
   if (!rawHref || rawHref.startsWith('#')) return null

@@ -50,6 +50,32 @@ pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Puts plain text on the system clipboard. WKWebView refuses `navigator.clipboard` writes that come after an await (a copied
+/// debug ID is minted by the server first) or from a native menu item, which is no user gesture; the shell has no such rule.
+/// Not `async`: AppKit is touched on the main thread.
+#[tauri::command]
+pub fn copy_text(text: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+        use objc2_foundation::NSString;
+        let board = NSPasteboard::generalPasteboard();
+        board.clearContents();
+        // SAFETY: a constant AppKit exports for the process's lifetime.
+        let kind = unsafe { NSPasteboardTypeString };
+        if board.setString_forType(&NSString::from_str(&text), kind) {
+            Ok(())
+        } else {
+            Err("the clipboard refused the text".into())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = text;
+        Err("no native clipboard on this platform".into())
+    }
+}
+
 /// The UI reports whether dorks are working, and whether an active automation has a schedule (`scheduled`, absent from older UIs).
 /// With the default settings the Mac is kept awake only while either holds, and the app opens at login while a schedule exists.
 #[tauri::command]

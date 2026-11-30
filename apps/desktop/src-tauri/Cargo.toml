@@ -43,7 +43,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 # versions Tauri itself links, so the lockfile gains no new crates.
 [target.'cfg(target_os = "macos")'.dependencies]
 window-vibrancy = "0.8"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAppearance", "NSApplication", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAppearance", "NSApplication", "NSButton", "NSControl", "NSPasteboard", "NSResponder", "NSView", "NSWindow"] }
 # Open at login (SMAppService, macOS 13+) and the App Nap opt-out (NSProcessInfo activity) while automations are scheduled.
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSObject", "NSProcessInfo", "NSString"] }
