@@ -469,7 +469,7 @@ describe("PR lookup through gh", () => {
     chmodSync(join(dir, "gh"), 0o755);
     return { gh: join(dir, "gh"), seen: () => readFileSync(report, "utf8").trim() };
   }
-  const lookup = (gh: string, token: string | null = "ghs_tok") => prLookup({ PATH: process.env.PATH, DORKS_REAL_GH: gh, BRIDGE_SECRET: "never-forwarded" }, "/nonexistent/cli.mjs", () => token);
+  const lookup = (gh: string, token: string | null = "ghs_tok") => prLookup({ PATH: process.env.PATH, DORKS_REAL_GH: gh, BRIDGE_SECRET: "never-forwarded" }, "/nonexistent/cli.mjs", async () => token);
 
   it("parses open, merged, closed, and empty PR lists; returns null on failure or bad output", async () => {
     expect(await lookup(fakeGh('[{"number":5,"state":"OPEN","headRefOid":"aaa"}]').gh)("acme/demo", "b")).toEqual({ state: "open" });

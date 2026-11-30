@@ -134,7 +134,7 @@ export class Bridge {
       }
     })();
     this.runAs = this.cfg.runAs ? resolveIdentity(this.cfg.runAs) : null;
-    this.github = new GithubToken(["github.com", host].filter(Boolean));
+    this.github = new GithubToken(["github.com", host].filter(Boolean), this.cfg.transport === "s2" ? () => this.fetchGithubToken() : undefined);
     this.prs = new PrSubscriptions(this.t, this.log);
     const env = this.d.baseEnv ?? process.env;
     this.inputs = new SecretInputs(this.t, this.redactor, this.log);
@@ -373,10 +373,15 @@ export class Bridge {
     this.pipeline.control({ t: "ack", id: cid }, true);
   }
 
+  private async fetchGithubToken() {
+    const token = await this.t.ghToken();
+    this.redactor.add(token);
+    return token;
+  }
+
   private async refreshToken(cid: string) {
-    const token = await this.t.ghToken().catch(() => null);
+    const token = await this.fetchGithubToken().catch(() => null);
     if (token) {
-      this.redactor.add(token);
       this.github.set(token);
       this.log("github token refreshed");
     } else this.log("github token refresh failed; keeping the current one");

@@ -1,29 +1,45 @@
 import { RpcError, rpcCall } from "./rpc";
 
-// The GitHub token lives only in this process's memory. git asks for it through a credential helper (`dorks-bridge credential`) and
-// the `gh` shim through the `token` RPC method (rpc.ts), both over the box user's Unix socket. Nothing is written to .git/config, the
-// remote URL, or any file; a pause/resume or bridge restart simply fetches a fresh token with the next `configure`.
+// Git and the gh shim request credentials over the box user's Unix socket. The token stays in memory.
+const CLOUD_TOKEN_CACHE_MS = 5 * 60_000;
 
 export class GithubToken {
   private token: string | null = null;
+  private refreshAt = 0;
+  private pending: Promise<string | null> | null = null;
 
-  constructor(private allowedHosts: string[]) {}
+  constructor(
+    private allowedHosts: string[],
+    private refresh?: () => Promise<string | null>,
+  ) {}
 
-  set(t: string) {
-    this.token = t;
+  set(t: string | null) {
+    this.token = t || null;
+    this.refreshAt = t ? Date.now() + CLOUD_TOKEN_CACHE_MS : 0;
   }
 
-  get() {
-    return this.token;
+  async get(): Promise<string | null> {
+    if (!this.refresh || Date.now() < this.refreshAt) return this.token;
+    // Cloud installation tokens expire after an hour. Share a refresh across concurrent Git and gh requests.
+    return (this.pending ??= this.refresh()
+      .catch(() => null)
+      .then((token) => {
+        this.set(token);
+        return this.token;
+      })
+      .finally(() => {
+        this.pending = null;
+      }));
   }
 
   /** The `token` RPC method: `{ host }` → `{ token }`, only for the hosts we hold a token for. */
-  rpc = (params: unknown): { token: string } => {
+  rpc = async (params: unknown): Promise<{ token: string }> => {
     const host = (params as { host?: unknown } | null)?.host;
     if (typeof host !== "string") throw new RpcError("invalid", "host must be a string");
     if (!this.allowedHosts.includes(host)) throw new RpcError("denied", "no credentials for this host");
-    if (!this.token) throw new RpcError("unavailable", "the box has no GitHub token yet");
-    return { token: this.token };
+    const token = await this.get();
+    if (!token) throw new RpcError("unavailable", "Dorks could not get a GitHub credential. Check the GitHub connection in Dorks settings.");
+    return { token };
   };
 }
 
