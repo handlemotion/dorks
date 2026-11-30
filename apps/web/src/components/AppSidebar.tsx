@@ -1,5 +1,5 @@
 import { Children, useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link, useLinkProps, useLocation } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
 import type { DorkLocation, DorkState } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
@@ -81,6 +81,7 @@ export function AppSidebar() {
     <ChatPrefetch.Provider value={client.prefetchDork.bind(client)}>
       <AppSidebarView
         chats={chats}
+        chatsLoaded={dorks !== undefined}
         accounts={github}
         counts={{ '/builds': reviews }}
         automations={team || existing}
@@ -164,6 +165,22 @@ const PAGES = [
   { to: '/plugins', label: 'Plugins', icon: BlocksIcon },
 ] as const
 
+function NewSessionLink({ nerd, active }: { nerd?: boolean; active?: boolean }) {
+  const link = useLinkProps({
+    to: '/dorks',
+    search: nerd ? { mode: 'nerd' } : {},
+    // A fresh state on every click lets the same page visit focus the composer again.
+    state: (prev) => ({ ...prev, visit: Date.now() }),
+  })
+  return (
+    <a {...link} className={SIDEBAR_ROW} aria-current={active ? 'page' : undefined}>
+      {/* The plus is a narrow glyph: drawn at 16px in the 14px column so it reads as wide as the page icons. */}
+      <PlusIcon aria-hidden className="-mx-px size-4!" />
+      {nerd ? 'New nerd' : 'New session'}
+    </a>
+  )
+}
+
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher (where
  * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the nerds, then the code
@@ -175,6 +192,7 @@ const PAGES = [
 /** The sidebar from props alone. `usage` is the slot above the account menu: the live update prompt in the app, static data (or nothing) in demos. */
 export function AppSidebarView({
   chats,
+  chatsLoaded = true,
   accounts,
   onDisconnect,
   orderKey = 'dorks.chat-order',
@@ -190,6 +208,7 @@ export function AppSidebarView({
   builds = true,
 }: {
   chats: Chat[]
+  chatsLoaded?: boolean
   /** Whether the nav lists Automations: only a team org runs them (a personal org has no always-on server). */
   automations?: boolean
   /** Whether the nav lists Builds: only where sessions may run in sandboxes (Dorks Free runs them on this Mac, builds are cloud images). */
@@ -242,12 +261,7 @@ export function AppSidebarView({
             <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
               <div className="flex min-w-0 items-center gap-0.5">{switcher ?? <StaticOrgSwitcher login={accounts?.login} />}</div>
               {machines}
-              {/* A fresh state on every click, so clicking it again while there still counts as a new visit and puts the cursor in the box. */}
-              <Link to="/dorks" search={{}} state={(prev) => ({ ...prev, visit: Date.now() })} {...rowLink(pathname === '/dorks' && !activeId)}>
-                {/* The plus is a narrow glyph: drawn at 16px in the 14px column so it reads as wide as the page icons under it. */}
-                <PlusIcon className="-mx-px size-4!" />
-                New session
-              </Link>
+              <NewSessionLink active={pathname === '/dorks' && !activeId} />
               {PAGES.filter((page) => (automations || page.to !== '/automations') && (builds || page.to !== '/builds')).map(({ to, label, icon: Icon }) => (
                 <Link key={to} to={to} {...rowLink(pathname === to)}>
                   <Icon />
@@ -265,10 +279,11 @@ export function AppSidebarView({
             </nav>
             {/* Always shown: its + is where a nerd starts (the composer has no mode menu). */}
             <Group id="nerds" label="Nerds" emphasized add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
-              <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
+              {chatsLoaded && nerds.length === 0 ? <NewSessionLink nerd /> : <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />}
             </Group>
             {/* The code sessions under one label of their own, apart from the nerds: a section per repository and place inside it. */}
             <Group id="sessions" label="Sessions" emphasized action={<SessionsMenu />} open={!collapsed.has('sessions')} onOpenChange={(next) => toggle('sessions', next)} contentClassName="gap-4">
+              {chatsLoaded && sessions.length === 0 && <NewSessionLink />}
               {groups.map(([key, { repo, location, list }]) => {
                 const local = location === 'local'
                 const where = local ? ` on ${HERE}` : placed ? ' in the cloud' : ''
