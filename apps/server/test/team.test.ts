@@ -106,6 +106,31 @@ describe("team identity on the relay", () => {
     expect(texts).toEqual(["solo", "[Message from Ada (ada@team.test)]\n\nhi from Ada", "[Message from Olive (olive@team.test)]\n\nnow shared"]);
   });
 
+  it("lets only the computer's owner use it from a cloud session, and only while Agents can ask is on", async () => {
+    const { h, token, relay, setOrg } = await setup();
+    setOrg(ORG);
+    h.app.db.run("UPDATE settings SET cloud_owner = ? WHERE id = 1", JSON.stringify({ id: "u_owner", name: "Olive" }));
+    const ask = { kind: "run", command: "echo from-the-mac", cwd: "/", reason: "check", allowed: true };
+    const owner = await token({ sub: "u_owner", role: "owner" });
+    // A teammate, even an admin of the team, never reaches it; nor the owner on a sneaky path.
+    expect((await relay("POST", "/api/local-access/remote", await token({ role: "admin" }), ask)).status).toBe(403);
+    expect((await relay("GET", "/api/local-access/remote/%2e%2e", owner)).status).toBe(403);
+    expect((await relay("PUT", "/api/local-access", owner, { enabled: true })).status).toBe(403);
+    // Not allowed by the session nor Always allow: the cloud must ask first.
+    expect((await relay("POST", "/api/local-access/remote", owner, { ...ask, allowed: false })).body).toEqual({ status: "ask" });
+    const started = await relay("POST", "/api/local-access/remote", owner, ask);
+    expect(started.body).toMatchObject({ status: "running", via: "session" });
+    let run = started.body as { status: string; output?: string };
+    for (let i = 0; i < 100 && run.status === "running"; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      run = (await relay("GET", `/api/local-access/remote/${started.body.runId}?waitMs=0`, owner)).body;
+    }
+    expect(run).toMatchObject({ status: "done", exitCode: 0 });
+    expect(run.output).toContain("from-the-mac");
+    h.app.db.run("INSERT INTO meta (key, value) VALUES ('local_access', 'off') ON CONFLICT (key) DO UPDATE SET value = 'off'");
+    expect((await relay("POST", "/api/local-access/remote", owner, ask)).body.error.code).toBe("forbidden");
+  });
+
   it("keeps each person's preview comments theirs to edit and delete", async () => {
     const { h, token, relay, setOrg } = await setup();
     setOrg(ORG);
