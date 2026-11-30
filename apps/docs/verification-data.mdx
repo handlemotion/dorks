@@ -1,0 +1,78 @@
+---
+title: "Production data in Verification"
+description: "How Verification gets a copy of your production database, and how it keeps your users' data out of it."
+---
+
+Verification tests each change against your production's **shape** (real tables, row counts and query plans) without its **people**. Sessions get a masked copy of production; nobody, agents included, ever sees a real name, email or credential from it.
+
+Dorks Teams only. Set it up in **Settings › Verification**, or let a setup session find your database and ask for it.
+
+## Where production can be
+
+Production can be any Postgres: Neon, Supabase, Amazon RDS, PlanetScale Postgres, a server of your own. MySQL (including PlanetScale's MySQL) isn't supported yet; sessions on a MySQL app seed realistic made-up data instead.
+
+There are two ways to keep the copy:
+
+- **Hosted by Dorks** (the default): Dorks keeps the masked copy for you, in the region you pick.
+- **Your own Neon**: connect your Neon account and the copies live there. Use it when your data is too large for the monthly allowance, or when it must stay in your account.
+
+## How Dorks reads production
+
+You give Dorks a connection string for a **read-only** database user, once:
+
+- In a secure form (in Settings, or the card a setup session shows). The value goes straight to Dorks' server, sealed with a key of your team's own. It's never shown again, never sent to a session, and no agent sees it, including the one that asked for it.
+- Dorks only reads with it: once when you set up, again when you click **Rebuild now**, and once a night if the nightly refresh is on.
+- After each read, the copy's link to production (the connection and its password) is deleted.
+
+Dorks doesn't check that the user can't write, so create one that can't. On Postgres:
+
+```sql
+CREATE ROLE dorks_read LOGIN PASSWORD '…';
+GRANT CONNECT ON DATABASE app TO dorks_read;
+GRANT USAGE ON SCHEMA public TO dorks_read;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO dorks_read;
+```
+
+With your own Neon, Dorks can instead branch your production project directly, without a connection string. It never writes to production.
+
+## How personal data is masked
+
+Before the first copy, Dorks looks at every column's name and type, and counts (never reads out) values that look like emails or phone numbers in a sample. Each column gets a rule:
+
+| Rule | What the copy holds |
+| --- | --- |
+| Fake name, email, phone, address | A made-up value, the same for the same input, so joins and lookups still match |
+| Test IP | An address from a range reserved for documentation |
+| Year only | The date, moved to January 1st of its year |
+| Hash | A one-way hash, salted per team |
+| Redact, Empty | A placeholder, or nothing |
+| Keep | The real value, for columns with nothing personal in them |
+
+You review and change the rules under **Masking** in Settings › Verification; saving rebuilds the copy.
+
+**When the copy comes from a connection string, values are masked as they are read**: the masks run inside the query that reads production, so a real value is never written anywhere Dorks keeps. With your own Neon project, Dorks masks a branch in your account in place, then rewrites the tables so no old value stays on disk, all before any session can use it.
+
+## Checked, or not used
+
+A build fails, and sessions keep the copy they had, when:
+
+- a column that may hold personal data has no reviewed rule, or
+- after masking, any masked value isn't one its mask wrote, or a kept text or JSON column still holds an email address.
+
+Masking by column can't see everything: names in free text, JSON or files can slip past. Mark those columns **Redact** or **Empty** when they may hold personal data.
+
+## Who can reach the copy
+
+- **Your team only.** Hosted, each team has a database project of its own; nothing is shared with another team.
+- **One copy per session.** Each session gets its own branch of the masked copy, with a database login that works on that branch only. The branch is deleted when the session ends.
+- **Nobody connects to the masked copy itself.** Sessions only get branches of it.
+- Sessions send only `GET` and `HEAD` requests in their load tests unless you allow writes, since your app's email, payments and webhooks are real even when the data isn't.
+
+## Deleting it
+
+- **Delete the hosted copy** (or **Disconnect** with your own Neon) deletes every copy Dorks made, and the stored connection string. Your production is untouched.
+- A team that leaves Dorks Teams loses its hosted copy within minutes. Nothing is kept.
+
+## Limits
+
+Hosted data comes with Dorks Teams' monthly allowance: 2 GB and 20 compute hours. Past a limit, sessions test without the copy until the 1st of next month (UTC); nothing is billed extra. With your own Neon, data isn't limited by Dorks.
