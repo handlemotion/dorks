@@ -35,13 +35,25 @@ Checks: `pnpm typecheck`, `npx expo export --platform ios` (bundles without a de
 
 ## Builds, TestFlight and updates
 
+GitHub Actions publishes an iOS EAS Update to the `production` channel on pushes to `main` that touch the app or its workspace
+dependencies. After a desktop release publishes, the same commit gets an EAS production build and TestFlight upload. To retry
+either operation on the current `main`, open **Actions → iOS → Run workflow** and select **Build and submit to TestFlight** for
+a binary.
+
+`dorks/ci` in Doppler supplies `EXPO_TOKEN`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`,
+`IOS_PROVISIONING_PROFILE_BASE64`, `ASC_API_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`. The App Store provisioning profile
+must match `build.dorks.ios` and the distribution certificate. When the certificate rotates, replace the profile in Doppler
+too. GitHub receives the secrets through the Doppler sync.
+
+To run the same operations by hand:
+
 ```sh
 npm i -g eas-cli && eas login
 eas init                                      # once: prints the project id; set EAS_PROJECT_ID or extra.eas.projectId
 pnpm build:dev                                # development client, internal distribution
 pnpm build:preview                            # internal build on the preview channel
 pnpm build:prod && pnpm submit                # production build to TestFlight (build number auto-incremented)
-pnpm update:preview                           # or update:prod: ship JS-only changes as an EAS Update
+pnpm update:preview --environment preview    # or update:prod --environment production
 ```
 
 `runtimeVersion` is the fingerprint policy, so an update only reaches builds with the same native code; a native change needs a new
