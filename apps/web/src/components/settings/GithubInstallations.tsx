@@ -1,10 +1,10 @@
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { openExternal } from '../../lib/desktop'
-import { connectGithub, useCloudGithub } from '../../lib/githubApp'
+import { authorizeGithub, connectGithub, useCloudGithub } from '../../lib/githubApp'
 import { usePending } from '../../lib/pending'
 import { OwnerAvatar } from '../RepoAvatar'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSkeletonGroup, SettingsStatus } from './kit'
+import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSkeletonGroup, SettingsStatus } from './kit'
 
 // Settings › Organization › GitHub installations, for an org Dorks runs in the cloud. Its own section: it is the org's, not an account
 // an agent signs in with (those are on Connections).
@@ -52,6 +52,15 @@ export function GithubInstallations() {
                 {installations.length ? 'Add account' : 'Connect'}
               </Button>
             }
+          />
+        )}
+        {github.connection?.memberAccount !== undefined && (
+          <SettingsButtonRow
+            label="Your GitHub Account"
+            description={github.connection.memberAccount ? `Committing and opening pull requests as @${github.connection.memberAccount}` : 'Use your GitHub account for commits and pull requests.'}
+            actionLabel={github.connection.memberAccount ? 'Reconnect' : 'Authorize'}
+            disabled={pending}
+            onAction={() => void run(() => authorizeGithub(actions))}
           />
         )}
       </SettingsGroup>

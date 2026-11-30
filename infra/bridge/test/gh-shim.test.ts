@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
 import { HookService } from "../src/hooks";
+import { GithubToken } from "../src/credentials";
 import { RpcError, RpcServer } from "../src/rpc";
 import { builtCli, closeBridges, FAKE_GH, fakeBridge, runAs, tmp } from "./helpers";
 
@@ -13,6 +14,17 @@ beforeAll(() => {
   cli = builtCli();
 });
 afterEach(closeBridges);
+
+it("keeps the configured GitHub credential when an older refresh is still finishing", async () => {
+  let resolveOld!: (token: string) => void;
+  const old = new Promise<string>((resolve) => (resolveOld = resolve));
+  const github = new GithubToken(["github.com"], () => old);
+  const pending = github.get();
+  github.set("ghu_new");
+  resolveOld("ghs_old");
+  expect(await pending).toBe("ghu_new");
+  expect(await github.get()).toBe("ghu_new");
+});
 
 /** A directory holding the "real gh" (a script that reports how it was called) under the name `gh`. */
 function realGhDir() {

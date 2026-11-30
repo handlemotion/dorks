@@ -1,13 +1,15 @@
 # GitHub and the owner token
 
-Dorks acts on GitHub as **your GitHub CLI login**. There is no GitHub App, no webhook, no OAuth flow of its own and no token to paste: `gh` is the one source of truth. The token it yields does two jobs:
+Dorks sessions run by your Mac use **your GitHub CLI login**. The token it yields does two jobs:
 
 1. It goes to each sandbox (over the authenticated bridge socket, in `configure`), so the agent can clone, push and run `gh`.
 2. The server uses it to list your organizations and repositories (the repository picker, and the owner filter of the archived sessions) and to watch the PRs a dork is subscribed to ([autonomy](autonomy.md)).
 
-The dork acts as whoever `gh` is signed in as. Commits, PRs and comments carry that account's name.
+The dork acts as whoever `gh` is signed in as. Git commits use the account's GitHub name and private noreply address when its profile is available. PRs and comments use the same login.
 
-## Why the GitHub CLI, not a GitHub App
+In a personal workspace run by Dorks Cloud, authorize your account under **Settings › Organization › GitHub installations**. Dorks uses your GitHub App user authorization for commits, pushes and pull requests. The workspace's GitHub App installation determines which repositories appear in the picker and receives their webhooks.
+
+## GitHub CLI on your Mac
 
 Dorks runs on your Mac with no hosted backend and no accounts. A GitHub App would need a service holding its private key (or client secret) to mint and refresh tokens, and an admin to install it on every organization. Your `gh` login already reaches every organization you belong to, is the identity the sandboxes push as, and needs nothing hosted. So it is the only path; the pasted personal access token is gone (a fine-grained token belongs to a single owner, which hid every organization but one).
 

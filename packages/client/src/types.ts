@@ -581,6 +581,8 @@ export interface GithubConnection {
   configured: boolean;
   app: string | null;
   installations: { id: number; account: string; accountType: string | null; suspended: boolean; manageUrl?: string }[];
+  /** In a personal cloud workspace, the GitHub login used by its sessions. */
+  memberAccount?: string | null;
 }
 
 /** `GET /api/usage`: a part is missing when its credential is not set or its source failed. `used` is 0..1, times are epoch ms. */

@@ -981,6 +981,7 @@ export class DorksClient {
     },
     /** A cloud org: GitHub's page to install the Dorks Agents app (or add repositories to it); its round trip ends at `returnTo`. */
     githubInstallUrl: async (returnTo: string) => (await this.api.githubInstallUrl(returnTo)).url,
+    githubAuthorizeUrl: async (returnTo: string) => (await this.api.githubAuthorizeUrl(returnTo)).url,
     checkBoat: (input: { boatKey?: string; boatOrg?: string }) => this.api.checkBoat(input),
     /** Starts Claude Code's sign-in (services/claudeSignIn.ts); resolves with its state, including claude.ai's link. */
     signInClaude: async () => {

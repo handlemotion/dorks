@@ -315,6 +315,7 @@ export function createApi(config: ApiConfig) {
     /** Cloud orgs: the Dorks Agents app's installations linked to the org, and the install link (`returnTo`: where GitHub's round trip ends). */
     getGithubConnection: () => request<GithubConnection>("GET", "/api/github"),
     githubInstallUrl: (returnTo: string) => request<{ url: string }>("POST", "/api/github/install", { returnTo }),
+    githubAuthorizeUrl: (returnTo: string) => request<{ url: string }>("POST", "/api/github/authorize", { returnTo }),
     getGithubRepos: (fresh = false) => request<GithubRepos>("GET", fresh ? "/api/github/repos?fresh=1" : "/api/github/repos"),
     listSecrets: () => request<string[]>("GET", "/api/secrets"),
     setSecret: (name: string, value: string) => request<object>("PUT", `/api/secrets/${enc(name)}`, { value }),
