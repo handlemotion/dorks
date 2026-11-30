@@ -1,8 +1,10 @@
 import { Effect, Schema } from "effect";
+import { fail } from "../../app";
 import { owned } from "../../services/dorks";
 import { answerInput } from "../../services/inputs";
-import { decideLocal, localAccessView, revokeSessions, setLocalAccess } from "../../services/local";
-import { body, ok, service, serviceAsync } from "../route";
+import { decideLocal, localAccessView, remoteLocal, revokeSessions, setLocalAccess, waitRemoteLocal } from "../../services/local";
+import { actorOf, ownsComputer } from "../../services/team";
+import { body, intQuery, looseBody, ok, service, serviceAsync } from "../route";
 import { drive, handler, id, Loose, type Routes } from "./shared";
 
 const LocalDecision = Schema.Struct({ decision: Loose });
@@ -48,5 +50,27 @@ export const localRoutes: Routes = (api, app) => {
   api.delete(
     "/api/local-access/sessions",
     on((c) => ok(c)(service((a) => revokeSessions(a, c.req.query("dork") || undefined)))),
+  );
+  // A cloud session's request to use this computer, from dorks-cloud through the relay as the person who paired it (services/local.ts,
+  // "cloud sessions"). The relay admits only them on these paths (phoneLink.ts); checked here again.
+  const owner = (c: Parameters<Parameters<typeof on>[0]>[0]) =>
+    service((a) => (ownsComputer(a, actorOf(c)) ? undefined : fail("forbidden", "Only this computer's owner can use it from a cloud session")));
+  api.post(
+    "/api/local-access/remote",
+    on((c) =>
+      owner(c).pipe(
+        Effect.flatMap(() => looseBody(c)),
+        Effect.flatMap((b) => service((a) => c.json(remoteLocal(a, b)))),
+      ),
+    ),
+  );
+  api.get(
+    "/api/local-access/remote/:runId",
+    on((c) =>
+      owner(c).pipe(
+        Effect.flatMap(() => intQuery(c, "waitMs")),
+        Effect.flatMap((waitMs) => serviceAsync(async (a) => c.json(await waitRemoteLocal(a, c.req.param("runId") as string, waitMs)))),
+      ),
+    ),
   );
 };

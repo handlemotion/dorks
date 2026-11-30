@@ -153,12 +153,8 @@ const str = (v: unknown, what: string, max: number, required = true): string | u
   return v.trim();
 };
 
-/**
- * The agent asks. Refused at once when the owner turned local access off or another request of this dork is still waiting (one at a
- * time, so the owner is never asked twice at once). A session the owner already allowed (or Always allow) runs it right away;
- * otherwise it waits for the owner's answer.
- */
-export function requestLocal(app: App, dorkId: string, args: Record<string, unknown>): LocalResultView {
+/** What the agent asks for, checked: the same rules for a dork on this server and for a cloud session (`remoteLocal`). */
+function parseAsk(args: Record<string, unknown>) {
   const kind = args.kind;
   if (kind !== "run" && kind !== "read") return fail("invalid", "kind must be run or read.");
   const reason = str(args.reason, "reason", MAX_REASON_CHARS)!;
@@ -171,11 +167,22 @@ export function requestLocal(app: App, dorkId: string, args: Record<string, unkn
     if (typeof t !== "number" || !Number.isInteger(t) || t < 1 || t > MAX_TIMEOUT_S) fail("invalid", `timeoutSeconds must be an integer from 1 to ${MAX_TIMEOUT_S}.`);
     timeoutS = t as number;
   }
+  return { kind: kind as LocalKind, reason, command, cwd, path, timeoutS };
+}
+
+const OFF_MESSAGE = "The owner turned off access to their computer (Settings, Your computer). Ask them in your reply to run it themselves, or to turn it back on.";
+
+/**
+ * The agent asks. Refused at once when the owner turned local access off or another request of this dork is still waiting (one at a
+ * time, so the owner is never asked twice at once). A session the owner already allowed (or Always allow) runs it right away;
+ * otherwise it waits for the owner's answer.
+ */
+export function requestLocal(app: App, dorkId: string, args: Record<string, unknown>): LocalResultView {
+  const { kind, reason, command, cwd, path, timeoutS } = parseAsk(args);
   const out = app.db.tx(() => {
     const dork = getDork(app.db, dorkId);
     if (!dork || dork.deleting) return fail("not_found", "This session no longer exists.");
-    if (!localAccessEnabled(app))
-      return fail("forbidden", "The owner turned off access to their computer (Settings, Your computer). Ask them in your reply to run it themselves, or to turn it back on.");
+    if (!localAccessEnabled(app)) return fail("forbidden", OFF_MESSAGE);
     const waiting = app.db.get<{ id: string }>("SELECT id FROM local_requests WHERE dork_id = ? AND status = 'pending'", dorkId);
     if (waiting) return fail("conflict", `Your earlier request (${waiting.id}) is still waiting for the owner. Wait for it with local_wait before asking again.`);
     const id = app.uuid();
@@ -476,4 +483,97 @@ export async function localOp(app: App, dorkId: string, args: Record<string, unk
   if (args.action === "request") return requestLocal(app, dorkId, args);
   if (args.action === "wait") return waitLocal(app, dorkId, args.requestId, args.waitMs);
   return fail("invalid", "unknown local action");
+}
+
+// ---------------------------------------------------------------- cloud sessions (docs/local-access.md, "Cloud sessions")
+//
+// A cloud session's agent runs in a box the cloud drives, not this server. Its requests reach here through the relay, from dorks-cloud,
+// as the person who started the session and paired this computer (only they: phoneLink.ts admits nothing else on these paths). The
+// cloud keeps the request, the chat card and the per-session answer; this server keeps its own switches: Agents can ask Off refuses
+// every request, and Always allow (`localAlwaysAllow`) lets one run without the cloud asking. A run lives in memory only: a restart
+// ends it (the exit hook above kills its process group) and the cloud reports that, as `recoverLocal` does here.
+
+interface RemoteRun {
+  status: "running" | "done" | "failed";
+  outcome?: Outcome;
+  finishedAt?: number;
+}
+
+const REMOTE_KEEP_MS = 30 * 60_000; // a finished run's result, for the cloud's next wait
+const REMOTE_MAX = 200;
+const remoteRuns = new WeakMap<App, Map<string, RemoteRun>>();
+const runsOf = (app: App) => {
+  let m = remoteRuns.get(app);
+  if (!m) remoteRuns.set(app, (m = new Map()));
+  return m;
+};
+
+/** The cloud's answer for a run: `running`, or settled with the command's output or the file's text. */
+export interface RemoteRunView {
+  runId: string;
+  status: RemoteRun["status"];
+  exitCode?: number | null;
+  output?: string;
+  truncated?: boolean;
+  error?: string;
+}
+
+const remoteView = (runId: string, r: RemoteRun): RemoteRunView => {
+  const o = r.outcome;
+  if (!o) return { runId, status: r.status };
+  return {
+    runId,
+    status: r.status,
+    exitCode: o.exitCode,
+    ...(o.output !== null ? { output: o.output, truncated: o.truncated } : {}),
+    ...(o.error ? { error: o.error } : {}),
+  };
+};
+
+/**
+ * A cloud session's request. `allowed`: the owner already allowed that session (in its chat, on the cloud). `always`: they just
+ * answered Always allow there, which turns on this computer's `localAlwaysAllow`, as answering it in a local chat does. Answers
+ * `{status: "ask"}` when neither covers it (the cloud then shows the card and asks again once answered), else starts it.
+ */
+export function remoteLocal(app: App, args: Record<string, unknown>): { status: "ask" } | (RemoteRunView & { via: "session" | "always" }) {
+  if (!localAccessEnabled(app)) return fail("forbidden", OFF_MESSAGE);
+  const ask = parseAsk(args);
+  if (args.always === true) {
+    update(app.db, "settings", { id: 1 }, { localAlwaysAllow: true });
+    touch(app, { t: "settings" });
+    startWaitingLocal(app);
+  }
+  const always = readSettings(app).localAlwaysAllow;
+  if (args.allowed !== true && !always) return { status: "ask" };
+  const runs = runsOf(app);
+  const now = app.now();
+  for (const [id, r] of runs) if (r.finishedAt !== undefined && (now - r.finishedAt > REMOTE_KEEP_MS || runs.size >= REMOTE_MAX)) runs.delete(id);
+  if (runs.size >= REMOTE_MAX) return fail("conflict", "Too many commands are running on this computer; wait for one to finish.");
+  const runId = app.uuid();
+  const run: RemoteRun = { status: "running" };
+  runs.set(runId, run);
+  void (async () => {
+    let o: Outcome;
+    try {
+      o = ask.kind === "run" ? await runCommand(ask.command!, ask.cwd!, ask.timeoutS * 1000) : readText(app, ask.path!);
+    } catch (e) {
+      o = { ok: false, exitCode: null, output: null, truncated: false, error: e instanceof Error ? e.message.slice(0, 300) : "failed" };
+    }
+    run.outcome = o;
+    run.status = o.ok ? "done" : "failed";
+    run.finishedAt = app.now();
+  })();
+  return { ...remoteView(runId, run), via: args.allowed === true ? "session" : "always" };
+}
+
+/** The cloud waits for a run: returns once it settled, or after `waitMs` (at most 8 s) still running. */
+export async function waitRemoteLocal(app: App, runId: string, waitMs: number | undefined): Promise<RemoteRunView> {
+  const budget = waitMs !== undefined && Number.isFinite(waitMs) ? Math.min(Math.max(waitMs, 0), MAX_WAIT_MS) : MAX_WAIT_MS;
+  const deadline = app.now() + budget;
+  for (;;) {
+    const r = runsOf(app).get(runId);
+    if (!r) return fail("not_found", "Dorks restarted on the owner's computer while this ran; it may or may not have finished.");
+    if (r.status !== "running" || app.now() >= deadline) return remoteView(runId, r);
+    await app.sleep(250);
+  }
 }

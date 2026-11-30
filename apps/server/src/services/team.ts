@@ -170,6 +170,25 @@ export function teamAllowed(role: Role, method: string, raw: string): boolean {
   return (role === "member" ? MEMBER : ADMIN).some(([rm, re]) => (rm === "*" || rm === m) && re.test(path));
 }
 
+/** A cloud session asking to use this computer (services/local.ts, "cloud sessions"): reachable over the relay by its owner only. */
+const REMOTE_LOCAL = /^\/api\/local-access\/remote(\/[^/]+)?$/;
+
+/** Whether the actor is this computer's owner: the owner token here, or, through the relay, the account that paired it. */
+export function ownsComputer(app: App, actor: Actor): boolean {
+  if (actor.kind === "local") return true;
+  if (actor.kind !== "member") return false;
+  const owner = localOwner(app)?.id;
+  return !!owner && actor.member.id === owner;
+}
+
+/** Whether a relayed request is a cloud session's request to use this computer, from the computer's owner. */
+export function remoteLocalAllowed(app: App, actor: Actor, method: string, raw: string): boolean {
+  const path = routedPath(raw);
+  if (path === null || !REMOTE_LOCAL.test(path) || actor.kind !== "member") return false;
+  const m = method.toUpperCase();
+  return (m === "POST" ? path === "/api/local-access/remote" : m === "GET" && path !== "/api/local-access/remote") && ownsComputer(app, actor);
+}
+
 /** Whether an actor moderates the team's content (deletes others' comments): the local owner, and a team's admins and owner. */
 export const moderates = (actor: Actor): boolean => actor.kind !== "member" || actor.member.role !== "member";
 

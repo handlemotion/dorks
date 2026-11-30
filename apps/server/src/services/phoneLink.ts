@@ -2,7 +2,7 @@ import { hostname } from "node:os";
 import { fail, OWNER, touch, type App } from "../app";
 import { aad, decrypt, encrypt } from "@dorks/core/crypto";
 import { update } from "../db";
-import { FAILURE_MESSAGE, memberFromToken, routedPath, runAs, serverOrg, teamAllowed, type Actor } from "./team";
+import { FAILURE_MESSAGE, memberFromToken, remoteLocalAllowed, routedPath, runAs, serverOrg, teamAllowed, type Actor } from "./team";
 
 // The phone link (docs/mobile.md): the iPhone app reaches this server through the cloud relay. The server dials out to the relay
 // (like the bridge links, it opens no port), and runs each relayed request against its own UI API with the owner token, but only
@@ -145,7 +145,8 @@ function innerRequest(app: App, f: ReqFrame, url: URL, method: string, signal: A
 async function admit(app: App, f: ReqFrame, method: string, pathname: string): Promise<{ actor: Actor } | { refuse: string }> {
   const who = await relayActor(app, f);
   if ("refuse" in who) return who;
-  return pathname.startsWith("/api/") && allowedFor(who.actor, method, pathname) ? who : { refuse: "Not available from here" };
+  const allowed = allowedFor(who.actor, method, pathname) || remoteLocalAllowed(app, who.actor, method, pathname);
+  return pathname.startsWith("/api/") && allowed ? who : { refuse: "Not available from here" };
 }
 
 export async function serveRelayed(app: App, handle: (r: Request) => Response | Promise<Response>, f: ReqFrame, send: (o: object) => void, signal: AbortSignal) {

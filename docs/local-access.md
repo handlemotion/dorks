@@ -47,6 +47,29 @@ question is "may this session use my computer?", answered once.
 - **Audit:** every request, answer and result is an event in the chat's transcript.
 - A command runs with your permissions. Allowing a session lets its agent run any command as you until the session ends or you stop it.
 
+## Cloud sessions
+
+A session in a team's cloud (dorks-cloud's runtime) has no Dorks server on anyone's computer behind it, so its `local` op goes to the
+Worker (dorks-cloud `src/runtime/local.ts`). The computer is the one of **the person who started the session**: their Mac running
+Dorks, signed in to Dorks Cloud. The Worker reaches that Mac's server through the relay it already keeps open (docs/mobile.md), as that
+person (an actor token for the Mac's organization), on two paths:
+
+| Path | What |
+|---|---|
+| `POST /api/local-access/remote` | `{kind, command?, cwd?, path?, reason, timeoutSeconds?, allowed, always?}` → `{status: "ask"}`, or `{runId, status: "running", via}` once started |
+| `GET /api/local-access/remote/:runId?waitMs=` | `{runId, status: "running" \| "done" \| "failed", exitCode?, output?, truncated?, error?}`; 404 once this server restarted |
+
+- **Only the computer's owner.** The relay admits these two paths for the member whose id is the account that paired this server
+  (`cloud_owner`), nobody else, whatever their role (`remoteLocalAllowed` in services/team.ts); every other local-access path stays
+  out of the relay's reach (`NEVER`).
+- **Who decides.** The cloud keeps the request, the card and the session's answer: only the starter may answer, and **Allow for this
+  session** is `runtime_sessions.local_allowed_at` (sent as `allowed`). This server keeps its own switches: **Agents can ask: Off**
+  refuses every request (`forbidden`), and **Always allow** lets a request run without the cloud asking; answering **Always allow** in
+  a cloud chat turns it on here (`always`).
+- **The same rules** check and run the request (paths, time limit, Dorks' own data never read). A run lives in this server's memory
+  only; a restart ends it and the cloud tells the agent so.
+- No computer connected (the Mac is asleep, Dorks is closed, or not signed in): the agent hears so at once and can ask the person.
+
 ## API
 
 | Where | What |
