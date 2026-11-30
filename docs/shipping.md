@@ -17,7 +17,7 @@ PR merging into its parent's branch is not a release), `startShip` inserts a `sh
 session, linked to its subscription) and appends a `ship` event. The box is not involved: the server watches while the sandbox
 sleeps, and wakes the agent only as "The agent" below says.
 
-Every poll pass (10 s) for the first 10 minutes, then every 30 s (`shipDue`), for each open ship, with conditional requests (a 304 is free against the rate limit), as the GitHub CLI's login:
+Every poll pass (10 s) for the first 10 minutes, then every 30 s (`shipDue`), for each open ship, with conditional requests (a 304 is free against the rate limit), as the GitHub CLI's login. Startup restores an interrupted poll even when only merged PRs are still shipping.
 
 | Read | Becomes |
 |---|---|
@@ -44,6 +44,8 @@ rate limit or a rejected token, which stop the pass like the PR poller) keeps wh
 | `failed` | A stage failed. Shown at once; the agent is woken (`ship_failed`) to fix forward or revert, so the session does not ask for the owner (`needsAttention`). A re-run on the same commit can still turn it to `shipped` | at `SHIP_MAX_MS` |
 | `stalled` | Still running `SHIP_MAX_MS` (1 h) after the merge | yes |
 | `quiet` | Nothing at all on the merge commit after `SHIP_QUIET_MS` (5 min) | yes |
+
+When a poll succeeds and all stages have completion times, the settle window starts at the latest completion. Otherwise it starts when the poller observes that all stages are finished.
 
 Stage states: `pending` (queued, waiting for an environment's approval), `running`, `passed`, `failed` (failure, timed out,
 startup failure, action required, a deployment's failure or error), `skipped` (cancelled or skipped: says nothing about the code).

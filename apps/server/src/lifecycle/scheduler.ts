@@ -10,6 +10,7 @@ import { recoverMergeRequests } from "../services/mergeRequests";
 import { recoverAutomations } from "../services/automations";
 import { adoptSentrySettings } from "../services/automationSentry";
 import { pollable } from "../services/subscriptions";
+import { openShips } from "../services/ships";
 import { AppEnv } from "../http/route";
 import { autoConnectBoat } from "../services/boatSignIn";
 import { autoConnectGithub } from "../services/settings";
@@ -65,7 +66,7 @@ export class Scheduler implements SchedulerLike {
    */
   recover() {
     const { app } = this;
-    if (pollable(app).length && !hasTimer(app, "", "poll")) setTimer(app, "", "poll", 1_000); // keep watching PRs subscribed before the restart
+    if (!hasTimer(app, "", "poll") && (pollable(app).length || openShips(app).length)) setTimer(app, "", "poll", 1_000);
     for (const d of app.db.all<{ id: string }>("SELECT id FROM dorks WHERE deleting = 1")) if (!hasTimer(app, d.id, "box:destroy")) setTimer(app, d.id, "box:destroy", 0);
     if (!hasTimer(app, "", "sweep")) setTimer(app, "", "sweep", 60_000);
     recoverSnapshotBuild(app); // a build that was running when the process died runs again, as a new attempt

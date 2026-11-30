@@ -122,6 +122,23 @@ async function setup() {
 }
 
 describe("ships", () => {
+  it("resumes shipping after a restart interrupts the only poll, and credits time since GitHub completed the run", async () => {
+    const s = await setup();
+    await s.merge();
+    const release = s.run({ id: 1, name: "Release" });
+    s.gh.state.runs.push(release);
+    await s.tick();
+    expect(s.card()).toMatchObject({ status: "watching", stages: [{ state: "running" }] });
+
+    // The scheduler claims the timer before fetching GitHub. A restart can leave no timer and no active PR subscription.
+    s.h.app.db.run("DELETE FROM timers WHERE owner = '' AND name = 'poll'");
+    Object.assign(release, { status: "completed", conclusion: "success", updated_at: s.iso() });
+    s.h.clock.t += SHIP_SETTLE_MS;
+    s.h.scheduler.recover();
+    await s.h.advance(POLL_MS);
+    expect(s.card()).toMatchObject({ status: "shipped", stages: [{ state: "passed", endedAt: Date.parse(release.updated_at) }] });
+  });
+
   it("follows a merge through CI, a migration step and a batched deploy, then settles on shipped", async () => {
     const s = await setup();
     expect(await s.merge()).toBe(POLL_MS); // the merge leaves a ship to watch
@@ -197,8 +214,9 @@ describe("ships", () => {
     Object.assign(s.gh.state.runs[0], { status: "in_progress", conclusion: null });
     await s.tick();
     expect(s.card()).toMatchObject({ status: "watching" });
-    Object.assign(s.gh.state.runs[0], { status: "completed", conclusion: "success" });
+    Object.assign(s.gh.state.runs[0], { status: "completed", conclusion: "success", updated_at: s.iso() });
     await s.tick();
+    expect(s.card()).toMatchObject({ status: "watching", stages: [{ state: "passed" }] });
     await s.tick(SHIP_SETTLE_MS);
     expect(s.card()).toMatchObject({ status: "shipped" });
     expect(needsAttentionOf(s.h.app.db, s.id)).toBe(false);
