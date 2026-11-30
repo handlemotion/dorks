@@ -6,14 +6,18 @@ import * as Updates from "expo-updates";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { authClient } from "@/lib/auth";
-import { cloud, type Mac } from "@/lib/cloud";
+import type { CloudServer } from "@dorks/client";
+import { cloud } from "@/lib/cloud";
 import { ago, errorText } from "@/lib/format";
-import { useMacs } from "@/lib/macs";
+import { useWorkspace } from "@/lib/workspaces";
+import { macBaseUrl } from "@/lib/workspace";
 import { radius, type as size, useColors } from "@/lib/theme";
 
-function MacRow({ mac, current, onError }: { mac: Mac; current: boolean; onError: (e?: string) => void }) {
+function MacRow({ mac, current, onError }: { mac: CloudServer; current: boolean; onError: (e?: string) => void }) {
   const c = useColors();
-  const { token, select, refresh } = useMacs();
+  const { token, org, select, refresh } = useWorkspace();
+  const canManage = org?.role?.split(",").some((r) => r.trim() === "owner" || r.trim() === "admin");
+  const connect = () => org && select(org.id, mac.id);
   const unpair = () =>
     Alert.alert(`Unpair ${mac.name}?`, undefined, [
       { text: "Cancel", style: "cancel" },
@@ -24,7 +28,7 @@ function MacRow({ mac, current, onError }: { mac: Mac; current: boolean; onError
       },
     ]);
   return (
-    <Pressable onPress={() => select(mac.id)} style={[s.row, { borderBottomColor: c.hairline }]}>
+    <Pressable onPress={connect} style={[s.row, { borderBottomColor: c.hairline }]}>
       <View style={[s.dot, { backgroundColor: mac.online ? c.open : c.draft }]} />
       <View style={s.rowText}>
         <Text style={[s.title, { color: c.text }]}>{mac.name}</Text>
@@ -33,8 +37,8 @@ function MacRow({ mac, current, onError }: { mac: Mac; current: boolean; onError
       {current && <SymbolView name="checkmark" size={16} tintColor={c.brand} />}
       <Host matchContents>
         <Menu label="" systemImage="ellipsis">
-          <Button label="Use this Mac" systemImage="checkmark" onPress={() => select(mac.id)} />
-          <Button label="Unpair" systemImage="xmark" role="destructive" onPress={unpair} />
+          <Button label="Use this Mac" systemImage="checkmark" onPress={connect} />
+          {canManage && <Button label="Unpair" systemImage="xmark" role="destructive" onPress={unpair} />}
         </Menu>
       </Host>
     </Pressable>
@@ -45,24 +49,38 @@ function MacRow({ mac, current, onError }: { mac: Mac; current: boolean; onError
 export default function SettingsScreen() {
   const c = useColors();
   const router = useRouter();
-  const { macs, mac, error: loadError } = useMacs();
+  const { target, org, name, error: loadError } = useWorkspace();
+  const macs = org?.servers.filter((server) => server.kind === "mac") ?? [];
+  const canPair = org?.role?.split(",").some((r) => r.trim() === "owner" || r.trim() === "admin");
   const [error, setError] = useState<string>();
   const { data } = authClient.useSession();
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.background }} contentContainerStyle={s.body}>
       <View style={s.section}>
-        <Text style={[s.sectionTitle, { color: c.muted }]}>Macs</Text>
-        <View style={[s.rows, { borderTopColor: c.hairline }]}>
-          {macs?.map((m) => (
-            <MacRow key={m.id} mac={m} current={m.id === mac?.id} onError={setError} />
-          ))}
-        </View>
-        {(error ?? loadError) && <Text style={[s.detail, { color: c.danger }]}>{error ?? loadError}</Text>}
-        <Pressable onPress={() => router.push("/pair")} style={[s.button, { backgroundColor: c.fill }]}>
-          <SymbolView name="qrcode.viewfinder" size={17} tintColor={c.text} />
-          <Text style={[s.title, { color: c.text }]}>Pair a Mac</Text>
+        <Text style={[s.sectionTitle, { color: c.muted }]}>Workspace</Text>
+        <Text style={[s.title, { color: c.text }]}>{name ?? "Dorks Cloud"}</Text>
+        <Pressable onPress={() => router.push("/invite")} style={[s.button, { backgroundColor: c.fill }]}>
+          <Text style={[s.title, { color: c.text }]}>Invitations</Text>
         </Pressable>
       </View>
+      {target?.kind !== "cloud" && target?.kind !== "hosted" && (macs.length > 0 || canPair) && (
+        <View style={s.section}>
+          <Text style={[s.sectionTitle, { color: c.muted }]}>Paired Macs</Text>
+          <View style={[s.rows, { borderTopColor: c.hairline }]}>
+            {macs.map((m) => (
+              <MacRow key={m.id} mac={m} current={macBaseUrl(m.id) === target?.baseUrl} onError={setError} />
+            ))}
+          </View>
+
+          {canPair && (
+            <Pressable onPress={() => router.push("/pair")} style={[s.button, { backgroundColor: c.fill }]}>
+              <SymbolView name="qrcode.viewfinder" size={17} tintColor={c.text} />
+              <Text style={[s.title, { color: c.text }]}>Pair a Mac</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {(error ?? loadError) && <Text style={[s.detail, { color: c.danger }]}>{error ?? loadError}</Text>}
 
       <View style={s.section}>
         <Text style={[s.sectionTitle, { color: c.muted }]}>Account</Text>

@@ -1,7 +1,10 @@
-import type { Block } from "@dorks/shared";
+import { isTodoTool, taskSnapshots, type Block } from "@dorks/shared";
+import type { Dork } from "@dorks/client";
+import { useCurrentChat } from "@/lib/chat";
+import { BuildDraftCard, BuildRunCard, CrewCard, InputRequestCard, MacRequestCard, MergeRequestCard, PreviewCard, ShipCard, TodoCard, VerificationCard } from "@/components/ChatCards";
 import { Image } from "expo-image";
 import { SymbolView, type SFSymbol } from "expo-symbols";
-import { memo, useState, type ReactElement } from "react";
+import { createContext, memo, useContext, useMemo, useState, type ReactElement } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Markdown } from "@/components/Markdown";
 import { workedFor } from "@/lib/format";
@@ -62,16 +65,11 @@ function ToolLine({ tools }: { tools: ToolBlock[] }) {
   );
 }
 
-/** An image build the agent started; a trial is only its tool row. */
-function RunLine({ run }: { run: Extract<AgentBlock, { kind: "buildRun" }>["run"] }) {
-  const c = useColors();
-  if (run.kind === "trial") return null;
-  return <Line icon="hammer" text={`Building the machine ${run.buildName}: ${run.status}`} color={run.status === "failed" ? c.danger : undefined} />;
-}
+const Transcript = createContext<{ dork: Dork; tasks: ReturnType<typeof taskSnapshots> } | null>(null);
 
-/** Everything but the user's messages and the agent's words, as one line each. */
-function OtherBlock({ block }: { block: AgentBlock }) {
+function OtherBlock({ block, dorkId }: { block: AgentBlock; dorkId: string }) {
   const c = useColors();
+  const { setDorkId } = useCurrentChat();
   switch (block.kind) {
     case "notice":
       return (
@@ -82,36 +80,66 @@ function OtherBlock({ block }: { block: AgentBlock }) {
         />
       );
     case "build":
-      return <Line icon="shippingbox" text={`Machine change: ${block.buildName}${block.approved === null ? "" : block.approved ? " (approved)" : " (rejected)"}`} />;
+      return <BuildDraftCard block={block} />;
     case "buildRun":
-      return <RunLine run={block.run} />;
+      return block.run.kind === "image" ? <BuildRunCard run={block.run} /> : null;
+    case "verificationRun":
+      return <VerificationCard run={block.run} />;
     case "local":
-      return <Line icon="desktopcomputer" text={`Asked to use your Mac: ${block.command ?? block.path ?? block.reason} (${block.status})`} />;
+      return <MacRequestCard block={block} />;
     case "input":
-      return <Line icon="key" text={`Asked for ${block.title} (${block.status})`} />;
+      return <InputRequestCard block={block} dorkId={dorkId} />;
+    case "merge":
+      return <MergeRequestCard block={block} dorkId={dorkId} />;
     case "ship":
-      return <Line icon="paperplane" text={`Shipping #${block.ship.number}: ${block.ship.status}`} />;
+      return <ShipCard ship={block.ship} dorkId={dorkId} />;
     case "crew":
-      return (
-        <Line icon="person.2" text={block.note ? `Note ${block.direction === "in" ? "from" : "to"} ${block.peer.title}` : `Report ${block.direction === "in" ? "from" : "to"} ${block.peer.title}`} />
-      );
+      return <CrewCard block={block} onOpen={setDorkId} />;
     default:
       return null;
   }
 }
 
+function ToolCards({ tools }: { tools: ToolBlock[] }) {
+  const context = useContext(Transcript);
+  if (!context) return null;
+  const taskList = context.tasks.get(tools[0].id);
+  if (taskList?.length) return <TodoCard tasks={taskList} />;
+  return (
+    <>
+      <ToolLine tools={tools} />
+      {tools
+        .filter((tool) => tool.name === "mcp__dorks__preview_show" && tool.status === "ok")
+        .map((tool) => (
+          <PreviewCard key={tool.id} preview={context.dork.previews?.find((p) => p.port === tool.input?.port)} />
+        ))}
+    </>
+  );
+}
+
+function hasCard(block: AgentBlock) {
+  return (
+    ["build", "buildRun", "verificationRun", "local", "input", "merge", "ship", "crew"].includes(block.kind) ||
+    (block.kind === "tool" && (isTodoTool(block.name) || block.name === "mcp__dorks__preview_show"))
+  );
+}
+
 /** One turn's blocks in order: messages, tool lines (consecutive calls are one line), and notices. */
-function TurnBlocks({ blocks }: { blocks: AgentBlock[] }) {
+function TurnBlocks({ blocks, collapsed, final }: { blocks: AgentBlock[]; collapsed?: boolean; final?: AgentBlock }) {
+  const dorkId = useContext(Transcript)?.dork.id;
   const out = [];
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
     if (block.kind === "tool") {
       const tools: ToolBlock[] = [block];
-      while (blocks[i + 1]?.kind === "tool") tools.push(blocks[++i] as ToolBlock);
-      out.push(<ToolLine key={block.id} tools={tools} />);
-    } else if (block.kind === "assistant") {
+      const todo = isTodoTool(block.name);
+      while (blocks[i + 1]?.kind === "tool" && isTodoTool((blocks[i + 1] as ToolBlock).name) === todo) tools.push(blocks[++i] as ToolBlock);
+      const shown = collapsed ? tools.filter(hasCard) : tools;
+      if (shown.length) out.push(<ToolCards key={block.id} tools={shown} />);
+    } else if (collapsed && block !== final && !hasCard(block)) continue;
+    else if (block.kind === "assistant") {
       out.push(<Markdown key={block.id}>{block.text}</Markdown>);
-    } else out.push(<OtherBlock key={block.id} block={block} />);
+    } else if (dorkId) out.push(<OtherBlock key={block.id} block={block} dorkId={dorkId} />);
   }
   return out;
 }
@@ -124,12 +152,12 @@ function Turn({ blocks, end }: ReturnType<typeof turns>[number]) {
   const [open, setOpen] = useState(false);
   const final = end?.outcome === "done" && end.finalId ? blocks.find((b) => b.kind === "assistant" && b.id === end.finalId) : undefined;
   if (end && final) {
-    const work = blocks.filter((b) => b !== final);
+    const work = blocks.filter((b) => b !== final && !hasCard(b));
+
     return (
       <View style={s.turn}>
         {work.length > 0 && <Line text={`Worked for ${workedFor(end.durationMs)}`} trailing={open ? "chevron.down" : "chevron.right"} onPress={() => setOpen(!open)} />}
-        {open && <TurnBlocks blocks={work} />}
-        <TurnBlocks blocks={[final]} />
+        <TurnBlocks blocks={blocks} collapsed={!open} final={final} />
       </View>
     );
   }
@@ -187,20 +215,25 @@ const EntryView = memo(
 );
 
 /** The transcript, newest at the bottom; scrolling up loads older pages. `footer` sits under the last message (the status line). */
-export function Thread({ blocks, onLoadMore, footer }: { blocks: Block[]; onLoadMore: () => void; footer?: ReactElement }) {
-  const data = entries(blocks).reverse();
+export function Thread({ dork, blocks, onLoadMore, footer }: { dork: Dork; blocks: Block[]; onLoadMore: () => void; footer?: ReactElement }) {
+  const data = useMemo(() => entries(blocks).reverse(), [blocks]);
+  const tasks = useMemo(() => taskSnapshots(blocks), [blocks]);
+  const context = useMemo(() => ({ dork, tasks }), [dork, tasks]);
   return (
-    <FlatList
-      inverted
-      data={data}
-      keyExtractor={(e) => (e.kind === "user" ? e.block.id : e.id)}
-      renderItem={({ item }) => <EntryView entry={item} />}
-      ListHeaderComponent={footer}
-      onEndReached={onLoadMore}
-      onEndReachedThreshold={1.5}
-      keyboardDismissMode="interactive"
-      contentContainerStyle={s.list}
-    />
+    <Transcript.Provider value={context}>
+      <FlatList
+        inverted
+        data={data}
+        keyExtractor={(e) => (e.kind === "user" ? e.block.id : e.id)}
+        renderItem={({ item }) => <EntryView entry={item} />}
+        ListHeaderComponent={footer}
+        onEndReached={onLoadMore}
+        onEndReachedThreshold={1.5}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={s.list}
+      />
+    </Transcript.Provider>
   );
 }
 

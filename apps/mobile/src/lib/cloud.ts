@@ -1,34 +1,50 @@
+import type { CloudOrg, CloudServer } from "@dorks/client";
 import { CLOUD_URL, LEGACY_CLOUD_URL } from "./config";
 
-/** A Mac paired with this account (`GET /v1/macs`). */
-export interface Mac {
-  id: string;
-  name: string;
-  online: boolean;
-  lastSeenAt: number | string | null;
+type OrgResponse = Omit<CloudOrg, "servers"> & { servers?: (Omit<CloudServer, "id"> & { id?: string; macId?: string })[] };
+
+export class CloudError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
-async function call<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(token: string, method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${CLOUD_URL}${path}`, {
       method,
+      signal,
       headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new Error("Cannot reach Dorks Cloud. Check your connection.");
   }
-  const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-  if (!res.ok) throw new Error(json.error?.message ?? `Request failed (${res.status}).`);
+  const json = (await res.json().catch(() => null)) as { error?: { message?: string }; message?: string } | null;
+  if (!res.ok || json === null) throw new CloudError(res.status, json?.error?.message ?? json?.message ?? `Request failed (${res.status}).`);
   return json as T;
 }
 
-/** The relay's own routes (docs/mobile.md, "Relay"); everything else goes to the Mac through @dorks/client. */
+/** Account routes. Workspace API and live traffic go through @dorks/client. */
 export const cloud = {
-  macs: (token: string) => call<Mac[]>(token, "GET", "/v1/macs"),
+  orgs: async (token: string, signal?: AbortSignal): Promise<CloudOrg[]> => {
+    const orgs = await call<OrgResponse[]>(token, "GET", "/v1/orgs", undefined, signal);
+    return orgs.map((org) => ({
+      ...org,
+      servers: (org.servers ?? []).flatMap(({ id, macId, ...server }) => {
+        const key = macId ?? id;
+        return key ? [{ ...server, id: key }] : [];
+      }),
+    }));
+  },
   unpair: (token: string, id: string) => call<object>(token, "DELETE", `/v1/macs/${encodeURIComponent(id)}`),
-  claim: (token: string, code: string) => call<{ macId: string; name: string }>(token, "POST", "/v1/pair/claim", { code }),
+  claim: (token: string, code: string, orgId?: string) => call<{ macId: string; name: string; orgId: string }>(token, "POST", "/v1/pair/claim", { code, orgId }),
+  invitations: (token: string) => call<{ id: string; organizationName: string; status: string; expiresAt: string }[]>(token, "GET", "/api/auth/organization/list-user-invitations"),
+  accept: (token: string, invitationId: string) => call<{ membership: { organizationId: string } }>(token, "POST", "/api/auth/organization/accept-invitation", { invitationId }),
 };
 
 /** `ABCD-2345`, `abcd2345` -> `ABCD2345`. */

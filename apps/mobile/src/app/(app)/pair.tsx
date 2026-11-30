@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { cloud, normalizeCode, parsePairUrl, sameCloud } from "@/lib/cloud";
 import { errorText } from "@/lib/format";
-import { useMacs } from "@/lib/macs";
+import { useWorkspace } from "@/lib/workspaces";
 import { radius, type as size, useColors } from "@/lib/theme";
 
 /**
@@ -16,7 +16,7 @@ export default function PairScreen() {
   const c = useColors();
   const router = useRouter();
   const params = useLocalSearchParams<{ code?: string; cloud?: string }>();
-  const { token, refresh, select } = useMacs();
+  const { token, org, refresh, select } = useWorkspace();
   const [permission, requestPermission] = useCameraPermissions();
   const [code, setCode] = useState(params.code ? normalizeCode(params.code) : "");
   const [busy, setBusy] = useState(false);
@@ -32,11 +32,11 @@ export default function PairScreen() {
     setBusy(true);
     setError(undefined);
     try {
-      const { macId } = await cloud.claim(token, value);
+      const { macId, orgId } = await cloud.claim(token, value, org?.id);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await refresh();
-      select(macId);
-      router.dismissTo("/");
+      select(orgId, macId);
+      router.back();
     } catch (e) {
       claimed.current = false;
       setError(errorText(e));

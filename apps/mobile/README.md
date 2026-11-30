@@ -1,23 +1,24 @@
 # Dorks for iPhone
 
-An Expo (SDK 58, Expo Router) app: a second UI for the server on your Mac, reached through the Dorks Cloud relay. The contract is
-[docs/mobile.md](../../docs/mobile.md). It reuses `@dorks/client` (with `expo/fetch`, so the live SSE stream works) and `@dorks/shared`.
+An Expo app (SDK 58, Expo Router) for Dorks Cloud workspaces. Sign in and switch organizations from the top bar. It uses
+`@dorks/client` with `expo/fetch` for cloud REST and s2 streams. Settings also supports paired Macs through the relay.
+See [the mobile contract](../../docs/mobile.md).
 
 ```
 src/app/_layout.tsx            sign-in gate, theme, EAS Update on launch, holds the launch screen (src/lib/splash.ts)
 src/app/sign-in.tsx            Wok's sign-in, ported: Google, Apple (native) or email (src/lib/signIn.ts)
 src/app/sign-in-email.tsx      email page, pushed; sends the code
 src/app/sign-in-code.tsx       6-digit code page (six boxes, autofill, Resend after 30 s)
-src/app/(app)/_layout.tsx      Macs, the picked Mac's client, the sliding sidebar shell
-src/app/(app)/(tabs)/          native tabs: Chat (index) and Customize
+src/app/(app)/_layout.tsx      workspace discovery, the selected workspace’s client, the sliding sidebar shell
+src/app/(app)/(tabs)/          native tabs: Chat (index), Customize and Automations
 src/app/(app)/pr.tsx           a pull request as a form sheet, with Slide to merge
-src/app/(app)/settings.tsx     paired Macs, Pair a Mac, sign out
+src/app/(app)/settings.tsx     workspace, invitations, paired Macs, sign out
 src/app/(app)/pair.tsx         QR scanner and code entry; also opened by dorks://pair?code=…&cloud=…
 ```
 
 ## Run it
 
-Nothing runs on Linux; build on a Mac with Xcode.
+Build and run the simulator app on a Mac with Xcode. Type checking and the iOS bundle export also run on Linux.
 
 ```sh
 pnpm install                                  # from the repository root
@@ -27,7 +28,8 @@ pnpm start                                    # later: Metro for that build
 ```
 
 Sign in with Apple needs a device and a build signed for `build.dorks.ios`; on the simulator use Continue with email (a local
-relay without an email key prints the code in its log). Pair a Mac from Settings: on the Mac, Settings, Phone, Pair a phone.
+dev relay prints the code in its log). Cloud workspaces appear after sign-in. A dev relay needs a Teams plan and configured s2 streams
+to exercise live cloud sessions. To connect a local workspace, select it, then pair a Mac from Settings.
 
 Checks: `pnpm typecheck`, `npx expo export --platform ios` (bundles without a device), `npx expo-doctor`.
 
@@ -49,5 +51,5 @@ build. The app versions on its own, outside the desktop's changesets.
 
 | Variable | Purpose |
 |---|---|
-| `EXPO_PUBLIC_CLOUD_URL` | The relay's origin. Default `https://api.dorks.build`. |
+| `EXPO_PUBLIC_CLOUD_URL` | The cloud Worker’s origin. Default `https://api.dorks.build`. |
 | `EAS_PROJECT_ID` | The EAS project; turns on EAS Update (`updates.url`). |

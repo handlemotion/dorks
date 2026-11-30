@@ -130,6 +130,11 @@ logged or kept. End-to-end encryption with a key exchanged in the QR code is the
 
 ## iPhone app (`apps/mobile`)
 
+The top bar lists the signed-in account’s organizations from `GET /v1/orgs`. An organization running on the Worker uses
+`/v1/orgs/:orgId/api/*` for API calls and `/v1/realtime/orgs/:orgId/*` to obtain s2 read grants. The phone’s Better Auth session
+authorizes both. The selection is remembered per account, and each runtime has its own client and navigation state. A paired Mac
+can be selected inside a local workspace from Settings.
+
 Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components), following the phone's light or dark setting.
 
 - **Shell**: a top-left glass menu button slides the whole app to the right and reveals the sidebar underneath (a pan from the left
@@ -139,7 +144,9 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   `+` (photo library, attaches images through `POST /api/images`), the text, and send; under it the repository, model (any of
   `settings.claudeModels`, effort included) and build (any of `/api/builds`) as native menus. A thread is the desktop's: the same
   folded blocks (`fold` from `@dorks/shared`), final answers shown and turns folded behind "Worked for 2m 14s", queued messages,
-  Stop while it works, model and build switchable per chat.
+  Stop while it works, and model selection. The thread renders to-do, machine change and build, Verification, preview, ship, merge
+  request, secure input, computer access and crew cards. Secure inputs can be answered on the Worker. A pending merge request opens
+  its pull request sheet and pins the action to the requested commit.
 - **Pull requests**: the session's open PRs are pills above the composer (`#201` with its state). A pill opens the PR as a native
   sheet: title, branches, checks, changed files with stats, and **Slide to merge** (the merge method the repository prefers;
   `Merge stack` for a stacked PR), pinned to the head SHA shown.
@@ -218,5 +225,5 @@ the phone cannot tell them apart beyond `kind`.
 ## Not in v1
 
 Builds tab, push notifications (turn finished, PR ready: the relay can send them through Expo push once the Mac reports them),
-answering secure inputs and local-access requests from the phone, the right-hand Chat details panel (artifacts, computer, changes),
+answering local-access requests from the phone, the right-hand Chat details panel (artifacts, computer, changes),
 end-to-end encryption, Android.
