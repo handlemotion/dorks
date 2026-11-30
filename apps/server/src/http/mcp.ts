@@ -1,27 +1,26 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Context, Hono } from "hono";
-import { crewToolsFor, renderCrew } from "@dorks/shared";
+import { createMcpHandler, fromJsonSchema, isLegacyRequest, McpServer, WebStandardStreamableHTTPServerTransport, type CallToolResult, type JsonSchemaType } from "@modelcontextprotocol/server";
+import { memorySkillFiles, SkillsExtension, type SkillCatalog } from "@modelcontextprotocol/server/ext/skills";
+import { crewToolsFor, FEEDBACK_SKILL, FEEDBACK_SKILL_DESCRIPTION, FEEDBACK_SKILL_NAME, FEEDBACK_TOOL, renderCrew } from "@dorks/shared";
 import { AppFail, type App } from "../app";
 import { crewCall } from "../services/crew";
+import { sendFeedback } from "../services/feedback";
 
 // The dorks server as an MCP server for the owner's other agents (docs/crew.md): Claude Code, Claude Desktop, Cursor, Devin or a
-// script can start dorks, message them, wait for them and read their answers. Streamable HTTP on one endpoint, `POST /mcp` on the
-// loopback UI listener, answered with plain JSON (no SSE: nothing here streams progress). Stateless as in MCP 2026-07-28: sessions are
-// named by `id` arguments, no `Mcp-Session-Id` is minted. Clients that still open with `initialize` (2025-11-25 and older) get the
-// handshake answer they expect. Auth is the owner token, the same bearer as the UI API.
+// script can start dorks, message them, wait for them and read their answers, and report problems with Dorks (`feedback_send`,
+// docs/feedback.md). Streamable HTTP on one endpoint, `POST /mcp` on the loopback UI listener, built on the MCP TypeScript SDK v2.
+// 2026-07-28 requests are served statelessly by `createMcpHandler`; clients that still open with `initialize` (2025-11-25 and older) get
+// a fresh server per request with plain JSON answers and no session id. Both serve the same tools and the `send-feedback` skill (the
+// Skills extension, `skill://send-feedback/SKILL.md`). Auth is the owner token, the same bearer as the UI API.
 
 export const MCP_PATH = "/mcp";
-const VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"];
-const SERVER_INFO = { name: "dorks", title: "Dorks", version: "0.1.0" };
+const SERVER_INFO = { name: "dorks", title: "Dorks", version: "0.2.0" };
 const INSTRUCTIONS =
   "Dorks runs coding agents (dorks), each in its own cloud sandbox on its own branch, that open and follow pull requests. " +
   "Start one with dork_create (a self-contained task and a repo from repo_list), then dork_wait for it to settle and dork_get for its final answer; " +
-  "steer it with dork_send. For a long goal, start a coordinator (dork_create with coordinator: true): it breaks the goal down and runs worker dorks itself.";
-
-type Id = string | number | null;
-type Msg = { jsonrpc?: unknown; id?: Id; method?: unknown; params?: unknown };
-const ok = (id: Id, result: unknown) => ({ jsonrpc: "2.0", id, result });
-const err = (id: Id, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
+  "steer it with dork_send. For a long goal, start a coordinator (dork_create with coordinator: true): it breaks the goal down and runs worker dorks itself. " +
+  "When Dorks itself misbehaves, or the user asks you to tell the Dorks team something, report it with feedback_send (see the send-feedback skill).";
 
 const tokenOk = (presented: string | undefined, owner: string) => {
   if (!presented) return false;
@@ -30,43 +29,75 @@ const tokenOk = (presented: string | undefined, owner: string) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-const TOOLS = crewToolsFor("owner").map(({ audience: _a, ...t }) => t);
+const text = (t: string, isError = false): CallToolResult => ({ content: [{ type: "text", text: t }], isError });
 
-async function callTool(app: App, params: Record<string, unknown>) {
+/** A refusal the agent should read (`AppFail`) is a tool error with its message; anything else is logged and stays generic. */
+async function guarded(name: string, run: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
-    const r = await crewCall(app, { owner: true }, params.name, params.arguments);
-    return { content: [{ type: "text", text: renderCrew(r, app.now()) }], structuredContent: r, isError: false };
+    return await run();
   } catch (e) {
-    if (e instanceof AppFail) return { content: [{ type: "text", text: e.error.message }], isError: true };
-    console.error("mcp tool failed", typeof params.name === "string" ? params.name : "?", e instanceof Error ? e.message.slice(0, 200) : "unknown");
-    return { content: [{ type: "text", text: "Something went wrong on the dorks server." }], isError: true };
+    if (e instanceof AppFail) return text(e.error.message, true);
+    console.error("mcp tool failed", name, e instanceof Error ? e.message.slice(0, 200) : "unknown");
+    return text("Something went wrong on the dorks server.", true);
   }
 }
 
-const negotiate = (asked: unknown) => (typeof asked === "string" && VERSIONS.includes(asked) ? asked : VERSIONS[0]);
+let skills: Promise<SkillCatalog> | undefined;
+const skillCatalog = () =>
+  (skills ??= SkillsExtension.load(
+    memorySkillFiles({
+      // JSON strings are valid YAML double-quoted scalars, so the frontmatter parses back to exactly these values.
+      [`${FEEDBACK_SKILL_NAME}/SKILL.md`]: `---\nname: ${JSON.stringify(FEEDBACK_SKILL_NAME)}\ndescription: ${JSON.stringify(FEEDBACK_SKILL_DESCRIPTION)}\n---\n\n${FEEDBACK_SKILL}`,
+    }),
+    { strict: true },
+  ));
 
-const METHODS: Record<string, (app: App, p: Record<string, unknown>) => unknown> = {
-  // Legacy handshake (2025-11-25 and older). No session id: every call stands on its own.
-  initialize: (_app, p) => ({ protocolVersion: negotiate(p.protocolVersion), capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS }),
-  // 2026-07-28: what the server speaks, without a handshake.
-  "server/discover": () => ({ supportedVersions: VERSIONS, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS }),
-  ping: () => ({}),
-  "tools/list": () => ({ tools: TOOLS }),
-  "tools/call": (app, p) => callTool(app, p),
-};
-
-async function handle(app: App, m: Msg): Promise<object | null> {
-  if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.method !== "string") return err(null, -32600, "invalid request");
-  const notification = !("id" in m);
-  const id = m.id ?? null;
-  const method = Object.hasOwn(METHODS, m.method) ? METHODS[m.method] : undefined;
-  if (notification) return null; // notifications/initialized, notifications/cancelled: nothing to answer
-  if (!method) return err(id, -32601, "method not found");
-  const params = m.params && typeof m.params === "object" ? (m.params as Record<string, unknown>) : {};
-  return ok(id, await method(app, params));
+/** One MCP server: the owner's crew tools and `feedback_send`, with the skills attached. Built per request (stateless). */
+function serverFor(app: App, catalog: SkillCatalog) {
+  const mcp = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
+  for (const { audience: _a, inputSchema, name, ...t } of crewToolsFor("owner")) {
+    mcp.registerTool(name, { ...t, inputSchema: fromJsonSchema<Record<string, unknown>>(inputSchema as JsonSchemaType) }, (args) =>
+      guarded(name, async () => {
+        const r = await crewCall(app, { owner: true }, name, args);
+        return { content: [{ type: "text", text: renderCrew(r, app.now()) }], structuredContent: r as unknown as Record<string, unknown>, isError: false };
+      }),
+    );
+  }
+  const { name, inputSchema, ...feedback } = FEEDBACK_TOOL;
+  mcp.registerTool(name, { ...feedback, inputSchema: fromJsonSchema<Record<string, unknown>>(inputSchema as JsonSchemaType) }, (args) =>
+    guarded(name, async () => {
+      const r = await sendFeedback(app, { owner: true }, args);
+      return text(`Filed ${r.url}. Tell the user, with this link.`);
+    }),
+  );
+  catalog.attach(mcp);
+  return mcp;
 }
 
-const reject = (c: Context, status: 400 | 401 | 403 | 405, message: string, headers: Record<string, string> = {}) => c.json(err(null, -32600, message), status, headers);
+const handlers = new WeakMap<App, ReturnType<typeof createMcpHandler>>();
+
+async function serve(app: App, request: Request): Promise<Response> {
+  const catalog = await skillCatalog();
+  if (await isLegacyRequest(request)) {
+    // 2025-era: a fresh server and transport per request, answering plain JSON (no SSE, no session id).
+    const mcp = serverFor(app, catalog);
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    await mcp.connect(transport);
+    try {
+      return await transport.handleRequest(request);
+    } finally {
+      void mcp.close();
+    }
+  }
+  let modern = handlers.get(app);
+  if (!modern) {
+    modern = createMcpHandler(() => serverFor(app, catalog), { legacy: "reject", onerror: (e) => console.error("mcp request failed", e.message.slice(0, 200)) });
+    handlers.set(app, modern);
+  }
+  return modern.fetch(request);
+}
+
+const reject = (c: Context, status: 401 | 403, message: string, headers: Record<string, string> = {}) => c.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message } }, status, headers);
 
 /** Adds `POST /mcp` (and its 405s) to the UI listener's app. It sits outside `/api`, so it checks the owner token itself. */
 export function mountMcp(api: Hono, app: App) {
@@ -76,17 +107,7 @@ export function mountMcp(api: Hono, app: App) {
     if (origin && !app.cfg.uiOrigins.includes(origin)) return reject(c, 403, "origin not allowed");
     const auth = c.req.header("authorization");
     if (!tokenOk(auth?.startsWith("Bearer ") ? auth.slice(7) : undefined, app.cfg.ownerToken)) return reject(c, 401, "unauthorized", { "WWW-Authenticate": "Bearer" });
-    const version = c.req.header("mcp-protocol-version");
-    if (version && !VERSIONS.includes(version)) return reject(c, 400, `unsupported protocol version ${version}; this server speaks ${VERSIONS.join(", ")}`);
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json(err(null, -32700, "parse error"), 400);
-    }
-    const replies = (await Promise.all((Array.isArray(body) ? body : [body]).map((m) => handle(app, m as Msg)))).filter((r) => r !== null);
-    if (!replies.length) return c.body(null, 202);
-    return c.json(Array.isArray(body) ? replies : replies[0]);
+    return serve(app, c.req.raw);
   });
   const notAllowed = (c: Context) => c.body(null, 405, { Allow: "POST" });
   api.get(MCP_PATH, notAllowed);

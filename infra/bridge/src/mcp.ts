@@ -1,4 +1,16 @@
-import { CREW_WAIT_SLICE_MS, crewToolsFor, MAX_WAIT_SECONDS, renderCrew, type BuildVerification, type CrewResult, type CrewRole, type PrRef, type SubscriptionView } from "@dorks/shared";
+import {
+  CREW_WAIT_SLICE_MS,
+  crewToolsFor,
+  FEEDBACK_TOOL,
+  type FeedbackResult,
+  MAX_WAIT_SECONDS,
+  renderCrew,
+  type BuildVerification,
+  type CrewResult,
+  type CrewRole,
+  type PrRef,
+  type SubscriptionView,
+} from "@dorks/shared";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -949,6 +961,14 @@ const TOOLS: Tool[] = [
       return "Submitted. The owner decides in the app; their answer arrives as your next turn. Do not keep polling for it.";
     },
   },
+  // ---- feedback (docs/feedback.md): a problem with Dorks itself, filed by the server as an issue in the Dorks repository.
+  {
+    ...FEEDBACK_TOOL,
+    async run(args, sock) {
+      const r = await rpcCall<FeedbackResult>(sock, "feedback", args, 30_000);
+      return `Filed ${r.url}. Mention it to the user in one line of your final answer.`;
+    },
+  },
 ];
 
 // ---- local_*: ask, then wait in short polls (the backend answers each within 8 s) until the owner answered and it finished.
@@ -1320,6 +1340,7 @@ const INSTRUCTIONS =
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
   "To test like production (verification_run, verification_traffic, stress, realistic data), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
+  "When Dorks itself misbehaves (the box setup, a Dorks hook or one of these tools) or works differently from what its docs or your instructions say, or the user asks you to tell the Dorks team something, report it with feedback_send and the send-feedback skill (skill://send-feedback/SKILL.md). " +
   "In a crew (a coordinator and its worker dorks), the dork_ tools start, message and follow the other dorks.";
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };

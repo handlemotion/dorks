@@ -18,6 +18,7 @@ All optional.
 | `DORKS_SANDBOXES_WITHOUT_PLAN` | off | `1` lets sessions run in sandboxes on Dorks Free, which otherwise runs chats on this Mac only ([cloud](cloud.md), "Plans"). For development (`pnpm dev` sets it unless given), the e2e and self-hosting. |
 | `DORKS_NODE_BIN` | `node` on the owner's login PATH | The Node.js (22 or later) local dorks' bridges run with. |
 | `DORKS_GIT_BASE_URL` | `https://github.com` | Where local dorks clone repositories from (`<base>/<owner>/<name>.git`); development points it at local remotes (`file://…`). |
+| `DORKS_FEEDBACK_REPO` | `handlemotion/dorks` | The repository (`owner/name`) agents' `feedback_send` reports are filed in as issues ([feedback](feedback.md)). Development points it at a scratch repository. |
 | `SIM_HOST_KEY` | none | Required when `BOX_PROVIDER=sim`; guards the `/sim/*` routes. |
 | `DORKS_CODEX_BIN` | none | The Codex CLI for Dorks' own ChatGPT sign-in when there is no `codex` on `PATH` (or in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`). Dorks keeps that sign-in in `<data dir>/codex`, apart from your own `codex login`. See [Boat](boat.md). |
 | `DORKS_CLAUDE_BIN` | none | The Claude Code CLI for Sign in with Claude (`claude setup-token`) when there is no `claude` on the owner's PATH (or in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`). See [Boat](boat.md). |
