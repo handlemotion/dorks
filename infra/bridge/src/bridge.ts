@@ -1,30 +1,20 @@
-import {
-  commandFrame,
-  effortLevel,
-  type EffortLevel,
-  type CrewRole,
-  type DorkMode,
-  type FromBridge,
-  type McpServerConfig,
-  type PrRef,
-  type SkillRef,
-  type BuildService,
-  type BuildVerification,
-} from "@dorks/shared";
+import { commandFrame, type CrewRole, type McpServerConfig, type PrRef, type SkillRef, type BuildService, type BuildVerification, type ToBridge } from "@dorks/shared";
 import { createHash } from "node:crypto";
-import { appendFileSync, chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
-import { Agent, BOAT_COMPUTER_DRIVER, childEnv, COMPUTER_PROMPT, computerArgs, configDirOf, crewArgs, findTranscripts } from "./claude";
-import { CodexAgent } from "./codex";
-import { COORDINATOR_GUIDANCE, FINAL_ANSWER_GUIDANCE, LOCAL_GUIDANCE, SKILLS_GUIDANCE, WORKER_GUIDANCE } from "./guidance";
-import { OpenCodeAgent } from "./opencode";
-import { AntigravityAgent } from "./antigravity";
+import type { AgentAdapter, AgentContext, AgentHost, AgentProvider, Provider } from "./agent";
+import { antigravity } from "./antigravity";
+import { childEnv, claude, configDirOf } from "./claude";
+import { codex } from "./codex";
+import { opencode } from "./opencode";
+import { standingGuidance } from "./guidance";
 import type { Config } from "./config";
 import { GithubToken, helperCommand } from "./credentials";
 import { McpOAuthProxy, type ProxyRoute } from "./mcp-proxy";
 import { SecretInputs } from "./inputs";
-import { HookService, type VerificationSummary, mcpConfigPath, settingsPath, userMcpServers, writeClaudeMcpConfig, writeClaudeSettings } from "./hooks";
+import { HookService, type VerificationSummary, userMcpServers, writeClaudeMcpConfig, writeClaudeSettings } from "./hooks";
+import { obj } from "./json";
 import { resolveIdentity, type Identity } from "./runas";
 import { EventPipeline } from "./events";
 import { prepareRepo, prepareWorkDir, SetupError } from "./git";
@@ -37,37 +27,17 @@ import { PrSubscriptions } from "./prs";
 import { errTag, type Log, type Redactor } from "./redact";
 import { RpcServer, type RpcMethods } from "./rpc";
 import { Services } from "./services";
-import { claudeOneShot, cleanTitle, titlePrompt } from "./title";
+import { cleanTitle, titlePrompt } from "./title";
 import { syncSkills } from "./skills";
 import { FileWatcher } from "./files";
+import { isIdle } from "./transcript";
 import { Workspace } from "./workspace";
 import type { CommandEntry, Transport } from "./transport";
 
-const EFFORTS = effortLevel.options;
 /** The verify judge must answer inside the Stop hook's 60 s, beside the git scan. */
 const JUDGE_TIMEOUT_MS = 40_000;
-const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-type AnyAgent = Agent | CodexAgent | OpenCodeAgent | AntigravityAgent;
-/** Codex, OpenCode and Antigravity start their session after the process: messages wait for it. Claude Code takes them at once. */
-const isReady = (agent: AnyAgent) => agent instanceof Agent || agent.ready;
-const isIdleEvent = (raw: unknown) => {
-  const m = raw as { type?: unknown; subtype?: unknown; state?: unknown } | null;
-  return m?.type === "system" && m.subtype === "session_state_changed" && m.state === "idle";
-};
-/**
- * What Claude Code gets as appended system prompts (claude.ts), as one system prompt (OpenCode), always-on rule (Antigravity) or developer
- * instructions (Codex). A local dork (docs/local-dorks.md) has no sandbox desktop and its own words about where it runs.
- */
-function agentSystem(role: CrewRole | null, local: boolean, driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER)) {
-  return [
-    `${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE}`,
-    role === "coordinator" ? COORDINATOR_GUIDANCE : role === "worker" ? WORKER_GUIDANCE : "",
-    driverPresent ? COMPUTER_PROMPT : "",
-    local ? LOCAL_GUIDANCE : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-}
+const PROVIDERS: Record<Provider, AgentProvider> = { claude, codex, opencode, antigravity };
+type Configure = Extract<ToBridge, { t: "configure" }>;
 
 export interface BridgeDeps {
   cfg: Config;
@@ -106,14 +76,12 @@ export class Bridge {
   /** The owner's OAuth MCP servers, behind a loopback proxy that adds a current token (mcp-proxy.ts). */
   private mcpProxy: McpOAuthProxy;
   private runAs: Identity | null;
-  private agent: AnyAgent | null = null;
-  private provider: "claude" | "codex" | "opencode" | "antigravity" = "claude";
-  /** The owner's MCP servers as Claude Code config entries, from the last configure (OpenCode translates them into its own config). */
+  private agent: AgentAdapter | null = null;
+  private provider: Provider = "claude";
+  /** The configure the agent runs with (its model fields; Codex keeps its newest access token here). */
+  private agentConfig: Configure | null = null;
+  /** The owner's MCP servers as Claude Code config entries, from the last configure (each other agent translates them). */
   private userMcp: Record<string, unknown> = {};
-  private codexModel: { model: string; effort: string } | undefined;
-  /** Codex's access token from Dorks' own ChatGPT sign-in (configure's `codexAuth`); the latest one, after a refresh. */
-  private codexAuth: { accessToken: string; accountId: string; planType: string | null } | undefined;
-  private claudeModel: { model?: string; effort?: string; fast?: boolean; codeMode?: boolean } = {};
   private agentKey = "";
   private lastSessionId: string | null = null;
   private latest: CommandEntry[] = [];
@@ -135,8 +103,6 @@ export class Bridge {
   private nameFrom: string | null = null;
   /** The dork's place in a crew (docs/crew.md), from the last configure: its guidance and the crew tools its MCP server lists. */
   private role: CrewRole | null = null;
-  /** The dork's mode from the last configure (docs/modes.md); code for an older server that sends none. */
-  private mode: DorkMode = "code";
   private naming = false;
   private readonly cfg: Config;
   /** [node, cli.mjs]: how the git credential helper and the hooks invoke this binary. */
@@ -184,12 +150,12 @@ export class Bridge {
       verification: () => this.verificationSummary(),
       verifiedHeads: () => this.verifiedHeads,
       judge: (prompt) => this.judge(prompt),
-      // The agents with a judge beside them (Haiku for Claude, Codex's lightest model); a crew coordinator writes no code.
-      skipVerify: () => (this.provider !== "claude" && this.provider !== "codex") || this.role === "coordinator",
+      // A crew coordinator writes no code.
+      skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
       brevity: () => this.role === "coordinator",
       log: this.log,
     });
-    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, mode: this.mode }), this.previews, this.cfg.bridgePort);
+    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, this.cfg.bridgePort);
     // The commits a Verification run reported on, for the PR gate (hooks.ts): the run's own calls pass through here. A run that only
     // started (and then failed on the box) verified nothing, and a draft's head is HEAD without the uncommitted change it tested.
     const verify = this.previewRpc.verification_ab!;
@@ -314,7 +280,6 @@ export class Bridge {
     await this.t.close();
   }
 
-  /** The local RPC table (rpc.ts): what the git helper, the `dorks` CLI and the `gh` shim can ask of this process. */
   /** The build's services and Verification from configure (absent from an older server: none). */
   private setBuild(cfg: { services?: BuildService[]; previewEnv?: BuildVerification | null }) {
     this.services.set(cfg.services ?? []);
@@ -335,6 +300,7 @@ export class Bridge {
     return { verification: this.verification, services: this.services.list().map(({ name, command, cwd, port, state }) => ({ name, command, cwd, port, state })), workDir: this.cfg.workDir };
   }
 
+  /** The local RPC table (rpc.ts): what the git helper, the `dorks` CLI and the `gh` shim can ask of this process. */
   private rpcMethods() {
     return { token: this.github.rpc, ...this.prs.methods, ...this.previewRpc, ...this.inputs.methods, ...this.hooks.methods, ...this.services.methods, verification: () => this.verificationContext() };
   }
@@ -379,7 +345,7 @@ export class Bridge {
   private async deliver(id: string, text: string, notify?: { kinds: string[]; prs: PrRef[] }) {
     if (this.acked.has(id)) return;
     if (!this.written.has(id)) {
-      if (!this.agent?.alive || !isReady(this.agent)) return; // agent not up yet (or dead): reprocessed after configure; left unacked so the backend keeps it
+      if (!this.agent?.alive || !this.agent.ready) return; // agent not up yet (or dead): reprocessed after configure; left unacked so the backend keeps it
       // A notify never goes into a running turn: the CLI would fold it in as a side note the agent can skip. The backend holds them
       // mid-turn too, but it cannot see a turn the agent starts itself (a background task finished) until that turn's first event
       // arrives. Left unwritten and unacked; the next idle walks the commands again.
@@ -427,16 +393,16 @@ export class Bridge {
     this.pipeline.flushDelta();
     await this.persistSession();
     this.pipeline.control({ t: "ack", id: cid });
-    // The shared protocol is gaining an optional `cid` on `flushed` (echo of the flush command); older backends strip it.
-    this.pipeline.control({ t: "flushed", cid: flushCid } as Exclude<FromBridge, { t: "event" }>, true);
+    this.pipeline.control({ t: "flushed", cid: flushCid }, true);
   }
 
   /** The CLI appends its transcript as it goes; make sure the OS has it (and the working tree) on disk before the box pauses. */
   private async persistSession() {
     const id = this.agent?.sessionId ?? this.lastSessionId;
+    const transcripts = PROVIDERS[this.provider].transcripts;
     try {
-      if (id && this.agentCtx) {
-        for (const f of findTranscripts(configDirOf(this.agentCtx.env), id)) {
+      if (id && this.agentCtx && transcripts) {
+        for (const f of transcripts(this.agentCtx.env, id)) {
           const fd = openSync(f, "r");
           try {
             fsyncSync(fd);
@@ -510,7 +476,7 @@ export class Bridge {
     if (this.agent?.alive && key === this.agentKey) {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
       this.pipeline.control({ t: "ack", id: cid });
-      if (isReady(this.agent)) this.pipeline.control({ t: "ready" }, true);
+      if (this.agent.ready) this.pipeline.control({ t: "ready" }, true);
       return;
     }
     await this.stopForRestart();
@@ -520,24 +486,16 @@ export class Bridge {
     env.DORKS_SOCK = this.rpc.sockPath; // how `dorks`, the gh shim and hooks (children of the CLI) find this process
     // The owner's MCP servers (Customize): the config file names them with `${DORKS_MCP_…}` references the CLI expands from this env.
     Object.assign(env, userMcp.env);
-    writeClaudeMcpConfig(this.cfg.stateDir, this.self, this.rpc.sockPath, userMcp.config);
     this.userMcp = userMcp.config;
     this.agentCtx = { dir, env };
     this.setBuild(cfg);
     this.agentKey = key;
     this.provider = provider;
+    this.agentConfig = cfg;
     this.role = cfg.role ?? null;
-    this.mode = cfg.mode ?? "code";
-    this.codexModel = cfg.codexModel;
-    this.codexAuth = this.redacted(cfg.codexAuth);
-    this.claudeModel = { model: cfg.model, effort: cfg.effort, fast: cfg.fast, codeMode: cfg.codeMode };
+    this.nameFrom = cfg.nameFrom ?? null;
     this.startAgent(this.resumableSession(provider, env, cfg.resumeSessionId), []);
     this.pipeline.control({ t: "ack", id: cid });
-    this.nameFrom = cfg.nameFrom ?? null;
-    if (provider === "claude") {
-      this.pipeline.control({ t: "ready" }, true);
-      this.name();
-    }
     this.process(); // messages that arrived before the agent was up, and interrupts deferred during configure
   }
 
@@ -560,12 +518,6 @@ export class Bridge {
       this.redactor.addAll(Object.values(s.headers));
     }
     this.mcpProxy.set(proxied);
-  }
-
-  /** Codex's access token, known to the redactor before anything can print it. */
-  private redacted<T extends { accessToken: string } | undefined>(auth: T): T {
-    if (auth) this.redactor.add(auth.accessToken);
-    return auth;
   }
 
   /** Config changed (a new model, say): restart on the same session, but never mid-turn. Messages queue behind this job, so the next one goes to the restarted agent. */
@@ -592,12 +544,13 @@ export class Bridge {
   }
 
   /**
-   * The session to resume. The backend remembers a session id, but the box may have been recreated without its disk: --resume would
-   * fail and the user's message with it. Only resume what is really on disk.
+   * The session to resume. The backend remembers a session id, but the box may have been recreated without its disk: resuming would
+   * fail and the user's message with it. Only resume what is really on disk (for an agent whose transcripts the bridge can see).
    */
-  private resumableSession(provider: string, env: NodeJS.ProcessEnv, remembered: string | null): string | null {
+  private resumableSession(provider: Provider, env: NodeJS.ProcessEnv, remembered: string | null): string | null {
     const resume = this.lastSessionId ?? remembered;
-    if (provider === "claude" && resume && findTranscripts(configDirOf(env), resume).length === 0) {
+    const transcripts = PROVIDERS[provider].transcripts;
+    if (transcripts && resume && transcripts(env, resume).length === 0) {
       this.log("session transcript not found on this box, starting a fresh session");
       this.lastSessionId = null;
       return null;
@@ -607,22 +560,16 @@ export class Bridge {
 
   private startAgent(resume: string | null, resend: string[]) {
     const { dir, env } = this.agentCtx!;
-    const shared = {
-      cwd: dir,
-      env,
-      resumeSessionId: resume,
-      runAs: this.runAs,
-      redactor: this.redactor,
-      log: this.log,
-      onRaw: (raw: unknown) => {
+    const host: AgentHost = {
+      onRaw: (raw) => {
         const sid = agent.sessionId;
         if (sid) this.lastSessionId = sid;
         this.hooks.activity.ingest(raw); // the turn's tool calls, for the verify gate
         this.pipeline.ingest(this.inputs.scrubDeep(raw)); // a secure input never reaches the transcript
         // A turn boundary: a notify held back while the agent was busy (see deliver) can go out now.
-        if (isIdleEvent(raw) && this.agent === agent) this.process();
+        if (isIdle(raw) && this.agent === agent) this.process();
       },
-      onExit: ({ code, stderrTail, resumeMissing, pending }: { code: number | null; stderrTail: string; resumeMissing: boolean; pending: string[] }) => {
+      onExit: ({ code, stderrTail, resumeMissing, pending }) => {
         if (this.agent === agent) this.agent = null;
         if (resumeMissing) {
           // Raced the preflight (or the transcript was unreadable): retry once on a fresh session, replaying what it never answered.
@@ -635,122 +582,52 @@ export class Bridge {
         this.log("agent exited, code", code);
         this.pipeline.control({ t: "agent_exited", code, stderrTail }, true);
       },
+      onReady: () => {
+        this.pipeline.control({ t: "ready" }, true);
+        this.process();
+        this.name();
+      },
+      onIssue: (message) => this.pipeline.control({ t: "codex_issue", message: message.slice(0, 1000) }, true),
+      control: (frame) => this.pipeline.control(frame, true),
+      // Claude Code runs these as hooks; the other agents' turns, tool calls and sessions are seen on their streams, so the bridge calls
+      // the hooks itself. Hooks fail open and log their own errors.
+      turnFinished: async (sessionId, turn) => {
+        const result = obj(await this.hooks.methods["hook.stop"]({ session_id: sessionId, ...turn }));
+        return typeof result.reason === "string" ? result.reason : null;
+      },
+      // A push to the branch of a PR that already merged or closed is told to the agent at once (mid-turn, it steers when it can): these
+      // agents have no hook that runs before a command (push-guard.ts).
+      onShell: (command, output, cwd) => {
+        void this.hooks.methods["hook.postToolUse"]({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout: output } });
+        void this.hooks
+          .afterShell(command, cwd || dir)
+          .then((warning) => (warning && this.agent === agent ? agent.sendUserMessage(warning) : undefined))
+          .catch(() => this.log("could not tell the agent about its push to an ended PR"));
+      },
+      sessionContext: async () => {
+        const out = obj(await this.hooks.methods["hook.sessionStart"]({}));
+        const context = obj(out.hookSpecificOutput).additionalContext;
+        return typeof context === "string" && context ? context : null;
+      },
     };
-    const stopReason = async (sessionId: string, turn: { stop_hook_active?: boolean; last_assistant_message?: string } = {}) => {
-      const result = await this.hooks.methods["hook.stop"]({ session_id: sessionId, ...turn });
-      return result && typeof result === "object" && "reason" in result && typeof result.reason === "string" ? result.reason : null;
+    const ctx: AgentContext = {
+      cwd: dir,
+      env,
+      resumeSessionId: resume,
+      runAs: this.runAs,
+      redactor: this.redactor,
+      log: this.log,
+      host,
+      configure: this.agentConfig!,
+      bridge: this.cfg,
+      self: this.self,
+      sock: this.rpc.sockPath,
+      userMcp: this.userMcp,
+      skillsDir: join(this.skillsParent(env), "skills"),
+      guidance: standingGuidance(this.role, !!this.cfg.local),
+      backend: { getImage: (id) => this.t.getImage(id), codexToken: () => this.t.codexToken() },
     };
-    const onReady = () => {
-      this.pipeline.control({ t: "ready" }, true);
-      this.process();
-      this.name();
-    };
-    const sessionContext = async () => {
-      const out = obj(await this.hooks.methods["hook.sessionStart"]({}));
-      const context = obj(out.hookSpecificOutput).additionalContext;
-      return typeof context === "string" && context ? context : null;
-    };
-    // Claude Code runs these as hooks; the other agents' finished tool calls arrive on their event streams, so the bridge calls them itself.
-    // Hooks fail open and log their own errors.
-    // A push to the branch of a PR that already merged or closed is told to the agent at once (mid-turn, it steers): these agents
-    // have no hook that runs before a command (push-guard.ts).
-    const followShell = (command: string, output: string, cwd?: string) => {
-      void this.hooks.methods["hook.postToolUse"]({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout: output } });
-      void this.hooks
-        .afterShell(command, cwd || dir)
-        .then((warning) => (warning && this.agent === agent ? agent.sendUserMessage(warning) : undefined))
-        .catch(() => this.log("could not tell the agent about its push to an ended PR"));
-    };
-    const onShell = (command: string, output: string) => {
-      this.hooks.activity.shell(command);
-      followShell(command, output);
-    };
-    const onIssue = (message: string) => this.pipeline.control({ t: "codex_issue", message: message.slice(0, 1000) }, true);
-    const agent: AnyAgent =
-      this.provider === "antigravity"
-        ? new AntigravityAgent({
-            ...shared,
-            model: this.claudeModel.model,
-            mcpCommand: this.self,
-            sock: this.rpc.sockPath,
-            userMcp: this.userMcp,
-            skillsDir: join(this.skillsParent(env), "skills"),
-            local: !!this.cfg.local,
-            system: agentSystem(this.role, !!this.cfg.local),
-            onModels: (models) => this.pipeline.control({ t: "agent_models", models: models.map((m) => ({ ...m, efforts: [] })), effort: null }, true),
-            onIssue,
-            onReady,
-            onTurnFinished: stopReason,
-            onShell,
-            sessionContext,
-          })
-        : this.provider === "opencode"
-          ? new OpenCodeAgent({
-              ...shared,
-              model: this.claudeModel.model,
-              mcpCommand: this.self,
-              sock: this.rpc.sockPath,
-              userMcp: this.userMcp,
-              skillsDir: join(this.skillsParent(env), "skills"),
-              stateDir: this.cfg.stateDir,
-              system: agentSystem(this.role, !!this.cfg.local),
-              onModels: (models) =>
-                this.pipeline.control(
-                  { t: "agent_models", models: models.slice(0, 100).map((model) => ({ model, name: model.slice(model.indexOf("/") + 1).slice(0, 80), efforts: [] })), effort: null },
-                  true,
-                ),
-              onIssue,
-              onReady,
-              onTurnFinished: stopReason,
-              onShell,
-              sessionContext,
-            })
-          : this.provider === "codex"
-            ? new CodexAgent({
-                ...shared,
-                loadImage: (id) => this.t.getImage(id),
-                model: this.codexModel,
-                auth: this.codexAuth,
-                refreshAuth: async () => (this.codexAuth = await this.t.codexToken()),
-                mcpCommand: this.self,
-                sock: this.rpc.sockPath,
-                userMcp: this.userMcp,
-                skillsDir: join(this.skillsParent(env), "skills"),
-                local: !!this.cfg.local,
-                system: agentSystem(this.role, !!this.cfg.local),
-                onModels: (models, effort) => this.pipeline.control({ t: "agent_models", models, effort }, true),
-                onUnavailable: (models) => this.pipeline.control({ t: "codex_models", models }, true),
-                onCommands: (commands) => this.pipeline.control({ t: "agent_commands", commands }, true),
-                onIssue,
-                onReady,
-                onTurnFinished: (sessionId, turn) => stopReason(sessionId, { stop_hook_active: turn.continued, last_assistant_message: turn.lastMessage }),
-                // Its tool calls reach the verify gate from the stream (onRaw): only the PR follow-up is left to run here.
-                onShell: followShell,
-                sessionContext,
-              })
-            : new Agent({
-                ...shared,
-                loadImage: (id) => this.t.getImage(id),
-                bin: this.cfg.claudeBin,
-                permissionMode: this.cfg.permissionMode,
-                // A local dork has no sandbox desktop, and its own words about where it runs (guidance.ts, LOCAL_GUIDANCE).
-                extraArgs: [
-                  ...(this.cfg.local ? [] : computerArgs()),
-                  ...crewArgs(this.role),
-                  ...(this.cfg.local ? ["--append-system-prompt", LOCAL_GUIDANCE] : []),
-                  ...(this.cfg.skillsRoot ? ["--add-dir", this.cfg.skillsRoot] : []),
-                  ...this.cfg.claudeExtraArgs,
-                ],
-                model: this.claudeModel.model,
-                effort: this.claudeModel.effort,
-                onCommands: (commands) => this.pipeline.control({ t: "agent_commands", commands }, true),
-                onModels: (models) => {
-                  const effort = this.claudeModel.effort;
-                  this.pipeline.control({ t: "agent_models", models, effort: effort && (EFFORTS as readonly string[]).includes(effort) ? (effort as EffortLevel) : null }, true);
-                },
-                settingsFile: settingsPath(this.cfg.stateDir, this.claudeModel),
-                mcpConfigFile: mcpConfigPath(this.cfg.stateDir),
-              });
+    const agent = PROVIDERS[this.provider].create(ctx);
     this.agent = agent;
     this.watchFiles(dir);
     void this.hooks.turnBoundary(); // the verify gate judges each turn against the trees as they are now
@@ -768,18 +645,13 @@ export class Bridge {
   }
 
   // ------------------------------------------------------------------ verify judge
-  /** One answer from a small model beside the agent (Haiku, or Codex's lightest model on a side thread; never in its session), as the dork's title is made. */
+  /** One answer from the small model beside the agent (agent.oneShot), for an agent with the verify gate. */
   private async judge(prompt: string): Promise<string | null> {
     const agent = this.agent;
-    if (!this.agentCtx || !(agent instanceof Agent || agent instanceof CodexAgent)) return null;
-    const { env } = this.agentCtx;
-    const reply =
-      agent instanceof CodexAgent
-        ? agent.oneShot(prompt, JUDGE_TIMEOUT_MS)
-        : claudeOneShot({ bin: this.cfg.claudeBin, env, cwd: this.runAs?.home ?? env.HOME ?? this.cfg.stateDir, runAs: this.runAs, prompt });
+    if (!agent || !PROVIDERS[this.provider].capabilities.verifyGate) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await Promise.race([reply, new Promise<null>((r) => (timer = setTimeout(() => r(null), JUDGE_TIMEOUT_MS)))]);
+      return await Promise.race([agent.oneShot(prompt, JUDGE_TIMEOUT_MS), new Promise<null>((r) => (timer = setTimeout(() => r(null), JUDGE_TIMEOUT_MS)))]);
     } finally {
       clearTimeout(timer);
     }
@@ -790,13 +662,11 @@ export class Bridge {
   private name() {
     const message = this.nameFrom;
     const agent = this.agent;
-    if (!message || this.naming || !agent || !this.agentCtx) return;
+    if (!message || this.naming || !agent) return;
     this.naming = true;
     this.nameFrom = null;
-    const prompt = titlePrompt(message);
-    const { env } = this.agentCtx;
-    const reply = agent instanceof Agent ? claudeOneShot({ bin: this.cfg.claudeBin, env, cwd: this.runAs?.home ?? env.HOME ?? this.cfg.stateDir, runAs: this.runAs, prompt }) : agent.oneShot(prompt);
-    void reply
+    void agent
+      .oneShot(titlePrompt(message))
       .then((raw) => {
         const text = cleanTitle(raw ?? "");
         if (text) this.pipeline.control({ t: "title", text }, true);

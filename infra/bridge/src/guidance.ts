@@ -1,5 +1,8 @@
+import { existsSync } from "node:fs";
+import type { CrewRole } from "@dorks/shared";
+
 /**
- * Standing instructions for every agent session (Claude: `--append-system-prompt`; Codex: `developerInstructions`). The chat shows
+ * Standing instructions for every agent session (`standingGuidance`). The chat shows
  * an agent's progress messages and tool activity folded behind a "Worked for …" checkpoint and the turn's final answer (its last message with no
  * tool call after it) in full, so the final answer must stand on its own.
  */
@@ -115,3 +118,32 @@ export const WORKER_GUIDANCE = [
   "Stay inside the task's boundaries; other workers may be changing other parts of the repo. To ask the coordinator or another worker something",
   "mid-task, use the dorks `dork_send` tool (`dork_list` shows your crew); do not use it for status updates.",
 ].join(" ");
+
+/** Boat's Cua Driver (docs/computer-use.md): present on every Boat sandbox, absent in the simulator and on a dev machine. */
+export const BOAT_COMPUTER_DRIVER = "/opt/ascii/cua-driver/cua-driver";
+
+/**
+ * Boat registers its `computer` MCP server where the agent loads it (Claude Code's ~/.claude.json, Codex's config.toml), so the tools are
+ * already there. This only tells the agent the screen exists and that the owner is watching it, so it reaches for it to check its own work.
+ */
+export const COMPUTER_PROMPT = [
+  "This sandbox has a Linux desktop (1920x1080, Google Chrome) that you drive with the `mcp__computer__*` tools: get_desktop_state for a screenshot,",
+  "get_window_state for a window's elements, click/type_text/hotkey, launch_app, and browser_navigate/get_browser_state for Chrome.",
+  "The owner watches this screen live in the Computer tab. Use it to look at what you build (open your dev server in Chrome) and for",
+  "tasks that need a GUI or a real browser; prefer the shell for everything else. To show the user a screenshot in the chat, use",
+  "`mcp__dorks__screenshot_share` (the computer tools' screenshots reach only you).",
+].join(" ");
+
+/**
+ * The standing instructions, one part each: Claude Code gets each as an `--append-system-prompt`, Codex as the thread's developer
+ * instructions, OpenCode as its system prompt and Antigravity as an always-on rule. A local dork (docs/local-dorks.md) has no sandbox
+ * desktop, and its own words about where it runs, last so they win.
+ */
+export function standingGuidance(role: CrewRole | null, local: boolean, driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER)): string[] {
+  return [
+    `${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE}`,
+    role === "coordinator" ? COORDINATOR_GUIDANCE : role === "worker" ? WORKER_GUIDANCE : "",
+    driverPresent ? COMPUTER_PROMPT : "",
+    local ? LOCAL_GUIDANCE : "",
+  ].filter(Boolean);
+}

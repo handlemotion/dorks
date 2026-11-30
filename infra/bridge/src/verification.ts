@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, realpathSync, readdirSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { BoxGit } from "./box-git";
+import { signalGroup, stopGroup } from "./process-group";
 import { listening, type ServiceStatus } from "./services";
 
 // The Verification's A/B run on the box (docs/services.md, "Verification"; dorks-cloud docs/prod-like-testing.md, "Gate"): the
@@ -376,7 +378,7 @@ function sh(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: num
     const keep = (d: Buffer) => (tail = (tail + d.toString()).slice(-4000));
     child.stdout!.on("data", keep);
     child.stderr!.on("data", keep);
-    const timer = setTimeout(() => killGroup(child), timeoutMs);
+    const timer = setTimeout(() => child.pid && signalGroup(child.pid, "SIGTERM"), timeoutMs);
     child.on("error", (e) => (clearTimeout(timer), rej(new PlanError(`\`${command}\` in ${cwd} could not start: ${e.message}`))));
     child.on("exit", (code, signal) => {
       clearTimeout(timer);
@@ -388,29 +390,9 @@ function sh(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: num
   });
 }
 
-function killGroup(child: ChildProcess, signal: NodeJS.Signals = "SIGTERM") {
-  try {
-    process.kill(-child.pid!, signal);
-  } catch {}
-}
-
-/** Whether any process of the child's group is alive (the shell may be gone while the server it started still holds the port). */
-function groupAlive(child: ChildProcess): boolean {
-  try {
-    process.kill(-child.pid!, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/** Stops the child's whole process group and waits until none of it is left (5 s, then SIGKILL), so the port is free for the next half. */
+/** Stops the child's whole process group (process-group.ts), so the port is free for the next half. */
 async function stop(child: ChildProcess) {
-  if (!child.pid || !groupAlive(child)) return;
-  killGroup(child);
-  for (const end = Date.now() + 5_000; Date.now() < end && groupAlive(child);) await new Promise((r) => setTimeout(r, 50));
-  if (groupAlive(child)) killGroup(child, "SIGKILL");
-  for (const end = Date.now() + 2_000; Date.now() < end && groupAlive(child);) await new Promise((r) => setTimeout(r, 50));
+  if (child.pid) await stopGroup(child.pid);
 }
 
 const START_MS = 120_000;
@@ -446,16 +428,11 @@ async function start(spec: ServiceSpec, dir: string, env: NodeJS.ProcessEnv, log
   throw new PlanError(`the service did not answer ${url} below 500 within ${START_MS / 1000} s (last: ${last}):\n${tail.trim().split("\n").slice(-15).join("\n")}`);
 }
 
+/** Git as this process's user: the MCP server runs as the agent's. */
 async function git(dir: string, ...args: string[]): Promise<string> {
-  return new Promise((res, rej) => {
-    const c = spawn("git", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    let err = "";
-    c.stdout.on("data", (d) => (out += d));
-    c.stderr.on("data", (d) => (err += d));
-    c.on("error", (e) => rej(new PlanError(`git ${args.join(" ")}: ${e.message}`)));
-    c.on("exit", (code) => (code === 0 ? res(out.trim()) : rej(new PlanError(`git ${args.join(" ")}: ${err.trim() || `exit ${code}`}`))));
-  });
+  const r = await new BoxGit(process.env).run(args, dir, 15 * 60_000);
+  if (r.code !== 0) throw new PlanError(`git ${args.join(" ")}: ${r.stderr.trim() || `exit ${r.code}`}`);
+  return r.stdout.trim();
 }
 
 /** The PR's base: the merge base of HEAD with the remote's default branch (or `baseRef`). */

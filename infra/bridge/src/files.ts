@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { MAX_FILE_BYTES, MAX_FILE_PATHS } from "@dorks/shared";
-import { gitEnv, runGit } from "./git";
+import { BoxGit } from "./box-git";
 import type { Identity } from "./runas";
 
 // The repository's files for the composer's `@` menu (docs/architecture.md, "Mentions"): `git ls-files` in the agent's working tree,
@@ -11,9 +11,8 @@ export interface FileListing {
   truncated: boolean;
 }
 
-/** `git ls-files -z` output as paths, capped by count and bytes. Directories first by depth is the UI's job; this keeps git's order. */
-export function parseListing(stdout: string): FileListing {
-  const all = stdout.split("\0").filter(Boolean);
+/** The tree's paths (BoxGit.files), capped by count and bytes. Directories first by depth is the UI's job; this keeps git's order. */
+function parseListing(all: string[]): FileListing {
   const paths: string[] = [];
   let bytes = 0;
   for (const p of all) {
@@ -26,11 +25,14 @@ export function parseListing(stdout: string): FileListing {
 }
 
 export class FileWatcher {
+  private git: BoxGit;
   private timer: NodeJS.Timeout | null = null;
   private last = "";
   private busy = false;
 
-  constructor(private o: { dir: string; baseEnv: NodeJS.ProcessEnv; runAs: Identity | null; send: (listing: FileListing) => void; everyMs?: number }) {}
+  constructor(private o: { dir: string; baseEnv: NodeJS.ProcessEnv; runAs: Identity | null; send: (listing: FileListing) => void; everyMs?: number }) {
+    this.git = new BoxGit(o.baseEnv, o.runAs);
+  }
 
   start() {
     if (this.timer) return;
@@ -49,9 +51,9 @@ export class FileWatcher {
     if (this.busy) return;
     this.busy = true;
     try {
-      const r = await runGit(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"], this.o.dir, gitEnv(this.o.baseEnv, this.o.runAs), this.o.runAs, 20_000);
-      if (r.code !== 0) return;
-      const listing = parseListing(r.stdout);
+      const files = await this.git.files(this.o.dir);
+      if (!files) return;
+      const listing = parseListing(files);
       const digest = createHash("sha256").update(JSON.stringify(listing)).digest("hex");
       if (digest === this.last) return;
       this.last = digest;

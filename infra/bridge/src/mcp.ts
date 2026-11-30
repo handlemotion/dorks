@@ -17,6 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
+import { BoxGit } from "./box-git";
 import { describeRpcError, listLine, socketOf } from "./dorks";
 import { parsePrRef, prLabel, samePr } from "./pr-ref";
 import type { ShownPreview } from "./previews";
@@ -1163,18 +1164,14 @@ async function refuseStale(path: string) {
   } catch {
     return; // readImage says there is no file
   }
-  let files: string[];
-  let root: string;
-  try {
-    const git = (args: string[]) => run("git", args, { cwd: process.cwd(), timeout: 5_000 }).then((r) => r.stdout.toString());
-    root = (await git(["rev-parse", "--show-toplevel"])).trim();
-    files = (await git(["status", "--porcelain=v1", "--untracked-files=all"]))
-      .split("\n")
-      .map((l) => l.slice(3).trim())
-      .filter(Boolean);
-  } catch {
-    return;
-  }
+  const git = new BoxGit(process.env);
+  const root = (await git.read(["rev-parse", "--show-toplevel"], process.cwd(), 5_000))?.trim();
+  const status = root ? await git.read(["status", "--porcelain=v1", "--untracked-files=all"], root, 5_000) : null;
+  if (!root || status === null) return;
+  const files = status
+    .split("\n")
+    .map((l) => l.slice(3).trim())
+    .filter(Boolean);
   const changed = newestChange(root, files);
   if (changed > taken) {
     throw new ToolError(

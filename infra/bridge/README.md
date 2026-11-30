@@ -180,22 +180,23 @@ the Claude child's environment (they are children of it).
   `dorks: …` line on stderr and never changes gh's exit code. Agents never open drafts: it drops `--draft` (and `gh pr create`'s `-d`) from `gh pr create` and `gh stack submit`, with one `dorks:` line saying so, unless `DORKS_DRAFT_PRS=1` is in the box's environment (a shared variable is how an owner sets it); without `DORKS_SOCK` (not in a box) it is a silent pass-through. Do not install the shim as
   a *copy*: it finds itself by real path, so use the symlink.
 
-**Hooks** (`src/hooks.ts`, `src/hook-cli.ts`, `src/work-scan.ts`). Claude Code calls back into the bridge at three points. At `start()` the bridge writes
+**Hooks** (`src/hooks.ts`, `src/hook-cli.ts`, `src/work-scan.ts`). Claude Code calls back into the bridge at four points. At `start()` the bridge writes
 `<state>/claude-settings.json`, and the agent is started with `claude --settings <that file>`:
 
 ```json
 { "attribution": { "commit": "", "pr": "" },
   "hooks": {
-  "Stop":         [{ "hooks": [{ "type": "command", "command": "'<node>' '<cli.mjs>' dorks hook stop", "timeout": 30 }] }],
-  "PostToolUse":  [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "… dorks hook post-tool-use", "timeout": 15 }] }],
+  "Stop":         [{ "hooks": [{ "type": "command", "command": "'<node>' '<cli.mjs>' dorks hook stop", "timeout": 60 }] }],
+  "PreToolUse":   [{ "matcher": "*", "hooks": [{ "type": "command", "command": "… dorks hook pre-tool-use", "timeout": 20 }] }],
+  "PostToolUse":  [{ "matcher": "*", "hooks": [{ "type": "command", "command": "… dorks hook post-tool-use", "timeout": 15 }] }],
   "SessionStart": [{ "matcher": "startup|resume|compact", "hooks": [{ "type": "command", "command": "… dorks hook session-start", "timeout": 10 }] }]
 } }
 ```
 
 `--settings` is applied above the user's and the project's settings files, and hooks from every source run, so a repo's own `.claude/settings.json` hooks still
 fire next to these (checked with the real CLI, and asserted in the live test). The command goes through the bundle's absolute path (the same `[node, cli.mjs]`
-as the git credential helper) in its `dorks` role, so it does not depend on `PATH` inside the hook's shell. `dorks hook <stop|post-tool-use|session-start>` reads the hook
-JSON on stdin, calls `hook.stop` / `hook.postToolUse` / `hook.sessionStart` on `DORKS_SOCK` and prints the answer. **It fails open:** no socket, an unreachable or
+as the git credential helper) in its `dorks` role, so it does not depend on `PATH` inside the hook's shell. `dorks hook <stop|pre-tool-use|post-tool-use|session-start>` reads the hook
+JSON on stdin, calls `hook.stop` / `hook.preToolUse` / `hook.postToolUse` / `hook.sessionStart` on `DORKS_SOCK` and prints the answer. **It fails open:** no socket, an unreachable or
 slow bridge, an error answer, unreadable input or any exception ends in exit 0 with no output, which Claude Code reads as "no opinion", so a broken hook never wedges
 the agent. A handler that throws on the bridge side does the same (one `hook … failed: <error name>` log line).
 
@@ -208,9 +209,14 @@ session started in Code Mode resumes only with it on; the bridge writes one file
 
 | Hook | What the bridge does |
 |---|---|
-| `Stop` | The "done" gate. Scans the git repositories under the workdir (`<workdir>/*/*`, up to three levels, not into repos, `node_modules` or dot dirs) with local git reads only: **unpushed** (a branch with commits its upstream, or `origin/<branch>` if pushed without `-u`, does not have), **unpublished** (a branch with no remote counterpart and commits beyond the default branch; a branch that merely tracks the default branch counts as having no upstream), and **no PR** (a pushed branch with commits beyond the default branch and no pull request: first the cached subscriptions by `headRef`, else `gh pr list --head` through the real `gh` with the bridge's token; "any state", so merged or closed branches are not nagged about; unknown when gh or the network fails, which never blocks). A branch whose remote branch is gone is skipped. If anything is **new** it answers `{"decision":"block","reason":…}`: validate locally (tests, typecheck, lint for what changed, using the repo's scripts), push, open a PR with `gh pr create`, or explain why it is intentionally not pushing. Otherwise it answers nothing, whether or not subscriptions are active. |
-| `PostToolUse` (`Bash`) | Backs up the shim, which only watches gh when stdout is not a terminal. After a command that matches `gh … pr create` / `gh stack submit` it subscribes (`source: "auto"`) to the PR URLs in the tool's stdout and stderr, unless the list already has them. After `gh … pr close` it unsubscribes from `Closed pull request owner/name#n` as gh prints it. A `gh … pr merge` keeps the subscription: the server's poller ingests the merge, ends the subscription and starts following the ship. Repos are compared case-insensitively. It never returns anything, so the tool result is untouched. |
+| `Stop` | The "done" gates, one block. **Verify** (Claude and Codex; `src/verify.ts`): a turn that changed code and was not exercised against the running software is sent back once with what to start and exercise, judged by a small model beside the agent. **Ship**: scans the git repositories under the workdir (`<workdir>/*/*`, up to three levels, not into repos, `node_modules` or dot dirs) with local git reads only: **unpushed** (a branch with commits its upstream, or `origin/<branch>` if pushed without `-u`, does not have), **unpublished** (a branch with no remote counterpart and commits beyond the default branch; a branch that merely tracks the default branch counts as having no upstream), and **no PR** (a pushed branch with commits beyond the default branch and no pull request: first the cached subscriptions by `headRef`, else `gh pr list --head` through the real `gh` with the bridge's token; "any state", so merged or closed branches are not nagged about; unknown when gh or the network fails, which never blocks). A branch whose remote branch is gone is skipped. If anything is **new** it answers `{"decision":"block","reason":…}`: validate locally (tests, typecheck, lint for what changed, using the repo's scripts), push, open a PR with `gh pr create`, or explain why it is intentionally not pushing. Otherwise it answers nothing, whether or not subscriptions are active. |
+| `PreToolUse` (`*`) | Fills a secure-input reference in any tool's input with the owner's value (`src/inputs.ts`). For `Bash`: holds a `git push` to the branch of a PR that already merged or closed (`src/push-guard.ts`), and the PR gate holds `gh pr create` / `gh stack submit` once per commit until the change was tested (and, on a box with the Verification, verified). |
+| `PostToolUse` (`*`) | Redacts secure inputs from any tool's output. For `Bash`, also backs up the shim, which only watches gh when stdout is not a terminal. After a command that matches `gh … pr create` / `gh stack submit` it subscribes (`source: "auto"`) to the PR URLs in the tool's stdout and stderr, unless the list already has them. After `gh … pr close` it unsubscribes from `Closed pull request owner/name#n` as gh prints it. A `gh … pr merge` keeps the subscription: the server's poller ingests the merge, ends the subscription and starts following the ship. Repos are compared case-insensitively. It never returns anything, so the tool result is untouched. |
 | `SessionStart` | `hookSpecificOutput.additionalContext`: the subscribed PRs (`repo#n "title": CI, review, mergeable, CI fix attempts n/2, STALLED`) and a short "how autonomy works here" guide (the `<dorks-event>` turns, validate locally before pushing, `dorks pr sub/unsub/list`, ask to merge with `pr_merge_request` when ready, merge yourself only a PR the user told you to merge). |
+
+The gh shim asks for the same PR gate itself (`hook.prGate`, before `gh pr create` or `gh stack submit`), for agents with no `PreToolUse` hook; a
+commit that passed it once passes at once. Codex, OpenCode and Antigravity have no settings file: the bridge calls `hook.stop`, `hook.postToolUse` and
+`hook.sessionStart` itself from their event streams (`src/turn-runner.ts`), and passes `stop_hook_active` for a turn the Stop gate started.
 
 **The Stop gate cannot loop.** `stop_hook_active: true` (Claude Code is already continuing because a Stop hook blocked) always allows the stop. Beyond that,
 a condition (`kind`, repository directory, branch) is raised **once per session**: the set of raised conditions is persisted in `stop-gate.json` (the bridge restarts

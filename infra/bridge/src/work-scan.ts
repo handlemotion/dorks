@@ -1,7 +1,4 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
-import { gitEnv, runGit } from "./git";
-import { validRepo } from "./pr-ref";
+import { BoxGit, findRepos } from "./box-git";
 import type { Identity } from "./runas";
 
 // What the Stop gate looks at: the git repositories under the workdir, and work in them that has not reached GitHub. Local reads only
@@ -40,37 +37,8 @@ export interface ScanOptions {
   prStatus: (repo: string, branch: string) => Promise<BranchPrStatus | null>;
 }
 
-const GIT_TIMEOUT_MS = 10_000;
-/** workDir/<owner>/<name> is the layout the bridge clones into; the agent may nest a little deeper. */
-const MAX_DEPTH = 3;
 /** A runaway box should not turn one Stop into dozens of `gh` calls. */
 const MAX_PR_LOOKUPS = 10;
-
-/** Directories with a `.git` directory below `root`, without descending into them (worktrees and submodules have a `.git` file: their branches are the owner repo's). */
-export function findRepos(root: string, depth = MAX_DEPTH): string[] {
-  let entries;
-  try {
-    entries = readdirSync(root, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  if (entries.some((e) => e.name === ".git" && e.isDirectory())) return [root];
-  if (depth === 0) return [];
-  return entries.filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules").flatMap((e) => findRepos(join(root, e.name), depth - 1));
-}
-
-/** `owner/name` from an https, ssh or file remote URL. */
-export function repoFromUrl(url: string | null): string | null {
-  if (!url) return null;
-  const repo = url
-    .replace(/\/+$/, "")
-    .replace(/\.git$/, "")
-    .split(/[/:]/)
-    .filter(Boolean)
-    .slice(-2)
-    .join("/");
-  return validRepo(repo) ? repo : null;
-}
 
 const commits = (n: number) => `${n} ${n === 1 ? "commit" : "commits"}`;
 
@@ -99,16 +67,12 @@ interface PushedCandidate {
   headSha: string;
 }
 
-async function scanRepo(dir: string, o: ScanOptions): Promise<{ done: Finding[]; pushed: PushedCandidate[] }> {
-  const env = gitEnv(o.env, o.runAs);
-  const out = async (...args: string[]) => {
-    const r = await runGit(["--no-optional-locks", ...args], dir, env, o.runAs, GIT_TIMEOUT_MS); // never take index.lock from under the agent
-    return r.code === 0 ? r.stdout.trim() : null;
-  };
+async function scanRepo(dir: string, git: BoxGit): Promise<{ done: Finding[]; pushed: PushedCandidate[] }> {
+  const out = async (...args: string[]) => (await git.read(args, dir))?.trim() ?? null;
   const count = async (range: string) => Number(await out("rev-list", "--count", range)) || 0;
   const exists = async (ref: string) => (await out("rev-parse", "--verify", "--quiet", ref)) !== null;
 
-  const repo = repoFromUrl(await out("config", "--get", "remote.origin.url"));
+  const repo = await git.origin(dir);
   // The default branch: what origin/HEAD points to, else origin/main or origin/master. Without one, "beyond the default branch" is unknowable.
   let base = await out("symbolic-ref", "--short", "refs/remotes/origin/HEAD");
   for (const guess of base ? [] : ["origin/main", "origin/master"]) if (await exists(`refs/remotes/${guess}`)) base = guess;
@@ -117,7 +81,6 @@ async function scanRepo(dir: string, o: ScanOptions): Promise<{ done: Finding[];
   const pushed: PushedCandidate[] = [];
   const found = (kind: FindingKind, branch: string, detail: string) => ({ kind, dir, repo, branch, detail });
   // Edits that were never committed: the commonest way to stop "done" with nothing on GitHub. Ignored files do not count.
-  // A background read: no optional locks, so it never holds index.lock while the agent runs `git add` or `git commit`.
   const status = await out("status", "--porcelain", "--untracked-files=normal");
   if (status) {
     const n = status.split("\n").length;
@@ -140,18 +103,18 @@ async function scanRepo(dir: string, o: ScanOptions): Promise<{ done: Finding[];
  * True only when `prHeadSha` exists locally and `branchSha` is not an ancestor of it (meaning commits were added beyond the PR's head).
  * When a collaborator pushed extra commits before merging (fetched or unfetched), this returns false instead of a false positive.
  */
-async function hasCommitsBeyondPr(dir: string, o: ScanOptions, branchSha: string, prHeadSha: string): Promise<boolean> {
+async function hasCommitsBeyondPr(dir: string, git: BoxGit, branchSha: string, prHeadSha: string): Promise<boolean> {
   if (!branchSha || !prHeadSha || branchSha === prHeadSha) return false;
-  const env = gitEnv(o.env, o.runAs);
-  const known = await runGit(["rev-parse", "--verify", "--quiet", `${prHeadSha}^{commit}`], dir, env, o.runAs, GIT_TIMEOUT_MS);
+  const known = await git.run(["rev-parse", "--verify", "--quiet", `${prHeadSha}^{commit}`], dir);
   if (known.code !== 0) return false;
-  const ancestor = await runGit(["merge-base", "--is-ancestor", branchSha, prHeadSha], dir, env, o.runAs, GIT_TIMEOUT_MS);
+  const ancestor = await git.run(["merge-base", "--is-ancestor", branchSha, prHeadSha], dir);
   return ancestor.code === 1;
 }
 
 /** Everything under the workdir that has not made it to a PR yet, repository by repository, branch by branch. */
 export async function scanWork(o: ScanOptions): Promise<Finding[]> {
-  const scans = await Promise.all(findRepos(o.workDir).map((dir) => scanRepo(dir, o)));
+  const git = new BoxGit(o.env, o.runAs);
+  const scans = await Promise.all(findRepos(o.workDir).map((dir) => scanRepo(dir, git)));
   const candidates = scans.flatMap((s) => s.pushed).slice(0, MAX_PR_LOOKUPS);
   const prFindings = (
     await Promise.all(
@@ -159,7 +122,7 @@ export async function scanWork(o: ScanOptions): Promise<Finding[]> {
         const status = finding.repo ? await o.prStatus(finding.repo, finding.branch) : null;
         if (!status || status.state === "open") return null;
         if (status.state === "none") return finding;
-        if (!status.headSha || !(await hasCommitsBeyondPr(finding.dir, o, headSha, status.headSha))) return null;
+        if (!status.headSha || !(await hasCommitsBeyondPr(finding.dir, git, headSha, status.headSha))) return null;
         return {
           ...finding,
           kind: "pr_ended" as const,

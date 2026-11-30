@@ -87,9 +87,9 @@ Use Boat's native desktop for both halves.
 - **UI API**: `POST /api/dorks/:id/desktop` → `{url}` with `Cache-Control: no-store` ([architecture](architecture.md)).
   - Answers `sleeping` unless the dork is `working` or `idle`. It never wakes a dork.
   - Never stores or logs the URL.
-- **Bridge** (`infra/bridge/src/claude.ts`):
+- **Bridge** (`infra/bridge/src/guidance.ts`, `standingGuidance`):
   - Boat's own `computer` server is used as is. Boat registers it for both agents: in `~/.claude.json` for Claude Code and in `~/.codex/config.toml` for Codex.
-  - When `/opt/ascii/cua-driver/cua-driver` exists, the CLI gets one `--append-system-prompt` paragraph. It says the desktop exists, that the owner watches it, and to use it to check what the agent builds.
+  - When `/opt/ascii/cua-driver/cua-driver` exists, the standing guidance gets one paragraph (Claude: an `--append-system-prompt`). It says the desktop exists, that the owner watches it, and to use it to check what the agent builds.
 - **Web** (`apps/web/src/components/ComputerView.tsx`):
   - The Computer tab shows the screen at its own 16:9, floating in the panel with 24px around it, and a bar with Take over, Reload and Open in a window.
   - It mints a URL whenever the theme or the dork's awake state changes.

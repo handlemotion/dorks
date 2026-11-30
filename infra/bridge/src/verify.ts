@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { runGit } from "./git";
+import { BoxGit, findRepos } from "./box-git";
 import type { Identity } from "./runas";
-import { findRepos } from "./work-scan";
+import { toolUses } from "./transcript";
 
 // The "test it for real" gate (docs/autonomy.md, "Live verification"): before an agent ends a turn that changed code, a small model
 // judges from what the agent did whether it exercised the change against the real running software (a started server hit with real
@@ -36,11 +36,9 @@ export class TurnActivity {
     if (this.requests.length > 3) this.requests.shift();
   }
 
-  /** One line of Claude Code's stream-json: its tool calls. Anything else is ignored. */
+  /** One line of the agent's transcript (transcript.ts): its tool calls. Anything else is ignored. */
   ingest(raw: unknown) {
-    const m = raw as { type?: unknown; parent_tool_use_id?: unknown; message?: { content?: unknown } };
-    if (m?.type !== "assistant" || !Array.isArray(m.message?.content)) return;
-    for (const b of m.message.content as { type?: unknown; name?: unknown; input?: unknown }[]) if (b?.type === "tool_use" && typeof b.name === "string") this.tool(b.name, b.input);
+    for (const b of toolUses(raw)) this.tool(b.name, b.input);
   }
 
   tool(name: string, input: unknown) {
@@ -48,11 +46,6 @@ export class TurnActivity {
     const edit = EDIT_TOOLS.test(name);
     const live = LIVE_TOOLS.test(name) || (LIVE_COMMAND.test(detail) && LOCAL_TARGET.test(detail));
     this.push({ text: `${name}${detail ? `: ${detail}` : ""}`, edit, live });
-  }
-
-  /** A shell command of an agent whose tool calls arrive on another stream (Codex, OpenCode, Antigravity). */
-  shell(command: string) {
-    this.tool("Bash", { command });
   }
 
   /** A service the agent started through the bridge (services.ts). */
@@ -117,19 +110,15 @@ export interface GitCtx {
   runAs: Identity | null;
 }
 
-/**
- * These reads run beside the agent (the baseline is taken in the background when a turn ends): `git status` would otherwise take
- * `.git/index.lock` to refresh the index, and the agent's next `git add` or `git commit` would fail on it.
- */
-export const READ_ONLY = ["--no-optional-locks"];
-
+/** Read beside the agent (the baseline is taken in the background when a turn ends): BoxGit.read takes no lock. */
 export async function workState(o: GitCtx): Promise<WorkState> {
   const repos: WorkState = new Map();
+  const box = new BoxGit(o.env, o.runAs);
   await Promise.all(
     findRepos(o.workDir).map(async (dir) => {
-      const git = (args: string[]) => runGit([...READ_ONLY, ...args], dir, o.env, o.runAs, GIT_TIMEOUT_MS);
+      const git = async (args: string[]) => (await box.read(args, dir, GIT_TIMEOUT_MS)) ?? "";
       const [head, status, diff] = await Promise.all([git(["rev-parse", "HEAD"]), git(["status", "--porcelain=v1", "--untracked-files=all"]), git(["diff", "HEAD"])]);
-      repos.set(dir, { head: head.stdout.trim(), hash: createHash("sha256").update(status.stdout).update("\0").update(diff.stdout).digest("hex") });
+      repos.set(dir, { head: head.trim(), hash: createHash("sha256").update(status).update("\0").update(diff).digest("hex") });
     }),
   );
   return repos;
@@ -138,12 +127,13 @@ export async function workState(o: GitCtx): Promise<WorkState> {
 /** Files that differ between two states (committed during the turn, or changed in the tree), relative to the work directory. */
 export async function changedFiles(o: GitCtx, before: WorkState, after: WorkState): Promise<string[]> {
   const out: string[] = [];
+  const box = new BoxGit(o.env, o.runAs);
   for (const [dir, now] of after) {
     const was = before.get(dir);
     if (was && was.head === now.head && was.hash === now.hash) continue;
-    const git = (args: string[]) => runGit([...READ_ONLY, ...args], dir, o.env, o.runAs, GIT_TIMEOUT_MS);
-    const committed = was?.head && was.head !== now.head ? (await git(["diff", "--name-only", was.head, "HEAD"])).stdout : "";
-    const tree = (await git(["status", "--porcelain=v1", "--untracked-files=all"])).stdout
+    const git = async (args: string[]) => (await box.read(args, dir, GIT_TIMEOUT_MS)) ?? "";
+    const committed = was?.head && was.head !== now.head ? await git(["diff", "--name-only", was.head, "HEAD"]) : "";
+    const tree = (await git(["status", "--porcelain=v1", "--untracked-files=all"]))
       .split("\n")
       .map((l) => l.slice(3).trim())
       .join("\n");
