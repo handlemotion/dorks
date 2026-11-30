@@ -855,10 +855,9 @@ const TOOLS: Tool[] = [
         verification: {
           type: "object",
           description:
-            "Verification (Dorks Teams): how sessions test this app like production. Data: the app's Postgres database, so each session gets a branch " +
-            "of scrubbed production under envVar. Run: which of the services verification_run starts for the PR's base and head, and the requests it " +
-            "replays. Fields you leave out keep their value; null removes it. Never a URL or a password (the owner gives production's read URL in " +
-            "a secure form after approving).",
+            "Verification (Dorks Teams): set the build's default service, readiness path and requests for verification_run. This works with any " +
+            "database or without one. For a masked Postgres copy, also set envVar and the database details. Repository plans override the run " +
+            "defaults field by field. Fields you leave out keep their value; null removes the settings. Never include a URL or password.",
           properties: {
             envVar: { type: "string", description: "The variable the app reads its database URL from, e.g. DATABASE_URL." },
             orm: { type: "string", description: "What talks to the database, e.g. prisma, drizzle, typeorm, knex, rails, django, sqlalchemy, pg." },
@@ -1116,7 +1115,7 @@ function describeBuild(b: MachineBuild, d: MachineDraft | null): string {
     `Repositories:\n${repoLines(b.repos)}`,
     `Services:\n${serviceLines(b.services)}`,
     ...(b.previewEnv !== undefined
-      ? [b.previewEnv ? describeVerification(b.previewEnv) : "Verification: not set up (machine_draft verification: the service verification_run starts, its load, and the app's database variable)."]
+      ? [b.previewEnv ? describeVerification(b.previewEnv) : "Verification build defaults: not set. Use machine_draft verification to set the service and load. A Postgres copy is optional."]
       : []),
     `Variables:\n${vars}`,
     `Last run: ${b.lastRun ? describeRun(b.lastRun) : "none"}`,

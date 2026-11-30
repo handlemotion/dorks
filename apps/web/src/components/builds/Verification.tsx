@@ -9,7 +9,8 @@ import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dial
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { EmptyState } from '../EmptyState'
-import { SettingsButtonRow, SettingsGroup, SettingsSection } from '../settings/kit'
+import { openExternal } from '../../lib/desktop'
+import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ROW, RowText } from './shared'
 import { Masking, ProductionDatabase, useBuildProduction } from './ProductionDatabase'
@@ -50,56 +51,84 @@ export function Verification({ build }: { build: BuildView }) {
   const production = useBuildProduction(build.id, verification !== undefined)
   if (verification === undefined) return null
   const runnable = build.services.filter((s) => s.port)
+  const repositories = build.repositoryVerification ?? []
   return (
     <>
-      <SettingsSection
-        title="Verification"
-        description="Agents compare their change with the PR's base on this machine, each on a fresh copy of this build's masked production, and post the result as a check."
-      >
-        {!verification ? (
-          <EmptyState figure="plug" title="Not set up" description={runnable.length ? 'Pick the service to start and the requests to replay.' : 'Add a service with a port first.'}>
+      <SettingsSection title="Verification" description="Agents compare their change with the PR’s base and post a check. Repository plans override the build defaults for the fields they set.">
+        {!verification && repositories.length === 0 ? (
+          <EmptyState
+            figure="plug"
+            title="No build defaults"
+            description={runnable.length ? 'Choose a default service and requests for repositories on this build.' : 'Add a service with a port to set build defaults.'}
+          >
             {runnable.length > 0 && (
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                Set up
+                Set up defaults
               </Button>
             )}
           </EmptyState>
         ) : (
           <SettingsGroup label="verification">
-            {verification.service && (
-              <div className={ROW}>
-                <CopyIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                <RowText title={<span className="font-mono text-xs">{verification.service}</span>} description={summary(verification)} />
-              </div>
-            )}
-            {(verification.load ?? []).map((r) => (
-              <div key={`${r.method ?? 'GET'} ${r.path}`} className={ROW}>
-                <code className="min-w-0 flex-1 truncate font-mono text-xs">
-                  {r.method && r.method !== 'GET' ? `${r.method} ` : ''}
-                  {r.path}
-                </code>
-                {r.route && <span className="truncate font-mono text-xs text-muted-foreground">{r.route}</span>}
-                {r.weight && r.weight !== 1 && <span className="text-xs text-muted-foreground">×{r.weight}</span>}
-              </div>
-            ))}
-            {(verification.envVar || verification.migrations || verification.seed) && (
-              <div className={ROW}>
-                <RowText
-                  title={verification.envVar ? <span className="font-mono text-xs">{verification.envVar}</span> : 'Database'}
-                  description={
-                    [verification.orm, verification.migrations ? `migrate: ${verification.migrations}` : null, verification.seed ? `seed: ${verification.seed}` : null].filter(Boolean).join(' · ') ||
-                    'A branch of scrubbed production per session'
-                  }
+            {repositories.map(({ repo, branch, path }) => {
+              const description = `${repo} · ${branch ?? 'Default branch'}`
+              return path ? (
+                <SettingsButtonRow
+                  key={repo}
+                  label={<code className="font-mono text-xs">{path}</code>}
+                  description={description}
+                  actionLabel="View file"
+                  onAction={() => openExternal(`https://github.com/${repo}/blob/${encodeURIComponent(branch ?? 'HEAD')}/${path}`)}
                 />
-              </div>
+              ) : (
+                <SettingsRow key={repo} label="Could not check for a repository plan" description={description} />
+              )
+            })}
+            {verification && <BuildDefaultsRows verification={verification} />}
+            {verification || runnable.length ? (
+              <SettingsButtonRow label="Build defaults" actionLabel={verification ? 'Edit' : 'Set up'} variant="outline" onAction={() => setEditing(true)} />
+            ) : (
+              <SettingsRow label="Build defaults" description="Add a service with a port to set build defaults." />
             )}
-            <SettingsButtonRow label="The service, its requests and its data" actionLabel="Edit" variant="outline" onAction={() => setEditing(true)} />
           </SettingsGroup>
         )}
         <ProductionDatabase build={build} production={production} />
         {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
       </SettingsSection>
       <Masking buildId={build.id} production={production} />
+    </>
+  )
+}
+
+function BuildDefaultsRows({ verification }: { verification: BuildVerification }) {
+  return (
+    <>
+      {verification.service && (
+        <div className={ROW}>
+          <CopyIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <RowText title={<span className="font-mono text-xs">{verification.service}</span>} description={summary(verification)} />
+        </div>
+      )}
+      {(verification.load ?? []).map((r) => (
+        <div key={`${r.method ?? 'GET'} ${r.path}`} className={ROW}>
+          <code className="min-w-0 flex-1 truncate font-mono text-xs">
+            {r.method && r.method !== 'GET' ? `${r.method} ` : ''}
+            {r.path}
+          </code>
+          {r.route && <span className="truncate font-mono text-xs text-muted-foreground">{r.route}</span>}
+          {r.weight && r.weight !== 1 && <span className="text-xs text-muted-foreground">×{r.weight}</span>}
+        </div>
+      ))}
+      {(verification.envVar || verification.migrations || verification.seed) && (
+        <div className={ROW}>
+          <RowText
+            title={verification.envVar ? <span className="font-mono text-xs">{verification.envVar}</span> : 'Database'}
+            description={
+              [verification.orm, verification.migrations ? `migrate: ${verification.migrations}` : null, verification.seed ? `seed: ${verification.seed}` : null].filter(Boolean).join(' · ') ||
+              'A branch of scrubbed production per session'
+            }
+          />
+        </div>
+      )}
     </>
   )
 }
@@ -138,7 +167,7 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
             })
           }}
         >
-          <SettingsDialogHeader title="Verification" description="What an agent's A/B run starts and sends. A repository's own .dorks/verification.json, when it has one, takes precedence." />
+          <SettingsDialogHeader title="Verification defaults" description="Repository plans take precedence for the fields they set." />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <div className="flex gap-3">
               <Field className="flex-1">

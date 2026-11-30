@@ -72,8 +72,8 @@ export class PlanError extends Error {}
 
 const READ = new Set(["GET", "HEAD"]);
 const PLAN_FILE = ".dorks/verification.json";
-/** The plan's name before the rename, still read when a repository has only it. */
-const OLD_PLAN_FILE = ".dorks/preview-env.json";
+/** Earlier filenames, in precedence order after the canonical one. */
+const LEGACY_PLAN_FILES = [".dorks/preview-env.json", ".dorks/prodlike.json"];
 const DEFAULT_LOAD = [".dorks/load/*.mjs", ".dorks/load/*.json"];
 /** The stress profile's ceiling: the box's own CPU runs the load and the service, so past this the box is measured, not the change. */
 export const MAX_STRESS = 64;
@@ -86,9 +86,9 @@ const EXAMPLE =
 
 type RawPlan = Record<string, unknown>;
 
-/** .dorks/verification.json in `dir`, parsed; null when there is none. */
-export function readRepoPlan(dir: string): RawPlan | null {
-  const name = [PLAN_FILE, OLD_PLAN_FILE].find((f) => existsSync(join(dir, f)));
+/** The repository's plan and its filename, or null when there is none. */
+function readRepoPlan(dir: string): { name: string; raw: RawPlan } | null {
+  const name = [PLAN_FILE, ...LEGACY_PLAN_FILES].find((f) => existsSync(join(dir, f)));
   if (!name) return null;
   const path = join(dir, name);
   let raw: unknown;
@@ -98,14 +98,14 @@ export function readRepoPlan(dir: string): RawPlan | null {
     throw new PlanError(`${name} is not valid JSON: ${(e as Error).message}`);
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new PlanError(`${name} must be a JSON object`);
-  return raw as RawPlan;
+  return { name, raw: raw as RawPlan };
 }
 
 /** .dorks/verification.json in `dir` alone, without a build. */
 export function readPlan(dir: string): Plan {
-  const raw = readRepoPlan(dir);
-  if (!raw) throw new PlanError(`No ${PLAN_FILE} in this repository and no Verification on the build. ${EXAMPLE}`);
-  return resolvePlan({ repo: raw, build: null, repoRoot: dir });
+  const file = readRepoPlan(dir);
+  if (!file) throw new PlanError(`No ${PLAN_FILE} in this repository and no Verification on the build. ${EXAMPLE}`);
+  return resolvePlan({ repo: file.raw, build: null, repoRoot: dir });
 }
 
 /** The real path of `p`, through its deepest existing ancestor when it does not exist yet. */
@@ -831,17 +831,17 @@ function judgeOrFail(base: Half, head: Half, notes: string[], steps: Steps) {
 
 /** Base's plan: its own file when it has one (its command may differ), else head's. Both must listen on the same port. */
 function basePlanOf(baseDir: string, repo: string, plan: Plan, build: BuildContext | null): Plan {
-  const raw = readRepoPlan(baseDir);
+  const file = readRepoPlan(baseDir);
   // Resolved against the repository, not the checkout: a build service's directory is under ~/work, and its path relative to the
   // repository is where base runs it in its checkout too.
-  const basePlan = raw ? resolvePlan({ repo: raw, build, repoRoot: repo }) : plan;
+  const basePlan = file ? resolvePlan({ repo: file.raw, build, repoRoot: repo }) : plan;
   if (basePlan.service.port !== plan.service.port) throw new PlanError(`base and head start on different ports (${basePlan.service.port}, ${plan.service.port}): the run needs the same`);
   return basePlan;
 }
 
 /** The run's plan: the repository's file or the build's, with the tool's profile over the plan's. */
 function planOf(o: AbOptions, repo: string): Plan {
-  const plan = resolvePlan({ repo: readRepoPlan(repo), build: o.build ?? null, repoRoot: repo });
+  const plan = resolvePlan({ repo: readRepoPlan(repo)?.raw ?? null, build: o.build ?? null, repoRoot: repo });
   return o.profile ? { ...plan, profile: o.profile } : plan;
 }
 
@@ -922,10 +922,10 @@ export async function runCheck(o: CheckOptions): Promise<CheckResult> {
   const log = o.log ?? (() => {});
   const repo = await git(o.dir, "rev-parse", "--show-toplevel");
   if (o.plan !== undefined && (!o.plan || typeof o.plan !== "object" || Array.isArray(o.plan))) throw new PlanError("plan must be an object, like .dorks/verification.json");
-  const raw = o.plan ?? readRepoPlan(repo);
-  const plan = resolvePlan({ repo: raw, build: o.build ?? null, repoRoot: repo });
+  const file = o.plan ? { name: "the plan you gave", raw: o.plan } : readRepoPlan(repo);
+  const plan = resolvePlan({ repo: file?.raw ?? null, build: o.build ?? null, repoRoot: repo });
   const scripts = await loadScripts(repo, plan.load, o.paths ?? [], true); // shapes only: writes are listed, never sent
-  const lines = describePlan(plan, o.plan ? "the plan you gave" : raw ? PLAN_FILE : "the build's Verification");
+  const lines = describePlan(plan, file?.name ?? "the build's Verification");
   const restart = await freePort(plan.service.port, o.services, log);
   const env = o.env ?? process.env;
   const results: string[] = [];
