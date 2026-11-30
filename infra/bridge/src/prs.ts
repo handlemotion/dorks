@@ -55,8 +55,8 @@ export class PrSubscriptions {
       const ref = refParams(params);
       const source = (params as { source?: unknown }).source ?? "agent";
       if (source !== "auto" && source !== "agent") throw new RpcError("invalid", "source must be 'auto' or 'agent'");
-      await this.subscribe(ref, source);
-      return ref;
+      await this.subscribe(ref, source, (params as { lead?: unknown }).lead === true);
+      return (this.cache ?? []).find((s) => samePr(s, ref)) ?? ref;
     },
     "pr.unsub": async (params) => {
       const ref = refParams(params);
@@ -71,9 +71,9 @@ export class PrSubscriptions {
   };
 
   /** Idempotent, like the backend. Resolves once the cached list shows the change, so a `list` right after reads its own write. */
-  async subscribe(ref: PrRef, source: "auto" | "agent") {
-    await this.backend(() => this.t.subscribePr(ref, source));
-    await this.settled((l) => l.some((s) => samePr(s, ref)));
+  async subscribe(ref: PrRef, source: "auto" | "agent", lead = false) {
+    await this.backend(() => this.t.subscribePr(ref, source, lead));
+    await this.settled((l) => l.some((s) => samePr(s, ref) && (!lead || s.lead !== false)));
   }
 
   async unsubscribe(ref: PrRef) {

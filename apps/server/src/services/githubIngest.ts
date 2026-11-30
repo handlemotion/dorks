@@ -131,7 +131,8 @@ function onClosed({ app, sub, env, notify }: Ingest, event: EventOf<"pr_closed">
   if (event.merged) append(app, sub.dorkId, { type: "pr_merged", url: sub.url, number: sub.number });
   endSubscription(app, getSub(app, sub.id)!, how);
   settleMergeRequests(app, sub.dorkId, sub.repo, sub.number, event.merged);
-  if (event.merged && event.mergeSha) startShip(app, getSub(app, sub.id)!, event.mergeSha, event.mergedAt);
+  // Only the chat responsible for the PR follows it to production; the ones watching it see it merged.
+  if (event.merged && event.mergeSha && sub.lead) startShip(app, getSub(app, sub.id)!, event.mergeSha, event.mergedAt);
   const own = !!env.ownLogin && event.sender.login.toLowerCase() === env.ownLogin.toLowerCase();
   const branch = sub.headRef ? ` (${sub.headRef})` : "";
   const base = sub.baseRef ?? "main";
@@ -203,6 +204,7 @@ function onCheckSuite(app: App, sub: Subscription, event: Extract<PrEvent, { kin
 
   const failing = [...others, event.suiteId].slice(-MAX_TRACKED_SUITES);
   if (sub.status === "stalled") return void updateSubscription(app, sub.id, { ci: "failing", ciFailing: failing }); // nothing about CI reaches the agent until a human acts
+  if (!sub.lead) return void updateSubscription(app, sub.id, { ci: "failing", ciFailing: failing }); // a watcher neither fixes CI nor stalls
   if (sub.ciFixAttempts >= CI_FIX_MAX_ATTEMPTS) {
     const reason = `CI is still failing after ${CI_FIX_MAX_ATTEMPTS} fix attempts; a human is needed`;
     updateSubscription(app, sub.id, { ci: "failing", ciFailing: failing, status: "stalled" });
