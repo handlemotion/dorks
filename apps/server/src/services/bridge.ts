@@ -21,6 +21,7 @@ import { opFailed } from "../lifecycle/lifecycle";
 import type { CodexAuth } from "../lib/codexCli";
 import { rememberAntigravityModels, rememberCodexModels, rememberModelChoices } from "./models";
 import { antigravityToken, claudeToken, cliSecrets, githubToken } from "./settings";
+import { githubCommitEnv } from "./githubRepos";
 import { mcpServerConfigs } from "./mcpServers";
 import { mcpAccessToken, type AccessToken } from "./mcpOAuth";
 import { skillRefs } from "./skills";
@@ -574,25 +575,26 @@ function skillsField(app: App) {
   return skills.length ? { skills } : {};
 }
 
-const configureFrame = (app: App, dork: DorkRow): Effect.Effect<ToBridge, OnboardingIncomplete> =>
-  agentSecrets(app, dork).pipe(
-    Effect.map(({ gh, env, mcpServers, codexAuth }) => ({
-      t: "configure" as const,
-      provider: dork.provider,
-      ...modelFields(dork),
-      env,
-      ghToken: gh,
-      ...(codexAuth ? { codexAuth } : {}),
-      ...(mcpServers.length ? { mcpServers } : {}),
-      repo: dork.repo ? { fullName: dork.repo, branch: dork.branch } : null,
-      resumeSessionId: (dork.provider === "codex" ? dork.codexThreadId : dork.claudeSessionId) ?? null,
-      ...(dork.titleSource === "message" ? nameFrom(app, dork.id) : {}),
-      ...(crewRole(app, dork) ? { role: crewRole(app, dork) } : {}),
-      mode: dork.mode,
-      ...skillsField(app),
-      ...servicesField(app, dork),
-    })),
-  );
+const configureFrame = Effect.fn("configureFrame")(function* (app: App, dork: DorkRow): Effect.fn.Return<ToBridge, OnboardingIncomplete> {
+  const { gh, env, mcpServers, codexAuth } = yield* agentSecrets(app, dork);
+  const commitEnv = app.cfg.boxProvider === "sim" ? {} : yield* Effect.promise(() => githubCommitEnv(app, gh));
+  return {
+    t: "configure",
+    provider: dork.provider,
+    ...modelFields(dork),
+    env: { ...env, ...commitEnv },
+    ghToken: gh,
+    ...(codexAuth ? { codexAuth } : {}),
+    ...(mcpServers.length ? { mcpServers } : {}),
+    repo: dork.repo ? { fullName: dork.repo, branch: dork.branch } : null,
+    resumeSessionId: (dork.provider === "codex" ? dork.codexThreadId : dork.claudeSessionId) ?? null,
+    ...(dork.titleSource === "message" ? nameFrom(app, dork.id) : {}),
+    ...(crewRole(app, dork) ? { role: crewRole(app, dork) } : {}),
+    mode: dork.mode,
+    ...skillsField(app),
+    ...servicesField(app, dork),
+  };
+});
 
 /** The services of the dork's build (docs/services.md), for `service_start`; none on the base machine. */
 function servicesField(app: App, dork: DorkRow) {

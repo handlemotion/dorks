@@ -16,7 +16,7 @@ export interface Transport {
   heartbeat(): Promise<void>;
   /** The only way secrets are obtained (an rpc over the authenticated socket; never part of the commands snapshot). */
   configure(): Promise<Extract<ToBridge, { t: "configure" }> | null>;
-  ghToken(): Promise<string | null>;
+  ghToken(authorEmail?: string | null): Promise<string | null>;
   /** The snapshot of unacknowledged commands; delivered again whenever it changes and after every reconnect. */
   subscribeCommands(onCommands: (cmds: CommandEntry[]) => void, onError: () => void): () => void;
   /** Idempotent. `auto`: the gh shim saw this dork create the PR; `agent`: the agent asked (`dorks pr sub`). */

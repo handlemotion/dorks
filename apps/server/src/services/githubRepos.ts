@@ -41,6 +41,30 @@ const cache = new WeakMap<App, { at: number; value: GithubRepos }>();
 
 const Orgs = Schema.Array(Schema.Struct({ login: Schema.String }));
 const Repos = Schema.Array(Schema.Struct({ full_name: Schema.String, archived: Schema.optional(Schema.Boolean) }));
+const GitHubProfile = Schema.Struct({ id: Schema.Int, login: Schema.String, name: Schema.optional(Schema.NullOr(Schema.String)) });
+const identityCache = new WeakMap<App, { token: string; until: number; env: Promise<Record<string, string>> }>();
+
+/** Git author and committer for the same account that pushes and opens PRs. Keep personal email out of commits. */
+export function githubCommitEnv(app: App, token: string): Promise<Record<string, string>> {
+  const cached = identityCache.get(app);
+  if (cached?.token === token && cached.until > app.now()) return cached.env;
+  const gh: GithubClient = { fetch: app.fetch, token, now: () => app.now() };
+  const env = Effect.runPromise(getCached(gh, GitHubProfile, "/user")).then(
+    (result): Record<string, string> => {
+      if (result.status !== 200) return {};
+      const { id, login, name } = result.json;
+      const email = `${id}+${login}@users.noreply.github.com`;
+      const author = name?.trim() || login;
+      return { GIT_AUTHOR_NAME: author, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: author, GIT_COMMITTER_EMAIL: email };
+    },
+    () => {
+      if (identityCache.get(app)?.env === env) identityCache.delete(app);
+      return {};
+    },
+  );
+  identityCache.set(app, { token, until: app.now() + TTL_MS, env });
+  return env;
+}
 
 const empty = (state: GithubAuthState, source: GithubRepos["auth"]["source"] = null, login: string | null = null): GithubRepos => ({
   login,

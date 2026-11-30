@@ -374,7 +374,7 @@ export class Bridge {
   }
 
   private async fetchGithubToken() {
-    const token = await this.t.ghToken();
+    const token = await this.t.ghToken(this.agentCtx?.env.GIT_AUTHOR_EMAIL ?? null);
     this.redactor.add(token);
     return token;
   }
@@ -453,7 +453,6 @@ export class Bridge {
     const userMcp = userMcpServers(cfg.mcpServers ?? [], (name) => this.mcpProxy.urlFor(name));
     this.proxyOAuthServers(cfg.mcpServers ?? []);
     this.redactor.addAll(Object.values(userMcp.env));
-    this.github.set(cfg.ghToken);
     // Values the owner gave earlier in this session (a restart or a wake forgot them): known before the agent runs a tool again.
     await this.inputs.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
 
@@ -480,11 +479,13 @@ export class Bridge {
       .digest("hex");
     if (this.agent?.alive && key === this.agentKey) {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
+      this.github.set(cfg.ghToken);
       this.pipeline.control({ t: "ack", id: cid });
       if (this.agent.ready) this.pipeline.control({ t: "ready" }, true);
       return;
     }
     await this.stopForRestart();
+    this.github.set(cfg.ghToken);
     const dir = await this.prepareDir(cid, cfg.repo);
     if (dir === null) return;
 

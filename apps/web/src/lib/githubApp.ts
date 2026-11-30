@@ -22,6 +22,11 @@ export async function connectGithub(actions: DorksClient['actions'], from: Githu
   openExternal(await actions.githubInstallUrl(returnTo(from)))
 }
 
+export async function authorizeGithub(actions: DorksClient['actions']) {
+  const target = isDesktop() ? RETURN_LINKS.github('settings') : window.location.origin + window.location.pathname
+  openExternal(await actions.githubAuthorizeUrl(target))
+}
+
 /** Where to add repositories: GitHub's settings page of the org's first working installation. */
 export const manageUrlOf = (connection: GithubConnection | undefined) => connection?.installations.find((i) => !i.suspended && i.manageUrl)?.manageUrl
 

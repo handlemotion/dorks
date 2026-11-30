@@ -357,7 +357,7 @@ export class S2Transport implements Transport {
 
   configure = async () => ((await this.rpc("configure")) ?? null) as Extract<ToBridge, { t: "configure" }> | null;
 
-  ghToken = async () => (await this.rpc<{ token?: string } | null>("gh_token", {}, GH_TOKEN_TIMEOUT_MS))?.token ?? null;
+  ghToken = async (authorEmail?: string | null) => (await this.rpc<{ token?: string } | null>("gh_token", { authorEmail }, GH_TOKEN_TIMEOUT_MS))?.token ?? null;
 
   subscribeCommands(onCommands: (cmds: CommandEntry[]) => void, onError: () => void) {
     const sub = { on: onCommands, err: onError };

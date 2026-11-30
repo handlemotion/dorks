@@ -14,6 +14,7 @@ export class GithubToken {
   ) {}
 
   set(t: string | null) {
+    this.pending = null;
     this.token = t || null;
     this.refreshAt = t ? Date.now() + CLOUD_TOKEN_CACHE_MS : 0;
   }
@@ -21,15 +22,15 @@ export class GithubToken {
   async get(): Promise<string | null> {
     if (!this.refresh || Date.now() < this.refreshAt) return this.token;
     // Cloud installation tokens expire after an hour. Share a refresh across concurrent Git and gh requests.
-    return (this.pending ??= this.refresh()
+    if (this.pending) return this.pending;
+    const pending = this.refresh()
       .catch(() => null)
       .then((token) => {
-        this.set(token);
+        // Configure may have installed a different credential while this refresh was in flight.
+        if (this.pending === pending) this.set(token);
         return this.token;
-      })
-      .finally(() => {
-        this.pending = null;
-      }));
+      });
+    return (this.pending = pending);
   }
 
   /** The `token` RPC method: `{ host }` → `{ token }`, only for the hosts we hold a token for. */
