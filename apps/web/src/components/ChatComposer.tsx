@@ -828,8 +828,8 @@ function ModelMenu({
 
 /**
  * The message box: the AI Elements prompt input, copied from the published component (ui.shadcn.com/docs/ai-elements/base/prompt-input,
- * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button; the compact bar below holds the repository
- * and one menu for the model (by agent) and the effort. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
+ * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button; in the new session form the compact bar below
+ * holds the repository and one menu for the model (by agent) and the effort; in a running chat those sit in a row inside the box, under the text. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
  * message also picks the build or repository). Claude's models and efforts are the ones the agent reported; images are attached with the + button, by pasting or by dropping them
  * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page).
  */
@@ -963,6 +963,40 @@ export function Composer({
     clearSent(sent)
   }
   const shownError = error || attachError
+  // A running chat keeps its controls inside the box; the new session form keeps them in a bar under it.
+  const inline = !isNewSession
+  // The text and attached images start 14px in under the row's attach in a running chat, else 42px in, past attach.
+  const inset = inline ? 'px-3.5' : 'px-[42px]'
+  const attachButton = (
+    <Tip label="Attach images">
+      <InputGroupButton
+        size="icon-sm"
+        variant="ghost"
+        className="size-7 text-muted-foreground hover:text-foreground [--control-radius:6px]"
+        aria-label="Attach images"
+        disabled={!upload || locked}
+        onClick={() => fileRef.current?.click()}
+      >
+        <PlusIcon className="size-4" />
+      </InputGroupButton>
+    </Tip>
+  )
+  const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
+  const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
+  const modelMenu = (
+    <ModelMenu
+      provider={provider}
+      setProvider={setProvider}
+      codexEnabled={codexEnabled}
+      openCodeEnabled={openCodeEnabled}
+      antigravityEnabled={antigravityEnabled}
+      picker={picker}
+      agentLabel={agentLabel}
+      isNewSession={isNewSession}
+      catalog={catalog}
+      disabled={menuLocked(pending, disabled, !!setProvider)}
+    />
+  )
   return (
     // The prompt input is published with an 18px group and pill buttons; the app's 6px radius is lifted for it alone.
     <div className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 px-5 pb-3 [--control-radius:18px]">
@@ -1011,7 +1045,7 @@ export function Composer({
             {files.length > 0 ? (
               // Attached images as plain thumbnails, the text's left edge, no file names: a 112px tile with the image filling it, a hairline
               // drawn inside its edge so a white screenshot keeps its shape, and a remove button in its corner on hover or focus.
-              <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-[42px] pt-3 pb-0">
+              <InputGroupAddon align="block-start" className={`flex-wrap justify-start gap-2 pt-3 pb-0 ${inset}`}>
                 <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
                   {files.map((file, index) => (
                     <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
@@ -1063,47 +1097,38 @@ export function Composer({
               rows={1}
               // A 44px row: 12px above and below a 20px line of 15px text, 42px in from each side (past the 28px buttons, 8px from the
               // edge, and 6px more).
-              className="max-h-[40vh] min-h-0 py-3 px-[42px] leading-5 md:text-[15px]"
+              // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
+              className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
             />
-            {/* Attach and the main button keep one spot, 8px from the bottom corners, level with the text's last line. */}
-            <div className="absolute bottom-2 left-2">
-              <Tip label="Attach images">
-                <InputGroupButton
-                  size="icon-sm"
-                  variant="ghost"
-                  className="size-7 text-muted-foreground hover:text-foreground [--control-radius:6px]"
-                  aria-label="Attach images"
-                  disabled={!upload || locked}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <PlusIcon className="size-4" />
-                </InputGroupButton>
-              </Tip>
-            </div>
-            <div className="absolute right-2 bottom-2">
-              <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
-            </div>
+            {inline ? (
+              // A running chat: one row inside the box under the text, attach and where it runs on the left, the model, usage and the
+              // main button on the right, 8px from the box's edges.
+              <InputGroupAddon align="block-end" className="cursor-default gap-1 px-2 pt-0 pb-2 text-[13px] font-normal [--control-radius:6px]">
+                {attachButton}
+                {repository}
+                {modelMenu}
+                {usage}
+                <span className="ms-1 flex">{mainButton}</span>
+              </InputGroupAddon>
+            ) : (
+              <>
+                {/* Attach and the main button keep one spot, 8px from the bottom corners, level with the text's last line. */}
+                <div className="absolute bottom-2 left-2">{attachButton}</div>
+                <div className="absolute right-2 bottom-2">{mainButton}</div>
+              </>
+            )}
           </InputGroup>
         </QueueFrame>
-        {/* Compact, shared baseline for the repository and model controls. 9px in (8px plus the box's 1px border), like attach and send, so the first control
-            (where it runs, then its repository) lines up under attach. */}
-        <div className="flex items-center gap-2 px-[9px] pt-2 text-[13px] [--control-radius:6px]">
-          {location && <LocationMenu choice={location} disabled={locked} />}
-          <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
-          <ModelMenu
-            provider={provider}
-            setProvider={setProvider}
-            codexEnabled={codexEnabled}
-            openCodeEnabled={openCodeEnabled}
-            antigravityEnabled={antigravityEnabled}
-            picker={picker}
-            agentLabel={agentLabel}
-            isNewSession={isNewSession}
-            catalog={catalog}
-            disabled={menuLocked(pending, disabled, !!setProvider)}
-          />
-          {usage}
-        </div>
+        {!inline && (
+          // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
+          // then its repository) is centred under attach's.
+          <div className="flex items-center gap-2 pt-2 pr-[9px] pl-[7px] text-[13px] [--control-radius:6px]">
+            {location && <LocationMenu choice={location} disabled={locked} />}
+            {repository}
+            {modelMenu}
+            {usage}
+          </div>
+        )}
       </form>
       {shownError && (
         <p className="px-3 text-sm text-destructive" role="alert">
