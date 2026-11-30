@@ -52,7 +52,7 @@ interface ShipPoll {
   contains?: Record<string, boolean>;
   /** Environment -> the deployment followed there, kept until a newer one that contains the merge replaces it (it may leave the recent page). */
   deployments?: Record<string, GhDeployment>;
-  /** When every stage was last seen finished (cleared while one runs). */
+  /** When all stages finished, or when first observed finished if their completion times are missing. */
   doneAt?: number;
   /** GitHub's merge time: deployments created before it are not this merge's. */
   mergedAt?: number;
@@ -260,6 +260,8 @@ function migrationStages(runId: number, jobs: typeof GhJobs.Type): ShipStage[] {
 export interface ShipObservation {
   stages: ShipStage[];
   poll: ShipPoll;
+  /** A failed request fell back to cached data or had no data. */
+  incomplete: boolean;
 }
 
 /** An http(s) URL, else nothing: links come from other apps' statuses and deployments, and the card and the agent open them. */
@@ -304,6 +306,7 @@ function reader(app: App, token: string, old: ShipPoll) {
   const gh = { fetch: app.fetch, token, now: () => app.now() };
   const etags: Record<string, string> = {};
   const bodies: Record<string, unknown> = {};
+  let incomplete = false;
   const body: Body = (schema, path) => {
     type T = (typeof schema)["Type"];
     const had = old.bodies?.[path] as T | undefined;
@@ -323,11 +326,15 @@ function reader(app: App, token: string, old: ShipPoll) {
       }),
       Effect.catchIf(
         (e) => !fatal(e),
-        () => Effect.sync(keep),
+        () =>
+          Effect.sync(() => {
+            incomplete = true;
+            return keep();
+          }),
       ),
     );
   };
-  return { body, etags, bodies };
+  return { body, etags, bodies, incomplete: () => incomplete };
 }
 
 /** Ancestry answers for one pass, starting from what earlier passes learned. */
@@ -350,7 +357,7 @@ function ancestry(ship: Ship, old: ShipPoll, body: Body) {
 export const observeShip = (app: App, token: string, ship: Ship): Effect.Effect<ShipObservation, GithubError> =>
   Effect.gen(function* () {
     const old = ship.poll ?? {};
-    const { body, etags, bodies } = reader(app, token, old);
+    const { body, etags, bodies, incomplete } = reader(app, token, old);
     const { contains, remembered } = ancestry(ship, old, body);
     const look: Look = { ship, old, base: `/repos/${ship.repo}`, body, contains, kept: (prefix) => ship.stages.filter((s) => s.id.startsWith(prefix)) };
     const runs = yield* readRuns(look);
@@ -365,7 +372,7 @@ export const observeShip = (app: App, token: string, ship: Ship): Effect.Effect<
       ...(old.mergedAt ? { mergedAt: old.mergedAt } : {}),
       ...(old.doneAt ? { doneAt: old.doneAt } : {}),
     };
-    return { stages: [...runs.stages, ...checks, ...deployments.stages].map(webLinks), poll };
+    return { stages: [...runs.stages, ...checks, ...deployments.stages].map(webLinks), poll, incomplete: incomplete() };
   });
 
 /**
@@ -577,12 +584,16 @@ export function applyShip(app: App, id: number, obs: ShipObservation) {
     const ship = getShip(app, id);
     if (!ship || ship.endedAt !== undefined) return;
     const involved = involveAgent(app, ship, obs.stages);
-    const d = decide(ship.startedAt, involved.stages, ship.poll?.doneAt, app.now());
+    const now = app.now();
+    // A catch-up poll can find a ship whose settle window already elapsed while the app was away.
+    const ends = involved.stages.map((stage) => stage.endedAt);
+    const completedAt = !obs.incomplete && ends.every((end) => end !== undefined) ? Math.min(now, Math.max(ship.poll?.mergedAt ?? ship.startedAt, ...ends)) : undefined;
+    const d = decide(ship.startedAt, involved.stages, completedAt ?? ship.poll?.doneAt, now);
     // The watch ends (stalled) with the agent's check still open: it no longer waits, and the card must not say it does.
-    const { agent, stages } = d.end && involved.agent.verify?.state === "pending" ? closeVerify(involved, obs.stages, app.now()) : involved;
+    const { agent, stages } = d.end && involved.agent.verify?.state === "pending" ? closeVerify(involved, obs.stages, now) : involved;
     const { doneAt: _, ...poll } = obs.poll;
-    const next: Ship = { ...ship, stages, agent, status: d.status, endedAt: d.end ? app.now() : undefined };
-    saveShip(app, ship, next, { ...poll, readAt: app.now(), ...(d.doneAt !== undefined ? { doneAt: d.doneAt } : {}) });
+    const next: Ship = { ...ship, stages, agent, status: d.status, endedAt: d.end ? now : undefined };
+    saveShip(app, ship, next, { ...poll, readAt: now, ...(d.doneAt !== undefined ? { doneAt: d.doneAt } : {}) });
   });
 }
 
