@@ -217,8 +217,8 @@ export class Bridge {
       (v) => this.redactor.add(v),
     );
     this.rpc = new RpcServer(join(sockDir, this.runAs ? "cred/cred.sock" : "cred.sock"), this.rpcMethods(), this.runAs);
-    // The Files tab: the server reads and writes the box's checkouts through `call` frames (workspace.ts).
-    const workspace = new Workspace({ workDir: this.cfg.workDir, primary: () => this.agentCtx?.dir ?? null, baseEnv: env, runAs: this.runAs });
+    // The Files tab and the files the agent links: the server reads and writes the box's checkouts through `call` frames (workspace.ts).
+    const workspace = new Workspace({ workDir: this.cfg.workDir, primary: () => this.agentCtx?.dir ?? null, baseEnv: env, runAs: this.runAs, hidden: [this.cfg.stateDir, sockDir] });
     this.t.onCall?.((op, args) => workspace.call(op, args));
     this.written = this.loadWritten();
   }

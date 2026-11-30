@@ -50,3 +50,29 @@ export function validWorkspacePath(p: unknown): p is string {
 export function validRootId(id: unknown): id is string {
   return id === "." || (typeof id === "string" && /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)?$/.test(id) && !id.split("/").some((s) => s === "." || s === ".." || s === ".git"));
 }
+
+/**
+ * A file the agent linked in a message (`[name](path)`), opened read-only in Chat details: `path` as the bridge resolved it, relative to
+ * the session's repository when it is inside it, else absolute. Text and images come with their contents (an image as base64); a
+ * binary file or one over its limit comes with its size only.
+ */
+export type OpenedFile = { path: string; size: number } & ({ kind: "text"; contents: string } | { kind: "image"; mime: string; data: string } | { kind: "binary" | "too_large" });
+
+/** The images a linked file opens as, by extension. SVG is drawn in an `<img>`, so its scripts never run. */
+export const OPEN_IMAGE_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+};
+/** A linked file's limit, text or image: the answer (an image as base64) must fit one 1 MiB s2 record, a cloud box's call answer. */
+export const MAX_OPEN_BYTES = 700 * 1024;
+
+/** A linked path as the agent wrote it: relative (to its repository) or absolute, no `..` segment, no NUL or backslash. */
+export function validOpenPath(p: unknown): p is string {
+  if (typeof p !== "string" || !p || p.length > 1024 || p.includes("\0") || p.includes("\\")) return false;
+  return !p.split("/").some((s) => s === "..");
+}

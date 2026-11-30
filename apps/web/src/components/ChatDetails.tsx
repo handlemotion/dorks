@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIcon, BoxIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ActivityIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
@@ -16,6 +16,8 @@ import { usePreviewRequest } from './PreviewCard'
 import { PullRequestPanel, TAB_CLASS, type PrStackEntry, type PullRequestPanelData } from './PullRequestPanel'
 import { PrIcon, type PrStatusState } from './PrStatus'
 import { Artifacts } from './chat-details/Artifacts'
+import { FileView } from './chat-details/FileView'
+import { useFileRequest } from './FileLink'
 import { NewTab } from './chat-details/NewTab'
 import { sessionPrs, stackOf, stackRoot } from './chat-details/prStack'
 import { PANEL_LABEL, PANELS, type ChatDetailsData, type Panel, type TabKey } from './chat-details/types'
@@ -48,6 +50,8 @@ let handledReveal = 0
 let handledPreview = 0
 /** The same for a Verification card's "open in the panel". */
 let handledVerificationRun = 0
+/** The same for a file the agent linked in a message. */
+let handledFile = 0
 
 export function ChatDetails({
   data,
@@ -144,10 +148,21 @@ export function ChatDetails({
     handledPreview = previewAsk.n
   }, [previewAsk, open])
 
+  // A file link in the thread: its tab, opened or focused.
+  const fileAsk = useFileRequest()
+  useEffect(() => {
+    if (fileAsk.n !== handledFile && fileAsk.path) open(`file:${fileAsk.path}`)
+    handledFile = fileAsk.n
+  }, [fileAsk, open])
+
   // Until the session's PRs are listed, a PR tab's state is only not known yet: no GitHub read for it.
   const prsLoaded = data.subscriptions !== undefined
   const label = (key: TabKey): { icon: ReactNode; text: ReactNode; title: string } => {
     if (key.startsWith('new:')) return { icon: <SearchIcon />, text: 'New tab', title: 'New tab' }
+    if (key.startsWith('file:')) {
+      const path = key.slice(5)
+      return { icon: <FileIcon />, text: path.replace(/\/+$/, '').split('/').pop() || path, title: path }
+    }
     if (key.startsWith('pr:')) {
       const url = key.slice(3)
       const pr = prs.find((p) => p.url === url)
@@ -206,6 +221,7 @@ export function ChatDetails({
         />
       )
     if (key.startsWith('pr:')) return prPanel(key.slice(3))
+    if (key.startsWith('file:')) return <FileView path={key.slice(5)} read={data.openFile} />
     if (key === 'preview') return <VerificationPanel run={data.verificationRun} />
     switch (key as Panel) {
       case 'progress':

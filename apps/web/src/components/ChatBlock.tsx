@@ -27,6 +27,7 @@ import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { MarkdownCodeBlock } from './CodeBlockCard'
+import { FileLink } from './FileLink'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>
@@ -173,11 +174,12 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
 
 /**
  * An agent message's markdown: its images large and openable (inline `data:image/…` screenshots too) and its code fences Pierre-drawn
- * (card-on-card). Progress and the PR panel show messages with it too. `streaming` while the text is still arriving.
+ * (card-on-card). Progress and the PR panel show messages with it too. `streaming` while the text is still arriving. `fileLinks`: the
+ * agent wrote it in its box, so a link to a path is one of its files (FileLink); a PR body's relative links are GitHub's, so not there.
  */
-export function AgentMarkdown({ children, className, streaming }: { children: string; className?: string; streaming?: boolean }) {
+export function AgentMarkdown({ children, className, streaming, fileLinks }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean }) {
   return (
-    <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} isAnimating={streaming} className={className}>
+    <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} fileLink={fileLinks ? FileLink : undefined} isAnimating={streaming} className={className}>
       {children}
     </Markdown>
   )
@@ -349,7 +351,7 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
   const { onReply } = useReply()
   // The conversation reads at 14px (`text-message`): the agent's replies, the user's bubbles, the tool lines and the status line under them.
   const markdown = (
-    <AgentMarkdown className="text-message" streaming={block.streaming}>
+    <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
       {block.text}
     </AgentMarkdown>
   )

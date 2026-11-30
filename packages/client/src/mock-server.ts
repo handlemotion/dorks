@@ -1149,6 +1149,16 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     [
+      // A file the agent linked: its repository's, by relative path.
+      "GET workspace/open",
+      ({ url, res }, d) => {
+        const path = url.searchParams.get("path") ?? "";
+        const text = d.repo ? workspaceFiles(d, d.repo)?.get(path) : undefined;
+        if (text === undefined) return fail(res, "not_found", `${path} is not in the sandbox.`);
+        return json(res, 200, { path, kind: "text", contents: text, size: Buffer.byteLength(text) });
+      },
+    ],
+    [
       "PUT workspace/file",
       ({ body, res }, d) => {
         const files = workspaceFiles(d, str(body.root) ?? "");

@@ -1,8 +1,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 import {
   MAX_FILE_READ_BYTES,
+  MAX_OPEN_BYTES,
+  OPEN_IMAGE_TYPES,
+  validOpenPath,
+  type OpenedFile,
   MAX_FILE_WRITE_BYTES,
   MAX_TREE_PATHS,
   validRootId,
@@ -72,8 +77,22 @@ export function parseStatus(stdout: string): WorkspaceTree["status"] {
   return out;
 }
 
+/** Files a link never opens, wherever they are: env files (not their examples), keys, credentials, and what holds them. */
+const SECRET_NAME =
+  /^(\.env(\.(?!example$|sample$|template$)[^/]*)?|.*\.(pem|key|p12|pfx|keystore)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|\.netrc|\.npmrc|\.pypirc|\.git-credentials|credentials(\.json)?|secrets?\.(json|ya?ml|toml|env))$/i;
+const SECRET_DIR = new Set([".git", ".ssh", ".aws", ".gnupg", ".docker", ".kube", ".dorks-bridge"]);
+
 export class Workspace {
-  constructor(private o: { workDir: string; primary: () => string | null; baseEnv: NodeJS.ProcessEnv; runAs: Identity | null }) {}
+  constructor(
+    private o: {
+      workDir: string;
+      primary: () => string | null;
+      baseEnv: NodeJS.ProcessEnv;
+      runAs: Identity | null;
+      /** The bridge's own directories (state, socket): never opened, even inside the work directory or /tmp. */
+      hidden?: string[];
+    },
+  ) {}
 
   private git(args: string[], cwd: string) {
     return runGit(args, cwd, gitEnv(this.o.baseEnv, this.o.runAs), this.o.runAs, GIT_TIMEOUT_MS);
@@ -184,6 +203,39 @@ export class Workspace {
     return { sha: sha256(buf), size: buf.length };
   }
 
+  /**
+   * A file the agent linked in a message (`fs.open`), read-only: a relative path is the session's repository's (the agent's working
+   * directory), an absolute one must resolve, symlinks and all, inside the work directory or the temp directory. Never a `.git`, the
+   * bridge's own files, or anything that looks like a secret.
+   */
+  open(path: unknown): OpenedFile {
+    if (!validOpenPath(path)) throw new WorkspaceError("invalid", "Not a file path.");
+    const base = this.o.primary() ?? this.o.workDir;
+    const p = real(isAbsolute(path) ? path : join(base, path));
+    if (!p) throw new WorkspaceError("not_found", `${path} is not in the sandbox.`);
+    const allowed = [this.o.workDir, tmpdir(), "/tmp"].map(real).filter((d): d is string => !!d);
+    const hidden = (this.o.hidden ?? []).map(real).filter((d): d is string => !!d);
+    const under = (d: string) => p.startsWith(d + sep);
+    if (!allowed.some(under) || hidden.some((d) => p === d || under(d))) throw new WorkspaceError("invalid", "Only files in the sandbox's work directory or /tmp open here.");
+    if (p.split(sep).some((s) => SECRET_DIR.has(s)) || SECRET_NAME.test(basename(p))) throw new WorkspaceError("invalid", "That file may hold secrets, so it does not open here.");
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      throw new WorkspaceError("not_found", `${path} is not in the sandbox.`);
+    }
+    if (!st.isFile()) throw new WorkspaceError("invalid", `${path} is not a file.`);
+    const primary = real(base);
+    const shown = primary && under(primary) ? relative(primary, p) : p;
+    if (st.size > MAX_OPEN_BYTES) return { path: shown, kind: "too_large", size: st.size };
+    const buf = readFileSync(p);
+    const mime = OPEN_IMAGE_TYPES[extname(p).slice(1).toLowerCase()];
+    if (mime) return { path: shown, kind: "image", mime, data: buf.toString("base64"), size: buf.length };
+    const contents = buf.toString("utf8");
+    if (buf.subarray(0, 8000).includes(0) || (contents.includes("\uFFFD") && !Buffer.from(contents, "utf8").equals(buf))) return { path: shown, kind: "binary", size: buf.length };
+    return { path: shown, kind: "text", contents, size: buf.length };
+  }
+
   /** One `call` from the server. */
   async call(op: string, args: Record<string, unknown>): Promise<unknown> {
     switch (op) {
@@ -195,6 +247,8 @@ export class Workspace {
         return this.read(args.root, args.path);
       case "fs.write":
         return this.write(args.root, args.path, args.contents, args.sha);
+      case "fs.open":
+        return this.open(args.path);
       default:
         throw new WorkspaceError("invalid", `unknown call: ${op}`);
     }

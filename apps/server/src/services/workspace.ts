@@ -1,4 +1,4 @@
-import { MAX_FILE_WRITE_BYTES, validRootId, validWorkspacePath, type WorkspaceFile, type WorkspaceRoot, type WorkspaceTree } from "@dorks/shared";
+import { MAX_FILE_WRITE_BYTES, OPEN_IMAGE_TYPES, validOpenPath, validRootId, validWorkspacePath, type OpenedFile, type WorkspaceFile, type WorkspaceRoot, type WorkspaceTree } from "@dorks/shared";
 import { fail, type App } from "../app";
 import { owned } from "./dorks";
 
@@ -72,6 +72,23 @@ export async function readWorkspaceFile(app: App, dorkId: string, root: unknown,
   if (r.kind === "binary" || r.kind === "too_large") return { root, path, kind: r.kind, size };
   if (r.kind !== "text" || typeof r.contents !== "string" || typeof r.sha !== "string") return badAnswer();
   return { root, path, kind: "text", contents: r.contents, sha: r.sha, size };
+}
+
+/**
+ * `GET /api/dorks/:id/workspace/open?path=`: a file the agent linked in a message, read-only. A relative path is its repository's; an
+ * absolute one must be in the box's work directory or /tmp, and the bridge refuses `.git`, its own files and secret-looking ones.
+ */
+export async function openWorkspaceFile(app: App, dorkId: string, path: unknown): Promise<OpenedFile> {
+  if (!validOpenPath(path)) return fail("invalid", "path must be a file in the sandbox");
+  const r = obj(await call(app, dorkId, "fs.open", { path }));
+  const size = typeof r.size === "number" ? r.size : 0;
+  const shown = typeof r.path === "string" && r.path ? r.path.slice(0, 1024) : path;
+  if (r.kind === "binary" || r.kind === "too_large") return { path: shown, kind: r.kind, size };
+  if (r.kind === "text" && typeof r.contents === "string") return { path: shown, kind: "text", contents: r.contents, size };
+  // Only the image types a link opens as, so the app never draws a data URL of another type.
+  if (r.kind === "image" && typeof r.data === "string" && typeof r.mime === "string" && Object.values(OPEN_IMAGE_TYPES).includes(r.mime))
+    return { path: shown, kind: "image", mime: r.mime, data: r.data, size };
+  return badAnswer();
 }
 
 /**
