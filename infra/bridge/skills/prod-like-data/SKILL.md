@@ -22,7 +22,17 @@ without its **people**.
    outside the repository (`/tmp`), load it into the box's database, and never commit it.
 4. **Production's real data, scrubbed by the platform**: that is the Teams data source. When the owner wants it, propose it with the
    machine-setup skill (`machine_draft` `verification`: `envVar`, `orm`, `migrations`, `evidence`). The owner connects production
-   through a secure form; you never see its URL.
+   through a secure form; you never see its URL. Production can be any Postgres (Neon, Supabase, RDS, PlanetScale Postgres); MySQL
+   is not supported yet, so for a MySQL app use way 2.
+
+   When you propose it, tell the owner in plain words how private it is, before they paste anything (these are facts the platform
+   enforces, so say them as they are, and nothing more):
+   - Give a **read-only** database user. Its URL goes into a secure form, is stored encrypted, and no agent (you included) sees it.
+   - Personal columns (names, emails, phones, addresses, IPs, dates of birth) are **masked as they are copied**: real values are never
+     stored. The owner reviews the rules in Settings › Verification.
+   - **Fail closed**: a build stops on a personal column with no rule, or on a real email left in the copy.
+   - Hosted, the copy lives in a project of the team's own, in the region they pick, shared with no other team. Each session gets its
+     own branch and login, deleted when the session ends; deleting the copy (or leaving Teams) deletes it.
 
 ## Rules
 

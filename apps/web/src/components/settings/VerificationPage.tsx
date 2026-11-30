@@ -27,8 +27,9 @@ import {
 } from './kit'
 
 // Settings › Verification (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
-// its own. Two ways in, each a click or two: Connect Neon (the team's own Neon account; pick production), or hosted (Dorks runs a Neon
-// project for the team; the setup agent finds the database, the owner gives a read-only URL once in a secure form). Dorks Teams, with a
+// its own. Production is any Postgres. Hosted comes first (Dorks keeps the copy in a project of the team's own; the setup agent finds
+// the database, the owner gives a read-only URL once in a secure form); keeping the copies in the team's own Neon account is the
+// alternative. How the data is kept is said on the page, as facts the engine enforces (build.ts, setup.ts). Dorks Teams, with a
 // monthly allowance (spans and errors, and hosted data): past a limit that part pauses until the 1st, nothing is billed extra.
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -87,6 +88,7 @@ function VerificationBody({ view, act, pending, error, awaiting }: { view: Verif
       {awaiting && <HostedUrl view={view} act={act} pending={pending} tail={disconnect} />}
       {view.source && <Status view={view} act={act} pending={pending} tail={disconnect} />}
       <SettingsStatus error={error} />
+      <Privacy view={view} />
       {view.allowance && <Allowance allowance={view.allowance} />}
       {view.source && view.rules && <Rules view={view} act={act} pending={pending} />}
     </SettingsSections>
@@ -175,35 +177,75 @@ function Choose({ view, act, pending }: { view: VerificationView } & Act) {
       if (isDesktop()) openExternal(url)
       else window.location.href = url
     })
+  const neon = (
+    <SettingsFormGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
+      {view.neon.oauthAvailable ? (
+        <SettingsButtonRow label="Neon account" description="Not connected" actionLabel="Connect Neon" variant={view.hosted.available ? 'outline' : 'default'} disabled={pending} onAction={connect} />
+      ) : (
+        <>
+          <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <SettingsButtonRow label="Connect with this key" actionLabel="Connect" variant={view.hosted.available ? 'outline' : 'default'} submit disabled={!apiKey.trim() || pending} />
+        </>
+      )}
+    </SettingsFormGroup>
+  )
   return (
     <>
-      {/* Production on Neon: sign in, then pick the production project; masking, the first copy and the nightly refresh follow. */}
-      <SettingsSection title="Your Neon">
-        <SettingsFormGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
-          {view.neon.oauthAvailable ? (
-            <SettingsButtonRow label="Neon account" description="Not connected" actionLabel="Connect Neon" variant="default" disabled={pending} onAction={connect} />
-          ) : (
-            <>
-              <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
-              <SettingsButtonRow label="Connect with this key" actionLabel="Connect" variant="default" submit disabled={!apiKey.trim() || pending} />
-            </>
-          )}
-        </SettingsFormGroup>
-      </SettingsSection>
-      {/* No Neon account: the setup agent finds the app's database, the owner gives a read-only URL once, Dorks keeps the copy. */}
+      {/* Any Postgres (Neon, Supabase, RDS, PlanetScale Postgres…): the setup agent finds the app's database, the owner gives a read-only
+          URL once, Dorks keeps the masked copy. */}
       {view.hosted.available && (
-        <SettingsSection title="Hosted by Dorks">
+        <SettingsSection title="Production database" description="Any Postgres: Neon, Supabase, RDS, PlanetScale Postgres and others">
           <SettingsGroup label="hosted by dorks">
             {regions.length > 0 ? (
               <SettingsSelectRow label="Region" value={region} options={regions.map((r) => ({ value: r.id, label: r.name }))} onValueChange={setRegion} />
             ) : (
               <SettingsSkeletonRows rows={1} />
             )}
-            <SettingsButtonRow label="A copy Dorks keeps for you" actionLabel="Use hosted" variant="default" disabled={pending || !region} onAction={() => act(() => api.verificationHosted(region))} />
+            <SettingsButtonRow
+              label="A masked copy Dorks keeps for you"
+              actionLabel="Use hosted"
+              variant="default"
+              disabled={pending || !region}
+              onAction={() => act(() => api.verificationHosted(region))}
+            />
           </SettingsGroup>
         </SettingsSection>
       )}
+      {/* The alternative: the copies live in the team's own Neon account (Neon is what branches a copy per session in seconds). */}
+      <SettingsSection title={view.hosted.available ? 'Or keep the copies in your Neon' : 'Your Neon'}>{neon}</SettingsSection>
     </>
+  )
+}
+
+/**
+ * How the data is kept, as facts the engine enforces (dorks-cloud src/prodlike: build.ts masks inside the read and fails closed,
+ * setup.ts seals the URL and deletes the copy on disconnect, providers.ts gives each session its own branch and login).
+ */
+function Privacy({ view }: { view: VerificationView }) {
+  const hosted = view.mode === 'hosted' || (!view.neon.connected && view.hosted.available)
+  // A Neon project source is branched and masked in place, in the owner's own account; a URL is read with the masks inside the read.
+  const branched = view.source ? view.source.kind === 'neon' : view.neon.connected
+  return (
+    <SettingsSection title="How your data is kept">
+      <SettingsGroup label="how your data is kept">
+        <SettingsRow label="Only read" description={branched ? 'Dorks branches production and never writes to it' : 'Give a read-only user. Its URL is stored encrypted, and no agent ever sees it'} />
+        <SettingsRow
+          label={branched ? 'Masked before use' : 'Masked as it is copied'}
+          description={
+            branched
+              ? 'Names, emails, phones and other personal columns are replaced before any session can use the copy'
+              : 'Names, emails, phones and other personal columns are replaced before anything is stored'
+          }
+        />
+        <SettingsRow label="Checked, or not used" description="A build stops on a personal column with no rule, or on a real email left in the copy" />
+        <SettingsRow
+          label={hosted ? 'Yours alone' : 'In your account'}
+          description={hosted ? 'A project of your team’s own, in the region you pick, shared with no other team' : 'The copies stay in your Neon account'}
+        />
+        <SettingsRow label="A copy per session" description="Each session gets its own branch and login, deleted when the session ends" />
+        <SettingsRow label="Deleted when you stop" description={hosted ? 'Deleting the copy, or leaving Teams, deletes it' : 'Disconnecting deletes the copies Dorks made'} />
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 
@@ -226,7 +268,7 @@ function PickProduction({ act, pending, tail }: Act & Tail) {
           <SettingsInputRow
             id="prod-url"
             label="Read-only Postgres URL"
-            description="Stored sealed, never shown again"
+            description="Any Postgres. Stored encrypted, never shown again"
             type="password"
             autoComplete="off"
             placeholder="postgresql://readonly:…@host/db"
@@ -252,7 +294,7 @@ function PickProduction({ act, pending, tail }: Act & Tail) {
               }
             />
           ))}
-          <SettingsButtonRow label="Production is not on Neon" actionLabel="Use a Postgres URL" variant="outline" onAction={() => setAdvanced(true)} />
+          <SettingsButtonRow label="Production is on another Postgres" actionLabel="Use a Postgres URL" variant="outline" onAction={() => setAdvanced(true)} />
           {tail}
         </SettingsGroup>
       )}
@@ -281,7 +323,7 @@ function HostedUrl({ view, act, pending, tail }: { view: VerificationView } & Ac
         <SettingsInputRow
           id="hosted-url"
           label="Read-only Postgres URL"
-          description="Stored sealed, never shown again"
+          description="Any Postgres. Stored encrypted, never shown again"
           type="password"
           autoComplete="off"
           placeholder="postgresql://readonly:…@host/db"
