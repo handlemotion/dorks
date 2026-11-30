@@ -42,6 +42,19 @@ export const clientEvent = z.discriminatedUnion("type", [
     parentId: z.string().optional(),
   }),
   z.object({ ...base, type: z.literal("tool_result"), toolId: z.string(), ok: z.boolean(), preview: z.string() }),
+  // A task the agent runs beside its turn (Claude's `system/task_*`: a subagent or a background command), which can outlive the turn that
+  // started it. `toolId`: the call that started it; later updates may name only `taskId`. `status` is absent on a progress update;
+  // `lastTool` is the name of the task's newest call, `summary` a short line of what it is doing or, once it ended, what it found.
+  z.object({
+    ...base,
+    type: z.literal("task"),
+    taskId: z.string(),
+    toolId: z.string().optional(),
+    status: z.enum(["running", "done", "failed", "stopped"]).optional(),
+    background: z.boolean().optional(),
+    lastTool: z.string().optional(),
+    summary: z.string().optional(),
+  }),
   z.object({ ...base, type: z.literal("status"), state: dorkState }),
   // The end of an agent turn. `finalMessageId` names the turn's final answer: the last assistant message with no tool call after it,
   // stamped by the server from the agent's stream (clients never guess it from position). `outcome` is how the turn ended: `stopped`

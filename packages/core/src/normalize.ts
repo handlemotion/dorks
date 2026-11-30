@@ -41,7 +41,40 @@ function toolResultText(content: unknown): string {
 const event = (body: ClientEventBody): Normalized => ({ kind: "event", body });
 const blocks = (content: unknown): Json[] => (Array.isArray(content) ? content.map(obj).filter((b): b is Json => !!b) : []);
 
+type TaskStatus = "running" | "done" | "failed" | "stopped";
+const TASK_STATUS: Record<string, TaskStatus> = { pending: "running", running: "running", completed: "done", failed: "failed", killed: "stopped", stopped: "stopped" };
+const TASK_SUBTYPES = new Set(["task_started", "task_progress", "task_updated", "task_notification"]);
+
+/**
+ * Claude's `system/task_*` lines (a subagent or a background command it runs beside its turn) as one `task` event for the call that
+ * started it: started is running, a progress update carries the task's newest call and summary, an update or the notification its
+ * status. An update that changes no status says nothing the chat shows.
+ */
+function fromTask(m: Json): Normalized[] {
+  const taskId = str(m.task_id);
+  if (!taskId) return [];
+  const raw = m.subtype === "task_started" ? "running" : m.subtype === "task_progress" ? undefined : str(m.status);
+  const status = raw === undefined ? undefined : TASK_STATUS[raw];
+  if (m.subtype !== "task_progress" && !status) return [];
+  const toolId = str(m.tool_use_id);
+  const lastTool = m.subtype === "task_progress" ? str(m.last_tool_name) : undefined;
+  const summary = str(m.summary)?.trim();
+  if (!status && !lastTool && !summary) return [];
+  return [
+    event({
+      type: "task",
+      taskId,
+      ...(toolId ? { toolId } : {}),
+      ...(status ? { status } : {}),
+      ...(typeof m.is_backgrounded === "boolean" ? { background: m.is_backgrounded } : {}),
+      ...(lastTool ? { lastTool: clip(lastTool, 64) } : {}),
+      ...(summary ? { summary: clip(summary, 300) } : {}),
+    }),
+  ];
+}
+
 function fromSystem(m: Json): Normalized[] {
+  if (typeof m.subtype === "string" && TASK_SUBTYPES.has(m.subtype)) return fromTask(m);
   const out: Normalized[] = [];
   if (m.subtype === "init" && str(m.session_id)) out.push({ kind: "session", sessionId: m.session_id as string, ...(str(m.model) ? { model: clip(m.model as string, 64) } : {}) });
   if (m.subtype === "session_state_changed" && m.state === "idle") out.push({ kind: "idle" });

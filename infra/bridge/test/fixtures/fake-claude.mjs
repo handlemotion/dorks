@@ -10,7 +10,9 @@
 //   FAKE_CLAUDE_REPORT=<file>                 at startup, write {argv, cwd, envKeys, env} as JSON
 //   message text "crash"      -> exit(3) mid-turn;   "permission" -> ask the host for permission and report the answer
 //   message text "noise"      -> emit events the bridge must not forward
-//   message text "agents"     -> start subagents (one in the background) whose own calls carry `parent_tool_use_id`, over ~20s
+//   message text "agents"     -> start subagents whose own calls carry `parent_tool_use_id`, over ~16s, and one in the background
+//   message text "background" -> only the background one. It outlives the turn: `system/task_*` lines (shapes read from the
+//                                v2.1.332 binary) report its progress every 5s for ~30s, then it finishes and starts a turn of its own
 //   FAKE_CLAUDE_NO_SESSION=start|message   with --resume: behave like the real CLI for an unknown session id ("No conversation found", exit 1)
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -101,6 +103,7 @@ async function runTurn(text) {
     out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: `permission:${res?.behavior}` } }, parent_tool_use_id: null });
   }
   if (text === "agents") await subagents(mid);
+  if (text === "background") background(mid);
   for (let i = 0; i < DELTAS && !aborted; i++) {
     out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: `w${i} ` } }, parent_tool_use_id: null, uuid: randomUUID() });
     await sleep(GAP);
@@ -166,10 +169,8 @@ async function subagents(mid) {
     for (let t = 0; t < ms && !aborted; t += 100) await sleep(100);
   };
   call("ag_find", "Agent", { description: "Find every wake path", subagent_type: "Explore", prompt: "List every code path that wakes a box." });
-  call("ag_bg", "Agent", { description: "Run the e2e against the sim", run_in_background: true, prompt: "Run the e2e." });
-  result("ag_bg", "Async agent launched successfully.\nagentId: a1 (use SendMessage to continue this agent)");
+  background(mid);
   call("ag_find_1", "Grep", { pattern: "wake\\(", path: "apps/server" }, "ag_find");
-  call("ag_bg_1", "Bash", { command: "pnpm e2e", description: "Running the server e2e" }, "ag_bg");
   await wait(4000);
   result("ag_find_1", "3 matches", "ag_find");
   call("ag_find_2", "Read", { file_path: "apps/server/src/services/lifecycle.ts" }, "ag_find");
@@ -181,7 +182,55 @@ async function subagents(mid) {
   await wait(6000);
   result("ag_review_1", "…", "ag_review");
   result("ag_review", "No race found.");
-  result("ag_bg_1", "All e2e passed", "ag_bg");
+}
+
+/** Like the real CLI's background Agent call: launched at once, then reported only by task lines, after the turn too, until it ends. */
+function background(mid) {
+  const toolId = `ag_bg_${mid}`;
+  const task = `task_${mid}`;
+  const description = "Run the e2e against the sim";
+  out({
+    type: "assistant",
+    message: {
+      id: `${mid}_bg`,
+      type: "message",
+      role: "assistant",
+      model,
+      content: [{ type: "tool_use", id: toolId, name: "Agent", input: { description, run_in_background: true, subagent_type: "general-purpose", prompt: "Run the e2e." } }],
+      stop_reason: "tool_use",
+    },
+    parent_tool_use_id: null,
+    uuid: randomUUID(),
+  });
+  const base = { type: "system", task_id: task, run_id: task, tool_use_id: toolId, description, uuid: randomUUID(), session_id: sessionId };
+  out({ ...base, subtype: "task_started", subagent_type: "general-purpose", is_backgrounded: true, task_type: "local_agent", prompt: "Run the e2e." });
+  out({
+    type: "user",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: "Async agent launched successfully.\nagentId: a1 (use SendMessage to continue this agent)" }] },
+    parent_tool_use_id: null,
+    uuid: randomUUID(),
+  });
+  const started = Date.now();
+  const tools = ["Read", "Grep", "Bash", "Bash", "Read", "Bash"];
+  void (async () => {
+    for (let i = 0; i < tools.length; i++) {
+      await sleep(5000);
+      const usage = { total_tokens: 1000 * (i + 1), tool_uses: i + 1, duration_ms: Date.now() - started };
+      out({ ...base, subtype: "task_progress", subagent_type: "general-purpose", usage, last_tool_name: tools[i], summary: "" });
+    }
+    out({ ...base, subtype: "task_updated", patch: { status: "completed", end_time: Date.now() } });
+    out({
+      ...base,
+      subtype: "task_notification",
+      status: "completed",
+      summary: "All e2e passed",
+      output_file: "/tmp/tasks/a1.output",
+      usage: { total_tokens: 6000, tool_uses: tools.length, duration_ms: Date.now() - started },
+    });
+    // The CLI hears the agent finished as a message of its own and starts a turn on it.
+    queue.push("background agent finished");
+    drain();
+  })();
 }
 
 function drain() {
