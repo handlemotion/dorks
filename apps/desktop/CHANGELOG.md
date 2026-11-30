@@ -1,5 +1,15 @@
 # @dorks/desktop
 
+## 0.25.1
+
+### Patch Changes
+
+- [#436](https://github.com/handlemotion/dorks/pull/436) [`36a2f86`](https://github.com/handlemotion/dorks/commit/36a2f86ae01df5e7a5d7a6df8e12b15983095f35) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Dorks Free workspaces no longer show Builds in the sidebar, since their sessions run on your Mac and builds are cloud machines.
+
+- [#434](https://github.com/handlemotion/dorks/pull/434) [`f526d2b`](https://github.com/handlemotion/dorks/commit/f526d2bdfa9fef737800b2e3fdaee8d6f44243b6) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Chat menus are shorter: one flat list (Rename, Mark done, Stop or Wake up, Copy, Send feedback, Delete) with a one-line summary, and Send feedback opens a dialog. The header's archive button and the sidebar row's ••• are gone; mark a chat done from its row's ✓.
+
+- [#435](https://github.com/handlemotion/dorks/pull/435) [`bb770f8`](https://github.com/handlemotion/dorks/commit/bb770f8bc0f53bde92ded3ac1f06a8d849fbee15) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Profile pictures and organization logos with a plain white or transparent margin are trimmed when uploaded, so they fill their rounded frame instead of sitting inset with square corners.
+
 ## 0.25.0
 
 ### Minor Changes
