@@ -1,4 +1,5 @@
 import { PanelLeftIcon } from 'lucide-react'
+import { cn } from 'cn'
 import { useSyncExternalStore } from 'react'
 import type { Block, VerificationRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
@@ -82,12 +83,39 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
           </Tip>
         }
       />
-      <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="flex items-center justify-center border-r border-surface-line dark:border-foreground/10 p-3">
-          <VerificationScene run={run} className="h-[220px] w-auto max-w-full" />
+      {run.steps.length ? (
+        <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="flex items-center justify-center border-r border-surface-line dark:border-foreground/10 p-3">
+            <VerificationScene run={run} className="h-[220px] w-auto max-w-full" />
+          </div>
+          <VerificationSteps run={run} link={run.checkUrl} className="self-center" />
         </div>
-        <VerificationSteps run={run} link={run.checkUrl} className="self-center" />
-      </div>
+      ) : (
+        <VerificationSummary run={run} />
+      )}
     </section>
+  )
+}
+
+/**
+ * A run without steps (a box whose bridge predates step reporting sends none): one line with what the run said instead of an empty
+ * graphic and an empty list. The error when it could not run, else the verdict's title, linked to the check when one was posted.
+ */
+export function VerificationSummary({ run }: { run: VerificationRun }) {
+  const text =
+    run.status === 'failed'
+      ? (run.error ?? 'The run stopped before comparing')
+      : (run.title ?? (run.status === 'running' ? 'Running base and head on production-like data' : 'Compared with the base on production-like data'))
+  const cls = cn('block px-[calc(var(--card-bleed,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap', run.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')
+  if (run.checkUrl && run.status === 'done')
+    return (
+      <a href={run.checkUrl} target="_blank" rel="noreferrer" className={cls + ' hover:bg-foreground/[0.025] hover:text-foreground'}>
+        {text}
+      </a>
+    )
+  return (
+    <p data-selectable className={cls}>
+      {text}
+    </p>
   )
 }
