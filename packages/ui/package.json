@@ -12,6 +12,7 @@
   "exports": {
     "./ai-elements/*": "./src/components/ai-elements/*.tsx",
     "./markdown": "./src/components/markdown.tsx",
+    "./row": "./src/lib/row.ts",
     "./*": "./src/components/ui/*.tsx",
     "./styles.css": "./src/styles.css"
   },
