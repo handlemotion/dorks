@@ -704,11 +704,17 @@ function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: bool
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={disabled}
-        render={<InputGroupButton size="sm" variant="ghost" aria-label={`Effort: ${label}`} className="h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground" />}
+        render={
+          <InputGroupButton
+            size="sm"
+            variant="ghost"
+            aria-label={`Effort: ${label}`}
+            className="h-7 gap-1.5 pe-2 ps-1 text-[13px] text-muted-foreground transition-colors duration-150 motion-reduce:transition-none"
+          />
+        }
       >
-        <EffortBars level={effort ? barsFor(effort) : 0} />
         <span>{label}</span>
-        <ChevronDownIcon />
+        <ChevronDownIcon className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="Effort">
         <DropdownMenuRadioGroup value={effort ?? ''} onValueChange={set}>
@@ -755,11 +761,11 @@ function ModelControls({
   const [query, setQuery] = useState('')
   const { models, choices, active, label, fastOffered, fast } = modelMenuState(provider, picker, agentLabel)
   const enabled: Record<AgentProvider, boolean> = { claude: true, codex: !!codexEnabled, opencode: openCodeEnabled !== false, antigravity: antigravityEnabled !== false }
-  const current = models?.model ?? (models ? undefined : null)
+  const current = models?.model
   // A session on the agent's default is checked on the model the agent runs (`opus` resolves to the `claude-opus-…` it reported).
   const runs = active?.model ?? choices.find((c) => c.model === DEFAULT)?.resolved
   const resolves = (e: ModelEntry) => !!runs && !current && choices.find((c) => c.model === e.model)?.resolved === runs
-  const isCurrent = (e: ModelEntry) => e.provider === provider && ((e.model ?? undefined) === (current ?? undefined) || resolves(e))
+  const isCurrent = (e: ModelEntry) => e.provider === provider && (e.model === current || resolves(e))
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
@@ -773,7 +779,7 @@ function ModelControls({
     pickModel(e, { provider, setProvider, models, choices, catalog, searched: !!q })
   }
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex min-w-0 items-center">
       <Popover
         open={open}
         onOpenChange={(next) => {
@@ -789,13 +795,20 @@ function ModelControls({
               variant="ghost"
               aria-label={`Model: ${shownLabel}${fast ? ', fast mode' : ''}`}
               title={shownLabel}
-              className="h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+              className="group/model relative h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground transition-colors duration-150 has-[>[data-compact-caret]]:pe-3.5 motion-reduce:transition-none"
             />
           }
         >
           <ModelTriggerLabel provider={provider} model={models?.model ?? active?.model} label={shownLabel} />
           {fast && <ZapIcon className="fill-current text-muted-foreground" />}
-          <ChevronDownIcon />
+          {effortNow ? (
+            <ChevronDownIcon
+              data-compact-caret
+              className="absolute end-0.5 size-2.5 opacity-0 transition-opacity duration-150 group-hover/model:opacity-100 group-focus-visible/model:opacity-100 group-focus-visible/model:transition-none group-aria-expanded/model:opacity-100 motion-reduce:transition-none"
+            />
+          ) : (
+            <ChevronDownIcon className="size-3.5" />
+          )}
         </PopoverTrigger>
         {/* Styled as the app's dropdown menus (hairline, soft shadow, 32px rows), like the build chooser. */}
         <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
