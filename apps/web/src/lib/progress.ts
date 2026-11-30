@@ -355,35 +355,53 @@ export type Subagent = {
 const isAgentTool = (name: string) => name === 'Agent' || name === 'Task'
 const GENERAL_AGENTS = new Set(['general-purpose', 'claude', 'fork'])
 /** A call that only launched its agent in the background: its result comes back at once while the agent keeps going. */
-const launchedInBackground = (b: ProgressToolBlock) => b.status === 'ok' && (b.input?.run_in_background === true || /^\s*async agent launched/i.test(b.preview ?? ''))
+const launchedInBackground = (b: ProgressToolBlock) => b.status === 'ok' && (b.input?.run_in_background === true || b.task?.background === true || /^\s*async agent launched/i.test(b.preview ?? ''))
 
 /**
- * The subagents of the work since the owner's last message, in the order they started. One counts as running while its call runs;
- * launched in the background, until the turn that started it ends (the agent hears it finished only in a later turn), or for as long
- * as one of its own calls runs. Subagents of earlier messages are history: Progress has them.
+ * The subagents to show above the status line, in the order they started: those of the work since the owner's last message, and
+ * any from earlier work that still runs (a background agent outlives the turn that started it). One counts as running while its
+ * call runs; launched in the background, for as long as its task reports running, or (with no task updates, as from agents that send
+ * none) until the turn that started it ends or for as long as one of its own calls runs. Finished subagents of earlier messages are
+ * history: Progress has them.
  */
 export function subagents(blocks: readonly Block[]): Subagent[] {
   const start = blocks.findLastIndex((b) => b.kind === 'user') + 1
   const out: Subagent[] = []
-  for (let i = start; i < blocks.length; i++) {
+  for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i]
-    if (b.kind === 'tool' && isAgentTool(b.name) && !b.parentId) out.push(subagent(b, blocks.slice(i + 1)))
+    if (b.kind !== 'tool' || !isAgentTool(b.name) || b.parentId) continue
+    if (i < start && !(b.status === 'running' || (launchedInBackground(b) && b.task?.status === 'running'))) continue
+    out.push(subagent(b, blocks.slice(i + 1)))
   }
   return out
 }
 
+/** Whether a subagent call still runs: while its call runs, or launched in the background, as its task or (with none) the turn says. */
+function agentRunning(b: ProgressToolBlock, after: readonly Block[], child: ProgressToolBlock | undefined): boolean {
+  if (b.status === 'running') return true
+  if (!launchedInBackground(b)) return false
+  return b.task ? b.task.status === 'running' : !after.some((c) => c.kind === 'turn') || !!child
+}
+
+/** What a subagent is on: its own newest running call, or (a background agent's calls do not reach the chat) its task's progress. */
+function agentStep(b: ProgressToolBlock, child: ProgressToolBlock | undefined): string | undefined {
+  if (child) return stepLabel(child)
+  if (b.task?.summary) return b.task.summary
+  return b.task?.lastTool ? toolStep(b.task.lastTool, 'running').verb : undefined
+}
+
 /** One subagent call as the card shows it, from the call and everything after it. */
 function subagent(b: ProgressToolBlock, after: readonly Block[]): Subagent {
-  const step = after.findLast((c): c is ProgressToolBlock => c.kind === 'tool' && c.parentId === b.id && c.status === 'running')
-  const turnEnded = after.some((c) => c.kind === 'turn')
-  const running = b.status === 'running' || (launchedInBackground(b) && (!turnEnded || !!step))
+  const child = after.findLast((c): c is ProgressToolBlock => c.kind === 'tool' && c.parentId === b.id && c.status === 'running')
+  const running = agentRunning(b, after, child)
+  const step = agentStep(b, child)
   const type = str(b.input?.subagent_type)
   return {
     block: b,
     title: str(b.input?.description)?.trim() || b.summary || 'Agent',
     ...(type && !GENERAL_AGENTS.has(type) ? { type } : {}),
-    status: running ? 'running' : b.status === 'error' ? 'failed' : 'done',
-    ...(running && step ? { step: stepLabel(step) } : {}),
+    status: running ? 'running' : b.status === 'error' || b.task?.status === 'failed' ? 'failed' : 'done',
+    ...(running && step ? { step } : {}),
     ...(b.at !== undefined ? { since: b.at } : {}),
   }
 }

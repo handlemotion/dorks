@@ -317,7 +317,8 @@ export function SessionChat({
   }
   const queueing = useQueueControls(dork, canReply, sendWith, restoreQueued)
   const current = dork.state === 'working' ? currentStep(view.blocks) : {}
-  const agents = useMemo(() => (dork.state === 'working' ? subagents(view.blocks) : []), [dork.state, view.blocks])
+  // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
+  const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
   const needsAttention =
     Boolean(dork.needsAttention) ||
     view.blocks.some(

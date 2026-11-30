@@ -14,6 +14,9 @@ export type NoticeHook =
   | { type: "pr_opened" | "pr_merged"; url: string; number: number }
   | { type: "subscription"; repo: string; number: number; status: "active" | "stalled" | "ended"; reason?: string };
 
+/** A task a tool call started (the `task` event): `lastTool` and `summary` are its latest progress, or what it found once it ended. */
+export type ToolTask = { id: string; status: "running" | "done" | "failed" | "stopped"; background?: boolean; lastTool?: string; summary?: string };
+
 export type Block =
   /** `at`: when it was sent (ms since epoch). */
   | {
@@ -36,6 +39,8 @@ export type Block =
       input?: Record<string, unknown>;
       /** When the call started (ms since epoch). */ at?: number;
       /** The subagent call this call ran inside, when a subagent made it. */ parentId?: string;
+      /** The task this call started (a subagent, a background command), as the agent's task updates left it: it can outlive the call. */
+      task?: ToolTask;
     }
   /** `hook`: the autonomy event it came from, when it did. `at`: when it happened. */
   | { kind: "notice"; id: string; level: "info" | "error"; text: string; hook?: NoticeHook; at?: number }
@@ -185,8 +190,25 @@ const HANDLERS: Handlers = {
     const i = v.blocks.findIndex((b) => b.kind === "tool" && b.id === e.toolId);
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "tool" }>), status: e.ok ? "ok" : "error", preview: e.preview };
   },
+  task(v, e) {
+    const i = v.blocks.findIndex((b) => b.kind === "tool" && (b.id === e.toolId || b.task?.id === e.taskId));
+    if (i < 0) return;
+    const b = v.blocks[i] as Extract<Block, { kind: "tool" }>;
+    const status = e.status ?? b.task?.status ?? "running";
+    const task: ToolTask = {
+      ...b.task,
+      id: e.taskId,
+      status,
+      ...(e.background !== undefined ? { background: e.background } : {}),
+      ...(e.lastTool ? { lastTool: e.lastTool } : {}),
+      ...(e.summary ? { summary: e.summary } : {}),
+    };
+    v.blocks[i] = { ...b, task };
+  },
   status(v, e) {
     v.state = e.state;
+    // A box that sleeps, restarts or fails takes its agent's tasks with it: none of them reports ending.
+    if (e.state !== "working" && e.state !== "idle") endTasks(v);
   },
   turn_complete(v, e) {
     v.blocks = v.blocks.map((b) => (b.kind === "assistant" && (b.streaming || b.id === e.finalMessageId) ? { ...b, streaming: false, ...(b.id === e.finalMessageId ? { final: true } : {}) } : b));
@@ -295,12 +317,18 @@ const HANDLERS: Handlers = {
     notice(v, e, "error", e.resetsAt ? `Rate limited until ${new Date(e.resetsAt).toISOString()}` : "Rate limited");
   },
   agent_exited(v, e) {
+    endTasks(v);
     notice(v, e, "error", e.message);
   },
   error(v, e) {
     notice(v, e, "error", e.message);
   },
 };
+
+/** Marks every task still running as stopped: the agent that ran them is gone. */
+function endTasks(v: DorkView) {
+  v.blocks = v.blocks.map((b) => (b.kind === "tool" && b.task?.status === "running" ? { ...b, task: { ...b.task, status: "stopped" } } : b));
+}
 
 /** Pure + idempotent: events at or below lastSeq are ignored, so replays can never duplicate output. */
 export function fold(view: DorkView, e: ClientEvent): DorkView {
