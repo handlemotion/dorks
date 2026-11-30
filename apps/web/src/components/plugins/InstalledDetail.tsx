@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BookOpenIcon, ExternalLinkIcon, ServerIcon } from 'lucide-react'
+import { BookOpenIcon, ExternalLinkIcon } from 'lucide-react'
 import type { McpServerView, SkillView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -8,6 +8,7 @@ import type { Connector } from '../connectors'
 import { SettingsButtonRow, SettingsGroup, SettingsSection, SettingsSections, SettingsStatus, SettingsValueRow, StatusDot } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ago } from '../../lib/time'
+import { CustomPluginIcon } from './CustomPluginIcon'
 import { ConnectorIcon, signInMcp } from './PluginsDialogs'
 import { RemoveFromComputerDialog } from './RemoveSkillDialog'
 import type { SelectedItem } from './PluginsNav'
@@ -104,7 +105,7 @@ function ServerDetail({ server: s, onEdit, onRemoved }: { server: McpServerView;
           <SettingsSection title="Configuration">
             <SettingsGroup label={`${s.name} configuration`}>
               <OverviewRow
-                icon={<ServerIcon className="size-3.5" />}
+                icon={<CustomPluginIcon server={s} />}
                 title={s.name}
                 mono
                 description={<span className="font-mono">{where}</span>}

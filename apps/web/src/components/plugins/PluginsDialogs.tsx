@@ -142,6 +142,26 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
  * An app that signs in through Composio. Without a Composio key the dialog asks for it first; then the sign-in opens in a browser
  * and the dialog waits, reading Composio every few seconds, until the app shows up as connected.
  */
+export function ComposioUnavailableDialog({ app, onClose }: { app: ComposioApp; onClose: () => void }) {
+  const client = useDorksClient()
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Connect {app.name}</DialogTitle>
+          <DialogDescription>Could not load your Composio connection. Try again.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
+          <Button type="button" size="sm" onClick={() => client.refreshComposio()}>
+            Retry
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function AppDialog({
   app: c,
   keySaved,

@@ -28,6 +28,7 @@ const exercised = [
   "boatSnapshots",
   "snapshot",
   "crypto",
+  "composio",
   "bridgeAuth",
   "schedule",
   "normalize",
@@ -72,6 +73,8 @@ export default {
     out.box = box.isBoxNotFound(new box.BoxNotFoundError());
     const ring = { current: 1, keys: { 1: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))) } };
     const env = await crypto.encrypt(ring, "secret", "u1|purpose");
+    const provider = composio.createComposio(fetch, { read: async () => undefined, save: async () => {}, remove: () => {} }, "dorks-worker");
+    out.composio = (await provider.status()).connected;
     out.crypto = await crypto.decrypt(ring, env.value, "u1|purpose");
     out.bridgeSecret = (await bridgeAuth.bridgeSecret(btoa("k".repeat(32)), "dork-1")).length > 0;
     out.nextFire = typeof schedule.nextFire({ every: "day", day: 1, time: "09:00", timezone: "Europe/Berlin" }, Date.UTC(2026, 0, 1));
@@ -121,6 +124,7 @@ try {
     reduce: "waking",
     box: true,
     crypto: "secret",
+    composio: false,
     bridgeSecret: true,
     nextFire: "number",
     normalize: "session",

@@ -1,4 +1,4 @@
-import { BlocksIcon, BookOpenIcon, ServerIcon } from 'lucide-react'
+import { BlocksIcon, BookOpenIcon } from 'lucide-react'
 import type { McpServerView, SkillView } from '@dorks/client'
 import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { useSidebar } from '@dorks/ui/sidebar'
@@ -6,6 +6,7 @@ import type { Connector } from '../connectors'
 import { SIDEBAR_ROW, SIDEBAR_SECTION, SIDEBAR_WIDTH } from '../sidebarChrome'
 import { useRowHover } from '../useRowHover'
 import { TITLEBAR_CONTROLS_END } from '../WindowControls'
+import { CustomPluginIcon } from './CustomPluginIcon'
 import { ConnectorIcon } from './PluginsDialogs'
 
 export type PluginsTab = 'plugins' | 'skills'
@@ -79,7 +80,7 @@ export function PluginsNav({
                     onClick={() => onSelectInstalled(item.key)}
                     className={SIDEBAR_ROW}
                   >
-                    {item.kind === 'connector' ? <ConnectorIcon connector={item.connector} className="size-3.5" /> : <ServerIcon className="text-muted-foreground" />}
+                    {item.kind === 'connector' ? <ConnectorIcon connector={item.connector} className="size-3.5" /> : <CustomPluginIcon server={item.server} />}
                     <span className="min-w-0 flex-1 truncate">{item.kind === 'connector' ? item.connector.name : item.server.name}</span>
                   </button>
                 )

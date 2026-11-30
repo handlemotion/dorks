@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BookOpenIcon, EllipsisIcon, LaptopIcon, PlusIcon, ServerIcon } from 'lucide-react'
+import { BookOpenIcon, EllipsisIcon, LaptopIcon, PlusIcon } from 'lucide-react'
 import type { LocalSkill, McpServerView, SkillView } from '@dorks/client'
 import { useDorksClient, useLocalSkills } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -9,6 +9,7 @@ import { CONNECTORS, KINDS, type Connector } from '../connectors'
 import { EmptyState } from '../EmptyState'
 import { PageRail, RailPage } from '../PageRail'
 import { SettingsGroup, SettingsSection, SettingsSections, StatusDot } from '../settings/kit'
+import { CustomPluginIcon } from './CustomPluginIcon'
 import { ConnectorIcon } from './PluginsDialogs'
 import { RemoveFromComputerDialog } from './RemoveSkillDialog'
 
@@ -122,7 +123,7 @@ export function PluginsDirectory({
                       <div key={`server:${s.name}`} className={ROW_WRAP}>
                         <button type="button" onClick={() => onInspectInstalled(`server:${s.name}`)} className={ROW_BUTTON}>
                           <span className="flex size-7 shrink-0 items-center justify-center rounded-[6px] bg-foreground/[0.04] text-muted-foreground">
-                            <ServerIcon className="size-3.5" />
+                            <CustomPluginIcon server={s} />
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="truncate font-mono text-xs leading-4 text-foreground">{s.name}</span>
