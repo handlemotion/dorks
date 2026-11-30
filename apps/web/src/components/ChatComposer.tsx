@@ -79,9 +79,8 @@ function EffortBars({ level }: { level: number }) {
     </svg>
   )
 }
-/** The main button (send or stop) is the one brand-blue action. */
-// Disabled: a quiet grey disc with a dimmed arrow, not faded blue.
-const MAIN_BUTTON = 'size-7 [&_svg]:size-3.5 bg-brand text-brand-foreground hover:bg-brand-hover disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
+/** The main button (send or stop): a 36 × 28 pill in the foreground colour (black, white in dark). Disabled: a quiet grey fill with a dimmed arrow. */
+const MAIN = 'h-7 w-9 rounded-full bg-foreground text-background hover:bg-foreground/85 [&_svg]:size-3.5 disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
 const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 const DEFAULT = 'default'
 /** The model a new session starts on when nothing else is chosen: Opus, the family's current version. */
@@ -330,21 +329,21 @@ function onEnter(e: KeyboardEvent<HTMLTextAreaElement>, send: () => void, onQueu
 function QueueFrame({ queued, children }: { queued?: ReactNode; children: ReactNode }) {
   if (!queued) return children
   return (
-    <div data-queue className="flex flex-col rounded-[11px] border border-border bg-muted dark:bg-card">
+    <div data-queue className="flex flex-col rounded-[17px] border border-border bg-muted dark:bg-card">
       {queued}
       {children}
     </div>
   )
 }
 
-/** The + that attaches images. In a running chat it keeps a grey fill, rounded like the main button across the row; the new session form's is bare. */
-function AttachButton({ inline, disabled, onClick }: { inline: boolean; disabled: boolean; onClick: () => void }) {
+/** The + that attaches images: round, on a constant grey fill, like the main button's pill across from it. */
+function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
     <Tip label="Attach images">
       <InputGroupButton
         size="icon-sm"
         variant="ghost"
-        className={`size-7 text-muted-foreground hover:text-foreground ${inline ? 'rounded-[9px] bg-foreground/[0.06] hover:bg-foreground/[0.1]' : '[--control-radius:6px]'}`}
+        className="size-7 text-muted-foreground hover:text-foreground rounded-full bg-foreground/[0.06] hover:bg-foreground/[0.1]"
         aria-label="Attach images"
         disabled={disabled}
         onClick={onClick}
@@ -365,14 +364,12 @@ function SendArrow() {
 }
 
 function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onStop?: () => void; isNewSession: boolean; pending: boolean; canSend: boolean; canQueue: boolean }) {
-  // In a running chat's row it is rounder (9px), like the attach button beside it; the new session form keeps the 6px control.
-  const MAIN = `${MAIN_BUTTON} ${isNewSession ? 'rounded-[6px]' : 'rounded-[9px]'}`
   // While the agent works the button is Stop, until there is something to send: then it sends now, steering the turn.
   if (onStop && !canSend) {
     return (
       <Tip label="Stop agent">
         <InputGroupButton size="icon-sm" variant="default" className={MAIN} aria-label="Stop agent" onClick={onStop}>
-          <SquareIcon className="fill-current" />
+          <SquareIcon className="size-3! fill-current" />
         </InputGroupButton>
       </Tip>
     )
@@ -1008,9 +1005,9 @@ export function Composer({
   const shownError = error || attachError
   // A running chat keeps its controls inside the box; the new session form keeps them in a bar under it.
   const inline = !isNewSession
-  // The text and attached images start 14px in under the row's attach in a running chat, else 42px in, past attach.
-  const inset = inline ? 'px-3.5' : 'px-[42px]'
-  const attachButton = <AttachButton inline={inline} disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
+  // The text and attached images start 14px in under the row's attach in a running chat, else 42px in, past attach (and end 50px in, before the 36px main button).
+  const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[42px]'
+  const attachButton = <AttachButton disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelMenu = (
@@ -1058,10 +1055,10 @@ export function Composer({
         <QueueFrame queued={queued}>
           <InputGroup
             data-dragging={dragging}
-            className="in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 rounded-[10px] border-border bg-white has-[textarea]:rounded-[10px] has-[>[data-align=block-start]]:rounded-[10px] dark:border-transparent dark:bg-input/50"
+            className="in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 rounded-[16px] border-border bg-white has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] dark:border-transparent dark:bg-input/50"
           >
             {reply && (
-              // The reply banner sits 8px inside the box (the buttons' inset), concentric with its 15px corners.
+              // The reply banner sits 8px inside the box (the buttons' inset), inside its 16px corners.
               <InputGroupAddon align="block-start" className="px-2 pt-2 pb-0">
                 <ReplyBanner
                   reply={reply}
@@ -1125,8 +1122,8 @@ export function Composer({
               readOnly={pending}
               ref={textRef}
               rows={1}
-              // A 44px row: 12px above and below a 20px line of 15px text, 42px in from each side (past the 28px buttons, 8px from the
-              // edge, and 6px more).
+              // A 44px row: 12px above and below a 20px line of 15px text, clear of attach and the main button (8px from the edges, and
+              // 6px more).
               // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
               className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
             />
@@ -1151,8 +1148,8 @@ export function Composer({
         </QueueFrame>
         {!inline && (
           // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
-          // then its repository) is centred under attach's.
-          <div className="flex items-center gap-2 pt-2 pr-[9px] pl-[7px] text-[13px] [--control-radius:6px]">
+          // then its repository) is centred under attach's, and 13px from the right, so the usage ring is centred under the main button.
+          <div className="flex items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]">
             {location && <LocationMenu choice={location} disabled={locked} />}
             {repository}
             {modelMenu}
