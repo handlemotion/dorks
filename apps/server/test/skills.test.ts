@@ -134,8 +134,8 @@ describe("skills from GitHub", () => {
     expect(await updateSkill(h.app, "inner")).toEqual({ updated: false }); // a new commit, same files: found, not "gone"
   });
 
-  it("a chosen skill leaves out the skills nested in it", async () => {
-    const files = await untar(tarball({ "SKILL.md": md("root", "r"), "big.txt": "x", "skills/inner/SKILL.md": md("inner", "i"), "skills/inner/asset.bin": "y" }));
+  it("a chosen skill leaves out the skills nested in it", () => {
+    const files = untar(tarball({ "SKILL.md": md("root", "r"), "big.txt": "x", "skills/inner/SKILL.md": md("inner", "i"), "skills/inner/asset.bin": "y" }));
     const [root] = findSkills(files, "", "r");
     expect(root!.files.map((f) => f.path).sort()).toEqual(["SKILL.md", "big.txt"]);
   });

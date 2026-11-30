@@ -1,6 +1,7 @@
-// Proves @dorks/core runs on Cloudflare Workers (the Dorks Cloud Worker imports it): bundles every module in src/ with its dependencies
-// (@dorks/shared, effect, zod) for a neutral platform, fails on any Node built-in it reaches, then runs the bundle in workerd
-// (Miniflare) without nodejs_compat and calls one function of each module there.
+// Proves @dorks/core runs on Cloudflare Workers: bundles every module in src/ with its dependencies (@dorks/shared, effect, zod) for a
+// neutral platform, leaves Node built-ins to the runtime, then runs the bundle in workerd (Miniflare) and calls one function of each
+// module there. It uses dorks-cloud's compatibility date and flags (its wrangler.jsonc): the one Worker that runs core has
+// nodejs_compat, so core may use the Node built-ins workerd provides under it (skillRepo uses node:crypto and node:zlib).
 import { readdirSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -8,16 +9,10 @@ import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
 const builtins = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
-const reached = [];
-const noNode = {
-  name: "no-node",
+const nodeExternal = {
+  name: "node-external",
   setup(b) {
-    b.onResolve({ filter: /.*/ }, (args) => {
-      if (args.path.startsWith("node:") || builtins.has(args.path)) {
-        reached.push(`${args.path} (imported by ${args.importer})`);
-        return { path: args.path, external: true };
-      }
-    });
+    b.onResolve({ filter: /.*/ }, (args) => (builtins.has(args.path) ? { path: args.path, external: true } : undefined));
   },
 };
 
@@ -90,7 +85,7 @@ export default {
     out.boatBox = typeof boat.boatBox({ apiKey: "k", scope: "s", fetch: boatFetch, bridge: async () => ({ base64: "", sha256: "" }) }).pause;
     const driver = boatSnapshots.boatSnapshotDriver({ apiKey: "k", fetch: boatFetch });
     out.snapshot = (await Effect.runPromise(snapshot.snapshotOps(driver).getSnapshot("base")))?.status;
-    const files = await skillRepo.untar(await gzip(tarOf("---\\nname: demo\\ndescription: d\\n---\\n")));
+    const files = skillRepo.untar(await gzip(tarOf("---\\nname: demo\\ndescription: d\\n---\\n")));
     out.skillRepo = skillRepo.findSkills(files, "", "repo")[0]?.name;
     out.skillDigest = skillRepo.skillDigest([]);
     out.skillSource = skillSource.parseSkillSource("npx skills add owner/repo --skill demo").skills[0];
@@ -111,16 +106,12 @@ const result = await build({
   platform: "neutral",
   mainFields: ["module", "main"],
   conditions: ["workerd", "worker", "browser", "import", "default"],
-  plugins: [noNode],
+  plugins: [nodeExternal],
   logLevel: "silent",
 });
-if (reached.length) {
-  console.error(`@dorks/core reaches Node built-ins, which Cloudflare Workers do not have:\n  ${reached.join("\n  ")}`);
-  process.exit(1);
-}
 const script = result.outputFiles[0].text;
 
-const mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script, compatibilityDate: "2026-11-01" }));
+const mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script, compatibilityDate: "2026-11-20", compatibilityFlags: ["nodejs_compat"] }));
 try {
   const res = await mf.dispatchFetch("http://core.test/");
   const body = await res.text();
@@ -145,7 +136,7 @@ try {
     github: "octocat",
   };
   for (const [k, v] of Object.entries(want)) if (out[k] !== v) throw new Error(`${k}: got ${JSON.stringify(out[k])}, want ${JSON.stringify(v)}`);
-  console.log(`@dorks/core runs in workerd (${(script.length / 1024).toFixed(0)} KiB bundle, no Node built-ins): ${body}`);
+  console.log(`@dorks/core runs in workerd (${(script.length / 1024).toFixed(0)} KiB bundle, nodejs_compat): ${body}`);
 } finally {
   await mf.dispose();
 }

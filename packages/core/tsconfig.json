@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "lib": ["ES2023", "WebWorker"],
-    "types": []
+    "types": ["node"]
   },
   "include": ["src"]
 }

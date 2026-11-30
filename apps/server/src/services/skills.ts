@@ -140,7 +140,7 @@ async function tarball(app: App, token: string | undefined, repo: string, sha: s
   if (!res.ok) refused(res, repo);
   let files: TarFile[];
   try {
-    files = await untar(await readBody(res));
+    files = untar(await readBody(res));
   } catch (e) {
     if (e instanceof AppFail) throw e;
     fail("failed", `The download of ${repo} could not be read.`);
