@@ -227,6 +227,9 @@ function useKeepPlace(viewport: RefObject<HTMLDivElement | null>, from: number) 
   }
 }
 
+/** A subagent line opens the agent's chat, else its call in Progress, else nothing. */
+const agentOpener = (openAgent?: (id: string) => void, openSteps?: (keys: string[]) => void) => openAgent ?? (openSteps && ((id: string) => openSteps([id])))
+
 /** The error that put the Dork in error is said once, in red on the status line, not as its own row above it. */
 function splitProblem<B extends { kind: string }>(all: B[], state: string | undefined): { blocks: B[]; problem?: string } {
   const last = all.at(-1) as (B & { level?: string; text?: string }) | undefined
@@ -250,6 +253,7 @@ export function SessionChat({
   compact,
   error: extraError,
   onOpenSteps,
+  onOpenAgent,
   onOpenPreview,
 }: {
   dork: DorkView
@@ -261,6 +265,8 @@ export function SessionChat({
    * a dork's panel, a narrow window) they are plain text.
    */
   onOpenSteps?: (keys: string[]) => void
+  /** Opens a subagent's chat (by its call's id) in Chat details; without it a subagent line opens its call in Progress. */
+  onOpenAgent?: (id: string) => void
   /** Opens a running preview (by URL) in Chat details; without it a preview card opens the page in a new tab. */
   onOpenPreview?: (url: string) => void
 }) {
@@ -371,7 +377,7 @@ export function SessionChat({
                 </p>
               )}
               <div>
-                <SubagentStatus agents={agents} onOpen={onOpenSteps} />
+                <SubagentStatus agents={agents} onOpen={agentOpener(onOpenAgent, onOpenSteps)} />
                 <AgentStatus
                   state={dork.state}
                   live={live}

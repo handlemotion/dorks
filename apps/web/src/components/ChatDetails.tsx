@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ActivityIcon, BotIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
@@ -18,6 +18,7 @@ import { PrIcon, type PrStatusState } from './PrStatus'
 import { Artifacts } from './chat-details/Artifacts'
 import { FileView } from './chat-details/FileView'
 import { useFileRequest } from './FileLink'
+import { AgentThread, agentTitle, useAgentRequest } from './chat-details/AgentThread'
 import { NewTab } from './chat-details/NewTab'
 import { sessionPrs, stackOf, stackRoot } from './chat-details/prStack'
 import { PANEL_LABEL, PANELS, type ChatDetailsData, type Panel, type TabKey } from './chat-details/types'
@@ -52,6 +53,8 @@ let handledPreview = 0
 let handledVerificationRun = 0
 /** The same for a file the agent linked in a message. */
 let handledFile = 0
+/** The same for a subagent line asking for its chat. */
+let handledAgent = 0
 
 export function ChatDetails({
   data,
@@ -155,6 +158,13 @@ export function ChatDetails({
     handledFile = fileAsk.n
   }, [fileAsk, open])
 
+  // A subagent line in the thread: its chat's tab, opened or focused.
+  const agentAsk = useAgentRequest()
+  useEffect(() => {
+    if (agentAsk.n !== handledAgent && agentAsk.id) open(`agent:${agentAsk.id}`)
+    handledAgent = agentAsk.n
+  }, [agentAsk, open])
+
   // Until the session's PRs are listed, a PR tab's state is only not known yet: no GitHub read for it.
   const prsLoaded = data.subscriptions !== undefined
   const label = (key: TabKey): { icon: ReactNode; text: ReactNode; title: string } => {
@@ -162,6 +172,10 @@ export function ChatDetails({
     if (key.startsWith('file:')) {
       const path = key.slice(5)
       return { icon: <FileIcon />, text: path.replace(/\/+$/, '').split('/').pop() || path, title: path }
+    }
+    if (key.startsWith('agent:')) {
+      const title = agentTitle(data.transcript, key.slice(6))
+      return { icon: <BotIcon />, text: title, title }
     }
     if (key.startsWith('pr:')) {
       const url = key.slice(3)
@@ -221,6 +235,7 @@ export function ChatDetails({
         />
       )
     if (key.startsWith('pr:')) return prPanel(key.slice(3))
+    if (key.startsWith('agent:')) return <AgentThread id={key.slice(6)} blocks={data.transcript ?? []} />
     if (key.startsWith('file:')) return <FileView path={key.slice(5)} read={data.openFile} />
     if (key === 'preview') return <VerificationPanel run={data.verificationRun} />
     switch (key as Panel) {

@@ -5,9 +5,9 @@ import { useSeconds } from './AgentStatus'
 
 /**
  * The running subagents, as lines in the status line's own style just above it: what each was asked to do, what it is doing now
- * (shimmering) and how long it has run. A line opens its call in Progress. Finished agents drop out; the thread's tool line keeps them.
+ * (shimmering) and how long it has run. A line opens the agent's chat in Chat details. Finished agents drop out; the thread's tool line keeps them.
  */
-export function SubagentStatus({ agents, onOpen }: { agents: readonly Subagent[]; onOpen?: (keys: string[]) => void }) {
+export function SubagentStatus({ agents, onOpen }: { agents: readonly Subagent[]; onOpen?: (id: string) => void }) {
   const running = agents.filter((a) => a.status === 'running')
   const now = useSeconds(running.length > 0)
   if (running.length === 0) return null
@@ -32,8 +32,8 @@ export function SubagentStatus({ agents, onOpen }: { agents: readonly Subagent[]
             {onOpen ? (
               <button
                 type="button"
-                title="Show in Progress"
-                onClick={() => onOpen([agent.block.id])}
+                title="Show its chat"
+                onClick={() => onOpen(agent.block.id)}
                 className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
               >
                 {words}

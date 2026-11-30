@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
+  BotIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -48,6 +49,7 @@ import { EmptyState } from './EmptyState'
 import { BAR_BUTTON } from './PreviewBrowser'
 import { TOOL_KIND_ICONS } from './toolIcons'
 import { Tip } from './Tip'
+import { requestAgent } from './chat-details/AgentThread'
 
 /** Ready filters for the menu beside the search box: each adds its term to the query (or takes it out again). */
 const FILTERS = [
@@ -94,6 +96,20 @@ function ago(at: number | undefined, now: number) {
   if (m < 60) return `${m}m`
   const h = Math.floor(m / 60)
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`
+}
+
+/**
+ * Scrolls the steps list (only it) to show a row. `scrollIntoView` also scrolls every clipped ancestor, the app's own frame included,
+ * which shifts the whole window out of place. A row scrolled up into view stops under the pinned prompt (32px), not behind it.
+ */
+const PINNED_HEADER = 32
+function scrollWithin(scroller: HTMLElement, row: HTMLElement, block: 'center' | 'nearest') {
+  const view = scroller.getBoundingClientRect()
+  const box = row.getBoundingClientRect()
+  const top = box.top - view.top + scroller.scrollTop
+  if (block === 'center') scroller.scrollTop = top - (scroller.clientHeight - box.height) / 2
+  else if (box.top < view.top + PINNED_HEADER) scroller.scrollTop = top - PINNED_HEADER
+  else if (box.bottom > view.bottom) scroller.scrollTop = top + box.height - scroller.clientHeight
 }
 
 /** A minute clock, so the rows' "4m" moves on without a render each second. */
@@ -171,14 +187,16 @@ export function ProgressPanel({ turns, tasks = [] }: { turns: readonly ProgressT
     if (!row) return
     revealed.current = false
     atEnd.current = false
-    row.scrollIntoView({ block: 'center' })
+    scrollWithin(scroller.current!, row, 'center')
     // `collapsed`: a step in a folded turn has no row until the turn opens (the reveal above opens it); try again then.
   }, [reveal, query, collapsed]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the thread asks, not on every pick
   // The selected row stays in view as the arrows move it (a clicked row is already in view: the list stays where it is).
   const clicked = useRef(false)
   useEffect(() => {
     if (clicked.current) return void (clicked.current = false)
-    if (selectedKey) scroller.current?.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(selectedKey)}"]`)?.scrollIntoView({ block: 'nearest' })
+    const el = scroller.current
+    const row = selectedKey ? el?.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(selectedKey)}"]`) : null
+    if (el && row) scrollWithin(el, row, 'nearest')
   }, [selectedKey])
 
   const latestKey = turns.at(-1)?.steps.at(-1)?.key
@@ -554,6 +572,11 @@ function StepDetail({ step, onPrevious, onNext }: { step: ProgressStep; onPrevio
           {stepTitle(step)}
         </h3>
         {time && <span className="mr-1 text-xs text-muted-foreground tabular-nums">{time}</span>}
+        {step.block.kind === 'tool' && toolStep(step.block.name, step.block.status).kind === 'agent' && (
+          <BarButton label="Show the agent’s chat" onClick={() => requestAgent(step.key)}>
+            <BotIcon />
+          </BarButton>
+        )}
         <BarButton label="Previous step" onClick={onPrevious}>
           <ChevronUpIcon />
         </BarButton>
