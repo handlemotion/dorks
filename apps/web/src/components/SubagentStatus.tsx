@@ -1,49 +1,68 @@
-import { BotIcon, ChevronRightIcon } from 'lucide-react'
+import { useId } from 'react'
+import { ChevronRightIcon } from 'lucide-react'
 import { workedFor } from '../lib/duration'
 import type { Subagent } from '../lib/progress'
 import { useSeconds } from './AgentStatus'
+import { DorkIcon } from './DorkIcon'
 
-/**
- * The running subagents, as lines in the status line's own style just above it: what each was asked to do, what it is doing now
- * (shimmering) and how long it has run. A line opens the agent's chat in Chat details. Finished agents drop out; the thread's tool line keeps them.
- */
+const SUBAGENT_COLORS = ['#f54646', '#9755f5', '#008fe0', '#00a86b', '#df408f', '#dc661c']
+
+/** Derive the accent from the agent ID so it stays put as siblings finish or the transcript reloads. */
+function subagentColor(id: string) {
+  let hash = 0
+  for (const char of id) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0
+  return SUBAGENT_COLORS[(hash >>> 0) % SUBAGENT_COLORS.length]
+}
+
+const ROW = 'grid w-full min-w-0 grid-cols-[15px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5'
+
+/** Finished agents drop out of the live tree. Their tool steps stay in the transcript. */
 export function SubagentStatus({ agents, onOpen }: { agents: readonly Subagent[]; onOpen?: (id: string) => void }) {
   const running = agents.filter((a) => a.status === 'running')
   const now = useSeconds(running.length > 0)
+  const labelId = useId()
   if (running.length === 0) return null
   return (
-    <ul aria-label="Running agents" data-testid="subagents" className="mb-2 flex min-w-0 flex-col gap-2 text-(length:--text-message) text-muted-foreground select-none">
-      {running.map((agent) => {
-        const words = (
-          <>
-            <BotIcon aria-hidden className="size-[15px] shrink-0" />
-            <span className="shrink-0 truncate text-foreground/80 max-w-[50%]">{agent.title}</span>
-            {agent.step && <span className="status-shimmer min-w-0 truncate">{agent.step}</span>}
-            {agent.since !== undefined && (
-              <span aria-hidden className="shrink-0 text-muted-foreground/75 tabular-nums">
-                {workedFor(now - agent.since)}
+    <div className="mb-3 min-w-0 text-(length:--text-message) text-muted-foreground select-none">
+      <div className="flex items-center gap-2">
+        <DorkIcon state="working" size={15} />
+        <span id={labelId}>
+          Running {running.length} {running.length === 1 ? 'subagent' : 'subagents'}
+        </span>
+      </div>
+      <ul aria-labelledby={labelId} data-testid="subagents">
+        {running.map((agent) => {
+          const words = (
+            <>
+              <DorkIcon state="working" still accent={subagentColor(agent.block.id)} size={15} className="mt-0.5" />
+              <span className="min-w-0 wrap-anywhere text-foreground">{agent.title}</span>
+              <span className="flex items-center gap-1 tabular-nums">
+                {agent.since !== undefined && <span>{workedFor(now - agent.since)}</span>}
+                {onOpen && <ChevronRightIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />}
               </span>
-            )}
-            {onOpen && <ChevronRightIcon aria-hidden className="-ml-1 size-3.5 shrink-0 text-muted-foreground/75" />}
-          </>
-        )
-        return (
-          <li key={agent.block.id} className="flex min-w-0">
-            {onOpen ? (
-              <button
-                type="button"
-                title="Show its chat"
-                onClick={() => onOpen(agent.block.id)}
-                className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
-              >
-                {words}
-              </button>
-            ) : (
-              <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
-            )}
-          </li>
-        )
-      })}
-    </ul>
+              {agent.step && <span className="status-shimmer col-start-2 col-end-4 min-w-0 wrap-anywhere">{agent.step}</span>}
+            </>
+          )
+          return (
+            <li key={agent.block.id} className="relative min-w-0 pt-2 pl-7">
+              <span aria-hidden className="pointer-events-none absolute top-0 left-[7px] h-[18px] w-4 rounded-bl-[5px] border-b border-l border-foreground/20" />
+              <span aria-hidden className="pointer-events-none absolute top-[12px] bottom-0 left-[7px] border-l border-foreground/20 [li:last-child>&]:hidden" />
+              {onOpen ? (
+                <button
+                  type="button"
+                  title="Show its chat"
+                  onClick={() => onOpen(agent.block.id)}
+                  className={`${ROW} rounded-(--control-radius) text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30`}
+                >
+                  {words}
+                </button>
+              ) : (
+                <div className={ROW}>{words}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }

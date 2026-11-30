@@ -77,10 +77,13 @@ export function DorkIcon({
   label,
   className,
   still,
+  accent,
 }: {
   state: DorkIconState
   /** No motion: the working colours as a still mark. */
   still?: boolean
+  /** Identity color for a working subagent. */
+  accent?: string
   /** Rendered edge length in px. */
   size?: number
   /** Accessible label. Omit when decorative (sets `aria-hidden`). */
@@ -90,7 +93,7 @@ export function DorkIcon({
   const uid = useId().replace(/:/g, '')
   const maskId = `dork-mask-${uid}`
   const animated = !still && (state === 'working' || state === 'attention')
-  const { color, opacity, tone } = fill(state)
+  const { color, opacity, tone } = state === 'working' && accent ? { color: accent, opacity: undefined, tone: '' } : fill(state)
 
   return (
     <svg
