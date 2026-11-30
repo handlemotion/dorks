@@ -795,17 +795,17 @@ function ModelControls({
               variant="ghost"
               aria-label={`Model: ${shownLabel}${fast ? ', fast mode' : ''}`}
               title={shownLabel}
-              className="group/model relative h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground transition-colors duration-150 has-[>[data-compact-caret]]:pe-3.5 motion-reduce:transition-none"
+              className="h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none"
+              data-model-trigger
             />
           }
         >
           <ModelTriggerLabel provider={provider} model={models?.model ?? active?.model} label={shownLabel} />
           {fast && <ZapIcon className="fill-current text-muted-foreground" />}
           {effortNow ? (
-            <ChevronDownIcon
-              data-compact-caret
-              className="absolute end-0.5 size-2.5 opacity-0 transition-opacity duration-150 group-hover/model:opacity-100 group-focus-visible/model:opacity-100 group-focus-visible/model:transition-none group-aria-expanded/model:opacity-100 motion-reduce:transition-none"
-            />
+            <span aria-hidden data-compact-caret className="-ms-1.5 flex shrink-0 overflow-hidden">
+              <ChevronDownIcon className="ms-1.5 size-3.5" />
+            </span>
           ) : (
             <ChevronDownIcon className="size-3.5" />
           )}

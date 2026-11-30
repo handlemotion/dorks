@@ -53,6 +53,45 @@
   }
 }
 
+/* Move the reserved space into the model button as its chevron opens. The effort button and toolbar keep their positions. */
+[data-model-trigger]:has(> [data-compact-caret]) {
+  --model-chevron-space: 1.5rem;
+  --model-chevron-width: 0rem;
+  margin-inline-start: calc(var(--model-chevron-space) - var(--model-chevron-width));
+  padding-inline-end: 0.125rem;
+  transition:
+    margin-inline-start 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+[data-compact-caret] {
+  width: var(--model-chevron-width);
+  transition: width 150ms ease;
+}
+
+@media (hover: hover) {
+  [data-model-trigger]:has(> [data-compact-caret]):hover {
+    --model-chevron-width: var(--model-chevron-space);
+  }
+}
+
+[data-model-trigger]:has(> [data-compact-caret]):is(:focus-visible, [aria-expanded='true']) {
+  --model-chevron-width: var(--model-chevron-space);
+}
+
+[data-model-trigger]:focus-visible,
+[data-model-trigger]:focus-visible > [data-compact-caret] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-model-trigger]:has(> [data-compact-caret]),
+  [data-compact-caret] {
+    transition: none;
+  }
+}
+
 /* VerificationScene (components/VerificationScene.tsx): a finished floor drops in, a label fades in, the floor being worked on has a running outline. */
 @keyframes sc-drop {
   from {
