@@ -725,4 +725,10 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX debug_ids_dork ON debug_ids (dork_id);
   `,
+  `
+  -- One chat per PR is responsible for it (services/subscriptions.ts, electLeads): only the lead's subscription wakes its agent and
+  -- follows the ship. Other chats subscribed to the same PR watch it: they see its state, nothing about it reaches their agent.
+  -- Existing rows start as leads; the poller's next pass keeps one per PR.
+  ALTER TABLE pr_subscriptions ADD COLUMN lead INTEGER NOT NULL DEFAULT 1;
+  `,
 ];

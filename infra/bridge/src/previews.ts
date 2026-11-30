@@ -53,6 +53,8 @@ export function previewMethods(
       if (!["list", "reply", "resolve"].includes(p.action as string)) throw new RpcError("invalid", "unknown comment action");
       return callBackend(t, log, () => t.comment(p), true);
     },
+    // `feedback`: the feedback_send MCP tool (docs/feedback.md). The server validates, scrubs and files the issue; this only forwards.
+    feedback: async (params) => callBackend(t, log, () => t.feedback((params ?? {}) as Record<string, unknown>), true),
     // `ship`: the ship_verify MCP tool. The server finds the ship waiting for a check and records it; this only forwards.
     ship: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;

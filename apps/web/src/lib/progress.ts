@@ -406,6 +406,32 @@ function subagent(b: ProgressToolBlock, after: readonly Block[]): Subagent {
   }
 }
 
+/** A subagent call by its id, as the subagent lines show it; undefined when the call is not (or no longer) in the loaded transcript. */
+export function subagentOf(blocks: readonly Block[], id: string): Subagent | undefined {
+  const i = blocks.findIndex((b) => b.kind === 'tool' && b.id === id)
+  const b = blocks[i]
+  return b?.kind === 'tool' && isAgentTool(b.name) ? subagent(b, blocks.slice(i + 1)) : undefined
+}
+
+/** The tail Claude adds to a subagent's result for itself (`agentId: … (for resuming)`, its usage), which is not part of the report. */
+const AGENT_RESULT_TAIL = /\s*agentId:\s*\S+[\s\S]*$/
+
+/**
+ * A subagent's work as a chat of its own, for its tab in Chat details: what it was asked (its prompt, as the owner's bubble), every
+ * call it made, then what it reported. A background agent's calls never reach the chat, and its call returns at once: its report is
+ * then the task's closing summary. Claude does not stream a subagent's own messages, so its calls are all there is between the two.
+ */
+export function subagentThread(blocks: readonly Block[], agent: Subagent): Block[] {
+  const { block } = agent
+  const prompt = str(block.input?.prompt)?.trim() || agent.title
+  const calls = blocks.filter((b): b is ProgressToolBlock => b.kind === 'tool' && b.parentId === block.id).map((b) => ({ ...b, parentId: undefined }))
+  const out: Block[] = [{ kind: 'user', id: `${block.id}:prompt`, text: prompt, ...(block.at !== undefined ? { at: block.at } : {}) }, ...calls]
+  if (agent.status === 'running') return out
+  const report = launchedInBackground(block) ? block.task?.summary : block.preview?.replace(AGENT_RESULT_TAIL, '').trim()
+  if (report) out.push({ kind: 'assistant', id: `${block.id}:report`, text: report, streaming: false, final: true })
+  return out
+}
+
 /** The status line's words for the agent's own running call; on a subagent's call, whose line sits just above, how many it waits on. */
 export function statusStep(tool: ProgressToolBlock, agents: readonly Subagent[]): string {
   const running = agents.filter((a) => a.status === 'running').length

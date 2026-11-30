@@ -1,4 +1,16 @@
-import { CREW_WAIT_SLICE_MS, crewToolsFor, MAX_WAIT_SECONDS, renderCrew, type BuildVerification, type CrewResult, type CrewRole, type PrRef, type SubscriptionView } from "@dorks/shared";
+import {
+  CREW_WAIT_SLICE_MS,
+  crewToolsFor,
+  FEEDBACK_TOOL,
+  type FeedbackResult,
+  MAX_WAIT_SECONDS,
+  renderCrew,
+  type BuildVerification,
+  type CrewResult,
+  type CrewRole,
+  type PrRef,
+  type SubscriptionView,
+} from "@dorks/shared";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -74,13 +86,27 @@ const TOOLS: Tool[] = [
     name: "pr_subscribe",
     title: "Subscribe to a pull request",
     description:
-      "Get woken up when something happens on a pull request: CI fails or passes, a review or comment arrives, a merge conflict appears, or it is merged or closed. " +
-      "`gh pr create` already subscribes you to the PRs you open, so use this for a PR someone else opened or one you were pointed at. Idempotent.",
-    inputSchema: { type: "object", properties: { pr: PR_PARAM }, required: ["pr"], additionalProperties: false },
+      "Follow a pull request from this chat: it shows in the user's side panel, `pr_list` keeps its CI, review and mergeability, and you get woken when CI fails, a review or comment arrives, a conflict appears, or it merges or closes. " +
+      "`gh pr create` already subscribes you to the PRs you open. Subscribe without asking to any other PR the conversation is about and that relates to this chat's work: the user asks about it or whether to merge it, you check its CI or diff, it is in your stack or your work depends on it. Skip PRs that only come up in passing. Idempotent. " +
+      "Several chats may follow one PR; one of them is responsible for it and only that one is woken. The others watch: they see its state, nothing about it wakes them. " +
+      "Subscribing to a PR another chat is responsible for makes you a watcher; pass `lead: true` only when the user asked this chat to take it over (fix its CI, address its review, get it merged).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pr: PR_PARAM,
+        lead: { type: "boolean", description: "Take responsibility for the PR from any other chat following it, so its notifications wake you instead. Default false." },
+      },
+      required: ["pr"],
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(args, sock) {
       const ref = prArg(args);
-      await rpcCall(sock, "pr.sub", { ...ref, source: "agent" });
+      const sub = await rpcCall<Partial<SubscriptionView>>(sock, "pr.sub", { ...ref, source: "agent", ...(args.lead === true ? { lead: true } : {}) });
+      if (sub?.lead === false) {
+        const who = sub.leadChat?.title ? `the chat "${sub.leadChat.title}"` : "another chat";
+        return `Watching ${prLabel(ref)}: ${who} is responsible for it, so its notifications wake that chat, not you. \`pr_list\` shows its state. Call pr_subscribe with \`lead: true\` if the user wants this chat to take it over.`;
+      }
       return `Subscribed to ${prLabel(ref)}. Notifications about it arrive as <dorks-event> turns.`;
     },
   },
@@ -100,7 +126,7 @@ const TOOLS: Tool[] = [
     name: "pr_list",
     title: "List subscribed pull requests",
     description:
-      "The pull requests you are subscribed to, with CI, review and mergeability state and how many CI fix attempts are used. A STALLED PR needs a human: do not keep retrying it. " +
+      "The pull requests you are subscribed to, with CI, review and mergeability state and how many CI fix attempts are used. A STALLED PR needs a human: do not keep retrying it. A WATCHING PR is another chat's responsibility: do not push to it or answer its reviews unless the user asks. " +
       "Pass `pr` to look at one of them.",
     inputSchema: { type: "object", properties: { pr: { ...PR_PARAM, description: "Optional: only this pull request. " + PR_PARAM.description } }, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
@@ -935,6 +961,14 @@ const TOOLS: Tool[] = [
       return "Submitted. The owner decides in the app; their answer arrives as your next turn. Do not keep polling for it.";
     },
   },
+  // ---- feedback (docs/feedback.md): a problem with Dorks itself, filed by the server as an issue in the Dorks repository.
+  {
+    ...FEEDBACK_TOOL,
+    async run(args, sock) {
+      const r = await rpcCall<FeedbackResult>(sock, "feedback", args, 30_000);
+      return `Filed ${r.url}. Mention it to the user in one line of your final answer.`;
+    },
+  },
 ];
 
 // ---- local_*: ask, then wait in short polls (the backend answers each within 8 s) until the owner answered and it finished.
@@ -1306,6 +1340,7 @@ const INSTRUCTIONS =
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
   "To test like production (verification_run, verification_traffic, stress, realistic data), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
+  "When Dorks itself misbehaves (the box setup, a Dorks hook or one of these tools) or works differently from what its docs or your instructions say, or the user asks you to tell the Dorks team something, report it with feedback_send and the send-feedback skill (skill://send-feedback/SKILL.md). " +
   "In a crew (a coordinator and its worker dorks), the dork_ tools start, message and follow the other dorks.";
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };

@@ -5,7 +5,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shellQuote } from "./credentials";
 import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
-import { findPrUrls, prLabel, samePr, toRef } from "./pr-ref";
+import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
 import { brevityReason } from "./guidance";
 import { errTag, type Log } from "./redact";
@@ -169,6 +169,8 @@ const asInput = (v: unknown): HookInput => (v && typeof v === "object" && !Array
 
 export class HookService {
   private turnKinds: string[] = [];
+  /** PRs the agent was already reminded it could follow (`followHint`): once each per session. */
+  private hinted = new Set<string>();
   /** What the agent did since the last turn that ended without being sent back (verify.ts). */
   readonly activity = new TurnActivity();
   /** The working trees when that turn ended: what tells this turn's changes apart. Null until taken, or when it could not be. */
@@ -423,8 +425,36 @@ export class HookService {
   // ------------------------------------------------------------------ PostToolUse
   private async postToolUse(input: HookInput): Promise<HookOutput> {
     const redacted = this.d.inputs?.postToolUse(input) ?? null;
-    if (input.tool_name === "Bash") await this.followPrs(input);
-    return redacted; // null: nothing changes what the agent sees of the tool result
+    if (input.tool_name !== "Bash") return redacted; // null: nothing changes what the agent sees of the tool result
+    await this.followPrs(input);
+    const hint = await this.followHint(input).catch((e) => {
+      this.d.log("hook: follow hint failed:", errTag(e));
+      return null;
+    });
+    if (!hint) return redacted;
+    const out = asInput(redacted?.hookSpecificOutput);
+    return { hookSpecificOutput: { ...out, hookEventName: "PostToolUse", additionalContext: hint } };
+  }
+
+  /**
+   * The agent looked at a PR this chat does not follow (`gh pr checks 111`, `gh pr view <url>`): a one-line reminder that it may
+   * subscribe, so the PR shows in the user's panel and its events reach the chat responsible for it. Once per PR per session; the
+   * agent judges whether the PR relates to the chat's work.
+   */
+  private async followHint(input: HookInput): Promise<string | null> {
+    const command = text(asInput(input.tool_input).command);
+    const seen = inspectedPrs(command, toolOutput(input.tool_response)).filter((p) => !this.hinted.has(seenKey(p)));
+    if (!seen.length) return null;
+    const known = await this.d.prs.list();
+    if (!known) return null; // the list has not loaded: no hint rather than a wrong one
+    const fresh = seen.filter((p) => !known.some((s) => s.number === p.number && (!p.repo || s.repo.toLowerCase() === p.repo.toLowerCase())));
+    for (const p of seen) this.hinted.add(seenKey(p));
+    if (!fresh.length) return null;
+    const names = fresh.map((p) => (p.repo ? prLabel({ repo: p.repo, number: p.number }) : `#${p.number} (this repository)`)).join(", ");
+    return (
+      `You are not subscribed to ${names}. If it relates to this chat's work (the user asked about it, you are checking it for them, your work depends on it), ` +
+      "subscribe now with `pr_subscribe` (or `dorks pr sub owner/name#n`) without asking: it shows in the user's side panel and you can follow it. Skip it if it only came up in passing."
+    );
   }
 
   private async followPrs(input: HookInput): Promise<void> {
@@ -455,6 +485,7 @@ export class HookService {
   }
 }
 
+const seenKey = (p: SeenPr) => `${(p.repo ?? "").toLowerCase()}#${p.number}`;
 const conditionKey = (f: Finding) => `${f.kind}\t${f.dir}\t${f.branch}`;
 
 /** The Bash tool's result as one string: `{ stdout, stderr, … }`, or a plain string in older versions. */
@@ -485,6 +516,8 @@ function describe(s: SubscriptionView) {
   if (s.state !== "open") parts.push(s.state);
   if (s.status === "stalled") parts.push(`STALLED after ${s.ciFixAttempts}/${CI_FIX_MAX_ATTEMPTS} CI fix attempts: a human has to act, do not retry`);
   else if (s.ciFixAttempts > 0) parts.push(`CI fix attempts ${s.ciFixAttempts}/${CI_FIX_MAX_ATTEMPTS}`);
+  if (s.lead === false)
+    parts.push(`WATCHING: ${s.leadChat?.title ? `the chat "${s.leadChat.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE)}"` : "another chat"} is responsible for it, so it does not wake you`);
   const title = s.title?.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE); // anyone can set a PR's title: keep it to one line of bounded length
   return `- ${prLabel(s)}${title ? ` "${title}"` : ""}: ${parts.join(", ")}`;
 }
@@ -519,6 +552,8 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     "- Always validate locally before you push: run the repo's tests, typecheck and lint for what you changed, using the scripts the repo defines.",
     "- Open pull requests ready for review, never as drafts, unless the user asked for drafts. When the user asks you to, mark a draft ready with `gh pr ready`.",
     "- `gh pr create` subscribes you to the new PR. The `pr_subscribe`, `pr_unsubscribe` and `pr_list` tools of the dorks MCP server (or `dorks pr sub <pr>`, `dorks pr unsub <pr>`, `dorks pr list` in a shell) manage subscriptions (<pr> is a URL or owner/name#12).",
+    "- When the conversation turns to a PR you are not subscribed to and it relates to this chat's work (the user asks about it or whether to merge it, you check its CI or diff, it is in your stack or your work depends on it), subscribe to it with `pr_subscribe` without asking. It then shows in the user's side panel. Skip PRs that only come up in passing.",
+    "- Several chats may follow one PR, but only the one responsible for it is woken about it; the others watch (`pr_list` marks them WATCHING). Leave a watched PR to its chat: don't push to it or answer its reviews unless the user asks. When the user wants this chat to take it over, call `pr_subscribe` with `lead: true`.",
     "- When you start a web server the user should see (a dev server, a preview build), call the `preview_show` tool with its port: it opens in the user's Artifacts as a running preview.",
     "- After one of your PRs merges, the server follows it to production. A `deployed` event asks you to check the change on the live URL and report with the `ship_verify` tool; a `ship_failed` event asks for a fix-forward or revert PR. Never deploy or roll back yourself.",
     "- Test every change against the real running software before you finish: start the server or app, exercise what changed (real requests to the endpoints, the page in a browser with a screenshot, the CLI on real input) and say what you saw. Unit tests, mocks and a typecheck alone do not count; a turn that skips this is sent back once.",

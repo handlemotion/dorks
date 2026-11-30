@@ -87,5 +87,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sandboxesWithoutPlan: env.DORKS_SANDBOXES_WITHOUT_PLAN === "1",
     localNodeBin: env.DORKS_NODE_BIN || undefined,
     localGitBaseUrl: env.DORKS_GIT_BASE_URL?.replace(/\/+$/, "") || undefined,
+    feedbackRepo: env.DORKS_FEEDBACK_REPO?.trim() || undefined,
   };
 }

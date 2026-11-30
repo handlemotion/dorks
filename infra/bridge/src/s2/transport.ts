@@ -364,7 +364,7 @@ export class S2Transport implements Transport {
     return () => void this.commandSubs.delete(sub);
   }
 
-  subscribePr = async (ref: PrRef, source: "auto" | "agent") => void (await this.rpc("subscribe_pr", { ...ref, source }));
+  subscribePr = async (ref: PrRef, source: "auto" | "agent", lead?: boolean) => void (await this.rpc("subscribe_pr", { ...ref, source, ...(lead ? { lead: true } : {}) }));
   unsubscribePr = async (ref: PrRef) => void (await this.rpc("unsubscribe_pr", ref));
   showPreview = (port: number, opts: { title?: string; localhost?: boolean; via?: number }) => this.rpc<{ port: number; url: string; title?: string }>("show_preview", { port, ...opts });
   mcpToken = (name: string, stale?: string) => this.rpc<{ authorization: string; expiresAt: number | null }>("mcp_token", { name, ...(stale ? { stale } : {}) });
@@ -419,6 +419,7 @@ export class S2Transport implements Transport {
   }
   crew = (args: Record<string, unknown>) => this.rpc<unknown>("crew", args);
   comment = (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
+  feedback = (args: Record<string, unknown>) => this.rpc<unknown>("feedback", args);
   ship = (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
   debug = (args: Record<string, unknown>) => this.rpc<unknown>("debug", args);

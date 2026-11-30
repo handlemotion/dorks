@@ -56,6 +56,7 @@ tools. A plain dork sees none of them.
 | `build_list` | yes | yes | no |
 | `build_run {id, kind}` | yes | no | no |
 | `repo_list {query?}` | yes | yes | no |
+| `feedback_send {kind, title, summary, …}` ([feedback](feedback.md)) | yes | yes | yes (every dork has it, crew or not) |
 
 A dork is **settled** when it is `idle`, `sleeping` or `error` with no unacknowledged message: the state `dork_wait` waits for and the
 one `dork_get` reports as `settled: true`. `lastAnswer` is the final answer of its latest finished turn with the turn's outcome.
@@ -67,7 +68,8 @@ one `dork_get` reports as `settled: true`. `lastAnswer` is the final answer of i
   `turn_complete` and each `status: error` of a worker to `crewObserve`, which queues a report for its coordinator. It does the same for a worker's PR outcomes from [autonomy](autonomy.md): `pr_merged`,
   a subscription that stalls or ends as `closed`, and a `notify` carrying a `conflict` (the worker is told to fix it; the report says so).
   CI failures, reviews and comments stay with the worker, whose turn end reports how it handled them.
-- External MCP: `apps/server/src/http/mcp.ts`, Streamable HTTP on `POST /mcp` of the UI listener. Plain JSON responses, no SSE.
+- External MCP: `apps/server/src/http/mcp.ts`, Streamable HTTP on `POST /mcp` of the UI listener, built on the MCP TypeScript SDK v2
+  (`@modelcontextprotocol/server`): `createMcpHandler` for 2026-07-28, a per-request server answering plain JSON for legacy clients.
   Answers both the 2026-07-28 stateless shape (`server/discover`, version in `_meta` / `MCP-Protocol-Version`) and the legacy
   `initialize` handshake (no session id is minted). `GET`/`DELETE` are 405. Auth is the owner bearer token (the UI API's); a browser
   `Origin` not in `DORKS_UI_ORIGINS` is 403. Results carry the text and `structuredContent`.

@@ -20,3 +20,4 @@ export * from "./ship";
 export * from "./workspace";
 export * from "./plans";
 export * from "./cloudExport";
+export * from "./feedback";

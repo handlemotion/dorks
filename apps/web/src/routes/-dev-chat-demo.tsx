@@ -721,7 +721,7 @@ export function Demo() {
                         />
                       </ShownPreviews.Provider>
                       <div>
-                        <SubagentStatus agents={stopped ? [] : subagents(blocks)} onOpen={openSteps} />
+                        <SubagentStatus agents={stopped ? [] : subagents(blocks)} onOpen={(id) => openSteps([id])} />
                         <AgentStatus
                           state={stopped ? 'idle' : 'working'}
                           live="live"

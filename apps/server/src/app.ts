@@ -85,6 +85,8 @@ export interface Config {
   localGitBaseUrl?: string;
   /** The folders skills on this computer are adopted from (docs/skills.md, "From this computer"); default the owner's ~/.agents/skills and ~/.claude/skills. Tests set none. */
   localSkillRoots?: string[];
+  /** `DORKS_FEEDBACK_REPO`: where `feedback_send` files issues (docs/feedback.md); default handlemotion/dorks. Development points it at a scratch repo. */
+  feedbackRepo?: string;
 }
 
 export interface SchedulerLike {

@@ -317,9 +317,9 @@ function applyClientEvent(b: Batch, body: ClientEventBody, stopped: boolean): bo
 // ---------------------------------------------------------------- PR subscriptions (docs/autonomy.md)
 // The gh shim / hooks / `dorks pr` CLI in the box call these through the bridge. PRs the poller sees change reach the agent as `notify` frames.
 
-export function subscribePr(app: App, dorkId: string, repo: string, number: number, source: "auto" | "agent") {
+export function subscribePr(app: App, dorkId: string, repo: string, number: number, source: "auto" | "agent", lead = false) {
   if (source !== "auto" && source !== "agent") fail("invalid", "bad source");
-  app.db.tx(() => void subs.subscribe(app, bridgeDork(app, dorkId), repo, number, source));
+  app.db.tx(() => void subs.subscribe(app, bridgeDork(app, dorkId), repo, number, source, { lead }));
 }
 
 export function unsubscribePr(app: App, dorkId: string, repo: string, number: number) {

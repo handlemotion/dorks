@@ -20,7 +20,8 @@ export interface Transport {
   /** The snapshot of unacknowledged commands; delivered again whenever it changes and after every reconnect. */
   subscribeCommands(onCommands: (cmds: CommandEntry[]) => void, onError: () => void): () => void;
   /** Idempotent. `auto`: the gh shim saw this dork create the PR; `agent`: the agent asked (`dorks pr sub`). */
-  subscribePr(ref: PrRef, source: "auto" | "agent"): Promise<void>;
+  /** `lead`: take responsibility for the PR from any other chat subscribed to it (docs/autonomy.md, "One chat per PR"). */
+  subscribePr(ref: PrRef, source: "auto" | "agent", lead?: boolean): Promise<void>;
   unsubscribePr(ref: PrRef): Promise<void>;
   /** Hosts a port of this box and shows it in the owner's Artifacts as a running preview; resolves with the stored preview. */
   /** `via`: the preview proxy's port in front of `port` (src/preview-proxy.ts); the provider hosts that one instead. */
@@ -38,6 +39,8 @@ export interface Transport {
   crew(args: Record<string, unknown>): Promise<unknown>;
   /** The comment_* MCP tools: the owner's comments on the running preview (docs/architecture.md, "Preview comments"). */
   comment(args: Record<string, unknown>): Promise<unknown>;
+  /** The feedback_send MCP tool (docs/feedback.md): the server files the report as an issue in the Dorks repository. */
+  feedback(args: Record<string, unknown>): Promise<unknown>;
   /** The ship_verify MCP tool: the agent's check of a merged PR's live deployment (docs/shipping.md, "The agent"). */
   ship(args: Record<string, unknown>): Promise<unknown>;
   /** The telemetry_query MCP tool: this box's own Sentry environment, read by the server with its token (dorks-cloud prodlike/traces.ts). */
@@ -329,8 +332,8 @@ export class WsTransport implements Transport {
     return () => void this.commandSubs.delete(sub);
   }
 
-  subscribePr = async (ref: PrRef, source: "auto" | "agent") => {
-    await this.rpc("subscribe_pr", { ...ref, source });
+  subscribePr = async (ref: PrRef, source: "auto" | "agent", lead?: boolean) => {
+    await this.rpc("subscribe_pr", { ...ref, source, ...(lead ? { lead: true } : {}) });
   };
 
   unsubscribePr = async (ref: PrRef) => {
@@ -353,6 +356,7 @@ export class WsTransport implements Transport {
   input = async (args: Record<string, unknown>) => this.rpc<unknown>("input", args);
   crew = async (args: Record<string, unknown>) => this.rpc<unknown>("crew", args);
   comment = async (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
+  feedback = async (args: Record<string, unknown>) => this.rpc<unknown>("feedback", args);
   ship = async (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = async (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
   debug = async (args: Record<string, unknown>) => this.rpc<unknown>("debug", args);

@@ -620,8 +620,9 @@ describe("autonomy: local RPC", () => {
     const s = await ready();
     const ref = { repo: "acme/demo", number: 12 };
     expect(await rpcCall(sockOf(s), "pr.list")).toEqual([]);
-    expect(await rpcCall(sockOf(s), "pr.sub", { ...ref, source: "auto" })).toMatchObject(ref); // the subscription as stored (#458)
-    expect(await rpcCall(sockOf(s), "pr.sub", { repo: "acme/other", number: 3 })).toMatchObject({ repo: "acme/other", number: 3 }); // agent is the default source
+    // pr.sub answers with the subscription as the backend now lists it.
+    expect(await rpcCall(sockOf(s), "pr.sub", { ...ref, source: "auto" })).toMatchObject({ ...ref, source: "auto" });
+    expect(await rpcCall(sockOf(s), "pr.sub", { repo: "acme/other", number: 3 })).toMatchObject({ repo: "acme/other", number: 3, source: "agent" }); // agent is the default source
     expect(s.t.prCalls).toEqual([
       { op: "sub", ref, source: "auto" },
       { op: "sub", ref: { repo: "acme/other", number: 3 }, source: "agent" },
