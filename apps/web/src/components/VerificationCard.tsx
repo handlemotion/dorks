@@ -39,18 +39,13 @@ export function runState(run: VerificationRun) {
   return { label: 'Inconclusive', className: 'text-muted-foreground' }
 }
 
-/** The run's rail: how it stands, what it compares, how long; `action` at its right end. `framed`: inside the red error frame. */
-export function VerificationRail({ run, action, framed }: { run: VerificationRun; action?: React.ReactNode; framed?: boolean }) {
+/** The run's rail: how it stands, what it compares, how long; `action` at its right end. */
+export function VerificationRail({ run, action }: { run: VerificationRun; action?: React.ReactNode }) {
   const now = useNow(run.status === 'running')
   const took = workedFor((run.finishedAt ?? now) - run.startedAt)
   const s = runState(run)
   return (
-    <div
-      className={cn(
-        'flex h-9 min-w-0 shrink-0 items-center gap-1.5 text-sm tabular-nums',
-        framed ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'border-b border-surface-line last:border-b-0 dark:border-foreground/10 px-[calc(var(--card-bleed,15px)-1px)]',
-      )}
-    >
+    <div className="flex h-9 min-w-0 shrink-0 items-center gap-1.5 border-b border-surface-line px-[calc(var(--card-bleed,15px)-1px)] text-sm tabular-nums last:border-b-0 dark:border-foreground/10">
       <span className={s.className}>{s.label}</span>
       <span className="min-w-0 truncate text-muted-foreground">
         {short(run.baseSha)} → {run.draft ? 'uncommitted' : short(run.headSha)}
@@ -103,27 +98,18 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
 }
 
 /**
- * A run without steps (a box whose bridge predates step reporting sends none): the rail alone, no graphic or list. When it could not
- * run, the rail sits in the red frame the step list gives the step that stopped a run, with the error under it in white. A second
- * line otherwise only when it says more than the label: what regressed, or why it was inconclusive.
+ * A run without steps (a box whose bridge predates step reporting sends none): the rail alone, no graphic or list. A second line
+ * only when it says more than the label: why it could not run, what regressed, or why it was inconclusive.
  */
 export function VerificationStepless({ run, action }: { run: VerificationRun; action?: React.ReactNode }) {
-  if (run.status === 'failed')
-    return (
-      <div className="bg-destructive p-1 dark:bg-red-700">
-        <VerificationRail run={run} action={action} framed />
-        <p data-selectable className="px-[calc(var(--card-bleed,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white">
-          {run.error ?? 'The run stopped before comparing'}
-        </p>
-      </div>
-    )
-  const text = run.status === 'done' && run.verdict !== 'success' ? run.title : null
-  const cls = cn('block px-[calc(var(--card-bleed,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap', run.verdict === 'failure' ? 'text-destructive' : 'text-muted-foreground')
+  const failed = run.status === 'failed'
+  const text = failed ? (run.error ?? 'The run stopped before comparing') : run.status === 'done' && run.verdict !== 'success' ? run.title : null
+  const cls = cn('block px-[calc(var(--card-bleed,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap', failed || run.verdict === 'failure' ? 'text-destructive' : 'text-muted-foreground')
   return (
     <>
       <VerificationRail run={run} action={action} />
       {text &&
-        (run.checkUrl ? (
+        (run.checkUrl && !failed ? (
           <a href={run.checkUrl} target="_blank" rel="noreferrer" className={cls + ' hover:bg-foreground/[0.025]'}>
             {text}
           </a>
