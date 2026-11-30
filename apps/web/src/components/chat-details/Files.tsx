@@ -11,6 +11,8 @@ import { useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { EmptyState } from '../EmptyState'
 import { copyText, showContextMenu } from '../../lib/contextMenu'
 import { FileEditor } from '../diffs'
+import { Keys } from '../Keys'
+import { Tip } from '../Tip'
 
 // The Files tab of Chat details: the repositories checked out in the session's sandbox, browsed and edited in place. Pierre's editor
 // on the left, Pierre's file tree on the right under the repository chooser (when the sandbox holds more than one: a build's
@@ -235,10 +237,18 @@ function EditorBar({
             </span>
           )}
           {canSave && (
-            <Button size="xs" variant="outline" disabled={!dirty || save.state === 'saving'} onClick={onSave} title="Save (⌘S)">
-              {save.state === 'saving' && <LoaderIcon className="animate-spin" />}
-              Save
-            </Button>
+            <Tip
+              label={
+                <>
+                  Save <Keys keys={['mod', 'S']} />
+                </>
+              }
+            >
+              <Button size="xs" variant="outline" disabled={!dirty || save.state === 'saving'} onClick={onSave}>
+                {save.state === 'saving' && <LoaderIcon className="animate-spin" />}
+                Save
+              </Button>
+            </Tip>
           )}
         </>
       )}

@@ -3,6 +3,7 @@ import { ArrowUpIcon, ReplyIcon, XIcon } from 'lucide-react'
 import { Popover, PopoverContent } from '@dorks/ui/popover'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@dorks/ui/input-group'
 import { quoteText, replyLabel, type Reply } from '../lib/reply'
+import { Keys } from './Keys'
 import { Tip } from './Tip'
 import { sizedImage, THUMB_WIDTH } from '../lib/images'
 
@@ -199,7 +200,19 @@ export function SelectionReply() {
             />
             {/* Quiet, like the composer's +: it attaches by default, so it is not the blue send. 4px around it in the 32px field. */}
             <InputGroupAddon align="inline-end" className="pr-[3px] has-[>button]:mr-0">
-              <Tip side="top" label={onSend ? `Enter to attach, ${SEND_KEY} Enter to send` : 'Enter to attach'}>
+              <Tip
+                side="top"
+                label={
+                  <>
+                    <Keys keys={['Enter']} /> to attach
+                    {onSend && (
+                      <>
+                        , <Keys keys={['mod', 'Enter']} /> to send
+                      </>
+                    )}
+                  </>
+                }
+              >
                 <InputGroupButton type="submit" size="icon-xs" variant="ghost" aria-label="Attach to composer" disabled={sending} className="rounded-[6px] text-muted-foreground hover:text-foreground">
                   <ArrowUpIcon />
                 </InputGroupButton>
