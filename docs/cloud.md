@@ -75,7 +75,7 @@ The relay puts it in the `x-dorks-actor` header of every request frame it sends 
 
 ## This server (`apps/server`)
 
-`services/team.ts` decides who a request is (its **actor**), `core/jwt.ts` checks tokens, `services/presence.ts` keeps presence.
+`services/team.ts` decides who a request is (its **actor**), `lib/jwt.ts` checks tokens, `services/presence.ts` keeps presence.
 
 - **The local owner** holds the owner token on loopback (the desktop app, the web app, `pnpm dev`) and may do anything, as before.
   Once the cloud named them (`pairedBy`), their messages, chats, presence and `GET /api/me` carry that user's id and name, so

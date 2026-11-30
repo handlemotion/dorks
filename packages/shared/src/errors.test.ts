@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { toAppError, UNKNOWN_ERROR_MESSAGE } from "./errors";
-import { clientEvent, errorEvent } from "./events";
-import { emptyView, fold } from "./client/fold";
+import { toAppError, UNKNOWN_ERROR_MESSAGE } from "./errors.ts";
+import { clientEvent, errorEvent } from "./events.ts";
+import { emptyView, fold } from "./client/fold.ts";
 
 describe("toAppError", () => {
   it("reads an AppError payload from `data`", () => {

@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { findSkills, MAX_SKILL_BYTES, MAX_SKILL_FILES, type FoundSkill, type TarFile } from "./skillRepo";
+import { findSkills, MAX_SKILL_BYTES, MAX_SKILL_FILES, type FoundSkill, type TarFile } from "@dorks/core/skillRepo";
 
 // Skills already on this computer (docs/skills.md, "From this computer"): the folders `npx skills add -g` and Claude Code keep in
 // the owner's home. The server runs on the owner's Mac, so it reads them straight from disk and adopts them.

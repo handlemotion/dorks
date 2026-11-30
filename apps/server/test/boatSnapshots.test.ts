@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { BoatError } from "@dorks/core/boat";
-import { boatBuildFailureMessage, boatSnapshotDriver } from "../src/lib/boatSnapshots";
+import { boatBuildFailureMessage, boatSnapshotDriver } from "@dorks/core/boatSnapshots";
 import { loadAssets, makeAssets } from "../src/snapshot/assets";
 
 // The driver against a fake of the Boat HTTP API (https://docs.boat.dev/api/v1), checking exactly what is sent. No real Boat run.

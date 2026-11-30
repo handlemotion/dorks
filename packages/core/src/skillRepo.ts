@@ -101,7 +101,7 @@ function unquote(v: string): string {
 }
 
 /** A name that meets the Agent Skills rule: as written when it does, else the folder name made to fit. */
-export function skillName(declared: string | undefined, folder: string): string {
+function skillName(declared: string | undefined, folder: string): string {
   if (declared && SKILL_NAME.test(declared)) return declared;
   const slug = (declared || folder)
     .toLowerCase()

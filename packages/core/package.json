@@ -1,7 +1,7 @@
 {
   "name": "@dorks/core",
   "version": "0.1.1",
-  "description": "The runtime-neutral core of the dorks server: the lifecycle reducer, the Boat driver, secret envelopes, bridge auth, schedules, the stream normalizer and the notification renderer. Runs on Node, Bun and Cloudflare Workers.",
+  "description": "The code the dorks server and the Dorks Cloud Worker both run: the lifecycle reducer, the Boat sandbox and snapshot drivers, secret envelopes, bridge auth, schedules, the stream normalizer, the notification renderer, skill sources and tarballs, the Sentry watcher and the GitHub client. Runs on Node, Bun and Cloudflare Workers.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -14,23 +14,25 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
     "./machine": "./src/machine.ts",
     "./box": "./src/box.ts",
     "./boat": "./src/boat.ts",
     "./boatHttp": "./src/boatHttp.ts",
+    "./boatSnapshots": "./src/boatSnapshots.ts",
+    "./snapshot": "./src/snapshot.ts",
     "./crypto": "./src/crypto.ts",
     "./bridgeAuth": "./src/bridgeAuth.ts",
     "./schedule": "./src/schedule.ts",
     "./normalize": "./src/normalize.ts",
-    "./notifyRender": "./src/notifyRender.ts"
+    "./notifyRender": "./src/notifyRender.ts",
+    "./skillRepo": "./src/skillRepo.ts",
+    "./skillSource": "./src/skillSource.ts",
+    "./sentry": "./src/sentry.ts",
+    "./sentryWatch": "./src/sentryWatch.ts",
+    "./github": "./src/github.ts"
   },
   "publishConfig": {
     "exports": {
-      ".": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      },
       "./machine": {
         "types": "./dist/machine.d.ts",
         "default": "./dist/machine.js"
@@ -46,6 +48,14 @@
       "./boatHttp": {
         "types": "./dist/boatHttp.d.ts",
         "default": "./dist/boatHttp.js"
+      },
+      "./boatSnapshots": {
+        "types": "./dist/boatSnapshots.d.ts",
+        "default": "./dist/boatSnapshots.js"
+      },
+      "./snapshot": {
+        "types": "./dist/snapshot.d.ts",
+        "default": "./dist/snapshot.js"
       },
       "./crypto": {
         "types": "./dist/crypto.d.ts",
@@ -66,6 +76,26 @@
       "./notifyRender": {
         "types": "./dist/notifyRender.d.ts",
         "default": "./dist/notifyRender.js"
+      },
+      "./skillRepo": {
+        "types": "./dist/skillRepo.d.ts",
+        "default": "./dist/skillRepo.js"
+      },
+      "./skillSource": {
+        "types": "./dist/skillSource.d.ts",
+        "default": "./dist/skillSource.js"
+      },
+      "./sentry": {
+        "types": "./dist/sentry.d.ts",
+        "default": "./dist/sentry.js"
+      },
+      "./sentryWatch": {
+        "types": "./dist/sentryWatch.d.ts",
+        "default": "./dist/sentryWatch.js"
+      },
+      "./github": {
+        "types": "./dist/github.d.ts",
+        "default": "./dist/github.js"
       },
       "./package.json": "./package.json"
     },

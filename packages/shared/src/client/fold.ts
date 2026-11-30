@@ -1,9 +1,9 @@
-import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events";
-import type { NotifyKind, PrRef } from "../autonomy";
-import type { InputField } from "../inputs";
-import type { ShipView } from "../ship";
-import type { ChatRun, VerificationRun } from "../builds";
-import type { DraftChanges } from "../buildDiff";
+import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events.ts";
+import type { NotifyKind, PrRef } from "../autonomy.ts";
+import type { InputField } from "../inputs.ts";
+import type { ShipView } from "../ship.ts";
+import type { ChatRun, VerificationRun } from "../builds.ts";
+import type { DraftChanges } from "../buildDiff.ts";
 
 /**
  * What an autonomy notice came from (docs/autonomy.md), kept so clients can label it by what happened and give it its own icon: a PR

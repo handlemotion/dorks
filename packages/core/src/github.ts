@@ -1,8 +1,7 @@
 import { Data, Effect, Schema } from "effect";
 
 // Minimal GitHub REST client for the poller, in Effect: bearer token, conditional requests (ETag), one typed error
-// (`GithubError`), schema-decoded responses, no SDK. Code outside Effect (the stall comment job) runs it at its Promise edge;
-// `Effect.runPromise` rejects with the original `GithubError`, so `instanceof` checks keep working there.
+// (`GithubError`), schema-decoded responses, no SDK.
 const API = "https://api.github.com";
 const UA = "dorks";
 const HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": UA };
@@ -93,12 +92,8 @@ export const getCached = <S extends Decoder>(gh: GithubClient, schema: S, path: 
   });
 
 /** `POST /repos/{repo}/issues/{number}/comments`: a PR conversation comment, posted as whoever owns the token. */
-export const createIssueCommentEffect = (gh: GithubClient, repo: string, number: number, body: string): Effect.Effect<void, GithubError> =>
+export const createIssueComment = (gh: GithubClient, repo: string, number: number, body: string): Effect.Effect<void, GithubError> =>
   request(gh, "comment", `/repos/${repo}/issues/${number}/comments`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ body }) }).pipe(Effect.asVoid);
-
-/** The Promise form, for the stall comment job (lifecycle/jobs.ts). Rejects with the `GithubError`. */
-export const createIssueComment = (fetcher: typeof fetch, token: string, repo: string, number: number, body: string): Promise<void> =>
-  Effect.runPromise(createIssueCommentEffect({ fetch: fetcher, token, now: Date.now }, repo, number, body));
 
 // ---- the responses the poller reads. Only the fields it uses; anything else GitHub sends is ignored.
 const User = Schema.Struct({ login: Schema.String, type: Schema.optional(Schema.String) });

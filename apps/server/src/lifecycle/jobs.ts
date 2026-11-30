@@ -8,7 +8,7 @@ import { getDork } from "../data";
 import { BoatError } from "@dorks/core/boat";
 import { isBoatStatus, isNetworkError } from "@dorks/core/boatHttp";
 import { bridgeSecret } from "@dorks/core/bridgeAuth";
-import { createIssueComment, GithubError, isTransientGithubError } from "../lib/github";
+import { createIssueComment, isTransientGithubError } from "@dorks/core/github";
 import { pollOnce } from "../services/poller";
 import { runBuild, SNAPSHOT_JOB } from "../services/snapshot";
 import { getBuild } from "../services/builds";
@@ -217,10 +217,10 @@ const stallComment = (app: App, subscriptionId: number, runUrl: string, attempt:
     if (!sub || sub.status !== "stalled") return; // a human resumed it, or it ended, before the comment went out
     const token = yield* promise(() => githubToken(app));
     if (!token) return;
-    yield* promise(() => createIssueComment(app.fetch, token, sub.repo, sub.number, STALL_TEXT(runUrl))).pipe(
-      Effect.catch(({ cause }) =>
+    yield* createIssueComment({ fetch: app.fetch, token, now: () => app.now() }, sub.repo, sub.number, STALL_TEXT(runUrl)).pipe(
+      Effect.catch((cause) =>
         sync(() => {
-          console.error("stall comment failed", subscriptionId, cause instanceof GithubError ? (cause.status ?? cause.reason) : "unexpected");
+          console.error("stall comment failed", subscriptionId, cause.status ?? cause.reason);
           if (isTransientGithubError(cause) && attempt < STALL_RETRY_MS.length) setTimer(app, owner, name, STALL_RETRY_MS[attempt], { subscriptionId, runUrl, attempt: attempt + 1 });
         }),
       ),

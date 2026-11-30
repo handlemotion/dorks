@@ -3,7 +3,7 @@ import { listIssues, listProjects, projectId, SENTRY_URL, sentryGet, sentryOrigi
 
 // What the Sentry watchers of apps/server (services/automationSentry.ts) and dorks-cloud share (docs/automations.md, "Sentry"): reading
 // the Sentry connection out of the `sentry` plugin (the MCP server Plugins saves), the organizations its token sees, and turning issue
-// lists into events. Fetch-only and storage-free, so the Worker imports it unchanged.
+// lists into events. Fetch-only and storage-free.
 //
 // - `sentry_issue`: an issue first seen since the last read (unresolved, not a monitor's).
 // - `sentry_spike`: an unresolved issue with at least `threshold` events in the last hour. It fires once, then not again for that
@@ -133,7 +133,7 @@ export interface SentryWatch {
 }
 
 /** `<org>/<project>|<environment>`, lowercased; the org is "" when the trigger leaves it to the token's only one. */
-export const watchKey = (t: Pick<SentryTrigger, "project" | "environment"> & { org?: string }) => `${(t.org ?? "").toLowerCase()}/${t.project.toLowerCase()}|${t.environment ?? ""}`;
+const watchKey = (t: Pick<SentryTrigger, "project" | "environment"> & { org?: string }) => `${(t.org ?? "").toLowerCase()}/${t.project.toLowerCase()}|${t.environment ?? ""}`;
 /** How a watch is named to a person: `acme/web`, or `web`. */
 export const watchLabel = (key: string) => key.split("|")[0]!.replace(/^\//, "");
 

@@ -1,5 +1,5 @@
 // A small Sentry API client for automations' Sentry triggers (docs/automations.md, "Sentry"). It reads with the token of the `sentry`
-// plugin (a user auth token with org:read, project:read and event:read; lib/sentryWatch.ts) from each organization's own region
+// plugin (a user auth token with org:read, project:read and event:read; sentryWatch.ts) from each organization's own region
 // (`links.regionUrl`), or from a self-hosted Sentry. Failures are SentryError with a reason a person can be told about.
 
 export const SENTRY_URL = "https://sentry.io";

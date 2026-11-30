@@ -72,11 +72,3 @@ export class BoxNotFoundError extends Error {
 export function isBoxNotFound(e: unknown): boolean {
   return e instanceof BoxNotFoundError || (e instanceof Error && (e.name === "BoxNotFoundError" || /\b(not found|no such box)\b/i.test(e.message)));
 }
-
-/** Used until the selected provider is configured: every call fails with a clear, non-secret message. */
-export function unconfiguredBox(message: string): BoxProvider {
-  const fail = async () => {
-    throw new Error(message);
-  };
-  return { createFromSnapshot: fail, resume: fail, pause: fail, delete: fail, bridgeEndpoint: fail };
-}

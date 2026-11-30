@@ -2,7 +2,8 @@ import { commentPolicy as commentPolicySchema, DEFAULT_COMMENT_POLICY, isDorkLoc
 import { sandboxes, serverPlan } from "./plan";
 import { knownAntigravityModels, knownCodexModels, knownModelChoices } from "./models";
 import { fail, OWNER, touch, type App } from "../app";
-import { aad, decrypt, encrypt } from "@dorks/core/crypto";
+import { aad } from "../lib/aad";
+import { decrypt, encrypt } from "@dorks/core/crypto";
 import { json, update } from "../db";
 import type { GhLogin } from "../lib/ghCli";
 import { antigravitySignInView, cancelAntigravitySignIn } from "./antigravitySignIn";

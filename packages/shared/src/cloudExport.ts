@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { automationTrigger } from "./automations";
-import { commentPolicy } from "./autonomy";
-import { buildRepo, buildService, machineType } from "./builds";
-import { dorkState } from "./events";
-import { DORK_MODES, dorkModeOf } from "./modes";
+import { automationTrigger } from "./automations.ts";
+import { commentPolicy } from "./autonomy.ts";
+import { buildRepo, buildService, machineType } from "./builds.ts";
+import { dorkState } from "./events.ts";
+import { DORK_MODES, dorkModeOf } from "./modes.ts";
 
 // "Move to cloud" (docs/move-to-cloud.md): a workspace leaves its owner's Mac for the cloud runtime (a team org that ran on the Mac, the
 // personal workspace once it is on a paid plan, or the personal workspace copied into a paid team). The Mac's server exports what

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { ClientEvent } from "../events";
-import { emptyView, fold } from "./fold";
+import type { ClientEvent } from "../events.ts";
+import { emptyView, fold } from "./fold.ts";
 
 const ev = (seq: number, rest: object): ClientEvent => ({ seq, dorkId: "c", ts: 0, ...rest }) as ClientEvent;
 

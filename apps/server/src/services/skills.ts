@@ -3,8 +3,8 @@ import type { LocalSkill, SkillBundle, SkillRef, SkillResolution, SkillView } fr
 import { AppFail, fail, type App } from "../app";
 import { getDork } from "../data";
 import { folderGone, listLocalFolders, localSkillRoots, readSkillDir, removeSkillFolder, tildePath, type LocalFolder } from "../lib/localSkills";
-import { findSkills, MAX_SKILL_BYTES, MAX_SKILL_FILES, MAX_SKILL_PATH, MAX_TARBALL_BYTES, skillDigest, untar, type FoundSkill, type TarFile } from "../lib/skillRepo";
-import { parseSkillSource, SourceError, type ParsedSource } from "../lib/skillSource";
+import { findSkills, MAX_SKILL_BYTES, MAX_SKILL_FILES, MAX_SKILL_PATH, MAX_TARBALL_BYTES, skillDigest, untar, type FoundSkill, type TarFile } from "@dorks/core/skillRepo";
+import { parseSkillSource, SourceError, type ParsedSource } from "@dorks/core/skillSource";
 import { reconfigureAwake } from "./mcpServers";
 import { githubToken } from "./settings";
 

@@ -1,5 +1,5 @@
-import type { DorkState, TurnOutcome } from "./events";
-import type { DorkMode } from "./modes";
+import type { DorkState, TurnOutcome } from "./events.ts";
+import type { DorkMode } from "./modes.ts";
 
 // Crews (docs/crew.md): the session tools, served twice from this one table. The dorks server serves them to external agents over MCP
 // (`POST /mcp`, the owner's tools) and the in-box `dorks` MCP server serves them to coordinators and workers (scoped by the server to

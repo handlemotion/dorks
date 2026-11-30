@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { BuildRepo, BuildService, BuildSpec, DraftVar, MachineType } from "./builds";
-import { machineType } from "./builds";
+import type { BuildRepo, BuildService, BuildSpec, DraftVar, MachineType } from "./builds.ts";
+import { machineType } from "./builds.ts";
 
 // What an agent's change to its build differs in (docs/builds.md): a line diff of scripts, and the repositories, services and variables
 // it adds, removes or changes. The build's page diffs a draft live; the chat keeps a summary taken when the agent submitted it.

@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import type { App } from "../app";
 import { update } from "../db";
-import { getCached, type GithubClient } from "../lib/github";
+import { getCached, type GithubClient } from "@dorks/core/github";
 import { forgetGhLogin, githubLogin, readSettings } from "./settings";
 
 /**

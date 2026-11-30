@@ -5,7 +5,7 @@ import type { App } from "../app";
 // Who is asking (docs/cloud.md, "This server"). The local owner holds the owner token on loopback and may do anything. Everyone else
 // is a member of the server's dorks-cloud organization, reaching it through the relay, and proves it with a short-lived JWT the
 // cloud signed, in the `x-dorks-actor` header of each relayed request. The server checks the signature against
-// the cloud's JWKS itself (core/jwt.ts), so the relay is trusted with nothing; it then lets the request through only when the
+// the cloud's JWKS itself (lib/jwt.ts), so the relay is trusted with nothing; it then lets the request through only when the
 // member's role allows it (`teamAllowed`). A relayed request without a token is the single-owner phone of docs/mobile.md, allowed only
 // while this server has no organization yet, and only what the phone allowlist allows.
 

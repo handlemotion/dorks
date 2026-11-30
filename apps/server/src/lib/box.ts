@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { DorkLocation } from "@dorks/shared";
 import type { App } from "../app";
-import { BoxNotFoundError, unconfiguredBox, type BoxProvider } from "@dorks/core/box";
-import type { SnapshotDriver } from "../core/snapshot";
+import { BoxNotFoundError, type BoxProvider } from "@dorks/core/box";
+import type { SnapshotDriver } from "@dorks/core/snapshot";
 import { boatBox } from "@dorks/core/boat";
-import { boatSnapshotDriver } from "./boatSnapshots";
+import { boatSnapshotDriver } from "@dorks/core/boatSnapshots";
 import { boatKey, readSettings } from "../services/settings";
 import { freePort, localBox } from "./localBox";
 
@@ -33,6 +33,14 @@ export async function getBox(app: App, location: DorkLocation = "cloud"): Promis
     return { base64: Buffer.from(a.bridge).toString("base64"), sha256: a.bridgeSha256 };
   };
   return boatBox({ apiKey, scope: instanceId(app), org: readSettings(app).boatOrg || undefined, fetch: app.fetch, bridge });
+}
+
+/** Used until Boat is configured: every call fails with a clear, non-secret message. */
+function unconfiguredBox(message: string): BoxProvider {
+  const fail = async () => {
+    throw new Error(message);
+  };
+  return { createFromSnapshot: fail, resume: fail, pause: fail, delete: fail, bridgeEndpoint: fail };
 }
 
 /** The base-snapshot build's provider calls: Boat, or an instant in-memory stand-in under BOX_PROVIDER=sim. */

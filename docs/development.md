@@ -14,7 +14,7 @@ Dorks is a local-first app. Read [docs/architecture.md](architecture.md) first: 
 | `apps/mobile` | The iPhone app (Expo), a second UI for the Mac's server through the cloud relay ([mobile](mobile.md)). |
 | `apps/site` | `dorks.build`: the marketing site (Astro, static) and the edge Worker `dorks-site` that serves it and `/docs` ([site notes](../apps/site/AGENTS.md)). The relay is `dorks-cloud` on `api.dorks.build`, in its own repository. |
 | `apps/docs` | The public docs (Mintlify) at `dorks.build/docs`, deployed from `main` by `.github/workflows/mintlify.yml`. This `docs/` folder stays the internal contract. |
-| `packages/core` | The server's runtime-neutral core, published as `@dorks/core` for the Dorks Cloud Worker: lifecycle reducer, Boat driver, secret envelopes, bridge auth, schedules, stream normalizer, notification renderer. WebCrypto and `fetch` only; its `test` runs it in workerd. |
+| `packages/core` | What the server and the Dorks Cloud Worker both run (the Worker vendors it with `packages/shared`): lifecycle reducer, Boat sandbox and snapshot drivers, secret envelopes, bridge auth, schedules, stream normalizer, notification renderer, skill sources and tarballs, the Sentry watcher, the GitHub client. No root entry: import a module (`@dorks/core/boat`). WebCrypto and `fetch` only; its `test` runs every module in workerd. |
 | `packages/client` | Typed client, live stream and React hooks for the UI API, plus an in-memory mock server. |
 | `packages/shared` | Wire types shared by the server, bridge and clients (zod), published as `@dorks/shared`. |
 | `packages/ui` | shadcn-style components used by the web app. |
@@ -74,17 +74,17 @@ The server is moving to [Effect](https://effect.website) (v4). New server code i
   (`apps/server/src/http/route.ts`): it decodes its body with `Schema`, calls services through `AppEnv`, and fails with a typed
   `ApiError` that becomes the `{ error: { code, message } }` answer. A service's `AppFail` maps to `ApiError`; anything else is a
   defect, logged and answered with a generic 500.
-- **Boat driver** (`packages/core/src/boatHttp.ts`, `packages/core/src/boat.ts`, `apps/server/src/lib/boatSnapshots.ts`): one `BoatError`, schema-decoded responses, and shared
-  `pollUntil` / `retryWhile` loops. The drivers keep their Promise interfaces (`packages/core/src/box.ts`, `apps/server/src/core/snapshot.ts`) by running the
+- **Boat driver** (`packages/core/src/boatHttp.ts`, `packages/core/src/boat.ts`, `packages/core/src/boatSnapshots.ts`): one `BoatError`, schema-decoded responses, and shared
+  `pollUntil` / `retryWhile` loops. The drivers keep their Promise interfaces (`packages/core/src/box.ts`, `packages/core/src/snapshot.ts`) by running the
   effects at that edge.
-- **GitHub client and PR poller** (`lib/github.ts`, `services/poller.ts`): one `GithubError` with a `reason` (`rate_limited`,
+- **GitHub client and PR poller** (`packages/core/src/github.ts`, `services/poller.ts`): one `GithubError` with a `reason` (`rate_limited`,
   `not_visible`, `auth`, `http`, `network`, `timeout`, `invalid_response`) and schema-decoded responses. `pollOnce` and
   `createIssueComment` keep Promise forms for the jobs that call them.
 - **Scheduler** (`lifecycle/scheduler.ts`): the timer loop is one fiber woken by a `Latch`; jobs run as fibers in a `FiberSet`.
 - **Build jobs** (`services/snapshot.ts`, `services/buildRuns.ts`): each attempt is one Effect. What it holds is scoped to it: the
   build sandbox (`Effect.acquireRelease`), a detached command (`acquireUseRelease`, killed unless it exited) and a saved image whose
   build was deleted meanwhile (a finalizer), so cleanup runs however the attempt ends. A cancelled run's fiber is interrupted. The
-  jobs call the driver's Effect form (`snapshotOps` in `core/snapshot.ts`: Boat's own, else the Promise calls wrapped); interrupting
+  jobs call the driver's Effect form (`snapshotOps` in `packages/core/src/snapshot.ts`: Boat's own, else the Promise calls wrapped); interrupting
   a Boat call aborts its request.
 - **Jobs** (`lifecycle/jobs.ts`): each job is an `Effect<void, JobStepError>` that the scheduler forks straight into its `FiberSet`.
   A failed step (a provider call, the database) is a `JobStepError`; box jobs turn it into `op_failed`, and one that escapes is

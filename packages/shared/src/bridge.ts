@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { mcpServerConfig } from "./mcp";
-import { skillRef } from "./skills";
-import { agentCommand, filePath, MAX_AGENT_COMMANDS, MAX_FILE_PATHS } from "./mentions";
-import { notifyKind, prRef } from "./autonomy";
-import { buildService, buildVerification, MAX_BUILD_SERVICES } from "./builds";
-import { DORK_MODES, dorkModeOf } from "./modes";
+import { mcpServerConfig } from "./mcp.ts";
+import { skillRef } from "./skills.ts";
+import { agentCommand, filePath, MAX_AGENT_COMMANDS, MAX_FILE_PATHS } from "./mentions.ts";
+import { notifyKind, prRef } from "./autonomy.ts";
+import { buildService, buildVerification, MAX_BUILD_SERVICES } from "./builds.ts";
+import { DORK_MODES, dorkModeOf } from "./modes.ts";
 
 /**
  * An autonomy notification (docs/autonomy.md). Delivered and acked exactly like `user_message` (same dedupe by id), but the backend

@@ -311,7 +311,7 @@ Nothing in the preview writes to the chat's composer: every tool ends in a comme
 
 ## Base snapshot ("Prepare Boat")
 
-Every sandbox is created from a saved snapshot in the user's own Boat account (snapshots are per account), and the app builds it in one click instead of the manual `boat` steps in `docs/boat.md`. Code: `services/snapshot.ts` (the job), `core/snapshot.ts` (the provider seam), `lib/boatSnapshots.ts` (Boat), `snapshot/assets.ts` (what goes in).
+Every sandbox is created from a saved snapshot in the user's own Boat account (snapshots are per account), and the app builds it in one click instead of the manual `boat` steps in `docs/boat.md`. Code: `services/snapshot.ts` (the job), `packages/core/src/snapshot.ts` (the provider seam), `packages/core/src/boatSnapshots.ts` (Boat), `snapshot/assets.ts` (what goes in).
 
 `GET /api/snapshot` returns `{state: "none"|"building"|"ready"|"failed", snapshot, managed, stale, step, stepIndex, stepCount, message, error, startedAt, finishedAt, builtBundleId, currentBundleId, canBuild, cannotBuildReason}`:
 
@@ -346,7 +346,7 @@ Identity: the dork acts as whoever owns the token. Events authored by the token'
 
 - UI listener: loopback only, bearer owner token, CORS limited to configured origins.
 - Bridge: the server dials out; nothing on the owner's machine listens for sandboxes. In the box the bridge listens on loopback only, reachable through the provider's protected hosted URL (Boat's per-port token). Authentication is the mutual per-dork HMAC handshake; secrets are returned only over an authenticated socket and never persisted in command rows.
-- At rest: Boat key, Claude token and CLI secrets are AES-GCM encrypted (the GitHub token is not stored: it stays in `gh`) (`packages/core/src/crypto.ts`, additional data binds each to its purpose); `secrets.json` is mode 600.
+- At rest: Boat key, Claude token and CLI secrets are AES-GCM encrypted (the GitHub token is not stored: it stays in `gh`) (`packages/core/src/crypto.ts`; the additional data in `apps/server/src/lib/aad.ts` binds each to its purpose); `secrets.json` is mode 600.
 
 ## Build and test
 

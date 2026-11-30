@@ -13,7 +13,8 @@ import {
   type ImportCreated,
   type ImportKey,
 } from "@dorks/shared";
-import { aad, decrypt } from "@dorks/core/crypto";
+import { aad } from "../lib/aad";
+import { decrypt } from "@dorks/core/crypto";
 import { fail, OWNER, touch, type App } from "../app";
 import { getDork, type DorkRow } from "../data";
 import { dispatch } from "../lifecycle/dispatch";

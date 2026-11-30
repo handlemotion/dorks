@@ -19,7 +19,7 @@ import {
   type GhReview,
   type GhUser,
   type GithubClient,
-} from "../lib/github";
+} from "@dorks/core/github";
 import { githubToken, readSettings } from "./settings";
 import { update } from "../db";
 import { ingestEnv, ingestEvent, type Actor, type PrEvent } from "./githubIngest";

@@ -317,8 +317,8 @@ approves → image run → `machine_logs` until it succeeds. Done means the imag
 - Nothing moves by force. The base snapshot, "Prepare Boat", `baseSnapshotId`, `GET /api/snapshot` and staleness stay as they are.
 - Existing dorks get `build_id = NULL`: they start, sleep and re-create from the base, as today.
 - CLI secrets keep their table and API (`/api/secrets`) and become "Shared variables" in the UI. No data changes.
-- `SnapshotDriver` (`core/snapshot.ts`) grew: `createBuildSandbox` takes `from`, `type` and a label key; new `runDetached`, `attach`,
-  `killCommand`, `deleteSnapshot`. `lib/boatSnapshots.ts` implements them; the simulator echoes the uploaded scripts' lines as output, and
+- `SnapshotDriver` (`packages/core/src/snapshot.ts`) grew: `createBuildSandbox` takes `from`, `type` and a label key; new `runDetached`, `attach`,
+  `killCommand`, `deleteSnapshot`. `packages/core/src/boatSnapshots.ts` implements them; the simulator echoes the uploaded scripts' lines as output, and
   a line that is `false` or `exit <n>` fails the run, so failures can be tried in `pnpm dev`.
 - No new environment variable and no new Boat key action.
 

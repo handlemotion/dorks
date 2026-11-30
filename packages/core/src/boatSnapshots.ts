@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect";
-import { BUILD_SANDBOX_LIFETIME_SECONDS, promiseDriver, type AttachResult, type SnapshotDriver, type SnapshotOps } from "../core/snapshot";
+import { BUILD_SANDBOX_LIFETIME_SECONDS, promiseDriver, type AttachResult, type SnapshotDriver, type SnapshotOps } from "./snapshot";
 import {
   BoatError,
   BOX_ID,
@@ -23,7 +23,7 @@ import {
   retryWhile,
   sandboxPath,
   type BoatOptions,
-} from "@dorks/core/boatHttp";
+} from "./boatHttp";
 
 // Boat API calls the base-snapshot build needs. Sources (https://docs.boat.dev):
 //   POST /sandboxes, GET /sandboxes, GET|DELETE /sandboxes/{id}      api/reference/sandboxes/*
@@ -58,7 +58,7 @@ const SnapshotAnswer = Schema.Struct({
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 /**
- * The Boat side of the base-snapshot and build-image builds (core/snapshot.ts). The calls are Effects (`driver.effect`, used by the
+ * The Boat side of the base-snapshot and build-image builds (snapshot.ts). The calls are Effects (`driver.effect`, used by the
  * build jobs, where interrupting a call cancels its request); the Promise methods run them at that edge.
  */
 export function boatSnapshotDriver(opts: BoatSnapshotOptions): SnapshotDriver {

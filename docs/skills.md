@@ -10,7 +10,7 @@ gets them.
 
 ## Installing
 
-The field takes what READMEs and skills.sh hand out (`apps/server/src/lib/skillSource.ts`):
+The field takes what READMEs and skills.sh hand out (`packages/core/src/skillSource.ts`):
 
 | Pasted | Means |
 |---|---|
