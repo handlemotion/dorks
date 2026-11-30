@@ -30,7 +30,7 @@ export function SubagentStatus({ agents, onOpen }: { agents: readonly Subagent[]
           Running {running.length} {running.length === 1 ? 'subagent' : 'subagents'}
         </span>
       </div>
-      <ul aria-labelledby={labelId} data-testid="subagents">
+      <ul aria-labelledby={labelId} data-testid="subagents" className="mt-1.5">
         {running.map((agent) => {
           const words = (
             <>
@@ -45,8 +45,11 @@ export function SubagentStatus({ agents, onOpen }: { agents: readonly Subagent[]
           )
           return (
             <li key={agent.block.id} className="relative min-w-0 pt-2 pl-7">
-              <span aria-hidden className="pointer-events-none absolute top-0 left-[7px] h-[18px] w-4 rounded-bl-[5px] border-b border-l border-foreground/20" />
-              <span aria-hidden className="pointer-events-none absolute top-[12px] bottom-0 left-[7px] border-l border-foreground/20 [li:last-child>&]:hidden" />
+              {/* Fade the guides together so the elbow and trunk stay the same tone where they meet. */}
+              <span aria-hidden className="pointer-events-none absolute inset-y-0 left-[7px] w-4 opacity-20">
+                <span className="absolute inset-x-0 top-0 h-[18px] rounded-bl-[5px] border-b border-l border-foreground" />
+                <span className="absolute top-3 bottom-0 left-0 border-l border-foreground [li:last-child_&]:hidden" />
+              </span>
               {onOpen ? (
                 <button
                   type="button"
