@@ -97,7 +97,6 @@ describe.skipIf(!token && !apiKey)("real claude CLI through the bridge", () => {
     await turn(two.t, "m3", "What single word did I ask you to reply with in my first message?", 1);
     expect(assistantText(two.t)).toContain("PONG");
     expect((two.t.events().find((e) => (e.raw as any).subtype === "init")!.raw as any).session_id).toBe(sessionId);
-    expect(join(work, "acme/demo")).toBeTruthy();
   }, 300_000);
 
   // The hooks come from the settings file the bridge hands to `claude --settings` (src/hooks.ts). This is the proof that the real CLI runs

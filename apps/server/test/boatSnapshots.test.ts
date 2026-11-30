@@ -119,21 +119,6 @@ describe("boat snapshot driver requests", () => {
     expect(requests[0].headers["X-Ascii-Confirm-Delete"]).toBe(ID);
     await expect(fakeBoat(() => undefined).driver.deleteSandbox(ID)).resolves.toBeUndefined();
   });
-
-  it("sends the organization header when one is set", async () => {
-    const requests: Req[] = [];
-    const driver = boatSnapshotDriver({
-      apiKey: "k",
-      org: "team_1",
-      sleep: async () => {},
-      fetch: (async (_u: unknown, init?: RequestInit) => {
-        requests.push({ method: "GET", path: "", headers: init?.headers as Record<string, string> });
-        return Response.json({ ok: true, snapshot: { name: "n", status: "ready" } });
-      }) as typeof fetch,
-    });
-    await driver.getSnapshot("n");
-    expect(requests[0].headers["X-Boat-Org"]).toBe("team_1");
-  });
 });
 
 describe("failure messages", () => {

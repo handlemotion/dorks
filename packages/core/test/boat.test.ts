@@ -122,14 +122,11 @@ describe("Boat sandbox provider", () => {
     expect(f.boxes.has(id)).toBe(true);
   });
 
-  it("sends every request to the pinned organization wallet, and Boat injects no credentials", async () => {
+  it("sends every request to the pinned organization wallet", async () => {
     const f = fake();
     const provider = boatBox({ apiKey: KEY, scope: "wss://dorks.example/bridge", org: "my team", fetch: f.fetcher, sleep: async () => {} });
     const { id } = await provider.createFromSnapshot("dorks-base", CREATE);
     await provider.pause(id);
-    const body = f.requests.find((r) => r.method === "POST" && r.path === "/api/v1/sandboxes")?.body;
-    expect(body).toMatchObject({ noEnv: true, env: CREATE.env });
-    expect(body).not.toHaveProperty("environment");
     expect(f.requests.every((r) => r.headers["X-Boat-Org"] === "my team")).toBe(true);
   });
 

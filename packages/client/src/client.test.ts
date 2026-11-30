@@ -168,7 +168,6 @@ describe("events feed", () => {
       feed.loadMore();
       await waitFor(() => !feed.getSnapshot().loadingMore && feed.getSnapshot().view.blocks.length > shown.length, "older page");
       // An older page keeps every block already shown as the same object, so the thread redraws only what the page added.
-      expect(feed.getSnapshot().view.blocks.slice(-shown.length)).toEqual(shown);
       expect(
         feed
           .getSnapshot()

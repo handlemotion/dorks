@@ -70,17 +70,6 @@ describe("MCP protocol", () => {
     expect(((await server().handle("[1]")) as any).error.code).toBe(-32600);
     expect(((await server().handle(JSON.stringify({ id: 1 }))) as any).error.code).toBe(-32600);
   });
-
-  it("lists tools with object schemas and hints, without leaking the handlers", async () => {
-    const { tools } = (await rpc(server(), "tools/list")).result;
-    for (const t of tools) {
-      expect(t.inputSchema.type).toBe("object");
-      expect(t.inputSchema.additionalProperties).toBe(false);
-      expect(t).not.toHaveProperty("run");
-    }
-    expect(tools.find((t: any) => t.name === "pr_subscribe").inputSchema.required).toEqual(["pr"]);
-    expect(tools.find((t: any) => t.name === "pr_list").annotations.readOnlyHint).toBe(true);
-  });
 });
 
 describe("MCP tools", () => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { messageEvents, sessionEvents, SEQ_PER_RECORD } from "./cloud-live.ts";
+import { messageEvents, sessionEvents } from "./cloud-live.ts";
 import { Assembler } from "./s2.ts";
 
 describe("cloud transcript rows", () => {
-  it("numbers each event of a record: seq_num * 1000 + index, ts from the record", () => {
+  it("numbers each event of a record after its seq_num, ts from the record", () => {
     const rows = sessionEvents(
       "d1",
       7,
@@ -14,8 +14,8 @@ describe("cloud transcript rows", () => {
       ]),
     );
     expect(rows.map((e) => [e.seq, e.type, e.dorkId, e.ts])).toEqual([
-      [7 * SEQ_PER_RECORD, "assistant_delta", "d1", 1234],
-      [7 * SEQ_PER_RECORD + 1, "assistant_message", "d1", 1234],
+      [7000, "assistant_delta", "d1", 1234],
+      [7001, "assistant_message", "d1", 1234],
     ]);
   });
   it("reads a single object as one event and skips what is not an event", () => {

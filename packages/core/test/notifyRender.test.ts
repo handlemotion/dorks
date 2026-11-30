@@ -1,4 +1,3 @@
-import { CI_FIX_MAX_ATTEMPTS } from "@dorks/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { MAX_ITEMS, MAX_SUMMARY_CHARS, renderNotification, type PrSection } from "../src/notifyRender";
 
@@ -25,8 +24,8 @@ describe("renderNotification", () => {
   });
 
   it("asks for the next attempt, counting the ones already made", () => {
-    const r = renderNotification([section({ ciFixAttempts: CI_FIX_MAX_ATTEMPTS - 1, items: [{ kind: "ci_failed", summary: "x" }] })]);
-    expect(r.text).toContain(`attempt ${CI_FIX_MAX_ATTEMPTS} of ${CI_FIX_MAX_ATTEMPTS}`);
+    const r = renderNotification([section({ ciFixAttempts: 1, items: [{ kind: "ci_failed", summary: "x" }] })]);
+    expect(r.text).toContain("attempt 2 of 2");
   });
 
   it("several PRs and kinds: one section per PR, instructions only for the kinds present, in a stable order", () => {
