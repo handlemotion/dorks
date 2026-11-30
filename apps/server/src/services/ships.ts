@@ -16,7 +16,7 @@ import {
   type GhDeployment,
   type GithubError,
   type GhWorkflowRun,
-} from "../lib/github";
+} from "@dorks/core/github";
 import { enqueueNotification } from "./notify";
 import type { Subscription } from "./subscriptions";
 

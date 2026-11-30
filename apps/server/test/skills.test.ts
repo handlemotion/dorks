@@ -5,8 +5,8 @@ import { gzipSync } from "node:zlib";
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { uiApp } from "../src/http/ui";
-import { findSkills, untar } from "../src/lib/skillRepo";
-import { parseSkillSource } from "../src/lib/skillSource";
+import { findSkills, untar } from "@dorks/core/skillRepo";
+import { parseSkillSource } from "@dorks/core/skillSource";
 import * as bridge from "../src/services/bridge";
 import { addLocalSkills, deleteSkill, listLocalSkills, removeSkillFromComputer, skillBundle, skillRefs, updateSkill } from "../src/services/skills";
 import { updateSettings } from "../src/services/settings";
@@ -134,8 +134,8 @@ describe("skills from GitHub", () => {
     expect(await updateSkill(h.app, "inner")).toEqual({ updated: false }); // a new commit, same files: found, not "gone"
   });
 
-  it("a chosen skill leaves out the skills nested in it", () => {
-    const files = untar(tarball({ "SKILL.md": md("root", "r"), "big.txt": "x", "skills/inner/SKILL.md": md("inner", "i"), "skills/inner/asset.bin": "y" }));
+  it("a chosen skill leaves out the skills nested in it", async () => {
+    const files = await untar(tarball({ "SKILL.md": md("root", "r"), "big.txt": "x", "skills/inner/SKILL.md": md("inner", "i"), "skills/inner/asset.bin": "y" }));
     const [root] = findSkills(files, "", "r");
     expect(root!.files.map((f) => f.path).sort()).toEqual(["SKILL.md", "big.txt"]);
   });

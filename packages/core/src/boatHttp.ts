@@ -1,7 +1,7 @@
 import { Clock, Data, Effect, Option, Schema } from "effect";
 
 // The Boat HTTP client, in Effect: one typed error (`BoatError`), schema-decoded responses, and the poll and retry loops the
-// sandbox and snapshot drivers share. The drivers expose Promise interfaces (box.ts here, core/snapshot.ts in apps/server) by running these
+// sandbox and snapshot drivers share. The drivers expose Promise interfaces (box.ts, snapshot.ts) by running these
 // effects at their edge, so the lifecycle code that calls them is unchanged.
 
 export const DEFAULT_BASE_URL = "https://boat.dev/api/v1";
@@ -25,7 +25,7 @@ export const isTransient = (e: BoatError) => e.code === "idempotency_in_progress
 export const isNetworkError = (e: unknown) => e instanceof BoatError && e.status === undefined && e.message.includes("network error");
 
 /** How long a read or delete keeps retrying through a dropped connection (a laptop on a flaky cellular link) before it fails. */
-export const NETWORK_WAIT_MS = 60_000;
+const NETWORK_WAIT_MS = 60_000;
 
 /**
  * `call` with reads and deletes retried while the network is down. Both are safe to repeat; a POST is not, so it is left to the

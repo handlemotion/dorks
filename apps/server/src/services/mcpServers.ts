@@ -1,9 +1,10 @@
 import { MCP_NAME, RESERVED_MCP_NAMES, type McpOAuthState, type McpServerConfig, type McpServerView } from "@dorks/shared";
 import { fail, OWNER, touch, type App } from "../app";
-import { aad, decrypt, encrypt } from "@dorks/core/crypto";
+import { aad } from "../lib/aad";
+import { decrypt, encrypt } from "@dorks/core/crypto";
 import { enqueueConfigure, isAwake } from "../lifecycle/dispatch";
 import { asksForOAuth, type OAuthSealed } from "./mcpOAuth";
-import { SENTRY_PLUGIN } from "../lib/sentryWatch";
+import { SENTRY_PLUGIN } from "@dorks/core/sentryWatch";
 import { kickSentryWatch } from "./automations";
 
 // MCP servers from Customize (docs/mcp.md): every agent gets them through the bridge's `configure` frame, next to the built-in `dorks`

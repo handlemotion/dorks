@@ -16,12 +16,13 @@ import {
   type SentryProjectChoice,
   type SentryWatch,
   type SentryWatchState,
-} from "../lib/sentryWatch";
+} from "@dorks/core/sentryWatch";
 import type { SentryTrigger } from "@dorks/shared";
-import { aad, decrypt } from "@dorks/core/crypto";
+import { aad } from "../lib/aad";
+import { decrypt } from "@dorks/core/crypto";
 import { fail, OWNER, touch, type App } from "../app";
 import { json } from "../db";
-import { latestEventDigest, SentryError, type SentryClient } from "../lib/sentry";
+import { latestEventDigest, SentryError, type SentryClient } from "@dorks/core/sentry";
 import { setTimer } from "../lifecycle/dispatch";
 import { open, putMcpServer } from "./mcpServers";
 import { readSettings } from "./settings";
@@ -29,7 +30,7 @@ import { allAutomations, SENTRY_JOB, sentryTriggers, startRun, type AutomationRo
 
 // The Sentry watcher for automations' Sentry triggers (docs/automations.md, "Sentry"). No webhooks, as for GitHub: the server runs on
 // the owner's computer, so every minute it reads, per watched project and environment, only the issue lists its triggers need, with
-// the token of the `sentry` plugin (Plugins), and turns what changed since the last read into events (lib/sentryWatch.ts, which
+// the token of the `sentry` plugin (Plugins), and turns what changed since the last read into events (@dorks/core/sentryWatch, which
 // dorks-cloud shares). The first read of a list is its baseline: nothing already there starts a run.
 
 export const SENTRY_WATCH_MS = 60_000;

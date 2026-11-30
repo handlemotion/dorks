@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { notifyKind, prRef } from "./autonomy";
-import { appError, type AppError } from "./errors";
-import { inputField } from "./inputs";
-import { shipView } from "./ship";
-import { chatRun, verificationRun } from "./builds";
-import { draftChanges } from "./buildDiff";
+import { notifyKind, prRef } from "./autonomy.ts";
+import { appError, type AppError } from "./errors.ts";
+import { inputField } from "./inputs.ts";
+import { shipView } from "./ship.ts";
+import { chatRun, verificationRun } from "./builds.ts";
+import { draftChanges } from "./buildDiff.ts";
 
 export const dorkState = z.enum(["creating", "working", "idle", "sleeping", "waking", "error"]);
 

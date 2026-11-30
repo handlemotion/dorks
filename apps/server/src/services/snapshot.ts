@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { Cause, Data, Effect } from "effect";
 import { fail, touch, type App } from "../app";
-import { snapshotOps, type SnapshotOps } from "../core/snapshot";
+import { snapshotOps, type SnapshotOps } from "@dorks/core/snapshot";
 import { update } from "../db";
-import { boatBuildFailureMessage } from "../lib/boatSnapshots";
+import { boatBuildFailureMessage } from "@dorks/core/boatSnapshots";
 import { instanceId } from "../lib/box";
 import { hasTimer, setTimer } from "../lifecycle/dispatch";
 import { startRun } from "./buildRuns";

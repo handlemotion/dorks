@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { fail, OWNER, touch, type App } from "../app";
-import { aad, decrypt, encrypt } from "@dorks/core/crypto";
+import { aad } from "../lib/aad";
+import { decrypt, encrypt } from "@dorks/core/crypto";
 import { update } from "../db";
 import { FAILURE_MESSAGE, memberFromToken, remoteLocalAllowed, routedPath, runAs, serverOrg, teamAllowed, type Actor } from "./team";
 

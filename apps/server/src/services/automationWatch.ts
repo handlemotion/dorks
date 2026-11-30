@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import type { GithubEvent, GithubTrigger } from "@dorks/shared";
 import { touch, type App } from "../app";
 import { json } from "../db";
-import { getCached, GithubError, type Cached, type GithubClient } from "../lib/github";
+import { getCached, GithubError, type Cached, type GithubClient } from "@dorks/core/github";
 import { setTimer } from "../lifecycle/dispatch";
 import { githubLogin, readSettings } from "./settings";
 import { ensureLogin } from "./poller";

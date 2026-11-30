@@ -15,9 +15,9 @@ const obj = (v: unknown): Json | undefined => (v && typeof v === "object" && !Ar
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-export const PREVIEW_MAX = 2048;
+const PREVIEW_MAX = 2048;
 /** Each string in a tool call's input: enough for an edit's diff or a written file, small enough for the event log. */
-export const INPUT_MAX = 8192;
+const INPUT_MAX = 8192;
 
 const clipDeep = (v: unknown): unknown => {
   if (typeof v === "string") return clip(v, INPUT_MAX);
@@ -26,7 +26,7 @@ const clipDeep = (v: unknown): unknown => {
   return o ? Object.fromEntries(Object.entries(o).map(([k, x]) => [k, clipDeep(x)])) : v;
 };
 
-export function summarizeTool(input: unknown): string {
+function summarizeTool(input: unknown): string {
   const i = obj(input) ?? {};
   const pick = str(i.command) ?? str(i.file_path) ?? str(i.path) ?? str(i.pattern) ?? str(i.url) ?? str(i.description);
   return clip(pick ?? JSON.stringify(i), 200);

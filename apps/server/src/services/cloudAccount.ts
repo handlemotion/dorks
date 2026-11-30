@@ -1,7 +1,8 @@
 import { planOf, type PlanId } from "@dorks/shared";
 import { rememberPlan } from "./plan";
 import { fail, OWNER, touch, type App } from "../app";
-import { aad, decrypt, encrypt } from "@dorks/core/crypto";
+import { aad } from "../lib/aad";
+import { decrypt, encrypt } from "@dorks/core/crypto";
 import { update } from "../db";
 import { randomBytes } from "node:crypto";
 

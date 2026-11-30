@@ -11,7 +11,7 @@ import { fireTimer } from "../src/lifecycle/lifecycle";
 import { Scheduler } from "../src/lifecycle/scheduler";
 import * as bridge from "../src/services/bridge";
 import { createApp } from "../src/server";
-import type { SavedSnapshotInfo, SnapshotDriver } from "../src/core/snapshot";
+import type { SavedSnapshotInfo, SnapshotDriver } from "@dorks/core/snapshot";
 import { makeAssets, type SnapshotAssets } from "../src/snapshot/assets";
 
 export const NOW = 1_700_000_000_000;

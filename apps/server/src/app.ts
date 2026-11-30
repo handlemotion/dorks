@@ -4,11 +4,11 @@ import type { BoatCli } from "./lib/boatCli";
 import type { GhLogin } from "./lib/ghCli";
 import type { AppError, AppErrorCode, DorkLocation } from "@dorks/shared";
 import type { BoxProvider } from "@dorks/core/box";
-import type { SnapshotDriver } from "./core/snapshot";
+import type { SnapshotDriver } from "@dorks/core/snapshot";
 import type { SnapshotAssets } from "./snapshot/assets";
 import type { Keyring } from "@dorks/core/crypto";
 import type { Db } from "./db";
-import type { JwksVerifier } from "./core/jwt";
+import type { JwksVerifier } from "./lib/jwt";
 
 /** What changed, for live listeners (SSE clients, bridge sessions). Published after the transaction commits, never on rollback. */
 export type Change =
@@ -118,7 +118,7 @@ export interface App {
   snapshotAssets(): Promise<SnapshotAssets>;
   /** Waits; tests replace it so polling loops do not take real time. */
   sleep(ms: number): Promise<void>;
-  /** The cloud's JWKS (core/jwt.ts) for team identity tokens; null when no cloud is configured. Tests replace it. */
+  /** The cloud's JWKS (lib/jwt.ts) for team identity tokens; null when no cloud is configured. Tests replace it. */
   jwks(): JwksVerifier | null;
 }
 

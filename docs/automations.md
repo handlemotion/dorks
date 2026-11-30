@@ -1,7 +1,7 @@
 # Automations
 
 Status: **implemented**. Code: `apps/server/src/services/automations.ts` (definitions, schedules, runs), `automationWatch.ts` (the
-repository watcher), `automationSentry.ts` and `lib/sentry.ts` (the Sentry watcher), `packages/core/src/schedule.ts` (time zones), `apps/web/src/routes/_conn/_app/automations.tsx` (the pages),
+repository watcher), `automationSentry.ts` and `packages/core/src/sentry.ts` (the Sentry watcher), `packages/core/src/schedule.ts` (time zones), `apps/web/src/routes/_conn/_app/automations.tsx` (the pages),
 `apps/web/src/components/automations/` (the trigger editor and templates). Wire types: `packages/shared/src/automations.ts`.
 
 An **automation** is instructions an agent runs on its own: on a schedule, when something happens in a repository, or when Sentry sees
@@ -64,7 +64,7 @@ sandbox through Sentry triggers; the agent gets the plugin's tools as it gets ev
 The token's organizations come from `GET /api/0/organizations/` on sentry.io (or the self-hosted URL), each with its region
 (`links.regionUrl`, so EU organizations read from `de.sentry.io`). A trigger keeps `org`, set by the project picker; a trigger without
 one uses the token's only organization (and says to pick the project again when the token sees several). The shared code is
-`apps/server/src/lib/sentryWatch.ts` (connection, organizations, watches, events, the run's text), which dorks-cloud imports unchanged.
+`packages/core/src/sentryWatch.ts` (connection, organizations, watches, events, the run's text), which dorks-cloud imports unchanged.
 
 Before this, Settings held a Sentry token, organization and URL. On start, a token still there becomes the `sentry` plugin (unless one
 exists), Sentry triggers without `org` get the saved organization, and the Settings columns are cleared.
