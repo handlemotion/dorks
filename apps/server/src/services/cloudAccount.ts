@@ -1,4 +1,5 @@
 import { planOf, type PlanId } from "@dorks/shared";
+import { phoneLink } from "./phoneLink";
 import { rememberPlan } from "./plan";
 import { fail, OWNER, touch, type App } from "../app";
 import { aad } from "../lib/aad";
@@ -175,6 +176,7 @@ function orgOf(v: unknown): CloudOrg | null {
     role: str(o?.role),
     active: o?.active === true,
     servers: list(o?.servers, serverOf),
+    ...(typeof o?.cloudAvailable === "boolean" ? { cloudAvailable: o.cloudAvailable } : {}),
     ...(o?.runtime === "cloud" || o?.runtime === "mac" ? { runtime: o.runtime } : {}),
   };
 }
@@ -243,6 +245,16 @@ export const cloudAccount = {
     const res = await call(app, path, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${s.token}` } });
     if (res.status === 401) await expired(app);
     return res;
+  },
+
+  /** Pair this computer through the same relay protocol the iPhone uses, with the signed-in desktop account. */
+  async pairMac(app: App, orgId: string): Promise<void> {
+    const s = await signedIn(app);
+    await phoneLink(app).pair(undefined, async (code) => {
+      const res = await call(app, "/v1/pair/claim", jsonPost({ code, orgId }, s.token));
+      if (res.status === 401) await expired(app);
+      if (!res.ok) await refused(res, "Could not pair this Mac");
+    });
   },
 
   async view(app: App): Promise<CloudView> {

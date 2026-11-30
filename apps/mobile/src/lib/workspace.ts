@@ -6,19 +6,22 @@ export const workspaceName = (org: CloudOrg, user: { name: string; email: string
 export const orgBaseUrl = (id: string) => `${CLOUD_URL}/v1/orgs/${encodeURIComponent(id)}`;
 export const macBaseUrl = (id: string) => `${CLOUD_URL}/v1/macs/${encodeURIComponent(id)}`;
 
+export const CLOUD_WORKSPACE = "~cloud";
+
 export function workspaceTarget(org: CloudOrg, macId?: string) {
   const hosted = org.servers.find((s) => s.kind === "hosted");
-  if (hosted) return { kind: "hosted" as const, baseUrl: macBaseUrl(hosted.id) };
-  // Match desktop: a moved workspace can still list its old Mac.
-  if (org.plan === "teams" && (org.runtime ? org.runtime === "cloud" : !org.personal && !org.servers.some((s) => s.kind === "mac"))) {
+  const mac = org.servers.find((s) => s.id === macId && s.kind === "mac");
+  if (mac && org.cloudAvailable) return { kind: "mac" as const, baseUrl: macBaseUrl(mac.id) };
+  if (hosted && macId !== CLOUD_WORKSPACE) return { kind: "hosted" as const, baseUrl: macBaseUrl(hosted.id) };
+  const legacyCloud = org.cloudAvailable === undefined && org.plan === "teams" && (org.runtime ? org.runtime === "cloud" : !org.personal && !org.servers.some((s) => s.kind === "mac"));
+  if (org.cloudAvailable || legacyCloud) {
     return {
       kind: "cloud" as const,
       baseUrl: orgBaseUrl(org.id),
-      cloud: { realtimeUrl: `${CLOUD_URL}/v1/realtime/orgs/${encodeURIComponent(org.id)}`, presence: !org.personal },
+      cloud: { realtimeUrl: `${CLOUD_URL}/v1/realtime/orgs/${encodeURIComponent(org.id)}`, presence: !org.personal && org.plan === "teams" },
       olderPageSize: 400,
     };
   }
-  const mac = org.servers.find((s) => s.id === macId && s.kind === "mac");
   if (mac) return { kind: "mac" as const, baseUrl: macBaseUrl(mac.id) };
 }
 

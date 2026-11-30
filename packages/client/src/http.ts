@@ -284,6 +284,7 @@ export function createApi(config: ApiConfig) {
     /** Move to cloud (docs/move-to-cloud.md): where it stands, and starting it for this Mac's team org. */
     cloudMove: () => request<CloudMoveStatus>("GET", "/api/cloud/move"),
     cloudStartMove: (orgId: string) => request<CloudMoveStatus>("POST", "/api/cloud/move", { orgId }),
+    cloudPairMac: (orgId: string) => request<unknown>("POST", "/api/cloud/pair-mac", { orgId }),
     cloudCreateOrg: (name: string) => request<CloudOrg>("POST", "/api/cloud/orgs", { name }),
     /** Team management, Better Auth's organization endpoints through this server (docs/mobile.md, "Desktop: Dorks Cloud"). */
     cloudOrgDetail: (organizationId: string) => request<CloudOrgDetail>("GET", "/api/cloud/auth/organization/get-full-organization", undefined, { organizationId }),

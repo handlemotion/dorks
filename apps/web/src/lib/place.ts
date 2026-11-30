@@ -1,53 +1,54 @@
 import { useSyncExternalStore } from 'react'
 import type { CloudOrg, CloudServer } from '@dorks/client'
 
-/**
- * Where the app works (docs/mobile.md, "Desktop: Dorks Cloud"): an organization, and inside it, when it has no hosted server, the Mac
- * it runs on. The switcher picks the org; the server behind it is resolved here, never listed in the switcher:
- *
- * - an org with a hosted server: that server, through the relay;
- * - a Teams org with no Mac in it: the org runtime (the dorks-cloud Worker), its live updates read from s2;
- * - the personal org (or a team this Mac belongs to): this Mac, the local server, unless another of its Macs was picked inside it;
- * - a team with one Mac and no hosted server: that Mac, through the relay;
- * - otherwise (several Macs, or none): the org asks which to connect to.
- */
+/** A workspace inside the selected organization. Local and cloud workspaces each have their own sessions. */
 export type Target = { kind: 'home' } | { kind: 'cloud'; org: CloudOrg } | { kind: 'remote'; server: CloudServer } | { kind: 'choose'; machines: CloudServer[]; home: boolean }
 
 /** What the owner picked, remembered per home server: `orgId` null is this Mac with no cloud org (signed out). */
 export interface PlaceChoice {
   orgId: string | null
-  /** A Mac picked inside the org; `home` for this one. */
+  /** The workspace picked inside the org. Absent for its default. */
   machineId?: string
 }
 
-/** The server an org's choice lands on. Pure; `thisMacId` is this server's id in the cloud (the phone link's), if paired. */
-export function resolveTarget(org: CloudOrg, thisMacId: string | null, machineId?: string): Target {
-  const hosted = org.servers.find((s) => s.kind === 'hosted')
-  if (hosted) return { kind: 'remote', server: hosted }
-  if (runsOnWorker(org)) return { kind: 'cloud', org }
-  const machines = org.servers.filter((s) => s.kind === 'mac' && s.id !== thisMacId)
-  const home = org.personal || (!!thisMacId && org.servers.some((s) => s.id === thisMacId))
-  const picked = machines.find((m) => m.id === machineId)
-  if (picked) return { kind: 'remote', server: picked }
-  if (home) return { kind: 'home' }
-  if (machines.length === 1 && machines[0]!.online) return { kind: 'remote', server: machines[0]! }
-  return { kind: 'choose', machines, home }
-}
+export const CLOUD_WORKSPACE = '~cloud'
+export const HOME_WORKSPACE = '~home'
+
+/** The Client can pick the Worker on either plan when the relay advertises it. */
+export const hasCloudWorkspace = (org: CloudOrg) => org.cloudAvailable ?? runsOnWorker(org)
 
 export const isPaidOrg = (org: CloudOrg) => org.plan === 'teams'
 
-/**
- * A paid org (Dorks Teams, the personal workspace included) runs on the Worker (its `orgRuntime`), never on a Mac. The relay says
- * where it runs now (`runtime`): `cloud` once it moved (a personal workspace keeps its Mac in it) or when it never had a Mac; `mac`
- * while a Mac still serves it, until its move (AutoMove.tsx starts it). An older relay sends no `runtime`: a team with no Mac then.
- * Dorks Local (free) stays on this Mac.
- */
-export const runsOnWorker = (org: CloudOrg) => isPaidOrg(org) && (org.runtime ? org.runtime === 'cloud' : !org.personal && !org.servers.some((s) => s.kind === 'mac'))
+/** The org's default Worker route, including the fallback for older relays. */
+export const runsOnWorker = (org: CloudOrg) =>
+  org.cloudAvailable === undefined
+    ? isPaidOrg(org) && (org.runtime ? org.runtime === 'cloud' : !org.personal && !org.servers.some((s) => s.kind === 'mac'))
+    : org.cloudAvailable && org.runtime === 'cloud'
 
-/** The Macs an org can switch between inside it (this one first when it may), for the sidebar's Connect to menu. */
+/** The Macs an org can switch between. Unpaired personal installs can always use their local workspace. */
 export function machinesOf(org: CloudOrg, thisMacId: string | null): { home: boolean; machines: CloudServer[] } {
-  if (org.servers.some((s) => s.kind === 'hosted')) return { home: false, machines: [] }
-  return { home: org.personal || (!!thisMacId && org.servers.some((s) => s.id === thisMacId)), machines: org.servers.filter((s) => s.kind === 'mac' && s.id !== thisMacId) }
+  if (org.cloudAvailable === undefined && org.servers.some((s) => s.kind === 'hosted')) return { home: false, machines: [] }
+  const home = thisMacId ? org.servers.some((s) => s.id === thisMacId && s.kind === 'mac') || (org.cloudAvailable === undefined && org.personal) : org.personal
+  return { home, machines: org.servers.filter((s) => s.kind === 'mac' && s.id !== thisMacId) }
+}
+
+/** Resolve explicit workspace choices before the org's default. */
+export function resolveTarget(org: CloudOrg, thisMacId: string | null, machineId?: string): Target {
+  const { home, machines } = machinesOf(org, thisMacId)
+  const hosted = org.servers.find((s) => s.kind === 'hosted')
+  const picked = machines.find((m) => m.id === machineId)
+  if (org.cloudAvailable !== undefined) {
+    if (machineId === HOME_WORKSPACE && home) return { kind: 'home' }
+    if (machineId === CLOUD_WORKSPACE && hasCloudWorkspace(org)) return { kind: 'cloud', org }
+    if (picked) return { kind: 'remote', server: picked }
+  }
+  if (hosted) return { kind: 'remote', server: hosted }
+  if (runsOnWorker(org)) return { kind: 'cloud', org }
+  if (picked) return { kind: 'remote', server: picked }
+  if (home) return { kind: 'home' }
+  if (machines.length === 1 && machines[0]!.online) return { kind: 'remote', server: machines[0]! }
+  if (hasCloudWorkspace(org)) return { kind: 'cloud', org }
+  return { kind: 'choose', machines, home }
 }
 
 const KEY = 'dorks.place'
@@ -133,7 +134,7 @@ export function remoteClientConfig(home: { serverUrl: string; token: string }, s
 }
 
 /** A Worker-run org's UI API and its realtime routes (read tokens for s2), through the home server's `/api/cloud/orgs/:id`. */
-export function cloudOrgClientConfig(home: { serverUrl: string; token: string }, org: Pick<CloudOrg, 'id' | 'personal'>) {
+export function cloudOrgClientConfig(home: { serverUrl: string; token: string }, org: Pick<CloudOrg, 'id' | 'personal' | 'plan'>) {
   const base = `${home.serverUrl}/api/cloud/orgs/${encodeURIComponent(org.id)}`
   // Presence is a team's: a personal org has nobody else to show.
   return {
@@ -141,7 +142,7 @@ export function cloudOrgClientConfig(home: { serverUrl: string; token: string },
     token: home.token,
     // Shared images load in plain <img> tags (no owner token): through the home server's public `/cloud/orgs/:id/images/:image`.
     imageBaseUrl: `${home.serverUrl}/cloud/orgs/${encodeURIComponent(org.id)}`,
-    cloud: { realtimeUrl: `${base}/realtime`, presence: !org.personal },
+    cloud: { realtimeUrl: `${base}/realtime`, presence: !org.personal && org.plan === 'teams' },
     // The Worker reads a page from s2 in one round trip whatever its size (up to 500), and that round trip is most of the wait:
     // scrolling back through a long chat takes a third as many.
     olderPageSize: 400,

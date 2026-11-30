@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDownIcon, LaptopIcon, LogInIcon, MailIcon, PlusIcon } from 'lucide-react'
+import { ChevronDownIcon, CloudIcon, LaptopIcon, LogInIcon, MailIcon, PlusIcon } from 'lucide-react'
 import type { CloudOrg, CloudStatus } from '@dorks/client'
 import { PLAN_NAMES, type PlanId } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -18,7 +18,7 @@ import {
 } from '@dorks/ui/dropdown-menu'
 import { Input } from '@dorks/ui/input'
 import { startCloudSignIn } from '../lib/cloudSignIn'
-import { machinesOf } from '../lib/place'
+import { CLOUD_WORKSPACE, HOME_WORKSPACE, machinesOf } from '../lib/place'
 import { usePending } from '../lib/pending'
 import { UserAvatar } from './AccountMenu'
 import { OwnerAvatar } from './RepoAvatar'
@@ -152,7 +152,7 @@ export function OrgSwitcher({ login: shownLogin, owner }: { login?: string | nul
 
 function OrgItem({ value, org, cloud, login, owner }: { value: string; org: CloudOrg | null; cloud: CloudStatus | undefined; login?: string | null; owner?: string | null }) {
   // Signed out the row is already named Personal; signed in it is your name, marked Personal.
-  // Every workspace shows its plan (Free, Teams, Cloud): what it costs and where it runs, not whose it is.
+  // Every workspace shows its plan (Free, Teams, Cloud): what it costs.
   const trailing = !org ? null : planLabel(org.plan ?? 'local')
   return (
     <DropdownMenuRadioItem value={value} closeOnClick>
@@ -183,7 +183,7 @@ export function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boole
         <form onSubmit={submit} className="flex flex-col">
           <DialogHeader className="gap-2">
             <DialogTitle className="text-sm font-medium">Create organization</DialogTitle>
-            <DialogDescription className="text-sm leading-5">Share chats with friends or colleagues. You can invite them once it exists.</DialogDescription>
+            <DialogDescription className="text-sm leading-5">Use a local workspace or connect your Boat account for cloud sessions.</DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-2">
             <Input aria-label="Organization name" autoFocus placeholder="Acme" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
@@ -205,38 +205,43 @@ export function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boole
   )
 }
 
-/**
- * Inside an org without a server Dorks runs (`kind: "hosted"`) and with more than one Mac to work on: which one the app is connected to, and Connect to another.
- * Nothing for an org with a server Dorks runs, or a single Mac.
- */
+/** Switch between the org’s cloud workspace and its local workspaces. */
 export function MachineRow() {
   const place = useCloudPlace()
   const navigate = useNavigate()
   const org = place?.org ?? null
   if (!place || !org) return null
   const { home, machines } = machinesOf(org, place.thisMacId)
-  if (machines.length + (home ? 1 : 0) < 2) return null
+  const cloud = org.cloudAvailable === true
+  if (machines.length + Number(home) + Number(cloud) < 2) return null
   const current = place.target.kind === 'remote' ? place.target.server : null
-  const HOME = '~home'
+  const inCloud = place.target.kind === 'cloud'
+  const name = inCloud ? 'Dorks Cloud' : (current?.name ?? 'This Mac')
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger aria-label={`Connected to ${current?.name ?? 'this Mac'}`} className={`${SIDEBAR_ROW} aria-expanded:bg-foreground/[0.05]`}>
-        <LaptopIcon />
-        <span className="min-w-0 truncate">{current?.name ?? 'This Mac'}</span>
+      <DropdownMenuTrigger aria-label={`Switch workspace, currently ${name}`} className={`${SIDEBAR_ROW} aria-expanded:bg-foreground/[0.05]`}>
+        {inCloud ? <CloudIcon /> : <LaptopIcon />}
+        <span className="min-w-0 truncate">{name}</span>
         <ChevronDownIcon aria-hidden className="text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Connect to</DropdownMenuLabel>
+          <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
           <DropdownMenuRadioGroup
-            value={current?.id ?? HOME}
+            value={inCloud ? CLOUD_WORKSPACE : (current?.id ?? HOME_WORKSPACE)}
             onValueChange={(v) => {
-              place.chooseMachine(v === HOME ? undefined : (v as string))
+              place.chooseMachine(v as string)
               void navigate({ to: '/dorks', search: {} })
             }}
           >
+            {cloud && (
+              <DropdownMenuRadioItem value={CLOUD_WORKSPACE} closeOnClick>
+                <CloudIcon />
+                Dorks Cloud
+              </DropdownMenuRadioItem>
+            )}
             {home && (
-              <DropdownMenuRadioItem value={HOME} closeOnClick>
+              <DropdownMenuRadioItem value={HOME_WORKSPACE} closeOnClick>
                 <LaptopIcon />
                 <span className="min-w-0 flex-1 truncate">This Mac</span>
               </DropdownMenuRadioItem>

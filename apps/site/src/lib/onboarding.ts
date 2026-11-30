@@ -26,6 +26,7 @@ export interface Org {
   personal: boolean;
   role: string;
   plan: Plan;
+  cloudAvailable?: boolean;
 }
 
 export interface Invitation {
@@ -141,8 +142,8 @@ export function stepDone(p: Progress): Record<StepId, boolean> {
   return {
     workspace: !!p.org,
     github: passed.has("github") || !p.github.configured || p.github.installations.length > 0,
-    plan: isPaid(p.org?.plan),
-    invite: passed.has("invite") || p.invitations.length > 0,
+    plan: isPaid(p.org?.plan) || passed.has("plan"),
+    invite: !isPaid(p.org?.plan) || passed.has("invite") || p.invitations.length > 0,
     boat: passed.has("boat") || has("BOAT_OAUTH") || has("BOAT_API_KEY"),
     agents: passed.has("agents") || has("CLAUDE_CODE_OAUTH_TOKEN"),
   };

@@ -1,7 +1,7 @@
 import { expect, it } from 'vite-plus/test'
 import { resolveConnection, STORAGE_TOKEN, STORAGE_URL } from './connection'
 import { externalLinkHref } from './desktop'
-import { resolveTarget } from './place'
+import { CLOUD_WORKSPACE, HOME_WORKSPACE, resolveTarget } from './place'
 import { subagents } from './progress'
 import type { Block } from '@dorks/shared'
 
@@ -57,6 +57,13 @@ it('resolves an org to its hosted server, this Mac, its one Mac, or asks', () =>
   // A Teams org without Macs runs on the Worker; one that still has a Mac stays on it until it moves.
   expect(resolveTarget({ ...org([]), plan: 'teams' }, null)).toMatchObject({ kind: 'cloud' })
   expect(resolveTarget({ ...org([mac('r')]), plan: 'teams' }, null)).toEqual({ kind: 'remote', server: mac('r') })
+  // Both runtimes stay selectable on either plan. A Mac paired to a different org cannot back this one's local workspace.
+  for (const plan of ['local', 'teams'] as const) {
+    const paired = { ...org([mac('me')]), plan, cloudAvailable: true, runtime: 'mac' as const }
+    expect(resolveTarget(paired, 'me', CLOUD_WORKSPACE)).toMatchObject({ kind: 'cloud' })
+    expect(resolveTarget({ ...paired, runtime: 'cloud' }, 'me', HOME_WORKSPACE)).toEqual({ kind: 'home' })
+    expect(resolveTarget({ ...paired, personal: true, servers: [] }, 'another-org-mac', HOME_WORKSPACE)).toMatchObject({ kind: 'cloud' })
+  }
 })
 
 // A background agent outlives the turn, and the next message, that started it: its line stays while its task runs, then goes.

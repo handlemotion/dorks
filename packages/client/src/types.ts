@@ -350,7 +350,7 @@ export interface CloudServer {
 
 /**
  * A Dorks Cloud organization (`GET /v1/orgs` on the relay). Every account has one `personal` org (named "Personal"); teams are the
- * others. `plan`: its plan (`local`, `teams`, `cloud`); `role`: the account's role in it; `servers`: the servers it owns.
+ * others. `plan`: its plan (`local` or `teams`); `role`: the account's role in it; `servers`: the servers it owns.
  */
 export interface CloudOrg {
   id: string;
@@ -362,11 +362,10 @@ export interface CloudOrg {
   role: string | null;
   active: boolean;
   servers: CloudServer[];
-  /**
-   * Where a paid org runs (the relay's `GET /v1/orgs`): `cloud` once the Worker serves it (it moved, or never had a Mac), `mac` while a
-   * Mac still does. Absent from an older relay: the app then infers it from the org's servers.
-   */
+  /** The default workspace. An explicit workspace choice overrides it. */
   runtime?: "cloud" | "mac";
+  /** Whether the Worker is available beside paired Macs. Older relays omit this. */
+  cloudAvailable?: boolean;
 }
 
 /** A role in a Dorks Cloud organization; Better Auth may send a comma list, whose strongest counts. */
