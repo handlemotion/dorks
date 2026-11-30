@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { join, relative, resolve } from "node:path";
+import { groupAlive, signalGroup, stopGroup } from "./process-group";
 import type { Log } from "./redact";
 import { RpcError, type RpcMethods } from "./rpc";
 import { asIdentity, type Identity } from "./runas";
@@ -222,14 +223,9 @@ export class Services {
   async stop(name: unknown): Promise<ServiceStatus> {
     const def = typeof name === "string" ? this.defs.get(name) : undefined;
     if (!def) throw new RpcError("invalid", `No service named "${String(name)}".`);
-    const p = this.procs.get(def.name);
-    // The group, not its leader: the shell may exit on SIGTERM while a child that ignores it keeps the port.
-    const pid = p?.child.pid;
+    const pid = this.procs.get(def.name)?.child.pid;
     if (pid && groupAlive(pid)) {
-      signalGroup(pid, "SIGTERM");
-      for (let i = 0; i < 20 && groupAlive(pid); i++) await new Promise((r) => setTimeout(r, 250));
-      if (groupAlive(pid)) signalGroup(pid, "SIGKILL");
-      for (let i = 0; i < 20 && groupAlive(pid); i++) await new Promise((r) => setTimeout(r, 100));
+      await stopGroup(pid);
       this.d.log("service stopped:", def.name);
     }
     this.procs.delete(def.name);
@@ -288,28 +284,6 @@ export class Services {
       }
     },
   };
-}
-
-/** Any process of the service's group is still alive (its leader may be gone). */
-function groupAlive(pid: number): boolean {
-  try {
-    process.kill(-pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-function signalGroup(pid: number, signal: NodeJS.Signals) {
-  try {
-    process.kill(-pid, signal);
-  } catch {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      /* already gone */
-    }
-  }
 }
 
 /** Something accepts connections on the port, over IPv4 or IPv6 loopback (Vite on `localhost` may bind ::1 only). */

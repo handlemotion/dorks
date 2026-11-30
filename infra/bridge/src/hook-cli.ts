@@ -6,13 +6,13 @@ import { rpcCall } from "./rpc";
 // It fails open. A hook that errors, hangs or prints garbage can wedge or derail the agent, so any problem (no bridge, a slow bridge,
 // unreadable input, an exception) ends in exit 0 and no output, which Claude Code reads as "no opinion".
 
-/** The CLI name of each hook, its RPC method, and how long Claude Code may wait for it (seconds; the RPC gives up a little earlier). */
+/** Each hook's RPC method, and how long Claude Code may wait for it (seconds; the RPC gives up a little earlier). */
 export const HOOK_EVENTS = {
   // 60: besides the git scan, the verify gate may wait on a small model's answer (verify.ts).
-  stop: { claude: "Stop", method: "hook.stop", timeoutS: 60 },
-  "pre-tool-use": { claude: "PreToolUse", method: "hook.preToolUse", timeoutS: 20 },
-  "post-tool-use": { claude: "PostToolUse", method: "hook.postToolUse", timeoutS: 15 },
-  "session-start": { claude: "SessionStart", method: "hook.sessionStart", timeoutS: 10 },
+  stop: { method: "hook.stop", timeoutS: 60 },
+  "pre-tool-use": { method: "hook.preToolUse", timeoutS: 20 },
+  "post-tool-use": { method: "hook.postToolUse", timeoutS: 15 },
+  "session-start": { method: "hook.sessionStart", timeoutS: 10 },
 } as const;
 export type HookEvent = keyof typeof HOOK_EVENTS;
 

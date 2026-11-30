@@ -1,61 +1,28 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { asIdentity, type Identity } from "./runas";
-import { errTag, type Log, type Redactor } from "./redact";
+import { AgentProcess, plainModels, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
+import { obj, str as text, type Json } from "./json";
+import { errTag } from "./redact";
+import { clip, tool, type Tool, type ToolCall } from "./transcript";
+import { systemReminder, TurnRunner } from "./turn-runner";
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
-const text = (v: unknown): string => (typeof v === "string" ? v : "");
-const clip = (v: string) => v.slice(0, 16 * 1024);
 /** "provider/model", the form OpenCode names a model in (`opencode/deepseek-v4.1-flash`, `deepseek/deepseek-chat`). */
 const MODEL = /^[a-zA-Z0-9._-]{1,64}\/[a-zA-Z0-9._:[\]/-]{1,128}$/;
-
-export interface OpenCodeOptions {
-  cwd: string;
-  env: NodeJS.ProcessEnv;
-  /** "provider/model"; omitted: OpenCode's own default. */
-  model?: string;
-  resumeSessionId: string | null;
-  runAs: Identity | null;
-  mcpCommand: [string, string];
-  sock: string;
-  /** The owner's MCP servers in Claude Code's config form (hooks.ts `userMcpServers`), translated here. */
-  userMcp: Record<string, unknown>;
-  /** Where skills are synced (the Claude config dir's `skills`), so OpenCode loads the same ones. */
-  skillsDir: string;
-  stateDir: string;
-  /** The standing instructions for every turn: final-answer, skills, crew and computer guidance. */
-  system: string;
-  redactor: Redactor;
-  log: Log;
-  onRaw: (raw: unknown) => void;
-  onReady: () => void;
-  onModels: (models: string[]) => void;
-  onIssue: (message: string) => void;
-  /** The done gate (hook.stop): a reason to keep going, sent as the next turn, or null. */
-  onTurnFinished: (sessionId: string) => Promise<string | null>;
-  /** A finished shell call (hook.postToolUse): subscribes the PRs it opened, drops the ones it merged or closed. */
-  onShell: (command: string, output: string) => void;
-  /** The autonomy briefing (hook.sessionStart), prepended to the first turn of a session and the first after a compaction. */
-  sessionContext: () => Promise<string | null>;
-  onExit: (info: { code: number | null; stderrTail: string; resumeMissing: boolean; pending: string[] }) => void;
-}
 
 /** `${NAME}` references (Claude Code's form) as OpenCode's `{env:NAME}`. */
 const envRefs = (v: string) => v.replace(/\$\{([A-Z0-9_]+)\}/g, "{env:$1}");
 const mapValues = (v: unknown) => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, envRefs(text(x))]));
 
 /** The config OpenCode runs with: no prompts, the dorks MCP server and the owner's, the shared skills. No secrets: values are references. */
-export function openCodeConfig(o: Pick<OpenCodeOptions, "mcpCommand" | "sock" | "userMcp" | "skillsDir" | "model">) {
+export function openCodeConfig(o: { self: [string, string]; sock: string; userMcp: Record<string, unknown>; skillsDir: string; model?: string }) {
   const mcp: Json = {};
   for (const [name, raw] of Object.entries(o.userMcp)) {
     const s = obj(raw);
     if (s.type === "http") mcp[name] = { type: "remote", url: envRefs(text(s.url)), headers: mapValues(s.headers), oauth: false };
     else if (s.type === "stdio") mcp[name] = { type: "local", command: [text(s.command), ...(Array.isArray(s.args) ? s.args.map(text) : [])], environment: mapValues(s.env) };
   }
-  mcp.dorks = { type: "local", command: [o.mcpCommand[0], o.mcpCommand[1], "dorks", "mcp"], environment: { DORKS_SOCK: o.sock } };
+  mcp.dorks = { type: "local", command: [o.self[0], o.self[1], "dorks", "mcp"], environment: { DORKS_SOCK: o.sock } };
   return {
     $schema: "https://opencode.ai/config.json",
     // Nobody can answer a permission prompt in an unattended box (the Claude equivalent is bypassPermissions).
@@ -68,65 +35,75 @@ export function openCodeConfig(o: Pick<OpenCodeOptions, "mcpCommand" | "sock" | 
   };
 }
 
-/**
- * The OpenCode harness (`opencode serve`, its HTTP API and event stream), speaking the same transcript shape as the Claude agent.
- * The autonomy hooks Claude Code runs from its settings run here from the bridge: the done gate when a turn ends, the PR subscription
- * check on every finished shell call, and the briefing on a session's first turn (and after a compaction, which drops it).
- */
-export class OpenCodeAgent {
-  private child: ChildProcessWithoutNullStreams;
+const todoStatus = (s: string) => (s === "in_progress" ? "in_progress" : s === "completed" || s === "cancelled" ? "completed" : "pending");
+
+/** OpenCode's built-in tools in Claude Code's vocabulary. */
+const TOOLS: Record<string, (input: Json) => Tool> = {
+  bash: (i) => tool.shell(text(i.command)),
+  read: (i) => tool.read(text(i.filePath)),
+  write: (i) => tool.write(text(i.filePath), text(i.content)),
+  edit: (i) => tool.edit(text(i.filePath), text(i.oldString), text(i.newString)),
+  glob: (i) => tool.glob(text(i.pattern), text(i.path) || undefined),
+  grep: (i) => tool.grep(text(i.pattern), text(i.path) || undefined),
+  webfetch: (i) => tool.webFetch(text(i.url)),
+  websearch: (i) => tool.webSearch(text(i.query)),
+  task: (i) => tool.agent(text(i.description) || text(i.prompt)),
+  todowrite: (i) => tool.todos((Array.isArray(i.todos) ? i.todos : []).slice(0, 50).map((t) => ({ content: text(obj(t).content), status: todoStatus(text(obj(t).status)) }))),
+};
+
+/** An OpenCode tool call in Claude Code's vocabulary: a built-in tool, an MCP server's (which it names `<server>_<tool>`), else its own name. */
+export function openCodeToolCall(id: string, name: string, input: Json, mcpServers: string[], title = ""): ToolCall {
+  if (Object.hasOwn(TOOLS, name)) return { id, ...TOOLS[name]!(input) };
+  const server = mcpServers.find((s) => name.startsWith(`${s}_`));
+  if (server) return { id, ...tool.mcp(server, name.slice(server.length + 1), input) };
+  return { id, ...tool.other(name, text(input.command) || text(input.filePath) || text(input.pattern) || text(input.url) || text(input.description) || title) };
+}
+
+const CAPABILITIES: AgentCapabilities = { images: false, steering: false, verifyGate: false };
+
+/** The OpenCode harness (`opencode serve`, its HTTP API and event stream). */
+export class OpenCodeAgent extends TurnRunner {
   private stdout = "";
-  private stderr = "";
-  private stopped = false;
-  private exited = false;
   private base = "";
   private auth: string;
   private events = new AbortController();
-  private queue: string[] = [];
-  private current: string | null = null;
-  private startedAt = 0;
   private turnError = "";
   private warned = false;
-  private briefed = false;
-  private finishing = false;
-  private idleWaiters: (() => void)[] = [];
   private roles = new Map<string, string>();
   private started = new Set<string>();
   private parts = new Map<string, Json>();
   private shown = new Set<string>();
+  private mcpServers: string[];
   /** Side sessions (one-shot turns such as the title): their events never reach the transcript. */
   private side = new Map<string, { texts: Map<string, string>; done: (text: string | null) => void }>();
-  sessionId: string | null = null;
-  idle = true;
-  ready = false;
+  protected endsWithStdin = false;
 
-  constructor(private o: OpenCodeOptions) {
+  constructor(ctx: AgentContext) {
+    super(ctx, "OpenCode", CAPABILITIES);
+    this.mcpServers = [...Object.keys(ctx.userMcp), "dorks"];
     const password = randomBytes(24).toString("base64url");
-    o.redactor.add(password);
+    ctx.redactor.add(password);
     this.auth = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
-    const config = join(o.stateDir, "opencode.json");
-    writeFileSync(config, JSON.stringify(openCodeConfig(o), null, 2) + "\n");
+    const config = join(ctx.bridge.stateDir, "opencode.json");
+    writeFileSync(config, JSON.stringify(openCodeConfig({ ...ctx, model: ctx.configure.model }), null, 2) + "\n");
     chmodSync(config, 0o644); // the agent's user reads it; references only, no values
-    const env: NodeJS.ProcessEnv = { ...o.env, OPENCODE_CONFIG: config, OPENCODE_SERVER_PASSWORD: password, OPENCODE_DISABLE_AUTOUPDATE: "1" };
+    const env: NodeJS.ProcessEnv = { ...ctx.env, OPENCODE_CONFIG: config, OPENCODE_SERVER_PASSWORD: password, OPENCODE_DISABLE_AUTOUPDATE: "1" };
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
-    const [bin, args] = asIdentity(o.runAs, "opencode", ["serve", "--hostname", "127.0.0.1", "--port", "0"]);
-    this.child = spawn(bin, args, { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"] });
-    this.child.stdout.setEncoding("utf8");
-    this.child.stdout.on("data", (s: string) => this.listening(s));
-    this.child.stderr.setEncoding("utf8");
-    this.child.stderr.on("data", (s: string) => {
-      this.stderr = (this.stderr + s).slice(-2048);
+    this.proc = new AgentProcess({
+      name: "OpenCode",
+      bin: "opencode",
+      args: ["serve", "--hostname", "127.0.0.1", "--port", "0"],
+      cwd: ctx.cwd,
+      env,
+      runAs: ctx.runAs,
+      log: ctx.log,
+      onStdout: (s) => this.listening(s),
+      onClose: (code) => this.finish(code),
     });
-    this.child.stdin.on("error", () => {});
-    this.child.on("error", (e) => {
-      this.stderr = `spawn failed (${errTag(e)})`;
-      this.finish(null);
-    });
-    this.child.on("close", (code) => this.finish(code));
   }
 
-  get alive() {
-    return !this.exited && !this.stopped;
+  private get model() {
+    return this.ctx.configure.model;
   }
 
   /** `opencode server listening on http://127.0.0.1:<port>` on stdout: the address, then the session. */
@@ -138,14 +115,14 @@ export class OpenCodeAgent {
     this.base = m[1]!;
     void this.open().catch((e) => {
       if (!this.alive) return;
-      this.o.log("opencode: could not open the session:", errTag(e));
-      this.o.onIssue("OpenCode could not start a session. Check its provider key (a shared secret such as OPENCODE_API_KEY or DEEPSEEK_API_KEY) and the model, then retry.");
-      this.child.kill();
+      this.ctx.log("opencode: could not open the session:", errTag(e));
+      this.ctx.host.onIssue("OpenCode could not start a session. Check its provider key (a shared secret such as OPENCODE_API_KEY or DEEPSEEK_API_KEY) and the model, then retry.");
+      this.proc!.kill();
     });
   }
 
   private async api(method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
-    const url = `${this.base}${path}${path.includes("?") ? "&" : "?"}directory=${encodeURIComponent(this.o.cwd)}`;
+    const url = `${this.base}${path}${path.includes("?") ? "&" : "?"}directory=${encodeURIComponent(this.ctx.cwd)}`;
     const r = await fetch(url, {
       method,
       headers: { authorization: this.auth, ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -166,28 +143,28 @@ export class OpenCodeAgent {
     const providers = obj((await this.api("GET", "/config/providers")).body);
     const models = (Array.isArray(providers.providers) ? providers.providers : []).flatMap((p) => Object.keys(obj(obj(p).models)).map((m) => `${text(obj(p).id)}/${m}`));
     const listed = models.filter((m) => MODEL.test(m)).slice(0, 200);
-    this.o.onModels(listed);
-    if (this.o.model && !listed.includes(this.o.model)) {
-      this.o.onIssue(`${this.o.model} is not available to OpenCode here. Add its provider key as a shared secret, or choose another model shown in the thread. No other model was selected.`);
-      this.child.kill();
+    this.ctx.host.control(plainModels(listed.slice(0, 100).map((model) => ({ model, name: model.slice(model.indexOf("/") + 1).slice(0, 80) }))));
+    if (this.model && !listed.includes(this.model)) {
+      this.ctx.host.onIssue(`${this.model} is not available to OpenCode here. Add its provider key as a shared secret, or choose another model shown in the thread. No other model was selected.`);
+      this.proc!.kill();
       return;
     }
     this.sessionId = await this.session();
-    this.o.onRaw({ type: "system", subtype: "init", session_id: this.sessionId });
-    this.ready = true;
-    this.o.onReady();
+    this.out.init(this.sessionId);
+    this.markReady();
     void this.pump();
   }
 
   /** Resumes the saved session when OpenCode still has it (its storage lives in the box's home), else starts one. */
   private async session(): Promise<string> {
-    if (this.o.resumeSessionId) {
+    const resume = this.ctx.resumeSessionId;
+    if (resume) {
       try {
-        await this.api("GET", `/session/${encodeURIComponent(this.o.resumeSessionId)}`);
+        await this.api("GET", `/session/${encodeURIComponent(resume)}`);
         this.briefed = true; // its first turn already had the briefing
-        return this.o.resumeSessionId;
+        return resume;
       } catch {
-        this.o.log("opencode: saved session not found, starting a fresh one");
+        this.ctx.log("opencode: saved session not found, starting a fresh one");
       }
     }
     const id = text(obj((await this.api("POST", "/session", { title: "dork" })).body).id);
@@ -198,7 +175,7 @@ export class OpenCodeAgent {
   /** The server's event stream (server-sent events). Losing it loses the transcript, so the agent exits and is restarted. */
   private async subscribe() {
     try {
-      const r = await fetch(`${this.base}/event?directory=${encodeURIComponent(this.o.cwd)}`, { headers: { authorization: this.auth }, signal: this.events.signal });
+      const r = await fetch(`${this.base}/event?directory=${encodeURIComponent(this.ctx.cwd)}`, { headers: { authorization: this.auth }, signal: this.events.signal });
       if (!r.ok || !r.body) throw new Error(`event stream ${r.status}`);
       const decoder = new TextDecoder();
       let buf = "";
@@ -217,15 +194,15 @@ export class OpenCodeAgent {
           try {
             this.event(obj(JSON.parse(data)));
           } catch (e) {
-            this.o.log("opencode: bad event:", errTag(e));
+            this.ctx.log("opencode: bad event:", errTag(e));
           }
         }
       }
       throw new Error("event stream ended");
     } catch (e) {
       if (!this.alive) return;
-      this.o.log("opencode: lost the event stream:", errTag(e));
-      this.child.kill();
+      this.ctx.log("opencode: lost the event stream:", errTag(e));
+      this.proc!.kill();
     }
   }
 
@@ -255,7 +232,7 @@ export class OpenCodeAgent {
         this.briefed = false; // the summary drops the briefing: the next turn carries it again
         return;
       case "session.idle":
-        if (this.current !== null) void this.complete();
+        if (this.current !== null) this.complete();
         return;
     }
   }
@@ -268,13 +245,13 @@ export class OpenCodeAgent {
     const delta = text(p.delta);
     if (!delta) return;
     this.messageStart(messageId);
-    this.o.onRaw({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: delta } } });
+    this.out.delta(delta);
   }
 
   private messageStart(messageId: string) {
     if (this.started.has(messageId)) return;
     this.started.add(messageId);
-    this.o.onRaw({ type: "stream_event", event: { type: "message_start", message: { id: messageId } } });
+    this.out.messageStart(messageId);
   }
 
   private part(part: Json) {
@@ -292,7 +269,7 @@ export class OpenCodeAgent {
     if (this.shown.has(id) || !text(part.text).trim() || part.synthetic) return;
     this.shown.add(id);
     this.messageStart(text(part.messageID));
-    this.o.onRaw({ type: "assistant", message: { id, content: [{ type: "text", text: part.text }] } });
+    this.out.text(id, text(part.text));
   }
 
   private tool(part: Json) {
@@ -304,79 +281,49 @@ export class OpenCodeAgent {
     if (status === "pending") return; // the input is still streaming
     if (!this.shown.has(id)) {
       this.shown.add(id);
-      const summary = text(input.command) || text(input.filePath) || text(input.pattern) || text(input.url) || text(input.description) || text(state.title);
-      this.o.onRaw({ type: "assistant", message: { id: `${id}:use`, content: [{ type: "tool_use", id, name, input: { description: clip(this.o.redactor.scrub(summary)) } }] } });
+      this.out.toolUse(openCodeToolCall(id, name, input, this.mcpServers, text(state.title)));
     }
     if (status !== "completed" && status !== "error") return;
     if (this.shown.has(`${id}:done`)) return;
     this.shown.add(`${id}:done`);
     const output = text(state.output) || text(state.error);
-    this.o.onRaw({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: status === "error", content: clip(this.o.redactor.scrub(output)) }] } });
-    if (name === "bash" && status === "completed") this.o.onShell(text(input.command), text(obj(state.metadata).output) || output);
+    this.out.toolResult(id, status === "error", output);
+    if (name === "bash" && status === "completed") this.ctx.host.onShell(text(input.command), text(obj(state.metadata).output) || output);
   }
 
   /** A provider that keeps refusing (a free tier used up, a missing key) retries for hours: say so once and end the turn. */
   private status(s: Json) {
     if (s.type !== "retry" || this.current === null) return;
     const action = obj(s.action);
-    const message = clip(this.o.redactor.scrub(text(action.message) || text(s.message)));
+    const message = clip(this.ctx.redactor.scrub(text(action.message) || text(s.message)));
     if (!this.warned) {
       this.warned = true;
-      this.o.onIssue(`OpenCode's provider refused the request: ${message || "no reason given"}${text(action.link) ? ` (${text(action.link)})` : ""}`);
+      this.ctx.host.onIssue(`OpenCode's provider refused the request: ${message || "no reason given"}${text(action.link) ? ` (${text(action.link)})` : ""}`);
     }
     if (text(action.reason) || Number(s.attempt) >= 3) {
       this.turnError = message || "the provider refused the request";
-      void this.interrupt().catch(() => {});
+      void this.interrupt().catch((e) => this.ctx.log("opencode: could not stop the refused turn:", errTag(e)));
     }
   }
 
-  private async complete() {
-    if (this.finishing) return;
-    this.finishing = true;
+  private complete() {
     for (const part of this.parts.values()) if (part.type === "text" && this.roles.get(text(part.messageID)) === "assistant") this.showText(part); // a text part the stream never closed
-    const failed = !!this.turnError;
-    this.o.onRaw({ type: "result", is_error: failed, result: clip(this.o.redactor.scrub(this.turnError || "completed")), duration_ms: Date.now() - this.startedAt });
-    this.current = null;
+    const error = this.turnError;
     this.turnError = "";
     this.parts.clear();
-    if (!failed && this.sessionId) {
-      const reason = await this.o.onTurnFinished(this.sessionId).catch(() => null);
-      if (reason) this.queue.unshift(reason);
-    }
-    this.finishing = false;
-    if (!this.queue.length) {
-      this.idle = true;
-      this.o.onRaw({ type: "system", subtype: "session_state_changed", state: "idle" });
-      for (const wake of this.idleWaiters.splice(0)) wake();
-    } else void this.pump();
+    void this.endTurn({ failed: !!error, text: error || "completed" });
   }
 
-  private async pump() {
-    if (!this.ready || this.current !== null || this.finishing || !this.queue.length || !this.alive) return;
-    // Everything that waited goes in one turn (see AntigravityAgent.pump): never one turn per message sent mid-turn.
-    this.current = this.queue.splice(0).join("\n\n");
-    this.idle = false;
+  protected async startTurn(message: string, briefing: string | null) {
     this.warned = false;
-    this.startedAt = Date.now();
     try {
-      let prompt = this.current;
-      if (!this.briefed) {
-        const context = await this.o.sessionContext().catch(() => null);
-        if (context) prompt = `<system-reminder>\n${context}\n</system-reminder>\n\n${prompt}`;
-        this.briefed = true;
-      }
-      await this.api("POST", `/session/${this.sessionId}/prompt_async`, { parts: [{ type: "text", text: prompt }], system: this.o.system, ...modelRef(this.o.model) });
+      const text = briefing ? `${systemReminder(briefing)}\n\n${message}` : message;
+      await this.api("POST", `/session/${this.sessionId}/prompt_async`, { parts: [{ type: "text", text }], system: this.ctx.guidance.join("\n\n"), ...modelRef(this.model) });
     } catch (e) {
-      this.o.log("opencode: could not start the turn:", errTag(e));
-      if (this.alive) this.o.onIssue("OpenCode could not start the turn. Check its provider key and plan limits before retrying.");
-      this.child.kill();
+      this.ctx.log("opencode: could not start the turn:", errTag(e));
+      if (this.alive) this.ctx.host.onIssue("OpenCode could not start the turn. Check its provider key and plan limits before retrying.");
+      this.proc!.kill();
     }
-  }
-
-  async sendUserMessage(message: string) {
-    if (!this.ready) throw new Error("OpenCode is not ready");
-    this.queue.push(message);
-    await this.pump();
   }
 
   private sideEvent(sideTurn: { texts: Map<string, string>; done: (text: string | null) => void }, type: unknown, p: Json) {
@@ -399,9 +346,9 @@ export class OpenCodeAgent {
         resolve(v);
       };
       this.side.set(id, { texts: new Map(), done: finish });
-      this.api("POST", `/session/${id}/prompt_async`, { parts: [{ type: "text", text: prompt }], tools: NO_TOOLS, ...modelRef(this.o.model) }).catch(() => finish(null));
+      this.api("POST", `/session/${id}/prompt_async`, { parts: [{ type: "text", text: prompt }], tools: NO_TOOLS, ...modelRef(this.model) }).catch(() => finish(null));
     });
-    void this.api("DELETE", `/session/${id}`).catch(() => {});
+    void this.api("DELETE", `/session/${id}`).catch(() => {}); // a leftover throwaway session costs nothing
     return reply;
   }
 
@@ -409,41 +356,16 @@ export class OpenCodeAgent {
     if (this.sessionId && this.current !== null) await this.api("POST", `/session/${this.sessionId}/abort`);
   }
 
-  waitIdle(ms: number): Promise<boolean> {
-    if (this.idle || this.exited) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(this.idle), ms);
-      this.idleWaiters.push(() => {
-        clearTimeout(timer);
-        resolve(true);
-      });
-    });
+  stop(graceMs?: number) {
+    const done = super.stop(graceMs);
+    this.events.abort();
+    return done;
   }
 
   private finish(code: number | null) {
-    if (this.exited) return;
-    this.exited = true;
     this.events.abort();
-    for (const wake of this.idleWaiters.splice(0)) wake();
     for (const s of this.side.values()) s.done(null);
-    if (!this.stopped)
-      this.o.onExit({
-        code,
-        stderrTail: this.o.redactor.scrub(this.stderr),
-        resumeMissing: false,
-        pending: [this.current, ...this.queue].filter((s): s is string => s !== null),
-      });
-  }
-
-  async stop(graceMs = 5000) {
-    if (this.exited) return;
-    this.stopped = true;
-    this.events.abort();
-    const done = new Promise<void>((resolve) => this.child.once("close", () => resolve()));
-    this.child.kill("SIGTERM");
-    const kill = setTimeout(() => this.child.kill("SIGKILL"), graceMs);
-    await done;
-    clearTimeout(kill);
+    this.exitWith(code);
   }
 }
 
@@ -461,3 +383,5 @@ function errorText(error: unknown): string {
   if (e.name === "MessageAbortedError") return "interrupted";
   return text(obj(e.data).message) || text(e.message) || text(e.name) || "OpenCode reported an error";
 }
+
+export const opencode: AgentProvider = { capabilities: CAPABILITIES, create: (ctx) => new OpenCodeAgent(ctx) };

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 import {
@@ -17,7 +17,7 @@ import {
   type WorkspaceRoot,
   type WorkspaceTree,
 } from "@dorks/shared";
-import { gitEnv, runGit } from "./git";
+import { BoxGit, boxRepos } from "./box-git";
 import type { Identity } from "./runas";
 
 // The Files tab of Chat details (docs/architecture.md, "Files"): the server asks with a `call` frame, this answers. Every git checkout in
@@ -49,12 +49,6 @@ const real = (p: string) => {
   }
 };
 
-/** `owner/name` of a GitHub remote URL (https or ssh), else undefined. */
-export function githubName(url: string): string | undefined {
-  const m = /github\.com[/:]([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url.trim());
-  return m?.[1];
-}
-
 /** `git status --porcelain=v1 -z` as the tree's marks: the newest path of a rename, untracked files included. */
 export function parseStatus(stdout: string): WorkspaceTree["status"] {
   const out: WorkspaceTree["status"] = [];
@@ -83,6 +77,8 @@ const SECRET_NAME =
 const SECRET_DIR = new Set([".git", ".ssh", ".aws", ".gnupg", ".docker", ".kube", ".dorks-bridge"]);
 
 export class Workspace {
+  private git: BoxGit;
+
   constructor(
     private o: {
       workDir: string;
@@ -92,36 +88,15 @@ export class Workspace {
       /** The bridge's own directories (state, socket): never opened, even inside the work directory or /tmp. */
       hidden?: string[];
     },
-  ) {}
-
-  private git(args: string[], cwd: string) {
-    return runGit(args, cwd, gitEnv(this.o.baseEnv, this.o.runAs), this.o.runAs, GIT_TIMEOUT_MS);
+  ) {
+    this.git = new BoxGit(o.baseEnv, o.runAs);
   }
 
-  /** The checkouts: the work directory itself, then one and two levels under it, skipping hidden directories and unfinished clones. */
+  /** The checkouts: the work directory itself, then one and two levels under it (a root id has at most two parts). */
   private candidates(): string[] {
-    const { workDir } = this.o;
-    const found: string[] = [];
-    if (isRepo(workDir)) found.push(".");
-    const dirs = (rel: string) => {
-      try {
-        return readdirSync(join(workDir, rel), { withFileTypes: true })
-          .filter((d) => d.isDirectory() && !d.name.startsWith(".") && !d.name.endsWith(".cloning"))
-          .map((d) => (rel ? `${rel}/${d.name}` : d.name))
-          .sort();
-      } catch {
-        return [];
-      }
-    };
-    for (const one of dirs("")) {
-      if (found.length >= MAX_ROOTS) break;
-      if (isRepo(join(workDir, one))) {
-        found.push(one);
-        continue;
-      }
-      for (const two of dirs(one)) if (found.length < MAX_ROOTS && isRepo(join(workDir, two))) found.push(two);
-    }
-    return found;
+    return boxRepos(this.o.workDir, 2)
+      .slice(0, MAX_ROOTS)
+      .map((r) => r.rel);
   }
 
   async roots(): Promise<WorkspaceRoot[]> {
@@ -130,9 +105,9 @@ export class Workspace {
     const roots = await Promise.all(
       this.candidates().map(async (id): Promise<WorkspaceRoot> => {
         const dir = join(this.o.workDir, id);
-        const [branch, origin] = await Promise.all([this.git(["symbolic-ref", "--short", "-q", "HEAD"], dir), this.git(["remote", "get-url", "origin"], dir)]);
-        const name = (origin.code === 0 && githubName(origin.stdout)) || (id === "." ? "work" : id);
-        return { id, name, ...(branch.code === 0 && branch.stdout.trim() ? { branch: branch.stdout.trim() } : {}), primary: !!primaryReal && real(dir) === primaryReal };
+        const [branch, origin] = await Promise.all([this.git.read(["symbolic-ref", "--short", "-q", "HEAD"], dir, GIT_TIMEOUT_MS), this.git.origin(dir)]);
+        const name = origin ?? (id === "." ? "work" : id);
+        return { id, name, ...(branch?.trim() ? { branch: branch.trim() } : {}), primary: !!primaryReal && real(dir) === primaryReal };
       }),
     );
     // The session's own repository first, then by name.
@@ -168,14 +143,11 @@ export class Workspace {
 
   async tree(rootId: unknown): Promise<WorkspaceTree> {
     const dir = this.rootDir(rootId);
-    const [ls, st] = await Promise.all([
-      this.git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"], dir),
-      this.git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], dir),
-    ]);
-    if (ls.code !== 0) throw new WorkspaceError("not_found", "Could not list that repository.");
-    const all = ls.stdout.split("\0").filter((p) => p && p.length <= 1024);
+    const [ls, st] = await Promise.all([this.git.files(dir, GIT_TIMEOUT_MS), this.git.read(["status", "--porcelain=v1", "-z", "--untracked-files=all"], dir, GIT_TIMEOUT_MS)]);
+    if (!ls) throw new WorkspaceError("not_found", "Could not list that repository.");
+    const all = ls.filter((p) => p.length <= 1024);
     const paths = all.slice(0, MAX_TREE_PATHS);
-    return { root: rootId as string, paths, truncated: all.length > paths.length, status: st.code === 0 ? parseStatus(st.stdout).slice(0, MAX_TREE_PATHS) : [] };
+    return { root: rootId as string, paths, truncated: all.length > paths.length, status: st !== null ? parseStatus(st).slice(0, MAX_TREE_PATHS) : [] };
   }
 
   read(rootId: unknown, path: unknown): WorkspaceFile {

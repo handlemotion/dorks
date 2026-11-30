@@ -5,7 +5,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { noteShared } from "../src/fresh-shots";
 import { HookService, writeClaudeSettings, type HookDeps } from "../src/hooks";
 import { prLookup } from "../src/pr-lookup";
-import { findRepos, type BranchPrStatus } from "../src/work-scan";
+import { findRepos } from "../src/box-git";
+import type { BranchPrStatus } from "../src/work-scan";
 import { fakeView, makeRemote, tmp } from "./helpers";
 
 // A clone of a local bare remote under a fresh workdir, laid out as the bridge does: <work>/<owner>/<name>.

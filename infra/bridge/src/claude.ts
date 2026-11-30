@@ -2,20 +2,19 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice } from "@dorks/shared";
+import { spawn } from "node:child_process";
+import { effortLevel, MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice, type EffortLevel } from "@dorks/shared";
+import { AgentBase, AgentProcess, type AgentContext, type AgentProvider } from "./agent";
 import { CHILD_ENV_DENY } from "./config";
-import { COORDINATOR_GUIDANCE, FINAL_ANSWER_GUIDANCE, SKILLS_GUIDANCE, WORKER_GUIDANCE } from "./guidance";
-import type { CrewRole } from "@dorks/shared";
-import { asIdentity, type Identity } from "./runas";
+import { settingsPath, writeClaudeMcpConfig } from "./hooks";
 import type { Log } from "./redact";
-import { errTag, type Redactor } from "./redact";
+import { asIdentity, type Identity } from "./runas";
 
 /** An image the owner attached, as the backend stores it (`dorks-image:<id>` in the message text). */
 export type LoadedImage = { mime: string; data: string };
 
 /** `![name](dorks-image:<id>)`: how the web puts an attached image in a message. */
-const ATTACHED = /!\[([^\]]*)\]\(\s*dorks-image:([0-9a-f]{32})\s*\)/g;
+export const ATTACHED = /!\[([^\]]*)\]\(\s*dorks-image:([0-9a-f]{32})\s*\)/g;
 
 /**
  * The CLI's user content for a message: plain text when nothing is attached, else the text (each image line becomes "[Image N: name]")
@@ -37,44 +36,6 @@ export async function userContent(text: string, load?: (id: string) => Promise<L
   return [{ type: "text", text: body.trim() || "(see the attached images)" }, ...images];
 }
 
-export interface AgentOptions {
-  /** Loads an attached image by id (the backend's `get_image`); without it, attachments stay text. */
-  loadImage?: (id: string) => Promise<LoadedImage | null>;
-  bin: string;
-  cwd: string;
-  /** Final child env (already filtered + merged). */
-  env: NodeJS.ProcessEnv;
-  permissionMode: string;
-  resumeSessionId: string | null;
-  extraArgs: string[];
-  /** `--model` / `--effort`; absent: the CLI's default. */
-  model?: string;
-  effort?: string;
-  /** Hooks for the CLI (`--settings`); merged with the repo's own settings, see hooks.ts. */
-  settingsFile?: string;
-  /** The `dorks` MCP server for the CLI (`--mcp-config`), see mcp.ts. */
-  mcpConfigFile?: string;
-  runAs?: Identity | null;
-  redactor: Redactor;
-  log: Log;
-  onRaw: (raw: unknown) => void;
-  /** The models the CLI offers this account, from its answer to our `initialize` request. */
-  onModels?: (models: AgentModelChoice[]) => void;
-  /** The slash commands and skills the CLI offers this session, from the same `initialize` answer. */
-  onCommands?: (commands: AgentCommand[]) => void;
-  /** Not called when the exit was requested through {@link Agent.stop}. */
-  onExit: (info: ExitInfo) => void;
-}
-
-export interface ExitInfo {
-  code: number | null;
-  stderrTail: string;
-  /** Started with --resume, died before init, and the CLI said it has no such conversation. Nothing was forwarded for this run. */
-  resumeMissing: boolean;
-  /** Messages written to the CLI that it never got to answer (for a resend on a fresh session). */
-  pending: string[];
-}
-
 /** Where the CLI keeps transcripts: <config dir>/projects/<encoded cwd>/<session>.jsonl */
 export function configDirOf(env: NodeJS.ProcessEnv) {
   return env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
@@ -92,32 +53,6 @@ export function findTranscripts(configDir: string, sessionId: string): string[] 
   }
 }
 
-const STDERR_TAIL = 2048;
-
-/** Boat's Cua Driver (docs/computer-use.md): present on every Boat sandbox, absent in the simulator and on a dev machine. */
-export const BOAT_COMPUTER_DRIVER = "/opt/ascii/cua-driver/cua-driver";
-
-/**
- * Boat registers its `computer` MCP server in ~/.claude.json, which the CLI loads next to our --mcp-config, so the tools are already
- * there. This only tells the agent the screen exists and that the owner is watching it, so it reaches for it to check its own work.
- */
-export const COMPUTER_PROMPT = [
-  "This sandbox has a Linux desktop (1920x1080, Google Chrome) that you drive with the `mcp__computer__*` tools: get_desktop_state for a screenshot,",
-  "get_window_state for a window's elements, click/type_text/hotkey, launch_app, and browser_navigate/get_browser_state for Chrome.",
-  "The owner watches this screen live in the Computer tab. Use it to look at what you build (open your dev server in Chrome) and for",
-  "tasks that need a GUI or a real browser; prefer the shell for everything else. To show the user a screenshot in the chat, use",
-  "`mcp__dorks__screenshot_share` (the computer tools' screenshots reach only you).",
-].join(" ");
-
-/** A coordinator's or worker's standing instructions (docs/crew.md), on top of the final-answer guidance. */
-export function crewArgs(role: CrewRole | null): string[] {
-  return role ? ["--append-system-prompt", role === "coordinator" ? COORDINATOR_GUIDANCE : WORKER_GUIDANCE] : [];
-}
-
-export function computerArgs(driverPresent = existsSync(BOAT_COMPUTER_DRIVER)): string[] {
-  return driverPresent ? ["--append-system-prompt", COMPUTER_PROMPT] : [];
-}
-
 /**
  * argv for the headless streaming CLI (verified against the Claude Code docs + a live run of v2.1.293):
  *   -p                              print/headless mode (required by the stream-json flags)
@@ -129,7 +64,7 @@ export function computerArgs(driverPresent = existsSync(BOAT_COMPUTER_DRIVER)): 
  *   --settings <file>               the autonomy hooks (hooks.ts); applied above user/project settings, whose hooks still run
  *   --mcp-config <file>             the `dorks` MCP server (mcp.ts): PR subscription tools. Added on top of the repo's own MCP servers, not instead
  *   --model / --effort              the model and effort chosen in the UI (omitted: the CLI's default)
- *   --append-system-prompt          the standing final-answer guidance (guidance.ts), on top of Claude Code's own system prompt
+ *   --append-system-prompt          each part of the standing guidance (guidance.ts), on top of Claude Code's own system prompt
  *   --resume <id>                   continue the stored session after a sleep/wake or restart
  * Not used on purpose: --bare (it never reads OAuth, and we authenticate with CLAUDE_CODE_OAUTH_TOKEN), --no-session-persistence
  * (the transcript on disk is what makes resume work).
@@ -137,6 +72,7 @@ export function computerArgs(driverPresent = existsSync(BOAT_COMPUTER_DRIVER)): 
 export function claudeArgs(o: {
   permissionMode: string;
   resumeSessionId: string | null;
+  guidance?: string[];
   extraArgs?: string[];
   settingsFile?: string;
   mcpConfigFile?: string;
@@ -155,8 +91,7 @@ export function claudeArgs(o: {
     o.permissionMode,
     ...(o.model ? ["--model", o.model] : []),
     ...(o.effort ? ["--effort", o.effort] : []),
-    "--append-system-prompt",
-    `${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE}`,
+    ...(o.guidance ?? []).flatMap((g) => ["--append-system-prompt", g]),
     ...(o.settingsFile ? ["--settings", o.settingsFile] : []),
     ...(o.mcpConfigFile ? ["--mcp-config", o.mcpConfigFile] : []),
     ...(o.resumeSessionId ? ["--resume", o.resumeSessionId] : []),
@@ -191,77 +126,46 @@ export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>
   return env;
 }
 
-export class Agent {
-  private child: ChildProcessWithoutNullStreams;
-  private buf = "";
-  private stderr = "";
-  private stopping = false;
-  private exited = false;
-  sessionId: string | null;
-  /** False from the moment a user message is written until the CLI reports `idle`. */
-  idle = true;
-  private idleWaiters: (() => void)[] = [];
+/**
+ * Claude Code, headless and streaming (`claudeArgs`). It runs the autonomy hooks itself from the bridge's settings file (hooks.ts),
+ * reads a message sent mid-turn at its next tool call, and writes the transcript the other adapters build (transcript.ts).
+ */
+export class ClaudeAgent extends AgentBase {
   private sawInit = false;
   private holding: boolean;
   private held: unknown[] = []; // a resumed CLI's output until it proves the session loaded (system/init)
   private pending: string[] = [];
   private initRequest = randomUUID();
 
-  constructor(private o: AgentOptions) {
-    this.sessionId = o.resumeSessionId;
-    this.holding = !!o.resumeSessionId;
-    const [bin, args] = asIdentity(o.runAs, o.bin, claudeArgs(o));
-    this.child = spawn(bin, args, { cwd: o.cwd, env: o.env, stdio: ["pipe", "pipe", "pipe"] });
-    this.child.stdout.setEncoding("utf8");
-    this.child.stdout.on("data", (d: string) => this.onStdout(d));
-    // stderr can echo env or tokens: keep a tail for the exit report (scrubbed), never log it.
-    this.child.stderr.setEncoding("utf8");
-    this.child.stderr.on("data", (d: string) => {
-      this.stderr = (this.stderr + d).slice(-STDERR_TAIL);
+  constructor(ctx: AgentContext, args: string[]) {
+    super(ctx);
+    this.sessionId = ctx.resumeSessionId;
+    this.holding = !!ctx.resumeSessionId;
+    this.proc = new AgentProcess({
+      name: "Claude Code",
+      bin: ctx.bridge.claudeBin,
+      args,
+      cwd: ctx.cwd,
+      env: ctx.env,
+      runAs: ctx.runAs,
+      log: ctx.log,
+      onLine: (l) => this.line(l),
+      onClose: (code) => this.finish(code),
     });
-    this.child.stdin.on("error", () => {}); // EPIPE after death is reported through 'close'
-    this.child.on("error", (e) => {
-      this.stderr = `spawn failed (${errTag(e)})`;
-      this.finish(null);
-    });
-    this.child.on("close", (code) => this.finish(code));
     // The SDK's handshake: the answer lists the models (and efforts) this account can use, which is what the UI offers.
-    void this.write({ type: "control_request", request_id: this.initRequest, request: { subtype: "initialize" } }).catch(() => {});
-  }
-
-  get pid() {
-    return this.child.pid;
-  }
-
-  get alive() {
-    return !this.exited && !this.stopping;
+    void this.proc.write({ type: "control_request", request_id: this.initRequest, request: { subtype: "initialize" } }).catch(() => {});
+    this.markReady(); // it reads stdin from the start
   }
 
   private finish(code: number | null) {
-    if (this.exited) return;
-    this.exited = true;
-    if (this.buf.trim()) this.line(this.buf);
-    this.buf = "";
-    for (const w of this.idleWaiters.splice(0)) w();
     // `claude --resume <unknown id>` prints "No conversation found..." (as an error result and/or on stderr) and exits 1.
-    const resumeMissing = !!this.o.resumeSessionId && !this.sawInit && /No conversation found/i.test(this.stderr + JSON.stringify(this.held));
+    const resumeMissing = !!this.ctx.resumeSessionId && !this.sawInit && /No conversation found/i.test((this.proc?.stderrTail ?? "") + JSON.stringify(this.held));
     if (resumeMissing) this.held = [];
     else this.releaseHeld();
-    if (!this.stopping) this.o.onExit({ code, stderrTail: this.o.redactor.scrub(this.stderr), resumeMissing, pending: [...this.pending] });
-  }
-
-  private onStdout(chunk: string) {
-    this.buf += chunk;
-    let nl: number;
-    while ((nl = this.buf.indexOf("\n")) >= 0) {
-      const l = this.buf.slice(0, nl);
-      this.buf = this.buf.slice(nl + 1);
-      this.line(l);
-    }
+    this.exit({ code, resumeMissing, pending: [...this.pending] });
   }
 
   private line(l: string) {
-    if (!l.trim()) return;
     let msg: unknown;
     try {
       msg = JSON.parse(l);
@@ -274,7 +178,7 @@ export class Agent {
       this.idle = m.state === "idle";
       if (this.idle) {
         if (this.sawInit) this.pending = [];
-        for (const w of this.idleWaiters.splice(0)) w();
+        this.wakeIdle();
       }
     }
     if (m.type === "control_request") return this.answerControlRequest(m);
@@ -286,19 +190,20 @@ export class Agent {
       this.held.push(msg);
       return;
     } else this.releaseHeld(); // far more output than a failed start would produce: stop holding, keep order
-    this.o.onRaw(msg);
+    this.ctx.host.onRaw(msg);
   }
 
   private onControlResponse(msg: unknown) {
     const r = (msg as { response?: { request_id?: string; subtype?: string; response?: { models?: unknown; commands?: unknown } } }).response;
     if (r?.request_id !== this.initRequest || r.subtype !== "success") return;
-    this.o.onModels?.(modelChoices(r.response?.models));
-    this.o.onCommands?.(agentCommands(r.response?.commands));
+    const effort = effortLevel.safeParse(this.ctx.configure.effort);
+    this.ctx.host.control({ t: "agent_models", models: modelChoices(r.response?.models), effort: effort.success ? effort.data : null });
+    this.ctx.host.control({ t: "agent_commands", commands: agentCommands(r.response?.commands) });
   }
 
   private releaseHeld() {
     this.holding = false;
-    for (const h of this.held.splice(0)) this.o.onRaw(h);
+    for (const h of this.held.splice(0)) this.ctx.host.onRaw(h);
   }
 
   /**
@@ -312,56 +217,80 @@ export class Agent {
       m.request?.subtype === "can_use_tool"
         ? { subtype: "success", request_id: id, response: { behavior: "deny", message: "This is an unattended sandbox: nobody can approve this action. Choose a different approach." } }
         : { subtype: "error", request_id: id, error: "not supported by the unattended bridge" };
-    void this.write({ type: "control_response", response: reply });
-  }
-
-  private write(obj: unknown): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (this.exited || !this.child.stdin.writable) return reject(new Error("agent not running"));
-      this.child.stdin.write(`${JSON.stringify(obj)}\n`, (err) => (err ? reject(err) : resolve()));
-    });
+    void this.proc!.write({ type: "control_response", response: reply }).catch(() => {});
   }
 
   /** Resolves once the line is flushed to the CLI's stdin. */
   async sendUserMessage(text: string) {
-    await this.write({ type: "user", message: { role: "user", content: await userContent(text, this.o.loadImage) }, parent_tool_use_id: null });
+    const content = await userContent(text, (id) => this.ctx.backend.getImage(id));
+    await this.proc!.write({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
     this.idle = false;
     this.pending.push(text);
   }
 
   /** The documented way to stop the current turn in streaming-input mode: a control_request, not a signal (SIGTERM would end the session). */
   interrupt() {
-    return this.write({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
+    return this.proc!.write({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
   }
 
-  /** Resolves when the CLI is between turns, or after `ms`. Returns whether it is idle. */
-  waitIdle(ms: number): Promise<boolean> {
-    if (this.idle || this.exited) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      const t = setTimeout(() => resolve(this.idle), ms);
-      this.idleWaiters.push(() => {
-        clearTimeout(t);
-        resolve(true);
-      });
-    });
-  }
-
-  /** Ends stdin (the CLI finishes the turn and exits), then escalates to SIGTERM / SIGKILL. Does not report agent_exited. */
-  async stop(graceMs = 5000) {
-    if (this.exited) return;
-    this.stopping = true;
-    this.child.stdin.end();
-    const done = new Promise<void>((r) => this.child.once("close", () => r()));
-    const t1 = setTimeout(() => this.child.kill("SIGTERM"), graceMs);
-    const t2 = setTimeout(() => this.child.kill("SIGKILL"), graceMs * 2);
-    await done;
-    clearTimeout(t1);
-    clearTimeout(t2);
+  oneShot(prompt: string, timeoutMs?: number): Promise<string | null> {
+    const { env, runAs, bridge } = this.ctx;
+    return claudeOneShot({ bin: bridge.claudeBin, env, cwd: runAs?.home ?? env.HOME ?? bridge.stateDir, runAs, prompt, timeoutMs });
   }
 }
 
+/**
+ * One headless Claude turn on Haiku: no tools, no settings, MCP servers or hooks from the box (only the env's OAuth token), and
+ * no transcript on disk. Resolves to the raw reply, or rejects on a non-zero exit or the timeout.
+ */
+export function claudeOneShot(o: { bin: string; env: NodeJS.ProcessEnv; cwd: string; runAs: Identity | null; prompt: string; timeoutMs?: number }): Promise<string> {
+  const args = ["-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--output-format", "text"];
+  const [bin, argv] = asIdentity(o.runAs, o.bin, args);
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, argv, { cwd: o.cwd, env: o.env, stdio: ["pipe", "pipe", "ignore"] });
+    let out = "";
+    const timer = setTimeout(() => child.kill("SIGKILL"), o.timeoutMs ?? 45_000);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (d: string) => {
+      out = (out + d).slice(0, 4096);
+    });
+    child.stdin.on("error", () => {});
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(out);
+      else reject(new Error(`claude exited ${code}`));
+    });
+    child.stdin.end(o.prompt);
+  });
+}
+
+export const claude: AgentProvider = {
+  capabilities: { images: true, steering: true, verifyGate: true },
+  create(ctx) {
+    const { bridge, configure: cfg } = ctx;
+    return new ClaudeAgent(
+      ctx,
+      claudeArgs({
+        permissionMode: bridge.permissionMode,
+        resumeSessionId: ctx.resumeSessionId,
+        guidance: ctx.guidance,
+        model: cfg.model,
+        effort: cfg.effort,
+        settingsFile: settingsPath(bridge.stateDir, { fast: cfg.fast, codeMode: cfg.codeMode }),
+        mcpConfigFile: writeClaudeMcpConfig(bridge.stateDir, ctx.self, ctx.sock, ctx.userMcp),
+        // A local dork's skills folder: Claude loads an added directory's `.claude/skills` (config.ts, `skillsRoot`).
+        extraArgs: [...(bridge.skillsRoot ? ["--add-dir", bridge.skillsRoot] : []), ...bridge.claudeExtraArgs],
+      }),
+    );
+  },
+  transcripts: (env, sessionId) => findTranscripts(configDirOf(env), sessionId),
+};
+
 const MODEL_VALUE = /^[a-zA-Z0-9._:[\]-]{1,64}$/;
-const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 
 /** The CLI's `initialize` model list (`{value, displayName, description, resolvedModel, supportedEffortLevels, supportsFastMode}`) in the wire shape. */
 export function modelChoices(raw: unknown): AgentModelChoice[] {
@@ -373,7 +302,7 @@ export function modelChoices(raw: unknown): AgentModelChoice[] {
     const resolved = typeof o.resolvedModel === "string" && MODEL_VALUE.test(o.resolvedModel) ? o.resolvedModel : undefined;
     const shown = typeof o.displayName === "string" && o.displayName ? o.displayName.slice(0, 80) : o.value;
     const name = modelLabel({ model: o.value, name: shown, resolved });
-    const efforts = Array.isArray(o.supportedEffortLevels) ? o.supportedEffortLevels.filter((e): e is AgentModelChoice["efforts"][number] => EFFORTS.includes(e)) : [];
+    const efforts = Array.isArray(o.supportedEffortLevels) ? o.supportedEffortLevels.filter((e): e is EffortLevel => effortLevel.safeParse(e).success) : [];
     out.push({
       model: o.value,
       name,

@@ -1,5 +1,5 @@
 import { CI_FIX_MAX_ATTEMPTS, NOTIFY_TAG, RESERVED_MCP_NAMES, type McpServerConfig, type SubscriptionView } from "@dorks/shared";
-import { runGit } from "./git";
+import { BoxGit } from "./box-git";
 import { newestChange, staleImages, staleReason } from "./fresh-shots";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -339,8 +339,7 @@ export class HookService {
 
   /** The PR gate for the repository at `cwd` (also the gh shim's `hook.prGate`, for agents without a PreToolUse hook: Codex). */
   private async prGateAt(cwd: string): Promise<string | null> {
-    const { code, stdout } = await runGit(["rev-parse", "HEAD"], cwd, this.d.env, this.d.runAs, 10_000);
-    const head = code === 0 ? stdout.trim() : "";
+    const head = await new BoxGit(this.d.env, this.d.runAs).head(cwd);
     if (!head || this.passedHeads.has(head)) return null;
     if (!this.remindedHeads.tested.has(head)) {
       const untested = await this.verify("", this.changedThisTurn());
@@ -489,7 +488,6 @@ function describe(s: SubscriptionView) {
   return `- ${prLabel(s)}${title ? ` "${title}"` : ""}: ${parts.join(", ")}`;
 }
 
-/** `subs` is null when the backend has not answered yet. */
 /** What the Verification gives this box: its database is a branch of scrubbed production, its services report to its own Sentry environment. */
 export type VerificationSummary = { data: string | null; traces: boolean };
 
@@ -506,6 +504,7 @@ export function verificationLine(t: VerificationSummary): string {
   );
 }
 
+/** `subs` is null when the backend has not answered yet. */
 function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummary[] = [], verification: VerificationSummary | null = null): string {
   return [
     subs === null

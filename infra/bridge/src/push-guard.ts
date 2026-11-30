@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
-import { gitEnv, runGit } from "./git";
+import { BoxGit, repoFromUrl } from "./box-git";
 import { errTag, type Log } from "./redact";
 import type { Identity } from "./runas";
-import { repoFromUrl, type BranchPrStatus } from "./work-scan";
+import type { BranchPrStatus } from "./work-scan";
 
 // The push guard (docs/autonomy.md, "Pushes to a merged PR"): a `git push` to the branch of a PR that already merged (or closed) never
 // reaches the base branch, and nobody notices. Claude's PreToolUse hook asks here before the push runs and blocks it; for agents without
@@ -220,11 +220,8 @@ export function refspec(raw: string, current: string | null): { src: string; dst
 export async function pushTargets(call: PushCall, env: NodeJS.ProcessEnv, runAs: Identity | null): Promise<PushTarget[]> {
   const parsed = pushArgs(call.args);
   if (!parsed) return [];
-  const genv = gitEnv(env, runAs);
-  const git = async (...args: string[]) => {
-    const r = await runGit(["--no-optional-locks", ...args], call.dir, genv, runAs, GIT_TIMEOUT_MS);
-    return r.code === 0 ? r.stdout.trim() || null : null;
-  };
+  const box = new BoxGit(env, runAs);
+  const git = async (...args: string[]) => (await box.read(args, call.dir, GIT_TIMEOUT_MS))?.trim() || null;
   const now = await git("symbolic-ref", "--short", "-q", "HEAD");
   const current = call.moved ? null : now;
   const remote = parsed.remote ?? (current ? await git("config", "--get", `branch.${current}.remote`) : null) ?? "origin";
@@ -304,10 +301,10 @@ export class PushGuard {
   /** Whether the commit pushed contains the ended PR's head. Unknown (the head was never fetched here) counts as yes: the branch name is evidence enough. */
   private async contains(t: PushTarget, prHead: string): Promise<boolean> {
     if (t.sha === prHead) return true;
-    const genv = gitEnv(this.d.env, this.d.runAs);
-    const known = await runGit(["cat-file", "-e", `${prHead}^{commit}`], t.dir, genv, this.d.runAs, GIT_TIMEOUT_MS);
+    const git = new BoxGit(this.d.env, this.d.runAs);
+    const known = await git.run(["cat-file", "-e", `${prHead}^{commit}`], t.dir, GIT_TIMEOUT_MS);
     if (known.code !== 0) return true;
-    return (await runGit(["merge-base", "--is-ancestor", prHead, t.sha!], t.dir, genv, this.d.runAs, GIT_TIMEOUT_MS)).code === 0;
+    return (await git.run(["merge-base", "--is-ancestor", prHead, t.sha!], t.dir, GIT_TIMEOUT_MS)).code === 0;
   }
 
   private status(repo: string, branch: string): Promise<BranchPrStatus | null> {
