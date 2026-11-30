@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.28.1
+
+### Patch Changes
+
+- [#487](https://github.com/handlemotion/dorks/pull/487) [`86ab40c`](https://github.com/handlemotion/dorks/commit/86ab40cc806eda045eeb786bbe8d1e0c81bb573e) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Chat previews now use the same card style as code blocks and show their port and URL. Click the preview to open it in Dorks, or use the arrow in the header to open it in your browser.
+
+- [#486](https://github.com/handlemotion/dorks/pull/486) [`9024d94`](https://github.com/handlemotion/dorks/commit/9024d94a7a651cd417e918a3ba58918a048d90ae) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Sessions run by your Mac use the connected GitHub profile for commit attribution. In a personal cloud workspace, connect your GitHub account in Organization settings to author commits and pull requests as yourself. Shared cloud workspaces use the Dorks GitHub App.
+
+- [#485](https://github.com/handlemotion/dorks/pull/485) [`687ef2c`](https://github.com/handlemotion/dorks/commit/687ef2c2591698246df1c7570fddb1fd3de71f81) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep build progress in chat in sync with the build log, even when the session is asleep.
+
+- [#484](https://github.com/handlemotion/dorks/pull/484) [`06fa33d`](https://github.com/handlemotion/dorks/commit/06fa33d06d290bbbcf2a596b2772732f4e91de14) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Show repository verification plans alongside build defaults and recognize existing `.dorks/prodlike.json` plans.
+
+- [#483](https://github.com/handlemotion/dorks/pull/483) [`4df790c`](https://github.com/handlemotion/dorks/commit/4df790ce3a0c4b7c71258739b5d78944326fcddc) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Empty Nerds and Sessions groups now offer a row to start a new nerd or session. The new-session composer adds 2px between the attachment button and the message text.
+
 ## 0.28.0
 
 ### Minor Changes
