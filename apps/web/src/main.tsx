@@ -21,8 +21,8 @@ createRoot(document.getElementById('root')!).render(
     {/* Follows the system appearance; `.dark` on <html> is what the shadcn tokens key off. */}
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <ThemeSync />
-      {/* Validation and failures across the app: one toast stack, top center. */}
-      <Toaster position="top-center" closeButton style={{ '--width': '340px' } as CSSProperties} />
+      {/* Every toast in the app: one stack, bottom right, light or dark with the theme (glass.css). */}
+      <Toaster position="bottom-right" closeButton style={{ '--width': '340px' } as CSSProperties} />
       {/* Names of icon-only actions (components/Tip.tsx): after a short rest, then instant while moving between them. */}
       <TooltipProvider delay={400}>
         <RouterProvider router={getRouter()} />

@@ -52,7 +52,7 @@ export function Onboarding() {
   }, [session.isPending, user]);
   return (
     <TooltipProvider>
-      <Toaster position="top-center" />
+      <Toaster position="bottom-right" />
       {user ? <Flow params={params} email={user.email} /> : <Loading />}
     </TooltipProvider>
   );

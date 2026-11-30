@@ -57,7 +57,8 @@ by accident, and `pnpm test` enforces the first one.
    `--control-radius: var(--radius-pill)` on themselves), and the chat composer is the AI Elements prompt input as published (18px group,
    pill and round buttons), so it sets `--control-radius: 18px` on its wrapper.
    Focus on a control is its border turning the brand blue (`--ring`), with no glow around it. Dialogs and toasts are styled the same way
-   (white sheet with an `--app` footer band; brand-blue toasts).
+   (white sheet with an `--app` footer band). Toasts are the raised `--surface` in either theme, bottom right, with the kind (success,
+   error, warning) only in the icon's colour.
 6. **Nothing heavier than medium (500), and two UI text sizes.** `text-sm` (13px) for the UI, `text-xs` (12px) for secondary text; only the user's bubbles and the agent's replies use `text-message` (14px) (a focused page's one title: an onboarding step, the connect screen,
    the new-session page, is `text-lg`). The heavier weights are mapped to 500 in `src/glass.css`, and `pnpm test` fails on `font-semibold` or
    heavier in app code.

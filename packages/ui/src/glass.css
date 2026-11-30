@@ -66,12 +66,14 @@ h6 {
   --user-bubble-foreground: oklch(0.145 0 0);
   /* Links in text (messages, markdown): a blue darker than the brand's, 5.6:1 on the app. The brand blue is never text. */
   --link: #2f5fd6;
-  /* The brand blue: focus, the current onboarding step, and toast fills. */
+  /* The brand blue: focus and the current onboarding step. */
   --brand: #3b6be8;
-  /* Text on a brand fill (toasts): white is 4.9:1 on #3b6be8. */
+  /* Text on a brand fill: white is 4.9:1 on #3b6be8. */
   --brand-foreground: #ffffff;
-  /* Text on a toast's white action button: near-black in both themes, since the button is white in both. */
-  --toast-action-foreground: oklch(0.205 0 0);
+  /* A toast's icon by kind (success, error, warning), on the white surface. */
+  --toast-success: oklch(0.6 0.17 145);
+  --toast-error: oklch(0.58 0.22 27);
+  --toast-warning: oklch(0.68 0.16 70);
   /* A brand fill under the pointer: the blue multiplied darker, not lightened toward white. */
   --brand-hover: color-mix(in oklab, var(--brand), black 16%);
   /* The one danger fill (destructive buttons): a bright, saturated red under white text, 4.2:1. */
@@ -111,7 +113,10 @@ html:root {
   --user-bubble-foreground: oklch(0.145 0 0);
   --brand: #3b6be8;
   --brand-foreground: #ffffff;
-  --toast-action-foreground: oklch(0.205 0 0);
+  /* Brighter on the dark surface. */
+  --toast-success: oklch(0.78 0.19 145);
+  --toast-error: oklch(0.68 0.2 25);
+  --toast-warning: oklch(0.8 0.15 80);
   --brand-line: oklch(1 0 0 / 8%);
   /* The same strong red in dark: --destructive lightens for text, a fill under white text must not. */
   --danger: oklch(0.61 0.255 26);
@@ -282,21 +287,22 @@ html.dark {
   --sidebar-border: var(--border);
 }
 
-/* Toasts: a brand-blue fill with white text, 8px corners, 8px padding (14px before the 16px icon) around a 28px row, everything on one
-   centred line: icon, a 20px title, a cancel as a quiet translucent button, an action as a white button with dark text, and, only when
-   the toast has one, a small bare close at the right (the right padding makes room for it only then). The font's letters sit low in
-   their line box, so the title and the button's label are lifted 1px to sit level with the icon. Sonner's own rules are
-   `[data-sonner-toast][data-styled]`; the leading `html` outranks them without !important. Its drop shadow is switched off like every
-   other one. */
+/* Toasts: the app's raised surface in either theme (white under the --surface-line hairline in light, the dark grey alone in dark), the
+   theme's text, a muted description, 8px corners, 8px padding (14px before the 16px icon) around a 28px row. The icon carries the
+   toast's kind in colour (success green, error red, warning amber; the rest take the text colour). An action is the solid button
+   (the text colour as its fill: black in light, white in dark), a cancel the quiet one (a light tint of the text), and, only when the
+   toast has one, a small bare close at the right (the right padding makes room for it only then). The font's letters sit low in their
+   line box, so the title is lifted 1px to sit level with the icon. Sonner's own rules are `[data-sonner-toast][data-styled]`; the
+   leading `html` outranks them without !important. Its drop shadow is switched off like every other one. */
 html [data-sonner-toast][data-styled="true"] {
   padding: 8px 8px 8px 14px;
   min-height: 44px;
   gap: 10px;
   align-items: center;
-  border: 0;
+  border: 1px solid var(--surface-line);
   border-radius: 8px;
-  background: var(--brand);
-  color: var(--brand-foreground);
+  background: var(--surface);
+  color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 13px;
   letter-spacing: -0.02em;
@@ -311,6 +317,15 @@ html [data-sonner-toast][data-styled="true"] [data-icon] {
   /* Level with the title's 20px line (2px) inside the row's 28px (another 4px). */
   margin-top: 6px;
 }
+html [data-sonner-toast][data-styled="true"][data-type="success"] [data-icon] {
+  color: var(--toast-success);
+}
+html [data-sonner-toast][data-styled="true"][data-type="error"] [data-icon] {
+  color: var(--toast-error);
+}
+html [data-sonner-toast][data-styled="true"][data-type="warning"] [data-icon] {
+  color: var(--toast-warning);
+}
 html [data-sonner-toast][data-styled="true"] [data-content] {
   flex: 1;
   min-width: 0;
@@ -318,40 +333,40 @@ html [data-sonner-toast][data-styled="true"] [data-content] {
 }
 html [data-sonner-toast][data-styled="true"] [data-title] {
   transform: translateY(-1px);
+  line-height: 20px;
+  font-weight: 500;
 }
-/* The action: a small white button with dark text (the same in both themes: the fill is white in both), the app's 6px control radius,
-   at the row's end. The cancel beside it is the quiet one: white text on a translucent white. */
+html [data-sonner-toast][data-styled="true"] [data-description] {
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+/* The action: a small solid button in the text colour, the app's 6px control radius, at the row's end. */
 html [data-sonner-toast][data-styled="true"] [data-button] {
   height: 28px;
   margin: 0;
   padding: 0 12px 1px;
   border: 0;
   border-radius: 6px;
-  background: var(--brand-foreground);
-  color: var(--toast-action-foreground);
+  background: var(--foreground);
+  color: var(--background);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.01em;
   transition: background-color 150ms ease-out;
 }
 html [data-sonner-toast][data-styled="true"] [data-button]:hover {
-  background: color-mix(in oklab, var(--brand-foreground) 88%, var(--brand));
+  background: color-mix(in oklab, var(--foreground) 85%, var(--surface));
 }
-html [data-sonner-toast][data-styled="true"] [data-button][data-cancel] {
-  background: color-mix(in oklab, var(--brand-foreground) 16%, transparent);
-  color: var(--brand-foreground);
+/* Sonner tints its cancel and close per theme with `[data-sonner-toaster][data-sonner-theme=…]`, so these name the toaster too to
+   outrank it. */
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-cancel] {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--foreground);
 }
-html [data-sonner-toast][data-styled="true"] [data-button][data-cancel]:hover {
-  background: color-mix(in oklab, var(--brand-foreground) 26%, transparent);
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-cancel]:hover {
+  background: color-mix(in oklab, var(--foreground) 13%, transparent);
 }
-html [data-sonner-toast][data-styled="true"] [data-title] {
-  line-height: 20px;
-}
-html [data-sonner-toast][data-styled="true"] [data-description] {
-  line-height: 20px;
-  color: color-mix(in oklab, var(--brand-foreground) 85%, transparent);
-}
-html [data-sonner-toast][data-styled="true"] [data-close-button] {
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
   transition: background-color 150ms ease-out;
   /* Centred on the first row (8px padding, 28px row). */
   top: 10px;
@@ -363,15 +378,15 @@ html [data-sonner-toast][data-styled="true"] [data-close-button] {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: color-mix(in oklab, var(--brand-foreground) 80%, transparent);
+  color: var(--muted-foreground);
 }
-/* Sonner's own hover rule is `[data-sonner-toast][data-styled]:hover [data-close-button]:hover` (a near-white fill), so this repeats its
-   shape to outrank it. The close only darkens the blue; the cross stays white and keeps its size. */
-html [data-sonner-toast][data-styled="true"]:hover [data-close-button]:hover,
-html [data-sonner-toast][data-styled="true"] [data-close-button]:focus-visible {
-  background: var(--brand-hover);
+/* Sonner's own rules are `[data-sonner-toast][data-styled]:hover [data-close-button]:hover` and a dark fill per theme on the toaster, so
+   this repeats their shape to outrank them. */
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:hover [data-close-button]:hover,
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button]:focus-visible {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
   border: 0;
-  color: var(--brand-foreground);
+  color: var(--foreground);
 }
 html [data-sonner-toast][data-styled="true"] [data-close-button] svg {
   width: 12px;
