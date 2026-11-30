@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@dorks/ui/dropdown-menu'
 import { CHANGELOG_URL, RELEASES, REPO_URL, type Release } from '../lib/changelog'
-import { cn } from './onboarding/Frame'
+import { cn } from '@dorks/ui/cn'
 import { Keys } from './Keys'
 import { Tip } from './Tip'
 import { SIDEBAR_ROW } from './sidebarChrome'

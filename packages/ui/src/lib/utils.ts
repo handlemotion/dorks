@@ -1,6 +1,2 @@
-import { clsx, type ClassValue } from "clsx"
-import { twMerge } from "tailwind-merge"
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
-}
+// The one `cn` in the workspace: apps and packages import it as `@dorks/ui/cn`.
+export { cn } from "cn"

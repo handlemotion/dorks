@@ -4,7 +4,7 @@ import { DorksMark } from "#/components/DorksMark";
 import { AppleIcon, GoogleIcon } from "#/components/icons";
 import { Button } from "#/components/ui/button";
 import { appNext, authClient, fetchSignInMethods, safeNext, sendEmailOtp, signInSocial, verifyEmailOtp, type SignInMethods } from "#/lib/cloud";
-import { cn } from "#/lib/utils";
+import { cn } from "@dorks/ui/cn";
 
 const DOWNLOAD_URL = "https://github.com/handlemotion/dorks/releases/latest";
 const RESEND_AFTER_S = 30;

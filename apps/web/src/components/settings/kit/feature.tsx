@@ -1,4 +1,4 @@
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { ReactNode } from 'react'
 
 /**

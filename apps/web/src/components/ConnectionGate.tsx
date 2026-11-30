@@ -286,7 +286,7 @@ function DesktopLinks() {
   return null
 }
 
-/** Full-window states before the app is usable (connect, rejected token, server unreachable), on the theme's glass backdrop. */
+/** Full-window states before the app is usable (connect, rejected token, server unreachable), on the app fill. */
 function GateScreen({ children }: { children: ReactNode }) {
   return <main className="app-backdrop flex min-h-svh items-center justify-center p-6 text-foreground">{children}</main>
 }
@@ -294,7 +294,7 @@ function GateScreen({ children }: { children: ReactNode }) {
 function GateCard({ as = 'section', className = '', children, ...props }: { as?: 'section' | 'form'; className?: string; children: ReactNode } & React.ComponentProps<'form'>) {
   const Tag = as as 'form'
   return (
-    <Tag className={`glass-strong flex w-full max-w-md flex-col gap-4 rounded-3xl p-8 text-sm ${className}`} {...props}>
+    <Tag className={`bg-surface flex w-full max-w-md flex-col gap-4 rounded-3xl p-8 text-sm ${className}`} {...props}>
       {children}
     </Tag>
   )

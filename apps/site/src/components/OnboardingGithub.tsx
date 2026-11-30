@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Actions, Body, Heading, notify } from "@dorks/onboarding/frame";
-import { List, Logo, Row } from "@dorks/onboarding/list";
-import { LOGOS } from "@dorks/onboarding/providers";
+import { List, Row } from "@dorks/onboarding/list";
+import { LOGOS, Logo } from "@dorks/ui/logo";
 import type { StepProps } from "#/components/Onboarding";
 
 /**

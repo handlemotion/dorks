@@ -1,5 +1,5 @@
 import { CircleXIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import type { VerificationRun, VerificationStep } from '@dorks/shared'
 import { STAGE_ICON } from './ShipCard'

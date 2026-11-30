@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cn } from './onboarding/Frame'
+import { cn } from '@dorks/ui/cn'
 
 /** A GitHub owner's avatar (user or organization), or its initial on a faint fill when it can't load. */
 export function OwnerAvatar({ owner, size = 16, className }: { owner: string; size?: 16 | 18 | 20; className?: string }) {

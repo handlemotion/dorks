@@ -1,9 +1,7 @@
 import { ChevronDownIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
-import githubDark from '@dorks/onboarding/assets/providers/github-dark.svg'
-import githubLight from '@dorks/onboarding/assets/providers/github-light.svg'
-import { Logo } from './onboarding/List'
+import { LOGOS, Logo } from '@dorks/ui/logo'
 import { OwnerAvatar } from './RepoAvatar'
 
 const ALL = ''
@@ -17,7 +15,7 @@ export function ArchivedOwnerFilter({ owners, scope, setScope }: { owners: strin
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Filter archived sessions by GitHub owner, currently ${scope || 'all owners'}`} />}>
-        {scope ? <OwnerAvatar owner={scope} size={16} /> : <Logo light={githubLight} dark={githubDark} className="size-4 shrink-0" />}
+        {scope ? <OwnerAvatar owner={scope} size={16} /> : <Logo {...LOGOS.github} className="size-4 shrink-0" />}
         {scope || 'All owners'}
         <ChevronDownIcon className="text-muted-foreground" />
       </DropdownMenuTrigger>
@@ -26,7 +24,7 @@ export function ArchivedOwnerFilter({ owners, scope, setScope }: { owners: strin
           <DropdownMenuLabel>GitHub owner</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={scope} onValueChange={(value) => setScope(value as string)}>
             <DropdownMenuRadioItem value={ALL} closeOnClick>
-              <Logo light={githubLight} dark={githubDark} className="-mx-px size-4 shrink-0" />
+              <Logo {...LOGOS.github} className="-mx-px size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">All owners</span>
             </DropdownMenuRadioItem>
             {owners.map((owner) => (

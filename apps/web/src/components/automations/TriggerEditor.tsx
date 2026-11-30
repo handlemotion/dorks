@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDownIcon, ClockIcon, FolderIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { AutomationTrigger, GithubEvent, GithubTrigger, ScheduleEvery, ScheduleTrigger, SentryEvent, SentryTrigger } from '@dorks/client'
 import { useSentryProjects } from '@dorks/client/react'
 import { useNavigate } from '@tanstack/react-router'
@@ -19,11 +19,9 @@ import {
 } from '@dorks/ui/dropdown-menu'
 import { Input } from '@dorks/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
-import githubDark from '@dorks/onboarding/assets/providers/github-dark.svg'
-import githubLight from '@dorks/onboarding/assets/providers/github-light.svg'
 import { REPO, REPO_ITEM, RepoRow } from '../RepoAvatar'
 import { RefreshRepositories } from '../EnvironmentPicker'
-import { Logo } from '../onboarding/List'
+import { LOGOS, Logo } from '@dorks/ui/logo'
 import { OwnerAvatar, ownerOf } from '../RepoAvatar'
 import { localTimeZone } from './templates'
 
@@ -56,7 +54,7 @@ const CHIP =
 const NEEDED = 'text-amber-700 dark:text-amber-400'
 
 /** The GitHub mark, for event triggers. */
-export const GithubMark = ({ className }: { className?: string }) => <Logo light={githubLight} dark={githubDark} className={cn('size-4 shrink-0', className)} />
+export const GithubMark = ({ className }: { className?: string }) => <Logo {...LOGOS.github} className={cn('size-4 shrink-0', className)} />
 
 /** Sentry's mark, for Sentry triggers. */
 export const SentryMark = ({ className }: { className?: string }) => (

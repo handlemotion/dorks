@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, ChevronRightIcon, XIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { BuildView, RunView } from '@dorks/client'
 import { SettingsSections, StatusDot as Dot } from '../settings/kit'
 import { runTone } from './format'

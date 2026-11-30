@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, XIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { BuildView, RunView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

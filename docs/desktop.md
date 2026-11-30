@@ -83,7 +83,7 @@ The shell remembers the last mode and the app-mode frame (`windowMode`, `windowF
 
 **Theme.** The material follows the window appearance, so the app must report its own theme or a light UI would sit on a dark dim. Call `set_window_theme` whenever the app theme changes (`"system"` while the user has not picked one). With no call, the window follows macOS, including when macOS switches by itself at sunset. The page's `prefers-color-scheme` follows the same setting. Remembered as `windowTheme`. Note that Tauri applies this app-wide, which is fine for a one-window app.
 
-**Shadow and border.** The window keeps macOS's native drop shadow (`shadow(true)`, re-asserted after the material is attached); the no-shadow rule is for the page, not the window. Onboarding has a 1 px border using the theme's `--border` token, drawn as a click-through overlay inside the window with 16 px rounded corners (`packages/ui/src/glass.css`). It does not affect the page layout and disappears in app mode. The shell draws no border or outline of its own.
+**Shadow and border.** The window keeps macOS's native drop shadow (`shadow(true)`, re-asserted after the material is attached); the no-shadow rule is for the page, not the window. Onboarding has a 1 px border using the theme's `--border` token, drawn as a click-through overlay inside the window with 16 px rounded corners (`packages/ui/src/theme.css`). It does not affect the page layout and disappears in app mode. The shell draws no border or outline of its own.
 
 ### Checking the chrome without taking the screen
 

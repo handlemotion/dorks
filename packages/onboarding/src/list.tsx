@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { CheckIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dorks/ui/dialog";
-import { Card, cn } from "./frame";
+import { cn } from "@dorks/ui/cn";
+import { Card } from "./frame";
 
 /**
  * A card of 48px rows, one per thing to connect (the AI and GitHub steps). A row only says what it is and whether it is connected;
@@ -72,7 +73,7 @@ export function ConnectDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Sizing, the white sheet, the footer band and the close button are the app's dialog style (glass.css). */}
+      {/* Sizing, the white sheet, the footer band and the close button are the app's dialog style (theme.css). */}
       <DialogContent className="tracking-[-0.02em]">
         <DialogHeader className="gap-2">
           <DialogTitle className="text-base font-medium">{title}</DialogTitle>
@@ -81,16 +82,5 @@ export function ConnectDialog({
         {children}
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Light and dark versions of a logo that has one of each (svgl ships them as separate files). */
-export function Logo({ light, dark, alt = "", className = "" }: { light: string; dark?: string; alt?: string; className?: string }) {
-  if (!dark) return <img src={light} alt={alt} className={cn("size-4", className)} />;
-  return (
-    <>
-      <img src={light} alt={alt} className={cn("size-4 dark:hidden", className)} />
-      <img src={dark} alt={alt} className={cn("hidden size-4 dark:block", className)} />
-    </>
   );
 }

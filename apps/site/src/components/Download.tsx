@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatSize, REQUIREMENTS, type MacRelease } from "#/lib/release";
-import { cn } from "#/lib/utils";
+import { cn } from "@dorks/ui/cn";
 
 /** Every download button links here: the edge Worker redirects it to the latest .dmg (src/worker.ts). */
 export const DOWNLOAD_URL = "/download";

@@ -7,7 +7,7 @@ import { Button } from "#/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "#/components/ui/dropdown-menu";
 import { getLenis, subscribeLenisScroll } from "#/lib/lenis";
 import { formatSize, RELEASES_URL, type MacRelease } from "#/lib/release";
-import { cn } from "#/lib/utils";
+import { cn } from "@dorks/ui/cn";
 import { DOWNLOAD_URL, DownloadDetails, downloadTitle, useMacRelease } from "./Download";
 
 /** A barely-there float: up a hair and a touch larger on hover, settles back and slightly in on press. */

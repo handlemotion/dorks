@@ -1,29 +1,11 @@
 {
   "schema": 1,
   "generator": "landmines@0.2.2",
-  "generatedAt": "2026-11-30T06:42:34.791Z",
+  "generatedAt": "2026-11-30T07:01:05.437Z",
   "lockfiles": [
     "pnpm-lock.yaml"
   ],
   "packages": [
-    {
-      "ecosystem": "npm",
-      "name": "@ai-sdk/react",
-      "version": "4.0.170",
-      "dev": false,
-      "status": "ok",
-      "searchHits": 0,
-      "verified": 0,
-      "landmines": 0,
-      "dropped": {
-        "unverified": 0,
-        "unaffected": 0,
-        "incidental": 0
-      },
-      "fetchedAt": "2026-11-30T06:41:30.029Z",
-      "repo": "vercel/ai",
-      "repoDirectory": "packages/react"
-    },
     {
       "ecosystem": "npm",
       "name": "@astrojs/check",
@@ -38,7 +20,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:30.045Z",
+      "fetchedAt": "2026-11-30T06:59:59.853Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/language-tools/astro-check"
     },
@@ -56,7 +38,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:30.046Z",
+      "fetchedAt": "2026-11-30T06:59:59.870Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/integrations/react"
     },
@@ -74,7 +56,7 @@
         "unaffected": 0,
         "incidental": 10
       },
-      "fetchedAt": "2026-11-30T06:41:30.047Z",
+      "fetchedAt": "2026-11-30T06:59:59.871Z",
       "repo": "mui/base-ui",
       "repoDirectory": "packages/react"
     },
@@ -92,7 +74,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:31.267Z",
+      "fetchedAt": "2026-11-30T06:59:59.872Z",
       "repo": "better-auth/better-auth",
       "repoDirectory": "packages/expo"
     },
@@ -110,7 +92,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:41:31.898Z",
+      "fetchedAt": "2026-11-30T07:00:01.784Z",
       "repo": "changesets/changesets",
       "repoDirectory": "packages/changelog-github"
     },
@@ -128,7 +110,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:41:32.092Z",
+      "fetchedAt": "2026-11-30T07:00:02.709Z",
       "repo": "changesets/changesets",
       "repoDirectory": "packages/cli"
     },
@@ -146,7 +128,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:34.282Z",
+      "fetchedAt": "2026-11-30T07:00:02.841Z",
       "repo": "cloudflare/workerd"
     },
     {
@@ -163,7 +145,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:34.727Z",
+      "fetchedAt": "2026-11-30T07:00:05.204Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -180,7 +162,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:35.345Z",
+      "fetchedAt": "2026-11-30T07:00:05.666Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -197,7 +179,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:36.459Z",
+      "fetchedAt": "2026-11-30T07:00:05.735Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -214,7 +196,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:37.271Z",
+      "fetchedAt": "2026-11-30T07:00:07.850Z",
       "repo": "expo/google-fonts",
       "repoDirectory": "font-packages/inter"
     },
@@ -232,7 +214,7 @@
         "unaffected": 0,
         "incidental": 6
       },
-      "fetchedAt": "2026-11-30T06:41:37.271Z",
+      "fetchedAt": "2026-11-30T07:00:07.851Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-ui"
     },
@@ -250,7 +232,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:37.659Z",
+      "fetchedAt": "2026-11-30T07:00:07.851Z",
       "repo": "fontsource/font-files",
       "repoDirectory": "fonts/variable/geist"
     },
@@ -268,7 +250,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:38.711Z",
+      "fetchedAt": "2026-11-30T07:00:09.205Z",
       "repo": "fontsource/font-files",
       "repoDirectory": "fonts/variable/geist-mono"
     },
@@ -286,7 +268,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:38.829Z",
+      "fetchedAt": "2026-11-30T07:00:10.212Z",
       "repo": "lucasmarkes/hairline",
       "repoDirectory": "packages/hairline"
     },
@@ -304,7 +286,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:41:39.283Z",
+      "fetchedAt": "2026-11-30T07:00:10.262Z",
       "repo": "modelcontextprotocol/typescript-sdk"
     },
     {
@@ -321,7 +303,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:39.686Z",
+      "fetchedAt": "2026-11-30T07:00:10.728Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -338,7 +320,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:39.927Z",
+      "fetchedAt": "2026-11-30T07:00:10.814Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -355,7 +337,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:39.930Z",
+      "fetchedAt": "2026-11-30T07:00:10.932Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -372,7 +354,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:40.397Z",
+      "fetchedAt": "2026-11-30T07:00:11.071Z",
       "repo": "arturbien/ramka",
       "repoDirectory": "packages/ramka"
     },
@@ -390,26 +372,8 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:40.408Z",
+      "fetchedAt": "2026-11-30T07:00:11.176Z",
       "repo": "ridemountainpig/svgl-react"
-    },
-    {
-      "ecosystem": "npm",
-      "name": "@shadcn/helpers",
-      "version": "0.3.0",
-      "dev": false,
-      "status": "ok",
-      "searchHits": 5,
-      "verified": 5,
-      "landmines": 4,
-      "dropped": {
-        "unverified": 0,
-        "unaffected": 0,
-        "incidental": 1
-      },
-      "fetchedAt": "2026-11-30T06:41:40.736Z",
-      "repo": "shadcn-ui/ui",
-      "repoDirectory": "packages/helpers"
     },
     {
       "ecosystem": "npm",
@@ -425,7 +389,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:42.252Z",
+      "fetchedAt": "2026-11-30T07:00:11.810Z",
       "repo": "shadcn-ui/lint",
       "repoDirectory": "packages/lint"
     },
@@ -443,7 +407,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:42.276Z",
+      "fetchedAt": "2026-11-30T07:00:13.362Z",
       "repo": "shadcn-ui/ui",
       "repoDirectory": "packages/react"
     },
@@ -461,7 +425,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:43.182Z",
+      "fetchedAt": "2026-11-30T07:00:13.617Z",
       "repo": "tailwindlabs/tailwindcss",
       "repoDirectory": "packages/@tailwindcss-vite"
     },
@@ -479,7 +443,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:43.568Z",
+      "fetchedAt": "2026-11-30T07:00:14.114Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/react-router"
     },
@@ -497,7 +461,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:44.451Z",
+      "fetchedAt": "2026-11-30T07:00:14.823Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/router-cli"
     },
@@ -515,7 +479,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:45.141Z",
+      "fetchedAt": "2026-11-30T07:00:15.781Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/router-plugin"
     },
@@ -533,7 +497,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-11-30T06:41:45.401Z",
+      "fetchedAt": "2026-11-30T07:00:16.234Z",
       "repo": "tauri-apps/tauri"
     },
     {
@@ -550,7 +514,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:46.042Z",
+      "fetchedAt": "2026-11-30T07:00:17.012Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -567,7 +531,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:46.042Z",
+      "fetchedAt": "2026-11-30T07:00:17.012Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -584,7 +548,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:46.042Z",
+      "fetchedAt": "2026-11-30T07:00:17.012Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -601,7 +565,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:46.042Z",
+      "fetchedAt": "2026-11-30T07:00:17.012Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -618,7 +582,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:46.042Z",
+      "fetchedAt": "2026-11-30T07:00:17.012Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -635,7 +599,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:46.042Z",
+      "fetchedAt": "2026-11-30T07:00:17.012Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -652,7 +616,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:46.042Z",
+      "fetchedAt": "2026-11-30T07:00:17.012Z",
       "repo": "vitejs/vite-plugin-react",
       "repoDirectory": "packages/plugin-react"
     },
@@ -670,27 +634,9 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:46.528Z",
+      "fetchedAt": "2026-11-30T07:00:17.070Z",
       "repo": "voidzero-dev/vite-plus",
       "repoDirectory": "packages/core"
-    },
-    {
-      "ecosystem": "npm",
-      "name": "ai",
-      "version": "7.0.166",
-      "dev": false,
-      "status": "ok",
-      "searchHits": 6,
-      "verified": 6,
-      "landmines": 6,
-      "dropped": {
-        "unverified": 0,
-        "unaffected": 0,
-        "incidental": 0
-      },
-      "fetchedAt": "2026-11-30T06:41:47.024Z",
-      "repo": "vercel/ai",
-      "repoDirectory": "packages/ai"
     },
     {
       "ecosystem": "npm",
@@ -706,7 +652,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:47.881Z",
+      "fetchedAt": "2026-11-30T07:00:17.629Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/astro"
     },
@@ -724,7 +670,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:47.918Z",
+      "fetchedAt": "2026-11-30T07:00:18.522Z",
       "repo": "better-auth/better-auth",
       "repoDirectory": "packages/better-auth"
     },
@@ -742,25 +688,8 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:48.823Z",
+      "fetchedAt": "2026-11-30T07:00:19.022Z",
       "repo": "joe-bell/cva"
-    },
-    {
-      "ecosystem": "npm",
-      "name": "clsx",
-      "version": "2.1.1",
-      "dev": false,
-      "status": "ok",
-      "searchHits": 0,
-      "verified": 0,
-      "landmines": 0,
-      "dropped": {
-        "unverified": 0,
-        "unaffected": 0,
-        "incidental": 0
-      },
-      "fetchedAt": "2026-11-30T06:41:48.890Z",
-      "repo": "lukeed/clsx"
     },
     {
       "ecosystem": "npm",
@@ -776,7 +705,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:49.557Z",
+      "fetchedAt": "2026-11-30T07:00:19.449Z",
       "repo": "dip/cmdk",
       "repoDirectory": "cmdk"
     },
@@ -794,7 +723,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:51.010Z",
+      "fetchedAt": "2026-11-30T07:00:19.707Z",
       "repo": "shadcn-ui/cn",
       "repoDirectory": "packages/cn"
     },
@@ -812,7 +741,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:51.331Z",
+      "fetchedAt": "2026-11-30T07:00:21.327Z",
       "repo": "Effect-TS/effect",
       "repoDirectory": "packages/effect"
     },
@@ -830,7 +759,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:52.003Z",
+      "fetchedAt": "2026-11-30T07:00:22.178Z",
       "repo": "Effect-TS/effect",
       "repoDirectory": "packages/effect"
     },
@@ -848,7 +777,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:52.171Z",
+      "fetchedAt": "2026-11-30T07:00:22.375Z",
       "repo": "evanw/esbuild"
     },
     {
@@ -865,7 +794,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:41:53.126Z",
+      "fetchedAt": "2026-11-30T07:00:22.651Z",
       "repo": "evanw/esbuild"
     },
     {
@@ -882,7 +811,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-11-30T06:41:53.373Z",
+      "fetchedAt": "2026-11-30T07:00:23.751Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo"
     },
@@ -900,7 +829,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-11-30T06:41:53.781Z",
+      "fetchedAt": "2026-11-30T07:00:24.435Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-apple-authentication"
     },
@@ -918,7 +847,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:41:55.170Z",
+      "fetchedAt": "2026-11-30T07:00:24.515Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-application"
     },
@@ -936,7 +865,7 @@
         "unaffected": 0,
         "incidental": 12
       },
-      "fetchedAt": "2026-11-30T06:41:56.682Z",
+      "fetchedAt": "2026-11-30T07:00:26.627Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-camera"
     },
@@ -954,7 +883,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-11-30T06:41:57.629Z",
+      "fetchedAt": "2026-11-30T07:00:27.464Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-constants"
     },
@@ -972,7 +901,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:41:57.858Z",
+      "fetchedAt": "2026-11-30T07:00:27.466Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-dev-client"
     },
@@ -990,7 +919,7 @@
         "unaffected": 0,
         "incidental": 14
       },
-      "fetchedAt": "2026-11-30T06:41:59.994Z",
+      "fetchedAt": "2026-11-30T07:00:30.297Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-file-system"
     },
@@ -1008,7 +937,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-11-30T06:42:00.300Z",
+      "fetchedAt": "2026-11-30T07:00:31.032Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-glass-effect"
     },
@@ -1026,7 +955,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:01.092Z",
+      "fetchedAt": "2026-11-30T07:00:31.566Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-haptics"
     },
@@ -1044,7 +973,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-11-30T06:42:01.380Z",
+      "fetchedAt": "2026-11-30T07:00:31.888Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-image"
     },
@@ -1062,7 +991,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-11-30T06:42:01.827Z",
+      "fetchedAt": "2026-11-30T07:00:32.015Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-image-picker"
     },
@@ -1080,7 +1009,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-11-30T06:42:02.926Z",
+      "fetchedAt": "2026-11-30T07:00:33.450Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-linking"
     },
@@ -1098,7 +1027,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-11-30T06:42:03.145Z",
+      "fetchedAt": "2026-11-30T07:00:33.984Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-network"
     },
@@ -1116,7 +1045,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:03.803Z",
+      "fetchedAt": "2026-11-30T07:00:34.408Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-router"
     },
@@ -1134,7 +1063,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-11-30T06:42:04.508Z",
+      "fetchedAt": "2026-11-30T07:00:35.044Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-secure-store"
     },
@@ -1152,7 +1081,7 @@
         "unaffected": 0,
         "incidental": 14
       },
-      "fetchedAt": "2026-11-30T06:42:05.052Z",
+      "fetchedAt": "2026-11-30T07:00:35.185Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-splash-screen"
     },
@@ -1170,7 +1099,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-11-30T06:42:05.400Z",
+      "fetchedAt": "2026-11-30T07:00:35.816Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-status-bar"
     },
@@ -1188,7 +1117,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-11-30T06:42:06.041Z",
+      "fetchedAt": "2026-11-30T07:00:36.185Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-symbols"
     },
@@ -1206,7 +1135,7 @@
         "unaffected": 1,
         "incidental": 6
       },
-      "fetchedAt": "2026-11-30T06:42:06.429Z",
+      "fetchedAt": "2026-11-30T07:00:36.613Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-updates"
     },
@@ -1224,7 +1153,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-11-30T06:42:06.444Z",
+      "fetchedAt": "2026-11-30T07:00:37.052Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-web-browser"
     },
@@ -1242,7 +1171,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:42:06.754Z",
+      "fetchedAt": "2026-11-30T07:00:37.064Z",
       "repo": "honojs/hono"
     },
     {
@@ -1259,7 +1188,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:06.840Z",
+      "fetchedAt": "2026-11-30T07:00:37.435Z",
       "repo": "devanshranjan10/landmines"
     },
     {
@@ -1276,7 +1205,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:08.940Z",
+      "fetchedAt": "2026-11-30T07:00:38.971Z",
       "repo": "darkroomengineering/lenis"
     },
     {
@@ -1293,7 +1222,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:09.276Z",
+      "fetchedAt": "2026-11-30T07:00:39.337Z",
       "repo": "lucide-icons/lucide",
       "repoDirectory": "packages/lucide-react"
     },
@@ -1311,7 +1240,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:09.596Z",
+      "fetchedAt": "2026-11-30T07:00:40.078Z",
       "repo": "markedjs/marked"
     },
     {
@@ -1328,7 +1257,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:42:09.952Z",
+      "fetchedAt": "2026-11-30T07:00:40.570Z",
       "repo": "mermaid-js/mermaid"
     },
     {
@@ -1345,7 +1274,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:10.602Z",
+      "fetchedAt": "2026-11-30T07:00:41.213Z",
       "repo": "cloudflare/workers-sdk",
       "repoDirectory": "packages/miniflare"
     },
@@ -1363,7 +1292,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:10.927Z",
+      "fetchedAt": "2026-11-30T07:00:41.264Z",
       "repo": "qq15725/modern-screenshot"
     },
     {
@@ -1380,7 +1309,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:11.194Z",
+      "fetchedAt": "2026-11-30T07:00:41.723Z",
       "repo": "motiondivision/motion"
     },
     {
@@ -1397,7 +1326,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:11.761Z",
+      "fetchedAt": "2026-11-30T07:00:42.909Z",
       "repo": "pacocoursey/next-themes"
     },
     {
@@ -1414,7 +1343,7 @@
         "unaffected": 1,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:12.594Z",
+      "fetchedAt": "2026-11-30T07:00:42.983Z",
       "repo": "react/react",
       "repoDirectory": "packages/react"
     },
@@ -1432,7 +1361,7 @@
         "unaffected": 1,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:12.929Z",
+      "fetchedAt": "2026-11-30T07:00:43.371Z",
       "repo": "react/react",
       "repoDirectory": "packages/react-dom"
     },
@@ -1450,7 +1379,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:42:12.962Z",
+      "fetchedAt": "2026-11-30T07:00:44.106Z",
       "repo": "aidenybai/react-grab"
     },
     {
@@ -1467,7 +1396,7 @@
         "unaffected": 1,
         "incidental": 15
       },
-      "fetchedAt": "2026-11-30T06:42:14.337Z",
+      "fetchedAt": "2026-11-30T07:00:45.339Z",
       "repo": "react/react-native",
       "repoDirectory": "packages/react-native"
     },
@@ -1485,7 +1414,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:14.927Z",
+      "fetchedAt": "2026-11-30T07:00:46.757Z",
       "repo": "software-mansion/react-native-gesture-handler"
     },
     {
@@ -1502,7 +1431,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:16.591Z",
+      "fetchedAt": "2026-11-30T07:00:49.700Z",
       "repo": "kirillzyusko/react-native-keyboard-controller"
     },
     {
@@ -1519,7 +1448,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:19.297Z",
+      "fetchedAt": "2026-11-30T07:00:49.701Z",
       "repo": "software-mansion/react-native-reanimated",
       "repoDirectory": "packages/react-native-reanimated"
     },
@@ -1537,7 +1466,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:19.297Z",
+      "fetchedAt": "2026-11-30T07:00:50.240Z",
       "repo": "appandflow/react-native-safe-area-context"
     },
     {
@@ -1554,7 +1483,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:19.900Z",
+      "fetchedAt": "2026-11-30T07:00:52.070Z",
       "repo": "software-mansion/react-native-screens"
     },
     {
@@ -1571,7 +1500,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-11-30T06:42:21.645Z",
+      "fetchedAt": "2026-11-30T07:00:52.139Z",
       "repo": "software-mansion/react-native-reanimated",
       "repoDirectory": "packages/react-native-worklets"
     },
@@ -1589,7 +1518,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:21.664Z",
+      "fetchedAt": "2026-11-30T07:00:52.694Z",
       "repo": "bvaughn/react-resizable-panels"
     },
     {
@@ -1606,7 +1535,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-11-30T06:42:22.167Z",
+      "fetchedAt": "2026-11-30T07:00:53.255Z",
       "repo": "shadcn-ui/ui",
       "repoDirectory": "packages/shadcn"
     },
@@ -1624,7 +1553,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:23.825Z",
+      "fetchedAt": "2026-11-30T07:00:54.783Z",
       "repo": "shikijs/shiki",
       "repoDirectory": "packages/shiki"
     },
@@ -1642,7 +1571,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:24.491Z",
+      "fetchedAt": "2026-11-30T07:00:55.440Z",
       "repo": "simple-icons/simple-icons"
     },
     {
@@ -1659,25 +1588,8 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:25.140Z",
+      "fetchedAt": "2026-11-30T07:00:56.606Z",
       "repo": "emilkowalski/sonner"
-    },
-    {
-      "ecosystem": "npm",
-      "name": "tailwind-merge",
-      "version": "3.6.0",
-      "dev": false,
-      "status": "ok",
-      "searchHits": 0,
-      "verified": 0,
-      "landmines": 0,
-      "dropped": {
-        "unverified": 0,
-        "unaffected": 0,
-        "incidental": 0
-      },
-      "fetchedAt": "2026-11-30T06:42:26.307Z",
-      "repo": "dcastil/tailwind-merge"
     },
     {
       "ecosystem": "npm",
@@ -1693,7 +1605,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:42:26.489Z",
+      "fetchedAt": "2026-11-30T07:00:56.972Z",
       "repo": "tailwindlabs/tailwindcss",
       "repoDirectory": "packages/tailwindcss"
     },
@@ -1711,7 +1623,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:42:26.912Z",
+      "fetchedAt": "2026-11-30T07:00:57.702Z",
       "repo": "Wombosvideo/tw-animate-css"
     },
     {
@@ -1728,7 +1640,7 @@
         "unaffected": 0,
         "incidental": 6
       },
-      "fetchedAt": "2026-11-30T06:42:27.208Z",
+      "fetchedAt": "2026-11-30T07:00:57.749Z",
       "repo": "microsoft/TypeScript"
     },
     {
@@ -1745,7 +1657,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:27.578Z",
+      "fetchedAt": "2026-11-30T07:00:58.323Z",
       "repo": "unjs/uqr"
     },
     {
@@ -1762,7 +1674,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-11-30T06:42:27.974Z",
+      "fetchedAt": "2026-11-30T07:00:58.638Z",
       "repo": "voidzero-dev/vite-plus",
       "repoDirectory": "packages/cli"
     },
@@ -1780,7 +1692,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:28.512Z",
+      "fetchedAt": "2026-11-30T07:00:59.609Z",
       "repo": "cloudflare/workers-sdk",
       "repoDirectory": "packages/wrangler"
     },
@@ -1798,7 +1710,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:28.882Z",
+      "fetchedAt": "2026-11-30T07:00:59.938Z",
       "repo": "websockets/ws"
     },
     {
@@ -1815,7 +1727,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-11-30T06:42:29.189Z",
+      "fetchedAt": "2026-11-30T07:01:00.773Z",
       "repo": "colinhacks/zod"
     }
   ],
@@ -28875,449 +28787,6 @@
       }
     },
     {
-      "id": "shadcn-ui/ui#11175",
-      "ecosystem": "npm",
-      "package": "@shadcn/helpers",
-      "version": "0.3.0",
-      "issue": {
-        "number": 11175,
-        "title": "[bug]: MessageScroller: anchored turn yanked to the end — registry item's content-visibility placeholder defeats the spacer >0→0 handoff guard",
-        "url": "https://github.com/shadcn-ui/ui/issues/11175",
-        "createdAt": "2026-07-14T21:48:06Z",
-        "updatedAt": "2026-08-18T22:30:09Z",
-        "author": "medihack",
-        "labels": [],
-        "reactions": 1,
-        "comments": 1
-      },
-      "evidence": {
-        "strength": "weak",
-        "where": "comment",
-        "kind": "plain",
-        "quote": "**Still reproduces on 0.3.0.** The published message-scroller dist is unchanged from 0.2.1 (verified by tarball diff — the only `packages/react` commit in betwe",
-        "by": "medihack",
-        "notes": [
-          "monorepo issue that never names @shadcn/helpers"
-        ]
-      },
-      "symbols": [
-        {
-          "name": "MessageScroller",
-          "score": 0.5,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "autoScroll",
-          "score": 0.35,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "defaultScrollPosition",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "handleResize",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "holdAnchoredTurn",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScroller.Item",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScrollerItem",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScrollerProvider",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "scrollAnchor",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "scrollToEnd",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Item",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ts",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "tsx",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "shadcn-ui/ui#11224",
-      "ecosystem": "npm",
-      "package": "@shadcn/helpers",
-      "version": "0.3.0",
-      "issue": {
-        "number": 11224,
-        "title": "[bug]: `MessageScroller`: autoScroll silently disengages at the clamped bottom (trailing wheel momentum, nested scrollers) and never re-arms",
-        "url": "https://github.com/shadcn-ui/ui/issues/11224",
-        "createdAt": "2026-07-19T11:20:46Z",
-        "updatedAt": "2026-08-31T00:17:06Z",
-        "author": "doneumark",
-        "labels": [],
-        "reactions": 1,
-        "comments": 1
-      },
-      "evidence": {
-        "strength": "weak",
-        "where": "comment",
-        "kind": "plain",
-        "quote": "Bumping this — still present in `@shadcn/react` 0.3.0: the `message-scroller` source hasn't changed since this was filed, so both repros (trailing trackpad mome",
-        "by": "doneumark",
-        "notes": [
-          "monorepo issue that never names @shadcn/helpers"
-        ]
-      },
-      "symbols": [
-        {
-          "name": "autoScroll",
-          "score": 0.5,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScroller",
-          "score": 0.5,
-          "sources": [
-            "title"
-          ]
-        },
-        {
-          "name": "wheel",
-          "score": 1,
-          "sources": [
-            "span",
-            "title"
-          ]
-        },
-        {
-          "name": "deltaY",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScrollerViewport",
-          "score": 0.35,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "reconcileFollowMode",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "scroll",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "scrollEdgeThreshold",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "scrollTop",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "touchmove",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "userScrollIntent",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "main",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "shadcn-ui/ui#11577",
-      "ecosystem": "npm",
-      "package": "@shadcn/helpers",
-      "version": "0.3.0",
-      "issue": {
-        "number": 11577,
-        "title": "[bug]: MessageScroller: rAF-deferred ResizeObserver handling paints every streamed chunk one frame before the scroll correction",
-        "url": "https://github.com/shadcn-ui/ui/issues/11577",
-        "createdAt": "2026-08-20T17:34:54Z",
-        "updatedAt": "2026-10-06T10:29:19Z",
-        "author": "ahardin",
-        "labels": [],
-        "reactions": 1,
-        "comments": 2
-      },
-      "evidence": {
-        "strength": "weak",
-        "where": "body",
-        "kind": "plain",
-        "quote": "In `@shadcn/react` 0.3.0, the `ResizeObserver` callbacks on `MessageScrollerViewport` and `MessageScrollerContent` defer `handleResize` through `requestAnimatio",
-        "notes": [
-          "common version number",
-          "monorepo issue that never names @shadcn/helpers"
-        ]
-      },
-      "symbols": [
-        {
-          "name": "MessageScroller",
-          "score": 0.5,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "ResizeObserver",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "autoScroll",
-          "score": 0.35,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "handleResize",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScrollerContent",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScrollerViewport",
-          "score": 0.35,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "observe",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "react",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "requestAnimationFrame",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "scrollHeight",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "scrollTop",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "shadcn",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "rAF",
-          "score": 0.35,
-          "sources": [
-            "title"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "shadcn-ui/ui#11576",
-      "ecosystem": "npm",
-      "package": "@shadcn/helpers",
-      "version": "0.3.0",
-      "issue": {
-        "number": 11576,
-        "title": "[bug]: MessageScroller registry item: `data-autoscrolling:scrollbar-none` strobes the scrollbar during streaming on classic-scrollbar platforms",
-        "url": "https://github.com/shadcn-ui/ui/issues/11576",
-        "createdAt": "2026-08-20T17:34:42Z",
-        "updatedAt": "2026-09-26T18:51:04Z",
-        "author": "ahardin",
-        "labels": [],
-        "reactions": 0,
-        "comments": 2
-      },
-      "evidence": {
-        "strength": "weak",
-        "where": "body",
-        "kind": "plain",
-        "quote": "MessageScroller (registry item `message-scroller.tsx`; attribute behavior in `@shadcn/react` 0.3.0)",
-        "notes": [
-          "common version number",
-          "monorepo issue that never names @shadcn/helpers"
-        ]
-      },
-      "symbols": [
-        {
-          "name": "MessageScroller",
-          "score": 0.5,
-          "sources": [
-            "title"
-          ]
-        },
-        {
-          "name": "autoScroll",
-          "score": 0.35,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MessageScrollerViewport",
-          "score": 0.35,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "react",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "shadcn",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "thin",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "none",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "tsx",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
       "id": "shadcn-ui/lint#178",
       "ecosystem": "npm",
       "package": "@shadcn/lint",
@@ -37860,1126 +37329,6 @@
         ]
       },
       "symbols": []
-    },
-    {
-      "id": "vercel/ai#24747",
-      "ecosystem": "npm",
-      "package": "ai",
-      "version": "7.0.166",
-      "issue": {
-        "number": 24747,
-        "title": "docs: add Wiro AI to the OpenAI-compatible providers section",
-        "url": "https://github.com/vercel/ai/issues/24747",
-        "createdAt": "2026-11-09T03:21:41Z",
-        "updatedAt": "2026-11-09T03:22:05Z",
-        "author": "EminBudak",
-        "labels": [
-          "task-identify-issue-type-done",
-          "factory-active",
-          "task-identify-harness-labels-done"
-        ],
-        "reactions": 0,
-        "comments": 1
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "adjacent",
-        "quote": "**Capabilities tested on 2026-11-08 with `ai@7.0.166`, `@ai-sdk/openai-compatible@3.0.87`, `@ai-sdk/openai@4.0.111` and `@ai-sdk/anthropic@4.0.99`**"
-      },
-      "symbols": [
-        {
-          "name": "OpenAI",
-          "score": 1,
-          "sources": [
-            "title"
-          ]
-        },
-        {
-          "name": "providers",
-          "score": 1,
-          "sources": [
-            "span",
-            "title"
-          ]
-        },
-        {
-          "name": "generateText",
-          "score": 0.9,
-          "sources": [
-            "span",
-            "import"
-          ]
-        },
-        {
-          "name": "anthropic",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "baseURL",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "chat",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "claude",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "completions",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "content",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "cost",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "cost_usd",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "createOpenAICompatible",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "deepseek",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "google",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "isStepCount",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "messages",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "openai",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "owner",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "pricing",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "providerOptions",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "reasoning_effort",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "reasoningEffort",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "reasoningText",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "reasoningTokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "responses",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "stopWhen",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "streamText",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "usage",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "usage.raw",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "WIRO_API_KEY",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "capabilities",
-          "score": 0.3,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "capabilities.structured_output_modes",
-          "score": 0.3,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "json_schema",
-          "score": 0.3,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "structured_output_modes",
-          "score": 0.3,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "model",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "object",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Output",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Output.object",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "raw",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "v1",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ],
-      "nonBug": true
-    },
-    {
-      "id": "vercel/ai#24750",
-      "ecosystem": "npm",
-      "package": "ai",
-      "version": "7.0.166",
-      "issue": {
-        "number": 24750,
-        "title": "Feature request: custom data on standard UI message parts",
-        "url": "https://github.com/vercel/ai/issues/24750",
-        "createdAt": "2026-11-09T09:40:48Z",
-        "updatedAt": "2026-11-09T10:48:39Z",
-        "author": "zirkelc",
-        "labels": [
-          "task-identify-issue-type-done",
-          "factory-active",
-          "task-identify-harness-labels-done"
-        ],
-        "reactions": 0,
-        "comments": 1
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "adjacent",
-        "quote": "- ai: 7.0.166 (`main` at afc151d)"
-      },
-      "symbols": [
-        {
-          "name": "convertToModelMessages",
-          "score": 0.9,
-          "sources": [
-            "span",
-            "import"
-          ]
-        },
-        {
-          "name": "validateUIMessages",
-          "score": 0.9,
-          "sources": [
-            "span",
-            "import"
-          ]
-        },
-        {
-          "name": "chunk",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "chunk.providerMetadata",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "customData",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "dataSchemas",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "FileUIPart",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "messageMetadata",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "metadata",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "modelId",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "provider",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "providerMetadata",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ProviderMetadata",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "providerOptions",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "reasoning",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "textPart",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "textPart.providerMetadata",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "tool",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "UIMessage",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "useChat",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "data",
-          "score": 0.35,
-          "sources": [
-            "span",
-            "title"
-          ]
-        },
-        {
-          "name": "eastus",
-          "score": 0.3,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "file",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "main",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "text",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "url",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ],
-      "nonBug": true,
-      "workaround": {
-        "kind": "workaround",
-        "author": "zirkelc",
-        "association": "CONTRIBUTOR",
-        "url": "https://github.com/vercel/ai/issues/24750",
-        "createdAt": "2026-11-09T09:40:48Z",
-        "reactions": 0,
-        "excerpt": "### Current workarounds\n\n**1. Put the data in `providerMetadata` under an own key.**\n\n```ts\nconst part: FileUIPart = {\n  type: 'file',\n  mediaType: 'image/png',\n  url: 'https://bucket.s3.amazonaws.com/a.png?X-Amz-Expires=3600&...',\n  providerMetadata: {\n    app: { storageKey: 'uploads/a.png', expiresAt: '2026-11-09T10:00:00Z' },\n  },\n};\n```\n…",
-        "signals": [
-          "says workaround",
-          "has code"
-        ],
-        "caution": "links to bucket.s3.amazonaws.com: verify before running"
-      }
-    },
-    {
-      "id": "vercel/ai#25249",
-      "ecosystem": "npm",
-      "package": "ai",
-      "version": "7.0.166",
-      "issue": {
-        "number": 25249,
-        "title": "`ToolLoopAgent`: `toModelOutput` on a tool with `contextSchema` breaks `toolsContext` typing when `strictFunctionTypes` is off",
-        "url": "https://github.com/vercel/ai/issues/25249",
-        "createdAt": "2026-11-19T06:50:23Z",
-        "updatedAt": "2026-11-19T06:51:08Z",
-        "author": "tirelyl",
-        "labels": [
-          "task-identify-issue-type-done",
-          "factory-active",
-          "factory-waiting-on-user",
-          "task-identify-harness-labels-done",
-          "task-identify-bug-discovery-awaiting-author"
-        ],
-        "reactions": 0,
-        "comments": 2
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "adjacent",
-        "quote": "When a tool declares a `contextSchema` and also has a `toModelOutput` callback whose parameter type is left to inference, `ToolLoopAgent` no longer accepts a `t"
-      },
-      "symbols": [
-        {
-          "name": "contextSchema",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "strictFunctionTypes",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "toModelOutput",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "tool",
-          "score": 1,
-          "sources": [
-            "import",
-            "title"
-          ]
-        },
-        {
-          "name": "ToolLoopAgent",
-          "score": 1,
-          "sources": [
-            "title",
-            "span",
-            "import"
-          ]
-        },
-        {
-          "name": "toolsContext",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "CONTEXT",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "myTool",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "noImplicitAny",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "NoInfer",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "prepareCall",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "strict",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "strictNullChecks",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ToolExecuteFunction",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "userId",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        }
-      ],
-      "workaround": {
-        "kind": "workaround",
-        "author": "tirelyl",
-        "association": "NONE",
-        "url": "https://github.com/vercel/ai/issues/25249",
-        "createdAt": "2026-11-19T06:50:23Z",
-        "reactions": 0,
-        "excerpt": "Workaround: annotate the `toModelOutput` parameter type explicitly.\n\n### Reproduction\n\n`repro.ts`:\n\n```ts\nimport { ToolLoopAgent, tool, type LanguageModel } from 'ai';\nimport { z } from 'zod';\n\ndeclare const model: LanguageModel;\n\nconst myTool = tool({\n  inputSchema: z.object({ query: z.string() }),\n  outputSchema: z.object({ result: z.string() }),\n  contextSchema: z.object({ userId: z.string() }),\n  toModelOutput: ({ output }) => ({ type: 'text', value: output.result }),\n  execute: async (_input, { context }) => ({ result: context.userId }),\n});\n\nexport const agent = new ToolLoopAgent({\n  model,\n  tools: { myTool },\n  toolsContext: { myTool: { userId: 'u1' } },\n});\n```\n…",
-        "signals": [
-          "says workaround",
-          "has code"
-        ]
-      }
-    },
-    {
-      "id": "vercel/ai#25475",
-      "ecosystem": "npm",
-      "package": "ai",
-      "version": "7.0.166",
-      "issue": {
-        "number": 25475,
-        "title": "Regenerate doesn't change chat status",
-        "url": "https://github.com/vercel/ai/issues/25475",
-        "createdAt": "2026-11-25T07:35:56Z",
-        "updatedAt": "2026-11-25T07:56:11Z",
-        "author": "Nezz",
-        "labels": [
-          "task-identify-issue-type-done",
-          "factory-active",
-          "task-identify-harness-labels-done",
-          "discovery:usage"
-        ],
-        "reactions": 0,
-        "comments": 4
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "template",
-        "quote": "Every version from 7.0.153 to 7.0.166 sends 1 request. 7.0.168 and later, up to 7.0.181 (the latest), send 2."
-      },
-      "symbols": [
-        {
-          "name": "regenerate",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "AbstractChat",
-          "score": 0.2,
-          "sources": [
-            "import"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "vercel/ai#25556",
-      "ecosystem": "npm",
-      "package": "ai",
-      "version": "7.0.166",
-      "issue": {
-        "number": 25556,
-        "title": "`experimental_decide`: report cached input tokens in decision usage",
-        "url": "https://github.com/vercel/ai/issues/25556",
-        "createdAt": "2026-11-27T04:46:40Z",
-        "updatedAt": "2026-11-27T04:47:10Z",
-        "author": "gsathya",
-        "labels": [
-          "task-identify-issue-type-done",
-          "factory-active",
-          "task-identify-harness-labels-done"
-        ],
-        "reactions": 0,
-        "comments": 1
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "adjacent",
-        "quote": "- ai: 7.0.166"
-      },
-      "symbols": [
-        {
-          "name": "experimental_decide",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "usage",
-          "score": 1,
-          "sources": [
-            "span",
-            "title"
-          ]
-        },
-        {
-          "name": "cache_write_tokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "cached_tokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "cacheRead",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "cacheWrite",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "decisionModel",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "DecisionModelV4Result",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "DecisionModelV4Result.usage",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "doDecide",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "input_tokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "input_tokens_details",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "input_tokens_details.cache_write_tokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "input_tokens_details.cached_tokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "inputTokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "noCache",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "openai",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "openai.decisionModel",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "openai.usage",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "output_tokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "outputTokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "provider",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "providerMetadata",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "providerMetadata.openai",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "result.usage",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "usage.input_tokens",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "usage.input_tokens_details",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "result",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "state",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "vercel/ai#24624",
-      "ecosystem": "npm",
-      "package": "ai",
-      "version": "7.0.166",
-      "issue": {
-        "number": 24624,
-        "title": "Tool-approval continuation: approved calls run before the first step, so onStepEnd checkpoints miss their results (crash, then resume re-executes the approved call)",
-        "url": "https://github.com/vercel/ai/issues/24624",
-        "createdAt": "2026-11-05T21:43:11Z",
-        "updatedAt": "2026-11-30T05:55:06Z",
-        "author": "zennicalles",
-        "labels": [
-          "task-identify-issue-type-done",
-          "factory-active",
-          "task-identify-harness-labels-done",
-          "discovery:other"
-        ],
-        "reactions": 0,
-        "comments": 13
-      },
-      "evidence": {
-        "strength": "medium",
-        "where": "comment",
-        "kind": "adjacent",
-        "quote": "I spent some time tracing this against `ai@7.0.166` and wanted to share what I found on both the abort behavior and the persistence side:",
-        "by": "jadibdev"
-      },
-      "symbols": [
-        {
-          "name": "onStepEnd",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "step",
-          "score": 1,
-          "sources": [
-            "span",
-            "title"
-          ]
-        },
-        {
-          "name": "abortSignal",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "describe",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "generate",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "messages",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "onApprovedToolsExecuted",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "onStepStart",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "provider",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "refund",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "response.messages",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "send_email",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "step.response",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "toolApproval",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ToolLoopAgent",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "response",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
     },
     {
       "id": "withastro/astro#18784",

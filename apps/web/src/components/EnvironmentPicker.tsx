@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BoxIcon, ChevronDownIcon, ExternalLinkIcon, FolderIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'

@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { SparklesIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { BuildView } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { ago, firstLine } from './format'

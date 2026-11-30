@@ -5,15 +5,7 @@ import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { Switch } from '@dorks/ui/switch'
-import claudeLogo from '@dorks/onboarding/assets/providers/claude.svg'
-import antigravityLogo from '@dorks/onboarding/assets/providers/antigravity.svg'
-import codexDark from '@dorks/onboarding/assets/providers/codex_dark.svg'
-import codexLight from '@dorks/onboarding/assets/providers/codex_light.svg'
-import openaiDark from '@dorks/onboarding/assets/providers/openai-dark.svg'
-import openaiLight from '@dorks/onboarding/assets/providers/openai-light.svg'
-import opencodeDark from '@dorks/onboarding/assets/providers/opencode-dark.svg'
-import opencodeLight from '@dorks/onboarding/assets/providers/opencode.svg'
-import { Logo } from './onboarding/List'
+import { LOGOS, Logo } from '@dorks/ui/logo'
 import { ClaudeAI, CodexLight, GoogleAntigravity, OpenAILight, OpenCodeLight } from '@ridemountainpig/svgl-react'
 import { OwnerAvatar, ownerOf, REPO_ITEM } from './RepoAvatar'
 import { EnvironmentPicker, type EnvironmentChoice } from './EnvironmentPicker'
@@ -35,10 +27,10 @@ const AGENT_NAMES: Record<AgentProvider, string> = { claude: 'Claude Code', code
 
 export function ProviderIcon({ provider }: { provider: AgentProvider }) {
   // Each agent's own mark (svgl): Claude, Codex, OpenCode and Antigravity.
-  if (provider === 'opencode') return <Logo light={opencodeLight} dark={opencodeDark} className="size-3.5 rounded-[2px]" />
-  if (provider === 'antigravity') return <Logo light={antigravityLogo} className="size-3.5" />
-  if (provider === 'codex') return <Logo light={codexLight} dark={codexDark} className="size-3.5" />
-  return <Logo light={claudeLogo} className="size-3.5" />
+  if (provider === 'opencode') return <Logo {...LOGOS.opencode} className="size-3.5 rounded-[2px]" />
+  if (provider === 'antigravity') return <Logo {...LOGOS.antigravity} className="size-3.5" />
+  if (provider === 'codex') return <Logo {...LOGOS.codex} className="size-3.5" />
+  return <Logo {...LOGOS.claude} className="size-3.5" />
 }
 
 /**
@@ -657,7 +649,7 @@ function ModelSettings({ models, effort, fastShown, fastOffered, fast }: { model
 /** A model's mark: GPT models show ChatGPT's (they run on Codex, but the model is what the menu names), the rest their agent's. */
 function ModelMark({ entry }: { entry: Pick<ModelEntry, 'provider' | 'model'> }) {
   // ChatGPT's mark fills about two thirds of its square: scaled up to look the size of the others (as onboarding does).
-  if (entry.provider === 'codex' && entry.model) return <Logo light={openaiLight} dark={openaiDark} className="size-3.5 scale-[1.3]" />
+  if (entry.provider === 'codex' && entry.model) return <Logo {...LOGOS.openai} className="size-3.5 scale-[1.3]" />
   return <ProviderIcon provider={entry.provider} />
 }
 

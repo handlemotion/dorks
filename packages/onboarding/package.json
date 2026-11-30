@@ -1,13 +1,11 @@
 {
   "name": "@dorks/onboarding",
   "private": true,
-  "description": "The onboarding screens' shared pieces (frame, heading, cards, rows, connect dialogs, provider logos), used by the desktop app (apps/web) and dorks.build's cloud onboarding (apps/site).",
+  "description": "The onboarding screens' shared pieces (frame, heading, cards, rows, connect dialogs), used by the desktop app (apps/web) and dorks.build's cloud onboarding (apps/site).",
   "type": "module",
   "exports": {
     "./frame": "./src/frame.tsx",
-    "./list": "./src/list.tsx",
-    "./providers": "./src/providers.ts",
-    "./assets/*": "./src/assets/*"
+    "./list": "./src/list.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

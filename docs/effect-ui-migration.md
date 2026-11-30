@@ -73,20 +73,19 @@ Measured with `vp build` (`apps/web/dist/client`), the Appearance island against
 | `input`, `textarea`, `label`, `native-select` | Base UI Input / plain | kit `Input`; `h.textarea`, `h.label`, `h.select` |
 | `field`, `input-group` | cva layout | view functions; kit `Field`/`Fieldset`/`Form` and `Validation` for forms |
 | `select` | Base UI Select | kit `Select` (**done**, `effect/settings/SettingsSelectRow.ts`) |
-| `checkbox`, `switch`, `radio-group`, `toggle`, `toggle-group` | Base UI | kit `Checkbox`, `Switch`, `RadioGroup`, `Toggle`, `ToggleGroup` |
+| `checkbox`, `switch` | Base UI | kit `Checkbox`, `Switch` |
 | `dialog`, `sheet` | Base UI Dialog | kit `Dialog` (`AlertDialog` for confirms), `Drawer` for the sheet |
 | `dropdown-menu`, `context-menu` | Base UI Menu / ContextMenu | kit `Menu`, `ContextMenu` (keep the one soft dropdown shadow class) |
 | `popover`, `hover-card`, `tooltip` | Base UI Popover / PreviewCard / Tooltip | kit `Popover`, `PreviewCard`, `Tooltip` + `TooltipProvider` |
-| `tabs`, `collapsible`, `progress`, `scroll-area`, `separator`, `avatar` | Base UI | kit `Tabs`, `Collapsible`, `Progress`, `ScrollArea`, `Separator`, `Avatar` |
+| `tabs`, `collapsible`, `progress`, `separator`, `avatar` | Base UI | kit `Tabs`, `Collapsible`, `Progress`, `Separator`, `Avatar` |
 | `command` | cmdk | kit `Combobox` / `Autocomplete` (inline list); cmdk's fuzzy ranking becomes our own filter |
 | `sonner` | sonner | kit `ToastProvider` (a Provider: components `$.send` it toasts) |
 | `message-scroller` | own (stick to bottom) | kit `VirtualList` (follows the end, loads earlier items) |
-| `attachment`, `badge`, `bubble`, `item`, `marker`, `alert`, `card`, `empty`, `skeleton`, `message`, `trace`, `code-block`, `questionnaire` | cva + `useRender` | view functions returning a builder (`Card(h).children(...)`); `render` props become builders the caller passes |
+| `bubble`, `alert`, `empty`, `skeleton`, `message`, `trace`, `code-block` | cva + `useRender` | view functions returning a builder (`Alert(h).children(...)`); `render` props become builders the caller passes |
 | `sidebar` (726 lines) | own: context, cookie, mobile sheet | a `SidebarProvider` (shares open/collapsed) + view functions; `Drawer` on phones |
 | `resizable`, `panel-resize-handle` | react-resizable-panels v4 | **gap**: no splitter in the kit. A headless `Splitter` component: a Mount with pointer capture, ARIA `separator`, keyboard, snap-on-click, sizes in the Model |
 | `fluid-hover-highlight` | motion layout animation | **gap**: a Mount that moves one highlight to the hovered row's measured rect with a CSS transition |
 | `markdown`, `markdown-code-block` | `@pierre/words/react`, Shiki | `@pierre/words/html` (framework-free) rendered by a Mount; code highlighting unchanged |
-| `ai-elements/*` (21) | AI Elements, AI SDK | only the dev demo route (`/dev/ai-elements`) uses them; the composer is our own copy. Do not port; drop with React |
 
 ### Third-party libraries in apps/web
 
@@ -104,7 +103,6 @@ Measured with `vp build` (`apps/web/dist/client`), the Appearance island against
 | `lucide-react` | everywhere | `effect/icons.ts`; generate it from the `lucide` package's icon nodes instead of by hand once more than a few icons move |
 | `@lucasmarkes/hairline/react` | `EmptyState` | its framework-free root export in a Mount (the figures react to the pointer) |
 | `uqr` | `PhonePage` QR | `encode` to a matrix, drawn with `h.svg` + `h.rect` (no raw HTML in Effect UI views) |
-| `@ai-sdk/react`, `ai` | AI Elements demo only | none needed |
 
 ### State
 

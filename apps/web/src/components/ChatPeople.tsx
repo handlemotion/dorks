@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { UserPlusIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { Person } from '@dorks/client'
 import { useDorks, usePresence } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

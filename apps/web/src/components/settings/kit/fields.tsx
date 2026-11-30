@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Textarea } from '@dorks/ui/textarea'
