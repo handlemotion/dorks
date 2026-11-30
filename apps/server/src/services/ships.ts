@@ -222,6 +222,18 @@ const runStage = (r: GhWorkflowRun, id = r.id, via?: string): ShipStage => {
   return { id: `run:${id}`, kind: "workflow", name: r.name || "Workflow", state, url: r.html_url, ...(detail ? { detail } : {}), ...times(r.run_started_at, r.updated_at, r.status === "completed") };
 };
 
+/**
+ * A workflow is named for what it is ("Production"), its one job for what it does ("Sync Worker secrets"): a run with a single job
+ * shows both, and a run started by hand says so, since a merge can have the push's run and a manual one of the same workflow. Once a
+ * finished run's jobs are no longer read, the name the card already has stays.
+ */
+function named(stage: ShipStage, r: GhWorkflowRun, jobs: typeof GhJobs.Type | undefined, before: ShipStage | undefined): ShipStage {
+  if (!jobs) return before ? { ...stage, name: before.name } : stage;
+  const job = jobs.jobs.length === 1 ? jobs.jobs[0]!.name : undefined;
+  const name = job && job.toLowerCase() !== stage.name.toLowerCase() ? `${stage.name} · ${job}` : stage.name;
+  return { ...stage, name: r.event === "workflow_dispatch" ? `${name} (run by hand)` : name };
+}
+
 /** Jobs named for migrations, else steps that are: what a merge does to the database, as its own stages. */
 function migrationStages(runId: number, jobs: typeof GhJobs.Type): ShipStage[] {
   const out: ShipStage[] = [];
@@ -386,10 +398,17 @@ const readRuns = (look: Look) =>
     const shown = list.filter((r) => !finished(r) || room-- > 0);
     for (const own of shown) {
       const r = own.status === "completed" && own.conclusion === "cancelled" ? ((yield* successor(look, own)) ?? own) : own;
-      stages.push(runStage(r, own.id, r === own ? undefined : r.head_sha));
       const done = r.status === "completed";
       // A finished run's jobs were read once after it finished: its migration stages are final.
       const jobs = done && old.jobsRead?.includes(r.id) ? undefined : yield* body(GhJobs, `${base}/actions/runs/${r.id}/jobs?per_page=100`);
+      stages.push(
+        named(
+          runStage(r, own.id, r === own ? undefined : r.head_sha),
+          r,
+          jobs,
+          kept(`run:${own.id}`).find((s) => s.id === `run:${own.id}`),
+        ),
+      );
       stages.push(...(jobs ? migrationStages(r.id, jobs) : kept(`mig:${r.id}:`)));
       // Final only once every job is seen completed: a failed read answers the last body, which may predate the run's end.
       if (done && (old.jobsRead?.includes(r.id) || jobs?.jobs.every((j) => j.status === "completed"))) jobsRead.push(r.id);
