@@ -16,7 +16,8 @@ import {
 } from '@dorks/ui/dropdown-menu'
 import { CHANGELOG_URL, RELEASES, REPO_URL, type Release } from '../lib/changelog'
 import { cn } from './onboarding/Frame'
-import { SEND_KEY } from './Reply'
+import { Keys } from './Keys'
+import { Tip } from './Tip'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { fullestUsed, UsageSections, usedPercent } from './UsageMenu'
 
@@ -24,8 +25,6 @@ const DOCS_URL = `${REPO_URL}/tree/main/docs`
 const ISSUES_URL = `${REPO_URL}/issues/new`
 /** Releases listed under What's new before Full changelog. */
 const RELEASES_SHOWN = 3
-/** The settings shortcut as the platform writes it. */
-const SETTINGS_KEY = SEND_KEY === '⌘' ? '⌘,' : 'Ctrl+,'
 
 /**
  * The owner's picture, round (a person, where owners and organizations are 4px squares): their Dorks Cloud picture (`src`) when they
@@ -92,10 +91,19 @@ export function AccountMenu({
           <LogOutIcon />
         </button>
       )}
-      <Link to="/settings" title={`Settings (${SETTINGS_KEY})`} className={FOOT_ROW}>
-        <SettingsIcon />
-        Settings
-      </Link>
+      <Tip
+        side="top"
+        label={
+          <>
+            Settings <Keys keys={['mod', ',']} />
+          </>
+        }
+      >
+        <Link to="/settings" className={FOOT_ROW}>
+          <SettingsIcon />
+          Settings
+        </Link>
+      </Tip>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           aria-label="What's new and help"

@@ -19,6 +19,7 @@ import { EnvironmentPicker, type EnvironmentChoice } from './EnvironmentPicker'
 import { HERE, LocationMenu, type LocationChoice } from './LocationMenu'
 import { MODE_HINTS, type ModeChoice } from './ModeMenu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@dorks/ui/input-group'
+import { Keys } from './Keys'
 import { Tip } from './Tip'
 import { ImageLightbox, ImageTrigger } from './ImageLightbox'
 import { ReplyBanner, SEND_KEY } from './Reply'
@@ -330,7 +331,17 @@ function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onSt
   }
   const label = isNewSession ? 'Create session' : onStop ? (canQueue ? `Steer now (${SEND_KEY} Enter queues it instead)` : 'Steer now') : 'Send message'
   return (
-    <Tip label={label}>
+    <Tip
+      label={
+        onStop && canQueue && !isNewSession ? (
+          <>
+            Steer now, <Keys keys={['mod', 'Enter']} /> to queue
+          </>
+        ) : (
+          label
+        )
+      }
+    >
       <InputGroupButton type="submit" size="icon-sm" variant="default" className={MAIN} aria-label={label} disabled={!canSend}>
         {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow />}
       </InputGroupButton>
