@@ -18,8 +18,9 @@ Both serve the **`send-feedback` skill** (MCP Skills extension, `skill://send-fe
 the rules. The bridge serves it from its own skills table (`infra/bridge/src/mcp-skills.ts`); `POST /mcp` serves it with the MCP
 TypeScript SDK v2's skills extension (`SkillsExtension` over `memorySkillFiles`). The text is one constant in `packages/shared`.
 
-Cloud sessions (Teams) call the dorks-cloud Worker instead of this server, which does not answer `feedback` yet: there the tool
-returns the Worker's `unknown op` error.
+Cloud sessions (Teams) call the dorks-cloud Worker instead of this server. Its `feedback` op (dorks-cloud `src/runtime/feedback.ts`)
+uses the same schema, scrubber and issue shape from `@dorks/shared`, and files the issue as the Dorks GitHub App (`dorks-agents[bot]`)
+with a token narrowed to the Dorks repository and `issues: write`, whichever org's agent sent it.
 
 ## The report
 
