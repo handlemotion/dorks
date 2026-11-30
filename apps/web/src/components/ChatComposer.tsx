@@ -43,12 +43,13 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
 
 /**
  * The model menu's mark: the agent's svgl logo in one off grey (every shape filled with the text colour), as Claude's own app shows it.
+ * Lifted 1px and set 8px from the label: the glyphs sit low in their boxes, and 6px crowded the name.
  * OpenCode's logo is a frame on a tile, so only the frame is kept.
  */
 function MutedMark({ provider, model }: { provider: AgentProvider; model?: string }) {
   const Mark = provider === 'codex' ? (model ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
   return (
-    <span aria-hidden className={`flex size-3.5 shrink-0 text-muted-foreground/80 [&_path]:fill-current [&_svg]:size-full ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
+    <span aria-hidden className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px text-muted-foreground/80 [&_path]:fill-current [&_svg]:size-full ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
       <Mark />
     </span>
   )
