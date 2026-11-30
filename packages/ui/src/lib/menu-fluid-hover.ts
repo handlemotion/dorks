@@ -7,7 +7,5 @@ export const MENU_HIGHLIGHTED_SELECTOR = "[data-highlighted]"
 /** Base UI marks a submenu trigger with this while its submenu is open: it stays lit while the pointer is in the submenu. */
 export const MENU_HELD_SELECTOR = "[data-popup-open]"
 
-/** The fill a menu's fluid hover highlight takes for its lit row: a destructive row keeps its red tint. */
-export function menuHighlightClassName(row: HTMLElement | null) {
-  return row?.dataset.variant === "destructive" ? "bg-destructive/10 dark:bg-destructive/20" : "bg-foreground/[0.05] dark:bg-foreground/[0.08]"
-}
+/** The fill a menu's fluid hover highlight takes for its lit row: the sidebar's grey, a destructive row's too (its label and icon carry the red). */
+export const MENU_HIGHLIGHT_CLASS = "bg-foreground/[0.05] dark:bg-foreground/[0.08]"

@@ -14,7 +14,7 @@ import {
   MENU_HELD_SELECTOR,
   MENU_HIGHLIGHTED_SELECTOR,
   MENU_ITEM_SELECTOR,
-  menuHighlightClassName,
+  MENU_HIGHLIGHT_CLASS,
 } from "#lib/menu-fluid-hover";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 import { ROW } from "#lib/row";
@@ -88,7 +88,7 @@ function DropdownMenuContent({
         >
           <FluidHoverHighlight
             {...hover.highlightProps}
-            className={menuHighlightClassName(hover.activeElement)}
+            className={MENU_HIGHLIGHT_CLASS}
           />
           {children}
         </MenuPrimitive.Popup>
@@ -143,7 +143,7 @@ function DropdownMenuItem({
       data-variant={variant}
       className={cn(
         MENU_ROW,
-        "group/dropdown-menu-item data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:text-destructive",
+        "group/dropdown-menu-item data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:text-destructive data-[variant=destructive]:[&_svg]:text-destructive",
         className,
       )}
       {...props}

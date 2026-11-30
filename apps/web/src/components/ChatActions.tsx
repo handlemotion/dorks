@@ -147,7 +147,7 @@ export function ChatRowMenuItems({ dork, link, at, active }: { dork: Dork; link:
   return present([a.rename, (dork.unread || !active) && a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut={!active} />)
 }
 
-/** Grey icons beside black labels; a destructive row's stay red (the item's own `*:[svg]` rule). */
+/** Grey icons beside black labels; a destructive row's stay red (the item's own destructive rule). */
 const ICON_MUTED = '[&_svg]:text-muted-foreground'
 
 function ActionRow({ action, noShortcut }: { action: Action; noShortcut?: boolean }) {

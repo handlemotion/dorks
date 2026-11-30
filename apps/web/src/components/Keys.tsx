@@ -1,15 +1,28 @@
+import type { ReactNode } from 'react'
+import { ArrowBigUpIcon, CommandIcon, OptionIcon } from 'lucide-react'
 import { Kbd, KbdGroup } from '@dorks/ui/kbd'
 
-/** Apple platforms write ⌘ ⇧ ⌥; the rest Ctrl, Shift, Alt (as `SEND_KEY` in Reply). */
+/** Apple platforms write ⌘; the rest Ctrl (as `SEND_KEY` in Reply). */
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-const NAMES: Record<string, string> = { mod: MAC ? '⌘' : 'Ctrl', shift: MAC ? '⇧' : 'Shift', alt: MAC ? '⌥' : 'Alt' }
+/** A modifier as its icon where it has one (⌘ on a Mac, ⇧ and ⌥ everywhere), with its name for screen readers. */
+const icon = (Icon: typeof CommandIcon, name: string) => (
+  <>
+    <Icon />
+    <span className="sr-only">{name}</span>
+  </>
+)
+const NAMES: Record<string, ReactNode> = {
+  mod: MAC ? icon(CommandIcon, 'Command') : 'Ctrl',
+  shift: icon(ArrowBigUpIcon, 'Shift'),
+  alt: icon(OptionIcon, MAC ? 'Option' : 'Alt'),
+}
 /** Mac writes ⌥⌘R and ⇧⌘E; elsewhere Ctrl comes first (Ctrl Alt R). */
 const ORDER = MAC ? ['shift', 'alt', 'mod'] : ['mod', 'shift', 'alt']
 const rank = (k: string) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length)
 
 /**
  * A keyboard shortcut as the platform writes it, one shadcn `Kbd` per key: `<Keys keys={['mod', 'shift', 'E']} />` is ⇧ ⌘ E on a
- * Mac and Ctrl Shift E elsewhere. Every shortcut the app prints goes through this (menus, tooltips), never a bare string.
+ * Mac and Ctrl ⇧ E elsewhere. Every shortcut the app prints goes through this (menus, tooltips), never a bare string.
  */
 export function Keys({ keys, className }: { keys: string[]; className?: string }) {
   return (
