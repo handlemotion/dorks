@@ -1,0 +1,125 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - packages/client/**
+      - packages/shared/**
+      - patches/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/ios.yml
+  workflow_call:
+    inputs:
+      testflight:
+        type: boolean
+        required: true
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Build and submit to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ inputs.testflight && 'testflight' || 'update' }}
+  cancel-in-progress: ${{ !inputs.testflight }}
+
+jobs:
+  ship:
+    name: ${{ inputs.testflight && 'Build and submit to TestFlight' || 'Publish EAS Update' }}
+    if: github.repository == 'handlemotion/dorks' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EAS_CLI: eas-cli@27.11.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+
+      - name: Publish to the production channel
+        if: "!inputs.testflight"
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          : "${EXPO_TOKEN:?Sync EXPO_TOKEN from Doppler dorks/ci}"
+          npx --yes "$EAS_CLI" update --platform ios --channel production \
+            --environment production --non-interactive --message "$(git log -1 --format=%s)"
+
+      - name: Build and submit to TestFlight
+        if: inputs.testflight
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          for name in EXPO_TOKEN IOS_DISTRIBUTION_P12_BASE64 IOS_DISTRIBUTION_P12_PASSWORD \
+            IOS_PROVISIONING_PROFILE_BASE64 ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID; do
+            : "${!name:?Sync $name from Doppler dorks/ci}"
+          done
+          umask 077
+          export SIGNING_DIR="$(mktemp -d "$RUNNER_TEMP/dorks-ios.XXXXXX")"
+          trap 'rm -f credentials.json; git restore -- eas.json; rm -rf "$SIGNING_DIR"' EXIT
+
+          node --input-type=module <<'JS'
+          import { writeFileSync } from "node:fs";
+          import { join } from "node:path";
+
+          const dir = process.env.SIGNING_DIR;
+          const distribution = join(dir, "distribution.p12");
+          const profile = join(dir, "app.mobileprovision");
+          writeFileSync(distribution, Buffer.from(process.env.IOS_DISTRIBUTION_P12_BASE64, "base64"));
+          writeFileSync(profile, Buffer.from(process.env.IOS_PROVISIONING_PROFILE_BASE64, "base64"));
+          writeFileSync("credentials.json", JSON.stringify({
+            ios: {
+              provisioningProfilePath: profile,
+              distributionCertificate: {
+                path: distribution,
+                password: process.env.IOS_DISTRIBUTION_P12_PASSWORD,
+              },
+            },
+          }));
+          JS
+          unset IOS_DISTRIBUTION_P12_BASE64 IOS_DISTRIBUTION_P12_PASSWORD IOS_PROVISIONING_PROFILE_BASE64
+
+          npx --yes "$EAS_CLI" build --platform ios --profile production --non-interactive \
+            --no-wait --json --message "TestFlight from main ${GITHUB_SHA:0:8}" > "$SIGNING_DIR/build.json"
+          build_id="$(jq -er '.[0].id' "$SIGNING_DIR/build.json")"
+
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { join } from "node:path";
+
+          const keyPath = join(process.env.SIGNING_DIR, "asc.p8");
+          writeFileSync(keyPath, process.env.ASC_API_KEY_P8);
+          const config = JSON.parse(readFileSync("eas.json", "utf8"));
+          Object.assign(config.submit.production.ios, {
+            ascApiKeyPath: keyPath,
+            ascApiKeyId: process.env.ASC_KEY_ID,
+            ascApiKeyIssuerId: process.env.ASC_ISSUER_ID,
+          });
+          writeFileSync("eas.json", JSON.stringify(config));
+          JS
+          unset ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID
+
+          npx --yes "$EAS_CLI" submit --platform ios --profile production --id "$build_id" --non-interactive --wait

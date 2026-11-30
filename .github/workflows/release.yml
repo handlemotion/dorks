@@ -78,3 +78,11 @@ jobs:
     with:
       version: ${{ needs.unreleased.outputs.version }}
     secrets: inherit
+
+  testflight:
+    name: Publish to TestFlight
+    needs: build
+    uses: ./.github/workflows/ios.yml
+    with:
+      testflight: true
+    secrets: inherit
