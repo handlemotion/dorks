@@ -19,7 +19,7 @@ import type { PullRequestPanelData } from '../components/PullRequestPanel'
 import type { PullRequestView, WorkspaceTree } from '@dorks/client'
 import { currentStep, latestTasks, progressStore, progressTurns, stepLabel, subagents } from '../lib/progress'
 import { Composer, type AgentProvider } from '../components/ChatComposer'
-import { ArchiveButton, PageHeader } from '../components/PageHeader'
+import { PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
 import demoChatShot from '../assets/demo-chat.png'
 
@@ -612,7 +612,6 @@ export function Demo() {
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(false)
   const [showNew, setShowNew] = useState(false)
-  const [archived, setArchived] = useState(false)
   const [repo, setRepo] = useState('acme/demo')
   const [provider, setProvider] = useState<AgentProvider>('claude')
   const [detailsOpen, setDetailsOpen] = useDetailsOpen()
@@ -682,7 +681,6 @@ export function Demo() {
         <div className="flex min-w-0 flex-1 flex-col">
           <PageHeader
             title={showNew ? 'New session' : 'Fix flaky bridge reconnect after wake'}
-            titleActions={!showNew && <ArchiveButton archived={archived} onClick={() => setArchived((a) => !a)} />}
             actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}</>}
           />
           {showNew ? (

@@ -1,22 +1,7 @@
 import type { ReactNode } from 'react'
-import { ArchiveIcon, ArchiveRestoreIcon, ChevronRightIcon } from 'lucide-react'
-import { Button } from '@dorks/ui/button'
+import { ChevronRightIcon } from 'lucide-react'
 import { useSidebar } from '@dorks/ui/sidebar'
-import { BAR_BUTTON } from './PreviewBrowser'
 import { TITLEBAR_CONTROLS_END } from './WindowControls'
-import { Tip } from './Tip'
-
-/** Archive (or restore) a chat: an icon button beside its title. */
-export function ArchiveButton({ archived, disabled, onClick }: { archived?: boolean; disabled?: boolean; onClick: () => void }) {
-  const label = archived ? 'Unarchive' : 'Archive'
-  return (
-    <Tip label={label}>
-      <Button variant="ghost" size="icon-sm" className={BAR_BUTTON} aria-label={label} disabled={disabled} onClick={onClick}>
-        {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-      </Button>
-    </Tip>
-  )
-}
 
 /**
  * The toolbar of a page in the app frame, one line (48px): the title (after its `parent` crumb on a nested page), then the page's actions,

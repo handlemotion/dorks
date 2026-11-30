@@ -37,12 +37,11 @@ import { ChatMenu } from '../../../components/ChatMenu'
 import { ChatPeople } from '../../../components/ChatPeople'
 import { UsageMenu } from '../../../components/UsageMenu'
 import { useMentions } from '../../../components/ComposerMenu'
-import { ArchiveButton, PageHeader } from '../../../components/PageHeader'
+import { PageHeader } from '../../../components/PageHeader'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
 import { useDraft, useDraftSetter } from '../../../lib/draft'
-import { useArchiveDork } from '../../../lib/archive'
 import { THUMB_WIDTH } from '../../../lib/images'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
@@ -566,9 +565,7 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
 function Thread({ dorkId }: { dorkId: string }) {
   const { actions } = useDorksClient()
   const dork = useDork(dorkId)
-  const { view, loading, canLoadMore } = useDorkEvents(dorkId)
-  const { run: runArchive, pending: archiving, error: archiveError } = usePending()
-  const archiveDork = useArchiveDork()
+  const { view, loading } = useDorkEvents(dorkId)
   const [detailsOpen, setDetailsOpen] = useDetailsOpen()
   const wide = useWide()
   // One draft for the composer and everything on the page that writes into it (Ask for…, picked elements).
@@ -577,8 +574,6 @@ function Thread({ dorkId }: { dorkId: string }) {
   useEffect(() => progressStore.reset(), [dorkId])
   useMarkRead(dorkId, dork?.unread)
   useChatShortcuts(dork)
-  // The owner's messages, for the ••• menu's details; only once the whole transcript is loaded, so the count is never short.
-  const messages = useMemo(() => (canLoadMore ? undefined : view.blocks.filter((b) => b.kind === 'user' && !b.from).length), [canLoadMore, view.blocks])
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const verificationRun = usePanelVerificationRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
@@ -634,11 +629,10 @@ function Thread({ dorkId }: { dorkId: string }) {
           <PageHeader
             parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
             title={crew && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
-            titleActions={<ArchiveButton archived={dork.archived} disabled={archiving} onClick={() => void runArchive(() => archiveDork(dorkId, !dork.archived))} />}
             actions={
               <>
                 <ChatPeople chat={dork} />
-                <ChatMenu dork={dork} detailsOpen={detailsOpen} messages={messages} onShowDetails={detailsOpen ? undefined : () => setDetailsOpen(true)} />
+                <ChatMenu dork={dork} detailsOpen={detailsOpen} />
                 {!detailsOpen && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}
               </>
             }
@@ -646,7 +640,6 @@ function Thread({ dorkId }: { dorkId: string }) {
           <CodexModelForm dork={dork} />
           <SessionChat
             dork={dork}
-            error={archiveError}
             // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
             onOpenSteps={
               wide && !crew
