@@ -1,5 +1,21 @@
 # @dorks/desktop
 
+## 0.25.2
+
+### Patch Changes
+
+- [#443](https://github.com/handlemotion/dorks/pull/443) [`6c2aa16`](https://github.com/handlemotion/dorks/commit/6c2aa163f2345872418ee87abd45825c54f6fb67) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Copying a debug ID, or anything else copied from a menu, works again in the desktop app instead of showing a permission error.
+
+- [#438](https://github.com/handlemotion/dorks/pull/438) [`e4225e9`](https://github.com/handlemotion/dorks/commit/e4225e9cbe93b634478389c5b7323a71d608162b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keyboard shortcuts show as keycaps in menus and tooltips, the composer's tooltips list each action with its keys, and the chat menu drops its session facts.
+
+- [#441](https://github.com/handlemotion/dorks/pull/441) [`dcafb4c`](https://github.com/handlemotion/dorks/commit/dcafb4cbc3afb7e670024f00ae0a9b4fbdcb3958) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Verification cards say what happened in plain words (Verified, no regressions; Found a regression; Could not verify), and a run from a box on an older bridge shows one line instead of an empty card.
+
+- [#444](https://github.com/handlemotion/dorks/pull/444) [`cb93d9a`](https://github.com/handlemotion/dorks/commit/cb93d9af882543e0256465e06fa592480bcdbcaa) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Notifications now match the app's light or dark theme instead of being blue, and always appear at the bottom right.
+
+- [#442](https://github.com/handlemotion/dorks/pull/442) [`86ad4e6`](https://github.com/handlemotion/dorks/commit/86ad4e69373fc47687ee17102c662e2563109883) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings › Verification leads with a hosted copy of any Postgres (Neon, Supabase, RDS, PlanetScale Postgres), keeps your own Neon as the alternative, and lists how your data is kept: read-only, masked as it is copied, checked, yours alone and deleted when you stop.
+
+- [#442](https://github.com/handlemotion/dorks/pull/442) [`86ad4e6`](https://github.com/handlemotion/dorks/commit/86ad4e69373fc47687ee17102c662e2563109883) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings pages drop the header bar for a large page title, like Builds and Automations. Settings › Verification opens with a card on how your production data is kept, linking to a new docs page with the details.
+
 ## 0.25.1
 
 ### Patch Changes
