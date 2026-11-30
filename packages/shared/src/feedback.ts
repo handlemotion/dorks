@@ -39,6 +39,37 @@ export const feedbackInput = z.strictObject({
 });
 export type FeedbackInput = z.infer<typeof feedbackInput>;
 
+/** Well-known token shapes, for secrets the server never saw (one the agent was handed, or printed). `$1` keeps a prefix. */
+const TOKEN_SHAPES: [RegExp, string][] = [
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]"],
+  [/\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/g, "[redacted]"],
+  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, "[redacted]"],
+  [/\bAKIA[0-9A-Z]{16}\b/g, "[redacted]"],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "[redacted]"],
+  [/(\b[Bb]earer\s+)[A-Za-z0-9._~+/=-]{16,}/g, "$1[redacted]"],
+  [/([?&](?:_token|token|access_token|key|sig|signature)=)[^&\s"']+/g, "$1[redacted]"],
+];
+
+/** Replaces well-known token shapes (GitHub, Anthropic, OpenAI, Slack, AWS, JWTs, bearer headers, token query parameters). */
+export const scrubTokenShapes = (text: string) => TOKEN_SHAPES.reduce((out, [re, to]) => out.replace(re, to), text);
+
+/** Every free-text field of a report through `scrub` (the caller's known secret values), then the token shapes. */
+export function scrubFeedback(f: FeedbackInput, scrub: (s: string) => string = (s) => s): FeedbackInput {
+  const clean = (s: string) => scrubTokenShapes(scrub(s));
+  const opt = (s: string | undefined) => (s === undefined ? undefined : clean(s));
+  return {
+    ...f,
+    title: clean(f.title),
+    summary: clean(f.summary),
+    expected: opt(f.expected),
+    actual: opt(f.actual),
+    steps: f.steps?.map(clean),
+    userWords: opt(f.userWords),
+    suggestion: opt(f.suggestion),
+    context: opt(f.context),
+  };
+}
+
 /** What `feedback_send` answers. */
 export interface FeedbackResult {
   url: string;
