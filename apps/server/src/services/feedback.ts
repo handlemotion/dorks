@@ -1,4 +1,4 @@
-import { FEEDBACK_REPO, feedbackInput, feedbackIssue, MAX_FEEDBACK_PER_HOUR, type FeedbackOrigin, type FeedbackResult } from "@dorks/shared";
+import { FEEDBACK_REPO, feedbackInput, scrubFeedback, feedbackIssue, MAX_FEEDBACK_PER_HOUR, type FeedbackOrigin, type FeedbackResult } from "@dorks/shared";
 import { AppFail, fail, type App } from "../app";
 import { getDork, type DorkRow } from "../data";
 import { scrubberFor } from "./debugging";
@@ -40,12 +40,7 @@ export async function sendFeedback(app: App, caller: FeedbackCaller, args: unkno
     throw new AppFail({ code: "rate_limited", message: `At most ${MAX_FEEDBACK_PER_HOUR} feedback reports an hour; try again in ${Math.ceil(retryAfterMs / 60_000)} min.`, retryAfterMs });
   }
   const scrub = await scrubberFor(app, dork);
-  const f = parsed.data;
-  const clean = {
-    ...f,
-    ...Object.fromEntries(Object.entries(f).flatMap(([k, v]) => (typeof v === "string" && k !== "kind" && k !== "impact" ? [[k, scrub(v)]] : []))),
-    steps: f.steps?.map(scrub),
-  } as typeof f;
+  const clean = scrubFeedback(parsed.data, scrub);
   const origin: FeedbackOrigin = dork ? { via: "dork", provider: dork.provider, model: dork.agentModel ?? dork.model, mode: dork.mode } : { via: "external" };
   const issue = feedbackIssue(clean, origin);
   const repo = app.cfg.feedbackRepo ?? FEEDBACK_REPO;
