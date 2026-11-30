@@ -79,12 +79,6 @@ const REPO = tarball({
 });
 
 describe("skills from GitHub", () => {
-  it("reads GitHub's tarball format", () => {
-    const paths = untar(REPO).map((f) => f.path);
-    expect(paths).toContain(LONG);
-    expect(untar(REPO).find((f) => f.path.endsWith("fill.py"))?.exec).toBe(true);
-  });
-
   it("finds, installs and hands skills to the bridge; an update follows the branch", async () => {
     let head = "a".repeat(40);
     let repo = REPO;

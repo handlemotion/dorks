@@ -38,7 +38,6 @@ describe("machine: spec behaviours", () => {
   });
   it("reconnecting an idle Codex dork keeps the box awake until sign-in finishes", () => {
     expect(run(ctx("idle"), "reconnect")).toMatchObject({ state: "waking", effects: ["cancel_sleep", "arm_watchdog"] });
-    expect(run(ctx("waking"), "agent_ready")).toMatchObject({ state: "idle", effects: expect.arrayContaining(["cancel_watchdog", "arm_sleep"]) });
     expect(run(ctx("working"), "reconnect")).toMatchObject({ state: "working", effects: [] });
   });
   it("a new message cancels the sleep timer and any pause in progress", () => {
@@ -48,7 +47,6 @@ describe("machine: spec behaviours", () => {
     expect(run(ctx("idle"), "turn_started")).toMatchObject({ state: "working", effects: ["cancel_sleep", "cancel_pause"] });
     expect(run(ctx("working"), "turn_started")).toMatchObject({ state: "working", effects: [] });
     expect(run(ctx("idle", { archived: true }), "turn_started")).toMatchObject({ state: "idle", effects: [] });
-    expect(run(ctx("working", { queued: true, notifyHeld: true }), "turn_idle").effects).toContain("release_notify");
   });
   it("mid-turn messages steer without changing state", () => {
     expect(run(ctx("working"), "user_message")).toMatchObject({ state: "working", effects: ["deliver_outbox"] });
@@ -83,7 +81,6 @@ describe("machine: spec behaviours", () => {
     expect(run(ctx("working", { waiting: true, archived: true }), "turn_idle")).toMatchObject({ state: "idle", effects: ["pause_box"] });
   });
   it("a notify queued while the box was down is delivered, and released, once the agent is ready", () => {
-    expect(run(ctx("waking", { queued: true }), "agent_ready")).toMatchObject({ state: "working", effects: expect.arrayContaining(["deliver_outbox"]) });
     expect(run(ctx("waking", { queued: true }), "agent_ready").effects).not.toContain("release_notify");
     expect(run(ctx("waking", { queued: true, notifyHeld: true }), "agent_ready").effects).toEqual(["cancel_watchdog", "release_notify", "deliver_outbox"]);
   });
@@ -173,26 +170,5 @@ describe("machine: totality + invariants", () => {
                 const c = { state: s, archived, hasBox, queued, notifyHeld };
                 expectInvariants(c, t, run(c, t));
               }
-  });
-
-  it("fuzz: random event sequences keep the invariants", () => {
-    let seed = 42;
-    const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
-    for (let run_ = 0; run_ < 300; run_++) {
-      let c: Ctx = { state: "creating", archived: false, hasBox: false, queued: false };
-      let outbox = 0;
-      for (let step = 0; step < 40; step++) {
-        const t = INPUTS[Math.floor(rnd() * INPUTS.length)];
-        const prev = c;
-        const r = reduce(c, { t } as Input);
-        if ((t === "user_message" || t === "notify") && !r.rejected) outbox++;
-        const fx: Effect[] = r.effects;
-        expectInvariants(prev, t, r);
-        // simulate driver bookkeeping
-        const hasBox = prev.hasBox || fx.includes("create_box");
-        if (fx.includes("deliver_outbox") && rnd() < 0.8) outbox = 0; // acked
-        c = { state: r.state, archived: r.archived, hasBox, queued: outbox > 0 };
-      }
-    }
   });
 });

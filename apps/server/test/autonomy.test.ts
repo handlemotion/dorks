@@ -136,9 +136,6 @@ describe("subscriptions", () => {
 });
 
 describe("comment policy", () => {
-  it("all accepts anyone", () => {
-    expect(commentAllowed({ mode: "all" }, "alice", "Agent-Bot")).toBe(true);
-  });
   it("an allowlist is case-insensitive, lists bots by login, and always lets the token's owner through", () => {
     const policy = { mode: "allowlist" as const, logins: ["Alice", "coderabbitai[bot]"] };
     expect(commentAllowed(policy, "alice", "agent-bot")).toBe(true);

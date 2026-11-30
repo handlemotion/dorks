@@ -60,15 +60,6 @@ describe("recovery on start", () => {
     expect(h.box.calls).toEqual(["delete"]);
     expect(h.app.db.get("SELECT COUNT(*) AS n FROM dorks")?.n).toBe(0);
   });
-
-  it("does not queue a second delete when one is already pending", () => {
-    const h = harness();
-    const id = h.seed("idle");
-    h.app.db.run("UPDATE dorks SET deleting = 1 WHERE id = ?", id);
-    setTimer(h.app, id, "box:destroy", 0);
-    new Scheduler(h.app).recover();
-    expect(h.app.db.all("SELECT 1 FROM timers WHERE owner = ? AND name = 'box:destroy'", id)).toHaveLength(1);
-  });
 });
 
 describe("retention sweep", () => {

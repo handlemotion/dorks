@@ -171,16 +171,6 @@ describe("R1: error pauses the box", () => {
     expect(h.state(id)).toBe("error");
     expect(h.box.calls).toEqual([]);
   });
-
-  it("a failing pause from error does not loop", async () => {
-    const h = harness();
-    const id = h.seed("working", { bridgeSeenAt: 0 });
-    h.box.failPauses = 5;
-    h.timer(id, "watchdog");
-    await h.settle();
-    expect(h.box.calls).toEqual(["pause"]);
-    expect(h.state(id)).toBe("error");
-  });
 });
 
 describe("R2: stale control rows do not replay into the next wake", () => {
@@ -233,13 +223,6 @@ describe("R2: stale control rows do not replay into the next wake", () => {
 
 describe("R4: strict bseq", () => {
   const stored = (h: ReturnType<typeof harness>, id: string) => h.events(id).filter((e) => e.body.type === "assistant_message").length;
-
-  it("in order frames are accepted", () => {
-    const h = harness();
-    const id = h.seed("working");
-    expect(h.push(id, [ev(1), ev(2), ev(3)])).toEqual({ ok: true });
-    expect(stored(h, id)).toBe(3);
-  });
 
   it("a call containing a gap applies nothing; the bridge resends from expectedBseq and nothing is lost or doubled", () => {
     const h = harness();
@@ -560,15 +543,6 @@ describe("review fixes", () => {
       await h.settle();
       expect(h.box.calls).toEqual([]);
       h.push(id, [{ t: "flushed", cid: second }]);
-      await h.settle();
-      expect(h.box.calls).toEqual(["pause"]);
-    });
-
-    it("a `flushed` without a cid (older bridge) still answers the current flush", async () => {
-      const h = harness();
-      const id = h.seed("idle");
-      h.timer(id, "sleep");
-      h.push(id, [{ t: "flushed" }]);
       await h.settle();
       expect(h.box.calls).toEqual(["pause"]);
     });

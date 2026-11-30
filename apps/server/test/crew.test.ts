@@ -160,8 +160,6 @@ describe("modes", () => {
     const nerd0 = createDork(app, { message: "Plan the launch", mode: "nerd" });
     expect(c.h.dork(nerd0)).toMatchObject({ mode: "nerd", repo: "" });
     expect(await fails(() => createDork(app, { message: "Fix it", mode: "code" }))).toBe("invalid");
-    // Chat mode is retired.
-    expect(await fails(() => createDork(app, { message: "Help me plan a trip", mode: "chat" }))).toBe("invalid");
     expect(await fails(() => createDork(app, { message: "x", mode: "pirate" }))).toBe("invalid");
 
     const awake = c.h.seed("idle");

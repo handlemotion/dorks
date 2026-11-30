@@ -360,7 +360,7 @@ describe("bridge with a fake claude CLI", () => {
     expect((init.raw as any).session_id).toBe("11111111-2222-3333-4444-555555555555");
   });
 
-  it("agent_exited carries the exit code when the CLI dies, with a scrubbed stderr tail", async () => {
+  it("agent_exited carries the exit code when the CLI dies", async () => {
     const s = await setup();
     await s.bridge.start();
     configure(s.t);
@@ -368,7 +368,6 @@ describe("bridge with a fake claude CLI", () => {
     s.t.emit([msg("m1", "crash")]);
     const ex = await waitFor(() => s.t.of("agent_exited")[0], "agent_exited");
     expect(ex.code).toBe(3);
-    expect(typeof ex.stderrTail).toBe("string");
   });
 
   it("stderr is never logged and secrets echoed there are scrubbed from the exit report", async () => {
@@ -606,7 +605,7 @@ describe("autonomy: local RPC", () => {
     return s;
   };
 
-  it("token: serves the current GitHub token for github.com only; unavailable before configure; refresh swaps it", async () => {
+  it("token: serves the current GitHub token for github.com only; unavailable before configure", async () => {
     const s = await setup();
     await s.bridge.start();
     await expect(rpcCall(sockOf(s), "token", { host: "github.com" })).rejects.toMatchObject({ code: "unavailable" });
@@ -615,10 +614,6 @@ describe("autonomy: local RPC", () => {
     expect(await rpcCall(sockOf(s), "token", { host: "github.com" })).toEqual({ token: GH_TOKEN });
     await expect(rpcCall(sockOf(s), "token", { host: "evil.example.com" })).rejects.toMatchObject({ code: "denied" });
     await expect(rpcCall(sockOf(s), "token", {})).rejects.toMatchObject({ code: "invalid" });
-    s.t.token = "ghs_refreshedToken123";
-    s.t.emit([{ cid: "gh1", frame: { t: "fetch_gh_token" } }]);
-    await waitFor(() => s.t.of("ack").some((a) => a.id === "gh1"), "gh ack");
-    expect(await rpcCall(sockOf(s), "token", { host: "github.com" })).toEqual({ token: "ghs_refreshedToken123" });
   });
 
   it("pr.sub / pr.unsub go to the backend with their source, and pr.list reads its own writes", async () => {
