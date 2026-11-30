@@ -14,7 +14,7 @@ import {
   MENU_HELD_SELECTOR,
   MENU_HIGHLIGHTED_SELECTOR,
   MENU_ITEM_SELECTOR,
-  menuHighlightClassName,
+  MENU_HIGHLIGHT_CLASS,
 } from "#lib/menu-fluid-hover";
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
@@ -40,7 +40,7 @@ function ContextMenuContent({ className, children, ...props }: ContextMenuPrimit
           className={cn(MENU_POPUP_CLASS, className)}
           {...props}
         >
-          <FluidHoverHighlight {...hover.highlightProps} className={menuHighlightClassName(hover.activeElement)} />
+          <FluidHoverHighlight {...hover.highlightProps} className={MENU_HIGHLIGHT_CLASS} />
           {children}
         </ContextMenuPrimitive.Popup>
       </ContextMenuPrimitive.Positioner>

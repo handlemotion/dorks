@@ -1,7 +1,7 @@
 "use client";
 
 // The app's menu: a fluid hover fill that springs between rows,
-// a hairline and the one soft drop shadow the app allows. 30px rows (the sidebar's row height) at the app's 14px, one line each:
+// a hairline and the one soft drop shadow the app allows. Its rows are the sidebar's (`ROW`), one line each:
 // the popup grows to its longest row (at least its trigger, at most the room it has), so a label never wraps.
 
 import * as React from "react";
@@ -14,9 +14,13 @@ import {
   MENU_HELD_SELECTOR,
   MENU_HIGHLIGHTED_SELECTOR,
   MENU_ITEM_SELECTOR,
-  menuHighlightClassName,
+  MENU_HIGHLIGHT_CLASS,
 } from "#lib/menu-fluid-hover";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
+import { ROW } from "#lib/row";
+
+/** A menu row: the app's one row (`ROW`, the sidebar's), fading its colour as the fill springs between rows. */
+const MENU_ROW = cn(ROW, "cursor-default transition-[color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-disabled:opacity-50 data-inset:pl-8 motion-reduce:transition-none");
 
 /**
  * The menu popup: a hairline and the app's one soft shadow. Shared with the context menu so there is still only one. The shadow is
@@ -84,7 +88,7 @@ function DropdownMenuContent({
         >
           <FluidHoverHighlight
             {...hover.highlightProps}
-            className={menuHighlightClassName(hover.activeElement)}
+            className={MENU_HIGHLIGHT_CLASS}
           />
           {children}
         </MenuPrimitive.Popup>
@@ -138,7 +142,8 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex h-[30px] cursor-default items-center gap-2 rounded-[6px] px-2 text-sm leading-5 whitespace-nowrap outline-hidden transition-[background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-none data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:text-destructive data-[variant=destructive]:*:[svg]:text-destructive data-highlighted:text-foreground data-disabled:opacity-50 data-inset:pl-8 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-3.5 [&_svg]:text-foreground",
+        MENU_ROW,
+        "group/dropdown-menu-item data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:text-destructive data-[variant=destructive]:[&_svg]:text-destructive",
         className,
       )}
       {...props}
@@ -158,7 +163,7 @@ function DropdownMenuLinkItem({
       data-slot="dropdown-menu-link-item"
       data-inset={inset}
       className={cn(
-        "relative flex h-[30px] cursor-default items-center gap-2 rounded-[6px] px-2 text-sm leading-5 whitespace-nowrap outline-hidden transition-[background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-none data-highlighted:text-foreground data-disabled:opacity-50 data-inset:pl-8 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-3.5 [&_svg]:text-foreground",
+        MENU_ROW,
         className,
       )}
       {...props}
@@ -187,13 +192,14 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       openOnHover={openOnHover}
       className={cn(
-        "relative flex h-[30px] cursor-default items-center gap-2 rounded-[6px] px-2 text-sm leading-5 whitespace-nowrap outline-hidden select-none data-highlighted:text-foreground data-open:text-foreground data-popup-open:text-foreground data-inset:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-3.5 [&_svg]:text-foreground",
+        MENU_ROW,
+        "data-popup-open:text-foreground",
         className,
       )}
       {...props}
     >
       {children}
-      <ChevronRightIcon className="ml-auto size-4 text-muted-foreground" strokeWidth={1.5} />
+      <ChevronRightIcon className="ml-auto text-muted-foreground" />
     </MenuPrimitive.SubmenuTrigger>
   );
 }
@@ -233,7 +239,8 @@ function DropdownMenuCheckboxItem({
       data-slot="dropdown-menu-checkbox-item"
       data-inset={inset}
       className={cn(
-        "relative flex h-[30px] cursor-default items-center gap-2 rounded-[6px] py-0 pr-8 pl-2 text-sm leading-5 whitespace-nowrap outline-hidden transition-[background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-none data-checked:bg-foreground/[0.05] data-highlighted:text-foreground data-disabled:opacity-50 data-inset:pl-8 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-3.5 [&_svg]:text-foreground",
+        MENU_ROW,
+        "pr-8 data-checked:bg-foreground/[0.05] data-checked:text-foreground",
         className,
       )}
       checked={checked}
@@ -275,7 +282,8 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
       className={cn(
-        "relative flex h-[30px] cursor-default items-center gap-2 rounded-[6px] px-2 py-0 pr-7 text-sm leading-5 whitespace-nowrap outline-hidden transition-[background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-none data-checked:bg-foreground/[0.05] data-highlighted:text-foreground data-disabled:opacity-50 data-inset:pl-8 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-3.5 [&_svg]:text-foreground",
+        MENU_ROW,
+        "pr-7 data-checked:bg-foreground/[0.05] data-checked:text-foreground",
         className,
       )}
       {...props}
@@ -308,7 +316,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
     <span
       data-slot="dropdown-menu-shortcut"
       className={cn(
-        "ml-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-foreground",
+        "ml-auto pl-4 text-xs tracking-widest text-muted-foreground",
         className,
       )}
       {...props}
