@@ -1,7 +1,7 @@
-import { BoxIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { modelLabel, type AgentModelChoice } from '@dorks/shared'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
-import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { Switch } from '@dorks/ui/switch'
@@ -39,24 +39,23 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
  * OpenCode's logo is a frame on a tile, so only the frame is kept.
  */
 function MutedMark({ provider, model }: { provider: AgentProvider; model?: string }) {
-  const Mark = provider === 'codex' ? (model ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
+  const gpt = provider === 'codex' && !!model
+  const Mark = provider === 'codex' ? (gpt ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
   return (
-    <span
-      aria-hidden
-      className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px text-muted-foreground/80 [&_path]:fill-current [&_svg]:size-full ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}
-    >
-      <Mark />
+    <span aria-hidden className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px text-muted-foreground/80 [&_path]:fill-current ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
+      <Mark className={gpt ? 'size-full scale-150' : 'size-full'} />
     </span>
   )
 }
 
-/** The model menu's trigger: the agent's grey mark, the model without the maker's name (`Opus 5.5`), then the effort in a dimmer grey. */
-function ModelTriggerLabel({ provider, model, label, effort }: { provider: AgentProvider; model?: string; label: string; effort?: string }) {
+/** The model menu's trigger: the grey mark and the model name. */
+function ModelTriggerLabel({ provider, model, label }: { provider: AgentProvider; model?: string; label: string }) {
   return (
     <>
       <MutedMark provider={provider} model={model} />
-      <span data-testid="model-label">{label.replace(/^Claude /, '')}</span>
-      {effort && <span className="text-muted-foreground/60">{effortName(effort)}</span>}
+      <span data-testid="model-label" className="truncate">
+        {label.replace(/^Claude /, '')}
+      </span>
     </>
   )
 }
@@ -91,7 +90,7 @@ export const claudeStartingEffort = (choices: readonly AgentModelChoice[], model
  * below one, medium two, high and above three. The menu names the exact level.
  */
 const BARS: Record<string, number> = { none: 1, minimal: 1, low: 1, medium: 2, high: 3, xhigh: 3, max: 3 }
-const barsFor = (_efforts: string[], effort: string) => BARS[effort] ?? 2
+const barsFor = (effort: string) => BARS[effort] ?? 2
 
 /**
  * The Claude model menu's state. `choices` are the models the agent itself reported (the CLI's own list, never one kept here);
@@ -452,7 +451,7 @@ const hasMessage = (text: string, images: number, reply?: Reply) => text.trim().
 /** The model menu is locked while sending; a box locked because the chosen agent is not connected keeps it, so another is a click away. */
 const menuLocked = (pending: boolean, disabled: boolean | undefined, canSwitch: boolean) => pending || (!!disabled && !canSwitch)
 
-/** What the model menu shows: the model picker (Claude, Codex, OpenCode and Antigravity), the trigger's label, and the efforts the chosen model has. */
+/** The model menu's label, confirmed model, and fast-mode state. */
 function modelMenuState(provider: AgentProvider, picker: ModelPicker | undefined, agentLabel: string | undefined) {
   const models = picker
   const choices = models?.choices ?? []
@@ -462,13 +461,11 @@ function modelMenuState(provider: AgentProvider, picker: ModelPicker | undefined
   // Always a model, never the agent ("Claude Code") or "Default model": what the agent runs, else what was chosen, else the model the
   // agent starts on (the short list's first of that agent).
   const label = chosen || agentLabel || startingModelName(provider)
-  const effort = active ? active.effort : models?.effort
   const choice = choices.find((c) => c.model === (models?.model ?? DEFAULT))
-  const efforts: string[] = choice?.efforts ?? []
   // Fast mode only for a model that offers it.
   const fastOffered = !!choice?.fast
   const fast = fastOffered && !!models?.fast
-  return { models, choices, active, label, effort, efforts, fastOffered, fast }
+  return { models, choices, active, label, fastOffered, fast }
 }
 
 /** A model in the menu: an agent and one of its models (none: the agent's own default). The effort it starts at is `startingEffort`'s. */
@@ -622,34 +619,23 @@ function ModelConfirmation({ active }: { active?: { model?: string; effort?: str
 /** The list's title: "Models" over the short list; search results go untitled. */
 const modelsHeading = (query: string) => (query ? undefined : 'Models')
 
-/** A group's small title, as the build chooser's ("Builds", "Base machine"): groups are told apart by these, not by dividers. */
-const MENU_HEADING = 'px-2 py-1.5 text-xs font-medium text-muted-foreground'
-
-/**
- * The chosen model's effort and fast mode, the first two rows above the models. Fast mode is Claude's: shown for every Claude model,
- * switched off and greyed where the model does not offer it.
- */
-function ModelSettings({ models, effort, fastShown, fastOffered, fast }: { models: ModelPicker; effort?: EffortChoice; fastShown: boolean; fastOffered: boolean; fast: boolean }) {
-  if (!effort && !fastShown) return null
+/** Fast mode is available on supported Claude models. */
+function FastModeSetting({ models, offered, fast }: { models: ModelPicker; offered: boolean; fast: boolean }) {
   return (
     <div className="flex flex-col p-1">
-      <p className={MENU_HEADING}>Options</p>
-      {effort && <EffortChooser choice={effort} />}
-      {fastShown && (
-        <label className={`flex h-8 items-center gap-2 px-2 text-sm ${fastOffered ? 'cursor-pointer' : 'text-muted-foreground'}`} title={fastOffered ? undefined : 'This model has no fast mode'}>
-          <ZapIcon className="size-3.5 fill-current text-muted-foreground" />
-          <span className="flex-1">Fast mode</span>
-          <Switch size="sm" checked={fast} disabled={!fastOffered} onCheckedChange={(on) => models.onChange(models.model, models.effort, on)} aria-label="Fast mode" />
-        </label>
-      )}
+      <label className={`flex h-8 items-center gap-2 px-2 text-sm ${offered ? 'cursor-pointer' : 'text-muted-foreground'}`} title={offered ? undefined : 'This model has no fast mode'}>
+        <ZapIcon className="size-3.5 fill-current text-muted-foreground" />
+        <span className="flex-1">Fast mode</span>
+        <Switch size="sm" checked={fast} disabled={!offered} onCheckedChange={(on) => models.onChange(models.model, models.effort, on)} aria-label="Fast mode" />
+      </label>
     </div>
   )
 }
 
 /** A model's mark: GPT models show ChatGPT's (they run on Codex, but the model is what the menu names), the rest their agent's. */
 function ModelMark({ entry }: { entry: Pick<ModelEntry, 'provider' | 'model'> }) {
-  // ChatGPT's mark fills about two thirds of its square: scaled up to look the size of the others (as onboarding does).
-  if (entry.provider === 'codex' && entry.model) return <Logo {...LOGOS.openai} className="size-3.5 scale-[1.3]" />
+  // ChatGPT's mark fills about two thirds of its square, so enlarge it within the icon slot.
+  if (entry.provider === 'codex' && entry.model) return <Logo {...LOGOS.openai} className="size-3.5 scale-150" />
   return <ProviderIcon provider={entry.provider} />
 }
 
@@ -711,61 +697,38 @@ function effortChoice(
 }
 type EffortChoice = NonNullable<ReturnType<typeof effortChoice>>
 
-/**
- * The effort menu lies 2px over the model menu's edge. It is placed from the Effort row, which sits 5px inside that edge (the menu's
- * 1px hairline and 4px padding), so it is offset 3px from the row.
- */
-/** Effort as a row naming the current one, with its choices in a menu nested to the side: the first option above the models. */
-function EffortChooser({ choice }: { choice: EffortChoice }) {
-  const [open, setOpen] = useState(false)
+function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: boolean }) {
   const { efforts, effort, set } = choice
+  const label = effort ? effortName(effort) : 'Default'
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        openOnHover
-        delay={80}
-        className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-sm outline-none hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05] data-[popup-open]:bg-foreground/[0.05]"
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        render={<InputGroupButton size="sm" variant="ghost" aria-label={`Effort: ${label}`} className="h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground" />}
       >
-        <span className="text-muted-foreground">
-          <EffortBars level={effort ? barsFor(efforts, effort) : 0} />
-        </span>
-        <span className="flex-1 text-left">Effort</span>
-        <span className="text-muted-foreground">{effort ? effortName(effort) : 'Default'}</span>
-        <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-      </PopoverTrigger>
-      <PopoverContent side="right" align="start" sideOffset={3} alignOffset={-4} className={`${MENU_POPUP_CLASS} w-40 gap-0 p-1 ring-0`}>
-        <div role="radiogroup" aria-label="Effort" className="flex flex-col">
+        <EffortBars level={effort ? barsFor(effort) : 0} />
+        <span>{label}</span>
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" aria-label="Effort">
+        <DropdownMenuRadioGroup value={effort ?? ''} onValueChange={set}>
           {efforts.map((e) => (
-            <button
-              key={e}
-              type="button"
-              role="radio"
-              aria-checked={e === effort}
-              onClick={() => {
-                set(e)
-                setOpen(false)
-              }}
-              className="flex h-8 cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-sm outline-none hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]"
-            >
-              <span className="text-muted-foreground">
-                <EffortBars level={barsFor(efforts, e)} />
-              </span>
-              <span className="flex-1">{effortName(e)}</span>
-              {e === effort && <CheckIcon className="size-3.5" />}
-            </button>
+            <DropdownMenuRadioItem key={e} value={e} closeOnClick>
+              <EffortBars level={barsFor(e)} />
+              <span>{effortName(e)}</span>
+            </DropdownMenuRadioItem>
           ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
 /**
- * One searchable menu for the agent and its model, styled like the build chooser: a search over every model, then (without a query)
- * effort and fast mode for the chosen model, then the short list (`CURATED`). Picking another agent's model switches the agent; a
- * running session keeps its agent, so those are greyed out.
+ * A searchable model picker and a separate effort menu. New sessions can switch agents by choosing a model.
+ * Running sessions offer models from the current agent.
  */
-function ModelMenu({
+function ModelControls({
   provider,
   setProvider,
   codexEnabled,
@@ -774,7 +737,7 @@ function ModelMenu({
   picker,
   agentLabel,
   isNewSession,
-  catalog,
+  catalog = {},
   disabled,
 }: {
   provider: AgentProvider
@@ -797,71 +760,75 @@ function ModelMenu({
   const runs = active?.model ?? choices.find((c) => c.model === DEFAULT)?.resolved
   const resolves = (e: ModelEntry) => !!runs && !current && choices.find((c) => c.model === e.model)?.resolved === runs
   const isCurrent = (e: ModelEntry) => e.provider === provider && ((e.model ?? undefined) === (current ?? undefined) || resolves(e))
-  // Another agent only on a new session; a running Codex session changes its model from the thread.
+  // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
-  const effortNow = effortChoice(provider, models, choices, catalog ?? {}, active)
+  const effortNow = effortChoice(provider, models, choices, catalog, active)
   const short = curated(geminiKnown(provider, choices, catalog))
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
   const q = query.trim().toLowerCase()
-  const { own, entries, search } = menuEntries({ provider, setProvider, models, choices, short, catalog: catalog ?? {}, q })
+  const { entries, search } = menuEntries({ provider, setProvider, models, choices, short, catalog, q })
   const pick = (e: ModelEntry) => {
     setOpen(false)
-    pickModel(e, { provider, setProvider, models, choices, catalog: catalog ?? {}, searched: !!q })
+    pickModel(e, { provider, setProvider, models, choices, catalog, searched: !!q })
   }
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (next) setQuery('')
-      }}
-    >
-      <PopoverTrigger
-        disabled={disabled}
-        render={
-          <InputGroupButton
-            size="sm"
-            variant="ghost"
-            aria-label={`Model: ${shownLabel}${effortNow?.effort ? `, effort: ${effortName(effortNow.effort)}` : ''}${fast ? ', fast mode' : ''}`}
-            className="ml-auto h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
-          />
-        }
+    <div className="flex min-w-0 items-center gap-1">
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (next) setQuery('')
+        }}
       >
-        <ModelTriggerLabel provider={provider} model={models?.model} label={shownLabel} effort={effortNow?.effort} />
-        {fast && <ZapIcon className="fill-current text-muted-foreground" />}
-        <ChevronDownIcon />
-      </PopoverTrigger>
-      {/* Styled as the app's dropdown menus (hairline, soft shadow, 32px rows), like the build chooser. */}
-      <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
-        <Command shouldFilter={false} loop className="rounded-none bg-transparent p-0">
-          <CommandMenuInput aria-label={search} autoFocus value={query} onValueChange={setQuery} placeholder={`${search}…`} />
-          {!q && models && <ModelSettings models={models} effort={effortNow} fastShown={provider === 'claude'} fastOffered={fastOffered} fast={fast} />}
-          <CommandList className="max-h-80">
-            <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">No models match.</CommandEmpty>
-            <CommandGroup heading={modelsHeading(q)} className="p-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5">
-              {entries.map((e) => (
-                <CommandItem key={e.key} value={e.key} disabled={!canPick(e)} data-checked={isCurrent(e) ? 'true' : undefined} onSelect={() => pick(e)} className={REPO_ITEM} title={e.model}>
-                  <ModelMark entry={e} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {e.name}
-                    {e.detail && <span className="ms-1.5 text-muted-foreground">{e.detail}</span>}
-                  </span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-          {models && !isNewSession && <ModelConfirmation active={active} />}
-        </Command>
-      </PopoverContent>
-    </Popover>
+        <PopoverTrigger
+          disabled={disabled}
+          render={
+            <InputGroupButton
+              size="sm"
+              variant="ghost"
+              aria-label={`Model: ${shownLabel}${fast ? ', fast mode' : ''}`}
+              title={shownLabel}
+              className="h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+            />
+          }
+        >
+          <ModelTriggerLabel provider={provider} model={models?.model ?? active?.model} label={shownLabel} />
+          {fast && <ZapIcon className="fill-current text-muted-foreground" />}
+          <ChevronDownIcon />
+        </PopoverTrigger>
+        {/* Styled as the app's dropdown menus (hairline, soft shadow, 32px rows), like the build chooser. */}
+        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
+          <Command shouldFilter={false} loop className="rounded-none bg-transparent p-0">
+            <CommandMenuInput aria-label={search} autoFocus value={query} onValueChange={setQuery} placeholder={`${search}…`} />
+            {!q && models && provider === 'claude' && <FastModeSetting models={models} offered={fastOffered} fast={fast} />}
+            <CommandList className="max-h-80">
+              <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">No models match.</CommandEmpty>
+              <CommandGroup heading={modelsHeading(q)} className="p-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5">
+                {entries.map((e) => (
+                  <CommandItem key={e.key} value={e.key} disabled={!canPick(e)} data-checked={isCurrent(e) ? 'true' : undefined} onSelect={() => pick(e)} className={REPO_ITEM} title={e.model}>
+                    <ModelMark entry={e} />
+                    <span className="min-w-0 flex-1 truncate">
+                      {e.name}
+                      {e.detail && <span className="ms-1.5 text-muted-foreground">{e.detail}</span>}
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+            {models && !isNewSession && <ModelConfirmation active={active} />}
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {effortNow && <EffortMenu choice={effortNow} disabled={disabled} />}
+    </div>
   )
 }
 
 /**
  * The message box: the AI Elements prompt input, copied from the published component (ui.shadcn.com/docs/ai-elements/base/prompt-input,
  * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button; in the new session form the compact bar below
- * holds the repository and one menu for the model (by agent) and the effort; in a running chat those sit in a row inside the box, under the text. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
+ * holds the repository, model menu and effort menu; in a running chat those sit in a row inside the box, under the text. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
  * message also picks the build or repository). Claude's models and efforts are the ones the agent reported; images are attached with the + button, by pasting or by dropping them
  * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page).
  */
@@ -1002,8 +969,8 @@ export function Composer({
   const attachButton = <AttachButton disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
-  const modelMenu = (
-    <ModelMenu
+  const modelControls = (
+    <ModelControls
       provider={provider}
       setProvider={setProvider}
       codexEnabled={codexEnabled}
@@ -1120,14 +1087,17 @@ export function Composer({
               className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
             />
             {inline ? (
-              // A running chat: one row inside the box under the text, attach and where it runs on the left, the model, usage and the
-              // main button on the right, 8px from the box's edges.
-              <InputGroupAddon align="block-end" className="cursor-default gap-1 px-2 pt-0 pb-2 text-[13px] font-normal [--control-radius:6px]">
-                {attachButton}
-                {repository}
-                {modelMenu}
-                {usage}
-                <span className="ms-1 flex">{mainButton}</span>
+              // The two control groups can wrap inside a narrow chat without splitting the model and effort controls.
+              <InputGroupAddon align="block-end" className="cursor-default flex-wrap gap-1 px-2 pt-1 pb-2 text-[13px] font-normal [--control-radius:6px]">
+                <div className="flex min-w-0 items-center gap-1">
+                  {attachButton}
+                  {repository}
+                </div>
+                <div className="ml-auto flex min-w-0 items-center gap-1">
+                  {modelControls}
+                  {usage}
+                  <span className="ms-1 flex">{mainButton}</span>
+                </div>
               </InputGroupAddon>
             ) : (
               <>
@@ -1141,11 +1111,15 @@ export function Composer({
         {!inline && (
           // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
           // then its repository) is centred under attach's, and 13px from the right, so the usage ring is centred under the main button.
-          <div className="flex items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]">
-            {location && <LocationMenu choice={location} disabled={locked} />}
-            {repository}
-            {modelMenu}
-            {usage}
+          <div className="flex flex-wrap items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]">
+            <div className="flex min-w-0 items-center gap-2">
+              {location && <LocationMenu choice={location} disabled={locked} />}
+              {repository}
+            </div>
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              {modelControls}
+              {usage}
+            </div>
           </div>
         )}
       </form>
