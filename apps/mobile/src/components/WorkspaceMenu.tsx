@@ -1,8 +1,7 @@
-import { Button, Host, Menu, Picker, Text as UIText } from "@expo/ui/swift-ui";
-import { tag } from "@expo/ui/swift-ui/modifiers";
+import { Button, Host, HStack, Image, Menu, Picker, Text } from "@expo/ui/swift-ui";
+import { accessibilityLabel, font, foregroundStyle, frame, lineLimit, tag } from "@expo/ui/swift-ui/modifiers";
 import { useRouter } from "expo-router";
-import { SymbolView } from "expo-symbols";
-import { StyleSheet, Text, View } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { useColors, type as size } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
@@ -11,25 +10,25 @@ export function WorkspaceMenu() {
   const { name, org, orgs, user, select } = useWorkspace();
   const router = useRouter();
   const c = useColors();
+  const { width } = useWindowDimensions();
   return (
-    <Host matchContents style={s.host}>
+    <Host matchContents>
       <Menu
+        modifiers={[accessibilityLabel(name ? `Switch workspace, ${name}` : "Workspaces")]}
         label={
-          <View style={s.label} accessibilityLabel={name ? `Switch workspace, ${name}` : "Workspaces"}>
-            <SymbolView name="square.grid.2x2" size={14} tintColor={c.muted} />
-            <Text numberOfLines={1} style={[s.name, { color: c.text }]}>
-              {name ?? "Workspaces"}
-            </Text>
-            <SymbolView name="chevron.down" size={10} tintColor={c.muted} />
-          </View>
+          <HStack spacing={6} modifiers={[frame({ minHeight: 44, maxWidth: Math.max(120, width - 154) })]}>
+            <Image systemName="square.grid.2x2" size={14} color={c.muted} />
+            <Text modifiers={[font({ size: size.ui, weight: "medium" }), foregroundStyle(c.text), lineLimit(1)]}>{name ?? "Workspaces"}</Text>
+            <Image systemName="chevron.down" size={10} color={c.muted} />
+          </HStack>
         }
       >
         {!!orgs?.length && (
           <Picker selection={org?.id ?? ""} onSelectionChange={(id: string) => select(id)}>
             {orgs.map((o) => (
-              <UIText key={o.id} modifiers={[tag(o.id)]}>
+              <Text key={o.id} modifiers={[tag(o.id)]}>
                 {workspaceName(o, user)}
-              </UIText>
+              </Text>
             ))}
           </Picker>
         )}
@@ -39,9 +38,3 @@ export function WorkspaceMenu() {
     </Host>
   );
 }
-
-const s = StyleSheet.create({
-  host: { maxWidth: "100%", minWidth: 0 },
-  label: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44 },
-  name: { flexShrink: 1, fontSize: size.ui, fontWeight: "500" },
-});
