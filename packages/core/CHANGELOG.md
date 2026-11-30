@@ -1,5 +1,11 @@
 # @dorks/core
 
+## 0.2.0
+
+### Minor Changes
+
+- [#463](https://github.com/handlemotion/dorks/pull/463) [`4f09092`](https://github.com/handlemotion/dorks/commit/4f090926b17dcb22a563d0926a5c94ca2a4a6239) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Adds the modules the Dorks Cloud Worker shares with the server: `snapshot`, `boatSnapshots`, `skillRepo`, `skillSource`, `sentry`, `sentryWatch` and `github`. Removes the root entry (import a module, like `@dorks/core/boat`), `aad` and `unconfiguredBox`.
+
 ## 0.1.1
 
 ### Patch Changes
