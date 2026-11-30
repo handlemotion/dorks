@@ -35,8 +35,8 @@ service's start in a session is then a warm start.
 
 A build's spec gains `services`: at most 10 of `{name, command, cwd?, port?, preview?}` (`cwd` under `~/work`, `preview` needs a port).
 They are part of the spec hash, so the owner approves them like the setup script; a build with none keeps the hash it had before
-services existed (no image goes stale on upgrade). Agents propose them with `machine_draft` `services`; the owner edits them on
-the build's page (Services) and reviews an agent's change on the draft review.
+services existed (no image goes stale on upgrade). Agents propose them with `machine_draft` `services`; the owner edits them under
+Verification on the build's page and reviews proposals on the draft review.
 
 **At build time** (`buildRuns.ts`, after the setup and repo scripts, same run script, same build-time variables): each service runs
 through `service-check`: started in its own process group from its directory, waited on until its port listens (`ss`, any address)

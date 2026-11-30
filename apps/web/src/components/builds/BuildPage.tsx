@@ -13,7 +13,6 @@ import { Overview } from './Overview'
 import { AgentChanges } from './AgentChanges'
 import { SetupScript } from './SetupScript'
 import { Repositories } from './Repositories'
-import { Services } from './Services'
 import { Verification } from './Verification'
 import { Variables } from './Variables'
 import { MachineSize } from './MachineSize'
@@ -79,7 +78,6 @@ function BuildDetails({ build }: { build: BuildView }) {
           <Overview build={build} />
           <Repositories build={build} />
           <SetupScript build={build} />
-          <Services build={build} />
           <Verification build={build} />
           <Variables build={build} />
           <SettingsSection title="Machine">
