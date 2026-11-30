@@ -41,6 +41,22 @@ export function readSkillDir(dir: string): LocalFolder | null {
   let bytes = 0;
   let over = false;
   let incomplete = false;
+  // Links are followed only within the folder (the folder itself may be a link, as `npx skills` leaves it): a link out of it, say a
+  // cloned skill's `refs -> ~/.ssh`, would copy the owner's files into every sandbox.
+  let top: string;
+  try {
+    top = realpathSync(dir);
+  } catch {
+    return null;
+  }
+  const inside = (p: string) => {
+    try {
+      const real = realpathSync(p);
+      return real === top || real.startsWith(join(top, "/"));
+    } catch {
+      return false;
+    }
+  };
   const walk = (abs: string, rel: string) => {
     let real: string;
     try {
@@ -63,6 +79,7 @@ export function readSkillDir(dir: string): LocalFolder | null {
       if (SKIP.has(name)) continue;
       const p = join(abs, name);
       const r = rel ? `${rel}/${name}` : name;
+      if (!inside(p)) continue;
       const s = statOrNull(p);
       if (s?.isDirectory()) walk(p, r);
       else if (s?.isFile()) {

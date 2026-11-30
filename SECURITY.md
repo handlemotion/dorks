@@ -32,11 +32,13 @@ Code running in a sandbox runs with the agent's privileges and should be treated
 
 The Computer tab's stream URL is a bearer credential to that interactive desktop. The server mints it per view, returns it only over the owner-authenticated UI API with `Cache-Control: no-store`, and never stores or logs it ([computer use](docs/computer-use.md)).
 
-A sandbox's calls to the server are bounded: at most 64 rpcs in flight per bridge session, image thumbnails made one at a time and never for images over 50 megapixels, and at most one forced ChatGPT token refresh a minute. A local dork's bridge refuses WebSocket upgrades from web pages (any `Origin` header).
+A sandbox's calls to the server are bounded: at most 64 rpcs in flight per bridge session, image thumbnails made one at a time and never for images over 50 megapixels, at most one forced ChatGPT token refresh a minute, at most one forced refresh a minute per signed-in MCP server (and MCP tokens only for a running, unarchived dork), and at most 256 MB sent to one bridge a minute (past that the server closes the socket, so a bridge that asks for large answers and never reads them cannot exhaust its memory). A local dork's bridge refuses WebSocket upgrades from web pages (any `Origin` header).
 
 The desktop app hands the owner token only to its own bundled page (`tauri://localhost`): the window can also load preview origins, so the injected config checks the page's origin first. Preview iframes are sandboxed without `allow-top-navigation`, so a preview cannot replace the app's window.
 
-A coordinator (nerd) dork can read and leave notes on the owner's other sessions ([modes](docs/modes.md)), so text a malicious repository puts in one session's transcript can reach others through it.
+A coordinator (nerd) dork can read and leave notes on the owner's other sessions ([modes](docs/modes.md)), so text a malicious repository puts in one session's transcript can reach others through it. A note runs a turn in the session it reaches, so only the computer owner's own nerds may leave one on a local dork; a teammate's nerd can read it, like the teammate, but not write to it. Teammates (through the relay) may read a local dork but neither message nor control it: interrupting, switching its mode or model, changing its queue, archiving, deleting, and merging or updating its pull requests are the owner's.
+
+An MCP server's sign-in must be for that server: protected resource metadata that names another resource (RFC 9728 §3.3) is refused, so a lookalike server cannot have you sign in to another service and receive its token. A skill adopted from this computer is read only from inside its own folder: links out of it (say `refs -> ~/.ssh`) are skipped.
 
 So: use dorks only on repositories you trust, and remember the GitHub token is your GitHub CLI login's: it can do everything you can. To narrow it, sign `gh` in as a dedicated account that only has the repositories dorks should touch ([GitHub](docs/github.md)). A sandbox cannot reach other dorks' bridge sessions (secrets are per dork) or the UI API (loopback only).
 

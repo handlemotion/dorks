@@ -3,7 +3,7 @@ import { decideMerge } from "../../services/mergeRequests";
 import { owned } from "../../services/dorks";
 import { getPullRequest, markPullRequestReady, mergePullRequest, updatePullRequestBranch } from "../../services/pullRequest";
 import { body, ok, serviceAsync } from "../route";
-import { handler, id, Loose, type Routes } from "./shared";
+import { drive, handler, id, Loose, type Routes } from "./shared";
 
 const Merge = Schema.Struct({ method: Loose, sha: Loose, url: Loose });
 const Sha = Schema.Struct({ sha: Loose, url: Loose });
@@ -28,6 +28,7 @@ export const pullRoutes: Routes = (api, app) => {
     "/api/dorks/:id/pr/merge",
     on((c) =>
       body(c, Merge).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => serviceAsync((a) => mergePullRequest(a, id(c), b.method, b.sha, b.url))),
         Effect.map((r) => c.json(r)),
       ),
@@ -38,6 +39,7 @@ export const pullRoutes: Routes = (api, app) => {
     "/api/dorks/:id/merge-requests/:requestId",
     on((c) =>
       body(c, MergeAnswer).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => serviceAsync((a) => decideMerge(a, owned(a, id(c)).id, c.req.param("requestId") as string, b.merge))),
         Effect.map((r) => c.json(r)),
       ),
@@ -47,6 +49,7 @@ export const pullRoutes: Routes = (api, app) => {
     "/api/dorks/:id/pr/ready",
     on((c) =>
       body(c, Url).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => serviceAsync((a) => markPullRequestReady(a, id(c), b.url))),
         ok(c),
       ),
@@ -56,6 +59,7 @@ export const pullRoutes: Routes = (api, app) => {
     "/api/dorks/:id/pr/update-branch",
     on((c) =>
       body(c, Sha).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => serviceAsync((a) => updatePullRequestBranch(a, id(c), b.sha, b.url))),
         ok(c),
       ),

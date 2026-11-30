@@ -22,6 +22,7 @@ import type { CodexAuth } from "../lib/codexCli";
 import { rememberAntigravityModels, rememberCodexModels, rememberModelChoices } from "./models";
 import { antigravityToken, claudeToken, cliSecrets, githubToken } from "./settings";
 import { mcpServerConfigs } from "./mcpServers";
+import { mcpAccessToken, type AccessToken } from "./mcpOAuth";
 import { skillRefs } from "./skills";
 import { storeFiles } from "./files";
 import { buildVarValues, getBuild } from "./builds";
@@ -633,4 +634,12 @@ export async function ghToken(app: App, dorkId: string): Promise<{ token: string
   if (!mayMintSecrets(dork)) return null;
   const token = (await githubToken(app)) ?? (app.cfg.boxProvider === "sim" ? "sim-github-token" : undefined);
   return token ? { token } : null;
+}
+
+/** A current access token for one of the owner's signed-in MCP servers (`mcp_token`). */
+export async function mcpToken(app: App, dorkId: string, name: unknown, stale?: unknown): Promise<AccessToken> {
+  const dork = getDork(app.db, dorkId);
+  // As for every other secret: only for a dork whose box should be up and which is not archived.
+  if (!dork || dork.deleting || !mayMintSecrets(dork)) fail("forbidden", "forbidden");
+  return mcpAccessToken(app, name, stale);
 }

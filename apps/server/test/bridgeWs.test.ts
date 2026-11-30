@@ -268,3 +268,35 @@ describe("bridge socket: the Files tab's calls", () => {
     await t.close();
   });
 });
+
+describe("bridge socket: a hostile bridge", () => {
+  it("cannot make the server buffer answers without bound: re-asking for one large image closes the socket", async () => {
+    const { proof } = await import("@dorks/shared");
+    const { OUTBOUND_BYTES_PER_MINUTE } = await import("../src/http/bridgeWs");
+    const h = harness({ config: { boxProvider: "sim", simHostKey: "k" } });
+    const id = h.seed("idle");
+    let sent = 0;
+    let closedWith: number | undefined;
+    const frames: string[] = [];
+    // A bridge that answers the handshake and then never reads: everything the server sends stays in its memory.
+    const session = new BridgeSession(h.app, { send: (t) => ((sent += t.length), frames.push(t.slice(0, 200))), close: (code) => void (closedWith ??= code) }, id);
+    session.open();
+    const hello = JSON.parse(frames[0]) as { nonce: string };
+    const mine = "a".repeat(64);
+    session.onMessage(JSON.stringify({ t: "auth", dorkId: id, nonce: mine, proof: await proof(await h.secret(id), "bridge", hello.nonce, mine) }));
+    await until(() => session.authenticated, "authenticated");
+    const png = Buffer.alloc(8 * 1024 * 1024 - 1024, 1);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png);
+    session.onMessage(JSON.stringify({ t: "rpc", id: 1, op: "share_image", args: { data: png.toString("base64") } }));
+    await until(() => frames.some((f) => f.includes('"id":1')), "shared");
+    const imageId = /"id":"([0-9a-f]{32})"/.exec(frames.find((f) => f.includes('"id":1'))!)![1];
+    for (let i = 2; i < 42 && closedWith === undefined; i++) {
+      session.onMessage(JSON.stringify({ t: "rpc", id: i, op: "get_image", args: { id: imageId } }));
+      await tick(1);
+    }
+    await until(() => closedWith !== undefined, "server hangs up", 10_000);
+    expect(closedWith).toBe(1008);
+    expect(sent).toBeLessThan(OUTBOUND_BYTES_PER_MINUTE + 16 * 1024 * 1024);
+    session.close();
+  }, 30_000);
+});

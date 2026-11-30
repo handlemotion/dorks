@@ -78,6 +78,24 @@ describe("team identity on the relay", () => {
     expect((await relay("POST", "/api/dorks", actor, { repo: "acme/demo", message: "hi", location: "local" })).status).toBe(401);
     expect((await relay("GET", "/api/settings", actor)).body).toMatchObject({ local: { available: false }, defaultLocation: "cloud" });
     expect((await relay("PUT", "/api/settings", actor, { defaultLocation: "local" })).status).toBe(401);
+    // Nor control it: stop it, change what it runs as, merge or answer for it, or delete it.
+    for (const [method, path, body] of [
+      ["POST", `/api/dorks/${id}/interrupt`, {}],
+      ["POST", `/api/dorks/${id}/mode`, { mode: "nerd" }],
+      ["POST", `/api/dorks/${id}/model`, { model: "opus" }],
+      ["POST", `/api/dorks/${id}/codex-model`, { model: "gpt-5" }],
+      ["PUT", `/api/dorks/${id}/queue`, { ids: [] }],
+      ["DELETE", `/api/dorks/${id}/queue/q1`, undefined],
+      ["POST", `/api/dorks/${id}/archive`, { archived: true }],
+      ["POST", `/api/dorks/${id}/pr/merge`, { method: "squash" }],
+      ["POST", `/api/dorks/${id}/pr/ready`, {}],
+      ["POST", `/api/dorks/${id}/pr/update-branch`, {}],
+      ["POST", `/api/dorks/${id}/merge-requests/r1`, { merge: true }],
+      ["DELETE", `/api/dorks/${id}/subscriptions`, { repo: "acme/demo", number: 1 }],
+      ["DELETE", `/api/dorks/${id}`, undefined],
+    ] as const)
+      expect((await relay(method, path, actor, body)).body?.error?.code, `${method} ${path}`).toBe("forbidden");
+    expect(h.dork(id)).toMatchObject({ archived: false, mode: "code" });
   });
 
   it("names the local owner as the cloud does, and tells the agent only once the chat is shared", async () => {

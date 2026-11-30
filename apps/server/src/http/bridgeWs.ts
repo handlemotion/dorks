@@ -9,7 +9,6 @@ import { inputOp } from "../services/inputs";
 import { crewOp } from "../services/crew";
 import { commentOp } from "../services/comments";
 import { shipOp } from "../services/ships";
-import { mcpAccessToken } from "../services/mcpOAuth";
 import { skillBundle } from "../services/skills";
 import { registerBridgeCaller } from "../services/workspace";
 import { diag } from "../services/diagnostics";
@@ -24,6 +23,12 @@ import { attempt, attemptPromise, BridgeError } from "../services/bridge";
 export const AUTH_TIMEOUT_MS = 5_000;
 export const CLOSE_FORBIDDEN = 4403;
 export const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+/**
+ * What the server sends one bridge in a minute, at most. A bridge that keeps asking for large answers (an 8 MB image again and again)
+ * and never reads them would make the server buffer them all: the WebSocket client reports no backpressure, so past this the socket
+ * is closed (1008), which frees what it held. A real bridge asks for each image or skill once; it dials again after the close.
+ */
+export const OUTBOUND_BYTES_PER_MINUTE = 256 * 1024 * 1024;
 const DEBUG = !!process.env.DORKS_DEBUG_BRIDGE; // logs frame names and sizes, never configure results
 
 export interface SocketIO {
@@ -74,7 +79,7 @@ const OPS = new Map<string, Op>([
   ["crew", (app, id, a) => attemptPromise(() => crewOp(app, id, a))],
   ["comment", (app, id, a) => attempt(() => commentOp(app, id, a))],
   ["ship", (app, id, a) => attempt(() => shipOp(app, id, a))],
-  ["mcp_token", (app, _id, a) => attemptPromise(() => mcpAccessToken(app, a.name, a.stale))],
+  ["mcp_token", (app, id, a) => attemptPromise(() => bridge.mcpToken(app, id, a.name, a.stale))],
   ["skill", (app, id, a) => attempt(() => skillBundle(app, id, a.name))],
   ["debug", (app, id, a) => attemptPromise(() => debugOp(app, id, a))],
 ]);
@@ -120,6 +125,8 @@ export class BridgeSession {
   private readonly calls = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
   private nextCall = 1;
   private rpcsInFlight = 0;
+  /** Bytes sent in the current minute (OUTBOUND_BYTES_PER_MINUTE). */
+  private outWindow = { start: 0, bytes: 0 };
   /** This side's handshake nonce, sent in `hello`. */
   private readonly nonce = newNonce();
 
@@ -170,7 +177,15 @@ export class BridgeSession {
     return Effect.sync(() => {
       if (this.closed) return;
       if (DEBUG) console.error("[bridge ws] ->", this.dorkId?.slice(-6), debugLine(o));
-      this.io.send(JSON.stringify(o));
+      const text = JSON.stringify(o);
+      const now = Date.now();
+      if (now - this.outWindow.start >= 60_000) this.outWindow = { start: now, bytes: 0 };
+      this.outWindow.bytes += text.length;
+      if (this.outWindow.bytes > OUTBOUND_BYTES_PER_MINUTE) {
+        console.error("bridge asked for too much data; closing", this.dorkId?.slice(-6) ?? "");
+        return this.io.close(1008, "too much data");
+      }
+      this.io.send(text);
     }).pipe(Effect.catchDefect((e) => Effect.sync(() => console.error("bridge send failed", e instanceof Error ? e.message.slice(0, 200) : "unknown"))));
   }
 

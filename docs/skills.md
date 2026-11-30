@@ -41,7 +41,7 @@ Skills people already use on their Mac live in `~/.agents/skills` (where `npx sk
 `syncLocalSkills` in `services/skills.ts`).
 
 - Every folder with a `SKILL.md` in those two counts, `~/.agents/skills` first. A folder linked from both counts once (by real
-  path), and so does a name. Symlinks are followed (each folder once). `node_modules`, `.git` and `.DS_Store` are skipped, and the
+  path), and so does a name. Symlinks are followed within the skill's folder (each folder once); links out of it are skipped. `node_modules`, `.git` and `.DS_Store` are skipped, and the
   same limits as GitHub apply. Each one is a `skills` row with `local_dir` set (`repo` is empty and `sha` is the digest).
 - The folders are read again when `configure` is built (a session starts or wakes), when Skills is opened, and on **Update**, at
   most every 5 s. A new folder is adopted, a changed one saved under a new digest, and a deleted one dropped; then every awake agent
