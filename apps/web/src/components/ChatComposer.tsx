@@ -977,8 +977,8 @@ export function Composer({
   const shownError = error || attachError
   // A running chat keeps its controls inside the box; the new session form keeps them in a bar under it.
   const inline = !isNewSession
-  // The text and attached images start 14px in under the row's attach in a running chat, else 42px in, past attach (and end 50px in, before the 36px main button).
-  const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[42px]'
+  // The text and attached images align 14px in under the attach icon in a running chat, or 44px in past the attach button in a new session.
+  const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[44px]'
   const attachButton = <AttachButton disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
@@ -1094,8 +1094,7 @@ export function Composer({
               readOnly={pending}
               ref={textRef}
               rows={1}
-              // A 44px row: 12px above and below a 20px line of 15px text, clear of attach and the main button (8px from the edges, and
-              // 6px more).
+              // A 44px row: 12px above and below a 20px line of 15px text, clear of attach and the main button.
               // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
               className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
             />
