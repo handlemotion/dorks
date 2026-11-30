@@ -14,10 +14,10 @@ export default function AcceptInvitation() {
   const router = useRouter();
   const c = useColors();
   const accept = useAction(async () => {
-    const { membership } = await cloud.accept(token, entered.trim());
+    const { member } = await cloud.accept(token, entered.trim());
     await refresh();
     router.dismissAll();
-    select(membership.organizationId);
+    select(member.organizationId);
   });
 
   return (

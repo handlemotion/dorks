@@ -44,7 +44,7 @@ export const cloud = {
   unpair: (token: string, id: string) => call<object>(token, "DELETE", `/v1/macs/${encodeURIComponent(id)}`),
   claim: (token: string, code: string, orgId?: string) => call<{ macId: string; name: string; orgId: string }>(token, "POST", "/v1/pair/claim", { code, orgId }),
   invitations: (token: string) => call<{ id: string; organizationName: string; status: string; expiresAt: string }[]>(token, "GET", "/api/auth/organization/list-user-invitations"),
-  accept: (token: string, invitationId: string) => call<{ membership: { organizationId: string } }>(token, "POST", "/api/auth/organization/accept-invitation", { invitationId }),
+  accept: (token: string, invitationId: string) => call<{ member: { organizationId: string } }>(token, "POST", "/api/auth/organization/accept-invitation", { invitationId }),
 };
 
 /** `ABCD-2345`, `abcd2345` -> `ABCD2345`. */
