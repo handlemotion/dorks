@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.28.0
+
+### Minor Changes
+
+- [#477](https://github.com/handlemotion/dorks/pull/477) [`7435fca`](https://github.com/handlemotion/dorks/commit/7435fcab849e85f2095e68a238689daebf43b9ed) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A nerd's Sessions list now groups its sessions by status (Needs you, In progress, In review, Failed, Done) and says what each one needs from you or is working on. Sessions can mark themselves as needing you.
+
+### Patch Changes
+
+- [#473](https://github.com/handlemotion/dorks/pull/473) [`306d81c`](https://github.com/handlemotion/dorks/commit/306d81c787c27be33195b5abad321c0b12f4aa8e) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Running subagents branch from a shared header in the chat thread. Each uses a colored Dork icon and shows its current step beneath its task.
+
+- [#475](https://github.com/handlemotion/dorks/pull/475) [`564fc38`](https://github.com/handlemotion/dorks/commit/564fc38a077edfc9df5d80d10a8ccf48cfb52a5d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Shipping cards resume tracking after an interrupted poll, including after an app update. When GitHub reports that every stage already finished and the settle window has passed, the card can show Shipped on the first refresh.
+
+- [#482](https://github.com/handlemotion/dorks/pull/482) [`2358087`](https://github.com/handlemotion/dorks/commit/23580870cd374d01646c9543b8f43c81754abb26) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The sidebar’s Sessions menu opens a full-page list grouped by status, with archived sessions in their own section and a GitHub owner filter in the header.
+
+- [#479](https://github.com/handlemotion/dorks/pull/479) [`1b3d03c`](https://github.com/handlemotion/dorks/commit/1b3d03ceae15af3256df78f214c159f60defa9f2) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Choose the model and effort from separate composer menus. GPT icons are larger, and running chats have more space between the message and the controls.
+
+- [#476](https://github.com/handlemotion/dorks/pull/476) [`78378a7`](https://github.com/handlemotion/dorks/commit/78378a7cd30491ef850c627c86e4549b385a8629) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The sidebar groups code sessions under a foldable Sessions label, apart from the nerds, with each repository's section inside it.
+
 ## 0.27.0
 
 ### Minor Changes
