@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { CheckIcon, XIcon } from 'lucide-react'
 import { cn } from '@dorks/ui/cn'
 import type { BuildView, RunView } from '@dorks/client'
-import { useDorksClient, useRuns } from '@dorks/client/react'
+import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
 import { PageHeader } from '../PageHeader'
@@ -11,6 +11,7 @@ import { usePending } from '../../lib/pending'
 import { STEPS, STEP_NAMES, ago, runStatus, runTone, runTook, byWhom } from './format'
 import { Dot, BuildCrumb, Facts } from './shared'
 import { RunLog } from './RunLog'
+import { useRun } from './useRun'
 
 /** Where each step of a run stands, from the step the run is on (or stopped at). */
 function stepStates(r: RunView): ('done' | 'live' | 'failed' | 'stopped' | 'todo')[] {
@@ -24,10 +25,9 @@ function stepStates(r: RunView): ('done' | 'live' | 'failed' | 'stopped' | 'todo
 }
 
 export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
-  const runs = useRuns(build.id)
+  const r = useRun(build.id, runId)
   const { actions } = useDorksClient()
   const { run: act, pending, error } = usePending()
-  const r = runs?.find((x) => x.id === runId)
   const live = r?.status === 'queued' || r?.status === 'running'
   const [, tick] = useState(0)
   useEffect(() => {
@@ -35,7 +35,7 @@ export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
     const t = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [live])
-  if (!runs) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+  if (r === undefined) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>
   if (!r)
     return (
       <div className="flex min-h-0 flex-1 flex-col">

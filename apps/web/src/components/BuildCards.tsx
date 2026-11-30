@@ -5,6 +5,7 @@ import { cn } from '@dorks/ui/cn'
 import type { Block, ChatRun, DraftChanges, RunStep } from '@dorks/shared'
 import { toast } from 'sonner'
 import { useDorksClient, useBuild } from '@dorks/client/react'
+import { useRun } from './builds/useRun'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../lib/pending'
 import { workedFor } from '../lib/duration'
@@ -42,7 +43,7 @@ const Sep = () => <span aria-hidden>·</span>
 export function BuildDraftCard({ block }: { block: DraftBlock }) {
   const waiting = block.approved === null && !block.withdrawn
   const state = draftState(block)
-  const run = block.approved ? block.run : undefined
+  const run = useChatRun(block.approved ? block.run : undefined)
   return (
     <section
       role={run?.status === 'failed' ? 'alert' : 'status'}
@@ -149,6 +150,15 @@ function stepStates(run: ChatRun, steps: RunStep[]): StepState[] {
 
 const RUN_STATE: Record<ChatRun['status'], string> = { queued: 'Waiting to start', running: 'Running', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled' }
 
+/** The transcript places the card and keeps its history. While it reports an active run, read progress from the build itself. */
+function useChatRun(run: ChatRun): ChatRun
+function useChatRun(run: ChatRun | undefined): ChatRun | undefined
+function useChatRun(run: ChatRun | undefined): ChatRun | undefined {
+  const live = run?.status === 'queued' || run?.status === 'running'
+  const current = useRun(run?.buildId, live ? run.id : undefined)
+  return run && current ? { ...run, ...current } : run
+}
+
 /** A run's state, how long it took and the link to its log, for a card's header. */
 function RunMeta({ run }: { run: ChatRun }) {
   const live = run.status === 'queued' || run.status === 'running'
@@ -201,7 +211,7 @@ function RunSteps({ run }: { run: ChatRun }) {
 
 /** A build run of this session (its trials, or an image build), its steps updating as the server reports them; the log is on the Builds page. */
 export function BuildRunCard({ block }: { block: RunBlock }) {
-  const { run } = block
+  const run = useChatRun(block.run)
   const title = `${run.kind === 'image' ? 'Building the machine' : 'Trial run'} · ${run.buildName}`
   return (
     <section role={run.status === 'failed' ? 'alert' : 'status'} aria-label={`${title}: ${RUN_STATE[run.status]}`} data-testid="build-run" data-status={run.status} className={cn(CARD, 'pb-1.5')}>

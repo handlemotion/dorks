@@ -720,7 +720,14 @@ export class DorksClient {
   }
 
   runs(buildId: string) {
-    return this.query<RunView[]>(`runs:${buildId}`, () => this.api.listRuns(buildId));
+    return this.query<RunView[]>(`runs:${buildId}`, async () => {
+      try {
+        return await this.api.listRuns(buildId);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return [];
+        throw e;
+      }
+    });
   }
 
   /** Automations (docs/automations.md), refreshed by the live stream. */
