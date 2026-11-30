@@ -2,6 +2,10 @@
 
 Start with [docs/development.md](docs/development.md) (layout, dev loop, tests) and [docs/architecture.md](docs/architecture.md) (the contract between server, web, bridge and desktop shell). For any UI work, read [DESIGN.md](DESIGN.md) first: the layout, spacing, components and checks the app's design follows.
 
+## Keep the conversation out of the repo
+
+**Never write details of your conversation with the user into the repo**: not in docs, code, comments, tests, commit messages, changesets or PR bodies. That covers what they asked for, how they phrased it, who asked, screenshots, other chats and the back-and-forth that led to a change. Describe what the code does and why it is built that way, as if no conversation happened ("the PR's opener leads it", not "the owner asked that one chat take responsibility"). Paraphrase a requirement as a design fact, never as a request.
+
 ## Branching
 
 - Branch from and target `main` by default.
