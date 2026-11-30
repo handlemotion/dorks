@@ -1,5 +1,27 @@
 # @dorks/desktop
 
+## 0.26.0
+
+### Minor Changes
+
+- [#451](https://github.com/handlemotion/dorks/pull/451) [`49b0efa`](https://github.com/handlemotion/dorks/commit/49b0efa258d7967bf0f9007eda17df2ddf3c8287) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents in cloud sessions can now ask to run a command or read a file on your Mac, as local sessions can: you allow it once per session from the chat, and your Mac's "Agents can ask" setting still applies.
+
+- [#448](https://github.com/handlemotion/dorks/pull/448) [`254fb39`](https://github.com/handlemotion/dorks/commit/254fb392a21fdb477cb370064d90ddef661ba288) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Verification's production database now belongs to each build: set its read-only URL, see its masked copy's status and review its masking on the build's page. Settings › Verification keeps only where copies are kept, the nightly refresh, the allowance and deleting every copy.
+
+### Patch Changes
+
+- [#453](https://github.com/handlemotion/dorks/pull/453) [`13d817d`](https://github.com/handlemotion/dorks/commit/13d817dd3186afcf4e356502cc12f56ae28d8088) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Files an agent links in its answer now show with a file icon and open from its sandbox in Chat details, and agents are told to inline short snippets and link longer files instead of naming bare paths.
+
+- [#454](https://github.com/handlemotion/dorks/pull/454) [`c40e5bd`](https://github.com/handlemotion/dorks/commit/c40e5bde5640a310cb287cedad25ed976bacaf26) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A subagent running in the background keeps its line above the status line, with what it is doing, until it finishes, even after the turn that started it ended.
+
+- [#452](https://github.com/handlemotion/dorks/pull/452) [`4c0853e`](https://github.com/handlemotion/dorks/commit/4c0853e1dc554b6b6821495ff06b3fb3427c511f) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - In a running chat, the composer's controls (attach, where it runs, model, usage and send or stop) now sit in a row inside the message box, under the text. Both composers are rounder, with a black send button (white in dark mode) and a round, filled attach button. The model menu shows the agent's logo in grey and the effort as text (`Opus 5.5 Medium`). A new session without a chosen effort starts Opus 5.5 at medium.
+
+- [#450](https://github.com/handlemotion/dorks/pull/450) [`26cd6b3`](https://github.com/handlemotion/dorks/commit/26cd6b3cefb78fb3db89556d676d4873e71b7b7e) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Menu rows now match the sidebar's rows (same text colour, icons and hover), keyboard shortcuts are smaller and show modifier keys as icons, a destructive row keeps the grey hover with a red icon, and toast icons are filled.
+
+- [#447](https://github.com/handlemotion/dorks/pull/447) [`55a163b`](https://github.com/handlemotion/dorks/commit/55a163b0a080080085bc3721c7497b399d06a2d9) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Sentry automations now use the Sentry plugin's connection, so there is no separate Sentry form in Settings, and the project picker lists projects from every Sentry organization your token can see. A token saved in Settings before moves to the Sentry plugin on its own.
+
+- [#445](https://github.com/handlemotion/dorks/pull/445) [`4b182f0`](https://github.com/handlemotion/dorks/commit/4b182f0887907d98d32179b9a0d3c1bc1750bde1) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The card at the top of Settings › Verification is shorter.
+
 ## 0.25.2
 
 ### Patch Changes
