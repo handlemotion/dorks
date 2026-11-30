@@ -419,7 +419,8 @@ const TOOLS: Tool[] = [
       "restarting yours if it holds the port); the repository's .dorks/verification.json, when there is one, says what to start and load " +
       'instead. Committed, the result is posted as the "Dorks / Verification" check on the head commit; with uncommitted changes they ' +
       "are tested too, but no check is posted. Without `paths` it replays .dorks/load/ (verification_traffic writes one from production's " +
-      'traffic). `profile: "stress"` doubles the concurrency each round to find what breaks under load. Takes one to three minutes. ' +
+      'traffic). `profile: "stress"` doubles the concurrency each round to find what breaks under load. The tool can return preliminary ' +
+      "HTTP results while Cloud collects Sentry evidence and completes the check. Use dorks verification status with the run ID for the final verdict. " +
       "`check: true` is the quick look first (seconds, nothing posted, no data branches): the plan it would run and where it came from, the " +
       "service started once on this box's own data, each request sent once with its status (a 404 or 401 means the load is wrong). " +
       "With `check`, `plan` tries a plan before you save it (same fields as .dorks/verification.json or machine_draft verification). " +

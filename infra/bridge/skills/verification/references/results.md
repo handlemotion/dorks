@@ -1,6 +1,8 @@
 # Reading a run
 
-The result opens with the verdict and a title, then a table, one row per route, base → head: requests, p95 on the box (the
+Cloud-backed runs can return a preliminary HTTP result while Sentry is still ingesting. Use `dorks verification status <run-id>` to read the final result, or follow the pending GitHub check for a committed run.
+
+The final result opens with the verdict and a title, then a table, one row per route, base → head: requests, p95 on the box (the
 runner's own, per round), server p95 and queries per request (from Sentry, when it saw the requests), error rate, and what failed.
 A route needs 5 requests in a round to be judged ("too few" otherwise); no requests at all is **neutral**, never success.
 
