@@ -88,6 +88,8 @@ stopping; the gate is the backstop.
 
 ## Verification: A/B on the box (Dorks Teams)
 
+See [Verification fidelity](verification-fidelity.md) for what the check establishes and where stronger release evidence is needed.
+
 The PR gate (the bridge's PreToolUse hook, `hooks.ts`): opening a PR is where a change is checked, walk before run. First, was it tested against the running software (the testing judge, on the turn so far)? Then, on a box with the Verification engine, did a `verification_run` start on this commit? Each check refuses the PR once per commit with what to do; the agent does it, or opens the PR again when there is nothing to test or verify. A commit counts as verified once a run *reported* on it (a run that failed on the box, or a draft run on uncommitted changes, does not). A `git push` to the branch of an open PR is asked the same once per commit no run reported on, since it moves the PR past its check (Claude: the push is held once; Codex and the others: told right after it). The Stop-time testing gate still covers turns that change code without opening a PR, and edits made after a gated PR.
 
 ### Where production's data goes (Verification)
