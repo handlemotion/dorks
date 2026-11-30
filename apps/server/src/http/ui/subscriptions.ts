@@ -30,6 +30,7 @@ export const subscriptionRoutes: Routes = (api, app) => {
     "/api/dorks/:id/subscriptions",
     on((c) =>
       pr(c).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap(({ repo, number }) =>
           service((a) =>
             a.db.tx(() => {

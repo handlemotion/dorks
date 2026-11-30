@@ -347,6 +347,7 @@ describe("settings", () => {
       const r = slow(init);
       return new Promise<Response>((done) => (release = () => done(r))) as unknown as Response;
     };
+    await h.advance(61_000); // forced refreshes are one a minute per server
     const inFlight = mcpAccessToken(h.app, "omni", "access-2");
     await new Promise((r) => setTimeout(r, 0));
     await signOutMcp(h.app, "omni");

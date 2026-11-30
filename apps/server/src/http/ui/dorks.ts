@@ -118,7 +118,7 @@ export const dorkRoutes: Routes = (api, app) => {
   );
   api.delete(
     "/api/dorks/:id",
-    on((c) => ok(c)(service((a) => removeDork(a, id(c))))),
+    on((c) => ok(c)(drive(c).pipe(Effect.flatMap(() => service((a) => removeDork(a, id(c))))))),
   );
   api.post(
     "/api/dorks/:id/messages",
@@ -144,6 +144,7 @@ export const dorkRoutes: Routes = (api, app) => {
     "/api/dorks/:id/queue",
     on((c) =>
       body(c, QueueOrder).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => service((a) => reorderQueue(a, id(c), [...b.ids]))),
         ok(c),
       ),
@@ -151,7 +152,7 @@ export const dorkRoutes: Routes = (api, app) => {
   );
   api.delete(
     "/api/dorks/:id/queue/:qid",
-    on((c) => ok(c)(service((a) => takeQueued(a, id(c), c.req.param("qid") ?? "", false)))),
+    on((c) => ok(c)(drive(c).pipe(Effect.flatMap(() => service((a) => takeQueued(a, id(c), c.req.param("qid") ?? "", false)))))),
   );
   api.post(
     "/api/dorks/:id/queue/:qid/send",
@@ -159,7 +160,7 @@ export const dorkRoutes: Routes = (api, app) => {
   );
   api.post(
     "/api/dorks/:id/interrupt",
-    on((c) => ok(c)(service((a) => interrupt(a, id(c))))),
+    on((c) => ok(c)(drive(c).pipe(Effect.flatMap(() => service((a) => interrupt(a, id(c))))))),
   );
   api.post(
     "/api/dorks/:id/wake",
@@ -204,6 +205,7 @@ export const dorkRoutes: Routes = (api, app) => {
     "/api/dorks/:id/archive",
     on((c) =>
       body(c, Archived, "archived must be a boolean").pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => service((a) => setArchived(a, id(c), b.archived))),
         ok(c),
       ),
@@ -213,6 +215,7 @@ export const dorkRoutes: Routes = (api, app) => {
     "/api/dorks/:id/mode",
     on((c) =>
       body(c, Mode).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => service((a) => setMode(a, id(c), b.mode))),
         ok(c),
       ),
@@ -222,6 +225,7 @@ export const dorkRoutes: Routes = (api, app) => {
     "/api/dorks/:id/model",
     on((c) =>
       body(c, ModelChoice).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => service((a) => chooseModel(a, id(c), b.model, b.effort, b.fast))),
         ok(c),
       ),
@@ -231,6 +235,7 @@ export const dorkRoutes: Routes = (api, app) => {
     "/api/dorks/:id/codex-model",
     on((c) =>
       body(c, ModelChoice).pipe(
+        Effect.tap(() => drive(c)),
         Effect.flatMap((b) => service((a) => chooseCodexModel(a, id(c), str(b.model), str(b.effort)))),
         ok(c),
       ),

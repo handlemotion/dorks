@@ -238,3 +238,30 @@ describe("skills from this computer", () => {
     }
   });
 });
+
+describe("skills from this computer: a folder's links", () => {
+  it("never reads through a link out of the skill's folder (a cloned skill repo's `refs -> ~/.ssh`)", async () => {
+    const { readSkillDir } = await import("../src/lib/localSkills");
+    const home = mkdtempSync(join(tmpdir(), "dorks-skill-links-"));
+    try {
+      const store = join(home, "store", "deploy");
+      const linked = join(home, ".agents", "skills", "deploy");
+      mkdirSync(join(store, "docs"), { recursive: true });
+      mkdirSync(join(home, ".ssh"), { recursive: true });
+      mkdirSync(join(home, ".agents", "skills"), { recursive: true });
+      writeFileSync(join(home, ".ssh", "id_ed25519"), "PRIVATE KEY");
+      writeFileSync(join(store, "SKILL.md"), "---\nname: deploy\ndescription: Deploy.\n---\nDeploy.");
+      writeFileSync(join(store, "docs", "guide.md"), "guide");
+      symlinkSync(join(home, ".ssh"), join(store, "refs"));
+      symlinkSync(join(home, ".ssh", "id_ed25519"), join(store, "key.txt"));
+      symlinkSync(join(store, "docs", "guide.md"), join(store, "guide.md")); // a link inside the folder is fine
+      symlinkSync(store, linked); // and so is the folder itself being a link, as `npx skills` leaves it
+
+      const read = readSkillDir(linked);
+      expect(read?.skill.files.map((f) => f.path).sort()).toEqual(["SKILL.md", "docs/guide.md", "guide.md"]);
+      expect(JSON.stringify(read)).not.toContain("PRIVATE KEY");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

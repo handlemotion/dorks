@@ -21,6 +21,7 @@ import { checkWorkerRoom, createDork, interrupt, listDorks, removeDork, sendMess
 import { listBuilds } from "./builds";
 import { startRun } from "./buildRuns";
 import { githubRepos } from "./githubRepos";
+import { localOwner } from "./team";
 
 // Crews (docs/crew.md): the session tools behind both the external MCP server (http/mcp.ts, the owner) and the `crew` bridge op (a
 // coordinator or worker dork). Every dork a call names goes through `visible`, which only finds dorks in the caller's crew, so a
@@ -208,6 +209,7 @@ function send(app: App, scope: Scope, a: Args): CrewResult {
     const self = scope.self;
     if (text.length > MAX_NOTE_CHARS) fail("invalid", `Notes are at most ${MAX_NOTE_CHARS} characters; put long material in a PR or a file and point to it.`);
     if (note.archived) fail("archived", "That session is archived.");
+    if (note.location === "local" && !ownersSession(app, self)) fail("forbidden", "That session runs on its owner’s computer. Only their own sessions can leave it notes.");
     app.db.tx(() => {
       const sent = app.db.get<{ n: number }>("SELECT count(*) AS n FROM crew_inbox WHERE from_id = ? AND kind = 'note' AND created_at > ?", self.id, app.now() - 3_600_000)?.n ?? 0;
       if (sent >= MAX_NOTES_PER_HOUR) fail("limit", `You sent ${sent} notes in the last hour, the most allowed. Put the rest in your final answer.`);
@@ -221,6 +223,12 @@ function send(app: App, scope: Scope, a: Args): CrewResult {
   sendMessage(app, to.id, text, scope.who === "coordinator" ? { id: scope.self.id, title: scope.self.title } : undefined);
   return { tool: "dork_send", id: to.id, delivery: "message" };
 }
+
+/**
+ * Whether a session is this computer's owner's: a local one (only they start those), or one they started (no creator: before the
+ * computer was paired). A note to a local session runs a turn there, on the owner's computer, so a teammate's nerd may not leave one.
+ */
+const ownersSession = (app: App, d: DorkRow) => d.location === "local" || !d.createdBy || d.createdBy.id === localOwner(app)?.id;
 
 /** Waits until any (or all) of `ids` settle, or the time is up. Woken by every change to one of them; re-checked every 2 s anyway. */
 async function wait(app: App, scope: Scope, a: Args): Promise<CrewResult> {

@@ -14,7 +14,7 @@
     "@dorks/shared": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "effect": "4.1.2",
-    "hono": "^4.9.0",
+    "hono": "^4.13.16",
     "zod": "^4.6.5"
   },
   "devDependencies": {

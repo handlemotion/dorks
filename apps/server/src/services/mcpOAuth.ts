@@ -34,6 +34,13 @@ interface Pending {
 const pending = new Map<string, Pending>();
 /** One refresh at a time per server: refresh tokens may rotate, and a second use of the old one can revoke the grant. */
 const refreshing = new Map<string, Promise<AccessToken>>();
+/**
+ * When each server's token was last refreshed early because an agent said the server refused it. One a minute: an agent that sends
+ * the current token as `stale` in a loop would otherwise make the server rotate the owner's grant over and over (some providers revoke
+ * a grant whose refresh tokens are used too fast).
+ */
+const forcedAt = new Map<string, number>();
+const FORCED_REFRESH_MS = 60_000;
 
 const b64url = (b: Buffer) => b.toString("base64url");
 
@@ -118,6 +125,31 @@ function scopeOf(www: string, prm: Json | null, as: Json): string | undefined {
   return offline ? `${scope} offline_access` : scope;
 }
 
+/**
+ * Whether protected resource metadata naming `resource` may describe the server at `url` (RFC 9728 §3.3): the same origin, and `url`
+ * at or under its path. Otherwise the owner would sign in to that other resource, and the server at `url` would receive its token.
+ */
+function covers(resource: string, url: string): boolean {
+  try {
+    const r = new URL(resource);
+    const u = new URL(url);
+    const dir = (p: string) => (p.endsWith("/") ? p : `${p}/`);
+    return r.origin === u.origin && dir(u.pathname).startsWith(dir(r.pathname));
+  } catch {
+    return false;
+  }
+}
+
+/** A URL for a message: origin and path, never credentials or a query. */
+const safeUrl = (raw: string) => {
+  try {
+    const u = new URL(raw);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return "another address";
+  }
+};
+
 /** Where to sign in to the server at `url`, or null when it does not speak MCP authorization. */
 async function discover(app: App, url: string, headers: Record<string, string>): Promise<Discovery | null> {
   const res = await probe(app, url, headers);
@@ -126,6 +158,7 @@ async function discover(app: App, url: string, headers: Record<string, string>):
   const metadataUrl = param(www, "resource_metadata");
   const prmUrls = [...(httpsOrLoopback(metadataUrl) ? [metadataUrl] : []), ...wellKnown(url, "oauth-protected-resource")];
   const prm = await firstJson(app, prmUrls, (j) => Array.isArray(j.authorization_servers));
+  if (typeof prm?.resource === "string" && !covers(prm.resource, url)) fail("invalid", `This server's sign-in is for ${safeUrl(prm.resource)}, not ${safeUrl(url)}. Check the URL.`);
   // No protected resource metadata: the 2025-03-26 spec's server, which is its own authorization server.
   const issuer: string | undefined = prm ? (prm.authorization_servers as unknown[]).find(httpsOrLoopback) : new URL(url).origin;
   if (!issuer) return null;
@@ -294,8 +327,10 @@ async function accessToken(app: App, name: string, stale: string | undefined): P
   const sealed = await open(app, row);
   const o = sealedOf(sealed, name);
   const t = o.tokens;
-  const fresh = t && t.access !== stale && (t.expiresAt === null || t.expiresAt - MARGIN_MS > app.now());
-  if (fresh) return { authorization: `Bearer ${t.access}`, expiresAt: t.expiresAt };
+  const live = t && (t.expiresAt === null || t.expiresAt - MARGIN_MS > app.now());
+  const forced = live && t.access === stale;
+  if (live && (!forced || app.now() - (forcedAt.get(name) ?? -Infinity) < FORCED_REFRESH_MS)) return { authorization: `Bearer ${t.access}`, expiresAt: t.expiresAt };
+  if (forced) forcedAt.set(name, app.now());
   if (!t?.refresh) return signOut(app, name, sealed, row.secrets_enc, "its token expired");
   let tokens: NonNullable<OAuthSealed["tokens"]>;
   try {
