@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { bridgeSecret } from "@dorks/core/bridgeAuth";
+import { scrubTokenShapes } from "@dorks/shared";
 import { fail, type App } from "../app";
 import { getDork, runtimeOf, type DorkRow } from "../data";
 import { boatKey } from "./settings";
@@ -53,17 +54,6 @@ function target(app: App, callerId: string, debugId: unknown): DorkRow {
 
 // ---------------------------------------------------------------- scrubbing
 
-/** Well-known token shapes, for secrets this server never saw (one the agent was handed, or printed). `$1` keeps a prefix. */
-const TOKEN_SHAPES: [RegExp, string][] = [
-  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]"],
-  [/\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/g, "[redacted]"],
-  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, "[redacted]"],
-  [/\bAKIA[0-9A-Z]{16}\b/g, "[redacted]"],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "[redacted]"],
-  [/(\b[Bb]earer\s+)[A-Za-z0-9._~+/=-]{16,}/g, "$1[redacted]"],
-  [/([?&](?:_token|token|access_token|key|sig|signature)=)[^&\s"']+/g, "$1[redacted]"],
-];
-
 /** Scrubs `dork`'s secrets (none without one), the Boat key and well-known token shapes. Also feedback's (services/feedback.ts). */
 export async function scrubberFor(app: App, dork?: DorkRow): Promise<(text: string) => string> {
   const values = new Set<string>();
@@ -77,8 +67,7 @@ export async function scrubberFor(app: App, dork?: DorkRow): Promise<(text: stri
   return (text) => {
     let out = text;
     for (const s of sorted) if (out.includes(s)) out = out.split(s).join("[redacted]");
-    for (const [re, to] of TOKEN_SHAPES) out = out.replace(re, to);
-    return out;
+    return scrubTokenShapes(out);
   };
 }
 
