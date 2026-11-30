@@ -17,6 +17,7 @@ import { LocalAccessProvider } from './LocalRequest'
 import { QueuedMessages } from './QueuedMessages'
 import { SEND_KEY } from './Reply'
 import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
+import { rememberModel } from '../lib/lastModel'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, statusStep, subagents } from '../lib/progress'
@@ -407,7 +408,15 @@ export function SessionChat({
         disabled={dork.archived}
         error={[error, stop.error, queueing.error, extraError, modelSwitch.error].find(Boolean) ?? ''}
         agentLabel={dork.codexModel?.model}
-        picker={claudePicker(dork, settings?.claudeModels, (model, effort, fast) => void modelSwitch.run(() => actions.chooseModel(dorkId, model ?? null, effort ?? null, fast)))}
+        picker={claudePicker(
+          dork,
+          settings?.claudeModels,
+          (model, effort, fast) =>
+            void modelSwitch.run(async () => {
+              await actions.chooseModel(dorkId, model ?? null, effort ?? null, fast)
+              if (model && dork.provider !== 'opencode') rememberModel({ provider: dork.provider ?? 'claude', model, effort, fast })
+            }),
+        )}
         upload={actions.uploadImage}
         draftKey={dorkId}
         // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.

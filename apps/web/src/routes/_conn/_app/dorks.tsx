@@ -33,6 +33,7 @@ import { useMarkRead } from '../../../lib/markRead'
 import type { Environment, EnvironmentBuild } from '../../../components/EnvironmentPicker'
 import { initialEnvironment, rememberEnvironment } from '../../../lib/lastEnvironment'
 import { withImages, Composer, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
+import { lastModel, rememberModel, type ModelChoice as Choice } from '../../../lib/lastModel'
 import { startingEffort } from '../../../lib/effort'
 import { useChatShortcuts } from '../../../components/ChatActions'
 import { ChatMenu } from '../../../components/ChatMenu'
@@ -210,8 +211,6 @@ const agentGate = (provider: AgentProvider, claudeReady: boolean, codexReady: bo
   return { missing, notice: missing && ((provider === 'claude' && (codexReady || antigravityReady)) || provider === 'antigravity') }
 }
 
-type Choice = { model?: string; effort?: string; fast?: boolean }
-
 /**
  * The new session's model menu: Claude's models (what its agent last reported), or Antigravity's (what `agy models` listed for the
  * signed-in plan, on the server). OpenCode's are known once its sandbox is up: it starts on its default and changes from the thread.
@@ -222,10 +221,16 @@ function newSessionPicker(provider: AgentProvider, settings: ReturnType<typeof u
   if (provider === 'claude') {
     // Before Claude has reported the account's models (a first session, a cloud org), its known current ones: a real model and its efforts.
     const choices = claudeModelChoices(settings?.claudeModels)
-    const model = choice.model ?? preferredModel(choices)
-    const efforts = choices.find((c) => c.model === (model ?? 'default'))?.efforts ?? []
-    const effort = choice.effort && efforts.includes(choice.effort as never) ? choice.effort : claudeStartingEffort(choices, model)
-    return { choices, ...choice, model, effort, onChange: (model, effort, fast) => setChoice({ model, effort, fast }) }
+    const selected = choices.find((c) => c.model === choice.model)
+    const model = selected?.model ?? preferredModel(choices)
+    const effort = selected?.efforts.some((e) => e === choice.effort) ? choice.effort : claudeStartingEffort(choices, model)
+    return {
+      choices,
+      model,
+      effort,
+      fast: selected?.fast && choice.fast,
+      onChange: (model, effort, fast) => setChoice({ model, effort, fast }),
+    }
   }
   // Antigravity's list may not be known yet; a model from the menu's short list is chosen all the same (agy checks it at start).
   if (provider === 'antigravity') return { choices: settings?.antigravityModels ?? [], model: choice.model, onChange: (model) => setChoice({ model }) }
@@ -252,6 +257,22 @@ function startChoice(provider: AgentProvider, picker: ModelPicker | undefined): 
 
 /** The agent a new session starts on: Claude when it is connected, else the one that is. */
 const firstReady = (claude: boolean, codex: boolean, antigravity: boolean): AgentProvider => (claude ? 'claude' : codex ? 'codex' : antigravity ? 'antigravity' : 'claude')
+
+function useNewSessionModel(local: boolean, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean) {
+  const [selection, setSelection] = useState(lastModel)
+  const [pickedModel, setPickedModel] = useState(false)
+  const fallback = firstReady(claudeReady, codexReady, antigravityReady)
+  const savedProvider = selection?.provider
+  const provider = savedProvider && (pickedModel || local || !agentGate(savedProvider, claudeReady, codexReady, antigravityReady).missing) ? savedProvider : fallback
+  const choice = selection?.provider === provider ? selection : {}
+  const setProvider = (provider: AgentProvider, choice?: Choice) => {
+    const next = { provider, ...choice }
+    setPickedModel(true)
+    setSelection(next)
+    rememberModel(next)
+  }
+  return { provider, choice, setProvider }
+}
 
 /** Above the box: how to connect the agent picked, when another one is connected (with none, the setup checklist asks). */
 function AgentNotice({ provider }: { provider: AgentProvider }) {
@@ -305,8 +326,6 @@ function NewDork({
   const visit = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.href })
   const { actions } = useDorksClient()
   const settings = useSettings()
-  // Sent with the first message (the server checks it against the models the agent reported), then kept by the session.
-  const [choice, setChoice] = useState<{ model?: string; effort?: string; fast?: boolean }>({})
   const dorks = useDorks()
   const builds = useBuilds()
   // A session starts in a repository, so only built builds that hold one are offered.
@@ -319,19 +338,14 @@ function NewDork({
   const location = useNewSessionLocation(initialLocation)
   const local = location?.value === 'local'
   const [message, setMessage] = useDraft('new')
-  const [provider, pickProvider] = useState<AgentProvider>(() => firstReady(claudeReady, codexReady, antigravityReady))
-  // A model belongs to its agent: switching agents starts the new one on its default, or on the model picked with it.
-  const setProvider = (p: AgentProvider, next?: Choice) => {
-    if (p !== provider || next) setChoice(next ?? {})
-    pickProvider(p)
-  }
+  const { provider, choice, setProvider } = useNewSessionModel(local, claudeReady, codexReady, antigravityReady)
   const { run, pending, error } = usePending()
   // A local session's agent uses its CLI's own login on this computer, so none of Dorks' sign-ins gate it.
   const agent = local ? { missing: false, notice: false } : agentGate(provider, claudeReady, codexReady, antigravityReady)
   const mode = newSessionMode(initialRepo, initialMode)
   // Only a code session starts in its repository, so only its `@` menu has files to offer.
   const mentions = useMentions(provider, { repo: mode === 'code' ? repo || undefined : undefined })
-  const picker = newSessionPicker(provider, settings, choice, setChoice)
+  const picker = newSessionPicker(provider, settings, choice, (next) => setProvider(provider, next))
   return (
     <div className="[&>div]:max-w-none">
       {agent.notice && <AgentNotice provider={provider} />}
