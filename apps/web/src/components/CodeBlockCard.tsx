@@ -4,6 +4,7 @@ import { markdownPatch } from '../lib/markdownPatch'
 import { useTheme } from 'next-themes'
 import type { MarkdownCodeBlockProps } from '@dorks/ui/markdown'
 import { CodeBlockCopyButton } from '@dorks/ui/code-block'
+import { ChatContentCard, CHAT_CARD_ACTION } from './ChatContentCard'
 import { MermaidBlock } from './MermaidBlock'
 
 const LANG_EXT: Record<string, string> = {
@@ -65,26 +66,23 @@ function CodeCard({ code, language, incomplete }: MarkdownCodeBlockProps) {
   const surface = 'block [--diffs-bg:var(--surface)] [--diffs-font-family:var(--font-mono)] [--diffs-font-size:12px] [--diffs-line-height:20px] dark:[--diffs-bg:var(--background)]'
 
   return (
-    <div className="my-4 overflow-hidden rounded-[10px] border border-border bg-muted dark:bg-card">
-      <div className="flex h-8 items-center justify-between pr-1.5 pl-3 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate font-medium">{language || 'text'}</span>
-        <CodeBlockCopyButton value={trimmed} disabled={incomplete} className="size-6 rounded-[6px] text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground" />
-      </div>
-      <div className="-mx-px -mb-px overflow-hidden rounded-[10px] border border-border bg-surface dark:bg-background">
-        {/* Plain text in the same box until Pierre has loaded (only the first code block after the app starts waits for it). */}
-        {patch ? (
-          <PatchDiff
-            patch={patch.patch}
-            options={{ ...options, diffStyle: 'unified', hunkSeparators: 'simple', overflow: 'wrap', lineDiffType: patch.numbered ? 'word-alt' : 'none' }}
-            // A sketch's lines are not edits of one another: no word-level pairing, which needs the diff off the shared worker pool.
-            pool={patch.numbered}
-            fallback={fallback}
-            className={surface}
-          />
-        ) : (
-          <File file={file} options={options} fallback={fallback} className={surface} />
-        )}
-      </div>
-    </div>
+    <ChatContentCard
+      label={<span className="min-w-0 truncate font-medium">{language || 'text'}</span>}
+      action={<CodeBlockCopyButton value={trimmed} disabled={incomplete} className={CHAT_CARD_ACTION} />}
+    >
+      {/* Plain text in the same box until Pierre has loaded (only the first code block after the app starts waits for it). */}
+      {patch ? (
+        <PatchDiff
+          patch={patch.patch}
+          options={{ ...options, diffStyle: 'unified', hunkSeparators: 'simple', overflow: 'wrap', lineDiffType: patch.numbered ? 'word-alt' : 'none' }}
+          // A sketch's lines are not edits of one another: no word-level pairing, which needs the diff off the shared worker pool.
+          pool={patch.numbered}
+          fallback={fallback}
+          className={surface}
+        />
+      ) : (
+        <File file={file} options={options} fallback={fallback} className={surface} />
+      )}
+    </ChatContentCard>
   )
 }

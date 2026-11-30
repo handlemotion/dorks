@@ -329,6 +329,7 @@ function PreviewBar({
   server,
   path,
   onBack,
+  backLabel = 'All artifacts',
   onReload,
   device,
   onDevice,
@@ -336,6 +337,7 @@ function PreviewBar({
   server: PreviewServer
   path: string
   onBack: () => void
+  backLabel?: string
   onReload: () => void
   device: Device
   onDevice: (d: Device) => void
@@ -344,8 +346,8 @@ function PreviewBar({
     <>
       {/* Same rhythm as the tab row above: 30px buttons, icons in line with the tab icons and the hide button (measured: same left and right edges). */}
       <div className="flex h-10 shrink-0 items-center gap-0.5 border-b px-(--details-edge)">
-        <Tip label="All artifacts">
-          <Button variant="ghost" size="icon-sm" className={BAR_BUTTON} aria-label="All artifacts" onClick={onBack}>
+        <Tip label={backLabel}>
+          <Button variant="ghost" size="icon-sm" className={BAR_BUTTON} aria-label={backLabel} onClick={onBack}>
             <ArrowLeftIcon />
           </Button>
         </Tip>
@@ -442,7 +444,19 @@ export function RailDivider() {
  * postMessage, since the page is on another origin. A same-origin page (the dev demo) has no overlay: there only the element picker
  * works, with React Grab's primitives reaching into the frame, and the pick goes to `onGrab`.
  */
-export function PreviewBrowser({ server, onBack, onGrab, session }: { server: PreviewServer; onBack: () => void; onGrab?: (snippet: string) => void; session?: PreviewSession }) {
+export function PreviewBrowser({
+  server,
+  onBack,
+  backLabel,
+  onGrab,
+  session,
+}: {
+  server: PreviewServer
+  onBack: () => void
+  backLabel?: string
+  onGrab?: (snippet: string) => void
+  session?: PreviewSession
+}) {
   const maybeClient = useOptionalDorksClient()
   // Only a preview with a session talks to the server; the dev demo renders this without a client.
   const client = session ? maybeClient : null
@@ -537,7 +551,7 @@ export function PreviewBrowser({ server, onBack, onGrab, session }: { server: Pr
 
   return (
     <>
-      <PreviewBar server={server} path={tools ? overlay.path : '/'} onBack={onBack} onReload={() => setReloads((n) => n + 1)} device={device} onDevice={setDevice} />
+      <PreviewBar server={server} path={tools ? overlay.path : '/'} onBack={onBack} backLabel={backLabel} onReload={() => setReloads((n) => n + 1)} device={device} onDevice={setDevice} />
       <div className={`relative flex min-h-0 flex-1 flex-col ${BACKDROP}`}>
         <div ref={area} className="relative min-h-0 flex-1" style={{ margin: `${MARGIN + ruled}px ${MARGIN}px 0 ${MARGIN + ruled}px` }}>
           <div

@@ -12,7 +12,7 @@ import { ChatMessages } from '../components/ChatBlock'
 import { ChatToc } from '../components/ChatToc'
 import { ChatDetails } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
-import { ChatSplit, ShowDetailsButton, useDetailsOpen } from '../components/chat-details/layout'
+import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../components/chat-details/layout'
 import type { ChatDetailsData } from '../components/chat-details/types'
 import type { WorkspaceSource } from '../components/chat-details/Files'
 import type { PullRequestPanelData } from '../components/PullRequestPanel'
@@ -615,6 +615,7 @@ export function Demo() {
   const [repo, setRepo] = useState('acme/demo')
   const [provider, setProvider] = useState<AgentProvider>('claude')
   const [detailsOpen, setDetailsOpen] = useDetailsOpen()
+  const wide = useWide()
   const [reply, setReply] = useState<Reply>()
   const [demoPr, setDemoPr] = useState(DEMO_PR)
   const demoPullRequest: PullRequestPanelData = {
@@ -649,10 +650,12 @@ export function Demo() {
   }
   const demoPreviews = {
     servers: details.previews ?? [],
-    onOpen: (url: string) => {
-      requestPreview(url)
-      setDetailsOpen(true)
-    },
+    onOpen: wide
+      ? (url: string) => {
+          requestPreview(url)
+          setDetailsOpen(true)
+        }
+      : undefined,
   }
   const stop = () => {
     setStopped(true)
