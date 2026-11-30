@@ -236,7 +236,7 @@ function Privacy({ view }: { view: VerificationView }) {
   const own = view.mode === 'connect' || (view.neon.connected && view.mode !== 'hosted')
   return (
     <SettingsFeatureCard
-      graphic={<VerificationScene run={STACK} tone="white" className="h-60 w-auto max-w-full" />}
+      graphic={<VerificationScene run={STACK} tone="white" className="h-40 w-auto max-w-full" />}
       graphicClassName="bg-emerald-600 dark:bg-emerald-700"
       title="Sessions use a masked copy of production"
       description={

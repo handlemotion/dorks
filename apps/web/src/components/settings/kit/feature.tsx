@@ -22,7 +22,7 @@ export function SettingsFeatureCard({
 }) {
   return (
     <section className="grid min-w-0 gap-2 rounded-[8px] border border-border bg-surface p-2 sm:grid-cols-2 dark:border-transparent">
-      <div aria-hidden className={cn('flex min-h-44 items-center justify-center overflow-hidden rounded-[6px] bg-app p-2', graphicClassName)}>
+      <div aria-hidden className={cn('flex min-h-40 items-center justify-center overflow-hidden rounded-[6px] bg-app p-2', graphicClassName)}>
         {graphic}
       </div>
       <div className="flex min-w-0 flex-col items-start gap-1.5 px-3 pt-2 pb-3">
