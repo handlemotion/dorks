@@ -70,7 +70,13 @@ export type GithubTrigger = z.infer<typeof githubTrigger>;
 export const sentryTrigger = z.object({
   kind: z.literal("sentry"),
   event: z.enum(SENTRY_EVENTS),
-  /** The Sentry project's slug, in the organization saved in Settings. */
+  /** The Sentry organization's slug; absent: the only organization the `sentry` plugin's token sees. */
+  org: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9_-]{0,99}$/i, "not a Sentry organization")
+    .optional(),
+  /** The Sentry project's slug, in `org`. */
   project: z
     .string()
     .trim()

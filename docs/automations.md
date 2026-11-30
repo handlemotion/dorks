@@ -23,7 +23,7 @@ which named none, are retired with chat mode: the migration paused them, docs/mo
 | `issue_opened` | An issue opened (pull requests left out) | The issue and its text, quoted as the author's, not the owner's |
 | `comment` | A conversation comment on an issue or pull request | The comment, quoted the same way |
 
-| `sentry_issue` (`project`, optional `environment`) | A new unresolved issue in the Sentry project (monitor issues left out) | The issue, its link, level, and its latest event in short (exception, in-app frames, request, release), quoted as untrusted |
+| `sentry_issue` (`project`, optional `org` and `environment`) | A new unresolved issue in the Sentry project (monitor issues left out) | The issue, its link, level, and its latest event in short (exception, in-app frames, request, release), quoted as untrusted |
 | `sentry_spike` (also `threshold`, default 100) | An unresolved issue with at least `threshold` events in the last hour: an error storm that may mean downtime | Same, with the count |
 | `sentry_monitor` | An uptime or cron monitor's issue becomes unresolved: a new failure, or one that came back | Same |
 
@@ -54,13 +54,23 @@ is public, and why it could not be read). A repository the login cannot see is s
 
 ## Sentry
 
-Settings, Sentry holds a personal auth token (`org:read`, `project:read`, `event:read`), the organization's slug and, for a self-hosted
-Sentry, its URL. Saving checks the token against the organization and learns its region (`links.regionUrl`, so EU organizations read
-from `de.sentry.io`); the token is stored encrypted like the Claude token and never reaches a sandbox. `settingsView` returns only
-`sentry: {connected, org, url}`.
+Sentry triggers read with the **Sentry plugin**: the `sentry` MCP server that Plugins saves from its catalog (a user auth token with
+`org:read`, `project:read` and `event:read`, sent to `mcp.sentry.dev` as `Authorization: Sentry-Bearer <token>`). There is no separate
+Sentry connection: the watcher opens that server's sealed values on the server and reads the token from its `Authorization` header (any
+scheme), or from a local `@sentry/mcp-server`'s `SENTRY_ACCESS_TOKEN` (with `SENTRY_HOST` for a self-hosted Sentry). A plugin signed in
+with OAuth carries a token only the MCP server accepts, so the automation says to connect it with a token. The token never reaches a
+sandbox through Sentry triggers; the agent gets the plugin's tools as it gets every plugin's (`mcp__sentry__*`).
+
+The token's organizations come from `GET /api/0/organizations/` on sentry.io (or the self-hosted URL), each with its region
+(`links.regionUrl`, so EU organizations read from `de.sentry.io`). A trigger keeps `org`, set by the project picker; a trigger without
+one uses the token's only organization (and says to pick the project again when the token sees several). The shared code is
+`apps/server/src/lib/sentryWatch.ts` (connection, organizations, watches, events, the run's text), which dorks-cloud imports unchanged.
+
+Before this, Settings held a Sentry token, organization and URL. On start, a token still there becomes the `sentry` plugin (unless one
+exists), Sentry triggers without `org` get the saved organization, and the Settings columns are cleared.
 
 No webhooks here either: one `automation-sentry` job reads, every minute, each project and environment an active automation watches
-(`sentry_watch`, keyed `<project>|<environment>`), from the organization issues list (`GET /organizations/:org/issues/?project=<id>`):
+(`sentry_watch`, keyed `<org>/<project>|<environment>`, the org empty when the trigger names none), from the organization issues list (`GET /organizations/:org/issues/?project=<id>`):
 
 - **New issues:** `is:unresolved`, `sort=new`, the last 24 hours. An issue id not seen before is new; the ids are remembered.
 - **Spikes:** `is:unresolved`, `sort=freq`, `statsPeriod=1h`: each issue's `count` is its events in that hour. An issue at or over a
@@ -70,9 +80,10 @@ No webhooks here either: one `automation-sentry` job reads, every minute, each p
 The first read of each list is its baseline, as for GitHub. For an event that will start a run, the watcher reads the issue's latest
 event and gives the agent a short digest. On top of the guards below, an automation does not run again for the same issue while its
 session for it works, nor within an hour. A project the token cannot read is shown on its automations (`<project> on Sentry`), and so is
-Sentry not being connected. The agent gets no Sentry token; to let it read more, add a `SENTRY_AUTH_TOKEN` shared variable.
+the Sentry plugin missing or holding no token. Saving or removing the `sentry` plugin makes the watcher look at once.
 
-`GET /api/sentry/projects` lists the organization's projects for the trigger editor (`not_configured` until Sentry is connected).
+`GET /api/sentry/projects` lists `{projects: [{org, slug, name, platform}]}`, every project of every organization the token sees, for the
+trigger editor (`not_configured` until the Sentry plugin is saved).
 
 ## Guards
 
@@ -95,8 +106,8 @@ Migration 16 (`apps/server/src/migrations.ts`): `automations` (`name` unique cas
 `url`, `repo`, `number`, `dork_id`, `status` `started`/`failed`/`skipped`, `error`; the last 100 per automation are kept) and
 `automation_watch`. Deleting an automation deletes its runs; the sessions they started stay.
 
-The Sentry connection is in `settings` (`sentry_token_enc`, `sentry_org`, `sentry_url`, `sentry_api`) and the Sentry watcher's state
-in `sentry_watch` (a later migration).
+The Sentry watcher's state is in `sentry_watch` (a later migration). The `settings` columns `sentry_token_enc`, `sentry_org`,
+`sentry_url` and `sentry_api` are only read once, to move an old connection to the plugin.
 
 Limits: 50 automations, 10 triggers each, 20 logins per trigger, 20,000 characters of instructions.
 
@@ -120,4 +131,4 @@ each run linking to its session and to the PR, issue or comment.
 Live: `{"t":"automations"}` whenever an automation, a run or a watched repository's state changes; refetch what you show.
 
 The mock server (`pnpm dev:mock`) keeps automations in memory and supports Run now; schedules and events need the real server. It
-accepts any Sentry token (one starting with `bad` is rejected) and lists three made-up projects.
+lists three made-up projects while a `sentry` plugin is saved (it has one to start with).

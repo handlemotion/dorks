@@ -3,6 +3,7 @@ import { ChevronDownIcon, ClockIcon, FolderIcon, PlusIcon, Trash2Icon } from 'lu
 import { cn } from 'cn'
 import type { AutomationTrigger, GithubEvent, GithubTrigger, ScheduleEvery, ScheduleTrigger, SentryEvent, SentryTrigger } from '@dorks/client'
 import { useSentryProjects } from '@dorks/client/react'
+import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import { Command, CommandEmpty, CommandItem, CommandList, CommandMenuInput, CommandSeparator } from '@dorks/ui/command'
 import {
@@ -287,19 +288,25 @@ function GithubSentence({ trigger: t, onChange, repo, disabled }: { trigger: Git
   )
 }
 
-/** A Sentry project of the connected organization, or any slug typed in. */
-function ProjectChip({ project, onChange, disabled }: { project: string; onChange: (project: string) => void; disabled?: boolean }) {
+/** A Sentry project the `sentry` plugin's token sees (in any of its organizations), or any slug typed in. */
+function ProjectChip({ org, project, onChange, disabled }: { org?: string; project: string; onChange: (v: { org?: string; project: string }) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const navigate = useNavigate()
   const sentry = useSentryProjects()
-  const slugs = sentry?.projects.map((p) => p.slug) ?? []
+  const choices = sentry?.projects ?? []
+  // The organization shows only when the token sees more than one.
+  const several = new Set(choices.map((p) => p.org)).size > 1
+  const label = (o: string | undefined, slug: string) => (several && o ? `${o}/${slug}` : slug)
+  const current = project ? label(org, project) : ''
   const typed = query.trim().toLowerCase()
-  const matches = slugs.filter((s) => s !== project && (!typed || s.includes(typed))).slice(0, 100)
-  const canUseTyped = /^[a-z0-9][a-z0-9_-]*$/.test(typed) && !slugs.includes(typed) && typed !== project
-  const choose = (value: string) => {
-    onChange(value)
+  const matches = choices.filter((p) => label(p.org, p.slug) !== current && (!typed || label(p.org, p.slug).includes(typed))).slice(0, 100)
+  const canUseTyped = /^[a-z0-9][a-z0-9_-]*$/.test(typed) && !choices.some((p) => p.slug === typed) && typed !== project
+  const choose = (v: { org?: string; project: string }) => {
+    onChange(v)
     setOpen(false)
   }
+  const notConnected = !!sentry?.error && !choices.length
   return (
     <Popover
       open={open}
@@ -308,31 +315,41 @@ function ProjectChip({ project, onChange, disabled }: { project: string; onChang
         if (next) setQuery('')
       }}
     >
-      <PopoverTrigger disabled={disabled} aria-label={`Sentry project: ${project || 'Choose project'}`} className={cn(CHIP, !project && NEEDED)}>
-        <span className="truncate">{project || 'Choose project'}</span>
+      <PopoverTrigger disabled={disabled} aria-label={`Sentry project: ${current || 'Choose project'}`} className={cn(CHIP, !project && NEEDED)}>
+        <span className="truncate">{current || 'Choose project'}</span>
         <ChevronDownIcon />
       </PopoverTrigger>
       <PopoverContent align="start" className={`${MENU_POPUP_CLASS} w-72 gap-0 p-0`}>
         <Command shouldFilter={false} loop className="rounded-none bg-transparent p-0">
           <CommandMenuInput aria-label="Search Sentry projects" autoFocus value={query} onValueChange={setQuery} placeholder="Search projects…" />
           <CommandList className="max-h-72 p-1">
-            <CommandEmpty className="px-2 py-3 text-left text-xs text-muted-foreground">
-              {sentry?.error ?? (typed ? 'No projects match. Type a full slug to use it.' : 'Type a project slug.')}
-            </CommandEmpty>
+            {/* Why there are no projects to choose from stays in view even with a project already chosen. */}
+            {sentry?.error ? (
+              <div className="flex flex-col items-start gap-2 px-2 py-3 text-xs text-muted-foreground">
+                {sentry.error}
+                {notConnected && (
+                  <Button variant="outline" size="sm" onClick={() => void navigate({ to: '/plugins', search: { tab: 'plugins' } })}>
+                    Open Plugins
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <CommandEmpty className="px-2 py-3 text-left text-xs text-muted-foreground">{typed ? 'No projects match. Type a full slug to use it.' : 'Type a project slug.'}</CommandEmpty>
+            )}
             {canUseTyped && (
-              <CommandItem value={`use:${typed}`} onSelect={() => choose(typed)} className={REPO_ITEM}>
+              <CommandItem value={`use:${typed}`} onSelect={() => choose({ project: typed })} className={REPO_ITEM}>
                 <PlusIcon className="size-3.5 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">Use {typed}</span>
               </CommandItem>
             )}
-            {project && (!typed || project.includes(typed)) && (
-              <CommandItem value={project} data-checked="true" onSelect={() => choose(project)} className={REPO_ITEM}>
-                <span className="min-w-0 flex-1 truncate">{project}</span>
+            {current && (!typed || current.includes(typed)) && (
+              <CommandItem value={current} data-checked="true" onSelect={() => choose({ org, project })} className={REPO_ITEM}>
+                <span className="min-w-0 flex-1 truncate">{current}</span>
               </CommandItem>
             )}
-            {matches.map((s) => (
-              <CommandItem key={s} value={s} onSelect={() => choose(s)} className={REPO_ITEM}>
-                <span className="min-w-0 flex-1 truncate">{s}</span>
+            {matches.map((p) => (
+              <CommandItem key={`${p.org}/${p.slug}`} value={`${p.org}/${p.slug}`} onSelect={() => choose({ org: p.org, project: p.slug })} className={REPO_ITEM}>
+                <span className="min-w-0 flex-1 truncate">{label(p.org, p.slug)}</span>
               </CommandItem>
             ))}
           </CommandList>
@@ -348,7 +365,7 @@ function SentrySentence({ trigger: t, onChange, repo, disabled }: { trigger: Sen
       <Line>
         <ChipMenu label="Sentry event" value={t.event} options={SENTRY_EVENTS} onChange={(event) => onChange({ ...t, event })} disabled={disabled} />
         <Word>in</Word>
-        <ProjectChip project={t.project} onChange={(project) => onChange({ ...t, project })} disabled={disabled} />
+        <ProjectChip org={t.org} project={t.project} onChange={({ org, project }) => onChange({ ...t, org, project })} disabled={disabled} />
         <input
           aria-label="Environment"
           disabled={disabled}

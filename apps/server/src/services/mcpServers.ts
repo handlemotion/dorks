@@ -3,6 +3,8 @@ import { fail, OWNER, touch, type App } from "../app";
 import { aad, decrypt, encrypt } from "@dorks/core/crypto";
 import { enqueueConfigure, isAwake } from "../lifecycle/dispatch";
 import { asksForOAuth, type OAuthSealed } from "./mcpOAuth";
+import { SENTRY_PLUGIN } from "../lib/sentryWatch";
+import { kickSentryWatch } from "./automations";
 
 // MCP servers from Customize (docs/mcp.md): every agent gets them through the bridge's `configure` frame, next to the built-in `dorks`
 // server. Header and env values may be secrets, so they are sealed in one envelope per server and only opened for that frame.
@@ -174,6 +176,7 @@ export async function putMcpServer(app: App, name: string, input: Record<string,
     reconfigureAwake(app);
     touch(app, { t: "settings" });
   });
+  if (name === SENTRY_PLUGIN) kickSentryWatch(app); // Sentry triggers read with its token
   return { oauth };
 }
 
@@ -216,4 +219,5 @@ export function deleteMcpServer(app: App, name: string): void {
     reconfigureAwake(app);
     touch(app, { t: "settings" });
   });
+  if (name === SENTRY_PLUGIN) kickSentryWatch(app);
 }

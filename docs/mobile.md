@@ -180,7 +180,7 @@ server belongs to one org: a member's Mac (normally in its owner's personal org)
   load from `/cloud/servers/:id/images/:imageId`, outside `/api` like `/images/:id` (the image id is the capability). The relay and
   the server reached decide what the request may do (the relay allowlist, and the `x-dorks-actor` identity the relay adds).
 - **Settings on another server** follow your role there (`GET /api/me` through the relay, [cloud](cloud.md) "Roles"): an admin or owner
-  edits what the server allows over the relay (AI accounts, Boat, Sessions, Shared variables, Sentry); a member sees those pages read
+  edits what the server allows over the relay (AI accounts, Boat, Sessions, Shared variables); a member sees those pages read
   only; the setup checklist and the snapshot build are read only for everyone; what never crosses the relay (GitHub sign-in, Your
   computer, Phone, Antigravity's sign-in) is left out. Appearance and Dorks Cloud are this app's and always editable
   (`apps/web/src/components/settings/access.tsx`).

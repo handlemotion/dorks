@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createAutomation, getAutomationView, listRuns } from "../src/services/automations";
 import { sentryWatchOnce } from "../src/services/automationSentry";
+import { deleteMcpServer, putMcpServer } from "../src/services/mcpServers";
 import { updateSettings } from "../src/services/settings";
 import { fakeFetch, harness } from "./harness";
 
@@ -23,9 +24,10 @@ interface Issue {
 
 function sentry() {
   const state = { issues: [] as Issue[] };
-  const fetch = fakeFetch((url) => {
+  const fetch = fakeFetch((url, init) => {
+    if (new Headers(init?.headers).get("authorization") !== "Bearer tok") return new Response("{}", { status: 401 });
     const p = url.pathname;
-    if (url.host !== "us.sentry.io" && p === "/api/0/organizations/acme/") return Response.json({ slug: "acme", links: { regionUrl: "https://us.sentry.io" } });
+    if (url.host === "sentry.io" && p === "/api/0/organizations/") return Response.json([{ slug: "acme", links: { regionUrl: "https://us.sentry.io" } }]);
     if (url.host !== "us.sentry.io") return new Response("{}", { status: 404 });
     if (p === "/api/0/projects/acme/web/") return Response.json({ id: "42", slug: "web" });
     if (p === "/api/0/organizations/acme/issues/") {
@@ -68,7 +70,9 @@ function sentry() {
 async function setup() {
   const s = sentry();
   const h = harness({ fetch: s.fetch, config: { boxProvider: "sim" } });
-  await updateSettings(h.app, { claudeToken: "ct", githubConnected: true, sentryToken: "tok", sentryOrg: "acme" });
+  await updateSettings(h.app, { claudeToken: "ct", githubConnected: true });
+  // The Plugins catalog's Sentry entry, as it saves it.
+  await putMcpServer(h.app, "sentry", { transport: "http", url: "https://mcp.sentry.dev/mcp", headers: { Authorization: "Sentry-Bearer tok" } });
   let n = 0;
   const issue = (o: Partial<Issue> = {}) => {
     n++;
@@ -171,7 +175,7 @@ describe("sentry automations", () => {
     const id = createAutomation(t.h.app, { name: "x", instructions: "x", triggers: [{ kind: "sentry", event: "sentry_issue", project: "nope", repo: "octo/app" }] });
     await sentryWatchOnce(t.h.app);
     expect(getAutomationView(t.h.app, id).problems).toEqual([{ repo: "nope on Sentry", message: "Sentry has no project nope that your token can see." }]);
-    await updateSettings(t.h.app, { sentryToken: "" });
+    deleteMcpServer(t.h.app, "sentry");
     expect(getAutomationView(t.h.app, id).problems[0]?.repo).toBe("Sentry");
   });
 });

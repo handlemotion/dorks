@@ -16,7 +16,7 @@ import { MachinePage } from './MachinePage'
 // Every settings page, by the group it sits in in the settings sidebar. Personal: how the app looks and your Dorks Cloud account.
 // Workspace: the organization you work in now, what it connects to, how its sessions run, and (on this computer only) local access
 // and the phone. A page is several titled sections, listed in its table of contents; a section a workspace has no use for is left out
-// (Boat and the base snapshot without sandboxes, the GitHub app's installations outside the cloud, Sentry outside a team), and a page that cannot work there is not listed at all.
+// (Boat and the base snapshot without sandboxes, the GitHub app's installations outside the cloud), and a page that cannot work there is not listed at all.
 
 export const SETTINGS_PAGES = ['general', 'account', 'organization', 'billing', 'connections', 'sessions', 'machine', 'computer', 'verification'] as const
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number]

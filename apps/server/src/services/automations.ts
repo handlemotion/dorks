@@ -17,7 +17,7 @@ import { cancelTimer, hasTimer, setTimer } from "../lifecycle/dispatch";
 import { nextFire, validTimeZone } from "@dorks/core/schedule";
 import { createDork } from "./dorks";
 import { getBuild } from "./builds";
-import { readSettings } from "./settings";
+import { sentryWatchProblems } from "./automationSentry";
 import type { By } from "./team";
 
 // Automations (docs/automations.md): instructions an agent runs on a schedule, when something happens in a repository, or when the
@@ -94,6 +94,8 @@ function checkInput(app: App, input: unknown, selfId?: string): AutomationSpec {
     if (t.kind === "github") t.authors = [...new Set(t.authors.map((l) => l.trim()).filter(Boolean))];
     if (t.kind === "sentry") {
       t.project = t.project.toLowerCase();
+      if (t.org) t.org = t.org.toLowerCase();
+      else delete t.org;
       if (!t.environment) delete t.environment;
     }
   }
@@ -401,23 +403,11 @@ export function automationView(app: App, a: AutomationRow): AutomationView {
     nextRunAt: nextRunAt(a),
     lastRun: last ? runView(app, last) : null,
     recentRuns: app.db.get<{ n: number }>("SELECT count(*) AS n FROM automation_runs WHERE automation_id = ? AND created_at > ?", a.id, app.now() - WEEK_MS)?.n ?? 0,
-    problems: [...watched.filter((w) => w.error).map((w) => ({ repo: w.repo, message: w.error! })), ...sentryProblems(app, a)],
+    problems: [...watched.filter((w) => w.error).map((w) => ({ repo: w.repo, message: w.error! })), ...sentryWatchProblems(app, sentryTriggers(a))],
     publicRepos: watched.filter((w) => w.private === 0).map((w) => w.repo),
     createdAt,
     updatedAt,
   };
-}
-
-/** Why its Sentry triggers cannot watch: Sentry is not connected, or a project cannot be read. */
-function sentryProblems(app: App, a: AutomationRow): { repo: string; message: string }[] {
-  const triggers = sentryTriggers(a);
-  if (!triggers.length) return [];
-  const s = readSettings(app);
-  if (!s.sentryTokenEnc || !s.sentryOrg) return [{ repo: "Sentry", message: "Connect Sentry in Settings, Sentry, so its triggers can watch your projects." }];
-  const keys = [...new Set(triggers.map((t) => `${t.project.toLowerCase()}|${t.environment ?? ""}`))];
-  return app.db
-    .all<{ key: string; error: string | null }>(`SELECT key, error FROM sentry_watch WHERE error IS NOT NULL AND key IN (${keys.map(() => "?").join(", ")})`, ...keys)
-    .map((w) => ({ repo: `${w.key.split("|")[0]} on Sentry`, message: w.error! }));
 }
 
 export const listAutomations = (app: App): AutomationView[] => allAutomations(app).map((a) => automationView(app, a));

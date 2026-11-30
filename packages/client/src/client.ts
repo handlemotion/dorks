@@ -552,13 +552,13 @@ export class DorksClient {
     return this.query<string[]>("secrets", () => this.api.listSecrets());
   }
 
-  /** The connected Sentry organization's projects; `error` says why there are none. Refetched when settings change. */
+  /** The projects the `sentry` plugin's token sees; `error` says why there are none. Refetched when settings (and plugins) change. */
   sentryProjects() {
     return this.query<SentryProjects>("sentry-projects", async () => {
       try {
         return await this.api.getSentryProjects();
       } catch (e) {
-        if (e instanceof ApiError && e.code !== "forbidden") return { org: null, projects: [], error: e.message };
+        if (e instanceof ApiError && e.code !== "forbidden") return { projects: [], error: e.message };
         throw e;
       }
     });
