@@ -4,7 +4,7 @@ import { runHook } from "./hook-cli";
 import { RpcError, rpcCall } from "./rpc";
 import { readFileSync } from "node:fs";
 import { importTraffic, TrafficError } from "./traffic";
-import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, runCheck } from "./verification";
+import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, runCheck, type AbResult } from "./verification";
 
 // `dorks`: the agent-facing CLI. It is the bridge binary run under another name (see cli.ts) and talks to the running bridge over the
 // local RPC socket (DORKS_SOCK, set in the Claude child's environment).
@@ -33,6 +33,8 @@ const USAGE = `usage:
                            A/B the PR's base and head on this box; posts the Dorks / Verification check
   dorks verification check [--path /x]... [--plan plan.json]
                            quick look: the plan, its service started once, each request's status; posts nothing
+  dorks verification status [run-id]
+                           check the run's current result (exit 4 while Cloud finalizes it)
   dorks verification traffic <file> [--out .dorks/load/traffic.json] [--top N]
                            production traffic (HAR, access log, Sentry export) as a sanitized load file
 <pr> is https://github.com/owner/name/pull/12 or owner/name#12`;
@@ -138,6 +140,22 @@ function runTraffic(args: string[], io: Io): number {
   }
 }
 
+function verificationOutput(r: AbResult, io: Io): number {
+  io.out(describeAb(r) + "\n");
+  return r.pending ? 4 : r.verdict === "failure" ? 3 : 0;
+}
+
+async function verificationStatus(sock: string, runId: string | undefined, io: Io): Promise<number> {
+  const r = await rpcCall<(Omit<AbResult, "pending" | "dirty" | "notes"> & { state: string; draft?: boolean }) | null>(sock, "verification_ab", { action: "get", runId }, 30_000);
+  if (!r) {
+    io.err("dorks: no verification run found\n");
+    return 1;
+  }
+  if (r.state === "done" || r.state === "ingesting") return verificationOutput({ ...r, pending: r.state === "ingesting", dirty: r.draft === true, notes: [] }, io);
+  io.out(`Verification A/B run ${r.runId}: ${r.state}\n`);
+  return r.state === "aborted" ? 1 : 0;
+}
+
 /** `dorks telemetry …` and `dorks verification run …`: the telemetry_query and verification_run MCP tools, from a shell. */
 async function runVerification(group: string, verb: string | undefined, rest: string[], env: NodeJS.ProcessEnv, io: Io): Promise<number> {
   const sock = socketOf(env);
@@ -159,6 +177,7 @@ async function runVerification(group: string, verb: string | undefined, rest: st
       io.out((args.includes("--json") ? JSON.stringify(r, null, 2) : describeTelemetry(r)) + "\n");
       return 0;
     }
+    if (verb === "status") return await verificationStatus(sock, args[0], io);
     if (verb === "check") {
       const file = flag("plan");
       const r = await runCheck({
@@ -190,8 +209,7 @@ async function runVerification(group: string, verb: string | undefined, rest: st
       log: (s) => io.err(`${s}\n`),
       env,
     });
-    io.out(describeAb(r) + "\n");
-    return r.verdict === "failure" ? 3 : 0;
+    return verificationOutput(r, io);
   } catch (e) {
     io.err(`dorks: ${e instanceof PlanError ? e.message : describeRpcError(e)}\n`);
     return 1;

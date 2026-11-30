@@ -164,11 +164,13 @@ describe("verification A/B run", () => {
     const head = git("rev-parse", "HEAD");
     const calls: any[] = [];
     let reports = 0;
+    let background = true;
     const call = async (_op: string, a: any) => {
       calls.push(a);
       if (a.action === "start")
         return {
           runId: "run-1",
+          backgroundReport: background,
           environments: { base: "box-x-base", head: "box-x-head" },
           dsn: "https://k@o.ingest.sentry.io/1",
           sampleRate: 1,
@@ -178,6 +180,7 @@ describe("verification A/B run", () => {
         };
       if (a.action === "abort") return { state: "aborted" };
       if (a.action === "progress") return {};
+      if (a.background) return { state: "ingesting", verdict: "success", title: "No HTTP regression", summary: "| HTTP results |" };
       if (++reports === 1) return { state: "ingesting", seen: { base: 1, head: 0 }, sent: { base: 40, head: 40 } };
       return {
         runId: "run-1",
@@ -195,13 +198,15 @@ describe("verification A/B run", () => {
     expect(rep.base.sha).toBe(base);
     expect(rep.head.rounds).toHaveLength(2);
     expect(rep.base.rounds[0]["GET /v"].requests).toBe(20);
-    expect(calls.filter((c) => c.action === "report").map((c) => c.final)).toEqual([false, false]);
+    expect(calls.filter((c) => c.action === "report")).toHaveLength(1);
+    expect(rep.background).toBe(true);
     // The chat's card: the steps as they moved, and every one settled by the report.
     const progress = calls.filter((c) => c.action === "progress");
     expect(progress.some((c) => c.steps.find((s: any) => s.label === "Base")?.state === "running")).toBe(true);
     expect(rep.steps.map((s: any) => s.state)).toEqual(["passed", "passed", "skipped", "passed", "passed", "running", "pending"]);
     expect(r.verdict).toBe("success");
-    expect(describeAb(r)).toContain("https://github.com/acme/api/runs/1");
+    expect(describeAb(r)).toContain("preliminary HTTP result");
+    expect(describeAb(r)).toContain("dorks verification status run-1");
     expect(readFileSync(join(dir, "migrated.log"), "utf8").trim()).toBe("postgres://head-branch");
     // Base's checkout is kept for the next run (its setup too): the repository plus one worktree.
     const trees = git("worktree", "list", "--porcelain")
@@ -213,10 +218,12 @@ describe("verification A/B run", () => {
 
     // Uncommitted changes: head is the working tree, and the server is told it is a draft (no check).
     writeFileSync(join(dir, "server.mjs"), server("wip"));
-    reports = 1;
+    background = false;
     const d = await runAb({ dir, baseRef: "main", reportWaitMs: 60_000, call });
     expect(calls.filter((c) => c.action === "start").at(-1)).toEqual({ action: "start", baseSha: base, headSha: head, draft: true });
     expect(d.dirty).toBe(true);
+    expect(d.pending).toBe(false);
+    expect(reports).toBe(2);
     expect(describeAb(d)).toMatch(/uncommitted changes, so no check was posted/);
 
     // Something else holds the port: refused (it would be measured instead), and the run's branches are given back.

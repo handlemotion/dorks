@@ -563,6 +563,7 @@ export type AbOptions = {
 };
 export type AbResult = {
   runId: string;
+  pending: boolean;
   verdict: string;
   title: string;
   summary: string;
@@ -616,6 +617,7 @@ const NO_SENTRY_MS = 45_000;
 
 type Started = {
   runId: string;
+  backgroundReport?: boolean;
   environments: { base: string; head: string } | null;
   dsn: string | null;
   sampleRate: number;
@@ -756,6 +758,12 @@ async function reportUntilIngested(report: (final: boolean) => Promise<any>, wai
   return r.state === "ingesting" ? report(true) : r;
 }
 
+function submitReport(started: Started, report: (final: boolean) => Promise<any>, waitMs: number | undefined, log: (s: string) => void, notes: string[]) {
+  if (started.backgroundReport) return report(false);
+  if (!started.environments) return report(true);
+  return reportUntilIngested(report, waitMs ?? 180_000, log, notes);
+}
+
 /** Frees the run's port: a build service on it is stopped (and started again after the run); anything else is the agent's to stop. */
 async function freePort(port: number, services: ServiceControl | undefined, log: (s: string) => void): Promise<string | null> {
   if (!(await listening(port))) return null;
@@ -891,12 +899,23 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
         base: { sha: baseSha, rounds: base.rounds },
         head: { sha: headSha, rounds: head.rounds },
         final,
+        background: started.backgroundReport,
         ...draft,
         steps: steps.steps,
       });
-    const r = started.environments ? await reportUntilIngested(report, o.reportWaitMs ?? 180_000, log, notes) : await report(true);
+    const r = await submitReport(started, report, o.reportWaitMs, log, notes);
     if (dirty) notes.push("Head was your working tree with uncommitted changes, so no check was posted. Commit and run again to post it on the PR.");
-    return { runId: started.runId, verdict: r.verdict, title: r.title, summary: r.summary, checkUrl: r.checkUrl ?? null, checkNote: r.checkNote ?? null, dirty, notes };
+    return {
+      runId: started.runId,
+      pending: r.state === "ingesting",
+      verdict: r.verdict,
+      title: r.title,
+      summary: r.summary,
+      checkUrl: r.checkUrl ?? null,
+      checkNote: r.checkNote ?? null,
+      dirty,
+      notes,
+    };
   } catch (e) {
     await abortRun(o, started.runId, steps, e);
     throw e;
@@ -1064,9 +1083,19 @@ export async function boxDeps(call: (method: string, params: unknown, timeoutMs?
 }
 
 export function describeAb(r: AbResult): string {
+  if (r.pending)
+    return [
+      `Verification A/B run ${r.runId}: preliminary HTTP result, ${r.verdict.toUpperCase()}, ${r.title}`,
+      `Cloud is finalizing the run. Check the final verdict with dorks verification status ${r.runId}.`,
+      ...(r.checkUrl ? [`GitHub check: ${r.checkUrl}`] : []),
+      ...r.notes.map((n) => `Note: ${n}`),
+      "",
+      r.summary,
+    ].join("\n");
   return [
     `Verification A/B run ${r.runId}: ${r.verdict.toUpperCase()}, ${r.title}`,
-    r.checkUrl ? `Posted as the "Dorks / Verification" check: ${r.checkUrl}` : r.dirty ? "" : `No check posted${r.checkNote ? `: ${r.checkNote}` : ""}`,
+    r.checkUrl ? `GitHub check: ${r.checkUrl}` : r.dirty ? "" : "No check posted.",
+    ...(r.checkNote && !r.dirty ? [`Note: ${r.checkNote}`] : []),
     ...r.notes.map((n) => `Note: ${n}`),
     "",
     r.summary,
