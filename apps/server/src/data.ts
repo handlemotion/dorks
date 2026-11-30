@@ -59,6 +59,10 @@ export interface DorkRow {
   parentId?: string;
   /** An emoji the owner picked for a coordinator. */
   icon?: string;
+  /** What the agent says it is doing, or what it needs (`status_set`, docs/crew.md). */
+  statusNote?: string;
+  /** The agent said it waits on the owner (`status_set`); cleared by the next message it gets. */
+  statusNeedsYou: boolean;
   deleting: boolean;
   /** When the agent last finished a turn; the chat is unread while this is newer than `readAt`. */
   repliedAt?: number;
@@ -135,6 +139,8 @@ export const dorkOf = (r: Row): DorkRow => ({
   location: r.location === "local" ? "local" : "cloud",
   parentId: u(r.parent_id as string | null),
   icon: u(r.icon as string | null),
+  statusNote: u(r.status_note as string | null),
+  statusNeedsYou: bool(r.status_needs_you),
   deleting: bool(r.deleting),
   repliedAt: u(r.replied_at as number | null),
   readAt: u(r.read_at as number | null),
@@ -186,17 +192,28 @@ export const prStateOf = (db: Db, d: DorkRow): "open" | "merged" | "closed" | un
     ? (db.get<{ state: string }>("SELECT state FROM pr_subscriptions WHERE dork_id = ? AND url = ? ORDER BY id DESC LIMIT 1", d.id, d.prUrl)?.state as "open" | "merged" | "closed" | undefined)
     : undefined;
 
+/** Why a dork waits on the owner (`Dork.attention`): what the owner has to do, in the words of the request. */
+export type Attention = { kind: "input" | "computer" | "merge" | "build" | "agent"; text: string };
+
 /**
- * True when the dork is waiting on the owner: a pending computer-access, secure-input or merge request, or a submitted build draft awaiting
- * approval. A failed ship is not one: the agent is woken with `ship_failed` and handles it (docs/shipping.md).
+ * Why the dork is waiting on the owner, or undefined: a pending secure-input, computer-access or merge request, a submitted build draft
+ * awaiting approval, or the agent itself saying it needs them (`status_set`, docs/crew.md). A failed ship is not one: the agent is woken
+ * with `ship_failed` and handles it (docs/shipping.md).
  */
-export const needsAttentionOf = (db: Db, dorkId: string): boolean =>
-  Boolean(
-    db.get<{ one: number }>("SELECT 1 AS one FROM local_requests WHERE dork_id = ? AND status = 'pending' LIMIT 1", dorkId) ??
-    db.get<{ one: number }>("SELECT 1 AS one FROM input_requests WHERE dork_id = ? AND status = 'pending' LIMIT 1", dorkId) ??
-    db.get<{ one: number }>("SELECT 1 AS one FROM merge_requests WHERE dork_id = ? AND status = 'pending' LIMIT 1", dorkId) ??
-    db.get<{ one: number }>("SELECT 1 AS one FROM build_drafts WHERE dork_id = ? AND status = 'submitted' LIMIT 1", dorkId),
-  );
+export function attentionOf(db: Db, dorkId: string): Attention | undefined {
+  const input = db.get<{ title: string }>("SELECT title FROM input_requests WHERE dork_id = ? AND status = 'pending' ORDER BY created_at LIMIT 1", dorkId);
+  if (input) return { kind: "input", text: input.title };
+  const local = db.get<{ reason: string }>("SELECT reason FROM local_requests WHERE dork_id = ? AND status = 'pending' LIMIT 1", dorkId);
+  if (local) return { kind: "computer", text: local.reason };
+  const merge = db.get<{ title: string; number: number }>("SELECT title, number FROM merge_requests WHERE dork_id = ? AND status = 'pending' ORDER BY created_at LIMIT 1", dorkId);
+  if (merge) return { kind: "merge", text: `Merge #${merge.number}: ${merge.title}` };
+  if (db.get<{ one: number }>("SELECT 1 AS one FROM build_drafts WHERE dork_id = ? AND status = 'submitted' LIMIT 1", dorkId)) return { kind: "build", text: "Approve a machine change" };
+  const own = db.get<{ status_note: string | null; status_needs_you: number }>("SELECT status_note, status_needs_you FROM dorks WHERE id = ?", dorkId);
+  if (own?.status_needs_you) return { kind: "agent", text: own.status_note ?? "Needs you" };
+  return undefined;
+}
+
+export const needsAttentionOf = (db: Db, dorkId: string): boolean => attentionOf(db, dorkId) !== undefined;
 
 /** The agent finished a turn the owner has not read yet. */
 export const isUnread = (d: Pick<DorkRow, "repliedAt" | "readAt">): boolean => d.repliedAt !== undefined && d.repliedAt > (d.readAt ?? 0);
@@ -211,7 +228,7 @@ export const queuedMessagesOf = (db: Db, dorkId: string): QueuedMessage[] =>
     return { id: r.id as string, text: r.text as string, createdAt: r.created_at as number, ...(by ? { by: { id: by.id, name: by.name } } : {}) };
   });
 
-export const dorkView = (d: DorkRow, prState?: "open" | "merged" | "closed", needsAttention?: boolean, queue?: QueuedMessage[], prs?: SessionPr[]) => ({
+export const dorkView = (d: DorkRow, prState?: "open" | "merged" | "closed", attention?: Attention | boolean, queue?: QueuedMessage[], prs?: SessionPr[]) => ({
   id: d.id,
   title: d.title,
   repo: d.repo,
@@ -225,7 +242,10 @@ export const dorkView = (d: DorkRow, prState?: "open" | "merged" | "closed", nee
   prUrl: d.prUrl,
   prState,
   ...(prs?.length ? { prs } : {}),
-  ...(needsAttention ? { needsAttention: true } : {}),
+  ...(attention ? { needsAttention: true } : {}),
+  ...(typeof attention === "object" ? { attention } : {}),
+  // What the agent says it is doing (`status_set`, docs/crew.md); shown while it works or waits on the owner.
+  ...(d.statusNote ? { statusNote: d.statusNote } : {}),
   ...(isUnread(d) ? { unread: true } : {}),
   // A single dork's read also carries what its composer offers: queued messages and the agent's commands.
   ...(queue ? { queue, commands: d.agentCommands ?? [] } : {}),

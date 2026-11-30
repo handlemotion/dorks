@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDork, useDorks, useDorksClient, usePullRequest } from '@dorks/client/react'
-import { ArchiveIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon, XIcon } from 'lucide-react'
+import { ArchiveIcon, ChevronDownIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 import { Tabs, TabsContent, TabsList } from '@dorks/ui/tabs'
 import { toast } from 'sonner'
 import { Artifacts } from './chat-details/Artifacts'
@@ -20,6 +21,7 @@ import { SessionChat, type DorkView } from './SessionChat'
 import { Tip } from './Tip'
 import { setDraft } from '../lib/draft'
 import { THUMB_WIDTH } from '../lib/images'
+import { ago } from '../lib/time'
 
 type Worker = NonNullable<ReturnType<typeof useDorks>>[number]
 type CrewPanel = 'sessions' | 'artifacts'
@@ -153,7 +155,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     return open && workers.some((w) => w.id === open) ? (
       <WorkerPanel id={open} dork={dork} onClose={() => setOpen(undefined)} />
     ) : (
-      <Sessions workers={workers} loading={all === undefined} onOpen={setOpen} onAsk={onAsk} />
+      <Sessions dorkId={dork.id} workers={workers} loading={all === undefined} onOpen={setOpen} onAsk={onAsk} />
     )
   }
 
@@ -195,8 +197,46 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   )
 }
 
-/** The dork's workers, newest activity first: state, title, repository and PR, then the start of their latest message. */
-function Sessions({ workers, loading, onOpen, onAsk }: { workers: Worker[]; loading: boolean; onOpen: (id: string) => void; onAsk?: (text: string) => void }) {
+type SessionGroup = 'needs' | 'progress' | 'review' | 'failed' | 'done'
+const GROUPS: { id: SessionGroup; label: string }[] = [
+  { id: 'needs', label: 'Needs you' },
+  { id: 'progress', label: 'In progress' },
+  { id: 'review', label: 'In review' },
+  { id: 'failed', label: 'Failed' },
+  { id: 'done', label: 'Done' },
+]
+const MOVING = new Set(['creating', 'working', 'waking'])
+
+/**
+ * Where a worker sits in Sessions: waiting on the owner (a secure input, their computer, a merge, a machine change, or the worker's own
+ * `status_set` saying it needs them) first, then working, then holding an open pull request, failed, and done.
+ */
+export function sessionGroup(w: Pick<Worker, 'state' | 'needsAttention' | 'prUrl' | 'prState'>): SessionGroup {
+  if (w.needsAttention) return 'needs'
+  if (w.state === 'error') return 'failed'
+  if (MOVING.has(w.state)) return 'progress'
+  if (w.prUrl && w.prState !== 'merged' && w.prState !== 'closed') return 'review'
+  return 'done'
+}
+
+const ATTENTION_LABEL: Partial<Record<NonNullable<Worker['attention']>['kind'], string>> = { input: 'Secure input', computer: 'Computer access' }
+
+/** A row's second line: what the owner has to do, else what the worker says it is doing, else the start of its latest message. */
+function detailOf(w: Worker): string {
+  const a = w.attention
+  if (a) return ATTENTION_LABEL[a.kind] ? `${ATTENTION_LABEL[a.kind]}: ${a.text}` : a.text
+  return w.statusNote ?? w.preview ?? w.repo
+}
+
+/** Collapsed groups, per dork, for the page's life. */
+const closedGroups = new Map<string, Set<SessionGroup>>()
+
+/**
+ * The dork's workers grouped by status (Needs you, In progress, In review, Failed, Done), each group a filled header that folds, its
+ * sessions floating rows under it, newest activity first: state, title, PR and when, then what it needs or is doing.
+ */
+function Sessions({ dorkId, workers, loading, onOpen, onAsk }: { dorkId: string; workers: Worker[]; loading: boolean; onOpen: (id: string) => void; onAsk?: (text: string) => void }) {
+  const [closed, setClosed] = useState<Set<SessionGroup>>(() => closedGroups.get(dorkId) ?? new Set())
   if (loading)
     return (
       <p role="status" className="px-(--details-text) text-sm text-muted-foreground">
@@ -213,33 +253,64 @@ function Sessions({ workers, loading, onOpen, onAsk }: { workers: Worker[]; load
         )}
       </EmptyState>
     )
+  const toggle = (g: SessionGroup, open: boolean) => {
+    const next = new Set(closed)
+    if (open) next.delete(g)
+    else next.add(g)
+    closedGroups.set(dorkId, next)
+    setClosed(next)
+  }
+  const sorted = [...workers].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   return (
-    <ul aria-label="Sessions" className="min-h-0 flex-1 overflow-y-auto">
-      {workers.map((w) => (
-        <li key={w.id} className="border-b">
-          <button
-            type="button"
-            onClick={() => onOpen(w.id)}
-            className="flex w-full min-w-0 flex-col gap-1 p-(--details-text) text-left outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.04]"
-          >
-            <span className="flex w-full min-w-0 items-center gap-2 text-sm">
-              <DorkIcon size={14} state={dorkIconState(w.state, { attention: w.needsAttention })} label={w.needsAttention ? 'Needs attention' : (STATE_LABEL[w.state] ?? w.state)} />
-              <span className="min-w-0 flex-1 truncate">{w.title}</span>
-              {w.prUrl && (
-                <span data-pr={w.prState} className={`shrink-0 text-xs tabular-nums ${prStatus(w.prState).className}`}>
-                  #{prNumber(w.prUrl)}
-                </span>
-              )}
-            </span>
-            <span className="flex w-full min-w-0 items-center gap-2 pl-[22px] text-xs text-muted-foreground">
-              <span className="shrink-0">{STATE_LABEL[w.state] ?? w.state}</span>
-              {w.repo && <span className="min-w-0 truncate">· {w.repo}</span>}
-            </span>
-            {w.preview && <span className="line-clamp-2 pl-[22px] text-xs text-muted-foreground">{w.preview}</span>}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div aria-label="Sessions" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+      {GROUPS.map(({ id, label }) => {
+        const rows = sorted.filter((w) => sessionGroup(w) === id)
+        if (!rows.length) return null
+        const open = !closed.has(id)
+        return (
+          <Collapsible key={id} open={open} onOpenChange={(o) => toggle(id, o)} render={<section aria-label={label} data-group={id} className="flex flex-col gap-0.5" />}>
+            <CollapsibleTrigger className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-[6px] bg-foreground/[0.04] px-2.5 text-left text-sm outline-none hover:bg-foreground/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+              <span>{label}</span>
+              <span className="text-muted-foreground tabular-nums">{rows.length}</span>
+              <ChevronDownIcon aria-hidden className={`size-3.5 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none ${open ? '' : '-rotate-90'}`} />
+            </CollapsibleTrigger>
+            <CollapsibleContent render={<ul className="flex flex-col gap-0.5" />}>
+              {rows.map((w) => (
+                <li key={w.id}>
+                  <SessionRow worker={w} onOpen={() => onOpen(w.id)} />
+                </li>
+              ))}
+            </CollapsibleContent>
+          </Collapsible>
+        )
+      })}
+    </div>
+  )
+}
+
+function SessionRow({ worker: w, onOpen }: { worker: Worker; onOpen: () => void }) {
+  const stateLabel = w.needsAttention ? 'Needs you' : (STATE_LABEL[w.state] ?? w.state)
+  const detail = detailOf(w)
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title={`${w.title}\n${w.repo}`}
+      data-state={w.state}
+      className="grid w-full min-w-0 grid-cols-[14px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-0.5 rounded-[6px] px-2.5 py-2 text-left outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05]"
+    >
+      <DorkIcon size={14} state={dorkIconState(w.state, { attention: w.needsAttention, unread: w.unread })} label={stateLabel} className="mt-[3px]" />
+      <span className="min-w-0 truncate text-sm">{w.title}</span>
+      <span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+        {w.prUrl ? (
+          <span data-pr={w.prState} className={prStatus(w.prState).className}>
+            #{prNumber(w.prUrl)}
+          </span>
+        ) : null}
+      </span>
+      <span className={`col-start-2 min-w-0 truncate text-xs ${w.attention ? 'text-foreground/80' : 'text-muted-foreground'}`}>{detail}</span>
+      <span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">{ago(w.lastActivityAt)}</span>
+    </button>
   )
 }
 

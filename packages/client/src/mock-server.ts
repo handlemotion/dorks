@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AgentModelChoice, ClientEvent, CommentAnchor, CommentView, LocalSkill, McpServerView, PullRequestView, ShipStage, ShipView, SkillCandidate, SkillView } from "@dorks/shared";
-import type { Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
+import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
 
@@ -51,6 +51,8 @@ type EventBody = Record<string, unknown> & { type: string };
 interface MockDork extends Dork {
   events: ClientEvent[];
   deleting?: boolean;
+  /** The agent said it waits on the owner (`status_set`); the next user message clears it. */
+  statusNeedsYou?: boolean;
 }
 
 export interface MockServer {
@@ -105,21 +107,25 @@ interface Ctx {
 }
 
 /**
- * Like apps/server's `needsAttentionOf`, read from the session's events: a request for the owner's computer, a secure input or a merge not
- * answered yet. A failed ship is left to the agent.
+ * Like apps/server's `attentionOf`, read from the session's events: a secure input, a request for the owner's computer or a merge not
+ * answered yet, else the agent's own word (`status_set`). A failed ship is left to the agent.
  */
-const needsAttention = (events: ClientEvent[]): boolean => {
-  const open = new Set<string>();
-  for (const e of events as (ClientEvent & { requestId?: string })[]) {
-    if ((e.type === "local_request" || e.type === "input_request" || e.type === "merge_request") && e.requestId) open.add(e.requestId);
-    else if ((e.type === "local_decision" || e.type === "input_response" || e.type === "merge_decision") && e.requestId) open.delete(e.requestId);
+const attentionOf = (d: MockDork): Attention | undefined => {
+  const open = new Map<string, Attention>();
+  for (const e of d.events) {
+    if (e.type === "input_request") open.set(e.requestId, { kind: "input", text: e.title });
+    else if (e.type === "local_request") open.set(e.requestId, { kind: "computer", text: e.reason });
+    else if (e.type === "merge_request") open.set(e.requestId, { kind: "merge", text: `Merge #${e.number}: ${e.title}` });
+    else if (e.type === "local_decision" || e.type === "input_response" || e.type === "merge_decision") open.delete(e.requestId);
   }
-  return open.size > 0;
+  const first = [...open.values()][0];
+  return first ?? (d.statusNeedsYou ? { kind: "agent", text: d.statusNote ?? "Needs you" } : undefined);
 };
 
 const view = (d: MockDork): Dork => {
-  const { events, deleting: _deleting, ...row } = d;
-  return needsAttention(events) ? { ...row, needsAttention: true } : row;
+  const { events: _events, deleting: _deleting, statusNeedsYou: _needsYou, ...row } = d;
+  const attention = attentionOf(d);
+  return attention ? { ...row, needsAttention: true, attention } : row;
 };
 
 /** What the composer's `/` menu offers: the CLI's `initialize` commands, skills marked by where they come from. */
@@ -538,6 +544,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const e = { ...body, seq: d.events.length + 1, dorkId, ts: Date.now() } as unknown as ClientEvent;
     d.events.push(e);
     d.lastActivityAt = e.ts;
+    // Like apps/server's statusObserve: a message answers what the agent waited on, a turn end retires a note about what it was doing.
+    if (e.type === "user_message" || (e.type === "turn_complete" && !d.statusNeedsYou)) {
+      delete d.statusNote;
+      delete d.statusNeedsYou;
+    }
     if (e.type === "status") {
       const state = (body as unknown as { state: Dork["state"] }).state;
       if (state === "idle" && d.state === "working") d.unread = true; // like apps/server: a finished turn is unread until markRead
@@ -750,6 +761,13 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     }
     const parent = d.parentId ? dorks.get(d.parentId) : undefined;
     if (!parent || parent.archived) return;
+    // The billing worker stops on a question only the owner can answer, and says so with status_set.
+    if (/billing/i.test(d.title) && !d.events.some((e) => e.type === "user_message" && !e.from)) {
+      d.statusNote = "Should invoices default to USD or the customer’s currency?";
+      d.statusNeedsYou = true;
+      broadcast({ t: "dork", dorkId: d.id });
+      broadcast({ t: "dorks" });
+    }
     append(parent.id, {
       type: "crew",
       direction: "in",

@@ -56,10 +56,23 @@ tools. A plain dork sees none of them.
 | `build_list` | yes | yes | no |
 | `build_run {id, kind}` | yes | no | no |
 | `repo_list {query?}` | yes | yes | no |
+| `status_set {note, needsYou?}` | no | no | yes: its row's status in the owner's Sessions list |
 | `feedback_send {kind, title, summary, …}` ([feedback](feedback.md)) | yes | yes | yes (every dork has it, crew or not) |
 
 A dork is **settled** when it is `idle`, `sleeping` or `error` with no unacknowledged message: the state `dork_wait` waits for and the
 one `dork_get` reports as `settled: true`. `lastAnswer` is the final answer of its latest finished turn with the turn's outcome.
+
+## Status
+
+The owner's Sessions list (below) groups workers by status: **Needs you**, **In progress**, **In review** (idle with an open PR),
+**Failed** and **Done** (`sessionGroup` in `CrewDetails.tsx`). Most of it follows from state the server already has. Needs you is
+`attentionOf` (`data.ts`): a pending secure input, computer-access or merge request, a submitted machine change, or the worker's own
+word. The `Dork` view carries it as `attention {kind, text}` beside `needsAttention`.
+
+A worker sets its own status with `status_set {note, needsYou?}` (`dorks.status_note`, `dorks.status_needs_you`): `note` (at most 80
+characters) is its row's second line, what it is doing or what it needs; `needsYou: true` puts it under Needs you. `statusObserve`
+clears them: any message to the worker clears both, a turn end clears a note that does not need the owner. `dork_list` and `dork_get`
+show the coordinator both (`statusNote`, `needsYou`).
 
 ## Server
 
@@ -93,7 +106,8 @@ of the build it works on. A nerd can also read and leave notes for the owner's o
   rows: they live inside their nerd.
 - **The dork's chat** is a normal chat (`SessionChat`) whose box asks what the dork should do next and shows no repository. Crew reports and
   notes are folded lines in the transcript ("Report from …") that open on the whole text.
-- **Dork details** (`CrewDetails`) replace Chat details: **Sessions** (its workers: state, title, repository, PR), **Artifacts** (the
+- **Dork details** (`CrewDetails`) replace Chat details: **Sessions** (its workers grouped by status, see "Status": each group a
+  filled header that folds, each worker a floating row with its state, title, PR and last activity, then what it needs or is doing), **Artifacts** (the
   screenshots and previews of the dork and every worker) and one tab per worker pull request, the PR view alone (a dork has no local
   changes). The tabs work as Chat details' do (`useOpenTabs`, remembered per dork): each closes, "+" opens a New tab that indexes the
   crew's PRs, Sessions and Artifacts, so a closed PR comes back from there. No Files or Computer: a dork has neither.
