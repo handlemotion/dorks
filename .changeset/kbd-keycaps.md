@@ -2,4 +2,4 @@
 '@dorks/desktop': patch
 ---
 
-Keyboard shortcuts show as keycaps in menus and tooltips, and the chat menu's session facts drop the model for what the screen does not already show.
+Keyboard shortcuts show as keycaps in menus and tooltips, the composer's tooltips list each action with its keys, and the chat menu drops its session facts.

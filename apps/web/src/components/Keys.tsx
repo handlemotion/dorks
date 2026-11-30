@@ -22,3 +22,17 @@ export function Keys({ keys, className }: { keys: string[]; className?: string }
     </KbdGroup>
   )
 }
+
+/** A tooltip's list of actions and their keys, one per line: the action's name on the left, its keys at the right edge. */
+export function KeyHints({ hints }: { hints: [label: string, keys: string[]][] }) {
+  return (
+    <span className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1">
+      {hints.map(([label, keys]) => (
+        <span key={label} className="contents">
+          <span>{label}</span>
+          <Keys keys={keys} className="justify-self-end" />
+        </span>
+      ))}
+    </span>
+  )
+}

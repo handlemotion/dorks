@@ -32,7 +32,6 @@ import { REPO_URL } from '../lib/changelog'
 import { copyFetched, copyText } from '../lib/contextMenu'
 import { openExternal } from '../lib/desktop'
 import { useChatPeople } from '../lib/share'
-import { ago } from '../lib/time'
 import { showPeopleMenu } from './ChatPeople'
 import { Keys } from './Keys'
 import { SEND_KEY } from './Reply'
@@ -44,7 +43,7 @@ import { SettingsCheckboxLabel } from './settings/kit/fields'
  * A chat's menus: one short flat list of what a chat really does, no groups, no info marks, no submenu with a single row.
  *
  * The header's ••• (ChatHeaderMenuItems): Rename ⌥⌘R, Mark done ⇧⌘E (Restore once done), Stop session or Wake up, Copy ›, Send
- * feedback, Delete; then a few facts the screen does not already show (status, where, started, pull requests), apart by space, no line.
+ * feedback, Delete. Nothing under them: what a session is shows elsewhere (its sidebar icon, the composer's model).
  *
  * A sidebar row's right click (ChatRowMenuItems): Rename, Mark unread (or read), Mark done, Stop session or Wake up, Copy link,
  * Add people, Delete. Marking done from the sidebar row's hover ✓ is the main way; the header has no archive button.
@@ -116,7 +115,7 @@ function lifecycleAction(dork: Dork, actions: Actions): Action | undefined {
 
 const present = <T,>(xs: (T | undefined | false)[]) => xs.filter(Boolean) as T[]
 
-/** The header's •••: the chat's actions in one list, then one line of what the session is. */
+/** The header's •••: the chat's actions in one list. */
 export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
   const a = useChatActionSet(dork, () => window.location.href)
   return (
@@ -137,7 +136,6 @@ export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
       </DropdownMenuSub>
       <ActionRow action={a.feedback} />
       <ActionRow action={a.delete} />
-      <Facts dork={dork} />
     </>
   )
 }
@@ -145,34 +143,9 @@ export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
 /** A sidebar row's right click: the same actions, flat, plus what only the sidebar offers (Mark unread, Add people). */
 export function ChatRowMenuItems({ dork, link, at, active }: { dork: Dork; link: () => string; at?: Point; active?: boolean }) {
   const a = useChatActionSet(dork, link, at)
-  // The open chat is read the moment it shows, so it offers no Mark unread. The sidebar prints no shortcuts: they work in the open chat.
-  return present([a.rename, (dork.unread || !active) && a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut />)
+  // The open chat is read the moment it shows, so it offers no Mark unread. Its keys show only on the open chat's row: they act on the open chat.
+  return present([a.rename, (dork.unread || !active) && a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut={!active} />)
 }
-
-/**
- * What the session is, under the actions, set apart by space rather than a line: only what the screen does not already show (the
- * model is in the composer). Label and value per line.
- */
-function Facts({ dork }: { dork: Dork }) {
-  const rows: [string, string][] = [
-    ['Status', STATUS[dork.state]],
-    ['Where', dork.location === 'local' ? 'This computer' : 'Cloud sandbox'],
-    ['Started', ago(dork.createdAt)],
-    ...(dork.prs?.length ? [['Pull requests', String(dork.prs.length)] as [string, string]] : []),
-  ]
-  return (
-    <dl className="mt-1.5 flex flex-col gap-0.5 px-2 pt-1.5 pb-1.5 text-sm leading-5">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex min-w-0 gap-1">
-          <dt className="shrink-0 text-muted-foreground">{label}:</dt>
-          <dd className="min-w-0 truncate">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-const STATUS: Record<Dork['state'], string> = { creating: 'Starting', working: 'Working', idle: 'Waiting for you', sleeping: 'Asleep', waking: 'Waking up', error: 'Stopped by an error' }
 
 /** Grey icons beside black labels; a destructive row's stay red (the item's own `*:[svg]` rule). */
 const ICON_MUTED = '[&_svg]:text-muted-foreground'
