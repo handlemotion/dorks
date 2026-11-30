@@ -26,6 +26,8 @@ import { BridgeWriter, FencedError } from "./writer";
 // leaves the box. A refusal is an AppError body ({code, message}): `forbidden` stops the bridge, `sleeping` exits it.
 
 const RPC_TIMEOUT_MS = 60_000;
+// Leave time to reply inside the local credential socket’s 15 s deadline.
+const GH_TOKEN_TIMEOUT_MS = 10_000;
 /** Renew the s2 token this long before it expires. */
 const RENEW_BEFORE_MS = 5 * 60_000;
 const CALL_CODES = new Set(["invalid", "not_found", "conflict"]);
@@ -101,7 +103,7 @@ export class S2Transport implements Transport {
   }
 
   // ---------------------------------------------------------------- the Worker
-  private async worker<T>(op: string, body: unknown = {}): Promise<T> {
+  private async worker<T>(op: string, body: unknown = {}, timeoutMs = RPC_TIMEOUT_MS): Promise<T> {
     if (this.closed) throw new Error("transport closed");
     const url = new URL(`v1/bridge/${encodeURIComponent(this.o.dorkId)}/${op}`, this.base);
     const text = JSON.stringify(body);
@@ -111,7 +113,7 @@ export class S2Transport implements Transport {
       method: "POST",
       headers: { authorization: `DorksBridge ${ts}.${proof}`, "content-type": "application/json" },
       body: text,
-      signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const out = (await res.json().catch(() => null)) as any;
     if (!res.ok) {
@@ -122,7 +124,7 @@ export class S2Transport implements Transport {
     return out as T;
   }
 
-  private rpc = async <T = unknown>(op: string, args: object = {}): Promise<T> => ((await this.worker<{ result?: T }>("rpc", { op, args }))?.result ?? null) as T;
+  private rpc = async <T = unknown>(op: string, args: object = {}, timeoutMs?: number): Promise<T> => ((await this.worker<{ result?: T }>("rpc", { op, args }, timeoutMs))?.result ?? null) as T;
 
   // ---------------------------------------------------------------- s2
   connect = async () => {
@@ -355,7 +357,7 @@ export class S2Transport implements Transport {
 
   configure = async () => ((await this.rpc("configure")) ?? null) as Extract<ToBridge, { t: "configure" }> | null;
 
-  ghToken = async () => (await this.rpc<{ token?: string } | null>("gh_token"))?.token ?? null;
+  ghToken = async () => (await this.rpc<{ token?: string } | null>("gh_token", {}, GH_TOKEN_TIMEOUT_MS))?.token ?? null;
 
   subscribeCommands(onCommands: (cmds: CommandEntry[]) => void, onError: () => void) {
     const sub = { on: onCommands, err: onError };

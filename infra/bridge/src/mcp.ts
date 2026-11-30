@@ -696,6 +696,7 @@ const TOOLS: Tool[] = [
     name: "input_request",
     title: "Ask the user for a login, code or secret",
     description:
+      "Dorks manages sandbox GitHub authentication. Never use this tool to ask for a GitHub credential. " +
       "Ask the user for values you need but must not read: a login (email and password), a one-time code (2FA, SMS, email), an API key, " +
       "a card number. They get a form in their chat and type the values in; you never see them. Waits for the answer (up to 5 minutes, " +
       "then use input_wait) and returns the names you can use. Use a value by writing {{secret:NAME}} in any tool's input: in a Bash " +
@@ -1331,7 +1332,7 @@ const err = (id: Id, code: number, message: string) => ({ jsonrpc: "2.0", id, er
 /** What the agent reads about this server before it loads any tool: `instructions` in both eras. */
 const INSTRUCTIONS =
   "Tools for the pull requests you work on in this box, and for showing the user your work. Open PRs ready for review, never as drafts unless the user asked for drafts (mark one ready with `gh pr ready` when the user asks). `gh pr create` subscribes you automatically; subscribed PRs wake you with <dorks-event> turns when CI, reviews, comments or conflicts need you. When a PR is ready, ask the user to merge it with pr_merge_request; merge one yourself (`gh pr merge`) only when the user told you to in the chat. " +
-  "When you need a login, a one-time code or any secret, ask with input_request and use it as {{secret:NAME}} without reading it. " +
+  "Dorks manages GitHub credentials for sandbox git and gh. On authentication failure, retry with the built-in git or gh once, then report the GitHub connection problem in chat and direct the owner to Dorks settings. Never request a GitHub token or login through input_request. For other services, ask for secrets with input_request and use them as {{secret:NAME}} without reading them. " +
   "When you start a web server the user should see, call preview_show with its port. When you change anything visual, verify it with screenshot_share and put the image it returns in your final answer: one taken after your last change, never an earlier one. " +
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +

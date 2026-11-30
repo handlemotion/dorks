@@ -19,7 +19,6 @@ const CREATES_PRS: { args: string[]; stderrToo: boolean }[] = [
   { args: ["stack", "submit"], stderrToo: true },
 ];
 const CAPTURE_MAX = 1024 * 1024;
-const TOKEN_WAIT_MS = 5_000;
 const SUB_WAIT_MS = 12_000;
 /** The PR gate may ask a small model whether the change was tested. */
 const GATE_WAIT_MS = 45_000;
@@ -70,7 +69,7 @@ export async function runGhShim(given: string[], env: NodeJS.ProcessEnv, self: s
   const childEnv = { ...env };
   if (sock) {
     try {
-      childEnv.GH_TOKEN = (await rpcCall<{ token: string }>(sock, "token", { host: "github.com" }, TOKEN_WAIT_MS)).token;
+      childEnv.GH_TOKEN = (await rpcCall<{ token: string }>(sock, "token", { host: "github.com" })).token;
     } catch (e) {
       io.err(`dorks: no GitHub token for gh (${describeRpcError(e)}); running it without\n`);
     }

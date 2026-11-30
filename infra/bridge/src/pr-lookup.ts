@@ -24,17 +24,18 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
  * exists, or null when it cannot be told (no gh, no token, no network, a remote not on GitHub). An ended PR also carries its URL, base
  * branch and when it ended, when gh says. PRs from forks that happen to use the same branch name are not this branch's.
  */
-export function prLookup(env: NodeJS.ProcessEnv, self: string, token: () => string | null) {
-  return (repo: string, branch: string, timeoutMs = LOOKUP_TIMEOUT_MS): Promise<BranchPrStatus | null> =>
-    new Promise((resolve) => {
-      let gh: string | null = null;
-      try {
-        gh = findRealGh(env, self);
-      } catch {
-        /* `self` is not a file: no gh to find */
-      }
-      const t = token();
-      if (!gh || !t) return resolve(null);
+export function prLookup(env: NodeJS.ProcessEnv, self: string, token: () => Promise<string | null>) {
+  return async (repo: string, branch: string, timeoutMs = LOOKUP_TIMEOUT_MS): Promise<BranchPrStatus | null> => {
+    let gh: string | null = null;
+    try {
+      gh = findRealGh(env, self);
+    } catch {
+      // self is not a file, so there is no gh to find.
+    }
+    if (!gh) return null;
+    const t = await token();
+    if (!t) return null;
+    return new Promise((resolve) => {
       const args = ["pr", "list", "-R", repo, `--head=${branch}`, "--state", "all", "--limit", "10", "--json", "number,state,headRefOid,url,baseRefName,mergedAt,closedAt,isCrossRepository"];
       const ghEnv = { PATH: env.PATH, HOME: env.HOME, GH_TOKEN: t, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" };
       execFile(gh, args, { env: ghEnv, timeout: timeoutMs }, (err, stdout) => {
@@ -56,4 +57,5 @@ export function prLookup(env: NodeJS.ProcessEnv, self: string, token: () => stri
         }
       });
     });
+  };
 }

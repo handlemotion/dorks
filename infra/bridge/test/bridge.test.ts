@@ -2,7 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { Bridge, SleepingError } from "../src/bridge";
 import { rpcCall } from "../src/rpc";
 import { loadConfig } from "../src/config";
@@ -152,6 +152,32 @@ describe("bridge with a fake claude CLI", () => {
     await waitFor(() => s.t.of("ack").some((a) => a.id === "gh1"), "gh ack");
     expect(await fill("github.com", other)).toContain("password=ghs_refreshedToken123");
     expect(existsSync(join(s.state, "cred.sock"))).toBe(true);
+  });
+
+  it("refreshes a long-running cloud sandbox's GitHub credential when Git asks for it", async () => {
+    const s = await setup({ host: { DORKS_TRANSPORT: "s2", DORKS_WORKER_URL: "https://worker.example.com" } });
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+
+    const fill = async () => {
+      const p = execFileP("git", ["credential", "fill"], {
+        cwd: join(s.work, "acme/demo"),
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", GIT_CONFIG_GLOBAL: join(s.hostEnv.HOME!, ".gitconfig"), GIT_CONFIG_NOSYSTEM: "1" },
+      });
+      p.child.stdin!.end("protocol=https\nhost=github.com\n\n");
+      return (await p).stdout;
+    };
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61 * 60_000);
+    try {
+      s.t.token = "ghs_refreshedToken123";
+      expect((await fill()).includes("password=ghs_refreshedToken123")).toBe(true);
+      s.t.token = null;
+      now.mockReturnValue(Date.now() + 61 * 60_000);
+      await expect(fill()).rejects.toThrow();
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("secrets reach only the claude child: not the bridge env, and BRIDGE_SECRET never reaches claude", async () => {
