@@ -25,7 +25,7 @@ import { update } from "../db";
 import { ingestEnv, ingestEvent, type Actor, type PrEvent } from "./githubIngest";
 import { applyShip, getShip, observeShip, openShips, shipDue, type Ship } from "./ships";
 import { enqueueNotification } from "./notify";
-import { endedOpen, endSubscription, getSub, mergedBranches, pollable, savePollState, updateSubscription, type PollState, type Subscription } from "./subscriptions";
+import { electLeads, endedOpen, endSubscription, getSub, mergedBranches, pollable, savePollState, updateSubscription, type PollState, type Subscription } from "./subscriptions";
 import { append } from "../lifecycle/dispatch";
 
 // PR autonomy without webhooks: read each subscribed PR with conditional requests (a 304 is free against the rate limit), turn
@@ -456,6 +456,7 @@ const firstStop = <T>(items: readonly T[], poll: (x: T) => Effect.Effect<number 
 /** One pass over every subscription and ship that needs watching. Answers when to look again, or null when nothing needs polling. */
 export const pollOnceEffect = (app: App): Effect.Effect<number | null> =>
   Effect.gen(function* () {
+    app.db.tx(() => electLeads(app)); // an archived or deleted lead hands its PRs over before anything is delivered
     const subs = pollable(app);
     const ships = openShips(app);
     const ended = endedOpen(app);

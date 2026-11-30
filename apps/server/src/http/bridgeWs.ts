@@ -62,7 +62,7 @@ const OPS = new Map<string, Op>([
   ["configure", (app, id) => bridge.configure(app, id)],
   ["gh_token", (app, id) => attemptPromise(() => bridge.ghToken(app, id))],
   ["codex_token", (app, id) => attemptPromise(() => bridge.codexToken(app, id))],
-  ["subscribe_pr", (app, id, a) => attempt(() => bridge.subscribePr(app, id, a.repo as string, a.number as number, a.source as "auto" | "agent"))],
+  ["subscribe_pr", (app, id, a) => attempt(() => bridge.subscribePr(app, id, a.repo as string, a.number as number, a.source as "auto" | "agent", a.lead === true))],
   ["unsubscribe_pr", (app, id, a) => attempt(() => bridge.unsubscribePr(app, id, a.repo as string, a.number as number))],
   ["show_preview", (app, id, a) => attemptPromise(() => bridge.showPreview(app, id, a.port, a.title, a.localhost, a.via))],
   ["get_image", (app, id, a) => attempt(() => bridge.getImage(app, id, a.id))],

@@ -389,6 +389,15 @@ describe("PostToolUse", () => {
     expect(s.prCalls).toEqual([]);
   });
 
+  it("reminds the agent, once, that it may follow a PR it inspected but is not subscribed to", async () => {
+    const s = service(tmp("w-"), { subs: [fakeView({ repo: "acme/demo", number: 12 })] });
+    const hint = await s.post("gh pr checks 111 -R acme/other", bash("build  pass\n"));
+    expect(hint?.hookSpecificOutput?.additionalContext).toContain("not subscribed to acme/other#111");
+    expect(await s.post("gh pr view 111 --repo acme/other", bash(""))).toBeNull(); // once per PR
+    expect(await s.post("gh pr view https://github.com/Acme/Demo/pull/12", bash(""))).toBeNull(); // already followed
+    expect(s.prCalls).toEqual([]); // the agent decides whether it relates to the chat
+  });
+
   it("unsubscribes from a PR `gh pr close` closed, and keeps one `gh pr merge` merged so the poller follows its ship", async () => {
     const s = service(tmp("w-"), { subs: [fakeView({ repo: "acme/demo", number: 12 }), fakeView({ repo: "acme/demo", number: 13 }), fakeView({ repo: "acme/demo", number: 14 })] });
     expect(await s.post("gh pr merge 12 --squash --delete-branch", bash("", "✓ Squashed and merged pull request acme/demo#12 (Fix login)\n✓ Deleted branch dork/x\n"))).toBeNull();

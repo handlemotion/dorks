@@ -10,12 +10,14 @@ export const NOTIFY_DEBOUNCE_MS = 5_000; // events within one window of the firs
 
 /**
  * Buffers one event for a dork and arms the `notify` timer if it is not running. The poller calls this once per event it wants
- * the agent to hear about; the timer then folds everything buffered into ONE `notify` command. The window starts at the first
+ * the agent to hear about (dropped unless the subscription leads its PR); the timer then folds everything buffered into ONE `notify` command. The window starts at the first
  * event and does not slide, so a chatty PR cannot hold a notification back forever. Archived and deleting dorks hear nothing.
  */
 export function enqueueNotification(app: App, dorkId: string, subscriptionId: number, kind: NotifyKind, summary: string) {
   const dork = getDork(app.db, dorkId);
   if (!dork || dork.deleting || dork.archived) return;
+  // One chat per PR hears about it (subscriptions.ts, `electLeads`): the others only watch it.
+  if (app.db.get<{ lead: number }>("SELECT lead FROM pr_subscriptions WHERE id = ?", subscriptionId)?.lead === 0) return;
   insert(app.db, "inbox", { dorkId, subscriptionId, kind, summary, createdAt: app.now(), delivered: false });
   if (!hasTimer(app, dorkId, "notify")) setTimer(app, dorkId, "notify", NOTIFY_DEBOUNCE_MS);
 }

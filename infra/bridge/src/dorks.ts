@@ -20,7 +20,9 @@ export interface DorksIo extends Io {
 }
 
 const USAGE = `usage:
-  dorks pr sub <pr>        get notified about CI, reviews, comments and conflicts on a PR
+  dorks pr sub <pr> [--lead]
+                           follow a PR: notified about CI, reviews, comments and conflicts, unless another chat
+                           is responsible for it (then you watch it); --lead takes it over
   dorks pr unsub <pr>      stop being notified about a PR
   dorks pr list [--json]   the PRs this dork is subscribed to
   dorks hook <event>       (run by Claude Code, not by hand) stop | post-tool-use | session-start
@@ -44,6 +46,7 @@ export function listLine(s: SubscriptionView) {
   const parts = [`ci ${s.ci}`, `review ${s.review}`, s.mergeable === false ? "has conflicts" : s.mergeable === true ? "mergeable" : "mergeability unknown"];
   if (s.status === "stalled") parts.push("STALLED (needs a human)");
   else if (s.ciFixAttempts > 0) parts.push(`ci fix attempts ${s.ciFixAttempts}`);
+  if (s.lead === false) parts.push(`WATCHING (${s.leadChat?.title ? `"${s.leadChat.title}"` : "another chat"} is responsible; it does not wake you)`);
   return `${prLabel(s)}  ${s.state}  ${parts.join(", ")}${s.title ? `  ${s.title}` : ""}\n  ${s.url}`;
 }
 
@@ -69,7 +72,7 @@ export async function runDorks(argv: string[], env: NodeJS.ProcessEnv, io: Dorks
     return 1;
   }
   try {
-    await runPr(sock, verb!, ref, rest.includes("--json"), io);
+    await runPr(sock, verb!, ref, rest.includes("--json"), io, rest.includes("--lead"));
     return 0;
   } catch (e) {
     io.err(`dorks: ${describeRpcError(e)}\n`);
@@ -84,19 +87,24 @@ function prArg(verb: string, rest: string[], io: Io): PrRef | null | undefined {
     io.err(`dorks: unexpected argument\n${USAGE}\n`);
     return undefined;
   }
-  const ref = rest.length === 1 ? parsePrRef(rest[0]!) : null;
+  const args = verb === "sub" ? rest.filter((a) => a !== "--lead") : rest;
+  const ref = args.length === 1 ? parsePrRef(args[0]!) : null;
   if (!ref) io.err(`dorks: expected one PR reference: https://github.com/owner/name/pull/12 or owner/name#12\n`);
   return ref ?? undefined;
 }
 
-async function runPr(sock: string, verb: string, ref: PrRef | null, json: boolean, io: Io) {
+async function runPr(sock: string, verb: string, ref: PrRef | null, json: boolean, io: Io, lead = false) {
   if (verb === "list") {
     const subs = await rpcCall<SubscriptionView[]>(sock, "pr.list");
     io.out(json ? JSON.stringify(subs, null, 2) + "\n" : subs.length ? subs.map(listLine).join("\n") + "\n" : "No PR subscriptions.\n");
     return;
   }
-  await rpcCall(sock, verb === "sub" ? "pr.sub" : "pr.unsub", verb === "sub" ? { ...ref, source: "agent" } : ref);
-  io.out(`${verb === "sub" ? "Subscribed to" : "Unsubscribed from"} ${prLabel(ref!)}\n`);
+  if (verb === "unsub") {
+    await rpcCall(sock, "pr.unsub", ref);
+    return io.out(`Unsubscribed from ${prLabel(ref!)}\n`);
+  }
+  const sub = await rpcCall<Partial<SubscriptionView>>(sock, "pr.sub", { ...ref, source: "agent", ...(lead ? { lead: true } : {}) });
+  io.out(sub?.lead === false ? `Watching ${prLabel(ref!)}: another chat is responsible for it (--lead takes it over)\n` : `Subscribed to ${prLabel(ref!)}\n`);
 }
 
 /** `--plan file.json` of `dorks verification check`. */

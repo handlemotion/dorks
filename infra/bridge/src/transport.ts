@@ -20,7 +20,8 @@ export interface Transport {
   /** The snapshot of unacknowledged commands; delivered again whenever it changes and after every reconnect. */
   subscribeCommands(onCommands: (cmds: CommandEntry[]) => void, onError: () => void): () => void;
   /** Idempotent. `auto`: the gh shim saw this dork create the PR; `agent`: the agent asked (`dorks pr sub`). */
-  subscribePr(ref: PrRef, source: "auto" | "agent"): Promise<void>;
+  /** `lead`: take responsibility for the PR from any other chat subscribed to it (docs/autonomy.md, "One chat per PR"). */
+  subscribePr(ref: PrRef, source: "auto" | "agent", lead?: boolean): Promise<void>;
   unsubscribePr(ref: PrRef): Promise<void>;
   /** Hosts a port of this box and shows it in the owner's Artifacts as a running preview; resolves with the stored preview. */
   /** `via`: the preview proxy's port in front of `port` (src/preview-proxy.ts); the provider hosts that one instead. */
@@ -329,8 +330,8 @@ export class WsTransport implements Transport {
     return () => void this.commandSubs.delete(sub);
   }
 
-  subscribePr = async (ref: PrRef, source: "auto" | "agent") => {
-    await this.rpc("subscribe_pr", { ...ref, source });
+  subscribePr = async (ref: PrRef, source: "auto" | "agent", lead?: boolean) => {
+    await this.rpc("subscribe_pr", { ...ref, source, ...(lead ? { lead: true } : {}) });
   };
 
   unsubscribePr = async (ref: PrRef) => {

@@ -34,6 +34,13 @@ export const subscriptionView = prRef.extend({
   mergeable: z.boolean().nullable(),
   ciFixAttempts: z.number().int(),
   state: z.enum(["open", "closed", "merged"]),
+  /**
+   * Several chats may subscribe to one PR; one of them is responsible for it (the lead): only its agent is woken about the PR.
+   * The others watch it: they see its state and hear nothing. Absent from servers that predate it (every subscription led).
+   */
+  lead: z.boolean().optional(),
+  /** A watcher's view: the chat responsible for the PR. */
+  leadChat: z.object({ id: z.string(), title: z.string().optional() }).optional(),
 });
 export type SubscriptionView = z.infer<typeof subscriptionView>;
 

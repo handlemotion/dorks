@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { insert, update } from "../src/db";
 import { enqueueNotification, NOTIFY_DEBOUNCE_MS } from "../src/services/notify";
-import { unsubscribe } from "../src/services/subscriptions";
+import { subscribe, unsubscribe } from "../src/services/subscriptions";
 import { harness, NOW } from "./harness";
 
 // Autonomy notifications through the lifecycle (docs/autonomy.md): debounce + coalesce, then delivery rules per state.
@@ -344,5 +344,32 @@ describe("pause and flush interactions", () => {
     s.ack(id, msg.cid);
     s.turnIdle(id);
     expect(emitted(s, id)).toContain("notify");
+  });
+});
+
+describe("one chat per PR", () => {
+  it("only the lead hears about a PR; when it stops following it, a watcher takes over", () => {
+    const s = setup();
+    const a = s.h.seed("idle");
+    const b = s.h.seed("idle");
+    const sub = (id: string) => s.h.app.db.tx(() => subscribe(s.h.app, s.h.dork(id), "octo/hello", 12, "agent"));
+    const first = sub(a);
+    const second = sub(b);
+    expect([first.lead, second.lead]).toEqual([true, false]);
+
+    s.notify(a, first.id, "comment", "alice: rename it");
+    s.notify(b, second.id, "comment", "alice: rename it");
+    expect(s.inbox(a)).toEqual([["comment", false]]);
+    expect(s.inbox(b)).toEqual([]);
+
+    s.h.app.db.tx(() => unsubscribe(s.h.app, a, "octo/hello", 12));
+    s.notify(b, second.id, "ci_failed", "test failed");
+    expect(s.inbox(b)).toEqual([["ci_failed", false]]);
+
+    // Asked to, a chat takes the PR over; the other goes back to watching.
+    const back = s.h.app.db.tx(() => subscribe(s.h.app, s.h.dork(a), "octo/hello", 12, "agent", { lead: true }));
+    expect(back.lead).toBe(true);
+    s.notify(b, second.id, "comment", "bob: looks good");
+    expect(s.inbox(b)).toEqual([["ci_failed", false]]);
   });
 });
