@@ -31,9 +31,38 @@ const isTextDelta = (raw: Json) => {
   return raw.type === "stream_event" && e?.type === "content_block_delta" && obj(e.delta)?.type === "text_delta" && typeof obj(e.delta)?.text === "string";
 };
 
+const TASK_SUBTYPES = new Set(["task_started", "task_progress", "task_updated", "task_notification"]);
+const text = (v: unknown, n: number) => (typeof v === "string" ? clipTo(v, n) : undefined);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+/**
+ * A task line (a subagent or background command running beside the turn) cut down to what the chat shows. Never its prompt, output
+ * file or result: those carry the task's whole input and output, and paths. `task_updated` keeps only a status change, flattened.
+ */
+function task(m: Json): Json | null {
+  const status = m.subtype === "task_updated" ? obj(m.patch)?.status : m.status;
+  if (m.subtype === "task_updated" && typeof status !== "string") return null;
+  const usage = obj(m.usage);
+  const out: Json = {
+    type: "system",
+    subtype: m.subtype,
+    task_id: text(m.task_id, 128),
+    tool_use_id: text(m.tool_use_id, 128),
+    description: text(m.description, 200),
+    subagent_type: text(m.subagent_type, 64),
+    task_type: text(m.task_type, 32),
+    is_backgrounded: typeof m.is_backgrounded === "boolean" ? m.is_backgrounded : undefined,
+    status: text(status, 32),
+    last_tool_name: text(m.last_tool_name, 64),
+    summary: text(m.summary, 300),
+    usage: usage ? { total_tokens: num(usage.total_tokens), tool_uses: num(usage.tool_uses), duration_ms: num(usage.duration_ms) } : undefined,
+  };
+  return JSON.parse(JSON.stringify(out)) as Json; // drops the undefined fields
+}
+
 /**
  * Decides what of the CLI's stream-json goes to the backend. The server-side normalizer (packages/core/src/normalize.ts) only reads:
- * system init/session_state_changed, stream message_start + text deltas, assistant, user (tool_result), result, rate_limit_event.
+ * system init/session_state_changed/task_*, stream message_start + text deltas, assistant, user (tool_result), result, rate_limit_event.
  * Everything else (hook/status/api_retry chatter, thinking and input_json deltas, content_block_start/stop...) is dropped here:
  * it would cost a mutation arg + a bseq for nothing. Returns null to drop.
  */
@@ -45,6 +74,7 @@ export function prepare(raw: unknown): Json | null {
       // init carries cwd, tools, mcp servers, env-derived info: send only what the backend uses.
       if (m.subtype === "init") return { type: "system", subtype: "init", session_id: m.session_id, ...(typeof m.model === "string" ? { model: m.model.slice(0, 64) } : {}) };
       if (m.subtype === "session_state_changed") return { type: "system", subtype: "session_state_changed", state: m.state };
+      if (typeof m.subtype === "string" && TASK_SUBTYPES.has(m.subtype)) return task(m);
       return null;
     case "stream_event": {
       const e = obj(m.event);

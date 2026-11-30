@@ -2,6 +2,8 @@ import { expect, it } from 'vite-plus/test'
 import { resolveConnection, STORAGE_TOKEN, STORAGE_URL } from './connection'
 import { externalLinkHref } from './desktop'
 import { resolveTarget } from './place'
+import { subagents } from './progress'
+import type { Block } from '@dorks/shared'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -55,4 +57,28 @@ it('resolves an org to its hosted server, this Mac, its one Mac, or asks', () =>
   // A Teams org without Macs runs on the Worker; one that still has a Mac stays on it until it moves.
   expect(resolveTarget({ ...org([]), plan: 'teams' }, null)).toMatchObject({ kind: 'cloud' })
   expect(resolveTarget({ ...org([mac('r')]), plan: 'teams' }, null)).toEqual({ kind: 'remote', server: mac('r') })
+})
+
+// A background agent outlives the turn, and the next message, that started it: its line stays while its task runs, then goes.
+it('keeps a background subagent from an earlier turn while its task runs', () => {
+  const bg = (status: 'running' | 'done'): Block => ({
+    kind: 'tool',
+    id: 'bg',
+    name: 'Agent',
+    summary: '',
+    status: 'ok',
+    preview: 'Async agent launched successfully.',
+    input: { description: 'Run the e2e', run_in_background: true },
+    task: { id: 't1', status, background: true, lastTool: 'Bash' },
+  })
+  const fg: Block = { kind: 'tool', id: 'fg', name: 'Agent', summary: '', status: 'ok', input: { description: 'Earlier agent' } }
+  const thread = (task: Block): Block[] => [
+    { kind: 'user', id: 'u1', text: 'go' },
+    fg,
+    task,
+    { kind: 'turn', id: 't', outcome: 'done', durationMs: 1, at: 1 },
+    { kind: 'user', id: 'u2', text: 'and?' },
+  ]
+  expect(subagents(thread(bg('running'))).map((a) => [a.title, a.status, a.step])).toEqual([['Run the e2e', 'running', 'Running']])
+  expect(subagents(thread(bg('done')))).toEqual([])
 })
