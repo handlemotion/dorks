@@ -90,6 +90,24 @@ stopping; the gate is the backstop.
 
 The PR gate (the bridge's PreToolUse hook, `hooks.ts`): opening a PR is where a change is checked, walk before run. First, was it tested against the running software (the testing judge, on the turn so far)? Then, on a box with the Verification engine, did a `verification_run` start on this commit? Each check refuses the PR once per commit with what to do; the agent does it, or opens the PR again when there is nothing to test or verify. A commit counts as verified once a run *reported* on it (a run that failed on the box, or a draft run on uncommitted changes, does not). A `git push` to the branch of an open PR is asked the same once per commit no run reported on, since it moves the PR past its check (Claude: the push is held once; Codex and the others: told right after it). The Stop-time testing gate still covers turns that change code without opening a PR, and edits made after a gated PR.
 
+### Where production's data goes (Verification)
+
+Production is any Postgres (Neon, Supabase, RDS, PlanetScale Postgres; not MySQL yet). By default Dorks hosts the copy; a team can keep
+the copies in its own Neon account instead (Neon is what branches a copy per session in seconds). Settings › Verification lists the
+same facts, and the setup agent tells the owner before they paste anything (`infra/bridge/skills/prod-like-data`). Each is enforced in
+dorks-cloud `src/prodlike/`:
+
+- **Only read.** The owner gives a read-only user's URL once, in a secure form (platform custody): stored sealed per org, never sent
+  to the bridge or any agent. The foreign server holding it is dropped after every build (`build.ts` `detachSource`).
+- **Masked as it is copied.** A URL source is read through `postgres_fdw` with the masks inside the `SELECT`, so real values never
+  land. A Neon project source (own Neon only) is masked in place on a branch, then vacuumed, before any session branches from it.
+- **Fail closed.** An unreviewed personal column stops the build; afterwards every masked value must be one its mask wrote and no kept
+  text or JSON may hold an email. Any failure deletes the branch and sessions keep the copy they had.
+- **Isolated.** Hosted: one Neon project per org in Dorks' Neon organization, in the region the owner picks, shared with no other org.
+  Each session gets its own branch and a login that works on that branch only, deleted with the session.
+- **Deleted when it stops.** Deleting the copy (Disconnect) deletes the project or the branches Dorks made; an org that leaves Teams
+  loses its hosted project on the next cron pass.
+
 The **Validation Engine** is the testing above: the agent starts the build's services and exercises its change before it stops. The
 **Verification** (dorks-cloud docs/prod-like-testing.md) adds production's shape: a database branch of scrubbed production as
 `DATABASE_URL`, and per-box traces (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=box-<session id>`, `SENTRY_TRACES_SAMPLE_RATE`,

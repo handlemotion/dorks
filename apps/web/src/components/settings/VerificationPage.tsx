@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link } from '@tanstack/react-router'
 import type { VerificationAllowance, VerificationBuild, VerificationColumn, VerificationMeter, VerificationNeonProject, VerificationStrategy, VerificationView } from '@dorks/client'
 import { ApiError } from '@dorks/client'
+import type { VerificationRun } from '@dorks/shared'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { SettingsMeterRow } from './kit/meter'
+import { SettingsFeatureCard } from './kit/feature'
 import { EmptyState } from '../EmptyState'
+import { VerificationScene } from '../VerificationScene'
 import { Switch } from '@dorks/ui/switch'
 import { isDesktop, openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
@@ -27,8 +30,9 @@ import {
 } from './kit'
 
 // Settings › Verification (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
-// its own. Two ways in, each a click or two: Connect Neon (the team's own Neon account; pick production), or hosted (Dorks runs a Neon
-// project for the team; the setup agent finds the database, the owner gives a read-only URL once in a secure form). Dorks Teams, with a
+// its own. Production is any Postgres. Hosted comes first (Dorks keeps the copy in a project of the team's own; the setup agent finds
+// the database, the owner gives a read-only URL once in a secure form); keeping the copies in the team's own Neon account is the
+// alternative. How the data is kept is said on the page, as facts the engine enforces (build.ts, setup.ts). Dorks Teams, with a
 // monthly allowance (spans and errors, and hosted data): past a limit that part pauses until the 1st, nothing is billed extra.
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -79,9 +83,10 @@ export function VerificationPage() {
 
 function VerificationBody({ view, act, pending, error, awaiting }: { view: VerificationView; error: string; awaiting: boolean } & Act) {
   // Disconnecting is one row, so it ends the group on screen rather than standing in a section of its own.
-  const disconnect = (view.neon.connected || view.mode === 'hosted') && <DisconnectRow hosted={view.mode === 'hosted'} act={act} pending={pending} />
+  const disconnect = (view.neon.connected || view.mode === 'hosted') && <DisconnectRow hosted={view.mode === 'hosted'} copied={!!view.source} act={act} pending={pending} />
   return (
     <SettingsSections>
+      <Privacy view={view} />
       {!view.source && view.mode !== 'hosted' && !view.neon.connected && <Choose view={view} act={act} pending={pending} />}
       {view.neon.connected && !view.source && <PickProduction act={act} pending={pending} tail={disconnect} />}
       {awaiting && <HostedUrl view={view} act={act} pending={pending} tail={disconnect} />}
@@ -93,14 +98,17 @@ function VerificationBody({ view, act, pending, error, awaiting }: { view: Verif
   )
 }
 
-function DisconnectRow({ hosted, act, pending }: { hosted: boolean } & Act) {
+function DisconnectRow({ hosted, copied, act, pending }: { hosted: boolean; copied: boolean } & Act) {
   const { api } = useDorksClient()
+  const leave = () => act(() => api.verificationDisconnect())
+  // Hosted before the first copy: nothing to delete yet, so going back is an outlined Cancel, not a red Delete.
+  if (hosted && !copied) return <SettingsButtonRow label="Cancel hosted setup" actionLabel="Cancel" variant="outline" disabled={pending} onAction={leave} />
   return (
     <SettingsRow
-      label={hosted ? 'Delete the hosted copy' : 'Disconnect Neon'}
-      description={hosted ? 'Sessions test locally again' : 'Your production is untouched'}
+      label={hosted ? 'Delete the copy' : 'Disconnect Neon'}
+      description={hosted ? 'Production is untouched' : 'Deletes the copies. Production is untouched'}
       control={
-        <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => act(() => api.verificationDisconnect())}>
+        <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={leave}>
           {hosted ? 'Delete' : 'Disconnect'}
         </Button>
       }
@@ -175,36 +183,85 @@ function Choose({ view, act, pending }: { view: VerificationView } & Act) {
       if (isDesktop()) openExternal(url)
       else window.location.href = url
     })
+  const neon = (
+    <SettingsFormGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
+      {view.neon.oauthAvailable ? (
+        <SettingsButtonRow label="Neon account" description="Not connected" actionLabel="Connect Neon" variant={view.hosted.available ? 'outline' : 'default'} disabled={pending} onAction={connect} />
+      ) : (
+        <>
+          <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <SettingsButtonRow label="Connect with this key" actionLabel="Connect" variant={view.hosted.available ? 'outline' : 'default'} submit disabled={!apiKey.trim() || pending} />
+        </>
+      )}
+    </SettingsFormGroup>
+  )
   return (
     <>
-      {/* Production on Neon: sign in, then pick the production project; masking, the first copy and the nightly refresh follow. */}
-      <SettingsSection title="Your Neon">
-        <SettingsFormGroup id="neon-key-form" label="connect neon" onSubmit={() => act(() => api.verificationApiKey(apiKey.trim()))}>
-          {view.neon.oauthAvailable ? (
-            <SettingsButtonRow label="Neon account" description="Not connected" actionLabel="Connect Neon" variant="default" disabled={pending} onAction={connect} />
-          ) : (
-            <>
-              <SettingsInputRow id="neon-api-key" label="Neon API key" type="password" autoComplete="off" placeholder="napi_…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
-              <SettingsButtonRow label="Connect with this key" actionLabel="Connect" variant="default" submit disabled={!apiKey.trim() || pending} />
-            </>
-          )}
-        </SettingsFormGroup>
-      </SettingsSection>
-      {/* No Neon account: the setup agent finds the app's database, the owner gives a read-only URL once, Dorks keeps the copy. */}
+      {/* Any Postgres (Neon, Supabase, RDS, PlanetScale Postgres…): the setup agent finds the app's database, the owner gives a read-only
+          URL once, Dorks keeps the masked copy. */}
       {view.hosted.available && (
-        <SettingsSection title="Hosted by Dorks">
+        <SettingsSection title="Hosted by Dorks" description="Production can be any Postgres">
           <SettingsGroup label="hosted by dorks">
             {regions.length > 0 ? (
               <SettingsSelectRow label="Region" value={region} options={regions.map((r) => ({ value: r.id, label: r.name }))} onValueChange={setRegion} />
             ) : (
               <SettingsSkeletonRows rows={1} />
             )}
-            <SettingsButtonRow label="A copy Dorks keeps for you" actionLabel="Use hosted" variant="default" disabled={pending || !region} onAction={() => act(() => api.verificationHosted(region))} />
+            <SettingsButtonRow
+              label="Dorks keeps the masked copy"
+              actionLabel="Use hosted"
+              variant="default"
+              disabled={pending || !region}
+              onAction={() => act(() => api.verificationHosted(region))}
+            />
           </SettingsGroup>
         </SettingsSection>
       )}
+      {/* The alternative: the copies live in the team's own Neon account (Neon is what branches a copy per session in seconds). */}
+      <SettingsSection title="Your Neon" description={view.hosted.available ? 'The copies stay in your account' : undefined}>
+        {neon}
+      </SettingsSection>
     </>
   )
+}
+
+/** The docs page on how production's data is obtained and protected (apps/docs/verification-data.mdx). */
+export const VERIFICATION_DATA_DOCS = 'https://dorks.build/docs/verification-data'
+
+/**
+ * How the data is kept, at the top of the page: one card, the details on the docs page. Every claim is something dorks-cloud
+ * src/prodlike enforces (build.ts masks inside the read and fails closed; setup.ts seals the URL and deletes the copy on disconnect).
+ */
+function Privacy({ view }: { view: VerificationView }) {
+  const own = view.mode === 'connect' || (view.neon.connected && view.mode !== 'hosted')
+  return (
+    <SettingsFeatureCard
+      graphic={<VerificationScene run={STACK} tone="white" className="h-60 w-auto max-w-full" />}
+      graphicClassName="bg-emerald-600 dark:bg-emerald-700"
+      title="Sessions use a masked copy of production"
+      description={
+        own
+          ? 'Dorks copies production into your Neon with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values before any session uses the copy.'
+          : 'Dorks copies production with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values during the copy, so sessions never see them.'
+      }
+      action={
+        <Button size="sm" onClick={() => openExternal(VERIFICATION_DATA_DOCS)}>
+          How your data is kept
+        </Button>
+      }
+    />
+  )
+}
+
+/** The card's graphic: Verification's stack, every floor finished (VerificationScene), white on green. */
+const STACK: VerificationRun = {
+  id: 'settings-card',
+  status: 'done',
+  baseSha: '',
+  headSha: '',
+  verdict: 'success',
+  startedAt: 0,
+  steps: ['Copy', 'Mask', 'Check', 'Branch'].map((label) => ({ label, state: 'passed' as const })),
 }
 
 function PickProduction({ act, pending, tail }: Act & Tail) {
@@ -225,15 +282,15 @@ function PickProduction({ act, pending, tail }: Act & Tail) {
         <SettingsFormGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.verificationSource({ url: url.trim(), timezone: tz() }))}>
           <SettingsInputRow
             id="prod-url"
-            label="Read-only Postgres URL"
-            description="Stored sealed, never shown again"
+            label="Read-only URL"
+            description="Stored encrypted, never shown again"
             type="password"
             autoComplete="off"
             placeholder="postgresql://readonly:…@host/db"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-          <SettingsButtonRow label="Copy it, masked, for sessions" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
+          <SettingsButtonRow label="Copy production, masked" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
           {tail}
         </SettingsFormGroup>
       ) : (
@@ -252,7 +309,7 @@ function PickProduction({ act, pending, tail }: Act & Tail) {
               }
             />
           ))}
-          <SettingsButtonRow label="Production is not on Neon" actionLabel="Use a Postgres URL" variant="outline" onAction={() => setAdvanced(true)} />
+          <SettingsButtonRow label="Production is on another Postgres" actionLabel="Use a Postgres URL" variant="outline" onAction={() => setAdvanced(true)} />
           {tail}
         </SettingsGroup>
       )}
@@ -266,8 +323,8 @@ function HostedUrl({ view, act, pending, tail }: { view: VerificationView } & Ac
   return (
     <SettingsSection title="Production">
       <SettingsFormGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.verificationHostedUrl(url.trim(), tz()))}>
-        <SettingsValueRow label="Hosted by Dorks" value={view.hosted.region ?? 'Default region'} />
-        {view.previewEnv && <SettingsValueRow label="Found by the setup agent" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
+        <SettingsValueRow label="Copy kept in" value={keptIn(view)} />
+        {view.previewEnv && <SettingsValueRow label="Your app's database" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
         {view.hosted.awaitingUrl && (
           <SettingsRow
             label="The setup session asks for it"
@@ -280,28 +337,33 @@ function HostedUrl({ view, act, pending, tail }: { view: VerificationView } & Ac
         )}
         <SettingsInputRow
           id="hosted-url"
-          label="Read-only Postgres URL"
-          description="Stored sealed, never shown again"
+          label="Read-only URL"
+          description="Any Postgres. Stored encrypted, never shown again"
           type="password"
           autoComplete="off"
           placeholder="postgresql://readonly:…@host/db"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
-        <SettingsButtonRow label="Copy it, masked, for sessions" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
+        <SettingsButtonRow label="Copy production, masked" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
         {tail}
       </SettingsFormGroup>
     </SettingsSection>
   )
 }
 
-const BUILD_STATE: Record<VerificationBuild['state'], string> = { ready: 'Ready', failed: 'Failed: sessions keep the copy they had', queued: 'Queued', running: 'Building…' }
+const BUILD_STATE: Record<VerificationBuild['state'], string> = { ready: 'Ready', failed: 'Failed', queued: 'Queued', running: 'Building…' }
 const BUILD_TONE = { ready: 'success', failed: 'danger', queued: 'muted', running: 'muted' } as const
 
-function sourceLabel(view: VerificationView) {
+/** What the copy is made from: the Neon project, or the URL's host (the server never sends the credential). */
+function copyOf(view: VerificationView) {
   if (view.source?.kind === 'neon') return 'Your Neon project'
-  if (view.mode === 'hosted') return view.hosted.region ? `Hosted by Dorks · ${view.hosted.region}` : 'Hosted by Dorks'
-  return 'A Postgres URL, copied into your Neon'
+  return view.source?.url ?? 'Your Postgres'
+}
+/** Where the masked copy lives: Dorks' (hosted, in a region) or the team's own Neon account. */
+function keptIn(view: VerificationView) {
+  if (view.mode === 'hosted') return view.hosted.region ? `Dorks · ${view.hosted.region}` : 'Dorks'
+  return 'Your Neon account'
 }
 
 function Status({ view, act, pending, tail }: { view: VerificationView } & Act & Tail) {
@@ -309,18 +371,19 @@ function Status({ view, act, pending, tail }: { view: VerificationView } & Act &
   const last = view.builds[0]
   const busy = last?.state === 'queued' || last?.state === 'running'
   return (
-    <SettingsSection title="Production copy">
-      <SettingsGroup label="status">
-        <SettingsValueRow label="Production" value={sourceLabel(view)} />
+    <SettingsSection title="Masked copy">
+      <SettingsGroup label="masked copy">
+        <SettingsValueRow label="Copy of" value={copyOf(view)} />
+        <SettingsValueRow label="Kept in" value={keptIn(view)} />
         <SettingsValueRow
-          label="Scrubbed copy"
-          description={view.parent ? `Built ${when(view.parent.builtAt)}` : undefined}
+          label="Last build"
+          description={buildFacts(view, last)}
           value={last ? BUILD_STATE[last.state] : 'Not built yet'}
           tone={last ? BUILD_TONE[last.state] : 'muted'}
           valueTestId="verification-state"
         />
-        {last && <LastBuild build={last} />}
-        <SettingsButtonRow label="A fresh copy from production" actionLabel="Rebuild now" disabled={pending || busy} onAction={() => act(() => api.verificationRebuild())} />
+        {last?.state === 'failed' && last.error && <SettingsRow label="Why it failed" description={last.error} />}
+        <SettingsButtonRow label="Copy production again" actionLabel="Rebuild" disabled={pending || busy} onAction={() => act(() => api.verificationRebuild())} />
         <Refresh view={view} act={act} pending={pending} />
         {tail}
       </SettingsGroup>
@@ -328,10 +391,11 @@ function Status({ view, act, pending, tail }: { view: VerificationView } & Act &
   )
 }
 
-function LastBuild({ build }: { build: VerificationBuild }) {
-  if (build.state === 'failed' && build.error) return <SettingsRow label="Why" description={build.error} />
-  if (build.state !== 'ready' || !build.stats) return null
-  return <SettingsValueRow label="Last build" value={`${build.stats.tables} tables · ${build.stats.masked} masked columns · ${Math.round(build.stats.ms / 100) / 10} s`} />
+/** The last good build in one line: when, and what it masked. */
+function buildFacts(view: VerificationView, last: VerificationBuild | undefined) {
+  if (!view.parent) return undefined
+  const stats = last?.state === 'ready' && last.stats ? ` · ${last.stats.tables} tables, ${last.stats.masked} columns masked` : ''
+  return `${when(view.parent.builtAt)}${stats}`
 }
 
 function Refresh({ view, act, pending }: { view: VerificationView } & Act) {
@@ -340,9 +404,9 @@ function Refresh({ view, act, pending }: { view: VerificationView } & Act) {
     <>
       {view.refresh && (
         <SettingsRow
-          label="Refresh nightly"
-          description={view.refresh.enabled ? `${view.refresh.schedule}. Next: ${when(view.refresh.nextRunAt)}` : 'Off: the copy stays as it is'}
-          control={<Switch aria-label="refresh nightly" checked={view.refresh.enabled} disabled={pending} onCheckedChange={(on) => act(() => api.verificationRefresh(on, tz()))} />}
+          label="Rebuild nightly"
+          description={view.refresh.enabled ? `${view.refresh.schedule}. Next: ${when(view.refresh.nextRunAt)}` : 'Off'}
+          control={<Switch aria-label="rebuild nightly" checked={view.refresh.enabled} disabled={pending} onCheckedChange={(on) => act(() => api.verificationRefresh(on, tz()))} />}
         />
       )}
       {view.hosted.usage && !view.allowance && <SettingsValueRow label="This month" value={`${view.hosted.usage.computeHours} compute h · $${(view.hosted.usage.cents / 100).toFixed(2)}`} />}

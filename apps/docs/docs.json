@@ -28,7 +28,7 @@
       },
       {
         "group": "Reference",
-        "pages": ["security", "from-source"]
+        "pages": ["security", "verification-data", "from-source"]
       }
     ],
     "global": {

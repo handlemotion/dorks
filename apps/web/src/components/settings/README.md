@@ -9,7 +9,7 @@ The rules below came from review. Each says what to do, what not to do, and what
 ## Anatomy
 
 ```
-Page (settings/$page.tsx: PageHeader with the title only, the 768px column, SettingsFormsProvider)
+Page (settings/$page.tsx: RailPage, the 24px title on the 768px column as on Builds and Automations, SettingsFormsProvider)
 └─ SettingsSections                     sections 32px apart
    └─ SettingsSection title count?      title row: words only
       └─ SettingsGroup                  one raised surface, rows split by hairlines
@@ -40,6 +40,7 @@ Page (settings/$page.tsx: PageHeader with the title only, the 768px column, Sett
 | A checkbox's sentence label | `SettingsCheckboxLabel` | `kit/fields.tsx` |
 | A picture or logo | `PictureRow` (the picture is the control) | `kit/picture.tsx` |
 | Used of a limit | `SettingsMeterRow` | `kit/meter.tsx` |
+| One card explaining the page, at its top: graphic left, title, a line or two, one action (the docs) | `SettingsFeatureCard` | `kit/feature.tsx` |
 | Plans side by side | `SettingsPlanGrid`, `SettingsPlanCard`, `SettingsSegmented`, `SettingsCardState` | `kit/plan.tsx` |
 | A QR code to scan | `SettingsQrCode` | `kit/qr.tsx` |
 | Loading, failure, outcome | `SettingsSkeleton…`, `SettingsLoadError`, `SettingsStatus` | `kit.tsx` |
