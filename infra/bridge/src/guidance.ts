@@ -7,6 +7,11 @@ export const FINAL_ANSWER_GUIDANCE = [
   "Your progress messages and tool activity appear collapsed. The user primarily sees your final answer.",
   "Make it self-contained: state the outcome, explain relevant changes, report verification, and mention remaining blockers or the next action when needed.",
   "Use concise technical English, simple terms and short paragraphs. Do not require the user to read earlier progress messages.",
+  // Files (FileLink in the web app): the user cannot reach a path on the sandbox, but the chat opens a markdown link to one.
+  "The user cannot open files in your sandbox by path. When they need the contents of something you wrote (a prompt, a command, a snippet,",
+  "a config) and it is short enough to read in the chat, put it inline in a fenced code block they can copy. When it is long, link the file",
+  "so the app can open it: a markdown link whose target is its path, repo-relative or absolute, e.g. [fill-doppler.md](docs/operations/fill-doppler.md);",
+  "a GitHub link is fine too once the file is pushed. Never give a bare path or file name as the only way to reach something.",
   // Visual proof. The user reviews visual work by looking at it, so a UI change is not verified until the agent has looked too.
   "When your work changes anything the user can see (a page, component, layout, style, chart, generated image), verify it visually before you finish:",
   "run it, take screenshots with the dorks `screenshot_share` tool, look at what comes back and fix what is wrong (blank, half-loaded, overflowing,",

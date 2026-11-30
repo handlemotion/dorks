@@ -9,6 +9,8 @@ import { defaultUrlTransform, Markdown as Words, type Components, type PluginCon
 type MarkdownCodeBlockProps = { code: string; language: string; incomplete: boolean }
 /** A markdown image, its source as written (not checked: the component decides what it can load). */
 type MarkdownImageProps = { src: string; alt: string }
+/** A markdown link whose target is a file path (`[notes.md](docs/notes.md)`, `/tmp/card.png`): the path and the link's text. */
+type MarkdownFileLinkProps = { path: string; text: string }
 
 // Shiki is most of this component's weight and only draws the default code block: it loads with the first fence that uses it, so a
 // caller that brings its own code block (the app's Pierre-drawn ones) never loads it.
@@ -35,6 +37,7 @@ function MarkdownImage({ src, alt }: MarkdownImageProps) {
  */
 const CODE = "md-code"
 const IMAGE = "md-image"
+const FILE = "md-file"
 
 function island(tag: "div" | "span", name: string, data: Record<string, unknown>) {
   const id = `[${name}`
@@ -60,14 +63,33 @@ const SRC_PREFIX = "#md-src:"
 const urlTransform = (url: string, key: "href" | "src") => (key === "src" ? SRC_PREFIX + encodeURIComponent(url) : defaultUrlTransform(url))
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", "#x27": "'" }
-const attr = (html: string, name: string) => {
-  const raw = new RegExp(` ${name}="([^"]*)"`).exec(html)?.[1] ?? ""
-  return raw.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, e: string) => ENTITIES[e])
+const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, e: string) => ENTITIES[e])
+const attr = (html: string, name: string) => decode(new RegExp(` ${name}="([^"]*)"`).exec(html)?.[1] ?? "")
+
+/**
+ * The file a link's target names, or undefined for anything else: a URL with a scheme (http, mailto…), `//host`, an anchor or a
+ * query. `file://` is a file too. A line anchor (`#L10`) is dropped; only explicit links count, never a path in inline code.
+ */
+function filePath(href: string): string | undefined {
+  let h = href.trim()
+  if (/^file:\/\//i.test(h)) h = h.slice(7)
+  else if (!h || /^[a-z][a-z0-9+.-]*:/i.test(h) || /^(#|\?|\/\/)/.test(h)) return undefined
+  h = h.replace(/[#?].*$/, "")
+  try {
+    h = decodeURIComponent(h)
+  } catch {
+    /* a lone % is part of the name */
+  }
+  return h || undefined
 }
 
 /** Adds classes (and any other attributes) to the element's opening tag. Words writes no class of its own. */
 const withAttrs = (attrs: string) => (html: string) => html.replace(/^<([a-z0-9]+)/, `<$1 ${attrs}`)
 const withClass = (className: string) => withAttrs(`class="${className}"`)
+
+// Links are blue, always (so they stand out in a message), underlined on hover, and open in a new tab: in the desktop app the shell
+// hands them to the default browser (boot.rs, `on_new_window`).
+const LINK = withAttrs('target="_blank" rel="noreferrer" class="wrap-anywhere font-medium text-link underline decoration-link/30 underline-offset-2 transition-colors hover:decoration-link"')
 
 // The look Streamdown gave each element, kept as it was. Hooks return HTML strings: Words renders no React elements of its own.
 const COMPONENTS: Components = {
@@ -84,9 +106,7 @@ const COMPONENTS: Components = {
   blockquote: withClass("my-4 border-muted-foreground/30 border-l-4 pl-4 text-muted-foreground italic"),
   hr: withClass("my-6 border-border"),
   inlineCode: withClass("rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]"),
-  // Links are blue, always (so they stand out in a message), underlined on hover, and open in a new tab: in the desktop app the shell
-  // hands them to the default browser (boot.rs, `on_new_window`).
-  a: withAttrs('target="_blank" rel="noreferrer" class="wrap-anywhere font-medium text-link underline decoration-link/30 underline-offset-2 transition-colors hover:decoration-link"'),
+  a: LINK,
   // Just the table in one 6px border: it scrolls sideways when wide, with a header fill and row rules.
   table: (html) => `<div class="my-4 overflow-x-auto rounded-md border border-border">${withClass("w-full divide-y divide-border")(html)}</div>`,
   thead: withClass("bg-muted/80"),
@@ -99,6 +119,17 @@ const COMPONENTS: Components = {
   img: (html) => {
     const src = attr(html, "src")
     return island("span", IMAGE, { src: src.startsWith(SRC_PREFIX) ? decodeURIComponent(src.slice(SRC_PREFIX.length)) : src, alt: attr(html, "alt") })
+  },
+}
+
+// An agent's message (`fileLinks`): a link to a file on its box is a file island, which the caller draws and opens; other links as above.
+const FILE_COMPONENTS: Components = {
+  ...COMPONENTS,
+  a: (html) => {
+    const path = filePath(attr(html, "href"))
+    if (!path) return LINK(html)
+    const text = decode(html.replace(/^<a[^>]*>|<\/a>$/g, "").replace(/<[^>]*>/g, "")).trim()
+    return island("span", FILE, { path, text: text || path })
   },
 }
 
@@ -116,21 +147,24 @@ type MarkdownProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children" | "da
   codeBlock?: React.ComponentType<MarkdownCodeBlockProps>
   /** Draws images. Pass a module-level component: a new one redraws the message. */
   image?: React.ComponentType<MarkdownImageProps>
+  /** Draws links to file paths (an agent's files on its box) instead of plain links. Pass a module-level component. */
+  fileLink?: React.ComponentType<MarkdownFileLinkProps>
 }
 
-function Markdown({ className, children = "", isAnimating = false, codeBlock: Code = MarkdownCodeBlock, image: Image = MarkdownImage, ...props }: MarkdownProps) {
+function Markdown({ className, children = "", isAnimating = false, codeBlock: Code = MarkdownCodeBlock, image: Image = MarkdownImage, fileLink: FileLink, ...props }: MarkdownProps) {
   const islands = React.useMemo<ReactiveIslands>(
     () => ({
       [CODE]: { render: (d) => <Code code={str(d.code)} language={str(d.language)} incomplete={d.incomplete === true} /> },
       [IMAGE]: { inline: true, render: (d) => <Image src={str(d.src)} alt={str(d.alt)} /> },
+      ...(FileLink ? { [FILE]: { inline: true, render: (d) => <FileLink path={str(d.path)} text={str(d.text)} /> } } : {}),
     }),
-    [Code, Image],
+    [Code, Image, FileLink],
   )
   return (
     <Words
       data-slot="markdown"
       isAnimating={isAnimating}
-      components={COMPONENTS}
+      components={FileLink ? FILE_COMPONENTS : COMPONENTS}
       plugins={PLUGINS}
       islands={islands}
       urlTransform={urlTransform}
@@ -144,4 +178,4 @@ function Markdown({ className, children = "", isAnimating = false, codeBlock: Co
   )
 }
 
-export { Markdown, type MarkdownCodeBlockProps, type MarkdownImageProps }
+export { Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps }

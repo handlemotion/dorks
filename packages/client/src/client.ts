@@ -842,6 +842,7 @@ export class DorksClient {
     /** Lists the sandbox's checkouts and their files again. */
     refreshWorkspace: (id: string) => this.invalidate(`workspace:${id}`),
     readWorkspaceFile: (id: string, root: string, path: string) => this.api.readWorkspaceFile(id, root, path),
+    openWorkspaceFile: (id: string, path: string) => this.api.openWorkspaceFile(id, path),
     writeWorkspaceFile: async (id: string, root: string, path: string, contents: string, sha?: string) => {
       try {
         return await this.api.writeWorkspaceFile(id, root, path, contents, sha);

@@ -273,7 +273,22 @@ function simTree(root) {
 }
 const simSha = (s) => createHash("sha256").update(s).digest("hex");
 const callError = (code, message) => Object.assign(new Error(message), { code });
+// A file the agent linked in a message (`fs.open`): the repository's files by relative path, and any image under /tmp drawn as a
+// small card; everything else is not in the sandbox.
+const SIM_SHOT = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270"><rect width="480" height="270" fill="#f2f2f2"/><rect x="40" y="40" width="400" height="190" rx="12" fill="#fff"/><rect x="64" y="70" width="180" height="16" rx="4" fill="#3b6be8"/><rect x="64" y="104" width="320" height="10" rx="4" fill="#d4d4d4"/><rect x="64" y="126" width="280" height="10" rx="4" fill="#d4d4d4"/><rect x="64" y="176" width="96" height="28" rx="6" fill="#171717"/></svg>`;
+function openCall(path) {
+  if (typeof path !== "string" || !path || path.split("/").includes("..")) throw callError("invalid", "Not a file path.");
+  if (/(^|\/)\.env(\.[^/]*)?$/.test(path) && !path.endsWith(".example")) throw callError("invalid", "That file may hold secrets, so it does not open here.");
+  if (path.startsWith("/tmp/") && /\.(png|jpe?g|gif|webp|svg)$/i.test(path))
+    return { path, kind: "image", mime: "image/svg+xml", data: Buffer.from(SIM_SHOT).toString("base64"), size: SIM_SHOT.length };
+  const text = simRepo && !path.startsWith("/") ? simTree(simRepo).get(path) : undefined;
+  if (text === undefined) throw callError("not_found", `${path} is not in the sandbox.`);
+  if (text === null) return { path, kind: "binary", size: 2048 };
+  return { path, kind: "text", contents: text, size: Buffer.byteLength(text) };
+}
+
 function workspaceCall(op, args) {
+  if (op === "fs.open") return openCall(args.path);
   const roots = [...(simRepo ? [{ id: simRepo, name: simRepo, branch: "dorks/sim", primary: true }] : []), { id: "sim/notes", name: "sim/notes", branch: "main", primary: false }];
   if (op === "fs.roots") return { roots };
   if (!roots.some((r) => r.id === args.root)) throw callError("not_found", "That repository is not in this sandbox.");

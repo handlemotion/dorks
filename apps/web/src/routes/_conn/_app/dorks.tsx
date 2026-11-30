@@ -22,6 +22,7 @@ import { AGENT_NAMES, SessionChat } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
 import { useVerificationRunRequest } from '../../../components/VerificationCard'
 import { requestPreview } from '../../../components/PreviewCard'
+import { OpenFile, requestFile } from '../../../components/FileLink'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../../../components/chat-details/layout'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
@@ -589,6 +590,15 @@ function Thread({ dorkId }: { dorkId: string }) {
   const subscriptions = useSubscriptions(dorkId)
   const usePr = useCallback((url: string) => useSessionPullRequest(dorkId, url), [dorkId])
   const workspace = useWorkspace(dorkId)
+  const openFile = useCallback((path: string) => actions.openWorkspaceFile(dorkId, path), [actions, dorkId])
+  // A file the agent linked in a message opens in its own Chat details tab; narrow windows and dorks have none to open it in.
+  const showFile = useCallback(
+    (path: string) => {
+      requestFile(path)
+      setDetailsOpen(true)
+    },
+    [setDetailsOpen],
+  )
   if (dork === undefined || loading)
     return (
       <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
@@ -614,6 +624,7 @@ function Thread({ dorkId }: { dorkId: string }) {
         subscriptions,
         usePullRequest: usePr,
         workspace,
+        openFile,
         verificationRun,
       }}
       onClose={() => setDetailsOpen(false)}
@@ -624,42 +635,44 @@ function Thread({ dorkId }: { dorkId: string }) {
   )
   return (
     <ImageCommentsProvider session={previewSession}>
-      <ChatSplit details={details}>
-        <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-          <PageHeader
-            parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
-            title={crew && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
-            actions={
-              <>
-                <ChatPeople chat={dork} />
-                <ChatMenu dork={dork} detailsOpen={detailsOpen} />
-                {!detailsOpen && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}
-              </>
-            }
-          />
-          <CodexModelForm dork={dork} />
-          <SessionChat
-            dork={dork}
-            // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
-            onOpenSteps={
-              wide && !crew
-                ? (keys) => {
-                    progressStore.show(keys)
-                    setDetailsOpen(true)
-                  }
-                : undefined
-            }
-            onOpenPreview={
-              wide && !crew
-                ? (url) => {
-                    requestPreview(url)
-                    setDetailsOpen(true)
-                  }
-                : undefined
-            }
-          />
-        </section>
-      </ChatSplit>
+      <OpenFile.Provider value={wide && !crew ? showFile : undefined}>
+        <ChatSplit details={details}>
+          <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
+            <PageHeader
+              parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
+              title={crew && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
+              actions={
+                <>
+                  <ChatPeople chat={dork} />
+                  <ChatMenu dork={dork} detailsOpen={detailsOpen} />
+                  {!detailsOpen && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}
+                </>
+              }
+            />
+            <CodexModelForm dork={dork} />
+            <SessionChat
+              dork={dork}
+              // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
+              onOpenSteps={
+                wide && !crew
+                  ? (keys) => {
+                      progressStore.show(keys)
+                      setDetailsOpen(true)
+                    }
+                  : undefined
+              }
+              onOpenPreview={
+                wide && !crew
+                  ? (url) => {
+                      requestPreview(url)
+                      setDetailsOpen(true)
+                    }
+                  : undefined
+              }
+            />
+          </section>
+        </ChatSplit>
+      </OpenFile.Provider>
     </ImageCommentsProvider>
   )
 }

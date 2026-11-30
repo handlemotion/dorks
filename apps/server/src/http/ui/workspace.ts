@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { readWorkspaceFile, workspaceRoots, workspaceTree, writeWorkspaceFile } from "../../services/workspace";
+import { openWorkspaceFile, readWorkspaceFile, workspaceRoots, workspaceTree, writeWorkspaceFile } from "../../services/workspace";
 import { body, serviceAsync } from "../route";
 import { drive, handler, id, Loose, type Routes } from "./shared";
 
@@ -23,6 +23,11 @@ export const workspaceRoutes: Routes = (api, app) => {
   api.get(
     "/api/dorks/:id/workspace/file",
     on((c) => serviceAsync((a) => readWorkspaceFile(a, id(c), c.req.query("root"), c.req.query("path"))).pipe(Effect.map(json(c)))),
+  );
+  // A file the agent linked in a message, opened read-only in Chat details.
+  api.get(
+    "/api/dorks/:id/workspace/open",
+    on((c) => serviceAsync((a) => openWorkspaceFile(a, id(c), c.req.query("path"))).pipe(Effect.map(json(c)))),
   );
   api.put(
     "/api/dorks/:id/workspace/file",

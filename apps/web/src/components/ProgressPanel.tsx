@@ -565,7 +565,7 @@ function StepDetail({ step, onPrevious, onNext }: { step: ProgressStep; onPrevio
         {step.block.kind === 'assistant' ? (
           <Part label="Message" copy={step.block.text}>
             <div className="px-(--details-text) pb-3 text-sm">
-              <AgentMarkdown>{step.block.text}</AgentMarkdown>
+              <AgentMarkdown fileLinks>{step.block.text}</AgentMarkdown>
             </div>
           </Part>
         ) : (

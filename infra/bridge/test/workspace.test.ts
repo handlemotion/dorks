@@ -68,4 +68,29 @@ describe("Workspace", () => {
     expect(() => ws.write("acme/web", "src/new.ts", "x", undefined)).toThrow(expect.objectContaining({ code: "not_found" }));
     expect(readFileSync(join(work, "secret.txt"), "utf8")).toBe("outside\n");
   });
+
+  // A file the agent links in its answer (`fs.open`): the repository's, the work directory's or /tmp's, never a secret or the bridge's own.
+  it("opens a linked file from the repository, the work directory or tmp, and nothing else", () => {
+    const { work, primary } = setup();
+    const state = join(work, "state");
+    mkdirSync(state);
+    writeFileSync(join(state, "journal"), "x");
+    const ws = new Workspace({ workDir: work, primary: () => primary, baseEnv: process.env, runAs: null, hidden: [state] });
+    writeFileSync(join(primary, "notes.md"), "# hi\n");
+    writeFileSync(join(primary, ".env"), "TOKEN=x\n");
+    writeFileSync(join(primary, ".env.example"), "TOKEN=\n");
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]);
+    const shot = join(mkdtempSync(join(tmpdir(), "shot-")), "card.png");
+    writeFileSync(shot, png);
+
+    expect(ws.open("notes.md")).toEqual({ path: "notes.md", kind: "text", contents: "# hi\n", size: 5 });
+    expect(ws.open(join(primary, "src/app.ts"))).toMatchObject({ path: "src/app.ts", kind: "text" });
+    expect(ws.open(".env.example")).toMatchObject({ kind: "text" });
+    expect(ws.open(join(work, "secret.txt"))).toMatchObject({ path: join(work, "secret.txt"), kind: "text" });
+    expect(ws.open(shot)).toEqual({ path: shot, kind: "image", mime: "image/png", data: png.toString("base64"), size: png.length });
+    expect(() => ws.open("missing.md")).toThrow(expect.objectContaining({ code: "not_found" }));
+    for (const path of ["/etc/passwd", ".env", ".git/config", "../other/src/app.ts", join(state, "journal"), "src"]) {
+      expect(() => ws.open(path), path).toThrow(expect.objectContaining({ code: "invalid" }));
+    }
+  });
 });
