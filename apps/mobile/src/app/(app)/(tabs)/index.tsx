@@ -3,7 +3,7 @@ import { useBuilds, useConnection, useDork, useDorkEvents, useDorks, useDorksCli
 import { useEffect, useState, type ReactNode } from "react";
 import { Button as NativeButton, Menu } from "@expo/ui/swift-ui";
 import { GlassView } from "expo-glass-effect";
-import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WorkspaceSetup } from "@/components/WorkspaceSetup";
 import { Composer } from "@/components/Composer";
 import { BuildMenu, ModelMenu, RepoMenu } from "@/components/ComposerMenus";
@@ -124,7 +124,7 @@ function NewChat() {
 
   return (
     <Page>
-      <View style={s.center}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.center}>
         <View style={s.greeting}>
           <Text style={[s.hello, { color: c.text }]}>{greeting()} 👋</Text>
           <Text style={[s.hello, { color: c.muted }]}>What are we tackling today?</Text>
@@ -136,7 +136,7 @@ function NewChat() {
         )}
         {target?.kind === "cloud" && settings && <WorkspaceSetup settings={settings} />}
         <RecentChats onOpen={setDorkId} />
-      </View>
+      </ScrollView>
       <Composer busy={false} onSend={start} menu={menu} />
     </Page>
   );
@@ -240,7 +240,7 @@ function RecentChats({ onOpen }: { onOpen: (id: string) => void }) {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  center: { flex: 1, justifyContent: "center", gap: 28, paddingHorizontal: 28 },
+  center: { flexGrow: 1, justifyContent: "center", gap: 22, paddingHorizontal: 28, paddingVertical: 12 },
   greeting: { alignItems: "center", gap: 2 },
   hello: { fontSize: 20, lineHeight: 26, textAlign: "center" },
   footer: { gap: 6 },
