@@ -52,5 +52,7 @@ its count instead of adding a row, and each dork keeps its newest 400.
 
 ## Teams
 
-Teams sessions run on the dorks-cloud Worker, which answers the same bridge protocol. Until it implements the `debug` op and
-`POST /api/dorks/:id/debug-id` to this contract, the tools answer that the op is unknown there.
+Teams and Cloud sessions run on the dorks-cloud Worker, which implements the same contract: `POST /api/dorks/:id/debug-id` under the
+org's UI API and the bridge's `debug` op (dorks-cloud `src/runtime/debugging.ts`). There a debug ID only opens sessions of the same
+org. The Worker has no diagnostics log: `debug_inspect` returns the session's box jobs (create, resume, pause, replace, destroy, with
+their errors), its timers and the bridge's first and last contact instead.
