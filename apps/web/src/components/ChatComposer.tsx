@@ -14,6 +14,7 @@ import openaiLight from '@dorks/onboarding/assets/providers/openai-light.svg'
 import opencodeDark from '@dorks/onboarding/assets/providers/opencode-dark.svg'
 import opencodeLight from '@dorks/onboarding/assets/providers/opencode.svg'
 import { Logo } from './onboarding/List'
+import { ClaudeAI, CodexLight, GoogleAntigravity, OpenAILight, OpenCodeLight } from '@ridemountainpig/svgl-react'
 import { OwnerAvatar, ownerOf, REPO_ITEM } from './RepoAvatar'
 import { EnvironmentPicker, type EnvironmentChoice } from './EnvironmentPicker'
 import { HERE, LocationMenu, type LocationChoice } from './LocationMenu'
@@ -40,6 +41,34 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
   return <Logo light={claudeLogo} className="size-3.5" />
 }
 
+/**
+ * The model menu's mark: the agent's svgl logo in one off grey (every shape filled with the text colour), as Claude's own app shows it.
+ * Lifted 1px and set 8px from the label: the glyphs sit low in their boxes, and 6px crowded the name.
+ * OpenCode's logo is a frame on a tile, so only the frame is kept.
+ */
+function MutedMark({ provider, model }: { provider: AgentProvider; model?: string }) {
+  const Mark = provider === 'codex' ? (model ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
+  return (
+    <span
+      aria-hidden
+      className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px text-muted-foreground/80 [&_path]:fill-current [&_svg]:size-full ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}
+    >
+      <Mark />
+    </span>
+  )
+}
+
+/** The model menu's trigger: the agent's grey mark, the model without the maker's name (`Opus 5.5`), then the effort in a dimmer grey. */
+function ModelTriggerLabel({ provider, model, label, effort }: { provider: AgentProvider; model?: string; label: string; effort?: string }) {
+  return (
+    <>
+      <MutedMark provider={provider} model={model} />
+      <span data-testid="model-label">{label.replace(/^Claude /, '')}</span>
+      {effort && <span className="text-muted-foreground/60">{effortName(effort)}</span>}
+    </>
+  )
+}
+
 /** The effort as signal bars: `level` of three filled, the rest faint. */
 function EffortBars({ level }: { level: number }) {
   return (
@@ -50,10 +79,8 @@ function EffortBars({ level }: { level: number }) {
     </svg>
   )
 }
-/** The main button (send or stop) is the one brand-blue action. */
-// Disabled: a quiet grey disc with a dimmed arrow, not faded blue.
-const MAIN =
-  'size-7 rounded-(--control-radius) [--control-radius:6px] [&_svg]:size-3.5 bg-brand text-brand-foreground hover:bg-brand-hover disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
+/** The main button (send or stop): a 36 × 28 pill in the foreground colour (black, white in dark). Disabled: a quiet grey fill with a dimmed arrow. */
+const MAIN = 'h-7 w-9 rounded-full bg-foreground text-background hover:bg-foreground/85 [&_svg]:size-3.5 disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
 const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 const DEFAULT = 'default'
 /** The model a new session starts on when nothing else is chosen: Opus, the family's current version. */
@@ -302,10 +329,28 @@ function onEnter(e: KeyboardEvent<HTMLTextAreaElement>, send: () => void, onQueu
 function QueueFrame({ queued, children }: { queued?: ReactNode; children: ReactNode }) {
   if (!queued) return children
   return (
-    <div data-queue className="flex flex-col rounded-[11px] border border-border bg-muted dark:bg-card">
+    <div data-queue className="flex flex-col rounded-[17px] border border-border bg-muted dark:bg-card">
       {queued}
       {children}
     </div>
+  )
+}
+
+/** The + that attaches images: round, on a constant grey fill, like the main button's pill across from it. */
+function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return (
+    <Tip label="Attach images">
+      <InputGroupButton
+        size="icon-sm"
+        variant="ghost"
+        className="size-7 text-muted-foreground hover:text-foreground rounded-full bg-foreground/[0.06] hover:bg-foreground/[0.1]"
+        aria-label="Attach images"
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <PlusIcon className="size-4" />
+      </InputGroupButton>
+    </Tip>
   )
 }
 
@@ -324,7 +369,7 @@ function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onSt
     return (
       <Tip label="Stop agent">
         <InputGroupButton size="icon-sm" variant="default" className={MAIN} aria-label="Stop agent" onClick={onStop}>
-          <SquareIcon className="fill-current" />
+          <SquareIcon className="size-3! fill-current" />
         </InputGroupButton>
       </Tip>
     )
@@ -791,12 +836,7 @@ function ModelMenu({
           />
         }
       >
-        <span data-testid="model-label">{shownLabel}</span>
-        {effortNow?.effort && (
-          <span className="text-muted-foreground">
-            <EffortBars level={barsFor(effortNow.efforts, effortNow.effort)} />
-          </span>
-        )}
+        <ModelTriggerLabel provider={provider} model={models?.model} label={shownLabel} effort={effortNow?.effort} />
         {fast && <ZapIcon className="fill-current text-muted-foreground" />}
         <ChevronDownIcon />
       </PopoverTrigger>
@@ -828,8 +868,8 @@ function ModelMenu({
 
 /**
  * The message box: the AI Elements prompt input, copied from the published component (ui.shadcn.com/docs/ai-elements/base/prompt-input,
- * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button; the compact bar below holds the repository
- * and one menu for the model (by agent) and the effort. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
+ * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button; in the new session form the compact bar below
+ * holds the repository and one menu for the model (by agent) and the effort; in a running chat those sit in a row inside the box, under the text. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
  * message also picks the build or repository). Claude's models and efforts are the ones the agent reported; images are attached with the + button, by pasting or by dropping them
  * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page).
  */
@@ -963,6 +1003,27 @@ export function Composer({
     clearSent(sent)
   }
   const shownError = error || attachError
+  // A running chat keeps its controls inside the box; the new session form keeps them in a bar under it.
+  const inline = !isNewSession
+  // The text and attached images start 14px in under the row's attach in a running chat, else 42px in, past attach (and end 50px in, before the 36px main button).
+  const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[42px]'
+  const attachButton = <AttachButton disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
+  const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
+  const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
+  const modelMenu = (
+    <ModelMenu
+      provider={provider}
+      setProvider={setProvider}
+      codexEnabled={codexEnabled}
+      openCodeEnabled={openCodeEnabled}
+      antigravityEnabled={antigravityEnabled}
+      picker={picker}
+      agentLabel={agentLabel}
+      isNewSession={isNewSession}
+      catalog={catalog}
+      disabled={menuLocked(pending, disabled, !!setProvider)}
+    />
+  )
   return (
     // The prompt input is published with an 18px group and pill buttons; the app's 6px radius is lifted for it alone.
     <div className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 px-5 pb-3 [--control-radius:18px]">
@@ -994,10 +1055,10 @@ export function Composer({
         <QueueFrame queued={queued}>
           <InputGroup
             data-dragging={dragging}
-            className="in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 rounded-[10px] border-border bg-white has-[textarea]:rounded-[10px] has-[>[data-align=block-start]]:rounded-[10px] dark:border-transparent dark:bg-input/50"
+            className="in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 rounded-[16px] border-border bg-white has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] dark:border-transparent dark:bg-input/50"
           >
             {reply && (
-              // The reply banner sits 8px inside the box (the buttons' inset), concentric with its 15px corners.
+              // The reply banner sits 8px inside the box (the buttons' inset), inside its 16px corners.
               <InputGroupAddon align="block-start" className="px-2 pt-2 pb-0">
                 <ReplyBanner
                   reply={reply}
@@ -1011,7 +1072,7 @@ export function Composer({
             {files.length > 0 ? (
               // Attached images as plain thumbnails, the text's left edge, no file names: a 112px tile with the image filling it, a hairline
               // drawn inside its edge so a white screenshot keeps its shape, and a remove button in its corner on hover or focus.
-              <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-[42px] pt-3 pb-0">
+              <InputGroupAddon align="block-start" className={`flex-wrap justify-start gap-2 pt-3 pb-0 ${inset}`}>
                 <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
                   {files.map((file, index) => (
                     <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
@@ -1061,49 +1122,40 @@ export function Composer({
               readOnly={pending}
               ref={textRef}
               rows={1}
-              // A 44px row: 12px above and below a 20px line of 15px text, 42px in from each side (past the 28px buttons, 8px from the
-              // edge, and 6px more).
-              className="max-h-[40vh] min-h-0 py-3 px-[42px] leading-5 md:text-[15px]"
+              // A 44px row: 12px above and below a 20px line of 15px text, clear of attach and the main button (8px from the edges, and
+              // 6px more).
+              // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
+              className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
             />
-            {/* Attach and the main button keep one spot, 8px from the bottom corners, level with the text's last line. */}
-            <div className="absolute bottom-2 left-2">
-              <Tip label="Attach images">
-                <InputGroupButton
-                  size="icon-sm"
-                  variant="ghost"
-                  className="size-7 text-muted-foreground hover:text-foreground [--control-radius:6px]"
-                  aria-label="Attach images"
-                  disabled={!upload || locked}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <PlusIcon className="size-4" />
-                </InputGroupButton>
-              </Tip>
-            </div>
-            <div className="absolute right-2 bottom-2">
-              <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
-            </div>
+            {inline ? (
+              // A running chat: one row inside the box under the text, attach and where it runs on the left, the model, usage and the
+              // main button on the right, 8px from the box's edges.
+              <InputGroupAddon align="block-end" className="cursor-default gap-1 px-2 pt-0 pb-2 text-[13px] font-normal [--control-radius:6px]">
+                {attachButton}
+                {repository}
+                {modelMenu}
+                {usage}
+                <span className="ms-1 flex">{mainButton}</span>
+              </InputGroupAddon>
+            ) : (
+              <>
+                {/* Attach and the main button keep one spot, 8px from the bottom corners, level with the text's last line. */}
+                <div className="absolute bottom-2 left-2">{attachButton}</div>
+                <div className="absolute right-2 bottom-2">{mainButton}</div>
+              </>
+            )}
           </InputGroup>
         </QueueFrame>
-        {/* Compact, shared baseline for the repository and model controls. 9px in (8px plus the box's 1px border), like attach and send, so the first control
-            (where it runs, then its repository) lines up under attach. */}
-        <div className="flex items-center gap-2 px-[9px] pt-2 text-[13px] [--control-radius:6px]">
-          {location && <LocationMenu choice={location} disabled={locked} />}
-          <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
-          <ModelMenu
-            provider={provider}
-            setProvider={setProvider}
-            codexEnabled={codexEnabled}
-            openCodeEnabled={openCodeEnabled}
-            antigravityEnabled={antigravityEnabled}
-            picker={picker}
-            agentLabel={agentLabel}
-            isNewSession={isNewSession}
-            catalog={catalog}
-            disabled={menuLocked(pending, disabled, !!setProvider)}
-          />
-          {usage}
-        </div>
+        {!inline && (
+          // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
+          // then its repository) is centred under attach's, and 13px from the right, so the usage ring is centred under the main button.
+          <div className="flex items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]">
+            {location && <LocationMenu choice={location} disabled={locked} />}
+            {repository}
+            {modelMenu}
+            {usage}
+          </div>
+        )}
       </form>
       {shownError && (
         <p className="px-3 text-sm text-destructive" role="alert">
