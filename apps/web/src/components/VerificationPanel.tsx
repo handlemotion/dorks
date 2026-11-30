@@ -1,6 +1,6 @@
 import type { VerificationRun } from '@dorks/shared'
 import { EmptyState } from './EmptyState'
-import { VerificationRail } from './VerificationCard'
+import { VerificationRail, VerificationStepless } from './VerificationCard'
 import { VerificationScene } from './VerificationScene'
 import { VerificationSteps } from './VerificationSteps'
 
@@ -9,6 +9,12 @@ import { VerificationSteps } from './VerificationSteps'
 
 export function VerificationPanel({ run }: { run?: VerificationRun }) {
   if (!run) return <EmptyState figure="stack" title="No preview runs yet" description="When the agent compares its change with the PR's base, the run shows here." />
+  if (!run.steps.length)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <VerificationStepless run={run} />
+      </div>
+    )
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <VerificationRail run={run} />
