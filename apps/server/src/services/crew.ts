@@ -14,7 +14,7 @@ import {
   MODES,
 } from "@dorks/shared";
 import { fail, touch, type App } from "../app";
-import { dorkOf, getDork, openCommands, prStateOf, type DorkRow } from "../data";
+import { attentionOf, dorkOf, getDork, openCommands, prStateOf, type DorkRow } from "../data";
 import { insert, update } from "../db";
 import { append, dispatch, hasTimer, MAX_MESSAGE_CHARS, setTimer, userMessagePending } from "../lifecycle/dispatch";
 import { checkWorkerRoom, createDork, interrupt, listDorks, removeDork, sendMessage, setArchived } from "./dorks";
@@ -103,6 +103,7 @@ export function lastAnswer(app: App, dorkId: string, maxChars = MAX_ANSWER_CHARS
 }
 
 function crewDork(app: App, scope: Scope, d: DorkRow, answerChars = MAX_ANSWER_CHARS): CrewDork {
+  const needsYou = attentionOf(app.db, d.id)?.text;
   const role = scope.who === "worker" ? (d.id === scope.parent.id ? "coordinator" : "worker") : scope.who === "coordinator" && d.parentId !== scope.self.id ? "other" : undefined;
   return {
     id: d.id,
@@ -117,6 +118,8 @@ function crewDork(app: App, scope: Scope, d: DorkRow, answerChars = MAX_ANSWER_C
     parentId: d.parentId ?? null,
     ...(d.prUrl ? { prUrl: d.prUrl, prState: prStateOf(app.db, d) } : {}),
     lastAnswer: lastAnswer(app, d.id, answerChars),
+    ...(d.statusNote ? { statusNote: d.statusNote } : {}),
+    ...(needsYou ? { needsYou } : {}),
     lastActivityAt: d.lastActivityAt,
   };
 }
@@ -287,6 +290,34 @@ async function repos(app: App, scope: Scope, a: Args): Promise<CrewResult> {
   return { tool: "repo_list", login: r.login, repos: (q ? r.repos.filter((n) => n.toLowerCase().includes(q)) : r.repos).slice(0, 200) };
 }
 
+/** A status note fits one row's subtitle in the owner's Sessions list. */
+const STATUS_NOTE_CHARS = 80;
+
+/** A worker says what it is doing, or that it waits on the owner (docs/crew.md, "Status"). */
+function setStatus(app: App, scope: Scope, a: Args): CrewResult {
+  if (scope.who !== "worker") return fail("forbidden", "This tool is not available to you.");
+  const note = str(a.note)?.replace(/\s+/g, " ");
+  if (!note) return fail("invalid", "`note` is required: a few words on what you are doing or what you need.");
+  const needsYou = a.needsYou === true;
+  const clipped = note.length > STATUS_NOTE_CHARS ? note.slice(0, STATUS_NOTE_CHARS - 1).trimEnd() + "…" : note;
+  update(app.db, "dorks", { id: scope.self.id }, { statusNote: clipped, statusNeedsYou: needsYou });
+  touch(app, { t: "dork", dorkId: scope.self.id });
+  return { tool: "status_set", note: clipped, needsYou };
+}
+
+/**
+ * Called by `append` for every event: a message to the dork answers what it waited on, and a turn end retires a note that only said
+ * what it was doing (one that says what it needs stays until it is answered).
+ */
+export function statusObserve(app: App, dorkId: string, body: ClientEventBody) {
+  if (body.type !== "user_message" && body.type !== "turn_complete") return;
+  const d = getDork(app.db, dorkId);
+  if (!d || (!d.statusNote && !d.statusNeedsYou)) return;
+  if (body.type === "turn_complete" && d.statusNeedsYou) return;
+  update(app.db, "dorks", { id: dorkId }, { statusNote: null, statusNeedsYou: false });
+  touch(app, { t: "dork", dorkId });
+}
+
 const TOOLS: Record<string, (app: App, scope: Scope, a: Args) => CrewResult | Promise<CrewResult>> = {
   dork_create: create,
   dork_list: list,
@@ -322,6 +353,7 @@ const TOOLS: Record<string, (app: App, scope: Scope, a: Args) => CrewResult | Pr
     return { tool: "build_run", buildId: a.id, runId: run.id, kind };
   },
   repo_list: repos,
+  status_set: setStatus,
 };
 
 /**

@@ -186,6 +186,27 @@ export const CREW_TOOLS: CrewToolDef[] = [
     annotations: RO,
     audience: ["owner", "coordinator"],
   },
+  {
+    name: "status_set",
+    title: "Set your status",
+    description:
+      "Tell the user and your coordinator, in a few words, what you are doing or what you need. It shows on your row in the user's Sessions list, " +
+      "which groups sessions by status. Set `needsYou: true` when you cannot go on without the user themselves (a decision only they can make, " +
+      "an account, approval, or anything outside this box); your row moves to Needs you until someone sends you a message. Secure inputs, " +
+      "merge requests and machine approvals already count: do not call it for those. Set a short note when you start a new step " +
+      '("Writing the migration", "Waiting on CI"); it clears when your turn ends.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        note: { type: "string", maxLength: 80, description: 'At most 80 characters, e.g. "Running the e2e suite" or "Which pricing tier should the trial use?".' },
+        needsYou: { type: "boolean", description: "True when you are blocked on the user (not on your coordinator). Default false." },
+      },
+      required: ["note"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    audience: ["worker"],
+  },
 ];
 
 export const crewToolsFor = (who: CrewAudience) => CREW_TOOLS.filter((t) => t.audience.includes(who));
@@ -215,6 +236,9 @@ export interface CrewDork {
   prUrl?: string;
   prState?: string;
   lastAnswer?: CrewAnswer;
+  /** What it says it is doing (`status_set`), and whether it waits on the owner (its own word or a pending request). */
+  statusNote?: string;
+  needsYou?: string;
   lastActivityAt: number;
 }
 
@@ -246,7 +270,8 @@ export type CrewResult =
   | { tool: "dork_delete"; id: string }
   | { tool: "build_list"; builds: CrewBuild[] }
   | { tool: "build_run"; buildId: string; runId: string; kind: string }
-  | { tool: "repo_list"; repos: string[]; login: string | null };
+  | { tool: "repo_list"; repos: string[]; login: string | null }
+  | { tool: "status_set"; note: string; needsYou: boolean };
 
 const ago = (now: number, at: number) => {
   const s = Math.max(0, Math.round((now - at) / 1000));
@@ -255,7 +280,8 @@ const ago = (now: number, at: number) => {
 
 function dorkLine(d: CrewDork, now: number, answerChars: number): string {
   const head = `- ${d.title} (id ${d.id})${d.role && d.role !== "worker" ? ` [${d.role}]` : ""} (${d.mode}): ${d.state}${d.settled ? ", settled" : ""}${d.archived ? ", archived" : ""}`;
-  const where = [d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl}${d.prState ? ` (${d.prState})` : ""}`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
+  const status = [d.needsYou && `needs the user: ${d.needsYou}`, !d.needsYou && d.statusNote && `doing: ${d.statusNote}`].filter(Boolean).join("");
+  const where = [status, d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl}${d.prState ? ` (${d.prState})` : ""}`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
   const a = d.lastAnswer;
   const answer = a ? `\n  last turn ${a.outcome ?? "ended"}: ${a.text.length > answerChars ? a.text.slice(0, answerChars).trimEnd() + "…" : a.text}`.replace(/\n(?!  last)/g, "\n    ") : "";
   return `${head}\n  ${where}${answer}`;
@@ -284,6 +310,8 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
       ? r.builds.map((b) => `- ${b.name} (id ${b.id})${b.default ? " [default]" : ""}: ${b.machineType}, image ${b.image}${b.repos.length ? `, repos ${b.repos.join(", ")}` : ""}`).join("\n")
       : "No builds: dorks start from the base machine.",
   build_run: (r) => `Started a ${r.kind} run (${r.runId}) of build ${r.buildId}.`,
+  status_set: (r) =>
+    r.needsYou ? `Marked as needing the user: "${r.note}". Say what you need in your final answer and end your turn; the next message you get clears it.` : `Status set: "${r.note}".`,
   repo_list: (r) => (r.repos.length ? r.repos.join("\n") : r.login ? "No matching repositories." : "GitHub is not connected."),
 };
 

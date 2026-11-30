@@ -731,4 +731,10 @@ export const MIGRATIONS: string[] = [
   -- Existing rows start as leads; the poller's next pass keeps one per PR.
   ALTER TABLE pr_subscriptions ADD COLUMN lead INTEGER NOT NULL DEFAULT 1;
   `,
+  `
+  -- Crew status (services/crew.ts, status_set): what a worker says it is doing, and whether it waits on the owner. The worker's next
+  -- message clears the wait; its turn end clears a note that only said what it was doing.
+  ALTER TABLE dorks ADD COLUMN status_note TEXT;
+  ALTER TABLE dorks ADD COLUMN status_needs_you INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

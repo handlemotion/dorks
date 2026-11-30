@@ -4,7 +4,7 @@ import { AppFail } from "../src/app";
 import { update } from "../src/db";
 import { uiApp } from "../src/http/ui";
 import { crewCall, type Caller } from "../src/services/crew";
-import { createDork, setMode } from "../src/services/dorks";
+import { createDork, getDorkView, sendMessage, setMode } from "../src/services/dorks";
 import { ingestEnv, ingestEvent } from "../src/services/githubIngest";
 import { subscribe } from "../src/services/subscriptions";
 import { updateSettings } from "../src/services/settings";
@@ -168,6 +168,33 @@ describe("reports", () => {
     const plain = c.h.seed("working");
     c.finishTurn(plain, "done");
     expect(c.h.hasTimer(plain, "crew_notify")).toBe(false);
+  });
+});
+
+describe("status", () => {
+  it("a worker's status_set note retires at its turn end; needing the owner holds until the next message", async () => {
+    const c = await crew();
+    const coord = await c.coordinator();
+    const w = await c.worker(coord);
+    const view = () => getDorkView(c.h.app, w)!;
+    expect(await c.code(c.call({ dorkId: coord }, "status_set", { note: "Planning" }))).toBe("forbidden");
+
+    await c.call({ dorkId: w }, "status_set", { note: "Writing the migration" });
+    expect(view()).toMatchObject({ statusNote: "Writing the migration" });
+    expect(view().needsAttention).toBeUndefined();
+    c.finishTurn(w, "Migration written.");
+    expect(view().statusNote).toBeUndefined();
+
+    await c.call({ dorkId: w }, "status_set", { note: "Which currency should invoices default to?", needsYou: true });
+    c.finishTurn(w, "I need the default currency.");
+    expect(view()).toMatchObject({ needsAttention: true, attention: { kind: "agent", text: "Which currency should invoices default to?" } });
+    const listed = (await c.call({ dorkId: coord }, "dork_get", { id: w })) as { dork: { needsYou?: string } };
+    expect(listed.dork.needsYou).toBe("Which currency should invoices default to?");
+
+    c.h.app.db.tx(() => update(c.h.app.db, "dorks", { id: w }, { state: "idle" }));
+    sendMessage(c.h.app, w, "USD.");
+    expect(view().needsAttention).toBeUndefined();
+    expect(view().statusNote).toBeUndefined();
   });
 });
 

@@ -117,6 +117,8 @@ export const WORKER_GUIDANCE = [
   "is reported to it automatically, so make it a precise report: the outcome, the PR URL if you opened one, what you verified and how, and any blocker or question.",
   "Stay inside the task's boundaries; other workers may be changing other parts of the repo. To ask the coordinator or another worker something",
   "mid-task, use the dorks `dork_send` tool (`dork_list` shows your crew); do not use it for status updates.",
+  "The user sees your crew as one list grouped by status. Keep your row honest with `status_set`: a few words when you start a new step,",
+  "and `needsYou: true` when only the user can unblock you (a decision, an account, an approval), then say what you need in your final answer.",
 ].join(" ");
 
 /** Boat's Cua Driver (docs/computer-use.md): present on every Boat sandbox, absent in the simulator and on a dev machine. */

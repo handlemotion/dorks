@@ -1,7 +1,7 @@
 import { isDorkMode, MAX_LIVE_WORKERS, MODES, type AgentModelChoice, type ClientEvent, type DorkLocation, type DorkMode, type SessionPr } from "@dorks/shared";
 import { defaultLocationOf, NO_SANDBOXES, sandboxes } from "./plan";
 import { fail, touch, type App } from "../app";
-import { dorkOf, dorkView, eventOf, getDork, isUnread, needsAttentionOf, prStateOf, queuedMessagesOf, type DorkRow, type DorkView, type Provider } from "../data";
+import { dorkOf, dorkView, eventOf, getDork, isUnread, attentionOf, prStateOf, queuedMessagesOf, type DorkRow, type DorkView, type Provider } from "../data";
 import { insert } from "../db";
 import { dispatch, enqueueConfigure, isAwake, MAX_MESSAGE_CHARS, patchDork, patchRuntime, persistUserMessage, setTimer, sleepsWhenIdle } from "../lifecycle/dispatch";
 import { withoutImages } from "../lib/messageText";
@@ -47,7 +47,7 @@ function persistMessage(app: App, dork: DorkRow, text: string, from?: MessageFro
 export function listDorks(app: App, archived = false): DorkView[] {
   return app.db.all("SELECT * FROM dorks WHERE archived = ? AND deleting = 0 ORDER BY last_activity_at DESC LIMIT 200", archived ? 1 : 0).map((r) => {
     const d = dorkOf(r);
-    return dorkView(d, prStateOf(app.db, d), needsAttentionOf(app.db, d.id), undefined, sessionPrsOf(app, d.id));
+    return dorkView(d, prStateOf(app.db, d), attentionOf(app.db, d.id), undefined, sessionPrsOf(app, d.id));
   });
 }
 
@@ -70,7 +70,7 @@ function sessionPrsOf(app: App, dorkId: string): SessionPr[] {
 
 export function getDorkView(app: App, dorkId: string): DorkView | null {
   const d = getDork(app.db, dorkId);
-  return d && !d.deleting ? dorkView(d, prStateOf(app.db, d), needsAttentionOf(app.db, d.id), queuedMessagesOf(app.db, d.id), sessionPrsOf(app, d.id)) : null;
+  return d && !d.deleting ? dorkView(d, prStateOf(app.db, d), attentionOf(app.db, d.id), queuedMessagesOf(app.db, d.id), sessionPrsOf(app, d.id)) : null;
 }
 
 /**

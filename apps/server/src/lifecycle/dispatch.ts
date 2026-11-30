@@ -5,7 +5,7 @@ import { commandOf, getDork, openCommands, runtimeOf, type CommandKind, type Com
 import { update, insert, json } from "../db";
 import { forAgent, speakerFor, type By } from "../services/team";
 import { reduce, type Effect, type Input, type Result } from "@dorks/core/machine";
-import { crewObserve } from "../services/crew";
+import { crewObserve, statusObserve } from "../services/crew";
 import { diag } from "../services/diagnostics";
 import { messagePreview } from "../lib/messageText";
 import { resetCiAttempts, subscriptionsOfDork } from "../services/subscriptions";
@@ -54,7 +54,10 @@ export function append(app: App, dorkId: string, ...bodies: ClientEventBody[]): 
     tail = { seq, body };
   }
   if (from !== undefined) touch(app, { t: "events", dorkId, seq, from });
-  for (const body of bodies) crewObserve(app, dorkId, body); // a worker's turn end becomes a report to its coordinator (docs/crew.md)
+  for (const body of bodies) {
+    crewObserve(app, dorkId, body); // a worker's turn end becomes a report to its coordinator (docs/crew.md)
+    statusObserve(app, dorkId, body); // a message answers what the worker waited on; a turn end retires its note
+  }
   return seq;
 }
 

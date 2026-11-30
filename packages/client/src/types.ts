@@ -69,6 +69,12 @@ export interface Me {
   serverOrg: string | null;
 }
 
+/** Why a dork waits on the owner: a secure input, access to their computer, a merge, a machine change to approve, or the agent's own word. */
+export interface Attention {
+  kind: "input" | "computer" | "merge" | "build" | "agent";
+  text: string;
+}
+
 /** The client-visible dork row. Box ids, session ids and secrets are never returned by the server. */
 export interface Dork {
   id: string;
@@ -90,6 +96,10 @@ export interface Dork {
   prs?: SessionPr[];
   /** True when the dork is waiting on the owner (a computer-access prompt, build approval, or other request). Absent on older servers. */
   needsAttention?: boolean;
+  /** Why it waits on the owner, when it does: the request's own words. Absent on older servers. */
+  attention?: Attention;
+  /** What the agent says it is doing (a worker's `status_set`, docs/crew.md). Absent when it said nothing this turn. */
+  statusNote?: string;
   /** The agent finished a turn the owner has not read yet (on any device); `markRead` clears it. Absent on older servers. */
   unread?: boolean;
   /** Messages the owner queued for when the current turn ends, oldest first. Only on a single dork's read; absent on older servers. */
