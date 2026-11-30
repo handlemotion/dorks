@@ -65,6 +65,7 @@ import type {
   VerificationNeonProject,
   VerificationStrategy,
   VerificationView,
+  BuildProductionView,
 } from "./types.ts";
 
 /** A new comment thread on a running preview: where it points and the preview's port. */
@@ -365,16 +366,18 @@ export function createApi(config: ApiConfig) {
     verificationConnect: (returnTo?: string) => request<{ url: string }>("POST", "/api/prodlike/data/neon/connect", { returnTo }),
     verificationApiKey: (apiKey: string) => request<VerificationView>("PUT", "/api/prodlike/data/neon", { apiKey }),
     verificationProjects: () => request<{ projects: VerificationNeonProject[] }>("GET", "/api/prodlike/data/neon/projects"),
-    verificationSource: (body: { projectId: string; timezone?: string } | { url: string; timezone?: string }) =>
-      request<VerificationView & { buildId: string }>("PUT", "/api/prodlike/data/source", body),
-    verificationRules: (rules: { schema: string; table: string; column: string; strategy: VerificationStrategy }[]) =>
-      request<VerificationView & { buildId: string }>("PUT", "/api/prodlike/data/rules", { rules }),
-    verificationRebuild: () => request<VerificationView & { buildId: string }>("POST", "/api/prodlike/data/builds"),
     verificationRefresh: (enabled: boolean, timezone?: string) => request<VerificationView>("PUT", "/api/prodlike/data/refresh", { enabled, timezone }),
     verificationRegions: () => request<{ regions: { id: string; name: string; default: boolean }[] }>("GET", "/api/prodlike/data/hosted/regions"),
     verificationHosted: (region: string) => request<VerificationView>("PUT", "/api/prodlike/data/hosted", { region }),
-    verificationHostedUrl: (url: string, timezone?: string) => request<VerificationView & { buildId: string }>("PUT", "/api/prodlike/data/hosted/url", { url, timezone }),
     verificationDisconnect: () => request<object>("DELETE", "/api/prodlike/data"),
+    // a build's production database (per build: its source, masked copy and masking rules)
+    buildProduction: (buildId: string) => request<BuildProductionView>("GET", `/api/prodlike/data/build/${enc(buildId)}`),
+    buildProductionSource: (buildId: string, body: { projectId: string; timezone?: string } | { url: string; timezone?: string }) =>
+      request<BuildProductionView & { copyId: string }>("PUT", `/api/prodlike/data/build/${enc(buildId)}/source`, body),
+    buildProductionRules: (buildId: string, rules: { schema: string; table: string; column: string; strategy: VerificationStrategy }[]) =>
+      request<BuildProductionView & { copyId: string }>("PUT", `/api/prodlike/data/build/${enc(buildId)}/rules`, { rules }),
+    buildProductionCopy: (buildId: string) => request<BuildProductionView & { copyId: string }>("POST", `/api/prodlike/data/build/${enc(buildId)}/copies`),
+    buildProductionRemove: (buildId: string) => request<BuildProductionView>("DELETE", `/api/prodlike/data/build/${enc(buildId)}`),
   };
 }
 

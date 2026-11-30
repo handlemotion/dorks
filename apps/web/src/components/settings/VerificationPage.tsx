@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import type { VerificationAllowance, VerificationBuild, VerificationColumn, VerificationMeter, VerificationNeonProject, VerificationStrategy, VerificationView } from '@dorks/client'
+import type { VerificationAllowance, VerificationMeter, VerificationView } from '@dorks/client'
 import { ApiError } from '@dorks/client'
 import type { VerificationRun } from '@dorks/shared'
 import { useDorksClient } from '@dorks/client/react'
@@ -26,30 +26,16 @@ import {
   SettingsSkeletonRows,
   SettingsStatus,
   SettingsValueRow,
-  useSettingsForm,
 } from './kit'
 
-// Settings › Verification (dorks-cloud src/prodlike): sessions test against a scrubbed copy of production, each on a database branch of
-// its own. Production is any Postgres. Hosted comes first (Dorks keeps the copy in a project of the team's own; the setup agent finds
-// the database, the owner gives a read-only URL once in a secure form); keeping the copies in the team's own Neon account is the
-// alternative. How the data is kept is said on the page, as facts the engine enforces (build.ts, setup.ts). Dorks Teams, with a
-// monthly allowance (spans and errors, and hosted data): past a limit that part pauses until the 1st, nothing is billed extra.
+// Settings › Verification (dorks-cloud src/prodlike): sessions test against a masked copy of production, each on a database branch of
+// its own. Production is each build's (its page, Verification › Production database: builds/ProductionDatabase.tsx); this page is the
+// team's part only: where the copies are kept (hosted by Dorks in a region, or the team's own Neon), the nightly refresh, deleting every
+// copy, and the monthly allowance (spans and errors, and hosted data): past a limit that part pauses until the 1st, nothing is billed
+// extra. How the data is kept is said on the page, as facts the engine enforces (build.ts, setup.ts).
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const when = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never')
-const STRATEGY_LABEL: Record<VerificationStrategy, string> = {
-  keep: 'Keep',
-  email: 'Fake email',
-  name: 'Fake name',
-  phone: 'Fake phone',
-  address: 'Fake address',
-  ip: 'Test IP',
-  date: 'Year only',
-  hash: 'Hash',
-  redact: 'Redact',
-  null: 'Empty (NULL)',
-}
-
 export function VerificationPage() {
   const { api } = useDorksClient()
   const [view, setView] = useState<VerificationView | null>(null)
@@ -67,58 +53,64 @@ export function VerificationPage() {
   useEffect(() => {
     void load()
   }, [load])
-  const busy = view?.builds[0] && (view.builds[0].state === 'queued' || view.builds[0].state === 'running')
-  const awaiting = view?.mode === 'hosted' && !view.source
-  useEffect(() => {
-    if (!busy && !awaiting) return
-    const t = setInterval(() => void load(), 3000)
-    return () => clearInterval(t)
-  }, [busy, awaiting, load])
 
   if (missing || (view && !view.allowed)) return <UpgradePrompt />
   if (!view) return <SettingsPageSkeleton />
   const act = (fn: () => Promise<unknown>) => void run(async () => (await fn(), await load()))
-  return <VerificationBody view={view} act={act} pending={pending} error={error} awaiting={!!awaiting} />
+  return <VerificationBody view={view} act={act} pending={pending} error={error} />
 }
 
-function VerificationBody({ view, act, pending, error, awaiting }: { view: VerificationView; error: string; awaiting: boolean } & Act) {
-  // Disconnecting is one row, so it ends the group on screen rather than standing in a section of its own.
-  const disconnect = (view.neon.connected || view.mode === 'hosted') && <DisconnectRow hosted={view.mode === 'hosted'} copied={!!view.source} act={act} pending={pending} />
+function VerificationBody({ view, act, pending, error }: { view: VerificationView; error: string } & Act) {
+  const chosen = view.mode === 'hosted' || view.neon.connected
   return (
     <SettingsSections>
       <Privacy view={view} />
-      {!view.source && view.mode !== 'hosted' && !view.neon.connected && <Choose view={view} act={act} pending={pending} />}
-      {view.neon.connected && !view.source && <PickProduction act={act} pending={pending} tail={disconnect} />}
-      {awaiting && <HostedUrl view={view} act={act} pending={pending} tail={disconnect} />}
-      {view.source && <Status view={view} act={act} pending={pending} tail={disconnect} />}
+      {chosen ? <Copies view={view} act={act} pending={pending} /> : <Choose view={view} act={act} pending={pending} />}
       <SettingsStatus error={error} />
       {view.allowance && <Allowance allowance={view.allowance} />}
-      {view.source && view.rules && <Rules view={view} act={act} pending={pending} />}
     </SettingsSections>
   )
 }
 
-function DisconnectRow({ hosted, copied, act, pending }: { hosted: boolean; copied: boolean } & Act) {
+/** Where the masked copies are kept, and the team-wide actions on them. Each build's production is on that build's page. */
+function Copies({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
-  const leave = () => act(() => api.verificationDisconnect())
-  // Hosted before the first copy: nothing to delete yet, so going back is an outlined Cancel, not a red Delete.
-  if (hosted && !copied) return <SettingsButtonRow label="Cancel hosted setup" actionLabel="Cancel" variant="outline" disabled={pending} onAction={leave} />
+  const hosted = view.mode === 'hosted'
+  const builds = view.productions === 1 ? '1 build' : `${view.productions} builds`
   return (
-    <SettingsRow
-      label={hosted ? 'Delete the copy' : 'Disconnect Neon'}
-      description={hosted ? 'Production is untouched' : 'Deletes the copies. Production is untouched'}
-      control={
-        <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={leave}>
-          {hosted ? 'Delete' : 'Disconnect'}
-        </Button>
-      }
-    />
+    <SettingsSection title="Copies">
+      <SettingsGroup label="copies">
+        <SettingsValueRow label="Kept in" value={keptIn(view)} />
+        <SettingsRow
+          label="Production"
+          description={view.productions ? `Set for ${builds}. Each build sets its own, on its page` : "Each build sets its own, on its page's Verification"}
+          control={
+            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" />}>
+              Open builds
+            </Button>
+          }
+        />
+        <Refresh view={view} act={act} pending={pending} />
+        {/* Deleting is one row, so it ends the group rather than standing in a section of its own. */}
+        {hosted && !view.hosted.projectId && !view.productions ? (
+          <SettingsButtonRow label="Cancel hosted setup" actionLabel="Cancel" variant="outline" disabled={pending} onAction={() => act(() => api.verificationDisconnect())} />
+        ) : (
+          <SettingsRow
+            label={hosted ? 'Delete every copy' : 'Disconnect Neon'}
+            description={hosted ? "Every build's copy and production URL. Production is untouched" : 'Deletes the copies. Production is untouched'}
+            control={
+              <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => act(() => api.verificationDisconnect())}>
+                {hosted ? 'Delete' : 'Disconnect'}
+              </Button>
+            }
+          />
+        )}
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 
 type Act = { act: (fn: () => Promise<unknown>) => void; pending: boolean }
-/** A row that ends the group on screen (Disconnect). */
-type Tail = { tail?: ReactNode }
 
 /** The 1st of next month, UTC (when the allowance resets): `Dec 1`. */
 const resetDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -264,138 +256,10 @@ const STACK: VerificationRun = {
   steps: ['Copy', 'Mask', 'Check', 'Branch'].map((label) => ({ label, state: 'passed' as const })),
 }
 
-function PickProduction({ act, pending, tail }: Act & Tail) {
-  const { api } = useDorksClient()
-  const [projects, setProjects] = useState<VerificationNeonProject[] | null>(null)
-  const [url, setUrl] = useState('')
-  const [advanced, setAdvanced] = useState(false)
-  useEffect(() => {
-    void api.verificationProjects().then(
-      (r) => setProjects(r.projects.filter((p) => !p.copy)),
-      () => setProjects([]),
-    )
-  }, [api])
-  return (
-    <SettingsSection title="Production">
-      {/* Dorks branches it, masks personal data on the branch, checks it, and only then lets sessions branch from it. */}
-      {advanced ? (
-        <SettingsFormGroup id="prod-url-form" label="production url" onSubmit={() => act(() => api.verificationSource({ url: url.trim(), timezone: tz() }))}>
-          <SettingsInputRow
-            id="prod-url"
-            label="Read-only URL"
-            description="Stored encrypted, never shown again"
-            type="password"
-            autoComplete="off"
-            placeholder="postgresql://readonly:…@host/db"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-          <SettingsButtonRow label="Copy production, masked" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
-          {tail}
-        </SettingsFormGroup>
-      ) : (
-        <SettingsGroup label="production">
-          {projects === null && <SettingsSkeletonRows rows={2} />}
-          {projects?.length === 0 && <SettingsRow label="No projects in your Neon" />}
-          {projects?.map((p) => (
-            <SettingsRow
-              key={p.id}
-              label={p.name}
-              description={[p.orgName, p.region].filter(Boolean).join(' · ')}
-              control={
-                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => api.verificationSource({ projectId: p.id, timezone: tz() }))}>
-                  Use as production
-                </Button>
-              }
-            />
-          ))}
-          <SettingsButtonRow label="Production is on another Postgres" actionLabel="Use a Postgres URL" variant="outline" onAction={() => setAdvanced(true)} />
-          {tail}
-        </SettingsGroup>
-      )}
-    </SettingsSection>
-  )
-}
-
-function HostedUrl({ view, act, pending, tail }: { view: VerificationView } & Act & Tail) {
-  const { api } = useDorksClient()
-  const [url, setUrl] = useState('')
-  return (
-    <SettingsSection title="Production">
-      <SettingsFormGroup id="hosted-url-form" label="production url" onSubmit={() => act(() => api.verificationHostedUrl(url.trim(), tz()))}>
-        <SettingsValueRow label="Copy kept in" value={keptIn(view)} />
-        {view.previewEnv && <SettingsValueRow label="Your app's database" value={[view.previewEnv.envVar, view.previewEnv.orm].filter(Boolean).join(' · ')} mono />}
-        {view.hosted.awaitingUrl && (
-          <SettingsRow
-            label="The setup session asks for it"
-            control={
-              <Button size="sm" variant="outline" render={<Link to="/dorks" search={{ dork: view.hosted.awaitingUrl.sessionId }} />}>
-                Open the session
-              </Button>
-            }
-          />
-        )}
-        <SettingsInputRow
-          id="hosted-url"
-          label="Read-only URL"
-          description="Any Postgres. Stored encrypted, never shown again"
-          type="password"
-          autoComplete="off"
-          placeholder="postgresql://readonly:…@host/db"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <SettingsButtonRow label="Copy production, masked" actionLabel="Copy" variant="default" submit disabled={!url.trim() || pending} />
-        {tail}
-      </SettingsFormGroup>
-    </SettingsSection>
-  )
-}
-
-const BUILD_STATE: Record<VerificationBuild['state'], string> = { ready: 'Ready', failed: 'Failed', queued: 'Queued', running: 'Building…' }
-const BUILD_TONE = { ready: 'success', failed: 'danger', queued: 'muted', running: 'muted' } as const
-
-/** What the copy is made from: the Neon project, or the URL's host (the server never sends the credential). */
-function copyOf(view: VerificationView) {
-  if (view.source?.kind === 'neon') return 'Your Neon project'
-  return view.source?.url ?? 'Your Postgres'
-}
-/** Where the masked copy lives: Dorks' (hosted, in a region) or the team's own Neon account. */
+/** Where the masked copies live: Dorks' (hosted, in a region) or the team's own Neon account. */
 function keptIn(view: VerificationView) {
   if (view.mode === 'hosted') return view.hosted.region ? `Dorks · ${view.hosted.region}` : 'Dorks'
   return 'Your Neon account'
-}
-
-function Status({ view, act, pending, tail }: { view: VerificationView } & Act & Tail) {
-  const { api } = useDorksClient()
-  const last = view.builds[0]
-  const busy = last?.state === 'queued' || last?.state === 'running'
-  return (
-    <SettingsSection title="Masked copy">
-      <SettingsGroup label="masked copy">
-        <SettingsValueRow label="Copy of" value={copyOf(view)} />
-        <SettingsValueRow label="Kept in" value={keptIn(view)} />
-        <SettingsValueRow
-          label="Last build"
-          description={buildFacts(view, last)}
-          value={last ? BUILD_STATE[last.state] : 'Not built yet'}
-          tone={last ? BUILD_TONE[last.state] : 'muted'}
-          valueTestId="verification-state"
-        />
-        {last?.state === 'failed' && last.error && <SettingsRow label="Why it failed" description={last.error} />}
-        <SettingsButtonRow label="Copy production again" actionLabel="Rebuild" disabled={pending || busy} onAction={() => act(() => api.verificationRebuild())} />
-        <Refresh view={view} act={act} pending={pending} />
-        {tail}
-      </SettingsGroup>
-    </SettingsSection>
-  )
-}
-
-/** The last good build in one line: when, and what it masked. */
-function buildFacts(view: VerificationView, last: VerificationBuild | undefined) {
-  if (!view.parent) return undefined
-  const stats = last?.state === 'ready' && last.stats ? ` · ${last.stats.tables} tables, ${last.stats.masked} columns masked` : ''
-  return `${when(view.parent.builtAt)}${stats}`
 }
 
 function Refresh({ view, act, pending }: { view: VerificationView } & Act) {
@@ -411,46 +275,5 @@ function Refresh({ view, act, pending }: { view: VerificationView } & Act) {
       )}
       {view.hosted.usage && !view.allowance && <SettingsValueRow label="This month" value={`${view.hosted.usage.computeHours} compute h · $${(view.hosted.usage.cents / 100).toFixed(2)}`} />}
     </>
-  )
-}
-
-function Rules({ view, act, pending }: { view: VerificationView } & Act) {
-  const { api } = useDorksClient()
-  const rules = view.rules!
-  const [all, setAll] = useState(false)
-  const [edits, setEdits] = useState<Record<string, VerificationStrategy>>({})
-  const key = (c: VerificationColumn) => `${c.schema}.${c.table}.${c.column}`
-  const shown = useMemo(() => rules.columns.filter((c) => all || c.flagged || c.strategy !== 'keep'), [rules.columns, all])
-  // Masking edits are saved from the bottom-right toast; saving rebuilds the copy with them.
-  useSettingsForm('masking', {
-    dirty: Object.keys(edits).length > 0 && !pending,
-    save: async () => {
-      await api.verificationRules(rules.columns.map((c) => ({ schema: c.schema, table: c.table, column: c.column, strategy: edits[key(c)] ?? c.strategy })))
-      setEdits({})
-      act(async () => {})
-    },
-    reset: () => setEdits({}),
-  })
-  return (
-    <SettingsSection title="Masking" description={`${rules.masked} of ${rules.columns.length} columns masked${rules.reviewedAt ? '' : ', by default'}. Saving rebuilds the copy.`}>
-      <SettingsGroup label="masking rules">
-        {shown.map((c) => (
-          <SettingsSelectRow
-            key={key(c)}
-            label={`${c.table}.${c.column}`}
-            description={c.reason || c.type}
-            value={edits[key(c)] ?? c.strategy}
-            options={(Object.keys(STRATEGY_LABEL) as VerificationStrategy[]).map((s) => ({ value: s, label: STRATEGY_LABEL[s] }))}
-            onValueChange={(s) => setEdits((e) => ({ ...e, [key(c)]: s }))}
-          />
-        ))}
-        <SettingsButtonRow
-          label={all ? 'Every column' : 'Columns with personal data'}
-          actionLabel={all ? 'Only personal columns' : 'Show all columns'}
-          variant="outline"
-          onAction={() => setAll((a) => !a)}
-        />
-      </SettingsGroup>
-    </SettingsSection>
   )
 }

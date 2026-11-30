@@ -2052,31 +2052,15 @@ function mockPullRequest(repo: string, number: number, title: string): PullReque
   };
 }
 
-/** A Teams org's production-like testing setup in the mock: hosted by Dorks, its scrubbed copy built, refreshed nightly. */
+/** A Teams org's production-like testing in the mock: copies hosted by Dorks, one build with a production, refreshed nightly. */
 function mockVerification(usage?: MockVerificationUsage): VerificationView {
-  const built = Date.now() - 5 * 3_600_000;
   return {
     allowed: true,
     plan: "teams",
     mode: "hosted",
     neon: { connected: false, method: null, oauthAvailable: true, connectedAt: null },
-    hosted: { available: true, region: "aws-us-east-2", projectId: "mock-neon", awaitingUrl: null, usage: null },
-    previewEnv: { envVar: "DATABASE_URL", orm: "drizzle" },
-    source: { kind: "url", projectId: "mock-neon", database: "app" },
-    parent: { branchId: "br-mock", name: "scrubbed", builtAt: built },
-    builds: [
-      {
-        id: "b1",
-        state: "ready",
-        trigger: "setup",
-        branch: "scrubbed",
-        stats: { tables: 18, columns: 164, masked: 11, ms: 41_200, warnings: [] },
-        error: null,
-        createdAt: built - 41_200,
-        finishedAt: built,
-      },
-    ],
-    rules: null,
+    hosted: { available: true, region: "aws-us-east-2", projectId: "mock-neon", usage: null },
+    productions: 1,
     refresh: { automationId: "a1", enabled: true, nextRunAt: Date.now() + 9 * 3_600_000, schedule: "Every night at 3:00" },
     sessionsWithBranches: 2,
     allowance: mockVerificationAllowance(usage, true),

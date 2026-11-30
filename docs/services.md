@@ -92,21 +92,28 @@ The PR gate (the bridge's PreToolUse hook, `hooks.ts`): opening a PR is where a 
 
 ### Where production's data goes (Verification)
 
-Production is any Postgres (Neon, Supabase, RDS, PlanetScale Postgres; not MySQL yet). By default Dorks hosts the copy; a team can keep
-the copies in its own Neon account instead (Neon is what branches a copy per session in seconds). Settings › Verification lists the
+Production is the build's, not the team's: two builds are two apps with two productions. Each build's page (Verification ›
+Production database) holds its production (a read-only URL, or a Neon project with the team's own Neon), its masked copy's state and
+its masking rules; its sessions branch from that copy, under the variable the build's Verification names. Settings › Verification only
+says where the copies are kept and holds the team-wide actions (the nightly refresh, deleting every copy, the allowance).
+
+Production is any Postgres (Neon, Supabase, RDS, PlanetScale Postgres; not MySQL yet). By default Dorks hosts the copies; a team can
+keep them in its own Neon account instead (Neon is what branches a copy per session in seconds). Settings › Verification lists the
 same facts, and the setup agent tells the owner before they paste anything (`infra/bridge/skills/prod-like-data`). Each is enforced in
 dorks-cloud `src/prodlike/`:
 
-- **Only read.** The owner gives a read-only user's URL once, in a secure form (platform custody): stored sealed per org, never sent
-  to the bridge or any agent. The foreign server holding it is dropped after every build (`build.ts` `detachSource`).
+- **Only read.** The owner gives a read-only user's URL once per build, on the build's page or in the setup session's secure form
+  (platform custody, which records the build it asks for): stored sealed under the org's key for that build, never sent to the
+  bridge or any agent. The foreign server holding it is dropped after every build (`build.ts` `detachSource`).
 - **Masked as it is copied.** A URL source is read through `postgres_fdw` with the masks inside the `SELECT`, so real values never
   land. A Neon project source (own Neon only) is masked in place on a branch, then vacuumed, before any session branches from it.
 - **Fail closed.** An unreviewed personal column stops the build; afterwards every masked value must be one its mask wrote and no kept
   text or JSON may hold an email. Any failure deletes the branch and sessions keep the copy they had.
-- **Isolated.** Hosted: one Neon project per org in Dorks' Neon organization, in the region the owner picks, shared with no other org.
+- **Isolated.** Hosted: one Neon project per org in Dorks' Neon organization, in the region the owner picks, shared with no other org;
+  each build's masked copy is a branch of its own in it.
   Each session gets its own branch and a login that works on that branch only, deleted with the session.
-- **Deleted when it stops.** Deleting the copy (Disconnect) deletes the project or the branches Dorks made; an org that leaves Teams
-  loses its hosted project on the next cron pass.
+- **Deleted when it stops.** Removing a build's production (or deleting the build) deletes its copy; deleting every copy (Settings,
+  or Disconnect) deletes the project or the branches Dorks made; an org that leaves Teams loses its hosted project on the next cron pass.
 
 The **Validation Engine** is the testing above: the agent starts the build's services and exercises its change before it stops. The
 **Verification** (dorks-cloud docs/prod-like-testing.md) adds production's shape: a database branch of scrubbed production as
