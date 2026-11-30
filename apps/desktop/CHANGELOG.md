@@ -1,5 +1,31 @@
 # @dorks/desktop
 
+## 0.27.0
+
+### Minor Changes
+
+- [#462](https://github.com/handlemotion/dorks/pull/462) [`ececc75`](https://github.com/handlemotion/dorks/commit/ececc7577a35d6e9bd9fc96cec8dbfd85c6f4a59) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents can now report a problem with Dorks itself (a broken setup, a hook or tool that misbehaves, or something you ask them to pass on) with a new `feedback_send` tool and skill, in every dork and on the Dorks MCP server for your other agents; each report becomes an issue in the Dorks repository.
+
+- [#458](https://github.com/handlemotion/dorks/pull/458) [`0c3b70a`](https://github.com/handlemotion/dorks/commit/0c3b70aa558b9c55eee07bbe043b50acbbb5d8b5) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents now follow the pull requests a chat is about on their own, so they show in the side panel. When several chats follow the same PR, only the one responsible for it is woken by its CI, reviews and comments; the others just watch it.
+
+- [#461](https://github.com/handlemotion/dorks/pull/461) [`a394024`](https://github.com/handlemotion/dorks/commit/a3940241a68656400dfafe3b09646fb73a1b3314) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Clicking a running subagent opens its own chat in a Chat details tab: its prompt, the calls it made and its report. Progress no longer shifts the whole window when it scrolls to a step.
+
+### Patch Changes
+
+- [#470](https://github.com/handlemotion/dorks/pull/470) [`6b92e64`](https://github.com/handlemotion/dorks/commit/6b92e642df137762cc03f001250bf1b69c0d83ae) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - OpenCode and Antigravity chats show commands, file reads and edits the way Claude's do (edits with their diff), and a turn the done gate sent back is no longer sent back again.
+
+- [#456](https://github.com/handlemotion/dorks/pull/456) [`64830e2`](https://github.com/handlemotion/dorks/commit/64830e294cf0e9ba72a60a8ae0622fb8546a255e) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Cloud workspaces open faster: the app connects to the workspace you used last at once instead of loading this Mac's first, and scrolling back through a long cloud chat fetches older messages in fewer, larger pages.
+
+- [#471](https://github.com/handlemotion/dorks/pull/471) [`3654313`](https://github.com/handlemotion/dorks/commit/365431339215370bf1bf240a5c29d39ec6a2f937) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Refresh GitHub credentials automatically in long-running cloud sandboxes so Git and GitHub CLI commands keep working after the initial token expires. Dorks direct users to the GitHub connection settings if authentication still fails.
+
+- [#464](https://github.com/handlemotion/dorks/pull/464) [`dc836da`](https://github.com/handlemotion/dorks/commit/dc836da17e353c19a92f426d21f3261e91880a4b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Connecting Neon from Settings › Verification now brings you back to that page in the desktop app, and finishing a GitHub App install started from Settings › Organization returns there instead of Connections.
+
+- [#466](https://github.com/handlemotion/dorks/pull/466) [`b4415ee`](https://github.com/handlemotion/dorks/commit/b4415eef7ed64372c1917f7fc43b63c689044338) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Security hardening: teammates can no longer reach a local session through a nerd or control it (interrupt, mode, delete, merge), a sandbox can no longer exhaust the server's memory or force MCP token refreshes in a loop, MCP sign-ins must be for the server you added, and skills from this computer are no longer read through links out of their folder.
+
+- [#472](https://github.com/handlemotion/dorks/pull/472) [`4cc8fcf`](https://github.com/handlemotion/dorks/commit/4cc8fcf5c0be26a5078e0181903f550a7046a401) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - New sessions remember your last model and effort in the same browser. The composer shows the model you selected while the agent confirms the switch.
+
+- [#457](https://github.com/handlemotion/dorks/pull/457) [`c794648`](https://github.com/handlemotion/dorks/commit/c794648fe3c2f7bd8d9753e8530dcba3ad8a9043) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The shipping card names a workflow's job ("Production · Sync Worker secrets") and marks runs started by hand.
+
 ## 0.26.0
 
 ### Minor Changes
