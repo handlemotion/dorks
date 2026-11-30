@@ -6,14 +6,14 @@ import { Button as PressScale } from "#/components/animate-ui/primitives/buttons
 import { Button } from "#/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "#/components/ui/dropdown-menu";
 import { getLenis, subscribeLenisScroll } from "#/lib/lenis";
-import { formatSize, RELEASES_URL, type MacRelease } from "#/lib/release";
-import { cn } from "#/lib/utils";
+import { RELEASES_URL, REPO_URL } from "@dorks/release";
+import { formatSize, type MacRelease } from "#/lib/release";
+import { cn } from "@dorks/ui/cn";
 import { DOWNLOAD_URL, DownloadDetails, downloadTitle, useMacRelease } from "./Download";
 
 /** A barely-there float: up a hair and a touch larger on hover, settles back and slightly in on press. */
 const FLOAT = { whileHover: { scale: 1.006, y: -1 }, whileTap: { scale: 0.992, y: 0 } };
 
-const GITHUB_URL = "https://github.com/handlemotion/dorks";
 /** Dorks Cloud sign-in on this site (src/components/SignIn.tsx); there is no hosted app. */
 const LOGIN_URL = "/login";
 
@@ -148,7 +148,7 @@ export function Hero({ release: built }: { release: MacRelease | null }) {
         </nav>
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <Button variant={onLightSurface ? "navLight" : "nav"} size="icon-sm" aria-label="GitHub" nativeButton={false} render={<a href={GITHUB_URL} target="_blank" rel="noreferrer" />}>
+          <Button variant={onLightSurface ? "navLight" : "nav"} size="icon-sm" aria-label="GitHub" nativeButton={false} render={<a href={REPO_URL} target="_blank" rel="noreferrer" />}>
             <GitHubIcon />
           </Button>
           <Button

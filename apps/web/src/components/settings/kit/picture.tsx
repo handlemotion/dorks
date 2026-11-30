@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { ImageUpIcon, Trash2Icon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { PICTURE_ACCEPT, preparePicture } from '../../../lib/picture'
 import { usePending } from '../../../lib/pending'

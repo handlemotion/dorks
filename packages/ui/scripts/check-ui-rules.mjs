@@ -1,11 +1,11 @@
 // Fails when app code or the theme CSS uses a drop shadow or a font weight over medium (500). The UI rule is "no drop shadows, ever" (see README.md, "Design rules"): the
-// theme switches every Tailwind shadow token off (src/glass.css), so a `shadow-*` class in the published shadcn / AI Elements files is
+// theme switches every Tailwind shadow token off (src/theme.css), so a `shadow-*` class in the published shadcn files is
 // a harmless no-op, but nothing WE write may use one.
 //
 //   node packages/ui/scripts/check-ui-rules.mjs        (also run by `pnpm test`)
 //
-// Scans: apps/web/src, packages/ui/src/*.css and the app files in packages/ui/src outside components/ui and components/ai-elements
-// (those are third-party sources kept as published). Flags `shadow-<anything but none>`, `box-shadow`, `drop-shadow`, `text-shadow`
+// Scans: apps/web/src, packages/ui/src/*.css and the app files in packages/ui/src outside components/ui
+// and markdown.tsx (third-party sources kept as published). Flags `shadow-<anything but none>`, `box-shadow`, `drop-shadow`, `text-shadow`
 // and `filter: drop-shadow(`. A line carrying `ui-rules: allow` is skipped: that is how the theme override itself is written.
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
 const SCAN = ["apps/web/src", "packages/ui/src"]
-const SKIP_DIRS = new Set(["node_modules", "dist", "components/ui", "components/ai-elements"])
+const SKIP_DIRS = new Set(["node_modules", "dist", "components/ui"])
 const SKIP_FILES = new Set(["routeTree.gen.ts", "markdown.tsx"])
 const EXT = /\.(css|tsx?|jsx?|mjs)$/
 const RULES = [

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Switch } from '@dorks/ui/switch'

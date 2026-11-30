@@ -1,15 +1,14 @@
 /*
  * Surfaces. The app is opaque and flat: one fill, --app (#f2f2f2 in light), behind everything, and --surface (white) for the few
- * raised things on it. Nothing is translucent, in the browser or in the desktop app (the page paints over the native material). The
- * `glass*` utilities are kept as names but are solid --surface fills now.
+ * raised things on it. Nothing is translucent, in the browser or in the desktop app.
  * Radii are concentric: an inner radius is the outer radius minus the padding between them.
  *
  * UI rules (also in README.md and AGENTS.md):
  *   - No drop shadows, anywhere. Every Tailwind shadow token is switched off below, so `shadow-*` classes in the published components
  *     are no-ops. No inset highlights either.
  *   - Borders are the exception: only where fill contrast truly fails (light-theme form controls). The default border colour is nearly
- *     transparent. Surfaces are separated by fill, spacing and glass layering (see scripts/contrast.mjs).
- *   - The tint follows the theme, never the OS or the native material.
+ *     transparent. Surfaces are separated by fill and spacing (see scripts/contrast.mjs).
+ *   - The tint follows the theme, never the OS.
  */
 
 /* Nothing is heavier than medium (500). The heavier weights are mapped to 500, so the heavy weight classes in the published
@@ -56,11 +55,6 @@ h6 {
 }
 
 :root {
-  --glass: var(--surface);
-  --glass-strong: var(--surface);
-  --glass-content: var(--surface);
-  --glass-blur: 0px;
-  --glass-saturate: 1;
   /* In light the user bubble is a light grey on the off-white app; white in dark. */
   --user-bubble: oklch(0.961 0 0);
   --user-bubble-foreground: oklch(0.145 0 0);
@@ -166,9 +160,6 @@ html.dark [data-app-frame] {
 }
 
 @theme inline {
-  --color-glass: var(--glass);
-  --color-glass-strong: var(--glass-strong);
-  --color-glass-content: var(--glass-content);
   --color-user-bubble: var(--user-bubble);
   --color-user-bubble-foreground: var(--user-bubble-foreground);
   --color-link: var(--link);
@@ -254,19 +245,6 @@ html.dark [data-app-frame] {
 ):focus-visible,
 [data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible) {
   --tw-ring-color: transparent;
-}
-
-/* The old glass layers, now solid --surface fills with no blur. */
-@utility glass {
-  background-color: var(--glass);
-}
-
-@utility glass-strong {
-  background-color: var(--glass-strong);
-}
-
-@utility glass-content {
-  background-color: var(--glass-content);
 }
 
 /* Behind everything: the flat app fill. Opaque in the desktop app too, so the native window material never shows through. */
@@ -445,10 +423,9 @@ html.dark [data-slot="dialog-footer"] {
   background-color: var(--background);
 }
 
-/* The published components outline cards, menus and dialogs with a 1px ring (`ring-1 ring-foreground/10`). Cards and dialogs are
+/* The published components outline menus and dialogs with a 1px ring (`ring-1 ring-foreground/10`). Dialogs and the sidebar are
    separated by fill, so their ring is switched off here instead of editing the files. Floating menus (dropdowns, popovers, selects,
    hover cards) keep it as published: on the white app their fill alone does not separate them. */
-[data-slot="card"],
 [data-slot="dialog-content"],
 [data-slot="sidebar-inner"] {
   --tw-ring-color: transparent;
@@ -476,8 +453,8 @@ html.dark [data-slot="dialog-footer"] {
   --tw-exit-translate-y: 0;
 }
 
-/* Nothing rubber-bands (apps/web/src/styles.css sets overscroll-behavior: none on the document and its scrollers). The published shadcn / AI Elements
-   scrollers (message-scroller viewport, attachment group, suggestions row) ask for `contain`, which still lets a pane bounce on its own in
+/* Nothing rubber-bands (apps/web/src/styles.css sets overscroll-behavior: none on the document and its scrollers). The published shadcn
+   scrollers (the message-scroller viewport) ask for `contain`, which still lets a pane bounce on its own in
    WebKit; this unlayered rule outranks their utilities without editing those files. */
 :is(.overscroll-contain, .overscroll-x-contain, .overscroll-y-contain) {
   overscroll-behavior: none;

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { KeyRoundIcon, PlusIcon, SparklesIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { BuildView } from '@dorks/client'
 import { useBuilds, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

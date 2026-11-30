@@ -9,7 +9,7 @@ import { useBuilds, useDork, useDorkEvents, useDorks, useDorksClient, useGithubR
 import { ownersOf, useOwnerScope } from '../../../components/ownerScope'
 import { ownerOf } from '../../../components/RepoAvatar'
 import { ArchivedOwnerFilter } from '../../../components/ArchivedOwnerFilter'
-import { List } from '../../../components/onboarding/List'
+import { List } from '@dorks/onboarding/list'
 import { EmptyState } from '../../../components/EmptyState'
 import { BrandCircle } from '../../../components/BrandCircle'
 import { Alert, AlertDescription } from '@dorks/ui/alert'

@@ -4,9 +4,9 @@ import { DorksMark } from "#/components/DorksMark";
 import { AppleIcon, GoogleIcon } from "#/components/icons";
 import { Button } from "#/components/ui/button";
 import { appNext, authClient, fetchSignInMethods, safeNext, sendEmailOtp, signInSocial, verifyEmailOtp, type SignInMethods } from "#/lib/cloud";
-import { cn } from "#/lib/utils";
+import { cn } from "@dorks/ui/cn";
+import { LATEST_RELEASE_URL } from "@dorks/release";
 
-const DOWNLOAD_URL = "https://github.com/handlemotion/dorks/releases/latest";
 const RESEND_AFTER_S = 30;
 
 type Step = { kind: "choose" } | { kind: "email" } | { kind: "code"; email: string };
@@ -304,7 +304,7 @@ function Account({ user }: { user: User }) {
 
 function DownloadButton() {
   return (
-    <Button variant="outline" size="lg" nativeButton={false} render={<a href={DOWNLOAD_URL} />}>
+    <Button variant="outline" size="lg" nativeButton={false} render={<a href={LATEST_RELEASE_URL} />}>
       <Lead>
         <AppleIcon />
       </Lead>

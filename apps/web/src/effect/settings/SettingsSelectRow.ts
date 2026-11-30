@@ -1,7 +1,7 @@
 import { UiSchema } from '@effect/ui'
 import { Select, SelectItem } from '@effect/ui-kit'
 import { Html } from '@effect/ui/html'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { Schema } from 'effect'
 import { CheckIcon, ChevronDownIcon } from '../icons.ts'
 import { SettingsRow } from './kit.ts'

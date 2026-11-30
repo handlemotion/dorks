@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { PlusIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'

@@ -1,4 +1,4 @@
-import type { RuntimeConfig } from './desktop'
+import { shellConfig, type RuntimeConfig } from '@dorks/desktop/shell'
 
 /**
  * Where the UI finds its server. The desktop shell injects `window.__DORKS__` (`apiUrl` and `ownerToken`) before the page
@@ -16,7 +16,7 @@ export const STORAGE_TOKEN = 'dorks.token'
 export const DEFAULT_SERVER = 'http://127.0.0.1:4747'
 
 export interface ResolveInput {
-  desktop?: RuntimeConfig
+  desktop?: Partial<Pick<RuntimeConfig, 'apiUrl' | 'ownerToken'>>
   storage: Pick<Storage, 'getItem' | 'setItem'>
   /** `location.search`. Only honoured when `dev` is true, so a link can never plant a server and token. */
   search: string
@@ -50,7 +50,7 @@ export function resolveConnection({ desktop, storage, search, dev }: ResolveInpu
 }
 
 export function currentConnection(): Connection | null {
-  const found = resolveConnection({ desktop: window.__DORKS__, storage: localStorage, search: location.search, dev: import.meta.env.DEV })
+  const found = resolveConnection({ desktop: shellConfig(), storage: localStorage, search: location.search, dev: import.meta.env.DEV })
   if (found && import.meta.env.DEV && location.search.includes('token=')) history.replaceState(null, '', location.pathname + location.hash) // keep the token out of the address bar
   return found
 }

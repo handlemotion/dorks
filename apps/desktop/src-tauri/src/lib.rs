@@ -43,20 +43,15 @@ pub fn run() {
         .manage(AppState::new(Paths::from_env()))
         .manage(updater::Updater::new())
         .invoke_handler(tauri::generate_handler![
-            commands::runtime_config,
             commands::server_status,
             commands::restart_server,
             commands::open_data_dir,
             commands::open_url,
             commands::copy_text,
             commands::set_keep_awake,
-            commands::keep_awake_mode,
-            commands::set_keep_awake_mode,
-            commands::window_chrome,
             commands::set_window_mode,
             commands::set_window_theme,
             commands::update_status,
-            commands::check_for_update,
             commands::install_update,
             commands::take_open_route,
         ])

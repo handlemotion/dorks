@@ -20,6 +20,7 @@ import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
 import { useIsTeamOrg } from './CloudPlace'
 import { HERE, LOCATION_ICONS } from './LocationMenu'
 import { UpdatePrompt } from './UpdatePrompt'
+import { shellConfig } from '../lib/desktop'
 import { useRowHover } from './useRowHover'
 
 const PR_NUMBER = /\/pull\/(\d+)/
@@ -86,7 +87,7 @@ export function AppSidebar() {
         switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
         machines={<MachineRow />}
         limits={limits}
-        version={window.__DORKS__?.version}
+        version={shellConfig()?.version}
         usage={<UpdatePrompt />}
         onArchive={(id) => void archive(id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not archive the chat'))}
       />

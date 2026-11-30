@@ -3,17 +3,19 @@ import type { DorksClient, GithubConnection } from '@dorks/client'
 import { useDorksClient, useGithubConnection } from '@dorks/client/react'
 import { useCloudPlace } from '../components/CloudPlace'
 import { isAdminRole } from '../components/settings/access'
+import { RETURN_LINKS } from '@dorks/desktop/shell'
 import { isDesktop, openExternal } from './desktop'
 
 /**
  * GitHub for a cloud org (Teams, Cloud: the dorks-cloud Worker runs it) is the Dorks Agents GitHub App, not this Mac's GitHub CLI: an
  * owner or admin installs it on a GitHub account and picks repositories, and the new-session picker lists what it reaches.
  * Installing is a round trip through the browser (GitHub's install page, then its authorize page) that ends back where it started:
- * the desktop app by its `dorks://github?from=…` link (the shell opens `from`'s screen), a plain browser at the page it left.
+ * the desktop app by its `dorks://github?from=…` link (the shell opens `from`'s screen: a new session, or Settings › Organization), a
+ * plain browser at the page it left.
  */
 export type GithubFrom = 'new' | 'settings'
 
-const returnTo = (from: GithubFrom) => (isDesktop() ? `dorks://github?from=${from}` : window.location.href)
+const returnTo = (from: GithubFrom) => (isDesktop() ? RETURN_LINKS.github(from) : window.location.href)
 
 /** Opens GitHub's page to install the Dorks Agents app for the org (or pick more repositories in it). */
 export async function connectGithub(actions: DorksClient['actions'], from: GithubFrom) {

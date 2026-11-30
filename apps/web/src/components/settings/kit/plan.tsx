@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { CheckIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 
 /**
  * A choice between two or three short options inside a card (Monthly / Yearly): a 32px strip, 6px inside the card's 8px, 4px

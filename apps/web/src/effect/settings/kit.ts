@@ -1,6 +1,6 @@
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 
 /**
  * The settings kit (components/settings/kit.tsx) as Effect UI view functions, with the same classes. Only the pieces a ported page uses

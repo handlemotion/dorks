@@ -1,4 +1,5 @@
-import { fetchMacRelease, parseVersion, RELEASES_URL, type MacRelease } from "./lib/release";
+import { parseVersion, RELEASES_URL, releaseUrl } from "@dorks/release";
+import { fetchMacRelease, type MacRelease } from "./lib/release";
 
 /** The edge for dorks.build: www goes to the apex, /download is the Mac app, the docs come from Mintlify, everything else is the static site. */
 interface Env {
@@ -80,7 +81,7 @@ async function download(request: Request, url: URL, env: Env, ctx: ExecutionCont
     // GitHub is down or rate limiting us: the release page is still one click from the file.
     console.error("download: GitHub lookup failed", error);
     if (json) return Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } });
-    const page = requested === "latest" ? `${RELEASES_URL}/latest` : `${RELEASES_URL}/tag/desktop-v${requested}`;
+    const page = requested === "latest" ? `${RELEASES_URL}/latest` : releaseUrl(requested);
     return redirect(page, "no-store");
   }
   if (!release) return json ? Response.json({ error: "not found" }, { status: 404 }) : notFound(url, env);

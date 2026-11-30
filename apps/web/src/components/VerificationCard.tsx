@@ -1,5 +1,5 @@
 import { PanelLeftIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { useSyncExternalStore } from 'react'
 import type { Block, VerificationRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'

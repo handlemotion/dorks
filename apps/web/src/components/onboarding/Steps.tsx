@@ -4,19 +4,12 @@ import type { Settings } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { DialogClose, DialogFooter } from '@dorks/ui/dialog'
 import { Input } from '@dorks/ui/input'
-import claudeLogo from '@dorks/onboarding/assets/providers/claude.svg'
-import githubDark from '@dorks/onboarding/assets/providers/github-dark.svg'
-import githubLight from '@dorks/onboarding/assets/providers/github-light.svg'
-import grokDark from '@dorks/onboarding/assets/providers/grok-dark.svg'
-import grokLight from '@dorks/onboarding/assets/providers/grok-light.svg'
-import antigravityLogo from '@dorks/onboarding/assets/providers/antigravity.svg'
-import openaiDark from '@dorks/onboarding/assets/providers/openai-dark.svg'
-import openaiLight from '@dorks/onboarding/assets/providers/openai-light.svg'
 import { BoatCheckError, saveBoat } from '../../lib/boat'
 import { WELCOMED_KEY } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { A, Actions, Body, Card, FIELD, Heading, notify, SecretInput, StepForm, useNotifyError } from './Frame'
-import { ConnectDialog, List, Logo, Row } from './List'
+import { ConnectDialog, List, Row } from '@dorks/onboarding/list'
+import { LOGOS, Logo } from '@dorks/ui/logo'
 import { AntigravitySignIn, ClaudeSignIn, CodexSignIn } from '../AntigravitySignIn'
 
 export interface StepProps {
@@ -144,11 +137,11 @@ export function AgentSignIn({ settings, onNext }: StepProps) {
       <Body>
         <Heading title="Connect your AI">Use the plans you already pay for. One is enough to start, add the rest later in Settings.</Heading>
         <List>
-          <Row icon={<Logo light={claudeLogo} />} name="Claude" connected={settings.claudeToken} onOpen={() => setOpen('claude')} />
+          <Row icon={<Logo {...LOGOS.claude} />} name="Claude" connected={settings.claudeToken} onOpen={() => setOpen('claude')} />
           {/* svgl pads the OpenAI mark inside its viewBox, so it is scaled to sit at the others' size. */}
-          <Row icon={<Logo light={openaiLight} dark={openaiDark} className="scale-[1.3]" />} name="Codex" connected={codexReady} onOpen={() => setOpen('codex')} />
-          <Row icon={<Logo light={antigravityLogo} className="size-4" />} name="Antigravity" connected={!!settings.antigravityToken} onOpen={() => setOpen('antigravity')} />
-          <Row icon={<Logo light={grokLight} dark={grokDark} />} name="Grok" soon />
+          <Row icon={<Logo {...LOGOS.openai} className="scale-[1.3]" />} name="Codex" connected={codexReady} onOpen={() => setOpen('codex')} />
+          <Row icon={<Logo {...LOGOS.antigravity} className="size-4" />} name="Antigravity" connected={!!settings.antigravityToken} onOpen={() => setOpen('antigravity')} />
+          <Row icon={<Logo {...LOGOS.grok} />} name="Grok" soon />
         </List>
       </Body>
       <Actions onClick={() => (configured ? onNext() : notify('Connect Claude, Codex or Antigravity first.'))}>Continue</Actions>
@@ -255,7 +248,7 @@ export function GitHub({ settings, onNext }: StepProps) {
       setOpen(false)
     })
   const login = settings.github.login
-  const mark = <Logo light={githubLight} dark={githubDark} />
+  const mark = <Logo {...LOGOS.github} />
   return (
     <>
       <Body>

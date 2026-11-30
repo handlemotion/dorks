@@ -1,8 +1,9 @@
 import { CheckIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Actions, Body, Card, cn, FIELD, Frame, Heading, notify, SecretInput, StepForm, A } from "@dorks/onboarding/frame";
-import { ConnectDialog, List, Logo, Row } from "@dorks/onboarding/list";
-import { LOGOS } from "@dorks/onboarding/providers";
+import { cn } from "@dorks/ui/cn";
+import { LOGOS, Logo } from "@dorks/ui/logo";
+import { Actions, Body, Card, FIELD, Frame, Heading, notify, SecretInput, StepForm, A } from "@dorks/onboarding/frame";
+import { ConnectDialog, List, Row } from "@dorks/onboarding/list";
 import { Button } from "@dorks/ui/button";
 import { DialogClose, DialogFooter } from "@dorks/ui/dialog";
 import { Input } from "@dorks/ui/input";

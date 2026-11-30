@@ -1,5 +1,5 @@
 import type { VerificationRun } from '@dorks/shared'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 
 // The Verification's graphic (docs/services.md, "Verification"): an isometric glass volume that fills one floor per step
 // of the run, floor up. Every finished floor takes the run's colour (blue while it runs, then green or red with the verdict); the floor

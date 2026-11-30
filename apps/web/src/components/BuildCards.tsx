@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { BoxIcon, HammerIcon } from 'lucide-react'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { Block, ChatRun, DraftChanges, RunStep } from '@dorks/shared'
 import { toast } from 'sonner'
 import { useDorksClient, useBuild } from '@dorks/client/react'

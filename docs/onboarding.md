@@ -37,7 +37,7 @@ Studied on Mobbin (web, desktop-class onboarding): Linear, Twenty, Air, Sana.
 6. **Resumable.** The server's settings decide where you start (`firstIncomplete` in `lib/onboarding.ts`). Quit at step three and the app reopens at step three. The intro shows once (`localStorage`), and only when nothing is configured yet. The last step leaves only once the refreshed settings say onboarding is answered, so the app does not bounce back.
 7. **Secrets are write-only.** Token inputs are `type=password`, are cleared after saving, and a saved one shows as a placeholder ("A key is saved"), never its value.
 8. **Tokens only.** The page is the flat app fill (`app-backdrop`, `#f2f2f2`); cards and lone fields are `bg-surface` with the `--surface-line` hairline in light (white on `#f2f2f2` is under 1.15:1, see `contrast.mjs`). The brand circle (`components/BrandCircle.tsx`, `--brand-line`) sits behind it, the one decoration, copied from the Figma reference at the same proportions.
-9. **Connect lists.** The AI and GitHub steps are a card of 48px rows (`components/onboarding/List.tsx`): logo, name, and Connect / Connected / Soon. A row only shows its state; connecting is a separate action, so it opens a dialog (`ConnectDialog`) with the instructions, the field, Cancel and Save. Rows never expand in place. Provider logos come from svgl (`apps/web/src/assets/providers/`).
+9. **Connect lists.** The AI and GitHub steps are a card of 48px rows (`List` in `@dorks/onboarding/list`): logo, name, and Connect / Connected / Soon. A row only shows its state; connecting is a separate action, so it opens a dialog (`ConnectDialog`) with the instructions, the field, Cancel and Save. Rows never expand in place. Provider logos come from svgl (`LOGOS` in `@dorks/ui/logo`).
 
 ## Steps
 
@@ -56,7 +56,7 @@ Using a hand-built snapshot and billing a team wallet live in Settings only.
 
 ## Window chrome (desktop)
 
-The onboarding window shows no traffic lights; the main app does. The page calls `invoke('set_window_mode', { mode: 'onboarding' })` on entering onboarding and `{ mode: 'app' }` when the app view mounts (it is a no-op in a browser). The shell owns what each mode means (title bar, vibrancy). The top 40px of every onboarding page is a drag region (`data-tauri-drag-region`) because the window has no title bar in this mode.
+The onboarding window shows no traffic lights; the main app does. The page calls `invoke('set_window_mode', { mode: 'onboarding' })` on entering onboarding and `{ mode: 'app' }` when the app view mounts (it is a no-op in a browser). The shell owns what each mode means (title bar, window size). The top 40px of every onboarding page is a drag region (`data-tauri-drag-region`) because the window has no title bar in this mode.
 
 ## Server side
 

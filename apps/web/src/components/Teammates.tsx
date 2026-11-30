@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Me, Person } from '@dorks/client'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { Avatar, AvatarFallback, AvatarImage } from '@dorks/ui/avatar'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import { isTeamOrg, useCloudPlace } from './CloudPlace'
 
 // Team servers (docs/cloud.md): who sent each message, who started a chat, and who is looking at it right now. Only in a team org:

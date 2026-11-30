@@ -2,8 +2,9 @@
 //!
 //! macOS hands the app every `dorks://` URL it is registered for (`tauri-plugin-deep-link`): an invitation email's
 //! `dorks://invite/<id>`, the website's `dorks://auth?code=...&state=...` after a Dorks Cloud sign-in, and a phone pairing code's
-//! `dorks://pair?code=...` opened on the Mac by mistake. Each maps to a route of
-//! the bundled UI (its hash router), or to nothing: a link never carries anything else into the app.
+//! `dorks://pair?code=...` opened on the Mac by mistake, and Dorks Cloud's way back after connecting GitHub or Neon. Each maps to a
+//! route of the bundled UI (its hash router; `DeepLinkRoute` in `@dorks/desktop/shell`), or to nothing: a link never carries
+//! anything else into the app.
 
 /// The UI route for a `dorks://` URL, or `None` for anything this app does not open.
 ///
@@ -12,8 +13,9 @@
 /// - `dorks://auth?code=<code>&state=<state>` finishes a Dorks Cloud sign-in started in the browser (`/auth?code=...&state=...`): the
 ///   UI hands both to the local server, which checks the state is one it opened and redeems the code.
 /// - `dorks://github?from=<settings|new>&github=connected` ends a cloud org's GitHub App install (Dorks Cloud's callback page opens
-///   it): back to where it started, Settings › Connections (`/settings/connections`) or a new session (`/dorks`). Nothing else
+///   it): back to where it started, Settings › Organization (`/settings/organization`) or a new session (`/dorks`). Nothing else
 ///   in it is carried; the UI reads the connection again when the window comes to the front.
+/// - `dorks://prodlike` ends connecting Neon from Settings › Verification (`/settings/verification`).
 pub fn route_for(url: &str) -> Option<String> {
     let rest = strip_scheme(url.trim())?;
     // `dorks://invite/abc?x#y`: the host is the action, the path its argument; the query only matters for a sign-in.
@@ -26,7 +28,8 @@ pub fn route_for(url: &str) -> Option<String> {
     match (action.as_str(), args.as_slice()) {
         ("invite", [id]) if valid_id(id) => Some(format!("/invite/{id}")),
         ("pair", []) => Some("/settings/computer".to_string()),
-        ("github", []) => Some(if query.and_then(|q| param(q, "from")) == Some("settings") { "/settings/connections" } else { "/dorks" }.to_string()),
+        ("github", []) => Some(if query.and_then(|q| param(q, "from")) == Some("settings") { "/settings/organization" } else { "/dorks" }.to_string()),
+        ("prodlike", []) => Some("/settings/verification".to_string()),
         ("auth", []) => {
             let (code, state) = (param(query?, "code")?, param(query?, "state")?);
             Some(format!("/auth?code={code}&state={state}"))
@@ -66,10 +69,11 @@ mod tests {
     fn sends_a_pairing_code_to_the_phone_settings() {
         assert_eq!(route_for("dorks://pair?code=ABCD2345&cloud=https%3A%2F%2Fapi.dorks.build").as_deref(), Some("/settings/computer"));
         assert_eq!(route_for("dorks://pair").as_deref(), Some("/settings/computer"));
-        assert_eq!(route_for("dorks://github?from=settings&github=connected&account=acme").as_deref(), Some("/settings/connections"));
+        assert_eq!(route_for("dorks://github?from=settings&github=connected&account=acme").as_deref(), Some("/settings/organization"));
         assert_eq!(route_for("dorks://github?from=new&github=connected").as_deref(), Some("/dorks"));
         assert_eq!(route_for("dorks://github").as_deref(), Some("/dorks"));
         assert_eq!(route_for("dorks://github/../settings?from=settings").as_deref(), None);
+        assert_eq!(route_for("dorks://prodlike?neon=connected").as_deref(), Some("/settings/verification"));
     }
 
     #[test]

@@ -1,11 +1,8 @@
 import { useId } from 'react'
 import type { DorkState } from '@dorks/shared'
+import { DORKS_MARK_PATH } from '@dorks/ui/logo'
 
 export type DorkIconState = 'working' | 'unread' | 'awake' | 'asleep' | 'attention' | 'error'
-
-/** The three stacked lobes that form the dork silhouette (200×200 coordinate space). */
-const SHAPE_PATH =
-  'M180 40c0-22.091-35.817-40-80-40S20 17.909 20 40c0 11.947 10.475 22.67 27.084 30C30.474 77.33 20 88.053 20 100s10.475 22.671 27.084 30C30.474 137.329 20 148.053 20 160c0 22.091 35.817 40 80 40s80-17.909 80-40c0-11.947-10.475-22.671-27.084-30C169.525 122.671 180 111.947 180 100s-10.475-22.67-27.084-30C169.525 62.67 180 51.947 180 40'
 
 /** The fill for a state, one flat colour, never a gradient. Grey is the foreground colour (`tone`) at one opacity. */
 type Fill = { color: string; opacity?: number; tone: string }
@@ -31,10 +28,10 @@ function DorkOutline({ id, size }: { id: string; size: number }) {
     <>
       <defs>
         <clipPath id={id}>
-          <path d={SHAPE_PATH} />
+          <path d={DORKS_MARK_PATH} />
         </clipPath>
       </defs>
-      <path d={SHAPE_PATH} fill="none" stroke="currentColor" strokeWidth={(1.8 * 206.186) / size} clipPath={`url(#${id})`} />
+      <path d={DORKS_MARK_PATH} fill="none" stroke="currentColor" strokeWidth={(1.8 * 206.186) / size} clipPath={`url(#${id})`} />
     </>
   )
 }
@@ -123,7 +120,7 @@ export function DorkIcon({
       ) : state === 'asleep' ? (
         <DorkOutline id={`dork-clip-${uid}`} size={size} />
       ) : (
-        <path d={SHAPE_PATH} fill={color} fillOpacity={opacity} />
+        <path d={DORKS_MARK_PATH} fill={color} fillOpacity={opacity} />
       )}
     </svg>
   )

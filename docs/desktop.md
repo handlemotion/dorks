@@ -17,8 +17,8 @@ Dorks.app
 - **Menu bar:** server status, Open Dorks, Open Data Folder, Open Server Log, Restart Server, Quit. Closing the window leaves the app running in the menu bar.
 - **Sandboxes:** the shell starts only the server, which listens on the UI port on loopback and nothing else. Sandboxes are reached by the server dialing out to each box's bridge ([architecture.md](architecture.md#bridge-protocol-websocket-dialed-by-the-server)), so the Mac opens no inbound port and needs no public URL. On start the shell deletes files left by the removed tunnel: `tunnel-install-key`, `wurmhol-connector`, `wurmhol-token`, `wurmhol-access-key`, `wurmhol-name` and `logs/wurmhol.log`.
 - **Updates:** checks GitHub Releases shortly after launch and every 15 minutes, offers a newer version in the sidebar and the menu bar, and installs it in place (see [Updates](#updates)).
-- **Keep awake:** a power assertion (`caffeinate -i -w <pid>`, released automatically if the app dies) while the UI reports active dorks: a session starting or working, or an active automation with a schedule (the server runs on the Mac, so a scheduled run starts on time only if the Mac is awake; the assertion stops idle sleep, not a closed lid on battery). Setting: `whileActive` (default), `always`, `never`. While the assertion is held the app also holds an `NSProcessInfo` activity (user-initiated, idle sleep allowed), so App Nap does not throttle the shell behind a hidden window.
-- **Open at login:** the server runs only while the app does, so while an active automation has a schedule (`set_keep_awake`'s `scheduled`) the app registers itself as a login item (`SMAppService.mainApp`, macOS 13+), and removes the login item it added once no schedule is left. It adds it once per stretch of schedules (`loginItemRegistered` in the settings), so turning it off in System Settings → Login Items sticks. Setting `openAtLogin`: `whileScheduled` (default), `never` (removes one it added). A quit app, a closed lid or a shut-down Mac still miss the time; the run then starts late and says so ([automations](automations.md)).
+- **Keep awake:** a power assertion (`caffeinate -i -w <pid>`, released automatically if the app dies) while the UI reports active dorks: a session starting or working, or an active automation with a schedule (the server runs on the Mac, so a scheduled run starts on time only if the Mac is awake; the assertion stops idle sleep, not a closed lid on battery). While the assertion is held the app also holds an `NSProcessInfo` activity (user-initiated, idle sleep allowed), so App Nap does not throttle the shell behind a hidden window.
+- **Open at login:** the server runs only while the app does, so while an active automation has a schedule (`set_keep_awake`'s `scheduled`) the app registers itself as a login item (`SMAppService.mainApp`, macOS 13+), and removes the login item it added once no schedule is left. It adds it once per stretch of schedules (`loginItemRegistered` in the settings), so turning it off in System Settings → Login Items sticks. A quit app, a closed lid or a shut-down Mac still miss the time; the run then starts late and says so ([automations](automations.md)).
 
 ## Contract with the server
 
@@ -33,44 +33,42 @@ Defined in one file, `crates/shell-core/src/contract.rs`. The server gets this e
 
 ## What the UI gets
 
-`window.__DORKS__` is set before any page script runs: `{ apiUrl, uiPort, ownerToken, dataDir, version, bootError, chrome }` (`chrome` is described under "Window chrome"). Call the API with `Authorization: Bearer <ownerToken>` against `apiUrl`. If the server could not be set up, only `bootError` is present. `window.__DORKS__` is replaced when the config changes, and the event `dorks://runtime-config` fires; `dorks://server-status` carries `{ state: "starting" | "running" | "restarting" | "failed" | "stopped", ... }`.
+The page's side of this contract is typed in one module, `apps/desktop/shell.ts` (`@dorks/desktop/shell`): `window.__DORKS__`, every command with its arguments and result, every event with its payload, the deep-link routes, and `invoke` / `listen` helpers. apps/web uses it instead of string literals. The Rust side is the source; `contract.rs`'s tests fail when a command registered in `src/lib.rs` or an event in `contract.rs` is missing from `shell.ts`, or the other way round.
 
-Commands (`invoke` from `@tauri-apps/api/core`, or `window.__TAURI__.core.invoke`):
+`window.__DORKS__` is set before any page script runs: `{ apiUrl, uiPort, ownerToken, dataDir, version, bootError, chrome }` (`chrome` is described under "Window chrome"). Call the API with `Authorization: Bearer <ownerToken>` against `apiUrl`. If the server could not be set up, only `bootError` and `chrome` are present. `window.__DORKS__` is replaced when the window mode changes, and the event `dorks://runtime-config` fires; `dorks://server-status` carries `{ state: "starting" | "running" | "restarting" | "failed" | "stopped", ... }`.
+
+The UI ships inside the shell it runs in (`scripts/prepare-ui.mjs`), so every command exists; neither side keeps a fallback for an older other side.
+
+Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke`):
 
 | Command | Does |
 |---|---|
-| `runtime_config()` / `server_status()` | current config / status |
+| `server_status()` | the server's status |
 | `restart_server()` | restart now, reset the failure history |
 | `open_data_dir()` | reveal the app directory in Finder |
 | `set_keep_awake(active, scheduled?)` | tell the shell dorks are (not) working, and whether an active automation has a schedule (omitted until known); returns whether the assertion is held |
-| `keep_awake_mode()` / `set_keep_awake_mode(mode)` | the setting |
-| `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch. Returns the new `chrome` |
-| `set_window_theme("light" \| "dark" \| "system")` | the window appearance, hence the material behind the page; remembered. Returns the new `chrome` |
-| `window_chrome()` | the current `chrome` (`window.__DORKS__.chrome` is the same value at load time) |
+| `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch |
+| `set_window_theme("light" \| "dark" \| "system")` | the window appearance (title bar, `prefers-color-scheme`, the colour behind the page); remembered |
 | `update_status()` | where the in-app update stands (see "Updates"); `dorks://update` carries every change |
-| `check_for_update()` | ask GitHub for a newer version now; returns the new status |
 | `install_update()` | download and install the offered update, stop the server and relaunch; returns only if it failed |
+| `open_url(url)` | open an `http(s)` or `mailto` link in the default browser |
+| `copy_text(text)` | put text on the clipboard (WebKit refuses writes from a native menu item or after an await) |
+| `take_open_route()` | the route of a `dorks://` link that arrived while nothing listened, once (see "Links") |
 
 The window only ever shows the bundled UI; other `http(s)` links open in the browser.
 
 ## Window chrome
 
-The window is transparent, with a native material behind the page: **Liquid Glass** (`NSGlassEffectView`) on macOS 26 and later, classic **vibrancy** (`NSVisualEffectView`, the Sidebar material, kept active when the window is not key) before that, and an opaque window if neither can be drawn. Both come from the `window-vibrancy` crate, which Tauri already links. This needs Tauri's `macos-private-api` (`app.macOSPrivateApi` in `tauri.conf.json`), which rules out the Mac App Store; this app ships as a notarized dmg. `chrome.effect` is what was actually applied (`"liquid-glass"`, `"vibrancy"` or `"none"`). `DORKS_WINDOW_EFFECT=vibrancy|none` caps it (it can lower the effect, never ask for one the OS cannot draw).
+The window is opaque: the page paints its own background (`--app`). Before the page's first paint the window shows the theme's `--app` colour (`WindowTheme::backdrop`), or the system's default with `system`. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
 
-**For the page**, to let the material show through: `html, body, #root { background: transparent }` whenever `html[data-window-effect]` is `liquid-glass` or `vibrancy`; paint your own background only when it is `none`. Surfaces that should read as glass use translucent fills; a white user bubble stays opaque white.
-
-`window.__DORKS__.chrome` is `{ mode, effect, trafficLights, titlebarInsetLeft, titlebarHeight, theme }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
+`window.__DORKS__.chrome` is `{ mode, titlebarInsetLeft }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
 
 | On `<html>` | Value |
 |---|---|
 | `data-window-mode` | `onboarding` or `app` |
-| `data-window-effect` | `liquid-glass`, `vibrancy` or `none` |
-| `data-window-theme` | the theme the app asked for: `light`, `dark` or `system` |
-| `data-traffic-lights` | `true` in `app` mode, `false` in `onboarding` |
 | `--titlebar-inset-left` | px to keep free at the left of the header for the traffic lights (78px in `app`, 0 in `onboarding`) |
-| `--titlebar-height` | px of header strip to reserve at the top (52px in `app`, 0 in `onboarding`) |
 
-The title bar is an overlay: the page extends under it, so there is no native title bar to drag. Make the header a drag region with `data-tauri-drag-region` on the element (not on its interactive children), sized with `var(--titlebar-height)`, and start the header's own content at `var(--titlebar-inset-left)`. Double-clicking the region zooms the window. The permissions this needs (`core:window:allow-start-dragging`, `allow-internal-toggle-maximize`, `allow-toggle-maximize`) are in `capabilities/default.json`.
+The title bar is an overlay: the page extends under it, so there is no native title bar to drag. Make the header a drag region with `data-tauri-drag-region` on the element (not on its interactive children), and start the header's own content at `var(--titlebar-inset-left)`. Double-clicking the region zooms the window. The permissions this needs (`core:window:allow-start-dragging`, `allow-internal-toggle-maximize`, `allow-toggle-maximize`) are in `capabilities/default.json`.
 
 **Modes.** Call `set_window_mode` as soon as the app knows which it is in (at boot, and again if setup completes or is undone):
 
@@ -81,18 +79,18 @@ The title bar is an overlay: the page extends under it, so there is no native ti
 
 The shell remembers the last mode and the app-mode frame (`windowMode`, `windowFrame` in `settings.json`, logical points, saved a moment after the last move or resize and on close and quit) and opens the window already in that mode, so there is no flash of the wrong chrome. A fresh install has no mode and starts in `onboarding`; an install from before this existed also starts there until the page calls `set_window_mode("app")`. The shell does not ask the server whether setup is done: the page already knows, and one owner of that decision is simpler.
 
-**Theme.** The material follows the window appearance, so the app must report its own theme or a light UI would sit on a dark dim. Call `set_window_theme` whenever the app theme changes (`"system"` while the user has not picked one). With no call, the window follows macOS, including when macOS switches by itself at sunset. The page's `prefers-color-scheme` follows the same setting. Remembered as `windowTheme`. Note that Tauri applies this app-wide, which is fine for a one-window app.
+**Theme.** The title bar follows the window appearance, so the app reports its own theme. Call `set_window_theme` whenever the app theme changes (`"system"` while the user has not picked one). With no call, the window follows macOS, including when macOS switches by itself at sunset. The page's `prefers-color-scheme` follows the same setting. Remembered as `windowTheme`. Note that Tauri applies this app-wide, which is fine for a one-window app.
 
-**Shadow and border.** The window keeps macOS's native drop shadow (`shadow(true)`, re-asserted after the material is attached); the no-shadow rule is for the page, not the window. Onboarding has a 1 px border using the theme's `--border` token, drawn as a click-through overlay inside the window with 16 px rounded corners (`packages/ui/src/glass.css`). It does not affect the page layout and disappears in app mode. The shell draws no border or outline of its own.
+**Shadow and border.** The window keeps macOS's native drop shadow (`shadow(true)`); the no-shadow rule is for the page, not the window. Onboarding has a 1 px border using the theme's `--border` token, drawn as a click-through overlay inside the window with 16 px rounded corners (`packages/ui/src/theme.css`). It does not affect the page layout and disappears in app mode. The shell draws no border or outline of its own.
 
 ### Checking the chrome without taking the screen
 
 `DORKS_WINDOW_NOFOCUS=1` is for automated checks only. The app then runs without a Dock icon (accessory activation policy), the window never takes focus, sits below every other window, and is parked so that all but a 40 pt corner of it is off the screen. Nothing is covered and nothing is interrupted. Check it in two ways that do not need the screen:
 
-- **The shell's log** says what AppKit has for the window after every change, e.g. `dorks: window mode app: shadow=false opaque=false buttons_hidden=Some(false)/Some(false)/Some(false) appearance=NSAppearanceNameDarkAqua frame=...` (`opaque=false` is the transparent window; `buttons_hidden` is close/minimise/zoom; `appearance` is what the theme resolved to).
-- **`screencapture -x -o -l <window id>`** renders that one window only (it never captures the desktop). Find the id with `CGWindowListCopyWindowInfo(.optionAll, ...)`; the window is listed even while it is off screen. Such a capture has no backdrop, so it cannot show how translucent the glass looks, only the chrome, the buttons, the sizes, the corners and the page.
+- **The shell's log** says what AppKit has for the window after every change, e.g. `dorks: window mode app: shadow=false opaque=false buttons_hidden=Some(false)/Some(false)/Some(false) appearance=NSAppearanceNameDarkAqua frame=...` (`buttons_hidden` is close/minimise/zoom; `appearance` is what the theme resolved to).
+- **`screencapture -x -o -l <window id>`** renders that one window only (it never captures the desktop). Find the id with `CGWindowListCopyWindowInfo(.optionAll, ...)`; the window is listed even while it is off screen. It shows the chrome, the buttons, the sizes, the corners and the page.
 
-Launch the binary directly (`DORKS_WINDOW_NOFOCUS=1 Dorks.app/Contents/MacOS/dorks-desktop`) or with `open -g`; never `open -a` or an activating AppleScript. Quit with `tell application "Dorks" to quit`, which does not activate the app. Judging the translucency itself (how the glass looks over what is behind it) needs a look at the real screen; do that by hand.
+Launch the binary directly (`DORKS_WINDOW_NOFOCUS=1 Dorks.app/Contents/MacOS/dorks-desktop`) or with `open -g`; never `open -a` or an activating AppleScript. Quit with `tell application "Dorks" to quit`, which does not activate the app.
 
 ## Links
 
@@ -103,13 +101,14 @@ the UI and refuses everything else:
 | Link | Opens |
 |---|---|
 | `dorks://invite/<id>` (a Dorks Cloud invitation email) | `#/invite/<id>`: Join or Decline |
-| `dorks://pair?code=...` (a phone pairing code opened on the Mac) | Settings, Phone |
+| `dorks://pair?code=...` (a phone pairing code opened on the Mac) | Settings, This computer |
 | `dorks://auth?code=...&state=...` (the website, after a Dorks Cloud sign-in) | `#/auth`: the local server redeems the code ([mobile](mobile.md), "Desktop: Dorks Cloud") |
-| `dorks://github?from=settings\|new` (Dorks Cloud, after a cloud org's GitHub App install) | Settings, Connections (`from=settings`), else a new session; the app reads the org's GitHub connection again |
+| `dorks://github?from=settings\|new` (Dorks Cloud, after a cloud org's GitHub App install) | Settings, Organization (`from=settings`), else a new session; the app reads the org's GitHub connection again |
+| `dorks://prodlike` (Dorks Cloud, after connecting Neon) | Settings, Verification |
 
 The shell keeps the route until the UI takes it (`take_open_route`, called once the UI has loaded, so a link that launched the app is
 not lost) and also sends it as `dorks://open-route` to a UI already open; either way it shows the window. The UI navigates there
-(`onOpenRoute` in `apps/web/src/lib/desktop.ts`).
+(`onOpenRoute` in `apps/web/src/lib/desktop.ts`), unless that screen is already open, which then keeps its state.
 
 ## Develop
 
@@ -174,5 +173,4 @@ The sidecar is signed with the app's identity and the hardened runtime. `src-tau
 - Real icons.
 - The update path from one signed release to the next has not been run end to end yet: 0.0.1 predates the update prompt (it has the updater but no check), so 0.0.1 users install 0.1.0 by hand once, and the first real in-app update is 0.1.0 to the next release.
 - No Intel build: releases are Apple silicon only. `prepare-sidecar --target universal-apple-darwin` still works locally.
-- Window chrome was verified on macOS 26 only (Liquid Glass). The classic vibrancy fallback (macOS 12 to 25) is code-complete but has not been seen on a real older Mac; neither has a second monitor or a changed screen layout for the remembered frame (the placement rules are unit-tested).
-- How the translucency looks over a real backdrop in the light and dark system appearances was looked at by hand once, before the no-screen rule, and measured as clearly light for the light theme and clearly dark for the dark one; it is not covered by an automated check (see "Checking the chrome without taking the screen").
+- Window chrome was verified on macOS 26 only. A second monitor or a changed screen layout for the remembered frame has not been seen (the placement rules are unit-tested).

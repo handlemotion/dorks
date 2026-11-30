@@ -23,7 +23,7 @@ import { usePending } from '../lib/pending'
 import { UserAvatar } from './AccountMenu'
 import { OwnerAvatar } from './RepoAvatar'
 import { orgName, useCloudPlace, useCloudInvitations, useHomeGithubLogin } from './CloudPlace'
-import { cn } from './onboarding/Frame'
+import { cn } from '@dorks/ui/cn'
 import { SIDEBAR_ROW } from './sidebarChrome'
 
 const PERSONAL = 'personal'

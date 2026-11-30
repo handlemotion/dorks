@@ -1,0 +1,18 @@
+{
+  "name": "@dorks/release",
+  "private": true,
+  "description": "The Mac app's release metadata: the repository, the release tag and asset names, and the changelog Changesets writes (apps/desktop/CHANGELOG.md) with its parser. Read by apps/web, apps/site and the desktop release scripts.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bundled": "./src/bundled.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "typescript": "^6.0.2"
+  }
+}

@@ -38,3 +38,51 @@ pub const ENV_BOAT_BIN: &str = "DORKS_BOAT_BIN";
 /// Shell-side only: overrides the app directory (default: `~/Library/Application Support/Dorks`). The server gets
 /// `<app dir>/server` as `DORKS_DATA_DIR`.
 pub const ENV_APP_DIR: &str = "DORKS_APP_DIR";
+
+// The page side of the contract (`@dorks/desktop/shell`, apps/desktop/shell.ts): the events the shell emits to the window.
+
+/// A `dorks://` link arrived; its route waits for `take_open_route` (`deep_link.rs`).
+pub const EVENT_OPEN_ROUTE: &str = "dorks://open-route";
+/// `window.__DORKS__` was replaced.
+pub const EVENT_RUNTIME_CONFIG: &str = "dorks://runtime-config";
+pub const EVENT_UPDATE: &str = "dorks://update";
+pub const EVENT_SERVER_STATUS: &str = "dorks://server-status";
+pub const EVENTS: &[&str] = &[EVENT_OPEN_ROUTE, EVENT_RUNTIME_CONFIG, EVENT_UPDATE, EVENT_SERVER_STATUS];
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    fn read(relative: &str) -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    /// The members of `export interface <name> {` in shell.ts: each line's key, up to its colon.
+    fn ts_keys(ts: &str, name: &str) -> BTreeSet<String> {
+        let start = ts.find(&format!("export interface {name} {{")).unwrap_or_else(|| panic!("no interface {name} in shell.ts"));
+        ts[start..]
+            .lines()
+            .skip(1)
+            .take_while(|l| *l != "}")
+            .map(str::trim)
+            .filter(|l| !l.starts_with("/**") && !l.starts_with('*'))
+            .filter_map(|l| l.split_once(": ").map(|(key, _)| key.trim_matches('"').to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn shell_ts_lists_the_registered_commands() {
+        let lib = read("../../src/lib.rs");
+        let handler = &lib[lib.find("generate_handler![").expect("generate_handler! in src/lib.rs")..];
+        let registered: BTreeSet<String> = handler[..handler.find(']').unwrap()].split("commands::").skip(1).map(|c| c.split(',').next().unwrap().trim().to_string()).collect();
+        assert_eq!(ts_keys(&read("../../../shell.ts"), "Commands"), registered);
+    }
+
+    #[test]
+    fn shell_ts_lists_the_events() {
+        let events: BTreeSet<String> = super::EVENTS.iter().map(|e| e.to_string()).collect();
+        assert_eq!(ts_keys(&read("../../../shell.ts"), "Events"), events);
+    }
+}

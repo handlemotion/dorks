@@ -2,11 +2,9 @@ import { createContext, useContext, useEffect, useState, type ComponentProps, ty
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@dorks/ui/button";
+import { cn } from "@dorks/ui/cn";
 import { Input } from "@dorks/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dorks/ui/tooltip";
-
-/** Joins class names. The callers here never pass two classes that fight, so no Tailwind merging is needed. */
-export const cn = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
 
 const BackContext = createContext<(() => void) | undefined>(undefined);
 

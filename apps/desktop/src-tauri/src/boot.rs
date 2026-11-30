@@ -9,17 +9,13 @@ use dorks_shell_core::contract::*;
 use dorks_shell_core::paths::Paths;
 use dorks_shell_core::ports::pick_port;
 use dorks_shell_core::secrets::{ensure_owner_token, write_secret};
-use dorks_shell_core::settings::{KeepAwake, Settings};
+use dorks_shell_core::settings::Settings;
 use dorks_shell_core::supervisor::{reap_stale, Policy, SidecarSpec, Status, Supervisor};
-use dorks_shell_core::window::{ChromeInfo, Effect};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::state::{AppState, Runtime, RuntimeConfig};
 use crate::tray;
 use crate::window;
-
-pub const EVENT_STATUS: &str = "dorks://server-status";
-pub const EVENT_CONFIG: &str = "dorks://runtime-config";
 
 /// Starts the server. On success the config is stored in [`AppState`]; on failure the reason is stored as the boot error.
 pub async fn start_runtime(app: &AppHandle) -> Result<RuntimeConfig, String> {
@@ -129,7 +125,7 @@ fn spawn_watcher(app: AppHandle, supervisor: Arc<Supervisor>) -> tauri::async_ru
         loop {
             let status = rx.borrow_and_update().clone();
             *app.state::<AppState>().status.lock().unwrap() = status.clone();
-            let _ = app.emit(EVENT_STATUS, &status);
+            let _ = app.emit(EVENT_SERVER_STATUS, &status);
             tray::refresh(&app);
             apply_keep_awake(&app);
             if rx.changed().await.is_err() {
@@ -139,18 +135,10 @@ fn spawn_watcher(app: AppHandle, supervisor: Arc<Supervisor>) -> tauri::async_ru
     })
 }
 
-/// Holds the power assertion when the settings and the UI's activity signal ask for it and the server is running.
+/// Holds the power assertion while the server is running and the UI reports dorks working or a schedule.
 pub fn apply_keep_awake(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let mode = state.settings.lock().unwrap().keep_awake;
-    let running = matches!(*state.status.lock().unwrap(), Status::Running);
-    let active = state.ui_active.load(Ordering::SeqCst);
-    let want = running
-        && match mode {
-            KeepAwake::Always => true,
-            KeepAwake::Never => false,
-            KeepAwake::WhileActive => active,
-        };
+    let want = matches!(*state.status.lock().unwrap(), Status::Running) && state.ui_active.load(Ordering::SeqCst);
     state.keep_awake.lock().unwrap().set(want);
     crate::login::set_no_nap(want);
 }
@@ -180,14 +168,13 @@ pub fn show_main(app: &AppHandle) {
     }
     let state = app.state::<AppState>();
     // Open in the chrome the window had last time (the web app sets it with `set_window_mode`); a fresh install has none and
-    // starts in onboarding. The window stays hidden until its material and geometry are in place, so nothing flashes.
+    // starts in onboarding. The window stays hidden until its geometry is in place, so nothing flashes.
     let (mode, theme) = {
         let settings = state.settings.lock().unwrap();
         (settings.window_mode, settings.window_theme)
     };
     let spec = mode.spec();
-    let wanted = window::detect_effect();
-    *state.chrome.lock().unwrap() = ChromeInfo::new(spec, wanted, theme);
+    *state.window_mode.lock().unwrap() = mode;
     let script = state.window_config().init_script();
     let handle = app.clone();
     let opener = app.clone();
@@ -205,17 +192,19 @@ pub fn show_main(app: &AppHandle) {
         .disable_drag_drop_handler()
         .on_navigation(move |url| allow_navigation(&handle, url))
         .on_new_window(move |url, _features| open_new_window(&opener, url));
-    // A transparent webview is what lets the material show through the page; only ask for it when there is one behind it.
+    let builder = match theme.backdrop() {
+        Some((r, g, b)) => builder.background_color(tauri::window::Color(r, g, b, 255)),
+        None => builder,
+    };
     #[cfg(target_os = "macos")]
     let builder = builder
-        .transparent(wanted != Effect::None)
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         // The native window shadow, like every other Mac window (docs/desktop.md, "Shadow and border").
         .shadow(true)
         .traffic_light_position(window::traffic_light_position());
     match builder.build() {
-        Ok(win) => window::finish(app, &win, mode, theme, wanted),
+        Ok(win) => window::finish(app, &win, mode),
         Err(e) => eprintln!("dorks: could not create the window: {e}"),
     }
 }
@@ -246,12 +235,12 @@ fn open_new_window(app: &AppHandle, url: tauri::Url) -> tauri::webview::NewWindo
     tauri::webview::NewWindowResponse::Deny
 }
 
-/// Pushes a changed config to the open window (e.g. after the window chrome changed).
+/// Pushes a changed config to the open window (after the window mode changed).
 pub fn publish_config(app: &AppHandle) {
     let state = app.state::<AppState>();
     let window_config = state.window_config();
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.eval(window_config.init_script());
     }
-    let _ = app.emit(EVENT_CONFIG, &window_config);
+    let _ = app.emit(EVENT_RUNTIME_CONFIG, &window_config);
 }

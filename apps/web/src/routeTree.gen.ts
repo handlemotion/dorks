@@ -14,7 +14,6 @@ import { Route as ConnRouteImport } from './routes/_conn'
 import { Route as ConnAppRouteImport } from './routes/_conn/_app'
 import { Route as ConnOnboardingRouteImport } from './routes/_conn/onboarding'
 import { Route as ConnSettingsRouteImport } from './routes/_conn/settings'
-import { Route as DevAiElementsRouteImport } from './routes/dev.ai-elements'
 import { Route as DevChatRouteImport } from './routes/dev.chat'
 import { Route as ConnAppAuthRouteImport } from './routes/_conn/_app/auth'
 import { Route as ConnAppAutomationsRouteImport } from './routes/_conn/_app/automations'
@@ -48,11 +47,6 @@ const ConnSettingsRoute = ConnSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => ConnRoute,
-} as any)
-const DevAiElementsRoute = DevAiElementsRouteImport.update({
-  id: '/dev/ai-elements',
-  path: '/dev/ai-elements',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const DevChatRoute = DevChatRouteImport.update({
   id: '/dev/chat',
@@ -109,7 +103,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof ConnOnboardingRoute
   '/settings': typeof ConnSettingsRouteWithChildren
-  '/dev/ai-elements': typeof DevAiElementsRoute
   '/dev/chat': typeof DevChatRoute
   '/auth': typeof ConnAppAuthRoute
   '/automations': typeof ConnAppAutomationsRoute
@@ -124,7 +117,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/onboarding': typeof ConnOnboardingRoute
-  '/dev/ai-elements': typeof DevAiElementsRoute
   '/dev/chat': typeof DevChatRoute
   '/auth': typeof ConnAppAuthRoute
   '/automations': typeof ConnAppAutomationsRoute
@@ -143,7 +135,6 @@ export interface FileRoutesById {
   '/_conn/_app': typeof ConnAppRouteWithChildren
   '/_conn/onboarding': typeof ConnOnboardingRoute
   '/_conn/settings': typeof ConnSettingsRouteWithChildren
-  '/dev/ai-elements': typeof DevAiElementsRoute
   '/dev/chat': typeof DevChatRoute
   '/_conn/_app/auth': typeof ConnAppAuthRoute
   '/_conn/_app/automations': typeof ConnAppAutomationsRoute
@@ -161,7 +152,6 @@ export interface FileRouteTypes {
     | '/'
     | '/onboarding'
     | '/settings'
-    | '/dev/ai-elements'
     | '/dev/chat'
     | '/auth'
     | '/automations'
@@ -176,7 +166,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/onboarding'
-    | '/dev/ai-elements'
     | '/dev/chat'
     | '/auth'
     | '/automations'
@@ -194,7 +183,6 @@ export interface FileRouteTypes {
     | '/_conn/_app'
     | '/_conn/onboarding'
     | '/_conn/settings'
-    | '/dev/ai-elements'
     | '/dev/chat'
     | '/_conn/_app/auth'
     | '/_conn/_app/automations'
@@ -210,7 +198,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ConnRoute: typeof ConnRouteWithChildren
-  DevAiElementsRoute: typeof DevAiElementsRoute
   DevChatRoute: typeof DevChatRoute
 }
 
@@ -250,13 +237,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof ConnSettingsRouteImport
       parentRoute: typeof ConnRoute
-    }
-    '/dev/ai-elements': {
-      id: '/dev/ai-elements'
-      path: '/dev/ai-elements'
-      fullPath: '/dev/ai-elements'
-      preLoaderRoute: typeof DevAiElementsRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/dev/chat': {
       id: '/dev/chat'
@@ -385,7 +365,6 @@ const ConnRouteWithChildren = ConnRoute._addFileChildren(ConnRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ConnRoute: ConnRouteWithChildren,
-  DevAiElementsRoute: DevAiElementsRoute,
   DevChatRoute: DevChatRoute,
 }
 export const routeTree = rootRouteImport

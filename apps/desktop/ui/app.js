@@ -1,4 +1,4 @@
-// Placeholder UI for the desktop shell. Exercises the shell's commands and events; the real UI is apps/web.
+// Placeholder UI for the desktop shell. Exercises the shell's commands and events (shell.ts); the real UI is apps/web.
 // window.__DORKS__ is injected by the shell before this runs: { apiUrl, ownerToken, dataDir, version, ... } or { bootError }.
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -42,11 +42,6 @@ const guard = (id, fn) => async () => {
 
 $("restart").onclick = () => invoke("restart_server");
 $("open-data").onclick = () => invoke("open_data_dir");
-$("gh-status").onclick = guard("gh-out", () => invoke("gh_status"));
-$("gh-token").onclick = guard("gh-out", async () => {
-  const token = await invoke("read_gh_token"); // shows a native consent dialog first
-  return token ? `got a token (${token.length} characters, not shown)` : "gh is not installed or not logged in";
-});
 $("awake-on").onclick = guard("awake-out", async () => `power assertion held: ${await invoke("set_keep_awake", { active: true })}`);
 $("awake-off").onclick = guard("awake-out", async () => `power assertion held: ${await invoke("set_keep_awake", { active: false })}`);
 

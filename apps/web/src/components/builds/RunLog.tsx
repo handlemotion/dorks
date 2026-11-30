@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CopyIcon, SearchIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn } from 'cn'
+import { cn } from '@dorks/ui/cn'
 import type { RunView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

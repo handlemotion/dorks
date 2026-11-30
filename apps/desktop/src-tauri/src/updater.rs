@@ -10,10 +10,9 @@ use std::sync::Mutex;
 #[cfg(feature = "updater")]
 use std::time::Duration;
 
+use dorks_shell_core::contract::EVENT_UPDATE;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
-
-pub const EVENT_UPDATE: &str = "dorks://update";
 
 #[cfg(feature = "updater")]
 const FIRST_CHECK: Duration = Duration::from_secs(10);
