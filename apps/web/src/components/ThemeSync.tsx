@@ -4,7 +4,7 @@ import { setWindowTheme } from '../lib/desktop'
 
 /**
  * Publishes the theme the app is actually showing: `data-theme="light|dark"` on <html> (for anything that keys off it besides
- * `.dark`), and to the desktop shell so the native material matches. Renders nothing.
+ * `.dark`), and to the desktop shell so the window's title bar matches. Renders nothing.
  */
 export function ThemeSync() {
   const { resolvedTheme } = useTheme()

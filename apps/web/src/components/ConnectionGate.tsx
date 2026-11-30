@@ -3,8 +3,8 @@ import { DorksProvider, useAutomations, useConnection, useDorks, useDorksClient,
 import { Button } from '@dorks/ui/button'
 import { Input } from '@dorks/ui/input'
 import { clearConnection, currentConnection, DEFAULT_SERVER, normalizeServerUrl, saveConnection, type Connection } from '../lib/connection'
-import { useLocation, useNavigate } from '@tanstack/react-router'
-import { onOpenRoute, onRuntimeConfig, setKeepAwake } from '../lib/desktop'
+import { useLocation, useNavigate, useRouter } from '@tanstack/react-router'
+import { onOpenRoute, onRuntimeConfig, setKeepAwake, shellConfig } from '../lib/desktop'
 import type { CloudServer } from '@dorks/client'
 import { AutoMove } from './AutoMove'
 import { CloudPlaceProvider, orgName, useCloudPlace, type CloudPlace } from './CloudPlace'
@@ -23,7 +23,7 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
   const [conn, setConn] = useState<Connection | null>(currentConnection)
   // The shell republishes its config when it changes (after a restart); pick up a changed port or token.
   useEffect(() => onRuntimeConfig(() => setConn(currentConnection())), [])
-  const bootError = window.__DORKS__?.bootError
+  const bootError = shellConfig()?.bootError
   if (bootError) {
     return (
       <GateScreen>
@@ -267,21 +267,18 @@ function KeepAwake() {
   return null
 }
 
-/** Opens the routes of `dorks://` links the desktop app receives (an invitation, a pairing code, a cloud sign-in), once the app is usable. */
+/**
+ * Opens the routes of `dorks://` links the desktop app receives (an invitation, a pairing code, a cloud sign-in, the way back from
+ * GitHub or Neon), once the app is usable. A link back to the screen already open leaves it as it is, with its state.
+ */
 function DesktopLinks() {
-  const navigate = useNavigate()
+  const router = useRouter()
   useEffect(
     () =>
       onOpenRoute((route) => {
-        const invite = /^\/invite\/([\w-]+)$/.exec(route)
-        if (invite) void navigate({ to: '/invite/$id', params: { id: invite[1]! } })
-        else if (route === '/settings/phone' || route === '/settings/computer') void navigate({ to: '/settings/$page', params: { page: 'computer' } })
-        else if (route.startsWith('/auth?')) {
-          const q = new URLSearchParams(route.slice('/auth?'.length))
-          void navigate({ to: '/auth', search: { code: q.get('code') ?? undefined, state: q.get('state') ?? undefined } })
-        }
+        if (route !== router.state.location.pathname) void router.navigate({ href: route })
       }),
-    [navigate],
+    [router],
   )
   return null
 }

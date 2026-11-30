@@ -8,44 +8,20 @@ use serde::{Deserialize, Serialize};
 use crate::secrets::write_private;
 use crate::window::{WindowFrame, WindowMode, WindowTheme};
 
-/// When the shell holds a power assertion to keep the Mac from idle-sleeping.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum KeepAwake {
-    /// While the UI reports active dorks (`set_keep_awake`).
-    #[default]
-    WhileActive,
-    /// Whenever the app runs.
-    Always,
-    Never,
-}
-
-/// Whether the app opens at login so scheduled automations fire on time (the server runs only while the app does).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum OpenAtLogin {
-    /// While an active automation has a schedule (the UI reports it with `set_keep_awake`).
-    #[default]
-    WhileScheduled,
-    Never,
-}
-
-/// Unknown keys are ignored, so files from older versions (with `publicUrl`, `bridgePort`, `tunnelService`, `wurmhol*`) load.
+/// Unknown keys are ignored, so files from older versions (with `publicUrl`, `bridgePort`, `tunnelService`, `wurmhol*`,
+/// `keepAwake`, `openAtLogin`) load.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     /// Last UI port used, tried first on the next start so the URL stays stable.
     pub ui_port: Option<u16>,
-    pub keep_awake: KeepAwake,
-    pub open_at_login: OpenAtLogin,
     /// The app registered itself as a login item. Only what the app added is removed again, and a login item the owner turned off
     /// in System Settings is not added back while this stays set.
     pub login_item_registered: bool,
     /// The chrome the window had last (the web app sets it with `set_window_mode`). The next launch opens in it, so there is
     /// no flash of the wrong chrome. A fresh install has none and starts in onboarding.
     pub window_mode: WindowMode,
-    /// The appearance the app asked for (`set_window_theme`); `system` follows macOS. Remembered so the first paint of the
-    /// next launch already has the right material.
+    /// The appearance the app asked for (`set_window_theme`); `system` follows macOS. Remembered so the next launch opens in it.
     pub window_theme: WindowTheme,
     /// Where the app-mode window was last (logical points); restored if it is still on a screen.
     pub window_frame: Option<WindowFrame>,
@@ -79,8 +55,6 @@ mod tests {
         assert_eq!(Settings::load(&path).unwrap(), Settings::default());
         let s = Settings {
             ui_port: Some(1),
-            keep_awake: KeepAwake::Always,
-            open_at_login: OpenAtLogin::Never,
             login_item_registered: true,
             window_mode: WindowMode::App,
             window_theme: WindowTheme::Dark,
@@ -98,7 +72,6 @@ mod tests {
         std::fs::write(&path, r#"{"publicUrl":"https://a.example","bridgePort":4748,"tunnelService":"https://t.example","wurmholServer":null,"wurmholArgs":["-v"],"uiPort":4747,"somethingNew":1}"#).unwrap();
         let s = Settings::load(&path).unwrap();
         assert_eq!(s.ui_port, Some(4747));
-        assert_eq!(s.keep_awake, KeepAwake::WhileActive);
     }
 
     #[test]

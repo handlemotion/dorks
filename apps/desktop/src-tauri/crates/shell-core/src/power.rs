@@ -4,7 +4,9 @@
 //! assertion, and `-w` ties its lifetime to this process, so even a crash of the shell releases it. The display may still
 //! sleep. Other platforms: no-op.
 
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
+#[cfg(target_os = "macos")]
+use std::process::{Command, Stdio};
 
 #[derive(Default)]
 pub struct KeepAwake {
@@ -68,7 +70,6 @@ fn spawn_caffeinate() -> Option<Child> {
 
 #[cfg(not(target_os = "macos"))]
 fn spawn_caffeinate() -> Option<Child> {
-    let _ = (Command::new("true"), Stdio::null());
     None
 }
 

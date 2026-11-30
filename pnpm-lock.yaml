@@ -205,6 +205,9 @@ importers:
 
   apps/desktop:
     devDependencies:
+      '@dorks/release':
+        specifier: workspace:*
+        version: link:../../packages/release
       '@tauri-apps/cli':
         specifier: ^2.0.0
         version: 2.12.4
@@ -372,6 +375,9 @@ importers:
       '@dorks/onboarding':
         specifier: workspace:*
         version: link:../../packages/onboarding
+      '@dorks/release':
+        specifier: workspace:*
+        version: link:../../packages/release
       '@dorks/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -442,9 +448,15 @@ importers:
       '@dorks/client':
         specifier: workspace:*
         version: link:../../packages/client
+      '@dorks/desktop':
+        specifier: workspace:*
+        version: link:../desktop
       '@dorks/onboarding':
         specifier: workspace:*
         version: link:../../packages/onboarding
+      '@dorks/release':
+        specifier: workspace:*
+        version: link:../../packages/release
       '@dorks/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -654,6 +666,15 @@ importers:
       '@types/react-dom':
         specifier: ^19.2.0
         version: 19.3.0(@types/react@19.3.1)
+      typescript:
+        specifier: ^6.0.2
+        version: 6.0.3
+
+  packages/release:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.4
+        version: 26.6.4
       typescript:
         specifier: ^6.0.2
         version: 6.0.3

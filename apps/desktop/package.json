@@ -3,6 +3,9 @@
   "version": "0.26.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./shell": "./shell.ts"
+  },
   "scripts": {
     "prepare:sidecar": "node scripts/prepare-sidecar.mjs",
     "prepare:ui": "node scripts/prepare-ui.mjs",
@@ -17,6 +20,7 @@
     "tauri": "tauri"
   },
   "devDependencies": {
+    "@dorks/release": "workspace:*",
     "@tauri-apps/cli": "^2.0.0"
   }
 }

@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::state::AppState;
 
-/// The UI's last report of whether an active automation has a schedule; None until it says (an older UI never does).
+/// The UI's last report of whether an active automation has a schedule; None until it knows (its automations have loaded).
 static SCHEDULED: Mutex<Option<bool>> = Mutex::new(None);
 
 /// Records the UI's report and adds or removes the login item to match. A failure (an unsigned dev build, macOS 12) is logged and
@@ -29,7 +29,7 @@ pub fn set_scheduled(app: &AppHandle, scheduled: Option<bool>) {
     }
     let state = app.state::<AppState>();
     let mut settings = state.settings.lock().unwrap();
-    let Some(change) = login_item_change(settings.open_at_login, scheduled, settings.login_item_registered) else { return };
+    let Some(change) = login_item_change(scheduled, settings.login_item_registered) else { return };
     match native::apply(change) {
         Ok(()) => {
             settings.login_item_registered = change == LoginItemChange::Register;
@@ -91,7 +91,7 @@ mod native {
         let mut slot = ACTIVITY.lock().unwrap();
         if hold {
             if slot.is_none() {
-                // User-initiated work, but idle sleep stays the caffeinate assertion's call (the `never` setting can allow it).
+                // User-initiated work, but idle sleep stays the caffeinate assertion's call.
                 let reason = NSString::from_str("Dorks is running sessions or has automations scheduled");
                 *slot = Some(Activity(info.beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, &reason)));
             }
