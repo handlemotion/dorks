@@ -19,12 +19,11 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Dork } from '@dorks/client'
-import { versionedName } from '@dorks/shared'
 import { useDork, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
-import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@dorks/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@dorks/ui/dropdown-menu'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Textarea } from '@dorks/ui/textarea'
@@ -33,8 +32,8 @@ import { REPO_URL } from '../lib/changelog'
 import { copyFetched, copyText } from '../lib/contextMenu'
 import { openExternal } from '../lib/desktop'
 import { useChatPeople } from '../lib/share'
-import { ago } from '../lib/time'
 import { showPeopleMenu } from './ChatPeople'
+import { Keys } from './Keys'
 import { SEND_KEY } from './Reply'
 import { AGENT_NAMES } from './SessionChat'
 import { SettingsDialogHeader } from './settings/kit/dialog'
@@ -44,7 +43,7 @@ import { SettingsCheckboxLabel } from './settings/kit/fields'
  * A chat's menus: one short flat list of what a chat really does, no groups, no info marks, no submenu with a single row.
  *
  * The header's ••• (ChatHeaderMenuItems): Rename ⌥⌘R, Mark done ⇧⌘E (Restore once done), Stop session or Wake up, Copy ›, Send
- * feedback, Delete; then one muted line of what the session is (agent · model · status · started).
+ * feedback, Delete. Nothing under them: what a session is shows elsewhere (its sidebar icon, the composer's model).
  *
  * A sidebar row's right click (ChatRowMenuItems): Rename, Mark unread (or read), Mark done, Stop session or Wake up, Copy link,
  * Add people, Delete. Marking done from the sidebar row's hover ✓ is the main way; the header has no archive button.
@@ -52,13 +51,13 @@ import { SettingsCheckboxLabel } from './settings/kit/fields'
  * Rename, Delete and Send feedback open their dialog from `ChatDialogsHost`, so it outlives the menu that asked for it.
  */
 
-type Action = { label: string; icon: ComponentType; run: () => void; destructive?: boolean; shortcut?: string }
+type Action = { label: string; icon: ComponentType; run: () => void; destructive?: boolean; shortcut?: string[] }
 type Point = { x: number; y: number }
 
 const MAC = SEND_KEY === '⌘'
-/** The open chat's shortcuts (`useChatShortcuts`), as the menus print them. */
-const RENAME_KEY = MAC ? '⌥⌘R' : 'Ctrl+Alt+R'
-const DONE_KEY = MAC ? '⇧⌘E' : 'Ctrl+Shift+E'
+/** The open chat's shortcuts (`useChatShortcuts`), as the menus print them (`Keys`). */
+const RENAME_KEY = ['mod', 'alt', 'R']
+const DONE_KEY = ['mod', 'shift', 'E']
 
 const fail = (what: string) => (e: unknown) => toast.error(e instanceof Error ? e.message : `Could not ${what}`)
 
@@ -116,7 +115,7 @@ function lifecycleAction(dork: Dork, actions: Actions): Action | undefined {
 
 const present = <T,>(xs: (T | undefined | false)[]) => xs.filter(Boolean) as T[]
 
-/** The header's •••: the chat's actions in one list, then one line of what the session is. */
+/** The header's •••: the chat's actions in one list. */
 export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
   const a = useChatActionSet(dork, () => window.location.href)
   return (
@@ -137,8 +136,6 @@ export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
       </DropdownMenuSub>
       <ActionRow action={a.feedback} />
       <ActionRow action={a.delete} />
-      <DropdownMenuSeparator />
-      <p className="truncate px-2 pt-1 pb-1.5 text-xs leading-4 text-muted-foreground">{summary(dork)}</p>
     </>
   )
 }
@@ -146,17 +143,9 @@ export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
 /** A sidebar row's right click: the same actions, flat, plus what only the sidebar offers (Mark unread, Add people). */
 export function ChatRowMenuItems({ dork, link, at, active }: { dork: Dork; link: () => string; at?: Point; active?: boolean }) {
   const a = useChatActionSet(dork, link, at)
-  // The open chat is read the moment it shows, so it offers no Mark unread. The sidebar prints no shortcuts: they work in the open chat.
-  return present([a.rename, (dork.unread || !active) && a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut />)
+  // The open chat is read the moment it shows, so it offers no Mark unread. Its keys show only on the open chat's row: they act on the open chat.
+  return present([a.rename, (dork.unread || !active) && a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut={!active} />)
 }
-
-/** The session in one line: agent and model, status, when it started. */
-function summary(dork: Dork) {
-  const model = versionedName(dork.agentModel) ?? versionedName(dork.model) ?? dork.agentModel ?? dork.model
-  return [model ? `${AGENT_NAMES[dork.provider]} ${model}` : AGENT_NAMES[dork.provider], STATUS[dork.state], ago(dork.createdAt)].join(' · ')
-}
-
-const STATUS: Record<Dork['state'], string> = { creating: 'Starting', working: 'Working', idle: 'Waiting for you', sleeping: 'Asleep', waking: 'Waking up', error: 'Stopped by an error' }
 
 /** Grey icons beside black labels; a destructive row's stay red (the item's own `*:[svg]` rule). */
 const ICON_MUTED = '[&_svg]:text-muted-foreground'
@@ -166,7 +155,7 @@ function ActionRow({ action, noShortcut }: { action: Action; noShortcut?: boolea
     <DropdownMenuItem variant={action.destructive ? 'destructive' : undefined} className={ICON_MUTED} onClick={action.run}>
       <action.icon />
       {action.label}
-      {action.shortcut && !noShortcut && <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut>}
+      {action.shortcut && !noShortcut && <Keys keys={action.shortcut} className="ml-auto" />}
     </DropdownMenuItem>
   )
 }
