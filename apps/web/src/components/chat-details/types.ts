@@ -1,4 +1,4 @@
-import type { VerificationRun, SubscriptionView } from '@dorks/shared'
+import type { Block, VerificationRun, SubscriptionView } from '@dorks/shared'
 import type { ComputerSource } from '../ComputerView'
 import type { PreviewServer } from '../PreviewBrowser'
 import type { ProgressTask, ProgressTurn } from '../../lib/progress'
@@ -46,6 +46,8 @@ export type ChatDetailsData = {
   verificationRun?: VerificationRun
   /** The repositories in the session's sandbox, browsed and edited in the Files tab. */
   workspace?: WorkspaceSource
+  /** The chat's transcript as loaded, for a subagent's tab (`agent:<call id>`), which draws its chat from it. */
+  transcript?: Block[]
   /** Reads a file the agent linked in a message from the session's box, for its tab (`file:<path>`). */
   openFile?: (path: string) => Promise<OpenedFile>
 }
@@ -53,10 +55,10 @@ export type ChatDetailsData = {
 /** A panel Chat details can show in a tab. */
 export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' | 'preview'
 /**
- * An open tab: a panel, a pull request (by url: a session can hold several), a file the agent linked (by its path as written) or a New
- * tab. `changes` is the local diff before any PR.
+ * An open tab: a panel, a pull request (by url: a session can hold several), a file the agent linked (by its path as written), a
+ * subagent's chat (by its call's id) or a New tab. `changes` is the local diff before any PR.
  */
-export type TabKey = Panel | `pr:${string}` | `file:${string}` | `new:${string}`
+export type TabKey = Panel | `pr:${string}` | `file:${string}` | `agent:${string}` | `new:${string}`
 
 export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer', 'preview']
 export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer', preview: 'Verifications' }

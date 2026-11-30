@@ -23,6 +23,7 @@ import { ChatDetails } from '../../../components/ChatDetails'
 import { useVerificationRunRequest } from '../../../components/VerificationCard'
 import { requestPreview } from '../../../components/PreviewCard'
 import { OpenFile, requestFile } from '../../../components/FileLink'
+import { requestAgent } from '../../../components/chat-details/AgentThread'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../../../components/chat-details/layout'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
@@ -433,7 +434,7 @@ function usePanelVerificationRun(blocks: Block[], setDetailsOpen: (open: boolean
 /** Chat details for a session: the agent's work, its pull request, screenshots (newest first), previews and computer. */
 function detailsData(
   dork: DorkView,
-  work: Pick<ChatDetailsData, 'progress' | 'tasks'>,
+  work: Pick<ChatDetailsData, 'progress' | 'tasks' | 'transcript'>,
   actions: DorksActions,
   computer: Pick<NonNullable<ChatDetailsData['computer']>, 'used' | 'fetchUrl' | 'interrupt'>,
 ): ChatDetailsData {
@@ -581,7 +582,11 @@ function Thread({ dorkId }: { dorkId: string }) {
   const showsWork = detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
   const work = useMemo(
     // Shared screenshots resolve to their URLs here as they do in the thread, so a progress message still shows its images.
-    () => (showsWork ? { progress: progressTurns(resolveSharedImages(view.blocks, actions.imageUrl).blocks), tasks: latestTasks(view.blocks) } : undefined),
+    () => {
+      if (!showsWork) return undefined
+      const transcript = resolveSharedImages(view.blocks, actions.imageUrl).blocks
+      return { progress: progressTurns(transcript), tasks: latestTasks(view.blocks), transcript }
+    },
     [showsWork, view.blocks, actions],
   )
   const fetchDesktopUrl = useCallback((opts: DesktopOptions) => actions.desktopUrl(dorkId, opts), [actions, dorkId])
@@ -612,6 +617,14 @@ function Thread({ dorkId }: { dorkId: string }) {
       </p>
     )
   const crew = dork.mode === 'nerd'
+  /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
+  const inDetails = <A,>(ask: (arg: A) => void) =>
+    wide && !crew
+      ? (arg: A) => {
+          ask(arg)
+          setDetailsOpen(true)
+        }
+      : undefined
   const previewSession = { id: dorkId, agent: AGENT_NAMES[dork.provider], provider: dork.provider }
   const details = !detailsOpen ? undefined : crew ? (
     <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />
@@ -653,22 +666,9 @@ function Thread({ dorkId }: { dorkId: string }) {
             <SessionChat
               dork={dork}
               // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
-              onOpenSteps={
-                wide && !crew
-                  ? (keys) => {
-                      progressStore.show(keys)
-                      setDetailsOpen(true)
-                    }
-                  : undefined
-              }
-              onOpenPreview={
-                wide && !crew
-                  ? (url) => {
-                      requestPreview(url)
-                      setDetailsOpen(true)
-                    }
-                  : undefined
-              }
+              onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
+              onOpenAgent={inDetails(requestAgent)}
+              onOpenPreview={inDetails(requestPreview)}
             />
           </section>
         </ChatSplit>
