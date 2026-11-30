@@ -39,13 +39,18 @@ export function runState(run: VerificationRun) {
   return { label: 'Inconclusive', className: 'text-muted-foreground' }
 }
 
-/** The run's rail: how it stands, what it compares, how long; `action` at its right end. */
-export function VerificationRail({ run, action }: { run: VerificationRun; action?: React.ReactNode }) {
+/** The run's rail: how it stands, what it compares, how long; `action` at its right end. `framed`: inside the red error frame. */
+export function VerificationRail({ run, action, framed }: { run: VerificationRun; action?: React.ReactNode; framed?: boolean }) {
   const now = useNow(run.status === 'running')
   const took = workedFor((run.finishedAt ?? now) - run.startedAt)
   const s = runState(run)
   return (
-    <div className="flex h-9 min-w-0 shrink-0 items-center gap-1.5 border-b last:border-b-0 border-surface-line dark:border-foreground/10 px-[calc(var(--card-bleed,15px)-1px)] text-sm tabular-nums">
+    <div
+      className={cn(
+        'flex h-9 min-w-0 shrink-0 items-center gap-1.5 text-sm tabular-nums',
+        framed ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'border-b border-surface-line last:border-b-0 dark:border-foreground/10 px-[calc(var(--card-bleed,15px)-1px)]',
+      )}
+    >
       <span className={s.className}>{s.label}</span>
       <span className="min-w-0 truncate text-muted-foreground">
         {short(run.baseSha)} → {run.draft ? 'uncommitted' : short(run.headSha)}
@@ -59,6 +64,18 @@ export function VerificationRail({ run, action }: { run: VerificationRun; action
 export function VerificationCard({ block }: { block: VerificationBlock }) {
   const { run } = block
   const s = runState(run)
+  const open = (
+    <Tip label="Open in the panel">
+      <button
+        type="button"
+        aria-label="Open in the panel"
+        onClick={() => requestVerificationRun(run.id)}
+        className="-mr-2 flex size-6 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground"
+      >
+        <PanelLeftIcon className="size-3.5 rotate-180" />
+      </button>
+    </Tip>
+  )
   return (
     <section
       role={run.status === 'failed' || run.verdict === 'failure' ? 'alert' : 'status'}
@@ -68,55 +85,53 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
       data-verdict={run.verdict ?? undefined}
       className={CARD_BLEED + ' my-1.5 flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line dark:border-foreground/10 bg-surface !px-0'}
     >
-      <VerificationRail
-        run={run}
-        action={
-          <Tip label="Open in the panel">
-            <button
-              type="button"
-              aria-label="Open in the panel"
-              onClick={() => requestVerificationRun(run.id)}
-              className="-mr-1 flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground"
-            >
-              <PanelLeftIcon className="size-4 rotate-180" />
-            </button>
-          </Tip>
-        }
-      />
       {run.steps.length ? (
-        <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="flex items-center justify-center border-r border-surface-line dark:border-foreground/10 p-3">
-            <VerificationScene run={run} className="h-[220px] w-auto max-w-full" />
+        <>
+          <VerificationRail run={run} action={open} />
+          <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="flex items-center justify-center border-r border-surface-line dark:border-foreground/10 p-3">
+              <VerificationScene run={run} className="h-[220px] w-auto max-w-full" />
+            </div>
+            <VerificationSteps run={run} link={run.checkUrl} className="self-center" />
           </div>
-          <VerificationSteps run={run} link={run.checkUrl} className="self-center" />
-        </div>
+        </>
       ) : (
-        <VerificationSummary run={run} />
+        <VerificationStepless run={run} action={open} />
       )}
     </section>
   )
 }
 
 /**
- * A run without steps (a box whose bridge predates step reporting sends none) has no graphic or list, only the rail. A second line
- * only when it says more than the rail's label: the error when it could not run, what regressed, or why it was inconclusive.
+ * A run without steps (a box whose bridge predates step reporting sends none): the rail alone, no graphic or list. When it could not
+ * run, the rail sits in the red frame the step list gives the step that stopped a run, with the error under it in white. A second
+ * line otherwise only when it says more than the label: what regressed, or why it was inconclusive.
  */
-export function VerificationSummary({ run }: { run: VerificationRun }) {
-  const text = run.status === 'failed' ? (run.error ?? 'The run stopped before comparing') : run.status === 'done' && run.verdict !== 'success' ? run.title : null
-  if (!text) return null
-  const cls = cn(
-    'block px-[calc(var(--card-bleed,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap',
-    run.status === 'failed' || run.verdict === 'failure' ? 'text-destructive' : 'text-muted-foreground',
-  )
-  if (run.checkUrl)
+export function VerificationStepless({ run, action }: { run: VerificationRun; action?: React.ReactNode }) {
+  if (run.status === 'failed')
     return (
-      <a href={run.checkUrl} target="_blank" rel="noreferrer" className={cls + ' hover:bg-foreground/[0.025]'}>
-        {text}
-      </a>
+      <div className="bg-destructive p-1 dark:bg-red-700">
+        <VerificationRail run={run} action={action} framed />
+        <p data-selectable className="px-[calc(var(--card-bleed,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white">
+          {run.error ?? 'The run stopped before comparing'}
+        </p>
+      </div>
     )
+  const text = run.status === 'done' && run.verdict !== 'success' ? run.title : null
+  const cls = cn('block px-[calc(var(--card-bleed,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap', run.verdict === 'failure' ? 'text-destructive' : 'text-muted-foreground')
   return (
-    <p data-selectable className={cls}>
-      {text}
-    </p>
+    <>
+      <VerificationRail run={run} action={action} />
+      {text &&
+        (run.checkUrl ? (
+          <a href={run.checkUrl} target="_blank" rel="noreferrer" className={cls + ' hover:bg-foreground/[0.025]'}>
+            {text}
+          </a>
+        ) : (
+          <p data-selectable className={cls}>
+            {text}
+          </p>
+        ))}
+    </>
   )
 }

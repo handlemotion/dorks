@@ -1,6 +1,6 @@
 import type { VerificationRun } from '@dorks/shared'
 import { EmptyState } from './EmptyState'
-import { VerificationRail, VerificationSummary } from './VerificationCard'
+import { VerificationRail, VerificationStepless } from './VerificationCard'
 import { VerificationScene } from './VerificationScene'
 import { VerificationSteps } from './VerificationSteps'
 
@@ -12,8 +12,7 @@ export function VerificationPanel({ run }: { run?: VerificationRun }) {
   if (!run.steps.length)
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <VerificationRail run={run} />
-        <VerificationSummary run={run} />
+        <VerificationStepless run={run} />
       </div>
     )
   return (
