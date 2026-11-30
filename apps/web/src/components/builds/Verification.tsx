@@ -8,16 +8,14 @@ import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
-import { EmptyState } from '../EmptyState'
 import { openExternal } from '../../lib/desktop'
 import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ROW, RowText } from './shared'
 import { Masking, ProductionDatabase, useBuildProduction } from './ProductionDatabase'
+import { Services } from './Services'
 
-// The build's Verification (docs/services.md, "Verification"): which service verification_run starts for a PR's base and head, the requests it
-// replays, and the app's database variable, then the build's production database (ProductionDatabase.tsx) and its masking rules.
-// Shown only by servers that have one (dorks-cloud): this Mac's server sends no `verification`.
+// Services configure live testing on every build. Servers with PR comparison also expose defaults and production data.
 
 /** One request per line: the path, then optionally the route it is counted under and its weight, e.g. "/items/7 /items/:id 3". */
 export const loadText = (load: VerificationRequest[] = []) =>
@@ -46,55 +44,50 @@ function summary(t: BuildVerification) {
 }
 
 export function Verification({ build }: { build: BuildView }) {
-  const [editing, setEditing] = useState(false)
-  const verification = build.previewEnv
-  const production = useBuildProduction(build.id, verification !== undefined)
-  if (verification === undefined) return null
-  const runnable = build.services.filter((s) => s.port)
-  const repositories = build.repositoryVerification ?? []
+  const comparison = build.previewEnv !== undefined
+  const production = useBuildProduction(build.id, comparison)
   return (
     <>
-      <SettingsSection title="Verification" description="Agents compare their change with the PR’s base and post a check. Repository plans override the build defaults for the fields they set.">
-        {!verification && repositories.length === 0 ? (
-          <EmptyState
-            figure="plug"
-            title="No build defaults"
-            description={runnable.length ? 'Choose a default service and requests for repositories on this build.' : 'Add a service with a port to set build defaults.'}
-          >
-            {runnable.length > 0 && (
-              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                Set up defaults
-              </Button>
-            )}
-          </EmptyState>
-        ) : (
-          <SettingsGroup label="verification">
-            {repositories.map(({ repo, branch, path }) => {
-              const description = `${repo} · ${branch ?? 'Default branch'}`
-              return path ? (
-                <SettingsButtonRow
-                  key={repo}
-                  label={<code className="font-mono text-xs">{path}</code>}
-                  description={description}
-                  actionLabel="View file"
-                  onAction={() => openExternal(`https://github.com/${repo}/blob/${encodeURIComponent(branch ?? 'HEAD')}/${path}`)}
-                />
-              ) : (
-                <SettingsRow key={repo} label="Could not check for a repository plan" description={description} />
-              )
-            })}
-            {verification && <BuildDefaultsRows verification={verification} />}
-            {verification || runnable.length ? (
-              <SettingsButtonRow label="Build defaults" actionLabel={verification ? 'Edit' : 'Set up'} variant="outline" onAction={() => setEditing(true)} />
-            ) : (
-              <SettingsRow label="Build defaults" description="Add a service with a port to set build defaults." />
-            )}
-          </SettingsGroup>
-        )}
-        <ProductionDatabase build={build} production={production} />
-        {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
+      <SettingsSection title="Verification">
+        <Services build={build} />
+        {comparison && <ComparisonSettings build={build} />}
+        {comparison && <ProductionDatabase build={build} production={production} />}
       </SettingsSection>
-      <Masking buildId={build.id} production={production} />
+      {comparison && <Masking buildId={build.id} production={production} />}
+    </>
+  )
+}
+
+function ComparisonSettings({ build }: { build: BuildView }) {
+  const [editing, setEditing] = useState(false)
+  const verification = build.previewEnv
+  const runnable = build.services.some((s) => s.port)
+  return (
+    <>
+      <SettingsGroup label="PR comparison">
+        <SettingsRow label="PR comparison" description="Replays requests against the PR’s base and head. Repository plans can override build defaults." />
+        {build.repositoryVerification?.map(({ repo, branch, path }) => {
+          const description = `${repo} · ${branch ?? 'Default branch'}`
+          return path ? (
+            <SettingsButtonRow
+              key={repo}
+              label={<code className="font-mono text-xs">{path}</code>}
+              description={description}
+              actionLabel="View file"
+              onAction={() => openExternal(`https://github.com/${repo}/blob/${encodeURIComponent(branch ?? 'HEAD')}/${path}`)}
+            />
+          ) : (
+            <SettingsRow key={repo} label="Could not check for a repository plan" description={description} />
+          )
+        })}
+        {verification && <BuildDefaultsRows verification={verification} />}
+        {verification || runnable ? (
+          <SettingsButtonRow label="Build defaults" actionLabel={verification ? 'Edit' : 'Set up'} variant="outline" onAction={() => setEditing(true)} />
+        ) : (
+          <SettingsRow label="Build defaults" description="Add a service with a port to set build defaults." />
+        )}
+      </SettingsGroup>
+      {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
     </>
   )
 }
