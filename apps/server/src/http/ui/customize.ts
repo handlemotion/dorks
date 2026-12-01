@@ -1,12 +1,11 @@
 import { Effect } from "effect";
-import { composioLink, composioStatus, composioUnlink, connectComposio, disconnectComposio } from "../../services/composio";
 import { signOutMcp, startMcpSignIn } from "../../services/mcpOAuth";
 import { deleteMcpServer, listMcpServers, putMcpServer } from "../../services/mcpServers";
 import { addLocalSkills, deleteSkill, installSkills, listLocalSkills, listSkills, removeSkillFromComputer, resolveSkills, updateSkill } from "../../services/skills";
 import { looseBody, ok, service, serviceAsync } from "../route";
 import { handler, name, type Routes } from "./shared";
 
-// What the owner adds to every sandbox from Customize: MCP servers, skills and Composio apps.
+// What the owner adds to every sandbox from Customize: MCP servers and skills.
 export const customizeRoutes: Routes = (api, app) => {
   const on = handler(app);
 
@@ -92,32 +91,5 @@ export const customizeRoutes: Routes = (api, app) => {
   api.delete(
     "/api/skills/:name",
     on((c) => ok(c)(service((a) => deleteSkill(a, name(c))))),
-  );
-
-  // ---- Composio (services/composio.ts): one key for the OAuth-only apps, each signed in to in a browser
-  api.get(
-    "/api/composio",
-    on((c) => serviceAsync(composioStatus).pipe(Effect.map((v) => c.json(v)))),
-  );
-  api.put(
-    "/api/composio",
-    on((c) =>
-      looseBody(c).pipe(
-        Effect.flatMap((b) => serviceAsync((a) => connectComposio(a, b.apiKey))),
-        ok(c),
-      ),
-    ),
-  );
-  api.delete(
-    "/api/composio",
-    on((c) => ok(c)(service(disconnectComposio))),
-  );
-  api.post(
-    "/api/composio/toolkits/:toolkit/link",
-    on((c) => serviceAsync((a) => composioLink(a, c.req.param("toolkit") as string)).pipe(Effect.map((v) => c.json(v)))),
-  );
-  api.delete(
-    "/api/composio/toolkits/:toolkit",
-    on((c) => serviceAsync((a) => composioUnlink(a, c.req.param("toolkit") as string)).pipe(ok(c))),
   );
 };

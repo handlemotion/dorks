@@ -112,7 +112,7 @@ function entries(v: unknown, saved: Record<string, string>, what: string, nameRe
 
 /** The agents that are up now restart on their session with the new list, once their turn ends (as for a model change). */
 export function reconfigureAwake(app: App) {
-  for (const { id, state } of app.db.all<{ id: string; state: string }>("SELECT id, state FROM dorks WHERE archived = 0 AND provider = 'claude'")) {
+  for (const { id, state } of app.db.all<{ id: string; state: string }>("SELECT id, state FROM dorks WHERE archived = 0")) {
     if (!isAwake(state)) continue;
     app.db.run("DELETE FROM commands WHERE dork_id = ? AND kind = 'configure' AND acked = 0", id);
     enqueueConfigure(app, id);
@@ -147,7 +147,7 @@ export async function putMcpServer(app: App, name: string, input: Record<string,
     sealed.headers = entries(input.headers, saved.headers, "headers", HEADER_NAME);
     sealed.url = url;
     url = redactUrl(url, parsed);
-    oauth = await oauthOf(app, prev, saved, sealed);
+    oauth = await oauthOf(app, prev, saved, sealed, input.requireOAuth);
   } else if (transport === "stdio") {
     command = str(input.command, "command", 512);
     if (input.args !== undefined) {
@@ -183,15 +183,20 @@ export async function putMcpServer(app: App, name: string, input: Record<string,
 
 /**
  * Whether a remote server needs an OAuth sign-in. The same URL keeps its sign-in (and tokens); a new one, or one without its own
- * Authorization header, is asked (one unauthenticated request) and becomes `signed_out` when it answers 401 the OAuth way.
+ * Authorization header, is probed without an access token and becomes `signed_out` when it answers 401 the OAuth way.
  */
-async function oauthOf(app: App, prev: Row | undefined, saved: Sealed, next: Sealed): Promise<McpOAuthState | null> {
-  if (Object.keys(next.headers).some((h) => h.toLowerCase() === "authorization")) return null; // the owner's own token
+async function oauthOf(app: App, prev: Row | undefined, saved: Sealed, next: Sealed, requireOAuth: unknown): Promise<McpOAuthState | null> {
+  if (Object.keys(next.headers).some((h) => h.toLowerCase() === "authorization")) {
+    if (requireOAuth === true) fail("invalid", "Use either an Authorization header or OAuth sign-in.");
+    return null;
+  }
   if (prev?.transport === "http" && prev.oauth && saved.url === next.url) {
     next.oauth = saved.oauth;
     return prev.oauth;
   }
-  return (await asksForOAuth(app, next.url!, next.headers)) ? "signed_out" : null;
+  if (await asksForOAuth(app, next.url!, next.headers)) return "signed_out";
+  if (requireOAuth === true) fail("invalid", "Could not discover this server’s OAuth sign-in. Check the URL and try again.");
+  return null;
 }
 
 /**

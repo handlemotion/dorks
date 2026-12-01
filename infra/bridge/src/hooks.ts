@@ -111,7 +111,7 @@ export function userMcpServers(servers: readonly McpServerConfig[], proxyUrl?: (
           return [k, `\${${name}}`];
         }),
       );
-    if (s.transport === "http") env[`DORKS_MCP_${i}_URL`] = s.url; // hosted servers often carry a key in the URL (Composio's do)
+    if (s.transport === "http") env[`DORKS_MCP_${i}_URL`] = s.url; // hosted servers often carry a key in the URL
     config[s.name] =
       s.transport === "http" ? { type: "http", url: `\${DORKS_MCP_${i}_URL}`, headers: refs(s.headers, "H") } : { type: "stdio", command: s.command, args: s.args, env: refs(s.env, "E") };
   });

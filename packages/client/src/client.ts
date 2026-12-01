@@ -3,7 +3,6 @@ import type {
   AutomationRunView,
   AutomationView,
   CommentView,
-  ComposioStatus,
   DorkMode,
   McpServerInput,
   McpServerView,
@@ -418,7 +417,6 @@ export class DorksClient {
         this.invalidate("mcp-servers");
         this.invalidate("skills");
         this.invalidate("local-skills");
-        this.invalidate("composio");
         this.invalidate("local-access");
         this.invalidate("phone");
         this.invalidate("cloud");
@@ -589,13 +587,6 @@ export class DorksClient {
   }
 
   /** The MCP servers from Customize: names of headers and variables, never their values. */
-  composio() {
-    return this.query<ComposioStatus>("composio", () => this.api.composio());
-  }
-  /** Reads Composio again: a sign-in finishes in the browser, with no event here. */
-  refreshComposio() {
-    this.invalidate("composio");
-  }
   /** Local access: the switch and the sessions allowed to use this computer (docs/local-access.md). */
   localAccess() {
     return this.query<LocalAccess>("local-access", () => this.api.localAccess());
@@ -1087,25 +1078,10 @@ export class DorksClient {
       this.invalidate("mcp-servers");
       return r;
     },
-    connectComposio: async (apiKey: string) => {
-      await this.api.connectComposio(apiKey);
-      this.invalidate("mcp-servers");
-      this.invalidate("composio");
-    },
-    disconnectComposio: async () => {
-      await this.api.disconnectComposio();
-      this.invalidate("mcp-servers");
-      this.invalidate("composio");
-    },
-    composioLink: (toolkit: string) => this.api.composioLink(toolkit),
     mcpSignIn: (name: string) => this.api.mcpSignIn(name),
     mcpSignOut: async (name: string) => {
       await this.api.mcpSignOut(name);
       this.invalidate("mcp-servers");
-    },
-    composioUnlink: async (toolkit: string) => {
-      await this.api.composioUnlink(toolkit);
-      this.invalidate("composio");
     },
     /** The owner's answer to an agent's request to use this computer. The transcript shows the outcome. */
     /** The owner's answer to an agent's secure-input request. The transcript shows the outcome, never the values. */

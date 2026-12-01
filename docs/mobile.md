@@ -95,7 +95,7 @@ single-owner phone, refused once the server knows its org, and until then allowe
 - `POST /api/images`, `GET /api/images/:id` (served as the Mac's `/images/:id`)
 - Automations: `GET /api/automations`, `GET /api/automations/:id`, `GET|POST /api/automations/:id/runs`, `PATCH /api/automations/:id` (on or off)
 - Plugins: `GET /api/skills`, `POST /api/skills/resolve`, `POST /api/skills`, `POST /api/skills/:name/update`,
-  `DELETE /api/skills/:name`, `GET /api/mcp-servers`, `GET /api/composio`
+  `DELETE /api/skills/:name`, `GET /api/mcp-servers`
 
 Never: settings writes, secrets, MCP server definitions, local access, `/mcp`, the sim routes. These stay on the Mac.
 

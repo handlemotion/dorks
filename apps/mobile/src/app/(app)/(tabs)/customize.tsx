@@ -1,5 +1,5 @@
 import type { SkillResolution, SkillView } from "@dorks/shared";
-import { useComposio, useDorksClient, useMcpServers, useSkills } from "@dorks/client/react";
+import { useDorksClient, useMcpServers, useSkills } from "@dorks/client/react";
 import { Button, Host, Menu } from "@expo/ui/swift-ui";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
@@ -164,7 +164,6 @@ export default function CustomizeTab() {
   const c = useColors();
   const skills = useSkills();
   const servers = useMcpServers();
-  const composio = useComposio();
   const [error, setError] = useState<string>();
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
@@ -184,13 +183,6 @@ export default function CustomizeTab() {
                 detail={m.transport === "http" ? (m.url ?? "") : [m.command, ...m.args].filter(Boolean).join(" ")}
                 right={m.oauth === "signed_out" ? <Text style={[s.detail, { color: c.muted }]}>Signed out</Text> : undefined}
               />
-            ))}
-          </Section>
-        ) : null}
-        {composio?.connected && composio.toolkits.length ? (
-          <Section title="Connected apps">
-            {composio.toolkits.map((t) => (
-              <Row key={t} title={t} />
             ))}
           </Section>
         ) : null}

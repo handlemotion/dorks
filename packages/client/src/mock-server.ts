@@ -267,20 +267,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     [
-      "composio",
-      {
-        name: "composio",
-        transport: "http",
-        url: "https://app.composio.dev/tool_router/v3/trs_mock/mcp",
-        command: null,
-        args: [],
-        headerNames: ["x-api-key"],
-        envNames: [],
-        oauth: null,
-        createdAt: now - 86_400_000 * 3,
-      },
-    ],
-    [
       "postgres",
       {
         name: "postgres",
@@ -395,8 +381,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const requested = names.filter((n) => source.includes(n) && n !== m[2]);
     return { repo, ref: null, sha: "0123456789abcdef0123456789abcdef01234567", skills: found, requested: requested.length || names.length > 1 ? requested : names };
   };
-  // Composio: a sign-in "finishes" when its link is requested, so the UI's wait ends on the next read.
-  const composioApps = new Set<string>(["figma", "slack", "gmail"]);
   let localAccessEnabled = true;
   let phone: PhoneStatus = { cloudUrl: "https://dorks-cloud.example", paired: false, macId: null, name: null, link: "off", pairing: null };
   /** Local access (docs/local-access.md): the sessions the owner allowed, and requests waiting for an answer (requestId -> its answer). */
@@ -1780,36 +1764,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
           [...mcpServers.values()].sort((a, b) => a.name.localeCompare(b.name)),
         ),
     ],
-    ["GET /api/composio", ({ res }) => json(res, 200, { connected: mcpServers.has("composio"), toolkits: [...composioApps].sort() })],
-    [
-      "PUT /api/composio",
-      ({ body, res }) => {
-        if (!str(body.apiKey)) return fail(res, "invalid", "enter a Composio API key");
-        const createdAt = Date.now();
-        mcpServers.set("composio", {
-          name: "composio",
-          transport: "http",
-          url: "https://app.composio.dev/tool_router/v3/trs_mock/mcp",
-          command: null,
-          args: [],
-          headerNames: ["x-api-key"],
-          envNames: [],
-          oauth: null,
-          createdAt,
-        });
-        broadcast({ t: "settings" });
-        return json(res, 200, {});
-      },
-    ],
-    [
-      "DELETE /api/composio",
-      ({ res }) => {
-        mcpServers.delete("composio");
-        composioApps.clear();
-        broadcast({ t: "settings" });
-        return json(res, 200, {});
-      },
-    ],
     // Builds are not mocked: the list is empty, so the UI shows its empty state (use `pnpm dev` for the real flow).
     ["GET /api/builds", ({ res }) => json(res, 200, [])],
   ]);
@@ -1861,7 +1815,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return fail(res, "not_found", "Unknown route.");
   };
 
-  // Sign-in "finishes" as soon as its page is requested, like Composio's above.
   /** Customize's per-name routes: MCP servers, their OAuth, and skills. */
   const routeCustomize = (c: Ctx, path: string) => {
     const mo = /^\/api\/mcp-servers\/([^/]+)\/oauth$/.exec(path);
@@ -1900,19 +1853,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     mcpServers.set(name, { ...s, oauth: method === "POST" ? "signed_in" : "signed_out" });
     broadcast({ t: "settings" });
     return json(res, 200, method === "POST" ? { url: `https://auth.example.com/authorize?mock=${name}` } : {});
-  };
-
-  const routeComposio = ({ method, res }: Ctx, toolkit: string, link: boolean) => {
-    if (!mcpServers.has("composio")) return fail(res, "not_configured", "Add your Composio API key first.");
-    if (method === "POST" && link) {
-      composioApps.add(toolkit);
-      return json(res, 200, { url: `https://app.composio.dev/link/mock_${toolkit}` });
-    }
-    if (method === "DELETE" && !link) {
-      composioApps.delete(toolkit);
-      return json(res, 200, {});
-    }
-    return fail(res, "not_found", "Unknown route.");
   };
 
   // Shared images (the composer's attachments, a captured area of a preview): kept in memory, served without the token like the
@@ -1981,8 +1921,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (m) return routeDork(c, m);
     const sm = /^\/api\/secrets\/([^/]+)$/.exec(path);
     if (sm) return routeSecret(c, decodeURIComponent(sm[1]!));
-    const cm = /^\/api\/composio\/toolkits\/([a-z0-9_]+)(\/link)?$/.exec(path);
-    if (cm) return routeComposio(c, cm[1]!, !!cm[2]);
     return routeCustomize(c, path);
   };
 

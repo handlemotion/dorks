@@ -1,16 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
-import {
-  toAppError,
-  type ComposioStatus,
-  type McpServerView,
-  type LocalSkill,
-  type SkillView,
-  type PullRequestView,
-  type SubscriptionView,
-  type CommentView,
-  type WorkspaceRoot,
-  type WorkspaceTree,
-} from "@dorks/shared";
+import { toAppError, type McpServerView, type LocalSkill, type SkillView, type PullRequestView, type SubscriptionView, type CommentView, type WorkspaceRoot, type WorkspaceTree } from "@dorks/shared";
 import type { DorksClient, ConnectionState } from "./client.ts";
 import type { EventsState } from "./events.ts";
 import type { QueryState, Store } from "./store.ts";
@@ -157,11 +146,6 @@ export function useSentryProjects(): SentryProjects | undefined {
   return useStore(useDorksClient().sentryProjects()).data;
 }
 
-/** The MCP servers from Customize; `undefined` while loading. */
-export function useComposio(): ComposioStatus | undefined {
-  return useStore(useDorksClient().composio()).data;
-}
-
 /** Local access: the switch and the active permissions; `undefined` while loading. */
 export function useLocalAccess(): LocalAccess | undefined {
   return useStore(useDorksClient().localAccess()).data;
@@ -172,6 +156,7 @@ export function usePhone(): PhoneStatus | undefined {
   return useStore(useDorksClient().phone()).data;
 }
 
+/** The MCP servers from Customize; `undefined` while loading. */
 export function useMcpServers(): McpServerView[] | undefined {
   return useStore(useDorksClient().mcpServers()).data;
 }

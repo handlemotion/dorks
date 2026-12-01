@@ -11,7 +11,7 @@ import { ConnectorIcon } from './PluginsDialogs'
 
 export type PluginsTab = 'plugins' | 'skills'
 
-export type InstalledPlugin = { kind: 'connector'; key: string; connector: Connector } | { kind: 'server'; key: string; server: McpServerView }
+export type InstalledPlugin = { kind: 'connector'; key: string; connector: Connector; server: McpServerView } | { kind: 'server'; key: string; server: McpServerView }
 
 export type SelectedItem = InstalledPlugin | { kind: 'skill'; key: string; skill: SkillView }
 

@@ -9,9 +9,11 @@ import { fakeFetch, harness } from "./harness";
 // metadata must not name another resource (RFC 9728 §3.3), or its sign-in would mint a token for someone else's service.
 
 function setup(resource: (mcp: URL) => string) {
-  const fetch = fakeFetch((url) => {
-    if (url.hostname === "mcp.example.com" && url.pathname === "/mcp")
+  const fetch = fakeFetch((url, init) => {
+    if (url.hostname === "mcp.example.com" && url.pathname === "/mcp") {
+      if (JSON.parse(init?.body as string).method !== "initialize") return new Response(null, { status: 400 });
       return new Response("{}", { status: 401, headers: { "www-authenticate": 'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"' } });
+    }
     if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) return Response.json({ resource: resource(url), authorization_servers: ["https://auth.service.test"] });
     if (url.hostname === "auth.service.test" && url.pathname === "/.well-known/oauth-authorization-server")
       return Response.json({

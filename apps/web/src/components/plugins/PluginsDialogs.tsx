@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { XIcon } from 'lucide-react'
 import type { McpServerInput, McpServerView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
@@ -8,7 +8,8 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@dorks/ui/field
 import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { Textarea } from '@dorks/ui/textarea'
-import { COMPOSIO, connectorById, type ComposioApp, type Connector, type KeyConnector } from '../connectors'
+import { connectorById, type Connector, type KeyConnector, type OAuthConnector } from '../connectors'
+import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 
 /** What the custom plugin dialog starts from: a blank one or a saved one. */
@@ -29,13 +30,11 @@ export const draftOf = (s: McpServerView): Draft => ({
   env: s.envNames.map((key) => ({ key, value: '', saved: true })),
 })
 
-/** The server a Composio key saves (services/composio.ts), not a custom server that only shares the name. */
-export const isComposio = (s: McpServerView) => s.name === COMPOSIO.id && s.transport === 'http' && (s.headerNames.includes('x-api-key') || s.headerNames.includes('x-user-api-key'))
-
-/** Whether a saved server is a key connector's own preset, not a custom server that only shares its name. */
+/** Whether a saved server is a catalog preset for this name and transport. */
 export function isPreset(s: McpServerView) {
   const c = connectorById(s.name)
   if (!c) return false
+  if ('url' in c) return s.transport === 'http' && s.url === c.url && s.headerNames.length === 0
   const p = c.server('')
   if (p.transport !== s.transport) return false
   return p.transport === 'http' ? p.url === s.url : p.command === s.command && JSON.stringify(p.args) === JSON.stringify(s.args)
@@ -65,7 +64,7 @@ export function ConnectorIcon({ connector: c, className = 'size-4' }: { connecto
 /** Opens a remote server's OAuth sign-in in the browser; the row turns to "Signed in" when the callback lands (a settings event). */
 export async function signInMcp(actions: ReturnType<typeof useDorksClient>['actions'], name: string) {
   const { url } = await actions.mcpSignIn(name)
-  window.open(url, '_blank', 'noopener,noreferrer')
+  openExternal(url)
 }
 
 /** Connect a catalog server with its one key, or, once connected, replace the key or remove it. */
@@ -138,213 +137,37 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
   )
 }
 
-/**
- * An app that signs in through Composio. Without a Composio key the dialog asks for it first; then the sign-in opens in a browser
- * and the dialog waits, reading Composio every few seconds, until the app shows up as connected.
- */
-export function ComposioUnavailableDialog({ app, onClose }: { app: ComposioApp; onClose: () => void }) {
-  const client = useDorksClient()
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Connect {app.name}</DialogTitle>
-          <DialogDescription>Could not load your Composio connection. Try again.</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
-          <Button type="button" size="sm" onClick={() => client.refreshComposio()}>
-            Retry
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function AppDialog({
-  app: c,
-  keySaved,
-  instant,
-  statusError,
-  connected,
-  onClose,
-}: {
-  app: ComposioApp
-  keySaved: boolean
-  instant?: boolean
-  statusError?: string
-  connected: boolean
-  onClose: () => void
-}) {
-  const client = useDorksClient()
-  const { actions } = client
+/** Save the native endpoint, then open its OAuth flow. The installed detail handles later sign-ins. */
+export function OAuthConnectDialog({ connector: c, onClose }: { connector: OAuthConnector; onClose: () => void }) {
+  const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
-  const [key, setKey] = useState('')
-  const [editingKey, setEditingKey] = useState(!keySaved)
-  const [link, setLink] = useState<string | null>(null)
-  const waiting = !!link && !connected
-
-  useEffect(() => {
-    if (!waiting) return
-    const t = setInterval(() => client.refreshComposio(), 3000)
-    return () => clearInterval(t)
-  }, [waiting, client])
-  useEffect(() => {
-    if (link && connected) onClose()
-  }, [link, connected, onClose])
-
-  const signIn = () =>
+  const connect = () =>
     void run(async () => {
-      const { url } = await actions.composioLink(c.toolkit)
-      setLink(url)
-      window.open(url, '_blank', 'noopener,noreferrer')
+      const { oauth } = await actions.putMcpServer(c.id, { transport: 'http', url: c.url, requireOAuth: true })
+      if (oauth === 'signed_out') await signInMcp(actions, c.id)
+      onClose()
     })
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <form
-          className="flex flex-col"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (editingKey)
-              void run(async () => {
-                await actions.connectComposio(key.trim())
-                setKey('')
-                setEditingKey(false)
-              })
-            else if (!connected) signIn()
-          }}
-        >
-          <DialogHeader className="gap-2">
-            <DialogTitle className="text-sm font-medium">{connected ? c.name : `Connect ${c.name}`}</DialogTitle>
-            <DialogDescription className="text-sm leading-5">{(!editingKey && statusError) || appHint(c, editingKey, connected, waiting)}</DialogDescription>
-          </DialogHeader>
-          {(editingKey || error) && (
-            <div data-slot="dialog-body">
-              {editingKey && (
-                <Field>
-                  <FieldLabel htmlFor="composio-key">Composio {COMPOSIO.keyLabel}</FieldLabel>
-                  <Input id="composio-key" type="password" autoComplete="off" placeholder={keySaved ? 'Saved' : ''} value={key} onChange={(e) => setKey(e.target.value)} autoFocus />
-                  <FieldDescription>
-                    <a href={COMPOSIO.keyUrl} target="_blank" rel="noreferrer">
-                      Get your Composio API key
-                    </a>
-                    . A project key or your personal key (<code>uak_</code>, from <code>composio login</code>) works. Stored encrypted and never shown again.
-                    {instant !== undefined &&
-                      (instant ? ' Instant is on: agents can search the web on your Composio credits.' : ' Turn on Instant in Composio to let agents search the web on your credits.')}
-                  </FieldDescription>
-                </Field>
-              )}
-              {error && (
-                <p role="alert" className={editingKey ? 'mt-4 text-xs text-destructive' : 'text-xs text-destructive'}>
-                  {error}
-                </p>
-              )}
-            </div>
-          )}
-          <AppFooter
-            app={c}
-            keySaved={keySaved}
-            editingKey={editingKey}
-            connected={connected}
-            link={waiting ? link : null}
-            pending={pending}
-            canSaveKey={!!key.trim()}
-            run={run}
-            onEditKey={() => setEditingKey(true)}
-            onClose={onClose}
-          />
-        </form>
+        <DialogHeader className="gap-2">
+          <DialogTitle className="text-sm font-medium">Connect {c.name}</DialogTitle>
+          <DialogDescription className="text-sm leading-5">Sign in with an account you want to share with this workspace's agents.</DialogDescription>
+        </DialogHeader>
+        {error && (
+          <p data-slot="dialog-body" role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
+          <Button type="button" size="sm" disabled={pending} onClick={connect}>
+            {pending ? 'Opening…' : 'Sign In'}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function appHint(c: ComposioApp, editingKey: boolean, connected: boolean, waiting: boolean) {
-  if (editingKey) return `${c.name} signs in through Composio. Add your Composio API key once, then each app is one sign-in.`
-  if (connected) return `${c.description}. Agents reach it through the composio server.`
-  if (waiting) return 'Finish signing in on the page that opened. This closes when it is done.'
-  return `${c.description}. You sign in once in your browser.`
-}
-
-type AppFooterProps = {
-  app: ComposioApp
-  keySaved: boolean
-  editingKey: boolean
-  connected: boolean
-  link: string | null
-  pending: boolean
-  canSaveKey: boolean
-  run: (fn: () => Promise<unknown>) => Promise<boolean>
-  onEditKey: () => void
-  onClose: () => void
-}
-
-function AppFooter({ app: c, keySaved, editingKey, connected, link, pending, canSaveKey, run, onEditKey, onClose }: AppFooterProps) {
-  const { actions } = useDorksClient()
-  return (
-    <DialogFooter>
-      {editingKey && keySaved && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="sm:me-auto"
-          disabled={pending}
-          onClick={() =>
-            void run(async () => {
-              await actions.disconnectComposio()
-              onClose()
-            })
-          }
-        >
-          Remove key
-        </Button>
-      )}
-      {!editingKey && (
-        <Button type="button" variant="outline" size="sm" className="sm:me-auto" disabled={pending} onClick={() => onEditKey()}>
-          Composio key
-        </Button>
-      )}
-      {connected && !editingKey ? (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pending}
-            onClick={() =>
-              void run(async () => {
-                await actions.composioUnlink(c.toolkit)
-                onClose()
-              })
-            }
-          >
-            Disconnect
-          </Button>
-          <DialogClose render={<Button type="button" size="sm" />}>Done</DialogClose>
-        </>
-      ) : (
-        <>
-          <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
-          {editingKey ? (
-            <Button type="submit" size="sm" disabled={pending || !canSaveKey}>
-              {pending ? 'Checking…' : 'Save key'}
-            </Button>
-          ) : link ? (
-            <Button type="button" size="sm" nativeButton={false} render={<a href={link} target="_blank" rel="noreferrer" />}>
-              Open sign-in page
-            </Button>
-          ) : (
-            <Button type="submit" size="sm" disabled={pending}>
-              {pending ? 'Opening…' : `Sign in to ${c.name}`}
-            </Button>
-          )}
-        </>
-      )}
-    </DialogFooter>
   )
 }
 

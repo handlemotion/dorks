@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // MCP servers the owner adds in Customize (docs/mcp.md). Every agent gets them, in every sandbox, next to the built-in `dorks` server.
-// A remote server is `http` (Streamable HTTP, what hosted servers such as Composio, Linear or Sentry speak); a local one is `stdio`, a
+// A remote server is `http` (Streamable HTTP, what hosted servers such as Linear or Sentry speak); a local one is `stdio`, a
 // command the sandbox runs (`npx -y some-mcp-server`). Header and env values may be secrets: they are stored encrypted, travel only in
 // the authenticated `configure` frame, and are never shown again.
 
@@ -50,20 +50,10 @@ export type McpOAuthState = "signed_in" | "signed_out";
 export interface McpServerInput {
   transport: "http" | "stdio";
   url?: string;
+  /** Require OAuth discovery before saving an HTTP server that is expected to need sign-in. */
+  requireOAuth?: boolean;
   headers?: Record<string, string | null>;
   command?: string;
   args?: string[];
   env?: Record<string, string | null>;
-}
-
-/** Composio (docs/mcp.md): whether its key is saved, and the toolkit slugs (`figma`, `gmail`…) signed in through it. */
-export interface ComposioStatus {
-  connected: boolean;
-  toolkits: string[];
-  /** The saved key is a personal user key (`uak_…`, Composio's For You), acting in the owner's own consumer project. */
-  personal?: boolean;
-  /** For a personal key: whether Composio Instant is on, so agents can use tools such as web search billed to the account's credits. */
-  instant?: boolean;
-  /** Why the apps could not be read (a revoked key, Composio down); the key can still be replaced or removed. */
-  error?: string;
 }
