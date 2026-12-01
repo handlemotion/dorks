@@ -11,7 +11,7 @@ export function RailPage({ title, children }: { title: string; children: ReactNo
     <div className="app-main flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div data-tauri-drag-region className="h-16 shrink-0" />
       <div className="mx-auto flex w-full max-w-3xl flex-auto flex-col gap-6 px-4 pb-16 has-[>[data-slot=settings-empty]]:pb-6 sm:px-6">
-        <h1 className="-mb-2 shrink-0 has-[+[data-slot=settings-empty]]:mb-0 px-0.5 text-2xl leading-8 font-normal! tracking-tight text-foreground">{title}</h1>
+        <h1 className="-mb-2 shrink-0 px-0.5 text-2xl leading-8 font-normal! tracking-tight text-foreground">{title}</h1>
         {children}
       </div>
     </div>

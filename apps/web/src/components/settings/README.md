@@ -74,7 +74,7 @@ last row of its group.
 delete with the organization, disconnect with the copy it deletes. When a whole page is one action (signed out, not on the plan),
 the page uses `SettingsEmptyState` with that action.
 
-**Empty states.** Use `SettingsEmptyState` for an empty page or standalone section. Center its tall, raised card in the available body and center the figure, message and available actions inside it. In an already bounded panel, editor, log or dialog, use the shared `EmptyState` directly.
+**Empty states.** Use `SettingsEmptyState` for an empty page or standalone section. Place the tall card directly below the title or toolbar and let it fill the available body. Center the figure, message, and available actions inside the card. In an already bounded panel, editor, log or dialog, use the shared `EmptyState` directly.
 - Floating page state → `<SettingsEmptyState figure="vault" title="Not signed in to Dorks Cloud">…</SettingsEmptyState>`.
 
 **Say less.** Use a description only when the row cannot be read without one. A state (*Signed in as octocat*, *Not set*) is fine;
