@@ -1,6 +1,7 @@
 import { chmodSync, chownSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { effortLevel, MAX_AGENT_COMMANDS, type AgentCommand, type AgentModelChoice, type EffortLevel } from "@dorks/shared";
 import { AgentProcess, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
 import { userContent } from "./claude";
@@ -164,7 +165,6 @@ export class CodexAgent extends TurnRunner {
   private requestId = 0;
   private requests = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   private turnId: string | null = null;
-  private opening = false;
   private readonly model: { model: string; effort: string };
   /** Every model the account listed, with its efforts (filled when the thread opens). */
   private models = new Map<string, string[]>();
@@ -214,10 +214,7 @@ export class CodexAgent extends TurnRunner {
       onLine: (l) => this.line(l),
       onClose: (code) => this.finish(code),
     });
-    void this.open().catch(() => {
-      this.ctx.host.onIssue(`Codex is not signed in to ChatGPT. ${signInHelp(this.ctx.bridge.local)}`);
-      this.proc!.kill();
-    });
+    void this.open().catch(() => this.stopWithIssue("Codex could not start. Send a message to retry."));
   }
 
   private get auth() {
@@ -252,29 +249,50 @@ export class CodexAgent extends TurnRunner {
     await this.proc!.write({ method: "initialized", params: {} });
     // Dorks' own sign-in: the access token only, kept in memory by Codex; it asks for a new one when it is refused (serverRequest).
     if (this.auth) await this.request("account/login/start", { type: "chatgptAuthTokens", ...authParams(this.auth) });
-    const state = await this.request("account/read", { refreshToken: false });
-    if (obj(obj(state).account).type !== "chatgpt") throw new Error("ChatGPT account is not connected");
+    const state = await this.readStartupAccount().catch(() => null);
+    if (!state || (this.auth && obj(state.account).type !== "chatgpt")) {
+      return this.stopWithIssue("Codex could not verify the ChatGPT account. Send a message to retry.");
+    }
+    if (obj(state.account).type !== "chatgpt") {
+      return this.stopWithIssue(`Codex is not signed in to ChatGPT. ${signInHelp(this.ctx.bridge.local)}`);
+    }
     // The owner's skills, synced for Claude Code, as a second user skills root (Codex keeps its own in ~/.codex/skills).
     if (existsSync(this.ctx.skillsDir)) await this.request("skills/extraRoots/set", { extraRoots: [this.ctx.skillsDir] }).catch((e) => this.ctx.log("codex: could not add the skills:", errTag(e)));
     return this.openThread();
   }
 
-  private async openThread() {
-    if (this.opening || this.ready || !this.alive) return;
-    this.opening = true;
+  private async readStartupAccount() {
+    const read = () => this.request("account/read", { refreshToken: !this.auth });
     try {
-      const state = await this.request("account/read", { refreshToken: true });
-      if (obj(state.account).type !== "chatgpt") throw new Error("ChatGPT sign-in is required");
+      return await read();
+    } catch (e) {
+      // With Dorks' token installed, account/read can still fail while Codex discovers workspace routing.
+      if (!this.auth || !this.alive) throw e;
+      this.ctx.log("codex: retrying the startup account check");
+      await delay(500);
+      if (!this.alive) throw e;
+      return read();
+    }
+  }
+
+  private stopWithIssue(message: string) {
+    if (!this.alive) return;
+    this.ctx.host.onIssue(message);
+    this.proc!.kill();
+  }
+
+  private async openThread() {
+    if (!this.alive) return;
+    try {
       const selected = this.model;
       const { available, choices } = await this.listModels();
       this.ctx.host.control({ t: "agent_models", models: choices, effort: isEffort(selected.effort) ? selected.effort : null });
       if (!available.get(selected.model)?.includes(selected.effort as EffortLevel)) {
         const usable = [...available].filter(([, efforts]) => efforts.length).slice(0, 100);
         this.ctx.host.control({ t: "codex_models", models: usable.map(([model, efforts]) => ({ model, efforts })) });
-        this.ctx.host.onIssue(
+        return this.stopWithIssue(
           `${selected.model} (${selected.effort}) is not available to this ChatGPT account. ${usable.length ? "Choose another model shown in the thread." : "No compatible model is available; check this ChatGPT account."} No other model or billing method was selected.`,
         );
-        throw new Error("model unavailable");
       }
       const result = await this.startThread(selected.model);
       const id = text(obj(result.thread).id);
@@ -285,9 +303,8 @@ export class CodexAgent extends TurnRunner {
       // The first message may name a skill: its turn waits for the list (best effort, it never throws).
       this.skillsListed = this.listSkills();
       void this.pump();
-    } catch (e) {
-      if ((e as Error).message !== "model unavailable") this.ctx.host.onIssue(`Codex could not use the ChatGPT sign-in. ${signInHelp(this.ctx.bridge.local)}`);
-      this.proc!.kill();
+    } catch {
+      this.stopWithIssue("Codex could not load its models or open the conversation. Send a message to retry.");
     }
   }
 
