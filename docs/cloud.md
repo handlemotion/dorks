@@ -118,8 +118,9 @@ The agent is told who wrote each message in a shared chat: the text it receives 
 message always says so; the local owner's does once someone else has written in that chat (a solo owner's agent sees nothing new). The transcript keeps the message as
 written, with `by` beside it.
 
-The web app names the sender over a user bubble that is not yours (a message without `by` on a team server is the owner's), shows
-the initials of whoever started a chat at the end of its sidebar row, and shows who else is looking in the chat's header.
+The web app shows the sender's name over a teammate's bubble once the viewer is identified. Pending and unattributed messages
+have no name above them. The app shows the initials of whoever started a chat at the end of its sidebar row, and shows who else
+is looking in the chat's header.
 
 ### Presence
 

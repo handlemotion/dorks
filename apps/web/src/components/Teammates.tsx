@@ -24,12 +24,13 @@ export const selfId = (me: Me | undefined) => me?.id ?? 'owner'
  * Whether attribution shows here, and whether an id is you. It shows only while a team org is in use (the switcher's); in a
  * personal org everything is yours. You are this server's view of you (`/api/me`), your cloud account, or the local owner.
  */
-export function useTeamView(): { team: boolean; isSelf: (id: string) => boolean } {
+export function useTeamView(): { team: boolean; identityKnown: boolean; isSelf: (id: string) => boolean } {
   const me = useOptionalMe()
   const place = useCloudPlace()
   const team = isTeamOrg(place?.org)
-  const mine = new Set([selfId(me), place?.cloud?.user?.id, 'owner'].filter((x): x is string => !!x))
-  return { team, isSelf: (id) => mine.has(id) }
+  const cloudId = place?.cloud?.user?.id
+  const mine = new Set([selfId(me), cloudId, 'owner'].filter((x): x is string => !!x))
+  return { team, identityKnown: !!(me?.id || cloudId), isSelf: (id) => mine.has(id) }
 }
 
 /** Up to two initials of a name. */
@@ -67,19 +68,16 @@ export function useTeamMembers(): Person[] {
 }
 
 /**
- * The name over a user message sent by someone else. A teammate's message carries `by`; on a team server, a message without one is
- * the local owner's.
+ * The name over a teammate's message. Pending messages and older unattributed messages have no `by`.
+ * Wait for the viewer's identity so their own name cannot flash on a returning transcript.
  */
 export function SenderName({ by }: { by?: Person }) {
-  const me = useOptionalMe()
-  const { team, isSelf } = useTeamView()
-  if (!team) return null
-  const name = by ? (isSelf(by.id) ? null : by.name) : me?.kind === 'member' && me.serverOrg ? 'Owner' : null
-  if (!name) return null
+  const { team, identityKnown, isSelf } = useTeamView()
+  if (!team || !identityKnown || !by?.name || by.name === 'Owner' || isSelf(by.id)) return null
   return (
     <span className="inline-flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-      {by && <PersonAvatar person={by} size="xs" />}
-      {name}
+      <PersonAvatar person={by} size="xs" />
+      {by.name}
     </span>
   )
 }
