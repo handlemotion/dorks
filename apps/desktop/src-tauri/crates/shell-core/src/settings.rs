@@ -15,8 +15,8 @@ use crate::window::{WindowFrame, WindowMode, WindowTheme};
 pub struct Settings {
     /// Last UI port used, tried first on the next start so the URL stays stable.
     pub ui_port: Option<u16>,
-    /// The app registered itself as a login item. Only what the app added is removed again, and a login item the owner turned off
-    /// in System Settings is not added back while this stays set.
+    /// Legacy upgrade marker. Clear it after removing the login item added for local schedules.
+    #[serde(skip_serializing_if = "is_false")]
     pub login_item_registered: bool,
     /// The chrome the window had last (the web app sets it with `set_window_mode`). The next launch opens in it, so there is
     /// no flash of the wrong chrome. A fresh install has none and starts in onboarding.
@@ -25,6 +25,10 @@ pub struct Settings {
     pub window_theme: WindowTheme,
     /// Where the app-mode window was last (logical points); restored if it is still on a screen.
     pub window_frame: Option<WindowFrame>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl Settings {
@@ -53,7 +57,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         assert_eq!(Settings::load(&path).unwrap(), Settings::default());
-        let s = Settings {
+        let mut s = Settings {
             ui_port: Some(1),
             login_item_registered: true,
             window_mode: WindowMode::App,
@@ -61,6 +65,10 @@ mod tests {
             window_frame: Some(WindowFrame { x: -5, y: 7, width: 1000, height: 700 }),
         };
         s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).unwrap(), s);
+        s.login_item_registered = false;
+        s.save(&path).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("loginItemRegistered"));
         assert_eq!(Settings::load(&path).unwrap(), s);
     }
 

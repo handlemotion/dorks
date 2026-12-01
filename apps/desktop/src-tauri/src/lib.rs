@@ -48,7 +48,6 @@ pub fn run() {
             commands::open_data_dir,
             commands::open_url,
             commands::copy_text,
-            commands::set_keep_awake,
             commands::set_window_mode,
             commands::set_window_theme,
             commands::update_status,

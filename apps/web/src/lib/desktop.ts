@@ -54,12 +54,6 @@ export function installDesktopLinkHandler() {
   })
 }
 
-/**
- * Tells the shell whether dorks are working, so it can hold the Mac awake. `scheduled` is left out until the automations are known,
- * so a slow load never removes the login item.
- */
-export const setKeepAwake = (active: boolean, scheduled?: boolean) => send('set_keep_awake', { active, scheduled })
-
 /** `onboarding` hides the traffic lights, `app` shows them. Safe to call repeatedly. */
 export const setWindowMode = (mode: WindowMode) => send('set_window_mode', { mode })
 

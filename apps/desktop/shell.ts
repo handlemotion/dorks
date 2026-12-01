@@ -58,7 +58,6 @@ export interface Commands {
   open_url: { args: { url: string }; result: void };
   copy_text: { args: { text: string }; result: void };
   /** Whether dorks are working, and whether an active automation has a schedule (left out until the automations are known). Resolves to whether the Mac is held awake. */
-  set_keep_awake: { args: { active: boolean; scheduled?: boolean }; result: boolean };
   set_window_mode: { args: { mode: WindowMode }; result: void };
   set_window_theme: { args: { theme: WindowTheme }; result: void };
   /** The route of a link that arrived while nothing listened, once. */

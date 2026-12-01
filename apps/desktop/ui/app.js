@@ -31,19 +31,8 @@ async function probe() {
   }
 }
 
-const show = (id, value) => ($(id).textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2));
-const guard = (id, fn) => async () => {
-  try {
-    show(id, await fn());
-  } catch (e) {
-    show(id, `error: ${e}`);
-  }
-};
-
 $("restart").onclick = () => invoke("restart_server");
 $("open-data").onclick = () => invoke("open_data_dir");
-$("awake-on").onclick = guard("awake-out", async () => `power assertion held: ${await invoke("set_keep_awake", { active: true })}`);
-$("awake-off").onclick = guard("awake-out", async () => `power assertion held: ${await invoke("set_keep_awake", { active: false })}`);
 
 renderConfig();
 invoke("server_status").then(renderStatus);

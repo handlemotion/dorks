@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use dorks_shell_core::paths::Paths;
-use dorks_shell_core::power::KeepAwake;
 use dorks_shell_core::settings::Settings;
 use dorks_shell_core::supervisor::{Status, Supervisor};
 use dorks_shell_core::window::{ChromeInfo, WindowMode};
@@ -62,9 +61,6 @@ pub struct AppState {
     pub config: Mutex<Option<RuntimeConfig>>,
     pub boot_error: Mutex<Option<String>>,
     pub status: Mutex<Status>,
-    pub keep_awake: Mutex<KeepAwake>,
-    /// The UI's statement that dorks are working (see the `set_keep_awake` command).
-    pub ui_active: AtomicBool,
     /// True once the sidecar is stopped and the app may exit.
     pub shutdown_done: AtomicBool,
     pub quitting: AtomicBool,
@@ -85,8 +81,6 @@ impl AppState {
             config: Mutex::new(None),
             boot_error: Mutex::new(None),
             status: Mutex::new(Status::Starting),
-            keep_awake: Mutex::new(KeepAwake::new()),
-            ui_active: AtomicBool::new(false),
             shutdown_done: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
             window_mode: Mutex::new(WindowMode::default()),

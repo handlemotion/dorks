@@ -42,9 +42,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 # The traffic-light buttons and the clipboard. Same major versions Tauri itself links, so the lockfile gains no new crates.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAppearance", "NSApplication", "NSButton", "NSControl", "NSPasteboard", "NSResponder", "NSView", "NSWindow"] }
-# Open at login (SMAppService, macOS 13+) and the App Nap opt-out (NSProcessInfo activity) while automations are scheduled.
+# Clipboard access and cleanup of the legacy login item on macOS 13+.
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSObject", "NSProcessInfo", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSObject", "NSString"] }
 objc2-service-management = { version = "0.3", default-features = false, features = ["std", "objc2", "objc2-foundation", "SMAppService"] }
 
 [profile.release]
