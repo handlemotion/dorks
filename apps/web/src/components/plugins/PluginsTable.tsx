@@ -6,7 +6,7 @@ import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { CONNECTORS, KINDS, type Connector } from '../connectors'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from '../settings/kit/empty'
 import { PageRail, RailPage } from '../PageRail'
 import { SettingsGroup, SettingsSection, SettingsSections, StatusDot } from '../settings/kit'
 import { CustomPluginIcon } from './CustomPluginIcon'
@@ -103,11 +103,11 @@ export function PluginsDirectory({
       />
 
       {total === 0 ? (
-        <EmptyState figure="patch" title="No matching plugins" description="Try another name or category.">
+        <SettingsEmptyState figure="patch" title="No matching plugins" description="Try another name or category.">
           <Button variant="outline" size="sm" onClick={() => setQuery('')}>
             Clear search
           </Button>
-        </EmptyState>
+        </SettingsEmptyState>
       ) : (
         <SettingsSections>
           {groups.map((g) => (
@@ -270,7 +270,7 @@ export function SkillsDirectory({ skills, onAddSkill, onInspectInstalled }: { sk
           <FoundOnComputer found={found} />
         </SettingsSections>
       ) : total === 0 ? (
-        <EmptyState figure="riffle" title={q ? 'No matching skills' : 'No skills yet'} description={q ? 'Try another keyword.' : 'Added skills are available in every session.'}>
+        <SettingsEmptyState figure="riffle" title={q ? 'No matching skills' : 'No skills yet'} description={q ? 'Try another keyword.' : 'Added skills are available in every session.'}>
           {q ? (
             <Button variant="outline" size="sm" onClick={() => setQuery('')}>
               Clear search
@@ -280,7 +280,7 @@ export function SkillsDirectory({ skills, onAddSkill, onInspectInstalled }: { sk
               Add skill
             </Button>
           )}
-        </EmptyState>
+        </SettingsEmptyState>
       ) : (
         <SettingsSections>
           {groups.map((g) => (

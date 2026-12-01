@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { BuildView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from '../settings/kit/empty'
 import { SettingsButtonRow, SettingsGroup, SettingsSection, SettingsStatus } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ago, runStatus, runTook, byWhom } from './format'
@@ -17,11 +17,11 @@ export function Runs({ build }: { build: BuildView }) {
   return (
     <SettingsSection title="Runs">
       {runs?.length === 0 ? (
-        <EmptyState figure="elevator" title="No runs yet" description="Try the setup on a fresh machine without saving an image.">
+        <SettingsEmptyState figure="elevator" title="No runs yet" description="Try the setup on a fresh machine without saving an image.">
           <Button size="sm" variant="outline" disabled={disabled} onClick={trySetup}>
             Try the setup
           </Button>
-        </EmptyState>
+        </SettingsEmptyState>
       ) : (
         <SettingsGroup label="runs">
           {runs?.map((r) => (

@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { usePending } from '../lib/pending'
-import { EmptyState } from './EmptyState'
+import { SettingsEmptyState } from './settings/kit/empty'
 import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections } from './settings/kit'
 
 // Customize, Skills (docs/skills.md): installed once from GitHub, kept by the server and given to every sandbox's ~/.claude/skills.
@@ -26,11 +26,11 @@ export function SkillsTab({ onAdd }: { onAdd: (source?: string) => void }) {
   return (
     <SettingsSections>
       {skills && skills.length === 0 ? (
-        <EmptyState figure="riffle" title="No skills yet" description="Skills you add here reach every session, in each sandbox.">
+        <SettingsEmptyState figure="riffle" title="No skills yet" description="Skills you add here reach every session, in each sandbox.">
           <Button variant="outline" size="sm" onClick={() => onAdd()}>
             Add skill
           </Button>
-        </EmptyState>
+        </SettingsEmptyState>
       ) : (
         <SettingsSection title="Installed" description="Shared by every session, in each sandbox’s ~/.claude/skills.">
           <SettingsGroup label="installed skills">

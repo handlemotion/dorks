@@ -11,7 +11,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { Switch } from '@dorks/ui/switch'
 import { Textarea } from '@dorks/ui/textarea'
-import { EmptyState } from '../../../components/EmptyState'
+import { SettingsEmptyState } from '../../../components/settings/kit/empty'
 import { PageHeader } from '../../../components/PageHeader'
 import { PageRail, RailPage } from '../../../components/PageRail'
 import { Tip } from '../../../components/Tip'
@@ -126,16 +126,16 @@ function AutomationList() {
       <RailPage title="Automations">
         {!!automations?.length && <PageRail query={query} onQueryChange={setQuery} placeholder="Search automations…" actions={team ? <NewButton variant="default" /> : undefined} />}
         {automations?.length === 0 && (
-          <EmptyState figure="slow" title="No automations yet" description={emptyText(team)}>
+          <SettingsEmptyState figure="slow" title="No automations yet" description={emptyText(team)}>
             {team && <NewButton />}
-          </EmptyState>
+          </SettingsEmptyState>
         )}
         {q && !shown.length && !templates.length && (
-          <EmptyState figure="slow" title="No matching automations" description="Try another name, repository or event.">
+          <SettingsEmptyState figure="slow" title="No matching automations" description="Try another name, repository or event.">
             <Button variant="outline" size="sm" onClick={() => setQuery('')}>
               Clear search
             </Button>
-          </EmptyState>
+          </SettingsEmptyState>
         )}
         {shown.length + templates.length > 0 && (
           <SettingsSections>
@@ -370,12 +370,12 @@ function AutomationPage({ id }: { id: string }) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <PageHeader parent={<Crumb />} title="Not found" />
-        <div className="flex min-h-0 flex-1 flex-col">
-          <EmptyState figure="slow" title="This automation no longer exists">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+          <SettingsEmptyState figure="slow" title="This automation no longer exists">
             <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/automations" />}>
               Back to automations
             </Button>
-          </EmptyState>
+          </SettingsEmptyState>
         </div>
       </div>
     )

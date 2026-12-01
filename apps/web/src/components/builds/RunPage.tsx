@@ -5,7 +5,7 @@ import { cn } from '@dorks/ui/cn'
 import type { BuildView, RunView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from '../settings/kit/empty'
 import { PageHeader } from '../PageHeader'
 import { usePending } from '../../lib/pending'
 import { STEPS, STEP_NAMES, ago, runStatus, runTone, runTook, byWhom } from './format'
@@ -40,12 +40,12 @@ export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <PageHeader parent={<BuildCrumb build={build} />} title="Run" />
-        <div className="flex min-h-0 flex-1 flex-col">
-          <EmptyState figure="terminal" title="This run no longer exists">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+          <SettingsEmptyState figure="terminal" title="This run no longer exists">
             <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: build.id }} />}>
               Back to {build.name}
             </Button>
-          </EmptyState>
+          </SettingsEmptyState>
         </div>
       </div>
     )

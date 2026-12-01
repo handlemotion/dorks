@@ -7,6 +7,7 @@ import { Button, buttonVariants } from '@dorks/ui/button'
 import { ago } from '../lib/time'
 import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
 import { EmptyState } from './EmptyState'
+import { SettingsEmptyState } from './settings/kit/empty'
 import { LOCATION_ICONS } from './LocationMenu'
 import { PageHeader } from './PageHeader'
 import { ownerOf } from './RepoAvatar'
@@ -109,7 +110,7 @@ export function SessionsPage() {
 
 function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => void }) {
   return (
-    <EmptyState figure="drawer" title={scope ? `No sessions from ${scope}` : 'No sessions yet'}>
+    <SettingsEmptyState figure="drawer" title={scope ? `No sessions from ${scope}` : 'No sessions yet'}>
       {scope ? (
         <Button size="sm" variant="outline" onClick={clearScope}>
           Show all owners
@@ -119,7 +120,7 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
           Start a session
         </Link>
       )}
-    </EmptyState>
+    </SettingsEmptyState>
   )
 }
 

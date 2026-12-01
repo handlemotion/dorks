@@ -24,7 +24,7 @@ import {
 import { CLOUD_WORKSPACE, HOME_WORKSPACE, machinesOf } from '../../lib/place'
 import { usePending } from '../../lib/pending'
 import { isTeamOrg, orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from './kit/empty'
 import { CreateOrgDialog, OrgMark } from '../OrgSwitcher'
 import { isAdminRole } from './access'
 import { moveTargets, MoveIntoTeam, showsWhereItRuns, WhereItRuns } from './MoveToCloud'
@@ -70,11 +70,11 @@ export function TeamPage() {
   const navigate = useNavigate()
   if (!place?.cloud?.user)
     return (
-      <EmptyState figure="settle" title="Not signed in to Dorks Cloud" description="Organizations share chats and servers with the people in them.">
+      <SettingsEmptyState figure="settle" title="Not signed in to Dorks Cloud" description="Organizations share chats and servers with the people in them.">
         <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
           Sign in
         </Button>
-      </EmptyState>
+      </SettingsEmptyState>
     )
   const org = place.org ?? place.personal
   if (!org) return <SettingsPageSkeleton />

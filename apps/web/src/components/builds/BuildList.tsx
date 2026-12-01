@@ -5,7 +5,7 @@ import { cn } from '@dorks/ui/cn'
 import type { BuildView } from '@dorks/client'
 import { useBuilds, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from '../settings/kit/empty'
 import { PageRail, RailPage } from '../PageRail'
 import { SettingsGroup, SettingsSection, SettingsSections } from '../settings/kit'
 import { usePending } from '../../lib/pending'
@@ -42,9 +42,9 @@ export function BuildList() {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <RailPage title="Builds">
-          <EmptyState figure="rebuild" title="No builds yet" description="Save a machine setup with the tools and repositories your agents need.">
+          <SettingsEmptyState figure="rebuild" title="No builds yet" description="Save a machine setup with the tools and repositories your agents need.">
             {newButton}
-          </EmptyState>
+          </SettingsEmptyState>
         </RailPage>
       </div>
     )
@@ -109,11 +109,11 @@ export function BuildList() {
           </SettingsSections>
         )}
         {q && !shown.length && (
-          <EmptyState figure="rebuild" title="No matching builds" description="Try another name or repository.">
+          <SettingsEmptyState figure="rebuild" title="No matching builds" description="Try another name or repository.">
             <Button size="sm" variant="outline" onClick={() => setQuery('')}>
               Clear search
             </Button>
-          </EmptyState>
+          </SettingsEmptyState>
         )}
       </RailPage>
     </div>

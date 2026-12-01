@@ -81,6 +81,9 @@ const flag = (file, src, at, what, fix) => !allowed(src, at) && found.push(`${re
 for (const base of SCAN) {
   for (const file of walk(join(web, base))) {
     const src = readFileSync(file, 'utf8')
+    if (file.includes('components/settings/') || file.includes('routes/_conn/settings/')) {
+      for (const e of openingTags(src, 'EmptyState')) flag(file, src, e.at, 'an unframed settings empty state', 'SettingsEmptyState for an empty page or standalone section')
+    }
     for (const b of openingTags(src, 'Button')) {
       const variant = /variant=(?:"|\{')(ghost|link)/.exec(b.text)?.[1]
       if (variant && !/size=(?:"|\{')icon/.test(b.text))
@@ -111,4 +114,4 @@ if (found.length) {
   console.error(`settings kit: ${found.length} finding${found.length === 1 ? '' : 's'} (apps/web/src/components/settings/README.md)\n\n${found.join('\n\n')}`)
   process.exit(1)
 }
-console.log('settings kit: no text-only buttons, hand-made toasts, header controls or one-row sections')
+console.log('settings kit: no text-only buttons, hand-made toasts, header controls, one-row sections or unframed empty pages')
