@@ -5,7 +5,20 @@ import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
-import { useBuilds, useDork, useDorkEvents, useDorks, useDorksClient, useGithubRepos, usePullRequest, useSettings, useSubscriptions, useWorkspaceRoots, useWorkspaceTree } from '@dorks/client/react'
+import {
+  useBuilds,
+  useDork,
+  useDorkEvents,
+  useDorkState,
+  useDorks,
+  useDorksClient,
+  useGithubRepos,
+  usePullRequest,
+  useSettings,
+  useSubscriptions,
+  useWorkspaceRoots,
+  useWorkspaceTree,
+} from '@dorks/client/react'
 import { BrandCircle } from '../../../components/BrandCircle'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { Button } from '@dorks/ui/button'
@@ -361,7 +374,6 @@ function newSessionMode(initialRepo: string | undefined, preset: DorkMode | unde
 }
 
 type DorkView = NonNullable<ReturnType<typeof useDork>>
-type DorksActions = ReturnType<typeof useDorksClient>['actions']
 
 /**
  * The Verification run Chat details shows: the one a card asked for ("open in the panel"), else the session's latest; a new run
@@ -387,50 +399,18 @@ function usePanelVerificationRun(blocks: Block[], setDetailsOpen: (open: boolean
 function detailsData(
   dork: DorkView,
   work: Pick<ChatDetailsData, 'progress' | 'tasks' | 'transcript'>,
-  actions: DorksActions,
   computer: Pick<NonNullable<ChatDetailsData['computer']>, 'used' | 'fetchUrl' | 'interrupt'>,
 ): ChatDetailsData {
   return {
     ...work,
     pr: prOf(dork.prUrl, dork.prState),
-    artifacts: dork.images
-      ?.map((i, n) => ({
-        id: i.id,
-        imageId: i.id,
-        name: i.caption ?? `Screenshot ${n + 1}`,
-        type: 'Screenshot',
-        src: actions.imageUrl(i.id),
-        thumb: actions.imageUrl(i.id, THUMB_WIDTH),
-        width: i.width,
-        height: i.height,
-      }))
-      .reverse(),
     previews: dork.previews?.map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })),
     computer: { awake: dork.state === 'working' || dork.state === 'idle', working: dork.state === 'working', ...computer },
     local: dork.location === 'local',
   }
 }
 
-/** The session's pull request, read live from GitHub, and the merge and branch update Chat details offers on it. */
-function usePullRequestPanel(dorkId: string, dork: { prUrl?: string } | null | undefined): PullRequestPanelData | undefined {
-  const { actions } = useDorksClient()
-  const prUrl = dork?.prUrl
-  // Read by URL, so a read cached for the session's previous PR never shows as its new one; a new PR is a new read, started as it shows.
-  const pr = usePullRequest(dorkId, prUrl)
-  // Only this PR: the session's other PR tabs are read when they show.
-  const refresh = useCallback(() => actions.refreshPullRequest(dorkId, prUrl), [actions, dorkId, prUrl])
-  if (!prUrl) return undefined
-  return {
-    view: pr.data,
-    error: pr.error?.message,
-    refresh,
-    merge: async (method, sha) => void (await actions.mergePullRequest(dorkId, method, sha, prUrl)),
-    updateBranch: (sha) => actions.updatePullRequestBranch(dorkId, sha, prUrl),
-    markReady: () => actions.markPullRequestReady(dorkId, prUrl),
-  }
-}
-
-/** Another of the session's pull requests (by url), read live from GitHub, with its own merge and branch update. */
+/** One of the session's pull requests, read live when its panel opens. */
 function useSessionPullRequest(dorkId: string, url: string): PullRequestPanelData {
   const { actions } = useDorksClient()
   const pr = usePullRequest(dorkId, url)
@@ -517,9 +497,27 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
 }
 
 function Thread({ dorkId }: { dorkId: string }) {
-  const { actions } = useDorksClient()
-  const dork = useDork(dorkId)
+  const client = useDorksClient()
+  const { actions } = client
+  const { data: dork, seeded } = useDorkState(dorkId)
   const { view, loading } = useDorkEvents(dorkId)
+  const images = dork?.images
+  const artifacts = useMemo(
+    () =>
+      images
+        ?.map((i, n) => ({
+          id: i.id,
+          imageId: i.id,
+          name: i.caption ?? `Screenshot ${n + 1}`,
+          type: 'Screenshot',
+          src: actions.imageUrl(i.id),
+          thumb: actions.imageUrl(i.id, THUMB_WIDTH),
+          width: i.width,
+          height: i.height,
+        }))
+        .reverse(),
+    [images, actions],
+  )
   const [detailsOpen, setDetailsOpen] = useDetailsOpen()
   const wide = useWide()
   // One draft for the composer and everything on the page that writes into it (Ask for…, picked elements).
@@ -531,7 +529,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const verificationRun = usePanelVerificationRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
-  const showsWork = detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
+  const showsWork = wide && detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
   const work = useMemo(
     // Shared screenshots resolve to their URLs here as they do in the thread, so a progress message still shows its images.
     () => {
@@ -543,7 +541,6 @@ function Thread({ dorkId }: { dorkId: string }) {
   )
   const fetchDesktopUrl = useCallback((opts: DesktopOptions) => actions.desktopUrl(dorkId, opts), [actions, dorkId])
   const interruptAgent = useCallback(() => actions.interrupt(dorkId), [actions, dorkId])
-  const pullRequest = usePullRequestPanel(dorkId, dork)
   const subscriptions = useSubscriptions(dorkId)
   const usePr = useCallback((url: string) => useSessionPullRequest(dorkId, url), [dorkId])
   const workspace = useWorkspace(dorkId)
@@ -556,7 +553,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     },
     [setDetailsOpen],
   )
-  if (dork === undefined || loading)
+  if (dork === undefined)
     return (
       <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
         Loading session…
@@ -578,26 +575,30 @@ function Thread({ dorkId }: { dorkId: string }) {
         }
       : undefined
   const previewSession = { id: dorkId, agent: AGENT_NAMES[dork.provider], provider: dork.provider }
-  const details = !detailsOpen ? undefined : crew ? (
-    <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />
-  ) : (
-    <ChatDetails
-      sessionId={dorkId}
-      data={{
-        ...detailsData(dork, work!, actions, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
-        pullRequest,
-        subscriptions,
-        usePullRequest: usePr,
-        workspace,
-        openFile,
-        verificationRun,
-      }}
-      onClose={() => setDetailsOpen(false)}
-      onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
-      previewSession={previewSession}
-      onAsk={setText}
-    />
-  )
+  const details =
+    !wide || !detailsOpen ? undefined : crew ? (
+      <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />
+    ) : (
+      <ChatDetails
+        sessionId={dorkId}
+        data={{
+          ...detailsData(dork, work!, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
+          subscriptions,
+          transcriptLoading: loading,
+          artifacts,
+          artifactsLoading: seeded,
+          usePullRequest: usePr,
+          prefetchPullRequest: (url) => client.pullRequest(dorkId, url).prefetch(),
+          workspace,
+          openFile,
+          verificationRun,
+        }}
+        onClose={() => setDetailsOpen(false)}
+        onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
+        previewSession={previewSession}
+        onAsk={setText}
+      />
+    )
   return (
     <ImageCommentsProvider session={previewSession}>
       <OpenFile.Provider value={wide && !crew ? showFile : undefined}>
@@ -615,13 +616,19 @@ function Thread({ dorkId }: { dorkId: string }) {
               }
             />
             <CodexModelForm dork={dork} />
-            <SessionChat
-              dork={dork}
-              // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
-              onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
-              onOpenAgent={inDetails(requestAgent)}
-              onOpenPreview={inDetails(requestPreview)}
-            />
+            {loading ? (
+              <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
+                Loading messages…
+              </p>
+            ) : (
+              <SessionChat
+                dork={dork}
+                // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
+                onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
+                onOpenAgent={inDetails(requestAgent)}
+                onOpenPreview={inDetails(requestPreview)}
+              />
+            )}
           </section>
         </ChatSplit>
       </OpenFile.Provider>

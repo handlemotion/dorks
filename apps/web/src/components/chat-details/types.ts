@@ -28,12 +28,14 @@ export type ChatDetailsData = {
   /** The agent's task list, as its latest plan left it. */
   tasks?: ProgressTask[]
   artifacts?: Artifact[]
+  artifactsLoading?: boolean
   changes?: FileChange[]
   pr?: { url: string; number?: number; state?: PrStatusState }
-  /** The headline pull request (the latest the agent opened) read live from GitHub, with its merge. */
+  /** A supplied PR view, for hosts that already have it. */
   pullRequest?: PullRequestPanelData
-  /** A hook reading any of the session's other pull requests live by url (stable across renders); without it they show their link only. */
+  /** A hook reading any of the session's pull requests live by url (stable across renders); without it they show their link only. */
   usePullRequest?: (url: string) => PullRequestPanelData | undefined
+  prefetchPullRequest?: (url: string) => void
   /** The dev servers the agent showed: running previews, tiles in Artifacts that open in place. */
   previews?: PreviewServer[]
   /** The agent's own computer, streamed live in the Computer tab. */
@@ -48,6 +50,7 @@ export type ChatDetailsData = {
   workspace?: WorkspaceSource
   /** The chat's transcript as loaded, for a subagent's tab (`agent:<call id>`), which draws its chat from it. */
   transcript?: Block[]
+  transcriptLoading?: boolean
   /** Reads a file the agent linked in a message from the session's box, for its tab (`file:<path>`). */
   openFile?: (path: string) => Promise<OpenedFile>
 }

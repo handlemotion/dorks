@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
 import { ImageLightbox, ImageTrigger, type LightboxImage } from '../ImageLightbox'
@@ -26,6 +26,27 @@ export function Artifacts({
   onOpenPreview: (server: PreviewServer) => void
   onAsk?: (text: string) => void
 }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = scroller.current
+    if (!root) return
+    // Fetch near the panel, so a long gallery does not spend the first connection slots on distant rows.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue
+          const image = target as HTMLImageElement
+          const thumb = image.dataset.artifactThumb
+          if (thumb) image.src = thumb
+          observer.unobserve(image)
+        }
+      },
+      { root, rootMargin: '480px 0px' },
+    )
+    for (const image of root.querySelectorAll('img[data-artifact-thumb]:not([src])')) observer.observe(image)
+    return () => observer.disconnect()
+  }, [artifacts])
+
   if (artifacts.length === 0 && changes.length === 0 && previews.length === 0)
     return (
       <EmptyState figure="camera" title="No artifacts yet" description="Screenshots, previews and files from this chat appear here.">
@@ -37,52 +58,59 @@ export function Artifacts({
       </EmptyState>
     )
   // The images among the artifacts share one lightbox, so opening one pages through the others.
-  const images: LightboxImage[] = artifacts
-    .filter((a) => a.src)
-    .map((a) => ({ id: a.id, src: a.src!, thumb: a.thumb, alt: a.name, caption: a.name, width: a.width, height: a.height, imageId: a.imageId }))
+  const images: LightboxImage[] = []
+  const tiles = artifacts.map((a) => {
+    const index = a.src ? images.length : undefined
+    const thumbnail = a.thumb ?? a.src
+    if (a.src) images.push({ id: a.id, src: a.src, thumb: a.thumb, alt: a.name, caption: a.name, width: a.width, height: a.height, imageId: a.imageId })
+    return (
+      <Tile
+        key={a.id}
+        image={index}
+        href={a.href}
+        thumb={(imageRef) =>
+          thumbnail && index !== undefined ? (
+            <img ref={imageRef} src={index < 3 ? thumbnail : undefined} data-artifact-thumb={index >= 3 ? thumbnail : undefined} alt="" decoding="async" className="size-full object-cover" />
+          ) : null
+        }
+        label={a.type}
+      >
+        {a.name}
+      </Tile>
+    )
+  })
   return (
-    <ImageLightbox images={images} label="Artifacts">
-      {/* shrink-0: clipping would otherwise let it shrink to the panel's height and cut the grid off instead of scrolling it. */}
-      <div className="@container shrink-0 overflow-hidden">
-        <ul className="-mr-px grid grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4">
-          {changes.length > 0 && (
-            <Tile onClick={onOpenChanges} thumb={() => <DiffThumb />} label={<Stat additions={sum(changes, 'additions')} deletions={sum(changes, 'deletions')} />} meta={`${changes.length} files`}>
-              Code changes
-            </Tile>
-          )}
-          {previews.map((server) => (
-            <Tile
-              key={server.url}
-              onClick={() => onOpenPreview(server)}
-              thumb={() => <PreviewThumb server={server} />}
-              label={
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />
-                  Running
-                </span>
-              }
-              meta={server.port ? `:${server.port}` : port(server.url)}
-            >
-              {server.name}
-            </Tile>
-          ))}
-          {artifacts.map((a) => {
-            const index = images.findIndex((i) => i.id === a.id)
-            return (
-              <Tile
-                key={a.id}
-                image={index >= 0 ? index : undefined}
-                href={a.href}
-                thumb={(imageRef) => (a.src ? <img ref={imageRef} src={a.thumb ?? a.src} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : null)}
-                label={a.type}
-              >
-                {a.name}
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <ImageLightbox images={images} label="Artifacts">
+        {/* shrink-0: clipping would otherwise let it shrink to the panel's height and cut the grid off instead of scrolling it. */}
+        <div className="@container shrink-0 overflow-hidden">
+          <ul className="-mr-px grid grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4">
+            {changes.length > 0 && (
+              <Tile onClick={onOpenChanges} thumb={() => <DiffThumb />} label={<Stat additions={sum(changes, 'additions')} deletions={sum(changes, 'deletions')} />} meta={`${changes.length} files`}>
+                Code changes
               </Tile>
-            )
-          })}
-        </ul>
-      </div>
-    </ImageLightbox>
+            )}
+            {previews.map((server) => (
+              <Tile
+                key={server.url}
+                onClick={() => onOpenPreview(server)}
+                thumb={() => <PreviewThumb server={server} />}
+                label={
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />
+                    Running
+                  </span>
+                }
+                meta={server.port ? `:${server.port}` : port(server.url)}
+              >
+                {server.name}
+              </Tile>
+            ))}
+            {tiles}
+          </ul>
+        </div>
+      </ImageLightbox>
+    </div>
   )
 }
 

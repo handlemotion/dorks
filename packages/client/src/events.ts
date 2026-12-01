@@ -1,4 +1,4 @@
-import { emptyView, fold, type ClientEvent, type DorkView } from "@dorks/shared";
+import { emptyView, fold, foldHistory, type ClientEvent, type DorkView } from "@dorks/shared";
 import type { Api } from "./http.ts";
 import { ApiError } from "./http.ts";
 import type { Store } from "./store.ts";
@@ -48,7 +48,7 @@ const EMPTY: EventsState = { view: emptyView(), loading: true, canLoadMore: fals
  *
  * A growing assistant message keeps ONE row whose text grows in place (same seq), so the tail re-reads from `lastSeq - 1`
  * (`after` is exclusive) and a row that comes back with a seq at or below what was folded forces a re-fold from scratch;
- * `fold` alone would ignore it. All network work runs one step at a time, so a tail can never overtake the first page.
+ * `fold` alone would ignore it. Tail reads and live rows run one step at a time, so they cannot overtake the first page.
  */
 export class EventsFeed implements Store<EventsState> {
   private state = EMPTY;
@@ -162,19 +162,22 @@ export class EventsFeed implements Store<EventsState> {
     if (!this.started || !this.hasMore || this.loadingMore) return;
     this.loadingMore = true;
     this.publish();
-    this.enqueue(async () => {
-      try {
-        const page = await this.api.events(this.dorkId, { before: this.oldest, limit: this.olderPageSize });
-        this.upsert(page.events);
-        this.hasMore = page.hasMore;
-        this.error = undefined;
-      } catch (e) {
-        this.fail(e);
-      } finally {
-        this.loadingMore = false;
-        this.publish();
-      }
-    });
+    void this.readOlder(this.oldest);
+  }
+
+  /** An exclusive older page and a live tail read cover separate ends of the transcript. Fold either as it arrives. */
+  private async readOlder(before: number) {
+    try {
+      const page = await this.api.events(this.dorkId, { before, limit: this.olderPageSize });
+      this.upsert(page.events);
+      this.hasMore = page.hasMore;
+      this.error = undefined;
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.loadingMore = false;
+      this.publish();
+    }
   }
 
   /**
@@ -268,11 +271,10 @@ export class EventsFeed implements Store<EventsState> {
     }
     if (refold) {
       const all = [...this.bySeq.values()].sort((a, b) => a.seq - b.seq);
-      let v = emptyView();
-      for (const e of all.slice(0, -1)) v = fold(v, e);
-      this.beforeLast = v;
-      const last = all.at(-1);
-      this.folded = keepUnchanged(this.folded, last ? fold(v, last) : v);
+      const last = all.pop();
+      this.beforeLast = foldHistory(all);
+      const next = last ? fold(this.beforeLast, last) : this.beforeLast;
+      this.folded = keepUnchanged(this.folded, next);
     }
   }
 

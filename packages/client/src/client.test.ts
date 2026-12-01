@@ -184,6 +184,37 @@ describe("events feed", () => {
     expect(new Set(feed.getSnapshot().view.blocks.map((b) => b.id)).size).toBe(feed.getSnapshot().view.blocks.length); // no duplicates
   });
 
+  it("loads older history while a live tail read is still in flight", async () => {
+    const dork = await createIdleDork();
+    for (let i = 0; i < 10; i++) server.append(dork, { type: "user_message", text: `m${i}` });
+    let tailStarted = false;
+    let releaseTail = () => {};
+    const heldTail = new Promise<void>((resolve) => {
+      releaseTail = resolve;
+    });
+    const c = connect({
+      pageSize: 4,
+      fetch: async (url, init) => {
+        if (new URL(String(url)).searchParams.has("after")) {
+          tailStarted = true;
+          await heldTail;
+        }
+        return fetch(url, init);
+      },
+    });
+    const feed = watch(c.events(dork));
+    await waitFor(() => feed.getSnapshot().canLoadMore, "newest page");
+    try {
+      feed.requestTail();
+      await waitFor(() => tailStarted, "tail request started");
+      feed.loadMore();
+      const page = await waitFor(() => !feed.getSnapshot().loadingMore && feed.getSnapshot().view, "older page while tail is held", 400);
+      expect(page.blocks).toContainEqual(expect.objectContaining({ text: "m0" }));
+    } finally {
+      releaseTail();
+    }
+  });
+
   it("shows a sent message immediately, then swaps in the confirmed row without duplicating it", async () => {
     const dork = await createIdleDork();
     const c = connect();

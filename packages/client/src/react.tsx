@@ -77,7 +77,12 @@ export function useDorks(archived = false): Dork[] | undefined {
 
 /** `undefined` while loading, `null` when it does not exist. */
 export function useDork(dorkId: string): Dork | null | undefined {
-  return useStore(useDorksClient().dork(dorkId)).data;
+  return useDorkState(dorkId).data;
+}
+
+/** The session read, including whether its data is still the sidebar's partial row. */
+export function useDorkState(dorkId: string): QueryState<Dork | null> {
+  return useStore(useDorksClient().dork(dorkId));
 }
 
 /** Who this client is to the server (docs/cloud.md); `undefined` while loading or on an older server. */
