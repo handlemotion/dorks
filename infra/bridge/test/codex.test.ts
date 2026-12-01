@@ -274,4 +274,17 @@ describe("Codex with a ChatGPT sign-in in its home", () => {
     expect(JSON.stringify(s.transport.events())).not.toMatch(/first-access-token|fresh-access-1/);
     expect(s.logs.join(" ")).not.toMatch(/first-access-token|fresh-access-1/);
   });
+
+  it("resumes a Dorks-signed-in thread when the first account read after a restart fails", async () => {
+    const codexAuth = { accessToken: "first-access-token", accountId: "acct_test", planType: "plus" };
+    const first = await setup(undefined, undefined, null, {}, undefined, false, undefined, { codexAuth });
+    await waitFor(() => first.transport.of("ready")[0], "first ready");
+    await first.bridge.stop(500);
+    const next = await setup(first.home, first.state, "thr_fake", { FAKE_CODEX_ACCOUNT_READ_FAIL_ONCE: "1" }, undefined, false, undefined, { codexAuth });
+    next.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "continue the conversation" } }]);
+    await waitFor(() => next.transport.of("ready")[0] || next.transport.of("codex_issue")[0], "resumed or reported a startup issue");
+    expect(next.transport.of("codex_issue")).toEqual([]);
+    await waitFor(() => JSON.stringify(next.transport.events()).includes("Done: continue the conversation"), "queued turn after the wake");
+    expect(next.transport.events().find((e) => (e.raw as { subtype?: string }).subtype === "init")?.raw).toMatchObject({ session_id: "thr_fake" });
+  });
 });

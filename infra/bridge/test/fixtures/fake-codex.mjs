@@ -22,6 +22,7 @@ let turnId = 0;
 let active = false;
 /** Signed in with a token the bridge supplied (`chatgptAuthTokens`), in memory only like the real app-server. */
 let tokenLogin = null;
+let failAccountRead = process.env.FAKE_CODEX_ACCOUNT_READ_FAIL_ONCE === "1";
 let experimental = false;
 let activeTurn = null;
 /** Appends one line to the report's log: what the bridge sent (thread settings, turn input, steers). */
@@ -148,7 +149,13 @@ const handlers = {
     note({ method: "login", accessToken: m.params.accessToken, accountId: m.params.chatgptAccountId });
     reply({ type: "chatgptAuthTokens" });
   },
-  "account/read": (m, reply) => reply({ account: tokenLogin || existsSync(auth) ? { type: "chatgpt", planType: "plus" } : null, requiresOpenaiAuth: true }),
+  "account/read": (m, reply) => {
+    if (failAccountRead) {
+      failAccountRead = false;
+      return send({ id: m.id, error: { code: -32603, message: "workspace routing discovery failed" } });
+    }
+    reply({ account: tokenLogin || existsSync(auth) ? { type: "chatgpt", planType: "plus" } : null, requiresOpenaiAuth: true });
+  },
   "model/list": (m, reply) => reply({ data: models(), nextCursor: null }),
   "thread/start": startThread,
   "thread/resume": (m, reply) => (existsSync(thread) ? reply({ thread: { id: "thr_fake" } }) : send({ id: m.id, error: { code: -32602, message: "thread not found" } })),
