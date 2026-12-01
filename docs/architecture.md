@@ -250,6 +250,11 @@ Every agent speaks Claude Code's stream-json to the server; the other adapters t
 | Tool calls | as they are | mapped onto Claude's names (`Bash`, `Edit`/`Write` with the diff, `WebSearch`, `mcp__server__tool`, the plan as `TodoWrite`) |
 | Secure inputs | `PreToolUse` fills a secure-input reference in a tool's input ([secure inputs](secure-inputs.md)) | not available: Codex cannot rewrite a tool's input from outside |
 
+All four harnesses use the Dorks MCP `ask_user` tool for clarification. A call publishes a question card through the existing
+tool transcript and returns immediately. The user can choose an option, type an answer or skip each question. Replies are regular
+chat messages that carry the card's reference and question text, so both transports deliver them through the ordinary message
+path and replay closes the original card.
+
 ### Cloud sessions (`S2Transport`)
 
 A box of a cloud workspace (Free or Teams) runs the same bridge with `DORKS_TRANSPORT=s2` and `DORKS_WORKER_URL`: nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (handlemotion/dorks-cloud, `docs/org-runtime.md` and `docs/realtime.md`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.

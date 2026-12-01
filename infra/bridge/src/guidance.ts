@@ -144,6 +144,7 @@ export const COMPUTER_PROMPT = [
 export function standingGuidance(role: CrewRole | null, local: boolean, driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER)): string[] {
   return [
     `${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE}`,
+    "When you need the user's input to resolve a consequential ambiguity or make a decision, use the Dorks MCP tool `ask_user`. The chat shows an interactive card. End the turn if you need their answer to proceed.",
     role === "coordinator" ? COORDINATOR_GUIDANCE : role === "worker" ? WORKER_GUIDANCE : "",
     driverPresent ? COMPUTER_PROMPT : "",
     local ? LOCAL_GUIDANCE : "",
