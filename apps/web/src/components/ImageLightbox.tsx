@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MessageSquarePlusIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MessageSquarePlusIcon, XIcon } from 'lucide-react'
 import * as Lightbox from '@ramka/react/lightbox'
 import type { CommentThread } from '@dorks/shared'
 import { toast } from 'sonner'
 import { copyImage, downloadImage } from '../lib/images'
+import { useCopyFeedback } from '../lib/useCopyFeedback'
 import { PreviewMarks } from './preview/PreviewMarks'
 import type { Rect } from './preview/useOverlay'
 import { Rail, RailDivider, ToolButton } from './PreviewBrowser'
@@ -210,16 +211,7 @@ function Toolbar(props: { image?: LightboxImage; multiple: boolean; comments: nu
           {image && (
             <>
               <RailDivider />
-              <ToolButton
-                label="Copy Image"
-                icon={<CopyIcon />}
-                onClick={() =>
-                  void copyImage(image.src).then(
-                    () => toast.success('Image copied'),
-                    () => toast.error('Could not copy the image'),
-                  )
-                }
-              />
+              <CopyImageButton key={image.id} src={image.src} />
               <ToolButton
                 label="Download Image"
                 icon={<DownloadIcon />}
@@ -237,6 +229,22 @@ function Toolbar(props: { image?: LightboxImage; multiple: boolean; comments: nu
         </Rail>
       </div>
     </div>
+  )
+}
+
+function CopyImageButton({ src }: { src: string }) {
+  const { copied, markCopied } = useCopyFeedback()
+  return (
+    <>
+      <ToolButton
+        label={copied ? 'Copied' : 'Copy Image'}
+        icon={copied ? <CheckIcon /> : <CopyIcon />}
+        onClick={() => void copyImage(src).then(markCopied, () => toast.error('Could not copy the image'))}
+      />
+      <span role="status" className="sr-only">
+        {copied ? 'Image copied' : ''}
+      </span>
+    </>
   )
 }
 

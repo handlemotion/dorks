@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CopyIcon, SearchIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, SearchIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@dorks/ui/cn'
 import type { RunView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
+import { useCopyFeedback } from '../../lib/useCopyFeedback'
 import { EmptyState } from '../EmptyState'
+import { Tip } from '../Tip'
 
 const lineTone = (l: string) =>
   /^\s*(E:|error\b|fatal\b|npm ERR!)/i.test(l) ? 'bg-destructive/7 text-destructive' : /^\s*(W:|warn(ing)?\b)/i.test(l) ? 'bg-amber-500/8 text-amber-800 dark:text-amber-300' : ''
@@ -15,6 +17,8 @@ export function RunLog({ buildId, run }: { buildId: string; run: RunView }) {
   const client = useDorksClient()
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
+  const { copied, markCopied } = useCopyFeedback()
+  const copyLabel = copied ? 'Copied' : 'Copy the output'
   const live = run.status === 'queued' || run.status === 'running'
   const box = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
@@ -54,9 +58,20 @@ export function RunLog({ buildId, run }: { buildId: string; run: RunView }) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <Button size="icon-sm" variant="ghost" aria-label="Copy the output" disabled={!text} onClick={() => void navigator.clipboard.writeText(text).then(() => toast('Copied the output.'))}>
-          <CopyIcon />
-        </Button>
+        <Tip label={copyLabel}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={copyLabel}
+            disabled={!text}
+            onClick={() => void navigator.clipboard.writeText(text).then(markCopied, () => toast.error('Could not copy the output'))}
+          >
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </Button>
+        </Tip>
+        <span role="status" className="sr-only">
+          {copied ? 'Output copied' : ''}
+        </span>
       </div>
       <div
         ref={box}
