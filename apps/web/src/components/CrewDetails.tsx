@@ -146,11 +146,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     if (key === 'artifacts') {
       const shown = previews.find((p) => p.url === preview)
       if (shown) return <PreviewBrowser server={shown} onBack={() => setPreview(undefined)} />
-      return (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <Artifacts artifacts={artifacts} changes={[]} previews={previews} onOpenChanges={() => {}} onOpenPreview={(s) => setPreview(s.url)} />
-        </div>
-      )
+      return <Artifacts artifacts={artifacts} changes={[]} previews={previews} onOpenChanges={() => {}} onOpenPreview={(s) => setPreview(s.url)} />
     }
     return open && workers.some((w) => w.id === open) ? (
       <WorkerPanel id={open} dork={dork} onClose={() => setOpen(undefined)} />

@@ -10,6 +10,8 @@ export interface QueryState<T> {
   status: "loading" | "ready" | "error";
   data: T | undefined;
   error: ApiError | undefined;
+  /** A partial row from a list while this query gets its own data. */
+  seeded?: boolean;
 }
 
 export interface QueryOptions {
@@ -91,7 +93,11 @@ export class Query<T> implements Store<QueryState<T>> {
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     this.idleSince = undefined;
-    if (this.listeners.size === 1 && !this.inflight && Date.now() - this.fetchedAt > FRESH_MS) void this.refresh();
+    if (this.listeners.size === 1) {
+      // A prefetch invalidated before the panel subscribed may already have read the old data.
+      if (this.inflight && this.gen <= this.staleGen) this.dirty = true;
+      else if (!this.inflight && Date.now() - this.fetchedAt > FRESH_MS) void this.refresh();
+    }
     return () => {
       this.listeners.delete(listener);
       if (this.listeners.size > 0) return;
@@ -121,7 +127,7 @@ export class Query<T> implements Store<QueryState<T>> {
   /** Data to show until the first read lands (a row of a list already loaded); ignored once the server answered. */
   seed(data: T) {
     if (this.base.data !== undefined || this.base.status !== "loading") return;
-    this.base = { status: "ready", data, error: undefined };
+    this.base = { status: "ready", data, error: undefined, seeded: true };
     this.publish();
   }
 

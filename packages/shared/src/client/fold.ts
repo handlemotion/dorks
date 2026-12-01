@@ -349,11 +349,23 @@ function endTasks(v: DorkView) {
   v.blocks = v.blocks.map((b) => (b.kind === "tool" && b.task?.status === "running" ? { ...b, task: { ...b.task, status: "stopped" } } : b));
 }
 
+function applyEvent(view: DorkView, e: ClientEvent) {
+  view.lastSeq = e.seq;
+  const handle = HANDLERS[e.type] as ((v: DorkView, e: ClientEvent) => void) | undefined;
+  handle?.(view, e);
+}
+
 /** Pure + idempotent: events at or below lastSeq are ignored, so replays can never duplicate output. */
 export function fold(view: DorkView, e: ClientEvent): DorkView {
   if (e.seq <= view.lastSeq) return view;
-  const v: DorkView = { ...view, lastSeq: e.seq, blocks: [...view.blocks] };
-  const handle = HANDLERS[e.type] as ((v: DorkView, e: ClientEvent) => void) | undefined;
-  handle?.(v, e);
-  return v;
+  const next = { ...view, blocks: [...view.blocks] };
+  applyEvent(next, e);
+  return next;
+}
+
+/** Fold an ordered history in one private view, without copying its growing block list after every event. */
+export function foldHistory(events: readonly ClientEvent[]): DorkView {
+  const view = emptyView();
+  for (const event of events) if (event.seq > view.lastSeq) applyEvent(view, event);
+  return view;
 }

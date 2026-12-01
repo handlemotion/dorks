@@ -3,7 +3,6 @@ import { ActivityIcon, BotIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullReques
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
-import { preloadDiffs } from './diffs'
 import { BAR_BUTTON, PreviewBrowser, useShownServers, type PreviewSession } from './PreviewBrowser'
 import { Tip } from './Tip'
 import { EmptyState } from './EmptyState'
@@ -75,8 +74,6 @@ export function ChatDetails({
 }) {
   const tabs = useOpenTabs(sessionId)
   const { open } = tabs
-  // The diff code is not part of the app's start; fetch it once the page is idle, before a PR or an edit is opened.
-  useEffect(preloadDiffs, [])
   // A turn's card in the thread asks for its work: bring Progress up (also when the card opened this panel).
   const { reveal } = useProgress()
   useEffect(() => {
@@ -137,11 +134,11 @@ export function ChatDetails({
     handledVerificationRun = runAsk.n
   }, [runAsk, open])
   const runId = data.verificationRun?.id
-  const seenRun = useRef(runId)
+  const seenRun = useRef({ id: runId, loading: data.transcriptLoading })
   useEffect(() => {
-    if (runId && runId !== seenRun.current) open('preview')
-    seenRun.current = runId
-  }, [runId, open])
+    if (!seenRun.current.loading && runId && runId !== seenRun.current.id) open('preview')
+    seenRun.current = { id: runId, loading: data.transcriptLoading }
+  }, [runId, data.transcriptLoading, open])
   const previewAsk = usePreviewRequest()
   useEffect(() => {
     if (previewAsk.n !== handledPreview && previewAsk.url) {
@@ -208,10 +205,12 @@ export function ChatDetails({
     const listed = prs.find((p) => p.url === url)
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {isHeadline ? (
+        {data.usePullRequest && !(isHeadline && data.pullRequest) ? (
+          <LivePrPanel url={url} state={listed?.state} usePr={data.usePullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
+        ) : isHeadline ? (
           <PullRequestPanel changes={changes} pr={data.pr} pullRequest={data.pullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
         ) : (
-          <OtherPr url={url} state={listed?.state} usePr={data.usePullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
+          <PullRequestPanel changes={[]} pr={listed ?? { url }} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
         )}
       </div>
     )
@@ -245,16 +244,14 @@ export function ChatDetails({
         return openPreview ? (
           <PreviewBrowser server={openPreview} onBack={() => setPreview(undefined)} onGrab={onGrab} session={previewSession} />
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <Artifacts
-              artifacts={data.artifacts ?? []}
-              changes={changes}
-              previews={data.previews ?? []}
-              onOpenChanges={() => open(headline ? `pr:${headline}` : 'changes')}
-              onOpenPreview={(s) => setPreview(s.url)}
-              onAsk={onAsk}
-            />
-          </div>
+          <Artifacts
+            artifacts={data.artifacts ?? []}
+            changes={changes}
+            previews={data.previews ?? []}
+            onOpenChanges={() => open(headline ? `pr:${headline}` : 'changes')}
+            onOpenPreview={(s) => setPreview(s.url)}
+            onAsk={onAsk}
+          />
         )
       case 'changes':
         return (
@@ -293,8 +290,9 @@ export function ChatDetails({
             <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
               {tabs.keys.map((key) => {
                 const { icon, text, title } = label(key)
+                const onIntent = key.startsWith('pr:') && key !== tabs.selected ? () => data.prefetchPullRequest?.(key.slice(3)) : undefined
                 return (
-                  <OpenTab key={key} value={key} icon={icon} title={title} onClose={() => tabs.close(key)}>
+                  <OpenTab key={key} value={key} icon={icon} title={title} onClose={() => tabs.close(key)} onIntent={onIntent}>
                     {text}
                   </OpenTab>
                 )
@@ -313,11 +311,21 @@ export function ChatDetails({
               </Tip>
             )}
           </div>
-          {tabs.keys.map((key) => (
-            <TabsContent key={key} value={key} className="flex min-h-0 flex-col">
-              {panel(key)}
-            </TabsContent>
-          ))}
+          {tabs.keys.map((key) => {
+            const waitingForMessages = data.transcriptLoading && (key === 'preview' || key === 'progress' || key.startsWith('agent:'))
+            const waitingForArtifacts = key === 'artifacts' && data.artifactsLoading && !data.artifacts?.length && !data.previews?.length && !changes.length
+            return (
+              <TabsContent key={key} value={key} className="flex min-h-0 flex-col">
+                {waitingForMessages || waitingForArtifacts ? (
+                  <p className="px-(--details-text) pt-5 text-sm text-muted-foreground" role="status">
+                    {waitingForMessages ? 'Loading messages…' : 'Loading artifacts…'}
+                  </p>
+                ) : (
+                  panel(key)
+                )}
+              </TabsContent>
+            )
+          })}
         </Tabs>
       </aside>
     </>
@@ -328,12 +336,14 @@ export function ChatDetails({
  * An open tab: the same 28px box selected or not (nothing moves), a grey fill when selected, a lighter one on hover. On hover (or
  * keyboard focus) its icon gives way to an X in the same spot that closes it; a middle click closes it too.
  */
-export function OpenTab({ value, icon, title, onClose, children }: { value: string; icon: ReactNode; title: string; onClose: () => void; children: ReactNode }) {
+export function OpenTab({ value, icon, title, onClose, onIntent, children }: { value: string; icon: ReactNode; title: string; onClose: () => void; onIntent?: () => void; children: ReactNode }) {
   return (
     <div className="group/tab relative flex-none">
       <TabsTrigger
         value={value}
         title={title}
+        onPointerEnter={onIntent}
+        onFocus={onIntent}
         className={`${TAB_CLASS} max-w-48 group-hover/tab:text-foreground dark:group-hover/tab:text-foreground group-hover/tab:not-data-active:bg-foreground/[0.04]`}
         onAuxClick={(e) => {
           if (e.button === 1) onClose()
@@ -371,8 +381,8 @@ function LivePrIcon({ url, usePr }: { url: string; usePr: (url: string) => PullR
   return <PrIcon state={view?.state} draft={view?.draft} />
 }
 
-/** A PR of the session other than its headline: read live through the host's hook when there is one. */
-function OtherPr({
+/** Only the open PR panel needs GitHub’s full view. */
+function LivePrPanel({
   url,
   state,
   usePr,
@@ -382,12 +392,12 @@ function OtherPr({
 }: {
   url: string
   state?: PrStatusState
-  usePr?: (url: string) => PullRequestPanelData | undefined
+  usePr: (url: string) => PullRequestPanelData | undefined
   stack?: PrStackEntry[]
   onOpenPr: (url: string) => void
   onAsk?: (text: string) => void
 }) {
-  const live = usePr?.(url)
+  const live = usePr(url)
   const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined
   return <PullRequestPanel changes={[]} pr={{ url, number, state }} pullRequest={live} stack={stack} onOpenPr={onOpenPr} onAsk={onAsk} />
 }
