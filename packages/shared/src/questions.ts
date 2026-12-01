@@ -2,28 +2,21 @@ import { z } from "zod";
 
 /** A question card rides the tool transcript on both the socket and cloud transports. */
 export const QUESTION_TOOL = "DorksQuestion";
-export const questionRequest = z.strictObject({
-  questions: z
-    .array(
-      z.strictObject({
-        question: z.string().trim().min(1).max(400),
-        options: z
-          .array(
-            z.strictObject({
-              label: z.string().trim().min(1).max(100),
-              description: z.string().trim().min(1).max(240).optional(),
-            }),
-          )
-          .min(2)
-          .max(5)
-          .refine((options) => new Set(options.map((option) => option.label)).size === options.length, "Option labels must be unique.")
-          .optional(),
-      }),
-    )
-    .min(1)
-    .max(4),
-});
-export type Question = z.infer<typeof questionRequest>["questions"][number];
+const options = z
+  .array(
+    z.strictObject({
+      label: z.string().trim().min(1).max(100),
+      description: z.string().trim().min(1).max(240).optional(),
+    }),
+  )
+  .min(2)
+  .max(5)
+  .refine((choices) => new Set(choices.map((choice) => choice.label)).size === choices.length, "Option labels must be unique.");
+const question = z.strictObject({ question: z.string().trim().min(1).max(400), options });
+export const questionRequest = z.strictObject({ questions: question.array().min(1).max(4) });
+/** Older transcripts can still contain open-ended questions. */
+export const questionTranscript = questionRequest.extend({ questions: question.extend({ options: options.optional() }).array().min(1).max(4) });
+export type Question = z.infer<typeof questionTranscript>["questions"][number];
 
 const replyHeader = /^> (Answered|Skipped) your questions \(([0-9a-f-]{36})\)\n\n/;
 

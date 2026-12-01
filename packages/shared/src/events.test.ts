@@ -1,4 +1,4 @@
-import { QUESTION_TOOL, questionReply } from "./questions.ts";
+import { QUESTION_TOOL, questionReply, questionRequest, questionTranscript } from "./questions.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { clientEvent, type ClientEvent } from "./events.ts";
 import { emptyView, fold } from "./client/fold.ts";
@@ -39,4 +39,10 @@ it("settles named card submissions and associates an ordinary chat reply with th
     [other, "answered"],
     [latest, "replied"],
   ]);
+});
+
+it("requires options for new question cards and still reads open-ended cards from history", () => {
+  const request = { questions: [{ question: "Where should the summary go?" }] };
+  expect(questionRequest.safeParse(request).success).toBe(false);
+  expect(questionTranscript.safeParse(request).success).toBe(true);
 });

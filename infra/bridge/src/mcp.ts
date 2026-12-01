@@ -89,7 +89,7 @@ const TOOLS: Tool[] = [
     title: "Ask the user a question",
     description:
       "Show a question card in this chat when a meaningful decision, missing information, or uncertainty calls for the user's input. " +
-      "Group related questions in one call. Give concise choices with optional descriptions, or omit options for an open question. " +
+      "Group related multiple-choice questions in one call. Give concise choices with optional descriptions. Ask open-ended questions in a normal chat message. " +
       "The user can choose an option, skip, or reply directly in chat. Ask for credentials only through the dedicated secure-input tool.",
     inputSchema: {
       type: "object",

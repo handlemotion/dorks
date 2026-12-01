@@ -85,21 +85,22 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>Questions</span>
         {questions.length > 1 && (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center">
             <Button type="button" size="icon-xs" variant="ghost" aria-label="Previous question" disabled={pending || submitted || index === 0} onClick={() => go(index - 1)}>
               <ChevronLeftIcon aria-hidden />
             </Button>
             <span className="sr-only">
               Question {index + 1} of {questions.length}. {answers.filter(Boolean).length} answered.
             </span>
-            <span aria-hidden className="flex items-center gap-1.5">
+            <span aria-hidden className="flex items-center">
               {questions.map((_, i) => (
-                <span
-                  key={i}
-                  data-current={i === index}
-                  data-answered={Boolean(answers[i])}
-                  className="size-1.5 rounded-full border border-muted-foreground data-[answered=true]:border-primary data-[answered=true]:bg-primary data-[current=true]:outline data-[current=true]:outline-offset-2 data-[current=true]:outline-muted-foreground"
-                />
+                <span key={i} className="grid size-6 place-items-center">
+                  <span
+                    data-current={i === index}
+                    data-answered={Boolean(answers[i])}
+                    className="size-1.5 rounded-full border border-muted-foreground data-[answered=true]:border-primary data-[answered=true]:bg-primary data-[current=true]:outline data-[current=true]:outline-offset-2 data-[current=true]:outline-muted-foreground"
+                  />
+                </span>
               ))}
             </span>
             <Button type="button" size="icon-xs" variant="ghost" aria-label="Next question" disabled={pending || submitted || last} onClick={() => go(index + 1)}>
@@ -126,12 +127,17 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
               onClick={() => save(option.label)}
               className="h-auto min-h-8 justify-start gap-4 py-1.5 text-left whitespace-normal"
             >
-              <Kbd aria-hidden>{i + 1}</Kbd>
+              <Kbd
+                aria-hidden
+                data-selected={selected}
+                className="grid h-5 w-5 shrink-0 place-items-center p-0 text-center tabular-nums data-[selected=true]:bg-primary data-[selected=true]:text-primary-foreground dark:data-[selected=true]:bg-primary"
+              >
+                {selected ? <CheckIcon /> : i + 1}
+              </Kbd>
               <span className="min-w-0 flex-1 wrap-anywhere">
                 {option.label}
                 {option.description && <span className="block text-xs font-normal text-muted-foreground">{option.description}</span>}
               </span>
-              {selected && <CheckIcon aria-hidden />}
             </Button>
           )
         })}

@@ -1,7 +1,7 @@
 import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
 import type { InputField } from "../inputs.ts";
-import { parseQuestionReply, QUESTION_TOOL, questionRequest, type Question } from "../questions.ts";
+import { parseQuestionReply, QUESTION_TOOL, questionTranscript, type Question } from "../questions.ts";
 import type { ShipView } from "../ship.ts";
 import type { ChatRun, VerificationRun } from "../builds.ts";
 import type { DraftChanges } from "../buildDiff.ts";
@@ -188,7 +188,7 @@ const HANDLERS: Handlers = {
   },
   tool_use(v, e) {
     if (e.name === QUESTION_TOOL) {
-      const request = questionRequest.safeParse(e.input);
+      const request = questionTranscript.safeParse(e.input);
       if (request.success) {
         v.blocks.push({ kind: "question", id: e.toolId, questions: request.data.questions, status: "pending", at: e.ts });
         return;

@@ -251,8 +251,9 @@ Every agent speaks Claude Code's stream-json to the server; the other adapters t
 | Secure inputs | `PreToolUse` fills a secure-input reference in a tool's input ([secure inputs](secure-inputs.md)) | not available: Codex cannot rewrite a tool's input from outside |
 
 All four harnesses use the Dorks MCP `ask_user` tool for clarification. A call publishes a question card through the existing
-tool transcript and returns immediately. The user can choose an option, skip a question, or reply directly in chat. Card submissions
-carry their reference and question text in an ordinary chat message. A direct reply settles the latest open card.
+tool transcript and returns immediately. Cards contain multiple-choice questions. Agents ask open-ended questions in chat. The user can choose an option, skip a question, or reply
+directly in chat. Card submissions carry their reference and question text in an ordinary chat message. A direct reply settles
+the latest open card.
 
 ### Cloud sessions (`S2Transport`)
 
