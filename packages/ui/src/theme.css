@@ -419,7 +419,7 @@ html.dark [data-slot="dialog-footer"] {
   background: var(--muted);
 }
 
-[data-slot="sheet-content"][data-mobile="true"] {
+[data-sidebar="sidebar"][data-mobile="true"] {
   background-color: var(--background);
 }
 

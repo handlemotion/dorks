@@ -29,8 +29,9 @@ export type Chat = {
   /** Dork id, passed through as the `dork` search param of the chat route. */
   id: string
   title: string
-  /** `owner/name`; the sidebar groups chats by it. */
+  /** `owner/name`; the sidebar groups sessions without a build by repository. */
   repo?: string
+  buildId?: string | null
   /** Where it runs: a repository's local sessions are a section of their own (docs/local-dorks.md). Absent: cloud. */
   location?: DorkLocation
   /** Something is moving in this chat. */

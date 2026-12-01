@@ -38,8 +38,8 @@ import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
 import { latestTasks, progressStore, progressTurns } from '../../../lib/progress'
 import { useMarkRead } from '../../../lib/markRead'
-import type { Environment, EnvironmentBuild } from '../../../components/EnvironmentPicker'
-import { initialEnvironment, rememberEnvironment } from '../../../lib/lastEnvironment'
+import type { Environment } from '../../../components/EnvironmentPicker'
+import { initialEnvironment, rememberEnvironment, sessionBuilds } from '../../../lib/lastEnvironment'
 import { withImages, Composer, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
 import { lastModel, rememberModel, type ModelChoice as Choice } from '../../../lib/lastModel'
 import { startingEffort } from '../../../lib/effort'
@@ -57,11 +57,11 @@ import { THUMB_WIDTH } from '../../../lib/images'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
 export const Route = createFileRoute('/_conn/_app/dorks')({
-  // `repo` preselects the new session's repository and `location` where it runs (the sidebar's + beside a repository group); `mode` its
-  // mode (the Nerds group's +).
-  validateSearch: (s: Record<string, unknown>): { dork?: string; repo?: string; location?: DorkLocation; mode?: DorkMode } => ({
+  // The sidebar's creation links can preset the new session's environment, location or mode.
+  validateSearch: (s: Record<string, unknown>): { dork?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode } => ({
     ...(typeof s.dork === 'string' ? { dork: s.dork } : {}),
     ...(typeof s.repo === 'string' ? { repo: s.repo } : {}),
+    ...(typeof s.buildId === 'string' || s.buildId === null ? { buildId: s.buildId } : {}),
     ...(isDorkLocation(s.location) ? { location: s.location } : {}),
     ...(isDorkMode(s.mode) ? { mode: s.mode } : {}),
   }),
@@ -79,7 +79,9 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
-  const { dork: selected, repo: presetRepo, location: presetLocation, mode: presetMode } = Route.useSearch()
+  const { dork: selected, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = Route.useSearch()
+  // A fresh visit resets the presets and focuses the composer, even when the link points to the current URL.
+  const visit = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.href })
   const navigate = Route.useNavigate()
   const setSelected = (id: string) => void navigate({ search: { dork: id } })
   const settings = useSettings()
@@ -117,8 +119,10 @@ function Dorks() {
             <div className="mx-auto flex w-full max-w-[790px] flex-col gap-6">
               <h2 className="sr-only">What should we work on?</h2>
               <NewDork
-                key={`${presetRepo}:${presetLocation}:${presetMode}`}
+                key={visit}
+                visit={visit}
                 initialRepo={presetRepo}
+                initialBuildId={presetBuild}
                 initialLocation={presetLocation}
                 initialMode={presetMode}
                 onCreated={setSelected}
@@ -250,7 +254,9 @@ function AgentNotice({ provider }: { provider: AgentProvider }) {
 }
 
 function NewDork({
+  visit,
   initialRepo,
+  initialBuildId,
   initialLocation,
   initialMode,
   onCreated,
@@ -260,8 +266,10 @@ function NewDork({
   codexReady,
   antigravityReady,
 }: {
+  visit: string
   initialRepo?: string
-  /** Where the session runs, preset by a repository group's + (a local group starts a local session); else the owner's default. */
+  initialBuildId?: string | null
+  /** Where the session runs, preset by a sidebar link or left to the owner's default. */
   initialLocation?: DorkLocation
   initialMode?: DorkMode
   onCreated: (id: string) => void
@@ -273,18 +281,17 @@ function NewDork({
   codexReady: boolean
   antigravityReady: boolean
 }) {
-  // Each visit to the page (New session in the sidebar, even when already here) puts the cursor in the box.
-  const visit = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.href })
   const { actions } = useDorksClient()
   const settings = useSettings()
   const dorks = useDorks()
   const builds = useBuilds()
   // A session starts in a repository, so only built builds that hold one are offered.
-  const built: EnvironmentBuild[] = (builds ?? []).filter((b) => b.image && b.repos.length > 0).map((b) => ({ id: b.id, name: b.name, repos: b.repos.map((r) => r.repo) }))
+  const built = sessionBuilds(builds)
   const repositories = useNewSessionRepos(dorks)
   const [picked, setPicked] = useState<Environment | undefined>(undefined)
   // A picked build that is gone (deleted, or its image removed) falls back like an unpicked one.
-  const env = picked && (picked.buildId === null || built.some((b) => b.id === picked.buildId)) ? picked : initialEnvironment(built, repositories, initialRepo, settings?.defaultBuildId, dorks)
+  const env =
+    picked && (picked.buildId === null || built.some((b) => b.id === picked.buildId)) ? picked : initialEnvironment(built, repositories, initialRepo, settings?.defaultBuildId, dorks, initialBuildId)
   const { buildId, repo } = env
   const location = useNewSessionLocation(initialLocation)
   const local = location?.value === 'local'
@@ -338,7 +345,7 @@ function NewDork({
                 })
               ).id,
             )
-            if (mode === 'code') rememberEnvironment({ buildId, repo: repo.trim() })
+            if (mode === 'code') rememberEnvironment({ buildId: local ? null : buildId, repo: repo.trim() })
             setMessage('')
           })
         }
