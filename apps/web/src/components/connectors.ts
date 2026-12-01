@@ -1,5 +1,25 @@
 import type { McpServerInput } from '@dorks/client'
-import { siAirtable, siBrave, siClickup, siCloudflare, siFigma, siGithub, siLinear, siNeon, siNotion, siPosthog, siRailway, siRender, siSentry, siStripe, siSupabase, siVercel } from 'simple-icons'
+import {
+  siAirtable,
+  siAtlassian,
+  siBrave,
+  siClickup,
+  siCloudflare,
+  siDatadog,
+  siFigma,
+  siGithub,
+  siGitlab,
+  siLinear,
+  siNeon,
+  siNotion,
+  siPosthog,
+  siRailway,
+  siRender,
+  siSentry,
+  siStripe,
+  siSupabase,
+  siVercel,
+} from 'simple-icons'
 
 export type Connector = KeyConnector | RemoteConnector
 
@@ -118,6 +138,15 @@ export const CONNECTORS: Connector[] = [
   },
   // Engineering
   {
+    id: 'gitlab',
+    kind: 'engineering',
+    name: 'GitLab',
+    by: 'GitLab',
+    description: 'Work with projects, issues and merge requests on GitLab.com',
+    icon: icon(siGitlab),
+    url: 'https://gitlab.com/api/v4/mcp',
+  },
+  {
     id: 'sentry',
     kind: 'engineering',
     name: 'Sentry',
@@ -127,6 +156,17 @@ export const CONNECTORS: Connector[] = [
     keyLabel: 'User auth token',
     keyUrl: 'https://sentry.io/settings/account/api/auth-tokens/',
     server: bearer('https://mcp.sentry.dev/mcp', 'Sentry-Bearer'),
+  },
+  {
+    id: 'datadog',
+    kind: 'engineering',
+    name: 'Datadog (US1)',
+    by: 'Datadog',
+    description: 'Investigate logs, metrics and traces on Datadog US1',
+    icon: icon(siDatadog),
+    keyLabel: 'Personal or service access token',
+    keyUrl: 'https://docs.datadoghq.com/mcp_server/setup/#personal-or-service-access-token',
+    server: bearer('https://mcp.datadoghq.com/v1/mcp'),
   },
   {
     id: 'posthog',
@@ -255,6 +295,15 @@ export const CONNECTORS: Connector[] = [
     keyLabel: 'API key',
     keyUrl: 'https://linear.app/settings/account/security',
     server: bearer('https://mcp.linear.app/mcp'),
+  },
+  {
+    id: 'atlassian',
+    kind: 'planning',
+    name: 'Atlassian',
+    by: 'Atlassian',
+    description: 'Search Jira work items and Confluence pages',
+    icon: icon(siAtlassian),
+    url: 'https://mcp.atlassian.com/v2/mcp',
   },
   {
     id: 'clickup',
