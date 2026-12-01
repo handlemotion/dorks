@@ -292,15 +292,10 @@ export function MergeRequestCard({ block, dorkId }: { block: CardBlock<"merge">;
 }
 
 export function InputRequestCard({ block, dorkId }: { block: CardBlock<"input">; dorkId: string }) {
-  const { target } = useWorkspace();
   return (
     <Card icon="key" title={block.title}>
       {!!block.description && <Detail>{block.description}</Detail>}
-      {block.status === "pending" && target?.kind === "cloud" ? (
-        <InputForm block={block} dorkId={dorkId} />
-      ) : (
-        <Detail>{block.status === "pending" ? "Waiting for an answer in Dorks on your Mac" : block.status}</Detail>
-      )}
+      {block.status === "pending" ? <InputForm block={block} dorkId={dorkId} /> : <Detail>{block.status}</Detail>}
     </Card>
   );
 }

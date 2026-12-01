@@ -30,6 +30,7 @@ export class BridgeLinks extends Context.Service<BridgeLinks, { readonly stop: (
     BridgeLinks,
     Effect.gen(function* () {
       const app = yield* AppEnv;
+      if (app.cfg.desktopCompanion) return { stop: () => {} };
       return yield* Effect.acquireRelease(
         Effect.sync(() => startBridgeLinks(app)),
         (links) => Effect.sync(() => links.stop()),
@@ -44,6 +45,7 @@ export class PhoneLinkService extends Context.Service<PhoneLinkService, { readon
     PhoneLinkService,
     Effect.gen(function* () {
       const app = yield* AppEnv;
+      if (app.cfg.desktopCompanion) return { stop: () => {} };
       const ui = uiApp(app);
       return yield* Effect.acquireRelease(
         Effect.sync(() => startPhoneLink(app, (r) => ui.fetch(r))),

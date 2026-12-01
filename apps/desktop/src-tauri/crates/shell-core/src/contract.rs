@@ -18,6 +18,7 @@ pub const ENV_OWNER_TOKEN: &str = "DORKS_OWNER_TOKEN";
 /// Loopback port for the UI and API.
 pub const ENV_UI_PORT: &str = "DORKS_UI_PORT";
 /// PID of the shell. A server that sees this process gone should exit.
+pub const ENV_DESKTOP_COMPANION: &str = "DORKS_DESKTOP_COMPANION";
 pub const ENV_PARENT_PID: &str = "DORKS_PARENT_PID";
 
 /// Path polled until it answers 200.
@@ -30,10 +31,6 @@ pub const DEFAULT_UI_PORT: u16 = 4747;
 pub const SERVER_BIN_NAME: &str = "dorks-server";
 /// Overrides the sidecar path (development).
 pub const ENV_SERVER_BIN: &str = "DORKS_SERVER_BIN";
-/// The Boat CLI bundled with the app (externalBin `boat`), handed to the server as `DORKS_BOAT_BIN`: it connects Boat with the
-/// owner's Boat login when no `boat` is on PATH (apps/server/src/lib/boatCli.ts).
-pub const BOAT_BIN_NAME: &str = "boat";
-pub const ENV_BOAT_BIN: &str = "DORKS_BOAT_BIN";
 
 /// Shell-side only: overrides the app directory (default: `~/Library/Application Support/Dorks`). The server gets
 /// `<app dir>/server` as `DORKS_DATA_DIR`.

@@ -75,9 +75,11 @@ export interface Config {
   cloudJwksUrl?: string;
   /** `DORKS_ORG_ID`: the dorks-cloud organization this server belongs to (a server Dorks runs for a Teams org); else the one the cloud reports for its pairing. */
   orgId?: string;
+  /** The Mac sidecar only handles the hosted account and API relay. */
+  desktopCompanion?: boolean;
   /** `DORKS_LOCAL`: `0` turns local dorks off (docs/local-dorks.md); on by default where the server runs on the owner's computer. */
   localDorks?: boolean;
-  /** `DORKS_SANDBOXES_WITHOUT_PLAN`: `1` allows sandboxes on Dorks Free (services/plan.ts): development, the e2e, self-hosting. */
+  /** `DORKS_SANDBOXES_WITHOUT_PLAN`: `1` allows sandboxes on Dorks Free (services/plan.ts): development and the e2e. */
   sandboxesWithoutPlan?: boolean;
   /** `DORKS_NODE_BIN`: the Node.js local bridges run with; else `node` on the owner's login PATH. */
   localNodeBin?: string;

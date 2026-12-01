@@ -1,92 +1,91 @@
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { DorksProvider, useAutomations, useConnection, useDorks, useDorksClient, useSettingsState } from '@dorks/client/react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { DorksProvider, errorMessage, useConnection, useDorksClient, useSettingsState } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Input } from '@dorks/ui/input'
-import { clearConnection, currentConnection, DEFAULT_SERVER, normalizeServerUrl, saveConnection, type Connection } from '../lib/connection'
-import { useLocation, useNavigate, useRouter } from '@tanstack/react-router'
-import { onOpenRoute, onRuntimeConfig, setKeepAwake, shellConfig } from '../lib/desktop'
-import type { CloudServer } from '@dorks/client'
-import { AutoMove } from './AutoMove'
-import { CloudPlaceProvider, orgName, useCloudPlace, type CloudPlace } from './CloudPlace'
-import { HOME_WORKSPACE } from '../lib/place'
+import { Link, Navigate, useLocation, useRouter } from '@tanstack/react-router'
+import { currentConnection, type Connection } from '../lib/connection'
+import { onOpenRoute, onRuntimeConfig, setWindowMode, shellConfig } from '../lib/desktop'
+import { startCloudSignIn } from '../lib/cloudSignIn'
+import { usePending } from '../lib/pending'
+import { CloudPlaceProvider, type CloudPlace } from './CloudPlace'
 import { EmptyState } from './EmptyState'
+import { OrgSwitcher } from './OrgSwitcher'
 
-const DISCONNECT = createContext<(() => void) | null>(null)
-
-/** Lets the user switch server/token. `null` when the desktop shell manages the connection. */
-export const useDisconnect = () => useContext(DISCONNECT)
-
-/**
- * Owner-token gate around the app: finds the server (desktop-injected, or typed once), proves the token works by loading
- * settings, and only then renders the app. A wrong token or an unreachable server gets its own screen, never a half-empty UI.
- */
 export function ConnectionGate({ children }: { children: ReactNode }) {
   const [conn, setConn] = useState<Connection | null>(currentConnection)
-  // The shell republishes its config when it changes (after a restart); pick up a changed port or token.
   useEffect(() => onRuntimeConfig(() => setConn(currentConnection())), [])
   const bootError = shellConfig()?.bootError
   if (bootError) {
     return (
       <GateScreen>
-        <GateCard>
-          <GateTitle>Dorks could not start</GateTitle>
-          <p role="alert">{bootError}</p>
-          <p>Quit and reopen the app. If it keeps happening, open the server log from the menu bar icon.</p>
-        </GateCard>
+        <EmptyState figure="router" title="Dorks could not start" description={bootError} />
       </GateScreen>
     )
   }
-  if (!conn) return <ConnectForm onConnect={(c) => setConn(c)} />
-  const disconnect =
-    conn.source === 'stored'
-      ? () => {
-          clearConnection()
-          setConn(null)
-        }
-      : null
+  if (!conn) return <BrowserSignIn />
   return (
-    <DISCONNECT.Provider value={disconnect}>
-      <Connected
-        key={`${conn.serverUrl}|${conn.token}`}
-        conn={conn}
-        onChange={() => {
-          clearConnection()
-          setConn(null)
-        }}
-        onReplace={setConn}
-      >
-        {children}
-      </Connected>
-    </DISCONNECT.Provider>
+    <CloudPlaceProvider key={`${conn.serverUrl}|${conn.token}`} conn={conn}>
+      {(client, place) => (
+        <>
+          <DesktopLinks />
+          <DorksProvider key={place.target.kind === 'cloud' ? place.target.org.id : 'home'} client={client}>
+            <Connected place={place}>{children}</Connected>
+          </DorksProvider>
+        </>
+      )}
+    </CloudPlaceProvider>
   )
 }
 
-/**
- * The home server's client, and the client of the server the picked Dorks Cloud org lands on (CloudPlace.tsx): the same one on this
- * Mac, another server through this one otherwise. Switching servers remounts the app on the new client.
- */
-function Connected({ conn, onChange, onReplace, children }: { conn: Connection; onChange: () => void; onReplace: (c: Connection) => void; children: ReactNode }) {
+/** A browser without a development launch URL uses the website's hosted sign-in. */
+function BrowserSignIn() {
+  useEffect(() => window.location.replace('https://dorks.build/login?next=/onboarding'), [])
+  return <Connecting />
+}
+
+function Connected({ place, children }: { place: CloudPlace; children: ReactNode }) {
   const { pathname } = useLocation()
-  const cloudPage = CLOUD_PAGE.test(pathname)
+  if (pathname === '/auth') return children
+  if (place.resolving) return <Connecting />
+  if (place.cloudError && place.target.kind === 'home' && !place.development)
+    return (
+      <ConnectionError
+        description="Dorks couldn’t reach your account. Try again."
+        onRetry={() => {
+          place.home.cloud().invalidate()
+          place.home.refreshCloudPlaces()
+        }}
+      />
+    )
+  if (pathname === '/onboarding' && !place.development && place.target.kind === 'cloud') return <Navigate to="/dorks" search={{}} replace />
+  if (place.target.kind === 'cloud' || (place.development && !place.cloud?.user)) return <Probe>{children}</Probe>
+  if (!place.cloud?.user) return <SignIn place={place} />
+  if (/^\/(settings\/(account|cloud|organization|billing)|invite\/[\w-]+)$/.test(pathname)) return children
   return (
-    <CloudPlaceProvider conn={conn}>
-      {(client, place) => {
-        if (place.resolving) return <Connecting />
-        // An org that cannot pick a server alone still has its Dorks Cloud pages (Account, Organization, an invitation): they run
-        // on this Mac's server, which holds the account, so an owner can invite, rename or delete an org with nothing in it yet.
-        const choosing = place.target.kind === 'choose' && !cloudPage
-        if (place.target.kind === 'choose' && choosing) return <ChooseMachine place={place} machines={place.target.machines} />
-        const remote = place.target.kind === 'remote' ? place.target.server : null
-        return (
-          <DorksProvider key={remote?.id ?? (place.target.kind === 'cloud' ? `org:${place.target.org.id}` : 'home')} client={client}>
-            <Probe conn={conn} remote={remote} onChange={onChange} onReplace={onReplace}>
-              <AutoMove place={place} />
-              {children}
-            </Probe>
-          </DorksProvider>
-        )
-      }}
-    </CloudPlaceProvider>
+    <GateScreen>
+      <EmptyState figure="router" title="Workspace unavailable" description="Choose another organization to continue.">
+        <div className="flex min-w-40">
+          <OrgSwitcher />
+        </div>
+        <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: 'account' }} />}>
+          Account settings
+        </Button>
+      </EmptyState>
+    </GateScreen>
+  )
+}
+
+function SignIn({ place }: { place: CloudPlace }) {
+  const { run, pending, error } = usePending()
+  const [opened, setOpened] = useState(false)
+  useEffect(() => setWindowMode('onboarding'), [])
+  return (
+    <GateScreen>
+      <EmptyState figure="padlock" title="Sign in to Dorks" description={error || (opened ? 'Finish signing in in your browser.' : 'Open your hosted workspace with your Dorks account.')}>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
+          {opened ? 'Open again' : 'Sign in'}
+        </Button>
+      </EmptyState>
+    </GateScreen>
   )
 }
 
@@ -100,179 +99,32 @@ function Connecting() {
   )
 }
 
-/** Where the org cannot pick a server alone: several Macs (or none online), or none at all yet. A way back is always there. */
-/** The Dorks Cloud pages, which work without a server in the org (they run on this Mac's). */
-const CLOUD_PAGE = /^\/(settings\/(cloud|account|organization|billing)|invite\/[\w-]+)$/
-
-function ChooseMachine({ place, machines }: { place: CloudPlace; machines: CloudServer[] }) {
-  const navigate = useNavigate()
-  const name = orgName(place.org, place.cloud)
-  // Every Mac of the org, online ones first; an offline one is listed but cannot be picked.
-  const listed = machines.toSorted((a, b) => Number(b.online) - Number(a.online))
+function ConnectionError({ description, onRetry }: { description: string; onRetry: () => void }) {
   return (
     <GateScreen>
-      <DesktopLinks />
-      <div className="flex w-full max-w-sm flex-col items-center gap-4">
-        {machines.length === 0 ? (
-          <EmptyState figure="router" title={`Nothing runs ${name} yet`} description="A paired Mac appears here. Contact the organization owner for access." />
-        ) : (
-          <EmptyState figure="router" title={`Connect to a Mac in ${name}`} description={machines.some((m) => m.online) ? undefined : 'None of its Macs is online. Open Dorks on one of them.'} />
-        )}
-        {listed.length > 0 && (
-          <ul aria-label={`Macs in ${name}`} className="flex w-full flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface text-sm dark:border-transparent">
-            {listed.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 py-2 ps-4 pe-2">
-                <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{m.online ? 'Online' : 'Offline'}</span>
-                <Button size="sm" variant="outline" disabled={!m.online} onClick={() => place.chooseMachine(m.id)} aria-label={`Connect to ${m.name}`}>
-                  Connect
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex items-center gap-1">
-          <Button size="sm" variant="ghost" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'organization' } })}>
-            Organization settings
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => place.chooseOrg(null)}>
-            Back to {orgName(place.personal, place.cloud)}
-          </Button>
-        </div>
-      </div>
-    </GateScreen>
-  )
-}
-
-/** Another server could not be reached (offline, or the cloud refused): say so, and offer the way back to this Mac. */
-function RemoteGate({ server, rejected }: { server: CloudServer; rejected: boolean }) {
-  const place = useCloudPlace()
-  const inPersonal = !place?.org || place.org.personal
-  const canGoHome = inPersonal && (!place?.thisMacId || place.org?.servers.some((s) => s.id === place.thisMacId))
-  return (
-    <GateScreen>
-      <GateCard>
-        <GateTitle>Can’t reach {server.name}</GateTitle>
-        <p role="alert">
-          {rejected
-            ? `Dorks Cloud did not let you in to ${server.name}. Ask an admin of the organization, or sign in again in Settings.`
-            : `${server.name} is not answering. It comes back once Dorks runs there again; this page keeps retrying.`}
-        </p>
-        <Button variant="outline" onClick={() => (canGoHome ? place?.chooseMachine(HOME_WORKSPACE) : place?.chooseOrg(null))}>
-          {canGoHome ? 'Back to this Mac' : `Back to ${orgName(place?.personal ?? null, place?.cloud)}`}
+      <EmptyState figure="router" title="Can’t connect to Dorks" description={description}>
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          Try again
         </Button>
-      </GateCard>
+      </EmptyState>
     </GateScreen>
   )
 }
 
-function Probe({ conn, remote, onChange, onReplace, children }: { conn: Connection; remote: CloudServer | null; onChange: () => void; onReplace: (c: Connection) => void; children: ReactNode }) {
+function Probe({ children }: { children: ReactNode }) {
   const settings = useSettingsState()
   const connection = useConnection()
   const client = useDorksClient()
-  // The sidebar's reads start with the settings this gate waits for, not after them: one round trip less before the app shows.
+  // Start the sidebar's reads alongside settings, so the app is ready one round trip sooner.
   useEffect(() => client.prefetchApp(), [client])
-  const rejected = connection.unauthorized || settings.error?.code === 'forbidden'
-  if (remote && (rejected || (settings.status === 'error' && !settings.data))) return <RemoteGate server={remote} rejected={rejected} />
-  if (rejected) {
-    return conn.source === 'stored' ? (
-      <ConnectForm initialUrl={conn.serverUrl} error="The server rejected that owner token." onConnect={onReplace} />
-    ) : (
-      <GateScreen>
-        <GateCard>
-          <GateTitle>Token rejected</GateTitle>
-          <p role="alert">The dorks server did not accept the app's owner token. Quit and reopen Dorks.</p>
-        </GateCard>
-      </GateScreen>
-    )
+  if ((connection.unauthorized || settings.status === 'error') && !settings.data) {
+    return <ConnectionError description={settings.error ? errorMessage(settings.error) : 'Open Dorks again to refresh your connection.'} onRetry={() => client.settings().invalidate()} />
   }
   if (settings.status === 'loading') return <Connecting />
-  if (settings.status === 'error' && !settings.data) {
-    return (
-      <GateScreen>
-        <GateCard>
-          <GateTitle>Can’t reach the dorks server</GateTitle>
-          <p role="alert">
-            Nothing answered at <code>{conn.serverUrl}</code>.{' '}
-            {conn.source === 'desktop' ? 'The app is still starting it. This page keeps retrying.' : 'Start the server, or connect to a different one. This page keeps retrying.'}
-          </p>
-          {conn.source === 'stored' && (
-            <Button variant="outline" onClick={onChange}>
-              Change server
-            </Button>
-          )}
-        </GateCard>
-      </GateScreen>
-    )
-  }
-  return (
-    <>
-      {/* Only this Mac's own work holds it awake; another server's runs there. */}
-      {!remote && <KeepAwake />}
-      <DesktopLinks />
-      {children}
-    </>
-  )
+  return children
 }
 
-function ConnectForm({ initialUrl, error, onConnect }: { initialUrl?: string; error?: string; onConnect: (c: Connection) => void }) {
-  const [url, setUrl] = useState(initialUrl ?? (import.meta.env.VITE_DORKS_SERVER as string | undefined) ?? DEFAULT_SERVER)
-  const [token, setToken] = useState('')
-  const [formError, setFormError] = useState('')
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const serverUrl = normalizeServerUrl(url)
-    if (!serverUrl) return setFormError('Enter a server address like http://127.0.0.1:4747')
-    if (!token.trim()) return setFormError('Enter the owner token.')
-    saveConnection(serverUrl, token.trim())
-    onConnect({ serverUrl, token: token.trim(), source: 'stored' })
-  }
-  return (
-    <GateScreen>
-      <GateCard as="form" onSubmit={submit}>
-        <GateTitle>Connect to your dorks server</GateTitle>
-        <p className="text-muted-foreground">The desktop app does this for you. In a browser, enter the address of your local server and its owner token.</p>
-        <label className="flex flex-col gap-1.5 font-medium">
-          Server <Input aria-label="server" value={url} onChange={(e) => setUrl(e.target.value)} autoComplete="off" spellCheck={false} />
-        </label>
-        <label className="flex flex-col gap-1.5 font-medium">
-          Owner token <Input aria-label="owner token" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
-        </label>
-        {(error || formError) && (
-          <p role="alert" className="text-destructive">
-            {formError || error}
-          </p>
-        )}
-        <Button type="submit" size="lg">
-          Connect
-        </Button>
-      </GateCard>
-    </GateScreen>
-  )
-}
-
-/**
- * Holds the Mac awake (desktop app only) while any session is starting or working, so idle sleep does not stall the agent, and while
- * an active automation has a schedule: the server runs on this Mac, so a scheduled run can only start on time if the Mac is awake and
- * the app is open (the shell also opens the app at login while a schedule exists).
- */
-function KeepAwake() {
-  const dorks = useDorks(false)
-  const automations = useAutomations()
-  const working = !!dorks?.some((d) => d.state === 'creating' || d.state === 'working' || d.state === 'waking')
-  const scheduled = automations ? automations.some((a) => a.nextRunAt !== null) : undefined
-  const active = working || !!scheduled
-  useEffect(() => {
-    // `scheduled` also makes the app open at login: the server runs only while the app does.
-    setKeepAwake(active, scheduled)
-  }, [active, scheduled])
-  return null
-}
-
-/**
- * Opens the routes of `dorks://` links the desktop app receives (an invitation, a pairing code, a cloud sign-in, the way back from
- * GitHub or Neon), once the app is usable. A link back to the screen already open leaves it as it is, with its state.
- */
+/** Opens routes the shell receives, including the hosted sign-in callback before the workspace loads. */
 function DesktopLinks() {
   const router = useRouter()
   useEffect(
@@ -285,20 +137,6 @@ function DesktopLinks() {
   return null
 }
 
-/** Full-window states before the app is usable (connect, rejected token, server unreachable), on the app fill. */
 function GateScreen({ children }: { children: ReactNode }) {
-  return <main className="app-backdrop flex min-h-svh items-center justify-center p-6 text-foreground">{children}</main>
-}
-
-function GateCard({ as = 'section', className = '', children, ...props }: { as?: 'section' | 'form'; className?: string; children: ReactNode } & React.ComponentProps<'form'>) {
-  const Tag = as as 'form'
-  return (
-    <Tag className={`bg-surface flex w-full max-w-md flex-col gap-4 rounded-3xl p-8 text-sm ${className}`} {...props}>
-      {children}
-    </Tag>
-  )
-}
-
-function GateTitle({ children }: { children: ReactNode }) {
-  return <h1 className="text-lg font-medium tracking-tight">{children}</h1>
+  return <main className="app-backdrop flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-foreground">{children}</main>
 }

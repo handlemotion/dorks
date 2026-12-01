@@ -4,7 +4,7 @@ import { touch, type App } from "../app";
 // The plan of this server's workspace (docs/cloud.md, "Plans"), and what it allows. Dorks Free (`local`) runs chats on this Mac only:
 // no sandboxes, since a sandbox driven by a Mac stops with the Mac, which defeats the point of having one. Sandboxes are Dorks Teams',
 // whose workspaces run in the cloud (the retired Dorks Cloud plan reads as Teams, `planOf`). A server Dorks runs for an org (`DORKS_ORG_ID`) is always a paid one.
-// `DORKS_SANDBOXES_WITHOUT_PLAN=1` lifts the rule for development, the e2e and self-hosting.
+// `DORKS_SANDBOXES_WITHOUT_PLAN=1` lifts the rule for development and the e2e.
 
 const META = "cloud_plan";
 

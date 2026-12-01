@@ -14,10 +14,9 @@ import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
 import { isFree } from '../lib/onboarding'
 import { AccountMenu } from './AccountMenu'
-import { useDisconnect } from './ConnectionGate'
 import { PeopleMenuHost } from './ChatPeople'
 import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
-import { MachineRow, OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
+import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
 import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
 import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
 import { useIsTeamOrg } from './CloudPlace'
@@ -43,7 +42,6 @@ const MOVING: ReadonlySet<DorkState> = new Set(['creating', 'working', 'waking']
 
 export function AppSidebar() {
   const dorks = useDorks(false)
-  const disconnect = useDisconnect()
   const github = useGithubRepos()
   const limits = useUsage()
   const archive = useArchiveDork()
@@ -86,10 +84,8 @@ export function AppSidebar() {
         counts={{ '/builds': reviews }}
         automations={team || existing}
         builds={buildsShown}
-        onDisconnect={disconnect}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
         switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
-        machines={<MachineRow />}
         limits={limits}
         version={shellConfig()?.version}
         usage={<UpdatePrompt />}
@@ -194,7 +190,6 @@ export function AppSidebarView({
   chats,
   chatsLoaded = true,
   accounts,
-  onDisconnect,
   orderKey = 'dorks.chat-order',
   chatTo,
   usage,
@@ -203,7 +198,6 @@ export function AppSidebarView({
   onArchive,
   counts,
   switcher,
-  machines,
   automations = true,
   builds = true,
 }: {
@@ -215,13 +209,10 @@ export function AppSidebarView({
   builds?: boolean
   /** The org switcher (OrgSwitcher); a static Personal row without one (demos). */
   switcher?: ReactNode
-  /** Under it, inside an org with several Macs: which one the app is connected to (MachineRow). */
-  machines?: ReactNode
   /** A count beside a page in the nav (Builds: agents' changes to review); nothing when zero. */
   counts?: Partial<Record<(typeof PAGES)[number]['to'], number>>
   /** What the GitHub CLI's login can see (`GET /api/github/repos`): the account menu shows its login. */
   accounts?: { login: string | null; orgs: string[]; repos: string[] }
-  onDisconnect?: (() => void) | null
   orderKey?: string
   chatTo?: ChatRoute
   usage?: ReactNode
@@ -260,7 +251,6 @@ export function AppSidebarView({
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-y-none">
             <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
               <div className="flex min-w-0 items-center gap-0.5">{switcher ?? <StaticOrgSwitcher login={accounts?.login} />}</div>
-              {machines}
               <NewSessionLink active={pathname === '/dorks' && !activeId} />
               {PAGES.filter((page) => (automations || page.to !== '/automations') && (builds || page.to !== '/builds')).map(({ to, label, icon: Icon }) => (
                 <Link key={to} to={to} {...rowLink(pathname === to)}>
@@ -307,7 +297,7 @@ export function AppSidebarView({
           </div>
           <div className="flex shrink-0 flex-col gap-2 pt-1.5">
             {usage}
-            <AccountMenu version={version} usage={limits} onDisconnect={onDisconnect} />
+            <AccountMenu version={version} usage={limits} />
           </div>
         </div>
       </div>

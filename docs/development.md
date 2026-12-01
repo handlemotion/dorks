@@ -2,7 +2,7 @@
 
 For working on a checkout (yours or a fork). The project does not take outside pull requests; see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-Dorks is a local-first app. Read [docs/architecture.md](architecture.md) first: it explains the pieces and the wire protocols, and it is the contract between the server, the web UI, the bridge and the desktop shell.
+Dorks workspaces are hosted. The development server can run an isolated local workspace for testing. Read [docs/architecture.md](architecture.md) first: it explains the pieces and the wire protocols, and it is the contract between the server, the web UI, the bridge and the desktop shell.
 
 ## Layout
 
@@ -11,7 +11,7 @@ Dorks is a local-first app. Read [docs/architecture.md](architecture.md) first: 
 | `apps/server` | The local server: SQLite, lifecycle machine, timers, Boat driver, GitHub poller, UI API, bridge socket. Bun at runtime, tests run on Node. |
 | `apps/web` | The UI, a static React SPA. |
 | `apps/desktop` | Tauri 2 macOS shell that supervises the server. `shell.ts` (`@dorks/desktop/shell`) types its contract with the page. |
-| `apps/mobile` | The iPhone app (Expo), a second UI for the Mac's server through the cloud relay ([mobile](mobile.md)). |
+| `apps/mobile` | The iPhone app (Expo), a second UI for the hosted workspace ([mobile](mobile.md)). |
 | `apps/site` | `dorks.build`: the marketing site (Astro, static) and the edge Worker `dorks-site` that serves it and `/docs` ([site notes](../apps/site/AGENTS.md)). The relay is `dorks-cloud` on `api.dorks.build`, in its own repository. |
 | `apps/docs` | The public docs (Mintlify) at `dorks.build/docs`, deployed from `main` by `.github/workflows/mintlify.yml`. This `docs/` folder stays the internal contract. |
 | `packages/core` | What the server and the Dorks Cloud Worker both run (the Worker vendors it with `packages/shared`): lifecycle reducer, Boat sandbox and snapshot drivers, secret envelopes, bridge auth, schedules, stream normalizer, notification renderer, skill sources and tarballs, the Sentry watcher, the GitHub client. No root entry: import a module (`@dorks/core/boat`). WebCrypto and `fetch` only; its `test` runs every module in workerd. |
@@ -126,16 +126,16 @@ an unprivileged user and add `CLAUDE_RUN_AS=<user>`, which the sim host passes t
 
 ## Live chat from the web UI
 
-Doppler is optional: account credentials are encrypted settings, not environment variables. For a live run, start the server
-outside `pnpm dev` (which always selects the simulator):
+To test the legacy server runtime against Boat, start it outside `pnpm dev` (which selects the simulator):
 
 ```sh
 DORKS_DATA_DIR="$PWD/.context/live-data" DORKS_UI_PORT=4747 bun run apps/server/src/main.ts
 pnpm dev:web
 ```
 
-Open `http://localhost:3000` and connect to `http://127.0.0.1:4747` using
-the owner token from `.context/live-data/secrets.json` (read it privately; never paste it in chat or logs). Complete onboarding:
+Open the development launch URL with `?server=http://127.0.0.1:4747&token=<URL-encoded development owner token>`.
+Use a throwaway owner token configured for that server and keep the launch URL private. Vite dev removes the credentials from the
+address bar and keeps them for the current browser tab. Complete onboarding:
 
 - Boat API key (and organization id if needed), with snapshot/sandbox permissions; see [Boat](boat.md). Saving it builds the base snapshot.
 - Claude token from `claude setup-token`, or Dorks' Sign in with ChatGPT for Codex.

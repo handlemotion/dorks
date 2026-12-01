@@ -103,16 +103,17 @@ export class Scheduler implements SchedulerLike {
 
   /** The scheduler for the app's lifetime: started once the app is built, shut down (drained) before anything it uses closes. */
   static readonly layer = Layer.effectDiscard(
-    Effect.acquireRelease(
-      AppEnv.use((app) =>
+    AppEnv.use((app) => {
+      if (app.cfg.desktopCompanion) return Effect.void;
+      return Effect.acquireRelease(
         Effect.sync(() => {
           const scheduler = new Scheduler(app);
           scheduler.start();
           return scheduler;
         }),
-      ),
-      (scheduler) => scheduler.shutdown(),
-    ),
+        (scheduler) => scheduler.shutdown(),
+      );
+    }),
   );
 
   /** Re-evaluates the next due time. Called after any commit that added a timer. */

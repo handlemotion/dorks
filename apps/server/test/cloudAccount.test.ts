@@ -106,7 +106,7 @@ describe("cloud account", () => {
     expect(((await (await call("GET", "/api/cloud")).json()) as CloudView).user).toBeNull();
   });
 
-  it("edits the profile and the org logo, and lists and signs out sessions, without ever sending a session token to the UI", async () => {
+  it("relays hosted workspaces and account actions in companion mode without exposing a local runtime", async () => {
     let user = { id: "u1", name: "Ada", email: "ada@example.com", image: null as string | null };
     let sessions = [
       { id: "s-this", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-26T00:00:00Z", expiresAt: "2026-12-26T00:00:00Z", ipAddress: null, userAgent: "Bun/1.3", current: true },
@@ -125,6 +125,7 @@ describe("cloud account", () => {
     const upload = (path: string, init: RequestInit | undefined) => uploads.push({ path, type: new Headers(init?.headers).get("content-type"), bytes: (init?.body as Uint8Array).length });
     // The relay's routes, by method and path.
     const routes: Record<string, (init: RequestInit | undefined) => Response> = {
+      "GET /v1/orgs/o1/api/dorks": () => Response.json([{ id: "hosted-session" }]),
       "GET /api/auth/get-session": () => Response.json({ session: {}, user }),
       "POST /api/auth/update-user": (init) => ((user = { ...user, ...(JSON.parse(init?.body as string) as { name: string }) }), Response.json({ status: true })),
       "POST /v1/me/avatar": (init) => (upload("/v1/me/avatar", init), (user = { ...user, image: "https://relay.test/v1/images/u/u1/a.webp" }), Response.json({ image: user.image })),
@@ -140,7 +141,7 @@ describe("cloud account", () => {
       if (new Headers(init?.headers).get("authorization") !== "Bearer sess-secret") return Response.json({ error: { message: "unauthorized" } }, { status: 401 });
       return routes[`${init?.method ?? "GET"} ${url.pathname}`]?.(init) ?? new Response("{}", { status: 404 });
     });
-    const h = harness({ fetch, config: { cloudUrl: CLOUD } });
+    const h = harness({ fetch, config: { cloudUrl: CLOUD, desktopCompanion: true } });
     const ui = uiApp(h.app);
     const call = (method: string, path: string, body?: unknown, type = "application/json") =>
       ui.fetch(
@@ -154,6 +155,13 @@ describe("cloud account", () => {
     expect((await call("GET", "/api/cloud/account")).status).toBe(412); // signed out
     const { url } = (await (await call("POST", "/api/cloud/sign-in")).json()) as { url: string };
     await call("POST", "/api/cloud/sign-in/finish", { code: "good-code-1", state: new URL(url).searchParams.get("state") });
+
+    expect(await (await call("GET", "/api/cloud/orgs/o1/api/dorks")).json()).toEqual([{ id: "hosted-session" }]);
+    expect((await call("GET", "/api/dorks")).status).toBe(404);
+    expect((await call("POST", "/api/dorks", {})).status).toBe(404);
+    expect((await call("PUT", "/api/settings", {})).status).toBe(404);
+    expect((await call("POST", "/api/cloud/pair-mac", { orgId: "o1" })).status).toBe(404);
+    expect((await call("GET", "/api/cloud/servers/m1/api/dorks")).status).toBe(404);
 
     // The account and its sessions, never their tokens.
     const view = (await (await call("GET", "/api/cloud/account")).json()) as CloudAccountView;

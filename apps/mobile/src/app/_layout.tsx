@@ -27,7 +27,7 @@ export default function RootLayout() {
   useLaunchUpdate();
   const base = dark ? DarkTheme : DefaultTheme;
   const theme = { ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.hairline, primary: c.brand } };
-  // The launch screen stays up (holdSplash) until the first real screen lets it go: sign-in, or the app once its Macs load.
+  // The launch screen stays up (holdSplash) until the first real screen lets it go: sign-in, or the app once its workspaces load.
   if (isPending || !fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

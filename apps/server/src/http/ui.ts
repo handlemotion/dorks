@@ -20,7 +20,7 @@ import { automationRoutes } from "./ui/automations";
 import { liveRoutes, simFeedRoutes } from "./ui/live";
 import { phoneRoutes } from "./ui/phone";
 import { teamRoutes } from "./ui/team";
-import { cloudRoutes } from "./ui/cloud";
+import { cloudRoutes, legacyCloudRoutes } from "./ui/cloud";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -61,6 +61,13 @@ export function uiApp(app: App): Hono {
     return c.json(errBody({ code: "failed", message: "Something went wrong" }), 500);
   });
 
+  if (app.cfg.desktopCompanion) {
+    cloudRoutes(api, app);
+    settingsRoutes(api, app);
+    liveRoutes(api, app);
+    return api;
+  }
+
   // The owner's other agents reach dorks over MCP (http/mcp.ts, docs/crew.md); it checks the owner token itself.
   mountMcp(api, app);
 
@@ -80,6 +87,7 @@ export function uiApp(app: App): Hono {
     automationRoutes,
     phoneRoutes,
     teamRoutes,
+    legacyCloudRoutes,
     cloudRoutes,
     liveRoutes,
     simFeedRoutes,

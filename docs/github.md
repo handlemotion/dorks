@@ -55,7 +55,6 @@ Separate from GitHub: the **owner token** protects the UI API on `127.0.0.1`.
 
 - The server generates it on first run into `<data dir>/secrets.json` (mode 600), or takes `DORKS_OWNER_TOKEN` from the environment.
 - The desktop app generates its own, passes it to the server and gives it to the UI as `window.__DORKS__.ownerToken`. You never type it.
-- Running the server by hand: open the web UI, and on the connect screen enter the server address (`http://127.0.0.1:4747`) and the `ownerToken` value from `secrets.json`.
 - Every UI request sends `Authorization: Bearer <token>` (the live stream accepts `?access_token=` because `EventSource` cannot set headers). A wrong token gets `forbidden` (HTTP 401).
 
 There are no accounts, sign-in codes or email. Whoever holds the owner token and can reach the UI port is the owner, and the UI port only listens on loopback.

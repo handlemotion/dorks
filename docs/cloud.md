@@ -10,13 +10,11 @@ is simply an org with one member.
 
 | Plan (id) | Price | What it is |
 |---|---|---|
-| **Dorks Free** (`local`) | Free, no subscription | One member. Run sessions locally on a paired Mac or in the cloud on your own Boat account. Bring your own AI and GitHub accounts. |
+| **Dorks Free** (`local`) | Free, no subscription | One member. Run sessions in the cloud on your own Boat account. Bring your own AI and GitHub accounts. |
 | **Dorks Teams** (`teams`) | $10/month or $96/year per org | Adds members, shared chats and real-time presence, hosted automations, and Verification with a monthly allowance for production-like testing. |
 
-The plan belongs to the organization. Each organization can have its cloud workspace and paired Macs at the same time. The
-workspace switcher changes which server the app uses. Each workspace keeps its own sessions and settings. Upgrading to Teams
-does not move any sessions. A downgrade keeps the owner's access to the cloud workspace and its BYOB sandboxes, and suspends
-teammate access and Teams features.
+Each organization has a hosted workspace with its own sessions and settings. Upgrading to Teams adds collaboration and Verification.
+A downgrade keeps the owner’s hosted workspace and BYOB sandboxes, and suspends teammate access and Teams features.
 
 The cloud named these `free` and `collab` before (dorks-cloud#20 renamed them, with `hostedServer` becoming `orgRuntime`), and had a
 `cloud` plan (Dorks Cloud). `apps/server` and the app read `free` as `local`, and `collab` and `cloud` as `teams` (`planOf` in
@@ -46,12 +44,10 @@ as the fallback. Each organization authorizes separately, and the same Boat acco
 prodlike: {spans, errors, hostedStorageGb, hostedComputeCuHours}}`, plus fields older apps read, always off: `cloudCredit: false,
 includedMinutes: 0, usedMinutes: 0, overage: {enabled: false, capCents: 0, spentCents: 0}, maxConcurrentSandboxes: 0`.
 
-## Servers belong to orgs
+## Workspace routing
 
-A paired Mac belongs to one org (`macs.org_id`). Its server is reached through the relay. The cloud workspace uses the Worker
-directly through the organization API. `GET /v1/orgs` includes the default `runtime` (`"cloud"` or `"mac"`), `cloudAvailable`
-(for the current user), and the list of paired servers. Pair a Mac from **Settings › Organization › Workspaces** on that Mac, or select the organization on the iPhone before pairing. An
-organization may pair multiple Macs on either plan. Each paired Mac serves one organization.
+Mac and iPhone clients use the Worker’s organization API. `GET /v1/orgs` advertises access through `cloudAvailable`. Its Mac
+pairings and legacy runtime preferences are retained for older clients and migration.
 
 A server learns its org when it pairs (`orgId` in the claimed answer of `POST /v1/pair/poll`) and again each time its link opens
 (`PATCH /v1/mac`, which answers `{macId, name, orgId, kind, pairedBy?}`), so a Mac paired before teams existed picks it up. It keeps it in

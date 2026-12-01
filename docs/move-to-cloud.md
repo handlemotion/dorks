@@ -1,19 +1,10 @@
 # Move to cloud
 
-A paid workspace (Dorks Teams) runs on the cloud runtime (handlemotion/dorks-cloud `docs/org-runtime.md`), never on a
-Mac. Dorks Local (free) is the personal workspace on the owner's Mac. What a Mac holds moves to the cloud in one of two ways:
+Dorks workspaces run on the hosted runtime. Previously stored Mac data stays in the original database. The legacy server’s move and
+export APIs are available from a development checkout for assisted migration. They are disabled in the Mac app’s companion mode.
 
-- **Take-over**: a paid org this Mac still serves (a team paired before it paid, or the personal workspace once it upgrades) moves as
-  a whole. The app starts it on its own the first time an owner or admin opens that org on this Mac (`apps/web/src/components/AutoMove.tsx`);
-  Settings › Organization › Where it runs › **Move to cloud** retries it. A team's Mac then leaves the org; the personal workspace keeps
-  its Mac. Either way the Mac keeps a paused local copy, and the relay lists the org with `runtime: "cloud"`, which the app follows
-  (`runsOnWorker`, `apps/web/src/lib/place.ts`).
-- **Copy into a team**: from the free personal workspace, Settings › Organization › **Move to a team** copies everything into a paid team
-  the account owns or administers, also one that already runs in the cloud. Names the team already has (shared variables, MCP servers,
-  skills) are kept as they are there. The personal workspace stays on this Mac; the moved sessions are archived here (the flag only:
-  their sandboxes are the cloud's to resume).
-
-The Mac's owner starts either; the cloud checks that their account is an owner or admin of the target org.
+The Worker’s import endpoints require an eligible Teams workspace and an owner or admin account. They support taking over an
+organization previously served by the source Mac, or copying from the owner’s personal Mac to another organization.
 
 What moves: sessions with their transcripts and images, **builds** (definition and variables; the image is rebuilt in the cloud for a
 build the owner had approved), automations (on their builds), MCP servers, skills, shared variables and settings. A **local** session

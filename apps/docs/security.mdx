@@ -3,14 +3,14 @@ title: "Security"
 description: "What runs where, and what a sandbox can read."
 ---
 
-Dorks is a single-owner app. The server runs on your Mac and listens only on `127.0.0.1`, behind an owner token. It dials out to sandboxes; nothing dials in.
+Dorks hosts your workspace and uses your Boat account to run sandboxes. Organization roles control access to chats and settings.
 
-- **At rest**: your Boat key, Claude token and CLI secrets are encrypted (AES-GCM) in the app's database. The GitHub token is never stored: it's read from the GitHub CLI when needed.
-- **To a sandbox**: secrets travel only over that sandbox's socket, after both sides prove a per-session secret. They are never in the sandbox's creation environment.
+- **At rest**: Dorks encrypts organization secrets, including Boat credentials and agent tokens. You choose which repositories to share when installing the Dorks Agents GitHub App.
+- **In a session**: the sandbox receives the credentials it needs to run the agent and work with the connected repositories.
 
 ## What a sandbox can read
 
-Code in a sandbox runs with the agent's privileges, so treat it as able to read everything that session was given: your GitHub login's token, the Claude token, your CLI secrets and whatever its desktop shows. Use Dorks on repositories you trust, and consider a dedicated GitHub account for agents.
+Code in a sandbox runs with the agent's privileges, so treat it as able to read everything that session was given: its GitHub installation token, the Claude token, your CLI secrets and whatever its desktop shows. Use Dorks on repositories you trust.
 
 Previews the agent shows are public URLs until the sandbox stops. Don't show a server that exposes secrets.
 

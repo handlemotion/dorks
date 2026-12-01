@@ -5,7 +5,6 @@ import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { SIDEBAR_ROW, SIDEBAR_SECTION } from '../sidebarChrome'
 import { useRowHover } from '../useRowHover'
 import { PAGES, pageShows, useSettingsWhere, type SettingsPageDef } from './pages'
-import { pageAccess, useSettingsAccess } from './access'
 
 /**
  * The sidebar while in settings, after Omni's: it takes the app sidebar's place with the same chrome (48px title bar, 30px rows under
@@ -18,9 +17,8 @@ export function SettingsSidebar() {
   const hover = useRowHover()
   const router = useRouter()
   const canGoBack = useCanGoBack()
-  const access = useSettingsAccess()
   const where = useSettingsWhere()
-  const shown = PAGES.filter((p) => pageShows(p, where) && pageAccess(p.remote, access) !== 'hidden')
+  const shown = PAGES.filter((p) => pageShows(p, where))
   return (
     <Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className={isMobile ? undefined : 'h-full w-full'}>
       <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">

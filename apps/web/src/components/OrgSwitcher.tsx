@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDownIcon, CloudIcon, LaptopIcon, LogInIcon, MailIcon, PlusIcon } from 'lucide-react'
+import { ChevronDownIcon, LogInIcon, MailIcon, PlusIcon } from 'lucide-react'
 import type { CloudOrg, CloudStatus } from '@dorks/client'
 import { PLAN_NAMES, type PlanId } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -18,7 +18,6 @@ import {
 } from '@dorks/ui/dropdown-menu'
 import { Input } from '@dorks/ui/input'
 import { startCloudSignIn } from '../lib/cloudSignIn'
-import { CLOUD_WORKSPACE, HOME_WORKSPACE, machinesOf } from '../lib/place'
 import { usePending } from '../lib/pending'
 import { UserAvatar } from './AccountMenu'
 import { OwnerAvatar } from './RepoAvatar'
@@ -183,7 +182,7 @@ export function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boole
         <form onSubmit={submit} className="flex flex-col">
           <DialogHeader className="gap-2">
             <DialogTitle className="text-sm font-medium">Create organization</DialogTitle>
-            <DialogDescription className="text-sm leading-5">Use a local workspace or connect your Boat account for cloud sessions.</DialogDescription>
+            <DialogDescription className="text-sm leading-5">Connect your Boat account to run sessions in this organization.</DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-2">
             <Input aria-label="Organization name" autoFocus placeholder="Acme" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
@@ -202,60 +201,5 @@ export function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boole
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** Switch between the org’s cloud workspace and its local workspaces. */
-export function MachineRow() {
-  const place = useCloudPlace()
-  const navigate = useNavigate()
-  const org = place?.org ?? null
-  if (!place || !org) return null
-  const { home, machines } = machinesOf(org, place.thisMacId)
-  const cloud = org.cloudAvailable === true
-  if (machines.length + Number(home) + Number(cloud) < 2) return null
-  const current = place.target.kind === 'remote' ? place.target.server : null
-  const inCloud = place.target.kind === 'cloud'
-  const name = inCloud ? 'Dorks Cloud' : (current?.name ?? 'This Mac')
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger aria-label={`Switch workspace, currently ${name}`} className={`${SIDEBAR_ROW} aria-expanded:bg-foreground/[0.05]`}>
-        {inCloud ? <CloudIcon /> : <LaptopIcon />}
-        <span className="min-w-0 truncate">{name}</span>
-        <ChevronDownIcon aria-hidden className="text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={inCloud ? CLOUD_WORKSPACE : (current?.id ?? HOME_WORKSPACE)}
-            onValueChange={(v) => {
-              place.chooseMachine(v as string)
-              void navigate({ to: '/dorks', search: {} })
-            }}
-          >
-            {cloud && (
-              <DropdownMenuRadioItem value={CLOUD_WORKSPACE} closeOnClick>
-                <CloudIcon />
-                Dorks Cloud
-              </DropdownMenuRadioItem>
-            )}
-            {home && (
-              <DropdownMenuRadioItem value={HOME_WORKSPACE} closeOnClick>
-                <LaptopIcon />
-                <span className="min-w-0 flex-1 truncate">This Mac</span>
-              </DropdownMenuRadioItem>
-            )}
-            {machines.map((m) => (
-              <DropdownMenuRadioItem key={m.id} value={m.id} disabled={!m.online} closeOnClick>
-                <LaptopIcon />
-                <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                {!m.online && <span className="shrink-0 text-xs text-muted-foreground">Offline</span>}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }

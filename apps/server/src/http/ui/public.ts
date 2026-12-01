@@ -8,6 +8,8 @@ import type { Routes } from "./shared";
 export const publicRoutes: Routes = (api, app) => {
   api.get("/api/health", (c) => c.json({ ok: true }));
 
+  if (app.cfg.desktopCompanion) return;
+
   // The simulator's stand-in for a Boat desktop stream (lib/box.ts simBox): a static page, no data, so it needs no token.
   if (app.cfg.boxProvider === "sim") api.get("/sim/desktop", (c) => c.html(simDesktopPage(c.req.query("theme") === "dark")));
 

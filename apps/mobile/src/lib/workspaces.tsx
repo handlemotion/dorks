@@ -10,7 +10,7 @@ import { cloud, CloudError } from "./cloud";
 import { errorText } from "./format";
 import { activeWorkspace, workspaceName, workspaceTarget } from "./workspace";
 
-type Choice = { orgId?: string; macId?: string };
+type Choice = { orgId?: string };
 type User = { id: string; name: string; email: string };
 
 interface WorkspaceState {
@@ -21,7 +21,7 @@ interface WorkspaceState {
   name: string | undefined;
   target: ReturnType<typeof workspaceTarget>;
   error: string | undefined;
-  select: (orgId: string, macId?: string) => void;
+  select: (orgId: string) => void;
   refresh: () => Promise<void>;
 }
 
@@ -84,8 +84,8 @@ export function WorkspacesProvider({ token, user, children }: { token: string; u
   }, [refresh]);
 
   const select = useCallback(
-    (orgId: string, macId?: string) => {
-      const next = { orgId, macId };
+    (orgId: string) => {
+      const next = { orgId };
       setChoice(next);
       void SecureStore.setItemAsync(key, JSON.stringify(next)).catch(() => {});
     },
@@ -94,15 +94,15 @@ export function WorkspacesProvider({ token, user, children }: { token: string; u
 
   const ready = choice === undefined ? undefined : orgs;
   const org = ready && activeWorkspace(ready, choice?.orgId);
-  const target = org && workspaceTarget(org, choice?.orgId === org.id ? choice.macId : undefined);
+  const target = org && workspaceTarget(org);
   return <Ctx.Provider value={{ token, user, orgs: ready, org, name: org && workspaceName(org, user), target, error, select, refresh }}>{children}</Ctx.Provider>;
 }
 
 export function WorkspaceClientProvider({ children }: { children: ReactNode }) {
   const { org, target, token } = useWorkspace();
   const baseUrl = target?.baseUrl;
-  const realtimeUrl = target?.kind === "cloud" ? target.cloud.realtimeUrl : undefined;
-  const presence = target?.kind === "cloud" && target.cloud.presence;
+  const realtimeUrl = target?.cloud.realtimeUrl;
+  const presence = target?.cloud.presence;
   const client = useMemo(
     () =>
       baseUrl

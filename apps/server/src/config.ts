@@ -82,8 +82,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     cloudJwksUrl: env.DORKS_CLOUD_JWKS_URL || undefined,
     siteUrl: env.DORKS_SITE_URL || DEFAULT_SITE_URL,
     orgId: env.DORKS_ORG_ID?.trim() || undefined,
+    desktopCompanion: env.DORKS_DESKTOP_COMPANION === "1",
     localDorks: env.DORKS_LOCAL !== "0",
-    // Sandboxes without a paid plan (services/plan.ts): development, the e2e, self-hosting.
+    // Sandboxes without a paid plan (services/plan.ts): development and the e2e.
     sandboxesWithoutPlan: env.DORKS_SANDBOXES_WITHOUT_PLAN === "1",
     localNodeBin: env.DORKS_NODE_BIN || undefined,
     localGitBaseUrl: env.DORKS_GIT_BASE_URL?.replace(/\/+$/, "") || undefined,

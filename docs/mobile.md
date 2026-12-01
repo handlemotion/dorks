@@ -1,6 +1,10 @@
 # iPhone app and the cloud relay
 
-Status: proposed (v1, TestFlight for the owner and a few friends). Teams: [cloud](cloud.md).
+The iPhone app uses Dorks Cloud’s organization API directly. See [the iPhone app](#iphone-app-appsmobile) and [the hosted workspace contract](cloud.md).
+
+## Legacy Mac relay protocol
+
+The relay contract below applies to older clients and development servers.
 
 Dorks runs on the owner's Mac: the server, its SQLite database and its lifecycle machine live there, and the UI talks to it over
 loopback ([architecture](architecture.md)). The iPhone app is a second UI for that same server. It does not get a server of its own,
@@ -132,8 +136,7 @@ logged or kept. End-to-end encryption with a key exchanged in the QR code is the
 
 The top bar lists the signed-in account’s organizations from `GET /v1/orgs`. An organization running on the Worker uses
 `/v1/orgs/:orgId/api/*` for API calls and `/v1/realtime/orgs/:orgId/*` to obtain s2 read grants. The phone’s Better Auth session
-authorizes both. The selection is remembered per account, and each runtime has its own client and navigation state. A paired Mac
-can be selected inside a local workspace from Settings.
+authorizes both. The selection is remembered per account, and each workspace has its own client and navigation state.
 
 Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components), following the phone's light or dark setting.
 
@@ -151,8 +154,8 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   sheet: title, branches, checks, changed files with stats, and **Slide to merge** (the merge method the repository prefers;
   `Merge stack` for a stacked PR), pinned to the head SHA shown.
 - **Customize**: skills (install from a source, update, remove), MCP servers and connected apps (read only for v1).
-- **Settings**: the paired Macs (online or not, unpair), pair another Mac (scan), sign out.
-- **Native first**: tabs, sheets, menus, context menus, the camera scanner and haptics are native components (`@expo/ui`,
+- **Settings**: the current organization, invitations and sign out.
+- **Native first**: tabs, sheets, menus, context menus and haptics are native components (`@expo/ui`,
   `expo-glass-effect`, `expo-symbols`); React Native views only where no native one exists (the transcript, the composer).
 
 ### Updates and releases

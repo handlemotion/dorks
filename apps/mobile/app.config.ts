@@ -32,7 +32,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "expo-splash-screen",
         { image: "./assets/splash.png", imageWidth: 96, resizeMode: "contain", backgroundColor: "#ffffff", dark: { image: "./assets/splash-dark.png", backgroundColor: "#0a0a0a" } },
       ],
-      ["expo-camera", { cameraPermission: "Dorks uses the camera to scan the pairing code your Mac shows.", microphonePermission: false, recordAudioAndroid: false }],
       ["expo-image-picker", { photosPermission: "Dorks attaches the photos you pick to your messages.", cameraPermission: false, microphonePermission: false }],
       "expo-updates",
     ],

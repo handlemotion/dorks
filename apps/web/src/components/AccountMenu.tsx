@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowUpRightIcon, BookOpenIcon, BugIcon, ChartNoAxesColumnIcon, CircleHelpIcon, GlobeIcon, LogOutIcon, SettingsIcon, UserRoundIcon } from 'lucide-react'
+import { ArrowUpRightIcon, BookOpenIcon, BugIcon, ChartNoAxesColumnIcon, CircleHelpIcon, GlobeIcon, SettingsIcon, UserRoundIcon } from 'lucide-react'
 import type { Usage } from '@dorks/client'
 import {
   DropdownMenu,
@@ -66,7 +66,7 @@ const TRAILING = 'ms-auto text-muted-foreground!'
 const FOOT_ROW = SIDEBAR_ROW.replace(' w-full', ' w-auto')
 
 /**
- * The sidebar's foot, one row: Change server (an icon, when there is another server to pick), Settings (`⌘,`), and the app's version
+ * The sidebar's foot, one row: Settings (`⌘,`), and the app's version
  * at the end, which opens a menu (upwards, from its left edge, out past the sidebar) with What's new (the latest releases on a timeline, then the full changelog), Usage, Docs
  * and Report a problem.
  */
@@ -74,24 +74,17 @@ export function AccountMenu({
   version,
   usage,
   releases = RELEASES,
-  onDisconnect,
 }: {
   /** The running app's version (the desktop shell's), when known. */
   version?: string
   usage?: Usage
   releases?: Release[]
-  onDisconnect?: (() => void) | null
 }) {
   useSettingsShortcut()
   const used = usage && fullestUsed(usage, 'claude')
   const shown = releases.slice(0, RELEASES_SHOWN)
   return (
     <div className="flex min-w-0 items-center gap-0.5">
-      {onDisconnect && (
-        <button type="button" aria-label="Change server" title="Change server" onClick={onDisconnect} className={cn(FOOT_ROW.replace(' w-auto', ' w-[30px]').replace(' px-2', ''), 'justify-center')}>
-          <LogOutIcon />
-        </button>
-      )}
       <Tip
         side="top"
         label={
