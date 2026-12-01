@@ -1,5 +1,5 @@
-import { commandFrame, type CrewRole, type McpServerConfig, type PrRef, type SkillRef, type BuildService, type BuildVerification, type ToBridge } from "@dorks/shared";
-import { createHash } from "node:crypto";
+import { commandFrame, QUESTION_TOOL, questionRequest, type CrewRole, type McpServerConfig, type PrRef, type SkillRef, type BuildService, type BuildVerification, type ToBridge } from "@dorks/shared";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -25,12 +25,12 @@ import { prLabel } from "./pr-ref";
 import { prLookup } from "./pr-lookup";
 import { PrSubscriptions } from "./prs";
 import { errTag, type Log, type Redactor } from "./redact";
-import { RpcServer, type RpcMethods } from "./rpc";
+import { RpcError, RpcServer, type RpcMethods } from "./rpc";
 import { Services } from "./services";
 import { cleanTitle, titlePrompt } from "./title";
 import { syncSkills } from "./skills";
 import { FileWatcher } from "./files";
-import { isIdle } from "./transcript";
+import { isIdle, Transcript } from "./transcript";
 import { Workspace } from "./workspace";
 import type { CommandEntry, Transport } from "./transport";
 
@@ -300,9 +300,31 @@ export class Bridge {
     return { verification: this.verification, services: this.services.list().map(({ name, command, cwd, port, state }) => ({ name, command, cwd, port, state })), workDir: this.cfg.workDir };
   }
 
+  /** Emit through the common transcript, independent of how each CLI reports MCP calls. */
+  private askUser(params: unknown) {
+    const request = questionRequest.safeParse(params);
+    if (!request.success) {
+      const issue = request.error.issues[0];
+      throw new RpcError("invalid", `${issue.path.join(".") || "questions"}: ${issue.message}`);
+    }
+    const id = randomUUID();
+    const transcript = new Transcript((raw) => this.pipeline.ingest(this.inputs.scrubDeep(raw)), this.redactor);
+    transcript.toolUse({ id, name: QUESTION_TOOL, input: request.data });
+    return { id };
+  }
+
   /** The local RPC table (rpc.ts): what the git helper, the `dorks` CLI and the `gh` shim can ask of this process. */
-  private rpcMethods() {
-    return { token: this.github.rpc, ...this.prs.methods, ...this.previewRpc, ...this.inputs.methods, ...this.hooks.methods, ...this.services.methods, verification: () => this.verificationContext() };
+  private rpcMethods(): RpcMethods {
+    return {
+      token: this.github.rpc,
+      ...this.prs.methods,
+      ...this.previewRpc,
+      ...this.inputs.methods,
+      ...this.hooks.methods,
+      ...this.services.methods,
+      verification: () => this.verificationContext(),
+      "question.ask": (params) => this.askUser(params),
+    };
   }
 
   // ------------------------------------------------------------------ commands

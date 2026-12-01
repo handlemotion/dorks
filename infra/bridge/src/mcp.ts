@@ -4,6 +4,7 @@ import {
   FEEDBACK_TOOL,
   type FeedbackResult,
   MAX_WAIT_SECONDS,
+  questionRequest,
   renderCrew,
   type BuildVerification,
   type CrewResult,
@@ -83,6 +84,25 @@ function prArg(args: Record<string, unknown>): PrRef {
 }
 
 const TOOLS: Tool[] = [
+  {
+    name: "ask_user",
+    title: "Ask the user a question",
+    description:
+      "Show a question card in this chat when a meaningful decision, missing information, or uncertainty calls for the user's input. " +
+      "Group related multiple-choice questions in one call. Give concise choices with optional descriptions. Ask open-ended questions in a normal chat message. " +
+      "The user can choose an option, skip, or reply directly in chat. Ask for credentials only through the dedicated secure-input tool.",
+    inputSchema: {
+      type: "object",
+      properties: questionRequest.toJSONSchema({ io: "input" }).properties!,
+      required: ["questions"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      const { id } = await rpcCall<{ id: string }>(sock, "question.ask", args);
+      return `Question card posted (reference ${id}). The user's answers will arrive as a chat message. If you need the answers to proceed, end this turn and wait. The card already shows the questions. A skipped answer gives no consent or direction.`;
+    },
+  },
   {
     name: "pr_subscribe",
     title: "Subscribe to a pull request",

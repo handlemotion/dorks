@@ -8,10 +8,7 @@ import { ATTENTION_COLOR } from './DorkIcon'
  * submitted machine change (the server's `needsAttentionOf`).
  */
 export function attentionBlock(blocks: Block[]): Block | undefined {
-  return blocks.find(
-    (b) =>
-      (b.kind === 'local' && b.status === 'pending') || (b.kind === 'input' && b.status === 'pending') || (b.kind === 'merge' && b.status === 'pending') || (b.kind === 'build' && b.approved === null),
-  )
+  return blocks.find((b) => (b.kind === 'local' || b.kind === 'input' || b.kind === 'merge' || b.kind === 'question' ? b.status === 'pending' : b.kind === 'build' && b.approved === null))
 }
 
 /** The card drawn for a block (`data-block-id`, see `Waiting` in ChatBlock), once it is drawn. */
@@ -32,8 +29,8 @@ export function scrollToAttention(viewport: HTMLElement, el: HTMLElement) {
  * The block the session waits on and a jump to its card. A card above the drawn window is drawn first (`reveal`), then scrolled to once
  * it is there.
  */
-export function useAttention(viewport: RefObject<HTMLElement | null>, waiting: boolean, blocks: Block[], shown: Block[], reveal: (index: number) => void) {
-  const target = useMemo(() => (waiting ? attentionBlock(blocks) : undefined), [waiting, blocks])
+export function useAttention(viewport: RefObject<HTMLElement | null>, blocks: Block[], shown: Block[], reveal: (index: number) => void, waiting: boolean) {
+  const target = useMemo(() => attentionBlock(blocks), [blocks])
   const [seeking, setSeeking] = useState<string>()
   useEffect(() => {
     const root = viewport.current
@@ -49,7 +46,7 @@ export function useAttention(viewport: RefObject<HTMLElement | null>, waiting: b
     reveal(blocks.findIndex((b) => b.id === id))
     setSeeking(id)
   }
-  return { id: target?.id, jump }
+  return { id: target?.id, waiting: waiting || !!target, jump }
 }
 
 /** Whether the card for `id` is out of view: not drawn yet (above the drawn window) or scrolled away. */

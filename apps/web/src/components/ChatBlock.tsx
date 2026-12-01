@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from
 import { BoxIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import type { Block } from '@dorks/shared'
+import { parseQuestionReply, type Block } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { openContextMenu } from '../lib/contextMenu'
@@ -23,6 +23,7 @@ import { MessageScrollerItem } from '@dorks/ui/message-scroller'
 import { LocalRequestCard } from './LocalRequest'
 import { MergeRequestCard } from './MergeRequest'
 import { InputRequestCard } from './InputRequest'
+import { QuestionCard, SendQuestionReply } from './QuestionCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard } from './PreviewCard'
 import { workedFor } from '../lib/duration'
@@ -58,6 +59,7 @@ function transcriptImages(blocks: Block[], refs: Map<string, string>): LightboxI
 function imagesIn(block: Extract<Block, { kind: 'user' | 'assistant' }>, refs: Map<string, string>): LightboxImage[] {
   const images: LightboxImage[] = []
   let n = 0
+  if (block.kind === 'user' && parseQuestionReply(block.text)) return []
   const text = block.kind === 'user' ? parseReply(block.text).body : block.text
   if (!text.includes('![')) return images
   for (const m of text.matchAll(IMAGE)) {
@@ -383,7 +385,7 @@ function toolRun(blocks: AgentBlock[], start: number): ToolBlock[] {
 const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_wait|input_request|input_wait|pr_merge_request)$/
 
 /** Machine calls whose card says it (`BuildDraftCard`): hidden from the tool line once they worked and the card is there. */
-const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build' }
+const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build', mcp__dorks__ask_user: 'question' }
 
 function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => void): ReactNode[] {
   const content: ReactNode[] = []
@@ -437,6 +439,12 @@ function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => vo
       content.push(
         <Waiting key={block.id} id={block.id}>
           <InputRequestCard block={block} />
+        </Waiting>,
+      )
+    } else if (block.kind === 'question') {
+      content.push(
+        <Waiting key={block.id} id={block.id}>
+          <QuestionCard block={block} />
         </Waiting>,
       )
     } else if (block.kind === 'ship') {
@@ -538,8 +546,9 @@ function useStableImages(images: LightboxImage[]): LightboxImage[] {
 
 /** One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. */
 const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string }) {
-  const { reply: quoted, body } = parseReply(block.text)
-  const text = body.replace(IMAGE, '').trim()
+  const questionReply = parseQuestionReply(block.text)
+  const { reply: quoted, body } = questionReply ? { body: questionReply.body } : parseReply(block.text)
+  const text = questionReply ? body : body.replace(IMAGE, '').trim()
   const own = transcriptImages([block], NO_REFS)
   return (
     // A user message gets 12px more air on each side than the transcript's 24px gap, so turns read apart from the agent's work.
@@ -607,6 +616,7 @@ export function ChatMessages({
   imageUrl,
   onReply: replyHandler,
   onReplySend: sendHandler,
+  onQuestionReply: questionHandler,
   agent,
   onOpenSteps: openSteps,
 }: {
@@ -620,6 +630,7 @@ export function ChatMessages({
   imageUrl?: (id: string) => string
   onReply?: ReplyHandlers['onReply']
   onReplySend?: ReplyHandlers['onSend']
+  onQuestionReply?: (message: string) => Promise<void>
   /** The agent's name, for "Reply to Claude". */
   agent?: string
   /** Opens Progress on these tool calls (a tool line was clicked). Without it the lines are plain text. */
@@ -628,6 +639,7 @@ export function ChatMessages({
   // Callers pass fresh closures on every render; the messages get stable ones, so only the ones that changed redraw.
   const onReply = useStableHandler(replyHandler)
   const onReplySend = useStableHandler(sendHandler)
+  const onQuestionReply = useStableHandler(questionHandler)
   const onOpenSteps = useStableHandler(openSteps)
   // The transcript changes far less often than this renders (the composer, the status clock): walk it only when it changed.
   const { blocks, refs } = useMemo(() => resolveSharedImages(raw, imageUrl), [raw, imageUrl])
@@ -645,15 +657,17 @@ export function ChatMessages({
   }, [blocks, all, imageUrl, onOpenSteps])
   return (
     <ReplyContext.Provider value={reply}>
-      <TaskSnapshots.Provider value={snapshots}>
-        {images.length > 0 ? (
-          <ImageLightbox images={images} label="Images in this chat">
-            {messages}
-          </ImageLightbox>
-        ) : (
-          messages
-        )}
-      </TaskSnapshots.Provider>
+      <SendQuestionReply.Provider value={onQuestionReply}>
+        <TaskSnapshots.Provider value={snapshots}>
+          {images.length > 0 ? (
+            <ImageLightbox images={images} label="Images in this chat">
+              {messages}
+            </ImageLightbox>
+          ) : (
+            messages
+          )}
+        </TaskSnapshots.Provider>
+      </SendQuestionReply.Provider>
       <SelectionReply />
     </ReplyContext.Provider>
   )

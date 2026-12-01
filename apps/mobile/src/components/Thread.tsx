@@ -1,7 +1,7 @@
-import { isTodoTool, taskSnapshots, type Block } from "@dorks/shared";
+import { isTodoTool, parseQuestionReply, taskSnapshots, type Block } from "@dorks/shared";
 import type { Dork } from "@dorks/client";
 import { useCurrentChat } from "@/lib/chat";
-import { BuildDraftCard, BuildRunCard, CrewCard, InputRequestCard, MacRequestCard, MergeRequestCard, PreviewCard, ShipCard, TodoCard, VerificationCard } from "@/components/ChatCards";
+import { BuildDraftCard, BuildRunCard, CrewCard, InputRequestCard, MacRequestCard, MergeRequestCard, PreviewCard, QuestionCard, ShipCard, TodoCard, VerificationCard } from "@/components/ChatCards";
 import { Image } from "expo-image";
 import { SymbolView, type SFSymbol } from "expo-symbols";
 import { createContext, memo, useContext, useMemo, useState, type ReactElement } from "react";
@@ -70,6 +70,7 @@ const Transcript = createContext<{ dork: Dork; tasks: ReturnType<typeof taskSnap
 function OtherBlock({ block, dorkId }: { block: AgentBlock; dorkId: string }) {
   const c = useColors();
   const { setDorkId } = useCurrentChat();
+  const context = useContext(Transcript);
   switch (block.kind) {
     case "notice":
       return (
@@ -89,6 +90,8 @@ function OtherBlock({ block, dorkId }: { block: AgentBlock; dorkId: string }) {
       return <MacRequestCard block={block} />;
     case "input":
       return <InputRequestCard block={block} dorkId={dorkId} />;
+    case "question":
+      return context && <QuestionCard block={block} dork={context.dork} />;
     case "merge":
       return <MergeRequestCard block={block} dorkId={dorkId} />;
     case "ship":
@@ -119,7 +122,7 @@ function ToolCards({ tools }: { tools: ToolBlock[] }) {
 
 function hasCard(block: AgentBlock) {
   return (
-    ["build", "buildRun", "verificationRun", "local", "input", "merge", "ship", "crew"].includes(block.kind) ||
+    ["build", "buildRun", "verificationRun", "local", "input", "question", "merge", "ship", "crew"].includes(block.kind) ||
     (block.kind === "tool" && (isTodoTool(block.name) || block.name === "mcp__dorks__preview_show"))
   );
 }
@@ -172,8 +175,9 @@ function Turn({ blocks, end }: ReturnType<typeof turns>[number]) {
 function UserBubble({ text }: { text: string }) {
   const c = useColors();
   const image = useImageSource();
-  const images = [...text.matchAll(IMAGE)].map((m) => m[2]);
-  const body = text.replace(IMAGE, "").trim();
+  const reply = parseQuestionReply(text);
+  const images = reply ? [] : [...text.matchAll(IMAGE)].map((m) => m[2]);
+  const body = reply?.body ?? text.replace(IMAGE, "").trim();
   return (
     <View style={s.user}>
       {images.length > 0 && (

@@ -1,5 +1,5 @@
 import { useBuild, useDorksClient } from "@dorks/client/react";
-import { RUN_STEPS, type Block, type ChatRun, type DraftView, type ProgressTask } from "@dorks/shared";
+import { questionReply, RUN_STEPS, type Block, type ChatRun, type DraftView, type ProgressTask } from "@dorks/shared";
 import { useRouter } from "expo-router";
 import { SymbolView, type SFSymbol } from "expo-symbols";
 import { useRef, useState, type ReactNode } from "react";
@@ -300,6 +300,57 @@ export function InputRequestCard({ block, dorkId }: { block: CardBlock<"input">;
         <InputForm block={block} dorkId={dorkId} />
       ) : (
         <Detail>{block.status === "pending" ? "Waiting for an answer in Dorks on your Mac" : block.status}</Detail>
+      )}
+    </Card>
+  );
+}
+
+export function QuestionCard({ block, dork }: { block: CardBlock<"question">; dork: { id: string; archived?: boolean } }) {
+  const c = useColors();
+  const { actions } = useDorksClient();
+  const { run, pending, answered, error } = useDecision();
+  const [values, setValues] = useState<Record<number, string>>({});
+  const setAnswer = (i: number, value: string) => setValues((previous) => ({ ...previous, [i]: value }));
+  const disabled = pending || dork.archived;
+  const replies = block.questions.map((_, i) => values[i]?.trim() || undefined);
+  const submit = () => void run(() => actions.sendMessage(dork.id, questionReply(block.id, block.questions, replies)));
+  return (
+    <Card icon="bubble.left" title="Questions">
+      {block.status !== "pending" || answered ? (
+        <Detail>{block.status === "skipped" ? "Questions skipped" : block.status === "replied" ? "Replied in chat" : "Reply sent"}</Detail>
+      ) : (
+        <>
+          {block.questions.map((question, i) => (
+            <View key={i} style={s.field}>
+              <Text accessibilityRole="header" style={[s.title, { color: c.text }]}>
+                {question.question}
+              </Text>
+              {question.options?.map((option) => {
+                const selected = values[i] === option.label;
+                return (
+                  <Pressable
+                    key={option.label}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected, disabled }}
+                    disabled={disabled}
+                    onPress={() => setAnswer(i, selected ? "" : option.label)}
+                    style={[s.input, { backgroundColor: selected ? c.fill : c.background }]}
+                  >
+                    <Text style={{ color: c.text }}>{option.label}</Text>
+                    {option.description && <Detail>{option.description}</Detail>}
+                  </Pressable>
+                );
+              })}
+              {!question.options && <Detail>Reply in chat.</Detail>}
+            </View>
+          ))}
+          {!dork.archived && (
+            <View style={s.actions}>
+              <CardAction label={replies.some(Boolean) ? "Send answers" : "Skip"} pending={pending} action={submit} />
+            </View>
+          )}
+          {error && <Detail error>{error}</Detail>}
+        </>
       )}
     </Card>
   );

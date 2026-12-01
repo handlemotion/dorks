@@ -326,21 +326,12 @@ export function SessionChat({
   const current = dork.state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
-  const needsAttention =
-    Boolean(dork.needsAttention) ||
-    view.blocks.some(
-      (b) =>
-        (b.kind === 'local' && b.status === 'pending') ||
-        (b.kind === 'input' && b.status === 'pending') ||
-        (b.kind === 'merge' && b.status === 'pending') ||
-        (b.kind === 'build' && b.approved === null),
-    )
   const { blocks, problem } = splitProblem(view.blocks, dork.state)
   const transcript = useTranscriptWindow(blocks, canLoadMore, loadMore)
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
   const viewport = useRef<HTMLDivElement>(null)
-  const attention = useAttention(viewport, needsAttention, blocks, shown, transcript.reveal)
+  const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
   const keepPlace = useKeepPlace(viewport, transcript.from)
   const previews = useMemo(
     () => ({
@@ -373,6 +364,7 @@ export function SessionChat({
                     onOpenSteps={onOpenSteps}
                     onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
                     onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                    onQuestionReply={canReply ? send : undefined}
                   />
                 </ShownPreviews.Provider>
               </LocalAccessProvider>
@@ -387,7 +379,7 @@ export function SessionChat({
                   state={dork.state}
                   live={live}
                   outcome={view.lastOutcome}
-                  attention={needsAttention}
+                  attention={attention.waiting}
                   step={current.tool && statusStep(current.tool, agents)}
                   since={current.since}
                   problem={problem}
