@@ -21,7 +21,7 @@ Dorks connects Boat the way it connects GitHub: through the owner's own CLI logi
 - **Signed out**: the checklist's Sign in runs `boat login --wait --json`, opens the link it prints (GitHub sign-in in the browser; the row shows the code the page may ask for), and makes the key as soon as the sign-in finishes.
 - **No key left behind**: the id of the key Dorks made is kept (`boat_key_id`); replacing or clearing the key revokes it. Clearing the key also stops connecting by itself until the owner presses Sign in again.
 
-Which `boat`: the one on `PATH` (or `~/.ascii/bin`, where Boat's installer puts it), else the copy the desktop app bundles (`DORKS_BOAT_BIN`, downloaded and checksum-checked at build time by `apps/desktop/scripts/prepare-boat.mjs`). Both share the CLI's own login. Every call runs with `BOAT_NO_UPDATE=1`, so the CLI never updates itself inside the signed app. Simulated sandboxes (`BOX_PROVIDER=sim`) skip all of this.
+For the development server, the CLI comes from `PATH`, `~/.ascii/bin`, or `DORKS_BOAT_BIN`. The hosted workspace uses Boat OAuth.
 
 ## Build the base snapshot ("Prepare Boat")
 

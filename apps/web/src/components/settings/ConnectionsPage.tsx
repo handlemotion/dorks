@@ -34,7 +34,7 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
   const free = isFree(settings)
   return (
     <SettingsSections>
-      {!free && <AiAccounts settings={settings} remote={where === 'remote'} />}
+      {!free && <AiAccounts settings={settings} />}
       {where === 'home' && <GithubCli settings={settings} />}
       {!free && <Boat settings={settings} />}
     </SettingsSections>
@@ -45,7 +45,7 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
 
 const signedIn = (yes: boolean, as?: string | null) => <span className={yes ? SETTINGS_TONE.default : SETTINGS_TONE.muted}>{yes ? `Signed in${as ? ` as ${as}` : ''}` : 'Not signed in'}</span>
 
-function AiAccounts({ settings, remote }: { settings: Settings; remote: boolean }) {
+function AiAccounts({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const [token, setToken] = useState('')
   useSettingsForm('claude-token', {
@@ -56,14 +56,9 @@ function AiAccounts({ settings, remote }: { settings: Settings; remote: boolean 
   return (
     <SettingsSection title="AI accounts">
       <SettingsGroup label="ai accounts">
-        <SettingsRow label="Claude Code" description={signedIn(!!settings.claudeToken)} control={!remote && <ClaudeSignIn settings={settings} />} />
-        <SettingsRow
-          label="Codex"
-          description={signedIn(!!settings.codexAccount, settings.codexAccount?.email)}
-          control={remote ? !settings.codexAccount && <span className="text-xs text-muted-foreground">Sign in on the computer that runs Dorks</span> : <CodexSignIn settings={settings} signOut />}
-        />
-        {/* Sign-ins never cross the relay: on another server, Antigravity's is left out. */}
-        {!remote && <SettingsRow label="Antigravity" description={signedIn(!!settings.antigravityToken)} control={<AntigravitySignIn settings={settings} signOut />} />}
+        <SettingsRow label="Claude Code" description={signedIn(!!settings.claudeToken)} control={<ClaudeSignIn settings={settings} />} />
+        <SettingsRow label="Codex" description={signedIn(!!settings.codexAccount, settings.codexAccount?.email)} control={<CodexSignIn settings={settings} signOut />} />
+        <SettingsRow label="Antigravity" description={signedIn(!!settings.antigravityToken)} control={<AntigravitySignIn settings={settings} signOut />} />
       </SettingsGroup>
       <SettingsGroup label="claude token">
         <SettingsInputRow

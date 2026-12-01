@@ -9,9 +9,8 @@ import { radius, type as size, useColors } from "@/lib/theme";
 export default function Welcome() {
   const c = useColors();
   const router = useRouter();
-  const { error, org, refresh } = useWorkspace();
-  const migrated = org?.plan === "teams" && org.runtime === "mac";
-  const detail = error ?? (migrated ? "Move this workspace to the cloud in Dorks on your Mac." : "Choose a cloud workspace or set one up.");
+  const { error, refresh } = useWorkspace();
+  const detail = error ?? "Choose a hosted workspace or set one up.";
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
       <Header />
@@ -19,11 +18,8 @@ export default function Welcome() {
         <SymbolView name="cloud" size={44} tintColor={c.muted} />
         <Text style={[s.title, { color: c.text }]}>{error ? "Couldn’t load workspaces" : "Cloud workspace unavailable"}</Text>
         <Text style={[s.detail, { color: c.muted }]}>{detail}</Text>
-        <Pressable
-          onPress={() => (error || migrated ? void refresh() : void Linking.openURL("https://dorks.build/login?next=/onboarding").catch(() => {}))}
-          style={[s.button, { borderColor: c.hairline }]}
-        >
-          <Text style={[s.buttonText, { color: c.text }]}>{error || migrated ? "Try again" : "Set up Dorks Cloud"}</Text>
+        <Pressable onPress={() => (error ? void refresh() : void Linking.openURL("https://dorks.build/login?next=/onboarding").catch(() => {}))} style={[s.button, { borderColor: c.hairline }]}>
+          <Text style={[s.buttonText, { color: c.text }]}>{error ? "Try again" : "Set up Dorks Cloud"}</Text>
         </Pressable>
         {!error && (
           <Pressable onPress={() => router.push("/invite")} style={[s.button, { borderColor: c.hairline }]}>

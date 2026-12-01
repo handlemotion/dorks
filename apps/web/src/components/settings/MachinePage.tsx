@@ -7,7 +7,6 @@ import { Input } from '@dorks/ui/input'
 import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { StepProgress } from '../StepProgress'
-import { ReadOnly, useSettingsAccess } from './access'
 import { SettingsCodeInput } from './kit/fields'
 import {
   SettingsAddRow,
@@ -30,19 +29,10 @@ import {
 // base snapshot it starts from. How sessions behave is on Settings › Sessions.
 
 export function MachinePage({ settings }: { settings: Settings }) {
-  const { remote, admin } = useSettingsAccess()
   return (
     <SettingsSections>
       <Variables />
-      {!isFree(settings) &&
-        // The snapshot build is shown, never started, from another computer.
-        (remote ? (
-          <ReadOnly server={remote} admin={admin}>
-            <Snapshot settings={settings} />
-          </ReadOnly>
-        ) : (
-          <Snapshot settings={settings} />
-        ))}
+      {!isFree(settings) && <Snapshot settings={settings} />}
     </SettingsSections>
   )
 }

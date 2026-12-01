@@ -6,8 +6,8 @@ import { workedFor } from "@/lib/format";
 import { type as size, useColors } from "@/lib/theme";
 import { currentStep } from "@/lib/tools";
 
-/** The step it works on since when, or why it stopped; above everything, whether the Mac can be reached at all. */
-export function StatusLine({ state, live, blocks, destination }: { destination: "cloud" | "mac"; state: DorkState; live: LiveStatus; blocks: Block[] }) {
+/** The step it works on since when, or why it stopped; above everything, whether the hosted workspace can be reached. */
+export function StatusLine({ state, live, blocks }: { state: DorkState; live: LiveStatus; blocks: Block[] }) {
   const c = useColors();
   const since = workingSince(state, blocks);
   const [now, setNow] = useState(Date.now());
@@ -20,9 +20,7 @@ export function StatusLine({ state, live, blocks, destination }: { destination: 
   const last = blocks.at(-1);
   const text =
     live === "offline"
-      ? destination === "mac"
-        ? "Mac offline"
-        : "Reconnecting to Dorks Cloud…"
+      ? "Reconnecting to Dorks Cloud…"
       : live === "unauthorized"
         ? "Signed out"
         : state === "working"

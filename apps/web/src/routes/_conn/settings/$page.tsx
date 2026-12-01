@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useSettings } from '@dorks/client/react'
 import { RailPage } from '../../../components/PageRail'
-import { pageAccess, ReadOnly, useSettingsAccess } from '../../../components/settings/access'
 import { SettingsFormsProvider, SettingsPageSkeleton } from '../../../components/settings/kit'
 import { findSettingsPage, isSettingsPage, lastSettingsPage, pageShows, rememberSettingsPage, resolveSettingsPage, useSettingsWhere } from '../../../components/settings/pages'
 
@@ -25,10 +24,7 @@ function SettingsPage() {
   const settings = useSettings()
   const def = findSettingsPage(isSettingsPage(page) ? page : 'general')
   const where = useSettingsWhere()
-  // On another server (Dorks Cloud), what this page may do there: everything, look only, or nothing (access.tsx).
-  const access = useSettingsAccess()
-  const mode = pageAccess(def.remote, access)
-  const unavailable = mode === 'hidden' || !pageShows(def, where)
+  const unavailable = !pageShows(def, where)
   const navigate = useNavigate()
   useEffect(() => {
     // A page that cannot work here (This computer in an org Dorks runs in the cloud) is not listed; one opened anyway goes to General.
@@ -38,17 +34,7 @@ function SettingsPage() {
     // Keyed by page so a page's unsaved inputs start from the stored values each time it opens.
     <SettingsFormsProvider key={def.id}>
       <div className="flex h-full min-h-0 flex-col">
-        <RailPage title={def.title}>
-          {!settings || unavailable ? (
-            <SettingsPageSkeleton />
-          ) : mode === 'view' && access.remote ? (
-            <ReadOnly server={access.remote} admin={access.admin}>
-              {def.body(settings)}
-            </ReadOnly>
-          ) : (
-            def.body(settings)
-          )}
-        </RailPage>
+        <RailPage title={def.title}>{!settings || unavailable ? <SettingsPageSkeleton /> : def.body(settings)}</RailPage>
       </div>
     </SettingsFormsProvider>
   )

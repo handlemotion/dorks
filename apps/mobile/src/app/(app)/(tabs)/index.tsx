@@ -16,7 +16,6 @@ import { Thread } from "@/components/Thread";
 import { useCurrentChat } from "@/lib/chat";
 import { errorText, greeting } from "@/lib/format";
 import { type as size, useColors } from "@/lib/theme";
-import { useWorkspace } from "@/lib/workspaces";
 
 /** The page under the header: the tab bar's inset at the bottom, and the keyboard's while it is up. */
 function Page({ title, right, children }: { title?: string; right?: ReactNode; children: ReactNode }) {
@@ -59,13 +58,12 @@ function defaultAgent(settings?: Settings): Agent {
 }
 
 function useNewChatOptions(settings?: Settings) {
-  const { target } = useWorkspace();
   const github = useGithubRepos();
   const builds = (useBuilds() ?? []).filter((b) => b.image);
   const recent = useDorks()?.[0]?.repo;
   const [repo, setRepo] = useState<string>();
   const [pickedProvider, setProvider] = useState<Agent>();
-  const provider = target?.kind === "cloud" ? (pickedProvider ?? defaultAgent(settings)) : "claude";
+  const provider = pickedProvider ?? defaultAgent(settings);
   const [model, setModel] = useState<{ model: string | null; effort: string | null }>({ model: null, effort: null });
   const [buildId, setBuildId] = useState<string>();
   const chosenRepo = repo ?? (recent && github?.repos.includes(recent) ? recent : "");
@@ -73,15 +71,13 @@ function useNewChatOptions(settings?: Settings) {
   const menu = (
     <>
       <RepoMenu repos={github?.repos ?? []} value={chosenRepo} onChange={setRepo} />
-      {target?.kind === "cloud" && (
-        <AgentMenu
-          provider={provider}
-          onChange={(choice) => {
-            setProvider(choice);
-            setModel({ model: null, effort: null });
-          }}
-        />
-      )}
+      <AgentMenu
+        provider={provider}
+        onChange={(choice) => {
+          setProvider(choice);
+          setModel({ model: null, effort: null });
+        }}
+      />
       <ModelMenu choices={modelsFor(provider, settings)} model={model.model ?? undefined} effort={model.effort ?? undefined} onChange={(m, e) => setModel({ model: m, effort: e })} />
       <BuildMenu builds={builds} value={chosenBuild} onChange={setBuildId} />
     </>
@@ -105,7 +101,6 @@ function NewChat() {
   const { setDorkId } = useCurrentChat();
   const { data: settings, error: settingsError } = useSettingsState();
   const { live } = useConnection();
-  const { target } = useWorkspace();
   const { chosenRepo, chosenBuild, provider, model, menu } = useNewChatOptions(settings);
   const error = settingsError?.message ?? (live === "offline" ? "Reconnecting to the workspace…" : undefined);
 
@@ -134,7 +129,7 @@ function NewChat() {
             {error}
           </Text>
         )}
-        {target?.kind === "cloud" && settings && <WorkspaceSetup settings={settings} />}
+        {settings && <WorkspaceSetup settings={settings} />}
         <RecentChats onOpen={setDorkId} />
       </ScrollView>
       <Composer busy={false} onSend={start} menu={menu} />
@@ -152,7 +147,6 @@ function SessionChat({ dorkId }: { dorkId: string }) {
   const { actions } = useDorksClient();
   const { live } = useConnection();
   const settings = useSettings();
-  const { target } = useWorkspace();
   const people = usePresence(dorkId);
   const unread = dork?.unread;
   useEffect(() => {
@@ -186,7 +180,7 @@ function SessionChat({ dorkId }: { dorkId: string }) {
         footer={
           <View style={s.footer}>
             {people.length > 1 && <Text style={[s.error, { color: c.muted }]}>{people.map((person) => person.name).join(", ")}</Text>}
-            <StatusLine destination={target?.kind === "mac" ? "mac" : "cloud"} state={dork.state} live={live} blocks={view.blocks} />
+            <StatusLine state={dork.state} live={live} blocks={view.blocks} />
           </View>
         }
       />
@@ -202,11 +196,7 @@ function SessionChat({ dorkId }: { dorkId: string }) {
             <PrPills dorkId={dorkId} />
           </>
         }
-        menu={
-          dork.provider === "claude" || target?.kind === "cloud" ? (
-            <ModelMenu choices={dork.modelChoices ?? modelsFor(dork.provider, settings)} model={dork.model} effort={dork.effort} onChange={(m, e) => void run(actions.chooseModel(dorkId, m, e))} />
-          ) : undefined
-        }
+        menu={<ModelMenu choices={dork.modelChoices ?? modelsFor(dork.provider, settings)} model={dork.model} effort={dork.effort} onChange={(m, e) => void run(actions.chooseModel(dorkId, m, e))} />}
       />
     </Page>
   );

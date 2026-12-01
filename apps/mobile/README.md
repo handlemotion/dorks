@@ -1,7 +1,7 @@
 # Dorks for iPhone
 
 An Expo app (SDK 58, Expo Router) for Dorks Cloud workspaces. Sign in and switch organizations from the top bar. It uses
-`@dorks/client` with `expo/fetch` for cloud REST and s2 streams. Settings also supports paired Macs through the relay.
+`@dorks/client` with `expo/fetch` for cloud REST and s2 streams.
 See [the mobile contract](../../docs/mobile.md).
 
 ```
@@ -12,8 +12,7 @@ src/app/sign-in-code.tsx       6-digit code page (six boxes, autofill, Resend af
 src/app/(app)/_layout.tsx      workspace discovery, the selected workspace’s client, the sliding sidebar shell
 src/app/(app)/(tabs)/          native tabs: Chat (index), Customize and Automations
 src/app/(app)/pr.tsx           a pull request as a form sheet, with Slide to merge
-src/app/(app)/settings.tsx     workspace, invitations, paired Macs, sign out
-src/app/(app)/pair.tsx         QR scanner and code entry; also opened by dorks://pair?code=…&cloud=…
+src/app/(app)/settings.tsx     workspace, invitations, sign out
 ```
 
 ## Run it
@@ -29,7 +28,7 @@ pnpm start                                    # later: Metro for that build
 
 Sign in with Apple needs a device and a build signed for `build.dorks.ios`; on the simulator use Continue with email (a local
 dev relay prints the code in its log). Cloud workspaces appear after sign-in. A dev relay needs a Teams plan and configured s2 streams
-to exercise live cloud sessions. To connect a local workspace, select it, then pair a Mac from Settings.
+to exercise live cloud sessions.
 
 Checks: `pnpm typecheck`, `npx expo export --platform ios` (bundles without a device), `npx expo-doctor`.
 

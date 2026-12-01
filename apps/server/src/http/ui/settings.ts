@@ -21,6 +21,7 @@ export const settingsRoutes: Routes = (api, app) => {
     "/api/settings",
     on((c) =>
       service((a) => {
+        if (a.cfg.desktopCompanion) return c.json(settingsView(a));
         // Boat and GitHub connect by themselves when their CLIs are signed in (in the background: the answer never waits for them).
         void autoConnectBoat(a);
         void autoConnectGithub(a);
@@ -29,6 +30,7 @@ export const settingsRoutes: Routes = (api, app) => {
       }),
     ),
   );
+  if (app.cfg.desktopCompanion) return;
   api.put(
     "/api/settings",
     on((c) =>

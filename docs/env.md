@@ -15,7 +15,7 @@ All optional.
 | `BASE_SNAPSHOT_ID` | none | Default Boat base snapshot. The `baseSnapshotId` setting wins when set. |
 | `BOX_PROVIDER` | `boat` | The cloud provider: `boat`, or `sim` for the local simulator and tests. Local dorks always run on this computer ([local dorks](local-dorks.md)). |
 | `DORKS_LOCAL` | on | `0` turns local dorks off. A server with `DORKS_ORG_ID` never offers them. |
-| `DORKS_SANDBOXES_WITHOUT_PLAN` | off | `1` lets sessions run in sandboxes on Dorks Free, which otherwise runs chats on this Mac only ([cloud](cloud.md), "Plans"). For development (`pnpm dev` sets it unless given), the e2e and self-hosting. |
+| `DORKS_SANDBOXES_WITHOUT_PLAN` | off | `1` lets sessions run in sandboxes on Dorks Free, which otherwise runs chats on this Mac only ([cloud](cloud.md), "Plans"). For development (`pnpm dev` sets it unless given), and the e2e. |
 | `DORKS_NODE_BIN` | `node` on the owner's login PATH | The Node.js (22 or later) local dorks' bridges run with. |
 | `DORKS_GIT_BASE_URL` | `https://github.com` | Where local dorks clone repositories from (`<base>/<owner>/<name>.git`); development points it at local remotes (`file://…`). |
 | `DORKS_FEEDBACK_REPO` | `handlemotion/dorks` | The repository (`owner/name`) agents' `feedback_send` reports are filed in as issues ([feedback](feedback.md)). Development points it at a scratch repository. |
@@ -54,6 +54,7 @@ Token settings are write-only: reads return booleans, and an empty string clears
 | Variable | Purpose |
 |---|---|
 | `DORKS_APP_DIR` | App support directory (default `~/Library/Application Support/Dorks`). Use a throwaway one when testing. |
+| `DORKS_DESKTOP_COMPANION` | `1` is set by the Mac shell. Enables the hosted account and org API relay and disables the local runtime and phone link. |
 | `DORKS_SERVER_BIN` | Run this server binary instead of the bundled sidecar. |
 | `DORKS_WINDOW_NOFOCUS` | `1` for automated checks: no Dock icon, the window never takes focus and is parked off the screen. See [desktop.md](desktop.md), "Checking the chrome without taking the screen". |
 | `DORKS_SERVER_DIST`, `DORKS_WEB_DIST` | Build-time inputs for `prepare:sidecar` and `prepare:ui`. See [desktop.md](desktop.md). |

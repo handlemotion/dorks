@@ -63,19 +63,6 @@ export const cloudRoutes: Routes = (api, app) => {
       ),
     ),
   );
-  api.post(
-    "/api/cloud/pair-mac",
-    on((c) =>
-      Effect.gen(function* () {
-        yield* service(() => {
-          if (actorOf(c).kind !== "local") fail("forbidden", "Only this computer's owner can pair it");
-        });
-        const { orgId } = yield* body(c, OrgId, "Choose the organization");
-        yield* serviceAsync((a) => cloudAccount.pairMac(a, orgId));
-        return c.json({});
-      }),
-    ),
-  );
   // Settings › Account: the profile (name, picture) and the account's sessions, edited in the app (services/cloudAccount.ts cloudProfile).
   api.get(
     "/api/cloud/account",
@@ -139,6 +126,37 @@ export const cloudRoutes: Routes = (api, app) => {
       }),
     ),
   );
+  // An org the Worker runs (Teams, Cloud): its UI API and the realtime routes that issue its s2 read tokens.
+  api.all(
+    "/api/cloud/orgs/:id/*",
+    on((c) => {
+      const prefix = `/api/cloud/orgs/${c.req.param("id")}/`;
+      return serviceAsync((a) => cloudAccount.forwardOrg(a, c.req.param("id") as string, c.req.path.slice(prefix.length), c.req.raw));
+    }),
+  );
+  // A Worker-run org's shared images, outside /api for the same reason as a server's below.
+  api.get(
+    "/cloud/orgs/:id/images/:image",
+    on((c) => serviceAsync((a) => cloudAccount.forwardOrg(a, c.req.param("id") as string, `api/images/${c.req.param("image")}`, c.req.raw))),
+  );
+};
+
+/** Routes for development and exporting workspaces created by older releases. */
+export const legacyCloudRoutes: Routes = (api, app) => {
+  const on = handler(app);
+  api.post(
+    "/api/cloud/pair-mac",
+    on((c) =>
+      Effect.gen(function* () {
+        yield* service(() => {
+          if (actorOf(c).kind !== "local") fail("forbidden", "Only this computer's owner can pair it");
+        });
+        const { orgId } = yield* body(c, OrgId, "Choose the organization");
+        yield* serviceAsync((a) => cloudAccount.pairMac(a, orgId));
+        return c.json({});
+      }),
+    ),
+  );
   // Move to cloud (services/cloudMove.ts, docs/move-to-cloud.md): only this computer's owner, never a teammate through the relay; the
   // cloud then checks that their account is an owner or admin of the org.
   const localOwner = (c: Context) =>
@@ -179,19 +197,6 @@ export const cloudRoutes: Routes = (api, app) => {
       const prefix = `/api/cloud/servers/${c.req.param("id")}/`;
       return serviceAsync((a) => cloudAccount.forward(a, c.req.param("id") as string, c.req.path.slice(prefix.length), c.req.raw));
     }),
-  );
-  // An org the Worker runs (Teams, Cloud): its UI API and the realtime routes that issue its s2 read tokens.
-  api.all(
-    "/api/cloud/orgs/:id/*",
-    on((c) => {
-      const prefix = `/api/cloud/orgs/${c.req.param("id")}/`;
-      return serviceAsync((a) => cloudAccount.forwardOrg(a, c.req.param("id") as string, c.req.path.slice(prefix.length), c.req.raw));
-    }),
-  );
-  // A Worker-run org's shared images, outside /api for the same reason as a server's below.
-  api.get(
-    "/cloud/orgs/:id/images/:image",
-    on((c) => serviceAsync((a) => cloudAccount.forwardOrg(a, c.req.param("id") as string, `api/images/${c.req.param("image")}`, c.req.raw))),
   );
   // Its shared images, outside /api like this server's own `/images/:id`: an <img> cannot send the owner token, and the
   // 128-bit image id is the capability. Only image reads are forwarded this way.

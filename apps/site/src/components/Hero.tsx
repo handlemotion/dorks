@@ -14,7 +14,7 @@ import { DOWNLOAD_URL, DownloadDetails, downloadTitle, useMacRelease } from "./D
 /** A barely-there float: up a hair and a touch larger on hover, settles back and slightly in on press. */
 const FLOAT = { whileHover: { scale: 1.006, y: -1 }, whileTap: { scale: 0.992, y: 0 } };
 
-/** Dorks Cloud sign-in on this site (src/components/SignIn.tsx); there is no hosted app. */
+/** Hosted account sign-in on this site (src/components/SignIn.tsx). */
 const LOGIN_URL = "/login";
 
 function GitHubIcon({ className }: { className?: string }) {

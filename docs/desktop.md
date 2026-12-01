@@ -1,12 +1,11 @@
 # Desktop app (macOS)
 
-`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It is the whole product on a Mac: it runs the `dorks-server` sidecar (Bun, Hono, SQLite; `apps/server`), shows the static web UI, and gives the UI a few native abilities. Architecture of the server and the bridge protocol: [architecture.md](architecture.md).
+`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It shows the static web UI and supervises the loopback companion (`apps/server`). The companion stores the device’s hosted sign-in and forwards API requests to Dorks Cloud. Architecture of the server and the bridge protocol: [architecture.md](architecture.md).
 
 ```
 Dorks.app
  ├─ dorks-desktop        Tauri shell (Rust): supervision, tray, commands
  ├─ dorks-server         sidecar, supervised by the shell
- ├─ boat                 the Boat CLI, for signing in to Boat without a pasted key
  └─ UI                   static SPA from apps/web, in a webview (tauri://localhost)
 ```
 
@@ -15,11 +14,8 @@ Dorks.app
 - **First run:** creates `~/Library/Application Support/Dorks` (0700; override with `DORKS_APP_DIR`), generates the owner token (`owner-token`, 0600), picks the UI port (tries 4747, then a free one, and remembers it in `settings.json`).
 - **Supervises the server:** spawns it with the environment below, polls `GET /api/health`, restarts it when it exits or stops answering (exponential backoff, gives up after 5 failures in 2 minutes and shows "failed" until you choose Restart Server), stops it with SIGTERM and then SIGKILL after 5 s on quit. Its output goes to `logs/server.log`. A server orphaned by a killed shell is stopped on the next start (`server.pid`).
 - **Menu bar:** server status, Open Dorks, Open Data Folder, Open Server Log, Restart Server, Quit. Closing the window leaves the app running in the menu bar.
-- **Sandboxes:** the shell starts only the server, which listens on the UI port on loopback and nothing else. Sandboxes are reached by the server dialing out to each box's bridge ([architecture.md](architecture.md#bridge-protocol-websocket-dialed-by-the-server)), so the Mac opens no inbound port and needs no public URL. On start the shell deletes files left by the removed tunnel: `tunnel-install-key`, `wurmhol-connector`, `wurmhol-token`, `wurmhol-access-key`, `wurmhol-name` and `logs/wurmhol.log`.
+- **Workspaces:** Dorks Cloud manages sessions, builds and automations. Each organization connects its own Boat account.
 - **Updates:** checks GitHub Releases shortly after launch and every 15 minutes, offers a newer version in the sidebar and the menu bar, and installs it in place (see [Updates](#updates)).
-- **Keep awake:** a power assertion (`caffeinate -i -w <pid>`, released automatically if the app dies) while the UI reports active dorks: a session starting or working, or an active automation with a schedule (the server runs on the Mac, so a scheduled run starts on time only if the Mac is awake; the assertion stops idle sleep, not a closed lid on battery). While the assertion is held the app also holds an `NSProcessInfo` activity (user-initiated, idle sleep allowed), so App Nap does not throttle the shell behind a hidden window.
-- **Open at login:** the server runs only while the app does, so while an active automation has a schedule (`set_keep_awake`'s `scheduled`) the app registers itself as a login item (`SMAppService.mainApp`, macOS 13+), and removes the login item it added once no schedule is left. It adds it once per stretch of schedules (`loginItemRegistered` in the settings), so turning it off in System Settings → Login Items sticks. A quit app, a closed lid or a shut-down Mac still miss the time; the run then starts late and says so ([automations](automations.md)).
-
 ## Contract with the server
 
 Defined in one file, `crates/shell-core/src/contract.rs`. The server gets this environment (and only this plus `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `USER`, `LOGNAME`, and `GH_CONFIG_DIR` / `XDG_CONFIG_HOME` so the server's `gh auth token` finds the GitHub CLI's login):
@@ -29,6 +25,7 @@ Defined in one file, `crates/shell-core/src/contract.rs`. The server gets this e
 | `DORKS_DATA_DIR` | `<app dir>/server` |
 | `DORKS_OWNER_TOKEN` | the owner token |
 | `DORKS_UI_PORT` | the loopback UI port |
+| `DORKS_DESKTOP_COMPANION` | `1`, enables hosted companion mode |
 | `DORKS_PARENT_PID` | the shell's pid. The server should exit if it disappears (optional; the shell also reaps orphans) |
 
 ## What the UI gets
@@ -101,7 +98,6 @@ the UI and refuses everything else:
 | Link | Opens |
 |---|---|
 | `dorks://invite/<id>` (a Dorks Cloud invitation email) | `#/invite/<id>`: Join or Decline |
-| `dorks://pair?code=...` (a phone pairing code opened on the Mac) | Settings, This computer |
 | `dorks://auth?code=...&state=...` (the website, after a Dorks Cloud sign-in) | `#/auth`: the local server redeems the code ([mobile](mobile.md), "Desktop: Dorks Cloud") |
 | `dorks://github?from=settings\|new` (Dorks Cloud, after a cloud org's GitHub App install) | Settings, Organization (`from=settings`), else a new session; the app reads the org's GitHub connection again |
 | `dorks://prodlike` (Dorks Cloud, after connecting Neon) | Settings, Verification |
@@ -126,7 +122,6 @@ pnpm --filter @dorks/desktop prepare:stub # stand-in server + placeholder page, 
 - **Sidecar:** `prepare:sidecar` (run by `dev` and `build`) puts `dorks-server-<target triple>` in `src-tauri/binaries`. It takes the server from `apps/server/dist` (`DORKS_SERVER_DIST`) and rebuilds it first when it is missing or older than `apps/server/src`: with the server's `build` script once it has one, otherwise `bun build --compile --target=bun-darwin-arm64|x64`. About 60 MB per architecture. There is no silent fallback to the stub: `--stub` has to be asked for.
 - **UI:** `prepare:ui` builds `apps/web` (`pnpm --filter @dorks/web build`) and copies `apps/web/dist/client` (`DORKS_WEB_DIST`) into `dist`. `--no-build` reuses an existing build; `--placeholder` copies the status page in `ui/`.
 - At run time `DORKS_SERVER_BIN=/path/to/dorks-server` overrides the bundled sidecar.
-- **Boat CLI:** `prepare:sidecar` also runs `scripts/prepare-boat.mjs`, which puts `boat-<target triple>` (a second externalBin, about 8 MB per architecture) in `src-tauri/binaries`: downloaded from Boat's installer endpoint and checked against the SHA-256 list Boat publishes beside it, reused in development, fetched fresh with `--release`. The shell hands its path to the server as `DORKS_BOAT_BIN`; the server prefers a `boat` on `PATH` and uses this one only when there is none. It connects Boat with the owner's Boat login ([Boat](boat.md#sign-in-with-the-boat-cli)).
 - Use a throwaway data directory when trying things: `DORKS_APP_DIR=/tmp/dorks-test`.
 - The app icon's source is `src-tauri/icons/source.svg`: a `#f2f2f2` tile with a thin grey ring after onboarding's (`BrandCircle`): 1.1x the tile's width, its top 10% down, its sides and bottom cut off by the tile. Render it to `source.png` at 1024px, then run `pnpm tauri icon src-tauri/icons/source.png` and keep the files `tauri.conf.json` lists. The web favicon is `apps/web/public/favicon.svg`, the same drawing full-bleed. The menu-bar `tray.png` still comes from `scripts/make-icons.mjs`.
 

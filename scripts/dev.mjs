@@ -109,7 +109,7 @@ if (!onlyServer) {
   if (!process.env.DORKS_OWNER_TOKEN) {
     console.log(`\n[dev] open http://localhost:${webPort}/?server=${encodeURIComponent(ready.ui)}&token=dev-owner-token\n`);
   } else {
-    console.log(`[dev] open http://localhost:${webPort}/ and connect to ${ready.ui} with your configured DORKS_OWNER_TOKEN`);
+    console.log(`[dev] use http://localhost:${webPort}/?server=${encodeURIComponent(ready.ui)}&token=<your URL-encoded DORKS_OWNER_TOKEN>`);
   }
 } else {
   console.log(process.env.DORKS_OWNER_TOKEN ? "[dev] use your configured DORKS_OWNER_TOKEN to connect" : "[dev] owner token: dev-owner-token");

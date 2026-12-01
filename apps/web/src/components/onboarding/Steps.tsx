@@ -19,7 +19,7 @@ export interface StepProps {
 
 // ---- 1. Intro ------------------------------------------------------------------------------------------------------------
 
-const POINTS = ['In the cloud, on your own Boat', 'Runs on your subscriptions', 'Nothing hosted by us', 'Keeps going until the PR merges', 'Pretty dope']
+const POINTS = ['In the cloud, on your own Boat', 'Runs on your subscriptions', 'Hosted by Dorks', 'Keeps going until the PR merges', 'Pretty dope']
 
 /** The Figma reference, at its numbers: a 215px card, 16px in, the list top-aligned with 14px between rows, and a window peeking in. */
 export function Intro({ onNext }: StepProps) {
@@ -89,7 +89,7 @@ export function BoatKey({ settings, onNext }: StepProps) {
     >
       <Body>
         <Heading title="Connect Boat">
-          Your sandboxes run in your own Boat account, and the key stays encrypted on this Mac. <A href="https://boat.dev/dashboard?tab=api-keys">Get a key</A>
+          Your sandboxes run in your own Boat account, and Dorks stores the key encrypted. <A href="https://boat.dev/dashboard?tab=api-keys">Get a key</A>
         </Heading>
         {/* One field needs no card or label: the heading says what it is. */}
         <div className="flex flex-col gap-3">

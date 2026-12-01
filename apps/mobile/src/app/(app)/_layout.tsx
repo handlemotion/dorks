@@ -25,7 +25,6 @@ function AppStack() {
       <Stack.Screen name="settings" options={{ headerShown: true, title: "Settings", headerLargeTitle: true, headerTransparent: true }} />
       <Stack.Screen name="invite/index" options={{ headerShown: true, title: "Invitations" }} />
       <Stack.Screen name="invite/[code]" options={{ headerShown: true, title: "Invitation" }} />
-      <Stack.Screen name="pair" options={{ presentation: "formSheet", sheetAllowedDetents: [0.85], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
     </Stack>
   );
 }

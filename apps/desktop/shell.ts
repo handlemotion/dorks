@@ -43,7 +43,7 @@ export type UpdateStatus =
 export type ServerStatus = { state: "stopped" | "starting" | "running" } | { state: "restarting"; attempt: number; reason: string } | { state: "failed"; reason: string };
 
 /** The UI routes `deep_link.rs`'s `route_for` maps `dorks://` links to. */
-export type DeepLinkRoute = `/invite/${string}` | `/auth?${string}` | "/settings/computer" | "/settings/organization" | "/settings/verification" | "/dorks";
+export type DeepLinkRoute = `/invite/${string}` | `/auth?${string}` | "/settings/organization" | "/settings/verification" | "/dorks";
 
 /** `dorks://` links the page hands to Dorks Cloud as the place to come back to; `route_for` opens each. */
 export const RETURN_LINKS = {

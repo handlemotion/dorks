@@ -1,10 +1,15 @@
-# Architecture: local-first server
+# Dorks architecture
 
-Status: accepted. This replaces `apps/convex` with `apps/server`. There are no users, so this is a hard cut with no data migration.
+Dorks Cloud hosts workspaces and runs sessions in each organization’s Boat account. Its Worker and workspace API live in
+`handlemotion/dorks-cloud` ([Cloud](cloud.md)). The Mac app starts a loopback companion for account sign-in and the hosted API relay.
+The iPhone app uses the Worker directly. In companion mode the local runtime, scheduler, and phone link are disabled.
+
+The sections below document the local server runtime retained for development and legacy data export, and the protocols shared with
+the hosted runtime.
 
 ## Decision
 
-Dorks runs as a **local server on the owner's machine** (a single compiled binary, started as a sidecar by the desktop app, or by hand). It owns a SQLite database, the lifecycle state machine, a durable timer queue, the Boat driver and a GitHub poller. The server dials *out* to each awake sandbox's **bridge** over a WebSocket (the box provider's hosted URL for the bridge port), so the owner's machine opens no inbound port and needs no public URL; the UI talks to it over loopback HTTP.
+The development runtime runs in `apps/server` as a single local process. It owns a SQLite database, the lifecycle state machine, a durable timer queue, the Boat driver and a GitHub poller. The server dials *out* to each awake sandbox's **bridge** over a WebSocket (the box provider's hosted URL for the bridge port), so the owner's machine opens no inbound port and needs no public URL; the UI talks to it over loopback HTTP.
 
 ### Why not keep Convex
 
@@ -59,6 +64,7 @@ Environment (all optional except where noted); a desktop shell sets these when i
 | `DORKS_NODE_BIN` | `node` on the login PATH | The Node.js local bridges run with |
 | `DORKS_GIT_BASE_URL` | `https://github.com` | Where local dorks clone repositories from; development points it at local remotes (`file://…`) |
 | `SIM_HOST_KEY` | none | Required when `BOX_PROVIDER=sim`; guards `GET /sim/boxes` (header `x-sim-host-key`), which `infra/bridge-sim/host.mjs` polls to start and stop fake sandboxes |
+| `DORKS_DESKTOP_COMPANION` | off | Set by the desktop shell. Enables the hosted API relay and disables the local runtime. |
 | `DORKS_PARENT_PID` | none | The supervising process (the desktop shell sets it). The server shuts down gracefully within a few seconds of that process disappearing |
 | `SIM_LATENCY_MS` | `700` | Sim only: how long a simulated sandbox takes to stop or start, so the polling host always notices |
 | `SIM_BUILD_STEP_MS` | `400` | Sim only: pause per step of the simulated base-snapshot build, so progress is visible |

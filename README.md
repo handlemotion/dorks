@@ -2,53 +2,17 @@
 
 ![Dorks: a session chat beside the PR it opened and merged](docs/assets/hero.jpg)
 
-Run coding agents (Claude Code or Codex) in your own [Boat](https://boat.dev) sandboxes and drive them from one desktop app: a chat per task, and PRs the agent keeps working on until they merge. Your sandboxes, your Boat account, your Claude or ChatGPT sign-in. Nothing is hosted for you. Site: [dorks.build](https://dorks.build).
+Run coding agents in your own [Boat](https://boat.dev) sandboxes. Dorks hosts your workspace, chats, and automations. You connect your Boat account, agent sign-in, and GitHub repositories. Sessions keep working through CI failures and review comments while your devices are offline.
 
-> **Status: early.** The server, web UI and desktop shell are in the repo and tested separately. Not yet shipped: an Intel build, a bundled server binary, and a finished first-run flow. [docs/desktop.md](docs/desktop.md) lists what is missing.
+## Get started
+
+[Sign in to Dorks](https://dorks.build/login?next=/onboarding) to set up your hosted workspace. Open it in the [Mac app](https://dorks.build/download) or on iPhone using the same account.
 
 ## How it works
 
-```
- Dorks.app (Tauri, macOS)                              Boat cloud
- ┌──────────────────────────────────────┐             ┌─────────────────────────────┐
- │ web UI (static SPA)                  │             │ sandbox (one per dork)      │
- │    │ HTTP + SSE, owner token         │             │  dorks-bridge ─▶ claude/    │
- │    ▼                                 │             │  codex, git, gh             │
- │ dorks-server (SQLite, timers, Boat   │─── wss ────▶│       │                     │
- │ driver, GitHub poller)               │  Boat       └───────┼─────────────────────┘
- │  UI port 127.0.0.1:4747              │  hosted port        │
- │  (opens no other port)               │  URL                ▼
- └──────────────────────────────────────┘                  GitHub, Anthropic, OpenAI
-```
+The Dorks Cloud Worker runs each organization’s workspace and starts sessions in that organization’s Boat account. The bridge inside each sandbox drives the agent and streams its transcript back to the workspace. The Mac app uses a loopback companion for its hosted account and API connection. The iPhone app connects to Dorks Cloud directly.
 
-- **Server** (`apps/server`): one local process with a SQLite database. It runs the lifecycle state machine (create, work, idle, sleep, wake), calls Boat, and polls GitHub for PR events.
-- **Bridge** (`infra/bridge`): runs inside each sandbox and drives the agent. The server connects *out* to it over a WebSocket through Boat's hosted-port URL for that box, so your Mac needs no public URL and opens no inbound port.
-- **Web** (`apps/web`) with `packages/client`: the UI. It loads inside the desktop app, or in a browser.
-- **Desktop** (`apps/desktop`): a Tauri shell that starts and supervises the server, hands the UI its token, and keeps the Mac awake while dorks work.
-- **Autonomy**: a dork opens PRs, subscribes to them and keeps fixing CI failures, review comments and conflicts ([docs/autonomy.md](docs/autonomy.md)).
-
-Read [docs/architecture.md](docs/architecture.md) for the decisions and the wire protocols, and [SECURITY.md](SECURITY.md) for the trust model.
-
-## Quickstart from source
-
-Needs Node 24, pnpm (version pinned in `package.json`; `corepack enable`) and [Bun](https://bun.sh).
-
-```sh
-pnpm install
-pnpm dev     # real server with simulated sandboxes + the web UI; prints the URL to open
-```
-
-Open the printed URL (it carries the dev owner token), then follow setup: Boat key, base snapshot ([docs/boat.md](docs/boat.md)), agent sign-in, GitHub (your `gh` login). With `pnpm dev` sandboxes are simulated, so you can create and drive sessions without a Boat account.
-
-To try the UI with no server at all: `pnpm dev:mock` serves an in-memory mock server on :4747 with a scripted fake agent.
-
-To run the server on its own against your real data (`~/Library/Application Support/Dorks`): `pnpm --filter @dorks/server dev`, then connect the UI with the `ownerToken` from `secrets.json` in that directory (see [docs/github.md](docs/github.md#the-owner-token)).
-
-Real sandboxes need nothing extra on your machine: the server dials each sandbox's bridge through Boat. All variables are in [docs/env.md](docs/env.md).
-
-## Quickstart from the app
-
-On a Mac with Apple silicon (M1 or later): [download Dorks](https://dorks.build/download), drag Dorks to Applications, open it, and follow the setup screen. It updates itself from then on. Building the app yourself: [docs/desktop.md](docs/desktop.md).
+Read [docs/architecture.md](docs/architecture.md) for the wire protocols and [SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 ## Develop
 

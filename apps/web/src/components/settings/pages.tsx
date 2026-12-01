@@ -9,7 +9,6 @@ import { VerificationPage } from './VerificationPage'
 import { TeamPage } from './TeamPage'
 import { BillingPage } from './BillingPage'
 import { ConnectionsPage } from './ConnectionsPage'
-import type { RemotePolicy } from './access'
 import { SessionsPage } from './OrganizationPages'
 import { MachinePage } from './MachinePage'
 
@@ -42,12 +41,12 @@ export const isSettingsPage = (page: string): page is SettingsPageId => (SETTING
 /** A page id, or the page an old id moved to; null for neither. */
 export const resolveSettingsPage = (page: string): SettingsPageId | null => (isSettingsPage(page) ? page : (MOVED[page] ?? null))
 
-/** Where the app is working: this computer's own server, an org Dorks runs in the cloud, or another computer through the relay. */
-export type SettingsWhere = 'home' | 'cloud' | 'remote'
+/** Where the app is working: the development server or a hosted organization. */
+export type SettingsWhere = 'home' | 'cloud'
 
 export function useSettingsWhere(): SettingsWhere {
-  const kind = useCloudPlace()?.target.kind
-  return kind === 'cloud' ? 'cloud' : kind === 'remote' ? 'remote' : 'home'
+  const place = useCloudPlace()
+  return place && !place.development ? 'cloud' : place?.target.kind === 'cloud' ? 'cloud' : 'home'
 }
 
 export interface SettingsPageDef {
@@ -56,26 +55,24 @@ export interface SettingsPageDef {
   icon: ReactNode
   group: 'personal' | 'workspace'
   body: (settings: Settings) => ReactNode
-  /** What it is on another server reached through Dorks Cloud (access.tsx). */
-  remote: RemotePolicy
   /** Where it can work; listed everywhere when left out. */
   where?: SettingsWhere[]
 }
 
 export const PAGES: SettingsPageDef[] = [
-  { id: 'general', title: 'General', icon: <SlidersHorizontalIcon />, group: 'personal', body: (s) => <GeneralPage settings={s} />, remote: 'local' },
-  { id: 'account', title: 'Account', icon: <CircleUserIcon />, group: 'personal', body: () => <CloudPage />, remote: 'local' },
-  { id: 'organization', title: 'Organization', icon: <UsersIcon />, group: 'workspace', body: () => <TeamPage />, remote: 'local' },
+  { id: 'general', title: 'General', icon: <SlidersHorizontalIcon />, group: 'personal', body: (s) => <GeneralPage settings={s} /> },
+  { id: 'account', title: 'Account', icon: <CircleUserIcon />, group: 'personal', body: () => <CloudPage /> },
+  { id: 'organization', title: 'Organization', icon: <UsersIcon />, group: 'workspace', body: () => <TeamPage /> },
   // The plan of the org you work in now, and its subscription: Dorks Cloud's, so the same wherever the app is.
-  { id: 'billing', title: 'Billing', icon: <CreditCardIcon />, group: 'workspace', body: () => <BillingPage />, remote: 'local' },
-  { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} />, remote: 'edit' },
-  { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} />, remote: 'edit' },
+  { id: 'billing', title: 'Billing', icon: <CreditCardIcon />, group: 'workspace', body: () => <BillingPage /> },
+  { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} /> },
+  { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
   // What the machine every session runs on holds: shared variables and the base snapshot.
-  { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} />, remote: 'edit' },
+  { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },
   // Local access and the phone are this computer's server's: an org Dorks runs in the cloud has neither.
-  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: (s) => <ComputerPage settings={s} />, remote: 'hidden', where: ['home'] },
+  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: (s) => <ComputerPage settings={s} />, where: ['home'] },
   // The Verification runs on Dorks Cloud's Worker, for a team it runs.
-  { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, remote: 'edit', where: ['cloud'] },
+  { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, where: ['cloud'] },
 ]
 
 /** Whether a page is listed where the app is working. */
