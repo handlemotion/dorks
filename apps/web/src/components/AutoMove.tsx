@@ -4,7 +4,7 @@ import { useStoreValue } from '@dorks/client/react'
 import { isPaidOrg, runsOnWorker } from '../lib/place'
 import { orgName, type CloudPlace } from './CloudPlace'
 
-// A paid workspace (Dorks Teams) runs in the cloud, never on a Mac (docs/move-to-cloud.md). One that this Mac still
+// Compatibility for older relays that require paid workspaces to move to the cloud. A workspace this Mac still
 // serves (a team paired before it paid, or the personal workspace that just upgraded) moves on its own the first time its owner or an
 // admin opens it here: the sessions pause and upload with their chats, builds, automations and the rest, then the app follows it to the
 // cloud. A move that fails (a session still working, the network) is not retried in a loop: Settings › Organization offers it again.
@@ -18,7 +18,7 @@ export function AutoMove({ place }: { place: CloudPlace }) {
   const serverOrg = useStoreValue(place.home.me()).data?.serverOrg
   const status = useStoreValue(place.home.cloudMove()).data
   const shown = useRef<string | number | null>(null)
-  const due = !!org && isPaidOrg(org) && !runsOnWorker(org) && serverOrg === org.id && admin(org.role) && place.target.kind === 'home'
+  const due = !!org && org.cloudAvailable === undefined && isPaidOrg(org) && !runsOnWorker(org) && serverOrg === org.id && admin(org.role) && place.target.kind === 'home'
   const mine = status?.orgId === org?.id ? status : undefined
   const running = !!mine && ['pausing', 'uploading', 'committing'].includes(mine.phase)
 

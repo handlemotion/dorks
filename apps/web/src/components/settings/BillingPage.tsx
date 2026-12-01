@@ -27,7 +27,7 @@ const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { dateSty
 /** How a plan is billed, under its price. */
 function billedLine(id: PlanId, period: Period, current: boolean) {
   const price = PLAN_PRICES[id]
-  if (price.monthlyCents === 0) return 'Free, on your own Mac'
+  if (price.monthlyCents === 0) return 'Free for one person'
   if (period === 'year') return `${dollars(price.yearlyCents)} billed yearly, 2 months free`
   if (current) return 'Billed monthly'
   return `Billed monthly, cancel anytime${id === 'teams' ? ` · ${TEAMS_TRIAL_DAYS}-day free trial` : ''}`

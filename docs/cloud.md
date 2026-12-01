@@ -10,30 +10,30 @@ is simply an org with one member.
 
 | Plan (id) | Price | What it is |
 |---|---|---|
-| **Dorks Free** (`local`) | Free, no subscription | Your personal workspace on your own Mac(s), one person. Chats run **locally only**, on the Mac (no sandboxes: a sandbox driven by a Mac stops with it), and you reach them from your phone through the relay while the Mac is on. You bring your own Claude or ChatGPT. To run in the cloud, upgrade it or move it into a team ([move to cloud](move-to-cloud.md)). |
-| **Dorks Teams** (`teams`) | $10/month or $96/year per org | The org runs on the dorks-cloud Worker (`orgRuntime`): chats shared with the people in them: add teammates with the + beside the faces in the chat's bar, or Add people in its right-click menu in the sidebar (`PATCH /api/dorks/:id {people: [{id, name}]}`, the whole list; anyone in the chat can change it, and an automation's chats are the whole team's). The bar shows who is in the chat, dimmed when they are not looking at it now. Shared chats update in real time (teammates open the same chats and send messages, and the agent knows who sent each one) and automations around the clock, where a Mac cannot wake at night. Members, invitations and roles (owner, admin, member). Production-like testing on every PR (the prod-like checks in [services](services.md)), with a monthly allowance. You connect your own Boat account (Sign in with Boat; an API key is the fallback) and bring your own AI subscriptions. |
+| **Dorks Free** (`local`) | Free, no subscription | One member. Run sessions locally on a paired Mac or in the cloud on your own Boat account. Bring your own AI and GitHub accounts. |
+| **Dorks Teams** (`teams`) | $10/month or $96/year per org | Adds members, shared chats and real-time presence, hosted automations, and Verification with a monthly allowance for production-like testing. |
 
-**Free is the plan, Local is the place.** "Local" names where a chat runs (on a Mac, as opposed to a sandbox); the plan is Dorks Free (its id stays `local`). The app labels each workspace by plan: Free or Teams. Sandboxes are only for Teams (`services/plan.ts`: a free workspace's server refuses to create or wake one; `DORKS_SANDBOXES_WITHOUT_PLAN=1` lifts that for development); a sandbox chat made before keeps its transcript and does not wake.
-
-A paid plan always runs on the dorks-cloud Worker, never on a Mac, and the personal workspace can take one too: upgrading it moves its
-sessions, builds and the rest to the cloud ([move to cloud](move-to-cloud.md)).
+The plan belongs to the organization. Each organization can have its cloud workspace and paired Macs at the same time. The
+workspace switcher changes which server the app uses. Each workspace keeps its own sessions and settings. Upgrading to Teams
+does not move any sessions. A downgrade keeps the owner's access to the cloud workspace and its BYOB sandboxes, and suspends
+teammate access and Teams features.
 
 The cloud named these `free` and `collab` before (dorks-cloud#20 renamed them, with `hostedServer` becoming `orgRuntime`), and had a
 `cloud` plan (Dorks Cloud). `apps/server` and the app read `free` as `local`, and `collab` and `cloud` as `teams` (`planOf` in
 `packages/shared/src/plans.ts`), in identity tokens and `GET /v1/orgs` alike.
 
-**Connecting Boat on Teams.** An owner or admin connects the team's own Boat account with Boat's OAuth ("Sign in with Boat",
+**Connecting Boat.** An owner or admin connects the organization's own Boat account with Boat's OAuth ("Sign in with Boat",
 [docs.boat.dev/oauth-apps](https://docs.boat.dev/oauth-apps)), from the site's onboarding (Connect Boat) or the app's setup checklist
 (Sign in), both through the Worker's `POST /v1/orgs/:orgId/api/boat/sign-in`. The Worker keeps the tokens (the org secret
 `BOAT_OAUTH`), refreshes them one at a time per org, and revokes them on disconnect; a pasted API key (`BOAT_API_KEY`) still works
-as the fallback. The details live in dorks-cloud's `docs/org-runtime.md` ("Connect Boat").
+as the fallback. Each organization authorizes separately, and the same Boat account can be used across organizations. The details live in dorks-cloud's `docs/org-runtime.md` ("Connect Boat").
 
 **Pricing** (the numbers live in one `PLAN_CONFIG` in dorks-cloud's `src/entitlements.ts`; `GET /v1/billing/plans` serves them):
 
 - **One flat price per org**, monthly ($10) or yearly ($96, two months free), never per seat. The first checkout comes with a
   **14-day free trial** (card required; it converts on its own unless cancelled). Only the org's owner manages billing.
-- **Up to 50 members, fair use** (Local has 1). An invitation that would pass it, counting members plus open invitations, gets
-  `403 MEMBER_LIMIT_REACHED` (on Local: "Dorks Local is for one person…").
+- **Up to 50 members, fair use** (Free has 1). An invitation that would pass it, counting members plus open invitations, gets
+  `403 MEMBER_LIMIT_REACHED` (on Free: "Dorks Free is for one person…").
 - **A monthly allowance for production-like testing**: 1,000,000 spans and 1,000 error events sent to Dorks' Sentry, and, only when
   Dorks hosts the org's Neon data (hosted mode), 2 GB of data and 20 compute hours. Past a limit, that part **pauses** until the 1st of
   next month (UTC); nothing is billed extra. With the org's own Neon, data is not limited. Usage is read hourly, so it lags up to an
@@ -48,9 +48,10 @@ includedMinutes: 0, usedMinutes: 0, overage: {enabled: false, capCents: 0, spent
 
 ## Servers belong to orgs
 
-A server is a Mac paired through the relay, or the server Dorks runs for a Teams org (its `orgRuntime`, `kind: "hosted"`). Either way it belongs to one
-org (`macs.org_id`), and every member of that org sees it in `GET /v1/macs` and can reach it through the relay. Teammates always go
-through the relay: there is no direct connection to a server.
+A paired Mac belongs to one org (`macs.org_id`). Its server is reached through the relay. The cloud workspace uses the Worker
+directly through the organization API. `GET /v1/orgs` includes the default `runtime` (`"cloud"` or `"mac"`), `cloudAvailable`
+(for the current user), and the list of paired servers. Pair a Mac from **Settings › Organization › Workspaces** on that Mac, or select the organization on the iPhone before pairing. An
+organization may pair multiple Macs on either plan. Each paired Mac serves one organization.
 
 A server learns its org when it pairs (`orgId` in the claimed answer of `POST /v1/pair/poll`) and again each time its link opens
 (`PATCH /v1/mac`, which answers `{macId, name, orgId, kind, pairedBy?}`), so a Mac paired before teams existed picks it up. It keeps it in

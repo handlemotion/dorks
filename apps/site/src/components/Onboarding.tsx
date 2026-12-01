@@ -108,21 +108,22 @@ function Flow({ params, email }: { params: URLSearchParams; email: string }) {
   if (!progress || !view) return <Loading label={confirming ? "Confirming your trial…" : undefined} />;
   if (view === "done") return <Done params={params} email={email} />;
 
-  const index = STEPS.indexOf(view);
+  const steps = STEPS.filter((step) => step !== "invite" || isPaid(progress.org?.plan));
+  const index = steps.indexOf(view);
   const goto = (v: View) => setView(v);
   const next = async () => {
     const p = await refresh();
     // Forward through the list, not to the first open step: Back then Continue lands on the step after this one.
-    goto(STEPS[index + 1] ?? firstOpenStep(p) ?? "done");
+    goto(steps[index + 1] ?? firstOpenStep(p) ?? "done");
   };
-  const skip = (to: View = STEPS[index + 1] ?? "done") => {
-    if (progress.org && view !== "workspace" && view !== "plan") markPassed(progress.org.id, view);
+  const skip = (to: View = steps[index + 1] ?? "done") => {
+    if (progress.org && view !== "workspace" && (view !== "plan" || progress.org.cloudAvailable)) markPassed(progress.org.id, view);
     goto(to);
   };
   const props: StepProps = { progress, onNext: next, onSkip: skip };
   return (
     <Frame
-      steps={STEPS}
+      steps={steps}
       step={view}
       className="site-onboarding"
       backdrop={
@@ -130,7 +131,7 @@ function Flow({ params, email }: { params: URLSearchParams; email: string }) {
           <DorksMark size={24} />
         </div>
       }
-      onBack={index > 0 ? () => goto(STEPS[index - 1]!) : undefined}
+      onBack={index > 0 ? () => goto(steps[index - 1]!) : undefined}
     >
       {view === "workspace" && <Workspace {...props} />}
       {view === "github" && <ConnectGithubStep {...props} connect={connectGithub} />}
@@ -180,7 +181,7 @@ function Workspace({ progress, onNext, onSkip }: StepProps) {
 // ---- 2. Plan ------------------------------------------------------------------------------------------------------------------
 
 /** What Dorks Teams includes, in short. */
-const TEAMS_POINTS = ["Shared chats and automations around the clock", "Production-like checks on every PR", "Your own Boat and AI accounts", "Up to 50 members, one price"];
+const TEAMS_POINTS = ["Shared chats and real-time presence", "Verification and production-like testing", "Hosted automations", "Up to 50 members, one price"];
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
 
@@ -224,7 +225,9 @@ function PlanStep({ progress, onNext, onSkip }: StepProps) {
       }
     >
       <Body>
-        {trial ? (
+        {org.cloudAvailable ? (
+          <Heading title="Choose a plan">Free includes cloud sessions on your own Boat account. Teams adds collaboration and Verification.</Heading>
+        ) : trial ? (
           <Heading title="Start your free trial">
             {days} days of Dorks Teams for {org.name}. It takes a card and charges nothing today. Cancel any time.
           </Heading>
@@ -232,7 +235,12 @@ function PlanStep({ progress, onNext, onSkip }: StepProps) {
           <Heading title="Subscribe to Dorks Teams">{trials?.teams.message ?? `One price for ${org.name}, monthly or yearly.`}</Heading>
         )}
         <TeamsCard offer={offer} annual={annual} onAnnual={setAnnual} />
-        {trial && <p className="text-center text-xs text-muted-foreground">{`Free for ${days} days, then ${price}/${per}.`}</p>}
+        {trial && (
+          <p className="text-center text-xs text-muted-foreground">
+            {`Free for ${days} days, then ${price}/${per}.`}
+            {org.cloudAvailable && " Card required."}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-center text-sm text-destructive">
             {error}
@@ -242,7 +250,7 @@ function PlanStep({ progress, onNext, onSkip }: StepProps) {
       <Actions type="submit" disabled={pending || !trials}>
         {pending ? "Opening Checkout…" : trial ? "Start free trial" : "Subscribe"}
       </Actions>
-      <Skip onClick={() => onSkip("done")}>Not now</Skip>
+      <Skip onClick={() => onSkip(org.cloudAvailable ? "boat" : "done")}>{org.cloudAvailable ? "Continue with Free" : "Not now"}</Skip>
     </StepForm>
   );
 }

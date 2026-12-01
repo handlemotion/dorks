@@ -1140,6 +1140,11 @@ export class DorksClient {
       this.invalidate("cloud");
       return s;
     },
+    cloudPairMac: async (orgId: string) => {
+      await this.api.cloudPairMac(orgId);
+      this.invalidate("phone");
+      this.invalidate("cloud:places");
+    },
     /** A new team owned by the account; resolves with it once the places list has it. */
     cloudCreateOrg: async (name: string) => {
       const org = await this.api.cloudCreateOrg(name);

@@ -117,7 +117,7 @@ const RETIRED = { cloudCredit: false, includedMinutes: 0, usedMinutes: 0, overag
 /** Dorks Cloud's entitlements for an org of the mock, as `GET /v1/orgs/:id/entitlements` answers them. */
 export function mockEntitlements(plan: CloudOrg["plan"]): CloudEntitlements {
   if (plan === "teams") return { plan: "teams", memberLimit: 50, members: 3, orgRuntime: true, periodEnd: Date.now() + 12 * DAY, trial: null, prodlike: PRODLIKE, ...RETIRED };
-  return { plan: "local", memberLimit: 1, members: 1, orgRuntime: false, periodEnd: null, trial: null, prodlike: NO_PRODLIKE, ...RETIRED };
+  return { plan: "local", memberLimit: 1, members: 1, orgRuntime: true, periodEnd: null, trial: null, prodlike: NO_PRODLIKE, ...RETIRED };
 }
 
 /** This month's production-like testing allowance in the mock (UTC month), hosted data included when `hosted`. */

@@ -21,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@dorks/ui/dropdown-menu'
+import { CLOUD_WORKSPACE, HOME_WORKSPACE, machinesOf } from '../../lib/place'
 import { usePending } from '../../lib/pending'
 import { isTeamOrg, orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { EmptyState } from '../EmptyState'
@@ -33,6 +34,7 @@ import { useSettingsWhere } from './pages'
 import { PersonAvatar } from '../Teammates'
 import {
   SettingsAddRow,
+  SettingsButtonRow,
   SettingsDialog,
   SettingsGroup,
   SettingsInputRow,
@@ -42,6 +44,7 @@ import {
   SettingsSections,
   SettingsSkeletonGroup,
   SettingsStatus,
+  SettingsValueRow,
   useSettingsForm,
 } from './kit'
 
@@ -89,14 +92,68 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   const cloud = useSettingsWhere() === 'cloud'
   return (
     <SettingsSections>
-      <About place={place} org={org} owner={role === 'owner'} leave={isTeamOrg(org) && <LeaveRows place={place} org={org} owner={role === 'owner'} />} />
+      <About place={place} org={org} owner={role === 'owner'} leave={!org.personal && <LeaveRows place={place} org={org} owner={role === 'owner'} />} />
+      {org.cloudAvailable && <Workspaces place={place} org={org} admin={admin} />}
       {showsWhereItRuns(org, serverOrg) && <WhereItRuns place={place} org={org} admin={admin} />}
       {targets.length > 0 && <MoveIntoTeam place={place} targets={targets} />}
       {/* The Dorks Agents app is the cloud org's GitHub; on a computer it is the GitHub CLI's login, on Connections. */}
       {cloud && <GithubInstallations />}
-      {/* Members, roles, invitations and leaving are team things (isTeamOrg): a personal org has only you. */}
+      {/* Inviting and managing teammates come with Teams. */}
       {isTeamOrg(org) && <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} admin={admin} />}
     </SettingsSections>
+  )
+}
+
+function Workspaces({ place, org, admin }: { place: CloudPlace; org: CloudOrg; admin: boolean }) {
+  const { home, machines } = machinesOf(org, place.thisMacId)
+  const target = place.target
+  return (
+    <SettingsSection title="Workspaces">
+      <SettingsGroup>
+        {target.kind === 'cloud' ? (
+          <SettingsValueRow label="Dorks Cloud" description="Runs on your Boat account." value="Current workspace" />
+        ) : (
+          <SettingsButtonRow label="Dorks Cloud" description="Runs on your Boat account." actionLabel="Switch" onAction={() => place.chooseMachine(CLOUD_WORKSPACE)} />
+        )}
+        {home &&
+          (target.kind === 'home' ? (
+            <SettingsValueRow label="This Mac" value="Current workspace" />
+          ) : (
+            <SettingsButtonRow label="This Mac" actionLabel="Switch" onAction={() => place.chooseMachine(HOME_WORKSPACE)} />
+          ))}
+        {machines.map((mac) =>
+          target.kind === 'remote' && target.server.id === mac.id ? (
+            <SettingsValueRow key={mac.id} label={mac.name} value="Current workspace" />
+          ) : (
+            <SettingsButtonRow
+              key={mac.id}
+              label={mac.name}
+              description={mac.online ? undefined : 'Offline'}
+              actionLabel="Switch"
+              disabled={!mac.online}
+              onAction={() => place.chooseMachine(mac.id)}
+            />
+          ),
+        )}
+        {admin && <PairMacRow place={place} org={org} />}
+      </SettingsGroup>
+    </SettingsSection>
+  )
+}
+
+function PairMacRow({ place, org }: { place: CloudPlace; org: CloudOrg }) {
+  const phone = useStoreValue(place.home.phone()).data
+  const { run, pending, error } = usePending()
+  if (!phone) return null
+  if (phone.paired) return <SettingsRow label="Add a Mac" description="Open this organization on the Mac you want to pair." />
+  return (
+    <SettingsButtonRow
+      label="Pair This Mac"
+      description={error ?? (org.plan === 'teams' ? 'Organization members can access sessions on a paired Mac.' : 'Use this Mac for local sessions in this organization.')}
+      actionLabel={pending ? 'Pairing…' : 'Pair Mac'}
+      disabled={pending || !!phone.pairing}
+      onAction={() => void run(() => place.home.actions.cloudPairMac(org.id))}
+    />
   )
 }
 

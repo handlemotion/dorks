@@ -8,6 +8,7 @@ import { onOpenRoute, onRuntimeConfig, setKeepAwake, shellConfig } from '../lib/
 import type { CloudServer } from '@dorks/client'
 import { AutoMove } from './AutoMove'
 import { CloudPlaceProvider, orgName, useCloudPlace, type CloudPlace } from './CloudPlace'
+import { HOME_WORKSPACE } from '../lib/place'
 import { EmptyState } from './EmptyState'
 
 const DISCONNECT = createContext<(() => void) | null>(null)
@@ -113,7 +114,7 @@ function ChooseMachine({ place, machines }: { place: CloudPlace; machines: Cloud
       <DesktopLinks />
       <div className="flex w-full max-w-sm flex-col items-center gap-4">
         {machines.length === 0 ? (
-          <EmptyState figure="laptop" title={`Nothing runs ${name} yet`} description="Pair a Mac with this organization, or move it to Dorks Teams for a server Dorks runs, and it shows up here." />
+          <EmptyState figure="laptop" title={`Nothing runs ${name} yet`} description="A paired Mac appears here. Contact the organization owner for access." />
         ) : (
           <EmptyState figure="laptop" title={`Connect to a Mac in ${name}`} description={machines.some((m) => m.online) ? undefined : 'None of its Macs is online. Open Dorks on one of them.'} />
         )}
@@ -147,6 +148,7 @@ function ChooseMachine({ place, machines }: { place: CloudPlace; machines: Cloud
 function RemoteGate({ server, rejected }: { server: CloudServer; rejected: boolean }) {
   const place = useCloudPlace()
   const inPersonal = !place?.org || place.org.personal
+  const canGoHome = inPersonal && (!place?.thisMacId || place.org?.servers.some((s) => s.id === place.thisMacId))
   return (
     <GateScreen>
       <GateCard>
@@ -156,8 +158,8 @@ function RemoteGate({ server, rejected }: { server: CloudServer; rejected: boole
             ? `Dorks Cloud did not let you in to ${server.name}. Ask an admin of the organization, or sign in again in Settings.`
             : `${server.name} is not answering. It comes back once Dorks runs there again; this page keeps retrying.`}
         </p>
-        <Button variant="outline" onClick={() => (inPersonal ? place?.chooseMachine(undefined) : place?.chooseOrg(null))}>
-          {inPersonal ? 'Back to this Mac' : `Back to ${orgName(place?.personal ?? null, place?.cloud)}`}
+        <Button variant="outline" onClick={() => (canGoHome ? place?.chooseMachine(HOME_WORKSPACE) : place?.chooseOrg(null))}>
+          {canGoHome ? 'Back to this Mac' : `Back to ${orgName(place?.personal ?? null, place?.cloud)}`}
         </Button>
       </GateCard>
     </GateScreen>

@@ -189,7 +189,7 @@ interface Paired {
 
 export interface PhoneLink {
   view(): PhoneView;
-  pair(name?: string): Promise<Pairing>;
+  pair(name?: string, claim?: (code: string) => Promise<void>): Promise<Pairing>;
   cancelPair(): void;
   unpair(): Promise<void>;
   stop(): void;
@@ -232,6 +232,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
   let failures = 0;
   let lastSeen = 0;
   const inFlight = new Map<string, AbortController>();
+  let startingPair = false;
   let pairing: (Pairing & { pairId: string; pollToken: string; timer?: ReturnType<typeof setTimeout> }) | null = null;
 
   const setState = (s: LinkState) => {
@@ -382,23 +383,40 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
       link: paired ? state : "off",
       pairing: pairing ? { code: pairing.code, url: pairing.url, expiresAt: pairing.expiresAt } : null,
     }),
-    async pair(name) {
+    async pair(name, claim) {
       if (!cloud) fail("not_configured", "The phone relay is turned off (DORKS_CLOUD_URL is empty)");
+      if (startingPair || (claim && (paired || pairing || serverOrg(app)))) fail("conflict", "This computer is already paired or pairing");
+      startingPair = true;
       cancelPair();
-      let res: Response;
       try {
-        res = await app.fetch(`${cloud}/v1/pair/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name?.trim() || macName() }) });
-      } catch {
-        fail("failed", "Cannot reach the Dorks cloud. Check your connection and try again.");
+        const res = await app
+          .fetch(`${cloud}/v1/pair/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name?.trim() || macName() }) })
+          .catch(() => fail("failed", "Cannot reach the Dorks cloud. Check your connection and try again."));
+        if (!res.ok) fail("failed", `The Dorks cloud refused to start pairing (${res.status})`);
+        const r = (await res.json()) as { pairId: string; pollToken: string; code: string; expiresAt: number };
+        const code = r.code.replace(/-/g, "").toUpperCase();
+        pairing = {
+          pairId: r.pairId,
+          pollToken: r.pollToken,
+          code: `${code.slice(0, 4)}-${code.slice(4)}`,
+          url: `dorks://pair?code=${code}&cloud=${encodeURIComponent(cloud)}`,
+          expiresAt: r.expiresAt,
+        };
+        const p = pairing;
+        if (claim) {
+          await claim(p.code).catch((error: unknown) => {
+            if (pairing === p) cancelPair();
+            throw error;
+          });
+          await pollPairing(p);
+        } else {
+          p.timer = setTimeout(() => void pollPairing(p), pollMs);
+        }
+        app.hub.emit({ t: "settings" });
+        return { code: p.code, url: p.url, expiresAt: p.expiresAt };
+      } finally {
+        startingPair = false;
       }
-      if (!res.ok) fail("failed", `The Dorks cloud refused to start pairing (${res.status})`);
-      const r = (await res.json()) as { pairId: string; pollToken: string; code: string; expiresAt: number };
-      const code = r.code.replace(/-/g, "").toUpperCase();
-      pairing = { pairId: r.pairId, pollToken: r.pollToken, code: `${code.slice(0, 4)}-${code.slice(4)}`, url: `dorks://pair?code=${code}&cloud=${encodeURIComponent(cloud)}`, expiresAt: r.expiresAt };
-      const p = pairing;
-      p.timer = setTimeout(() => void pollPairing(p), pollMs);
-      app.hub.emit({ t: "settings" });
-      return { code: p.code, url: p.url, expiresAt: p.expiresAt };
     },
     cancelPair,
     async unpair() {

@@ -13,7 +13,7 @@ import {
   personalWorkspaceName,
 } from '@dorks/client'
 import { useStoreValue } from '@dorks/client/react'
-import { cloudOrgClientConfig, rememberedOrg, rememberOrg, remoteClientConfig, resolveTarget, usePlaceChoice, type Target } from '../lib/place'
+import { cloudOrgClientConfig, isPaidOrg, rememberedOrg, rememberOrg, remoteClientConfig, resolveTarget, usePlaceChoice, type PlaceChoice, type Target } from '../lib/place'
 
 /**
  * Dorks Cloud places (docs/mobile.md, "Desktop: Dorks Cloud"): the account's orgs, read from the home server (the one the app was
@@ -34,12 +34,12 @@ export interface CloudPlace {
   /** True until the picked org and its servers are known (no flash of the wrong server). */
   resolving: boolean
   chooseOrg(orgId: string | null): void
-  /** A Mac inside the org; undefined for the org's default (this Mac when it may). */
+  /** Workspace inside the org. Undefined selects its default. */
   chooseMachine(machineId: string | undefined): void
 }
 
 const cloudOrgOf = (target: Target) => (target.kind === 'cloud' ? target.org : null)
-const orgKey = (org: CloudOrg | null) => org && `${org.id}:${org.personal}`
+const orgKey = (org: CloudOrg | null) => org && `${org.id}:${org.personal}:${org.plan}`
 
 /** The client of another server (through this one), or of an org the Worker runs; null for this Mac's own. */
 function placeClient(conn: { serverUrl: string; token: string }, remoteId: string | null, cloudOrg: CloudOrg | null) {
@@ -69,6 +69,10 @@ function pickOrg(orgId: string | null, orgs: CloudOrg[] | undefined, remembered:
   return orgs.find((o) => o.id === orgId) ?? personal
 }
 
+function targetOf(org: CloudOrg | null, thisMacId: string | null, choice: PlaceChoice): Target {
+  return org ? resolveTarget(org, thisMacId, org.id === choice.orgId ? choice.machineId : undefined) : { kind: 'home' }
+}
+
 /** Resolves the place for `home` and hands its server's client to `children`. */
 export function CloudPlaceProvider({ conn, children }: { conn: { serverUrl: string; token: string }; children: (client: DorksClient, place: CloudPlace) => ReactNode }) {
   const home = useMemo(() => createClient({ baseUrl: conn.serverUrl, token: conn.token }), [conn.serverUrl, conn.token])
@@ -96,7 +100,7 @@ export function CloudPlaceProvider({ conn, children }: { conn: { serverUrl: stri
   }, [org, orgs, conn.serverUrl])
   // An older server has no /api/cloud: it answers an error, and the app stays on it.
   const resolving = !!choice.orgId && !remembered && (cloudLoading || (signedIn && !orgs && placesState.status === 'loading'))
-  const target: Target = org ? resolveTarget(org, thisMacId, choice.machineId) : { kind: 'home' }
+  const target = targetOf(org, thisMacId, choice)
   const remoteId = target.kind === 'remote' ? target.server.id : null
   const cloudOrg = cloudOrgOf(target)
   // Keyed by the org's id and team-ness: the places poll hands a new object every 30 s for the same org.
@@ -121,7 +125,7 @@ export function CloudPlaceProvider({ conn, children }: { conn: { serverUrl: stri
     personal,
     target,
     resolving,
-    chooseOrg: (orgId) => setChoice({ orgId: orgId ?? personal?.id ?? null }),
+    chooseOrg: (orgId) => setChoice({ orgId }),
     chooseMachine: (machineId) => setChoice({ orgId: org?.id ?? choice.orgId, machineId }),
   }
   return <CTX.Provider value={place}>{children(client, place)}</CTX.Provider>
@@ -153,7 +157,7 @@ export function useHomeGithubLogin(): string | null | undefined {
  * Whether an org is a team: the one rule for every collaboration surface (attribution, initials, presence, members and roles,
  * invitations). A personal org has one person, and this Mac with no cloud org (null) has no one else either, so none of it shows.
  */
-export const isTeamOrg = (org: CloudOrg | null | undefined): org is CloudOrg => !!org && !org.personal
+export const isTeamOrg = (org: CloudOrg | null | undefined): org is CloudOrg => !!org && !org.personal && isPaidOrg(org)
 
 /** Whether the org in use is a team (`isTeamOrg`); false outside the connection gate (design demos). */
 export const useIsTeamOrg = () => isTeamOrg(useCloudPlace()?.org)

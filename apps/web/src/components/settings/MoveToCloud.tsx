@@ -20,7 +20,7 @@ const RUNNING: CloudMoveStatus['phase'][] = ['pausing', 'uploading', 'committing
 
 /** Whether the section shows at all: a paid org that this Mac serves (its server's org), or one the Worker runs. */
 export function showsWhereItRuns(org: CloudOrg, serverOrg: string | null | undefined) {
-  return isPaidOrg(org) && (runsOnWorker(org) || serverOrg === org.id)
+  return org.cloudAvailable === undefined && isPaidOrg(org) && (runsOnWorker(org) || serverOrg === org.id)
 }
 
 /** The paid teams the free personal workspace on this Mac can be moved into: ones the account owns or administers. */

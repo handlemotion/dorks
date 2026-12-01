@@ -63,6 +63,19 @@ export const cloudRoutes: Routes = (api, app) => {
       ),
     ),
   );
+  api.post(
+    "/api/cloud/pair-mac",
+    on((c) =>
+      Effect.gen(function* () {
+        yield* service(() => {
+          if (actorOf(c).kind !== "local") fail("forbidden", "Only this computer's owner can pair it");
+        });
+        const { orgId } = yield* body(c, OrgId, "Choose the organization");
+        yield* serviceAsync((a) => cloudAccount.pairMac(a, orgId));
+        return c.json({});
+      }),
+    ),
+  );
   // Settings › Account: the profile (name, picture) and the account's sessions, edited in the app (services/cloudAccount.ts cloudProfile).
   api.get(
     "/api/cloud/account",

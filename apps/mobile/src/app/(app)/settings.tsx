@@ -10,7 +10,7 @@ import type { CloudServer } from "@dorks/client";
 import { cloud } from "@/lib/cloud";
 import { ago, errorText } from "@/lib/format";
 import { useWorkspace } from "@/lib/workspaces";
-import { macBaseUrl } from "@/lib/workspace";
+import { CLOUD_WORKSPACE, macBaseUrl } from "@/lib/workspace";
 import { radius, type as size, useColors } from "@/lib/theme";
 
 function MacRow({ mac, current, onError }: { mac: CloudServer; current: boolean; onError: (e?: string) => void }) {
@@ -45,13 +45,45 @@ function MacRow({ mac, current, onError }: { mac: CloudServer; current: boolean;
   );
 }
 
+function WorkspaceList({ onError }: { onError: (message?: string) => void }) {
+  const c = useColors();
+  const router = useRouter();
+  const { target, org, select } = useWorkspace();
+  if (!org || (!org.cloudAvailable && (target?.kind === "cloud" || target?.kind === "hosted"))) return null;
+  const macs = org.servers.filter((server) => server.kind === "mac");
+  const canPair = org.role?.split(",").some((r) => r.trim() === "owner" || r.trim() === "admin");
+  if (!macs.length && !canPair) return null;
+  return (
+    <View style={s.section}>
+      <Text style={[s.sectionTitle, { color: c.muted }]}>Workspaces</Text>
+      <View style={[s.rows, { borderTopColor: c.hairline }]}>
+        {org.cloudAvailable && (
+          <Pressable onPress={() => select(org.id, CLOUD_WORKSPACE)} style={[s.row, { borderBottomColor: c.hairline }]}>
+            <SymbolView name="cloud" size={16} tintColor={c.muted} />
+            <Text style={[s.rowText, s.title, { color: c.text }]}>Dorks Cloud</Text>
+            {target?.kind === "cloud" && <SymbolView name="checkmark" size={16} tintColor={c.brand} />}
+          </Pressable>
+        )}
+        {macs.map((m) => (
+          <MacRow key={m.id} mac={m} current={macBaseUrl(m.id) === target?.baseUrl} onError={onError} />
+        ))}
+      </View>
+
+      {canPair && (
+        <Pressable onPress={() => router.push("/pair")} style={[s.button, { backgroundColor: c.fill }]}>
+          <SymbolView name="qrcode.viewfinder" size={17} tintColor={c.text} />
+          <Text style={[s.title, { color: c.text }]}>Pair a Mac</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 /** Settings: the paired Macs (online or not; pick, unpair), pairing another, signing out. */
 export default function SettingsScreen() {
   const c = useColors();
   const router = useRouter();
-  const { target, org, name, error: loadError } = useWorkspace();
-  const macs = org?.servers.filter((server) => server.kind === "mac") ?? [];
-  const canPair = org?.role?.split(",").some((r) => r.trim() === "owner" || r.trim() === "admin");
+  const { name, error: loadError } = useWorkspace();
   const [error, setError] = useState<string>();
   const { data } = authClient.useSession();
   return (
@@ -63,23 +95,7 @@ export default function SettingsScreen() {
           <Text style={[s.title, { color: c.text }]}>Invitations</Text>
         </Pressable>
       </View>
-      {target?.kind !== "cloud" && target?.kind !== "hosted" && (macs.length > 0 || canPair) && (
-        <View style={s.section}>
-          <Text style={[s.sectionTitle, { color: c.muted }]}>Paired Macs</Text>
-          <View style={[s.rows, { borderTopColor: c.hairline }]}>
-            {macs.map((m) => (
-              <MacRow key={m.id} mac={m} current={macBaseUrl(m.id) === target?.baseUrl} onError={setError} />
-            ))}
-          </View>
-
-          {canPair && (
-            <Pressable onPress={() => router.push("/pair")} style={[s.button, { backgroundColor: c.fill }]}>
-              <SymbolView name="qrcode.viewfinder" size={17} tintColor={c.text} />
-              <Text style={[s.title, { color: c.text }]}>Pair a Mac</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+      <WorkspaceList onError={setError} />
       {(error ?? loadError) && <Text style={[s.detail, { color: c.danger }]}>{error ?? loadError}</Text>}
 
       <View style={s.section}>
