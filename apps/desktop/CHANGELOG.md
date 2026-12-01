@@ -1,5 +1,25 @@
 # @dorks/desktop
 
+## 0.29.0
+
+### Minor Changes
+
+- [#500](https://github.com/handlemotion/dorks/pull/500) [`0bf65d7`](https://github.com/handlemotion/dorks/commit/0bf65d73b214dbd3244915bb94160b806c05f367) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Dorks opens hosted workspaces directly after sign-in. Connect your own Boat account to run sessions, and access the same workspace from Mac or iPhone.
+
+### Patch Changes
+
+- [#499](https://github.com/handlemotion/dorks/pull/499) [`5250ed6`](https://github.com/handlemotion/dorks/commit/5250ed6950258992c43d7f7fd8aef5dde17c9088) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Center empty states in their available space and give each page or panel a distinct illustration, a short message, and an action when one is available. Empty pages and standalone sections center their content inside a tall card.
+
+- [#503](https://github.com/handlemotion/dorks/pull/503) [`7e26a8f`](https://github.com/handlemotion/dorks/commit/7e26a8fa3128ccda4b24a431c3551da3395c3f2b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Copy images to the clipboard or download the original file from the lightbox toolbar.
+
+- [#501](https://github.com/handlemotion/dorks/pull/501) [`5d165f5`](https://github.com/handlemotion/dorks/commit/5d165f50b2a0c2eb671e68ff20418996a028d195) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Open chat details while messages are loading, and prioritize nearby thumbnails in Artifacts. Load older messages without waiting for live updates and start full pull request reads when opening their tab.
+
+- [#496](https://github.com/handlemotion/dorks/pull/496) [`bd65902`](https://github.com/handlemotion/dorks/commit/bd65902235fb9cdce310a8f63072259e977a2687) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Remove the temporary “Owner” label from chat messages. In team chats, show a name only for messages from identifiable teammates.
+
+- [#497](https://github.com/handlemotion/dorks/pull/497) [`166dbc8`](https://github.com/handlemotion/dorks/commit/166dbc896d152d31274e70f983d49ac5ba20be3b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents can ask questions in chat with a card that lets you pick an option, skip, or reply directly in chat.
+
+- [#502](https://github.com/handlemotion/dorks/pull/502) [`211714e`](https://github.com/handlemotion/dorks/commit/211714ec02e1587273351d22690786c194372d4c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Dorks removes the login item added by older releases for local schedules. Hosted automations run while the Mac app is closed.
+
 ## 0.28.2
 
 ### Patch Changes
