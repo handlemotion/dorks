@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeftIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, MessageSquarePlusIcon, XIcon } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MessageSquarePlusIcon, XIcon } from 'lucide-react'
 import * as Lightbox from '@ramka/react/lightbox'
 import type { CommentThread } from '@dorks/shared'
+import { toast } from 'sonner'
+import { copyImage, downloadImage } from '../lib/images'
 import { PreviewMarks } from './preview/PreviewMarks'
 import type { Rect } from './preview/useOverlay'
 import { Rail, RailDivider, ToolButton } from './PreviewBrowser'
@@ -24,7 +26,7 @@ const control =
   'inline-flex size-8 items-center justify-center rounded-(--control-radius) text-muted-foreground outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-4'
 /** The toolbar's Previous and Next: the rail's 28px tools. */
 const railControl =
-  'inline-flex size-7 items-center justify-center rounded-[6px] text-muted-foreground outline-none transition-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-3.5'
+  'inline-flex size-7 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground outline-none transition-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-3.5'
 
 /** The thumbnail column's width: 56px thumbnails, 24px from the screen's edge and 24px from the image. */
 const COLUMN = 104
@@ -37,8 +39,8 @@ const COLUMN = 104
  * swipes, arrow keys or the thumbnail column move between images, zooms with pinch, wheel or double click, and closes on Escape or by pulling down.
  *
  * With more than one image, the thumbnails run down a column on the left. Under the image, one toolbar (the preview's rail): Previous,
- * the count and Next, the caption, then, on an image the session's server keeps, Comment (a click on the image leaves a comment on
- * that point, a drag on that area) and Show comments. Comments are the preview's threads (`ImageComments.tsx`).
+ * the count and Next, the caption, Copy and Download, then, on an image the session's server keeps, Comment (a click on the image
+ * leaves a comment on that point, a drag on that area) and Show comments. Comments are the preview's threads (`ImageComments.tsx`).
  */
 export function ImageLightbox({ images, label, children }: { images: LightboxImage[]; label: string; children: ReactNode }) {
   const [index, setIndex] = useState(0)
@@ -162,6 +164,7 @@ function Chrome({ images, index, label, media }: { images: LightboxImage[]; inde
         </div>
       )}
       <Toolbar
+        image={image}
         multiple={multiple}
         comments={comments ? comments.threads.length : null}
         commenting={commenting}
@@ -177,11 +180,14 @@ function Chrome({ images, index, label, media }: { images: LightboxImage[]; inde
   )
 }
 
-/** The toolbar under the image, centred on it: the count between Previous and Next, the caption, the comment tools (`comments`: how many threads, or null where the image cannot be commented on). */
-function Toolbar(props: { multiple: boolean; comments: number | null; commenting: boolean; onComment: () => void; showComments: boolean; onShowComments: () => void }) {
-  const { multiple } = props
+/** The toolbar under the image, with navigation, file actions and comment tools where available. */
+function Toolbar(props: { image?: LightboxImage; multiple: boolean; comments: number | null; commenting: boolean; onComment: () => void; showComments: boolean; onShowComments: () => void }) {
+  const { image, multiple } = props
   return (
-    <div className="pointer-events-none fixed right-0 bottom-0 flex h-[76px] items-center justify-center px-4 group-data-pulling/lb:opacity-0" style={{ left: multiple ? COLUMN : 0 }}>
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-0 flex h-[76px] items-center justify-center px-4 group-data-pulling/lb:opacity-0 sm:left-(--lightbox-inset)"
+      style={{ '--lightbox-inset': multiple ? `${COLUMN}px` : '0px' } as CSSProperties}
+    >
       <div className="pointer-events-auto min-w-0">
         <Rail label="Image tools">
           {multiple && (
@@ -191,7 +197,7 @@ function Toolbar(props: { multiple: boolean; comments: number | null; commenting
                   <ChevronLeftIcon />
                 </Lightbox.Previous>
               </Tip>
-              <Lightbox.Counter className="w-14 text-center text-xs text-muted-foreground tabular-nums">{({ current, total }) => `${current} / ${total}`}</Lightbox.Counter>
+              <Lightbox.Counter className="w-14 shrink-0 text-center text-xs text-muted-foreground tabular-nums">{({ current, total }) => `${current} / ${total}`}</Lightbox.Counter>
               <Tip label="Next image" side="top">
                 <Lightbox.Next aria-label="Next image" className={railControl}>
                   <ChevronRightIcon />
@@ -200,7 +206,27 @@ function Toolbar(props: { multiple: boolean; comments: number | null; commenting
               <RailDivider />
             </>
           )}
-          <Lightbox.Caption className="w-60 truncate px-2 text-center text-sm text-foreground" />
+          <Lightbox.Caption className="w-60 min-w-0 truncate px-2 text-center text-sm text-foreground" />
+          {image && (
+            <>
+              <RailDivider />
+              <ToolButton
+                label="Copy Image"
+                icon={<CopyIcon />}
+                onClick={() =>
+                  void copyImage(image.src).then(
+                    () => toast.success('Image copied'),
+                    () => toast.error('Could not copy the image'),
+                  )
+                }
+              />
+              <ToolButton
+                label="Download Image"
+                icon={<DownloadIcon />}
+                onClick={() => void downloadImage(image.src, image.caption ?? image.alt).catch(() => toast.error('Could not download the image'))}
+              />
+            </>
+          )}
           {props.comments !== null && (
             <>
               <RailDivider />
