@@ -69,7 +69,7 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
       aria-label="Questions"
       data-testid="question-card"
       data-status="pending"
-      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2 rounded-(--control-radius) border border-surface-line bg-surface pt-2.5 pb-3`}
+      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-0.5 rounded-(--control-radius) border border-surface-line bg-surface pt-2.5 pb-3`}
       onSubmit={(event) => {
         event.preventDefault()
         advance(false)
@@ -112,7 +112,7 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
       <p id={titleId} ref={title} tabIndex={-1} data-selectable className="text-sm font-medium wrap-anywhere outline-none">
         {current.question}
       </p>
-      <div role="group" aria-labelledby={titleId} className="flex min-w-0 flex-col gap-1">
+      <div role="group" aria-labelledby={titleId} className="mt-3 flex min-w-0 flex-col gap-1">
         {current.options?.map((option, i) => {
           const selected = answer === option.label
           return (
@@ -127,13 +127,14 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
               onClick={() => save(option.label)}
               className="h-auto min-h-8 justify-start gap-4 py-1.5 text-left whitespace-normal"
             >
-              <Kbd
-                aria-hidden
-                data-selected={selected}
-                className="grid h-5 w-5 shrink-0 place-items-center p-0 text-center tabular-nums data-[selected=true]:bg-primary data-[selected=true]:text-primary-foreground dark:data-[selected=true]:bg-primary"
-              >
-                {selected ? <CheckIcon /> : i + 1}
-              </Kbd>
+              <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+                <Kbd
+                  data-selected={selected}
+                  className="grid size-5 min-w-0 place-items-center p-0 text-center tabular-nums data-[selected=true]:size-4 data-[selected=true]:bg-primary data-[selected=true]:text-primary-foreground dark:data-[selected=true]:bg-primary"
+                >
+                  {selected ? <CheckIcon className="size-3" /> : i + 1}
+                </Kbd>
+              </span>
               <span className="min-w-0 flex-1 wrap-anywhere">
                 {option.label}
                 {option.description && <span className="block text-xs font-normal text-muted-foreground">{option.description}</span>}
@@ -144,7 +145,7 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
         {!current.options && <p className="text-sm text-muted-foreground">Reply in chat.</p>}
       </div>
       {send && (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="mt-1.5 flex flex-wrap justify-end gap-2">
           <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => advance(true)}>
             Skip
           </Button>
