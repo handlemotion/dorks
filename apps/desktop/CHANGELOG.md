@@ -1,5 +1,25 @@
 # @dorks/desktop
 
+## 0.29.1
+
+### Patch Changes
+
+- [#511](https://github.com/handlemotion/dorks/pull/511) [`53937ad`](https://github.com/handlemotion/dorks/commit/53937ade97386aa3773bb4ece2f8328421745160) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep builds visible in the Sessions sidebar when they’re empty. Use the Sessions + to start a chat in the focused session’s environment or on the last-used build.
+
+- [#506](https://github.com/handlemotion/dorks/pull/506) [`4336283`](https://github.com/handlemotion/dorks/commit/43362839c8e4aa31a0809f2c96a14bf48d768a85) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Codex can open running previews in Artifacts without an approval error. Agents share the preview URL once it opens and report a failure if the server is running but the preview could not be opened.
+
+- [#512](https://github.com/handlemotion/dorks/pull/512) [`66cfe11`](https://github.com/handlemotion/dorks/commit/66cfe110fb6b32181e064af91b36a1848bccde81) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Codex retries a failed ChatGPT account check when a session wakes. Startup failures report what went wrong without asking you to sign in again unnecessarily.
+
+- [#508](https://github.com/handlemotion/dorks/pull/508) [`a37ba81`](https://github.com/handlemotion/dorks/commit/a37ba81a6aa625c1e1b6f4324e210a6202f6d7b6) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Plugins highlights MCP servers for coding agents, including Vercel, Railway, Paper, and GitHub. Figma Desktop is available for sessions running on the same computer.
+
+- [#509](https://github.com/handlemotion/dorks/pull/509) [`a232bbd`](https://github.com/handlemotion/dorks/commit/a232bbd560e389a52dadcdbb739a4c85fdcfbc1d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Plugins adds GitLab.com, Atlassian for Jira and Confluence, and Datadog US1.
+
+- [#510](https://github.com/handlemotion/dorks/pull/510) [`39ebab6`](https://github.com/handlemotion/dorks/commit/39ebab6247a7a9458b6da8d401934a93ab5e012e) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Plugins adds AWS, Grafana Cloud, and a read-only MongoDB connection.
+
+- [#507](https://github.com/handlemotion/dorks/pull/507) [`4b5c4e2`](https://github.com/handlemotion/dorks/commit/4b5c4e2dd33e93be897e14462b06f5ab5a9fc96b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Plugins connect directly to MCP servers, with browser sign-in for ClickUp and Airtable. Saved Composio connections are removed.
+
+- [#504](https://github.com/handlemotion/dorks/pull/504) [`125bc8f`](https://github.com/handlemotion/dorks/commit/125bc8f85692a80e66150029f18dbba892bc298d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Copying an image or build log shows a brief checkmark on the button.
+
 ## 0.29.0
 
 ### Minor Changes
