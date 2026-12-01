@@ -1,5 +1,17 @@
 # @dorks/desktop
 
+## 0.28.2
+
+### Patch Changes
+
+- [#495](https://github.com/handlemotion/dorks/pull/495) [`41bd65a`](https://github.com/handlemotion/dorks/commit/41bd65a5c01945b1d055292e41f850b86cae2915) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Use your own Boat account for cloud sessions on Dorks Free. Switch between Dorks Cloud and paired Macs in the same organization. Dorks Teams includes collaboration, hosted automations, and Verification.
+
+- [#491](https://github.com/handlemotion/dorks/pull/491) [`c078fe7`](https://github.com/handlemotion/dorks/commit/c078fe7a6e24ce096b41104a8610194887d9c55c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Enable Composio plugin connections for cloud organizations and show website icons for custom remote plugins when available.
+
+- [#493](https://github.com/handlemotion/dorks/pull/493) [`31d7cb2`](https://github.com/handlemotion/dorks/commit/31d7cb29b75e64944d4649f26f526e8af0ef61bf) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Verification can return HTTP replay results while Dorks Cloud collects Sentry evidence and finalizes the GitHub check.
+
+- [#490](https://github.com/handlemotion/dorks/pull/490) [`5ca25b0`](https://github.com/handlemotion/dorks/commit/5ca25b0c6f0a6f67dcddaf60e241283e0cc76269) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Find services, PR comparison, and production database status together under Verification on a build. Open each row to manage its settings.
+
 ## 0.28.1
 
 ### Patch Changes
