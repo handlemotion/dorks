@@ -24,6 +24,7 @@ export function PluginsDirectory({
   servers,
   customServers,
   catalogServers,
+  allowLocal,
   onAddCustom,
   onOpenConnector,
   onEditServer,
@@ -32,6 +33,7 @@ export function PluginsDirectory({
   servers: McpServerView[] | undefined
   customServers: McpServerView[]
   catalogServers: ReadonlyMap<string, McpServerView>
+  allowLocal: boolean
   onAddCustom: () => void
   onOpenConnector: (c: Connector) => void
   onEditServer: (s: McpServerView) => void
@@ -54,7 +56,8 @@ export function PluginsDirectory({
     }
 
     for (const k of KINDS) {
-      const items = CONNECTORS.filter((c) => c.kind === k.id)
+      const items = CONNECTORS.filter((c) => c.kind === k.id && (!('localOnly' in c) || !c.localOnly || allowLocal))
+        .filter((c) => q || c.featured !== false || catalogServers.has(c.id))
         .map((c) => ({ kind: 'connector' as const, c, server: catalogServers.get(c.id) }))
         .filter(({ c }) => {
           if (!q) return true
@@ -63,7 +66,7 @@ export function PluginsDirectory({
       if (items.length > 0) out.push({ id: k.id, title: k.title, items })
     }
     return out
-  }, [catalogServers, customServers, q])
+  }, [allowLocal, catalogServers, customServers, q])
 
   const total = groups.reduce((n, g) => n + g.items.length, 0)
 

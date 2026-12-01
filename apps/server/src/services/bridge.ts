@@ -522,7 +522,7 @@ const agentSecrets = Effect.fnUntraced(function* (
   // Build variables (docs/builds.md) over the shared ones; decrypted only here, for an authenticated bridge allowed to mint secrets.
   const buildId = dork.buildId && getBuild(app, dork.buildId) ? dork.buildId : undefined;
   const buildVars = buildId ? yield* Effect.promise(() => buildVarValues(app, buildId)) : {};
-  const mcpServers = yield* Effect.promise(() => mcpServerConfigs(app));
+  const mcpServers = yield* Effect.promise(() => mcpServerConfigs(app, dork.location));
   // Antigravity's Google sign-in (services/antigravitySignIn.ts); a shared secret of the same name still works and wins.
   const agy = viaDorks && dork.provider === "antigravity" && !secrets.ANTIGRAVITY_OAUTH_TOKEN ? yield* Effect.promise(() => antigravityToken(app)) : undefined;
   // Codex with Dorks' own ChatGPT sign-in (services/codexSignIn.ts): a current access token, never the refresh token. A cloud Codex
@@ -643,5 +643,5 @@ export async function mcpToken(app: App, dorkId: string, name: unknown, stale?: 
   const dork = getDork(app.db, dorkId);
   // As for every other secret: only for a dork whose box should be up and which is not archived.
   if (!dork || dork.deleting || !mayMintSecrets(dork)) fail("forbidden", "forbidden");
-  return mcpAccessToken(app, name, stale);
+  return mcpAccessToken(app, name, stale, dork.location);
 }

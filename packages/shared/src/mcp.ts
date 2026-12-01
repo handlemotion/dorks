@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-// MCP servers the owner adds in Customize (docs/mcp.md). Every agent gets them, in every sandbox, next to the built-in `dorks` server.
+// MCP servers the owner adds in Customize (docs/mcp.md). Agents get the servers for their session's location next to the built-in
+// `dorks` server.
 // A remote server is `http` (Streamable HTTP, what hosted servers such as Linear or Sentry speak); a local one is `stdio`, a
 // command the sandbox runs (`npx -y some-mcp-server`). Header and env values may be secrets: they are stored encrypted, travel only in
 // the authenticated `configure` frame, and are never shown again.
@@ -33,6 +34,8 @@ export interface McpServerView {
   args: string[];
   headerNames: string[];
   envNames: string[];
+  /** Available only to sessions running on the same computer as the local server. */
+  localOnly?: boolean;
   /**
    * OAuth (docs/mcp.md): `signed_out` when the server asked for a sign-in (it answered 401 with OAuth metadata) and has no tokens,
    * `signed_in` once the owner signed in; null for a server that needs none.
@@ -50,6 +53,8 @@ export type McpOAuthState = "signed_in" | "signed_out";
 export interface McpServerInput {
   transport: "http" | "stdio";
   url?: string;
+  /** Restrict a loopback HTTP server to local sessions. Omit to keep the saved scope when editing. */
+  localOnly?: boolean;
   /** Require OAuth discovery before saving an HTTP server that is expected to need sign-in. */
   requireOAuth?: boolean;
   headers?: Record<string, string | null>;

@@ -63,6 +63,7 @@ describe("move to cloud", () => {
     h.app.db.run("INSERT INTO images (id, dork_id, mime, bytes, created_at) VALUES (?, ?, ?, ?, 5)", "img_1", b, "image/png", png);
     await setSecret(h.app, "API_KEY", "s3cret-value");
     await putMcpServer(h.app, "linear", { transport: "http", url: "https://mcp.linear.app/mcp", headers: { Authorization: "Bearer lin-456" } });
+    await putMcpServer(h.app, "figma-desktop", { transport: "http", url: "http://127.0.0.1:3845/mcp", localOnly: true });
     const auto = createAutomation(h.app, { name: "daily", instructions: "Check CI.", triggers: [{ kind: "schedule", every: "day", time: "09:00", timezone: "UTC", repo: "octo/app" }] });
     await signIn(call);
 
@@ -82,7 +83,7 @@ describe("move to cloud", () => {
     expect(file.automations.map((x) => x.name)).toEqual(["daily"]);
     expect(file.images).toEqual([{ id: "img_1", dorkId: b, mime: "image/png", bytes: png.length, createdAt: 5 }]);
     expect(Buffer.from(file.imageData.img_1, "base64").equals(png)).toBe(true);
-    expect(file.mcpServers[0]).toMatchObject({ name: "linear", headerNames: ["Authorization"], oauth: false });
+    expect(file.mcpServers).toMatchObject([{ name: "linear", headerNames: ["Authorization"], oauth: false }]);
     expect(JSON.stringify(file)).not.toContain("s3cret-value"); // sealed, never in clear
     expect(JSON.stringify(file)).not.toContain("lin-456");
     expect(cloud.opened).toEqual({

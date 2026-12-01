@@ -743,4 +743,7 @@ export const MIGRATIONS: string[] = [
     AND (url GLOB 'https://app.composio.dev/*' OR url GLOB 'https://backend.composio.dev/*' OR url GLOB 'https://mcp.composio.dev/*')
     AND EXISTS (SELECT 1 FROM json_each(secret_names, '$.headers') WHERE lower(value) IN ('x-api-key', 'x-user-api-key'));
   `,
+  `
+  ALTER TABLE mcp_servers ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0 CHECK (local_only IN (0, 1));
+  `,
 ];

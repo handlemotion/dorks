@@ -156,6 +156,24 @@ describe("bridge socket: rpc", () => {
     await t.close();
   });
 
+  it.each(["local", "cloud"] as const)("configures a local-only MCP server for local dorks (%s session)", async (location) => {
+    const { h, id, t } = await setup("waking");
+    h.app.db.run("UPDATE dorks SET location = ? WHERE id = ?", location, id);
+    h.gh.token = "gh-token-abc";
+    await updateSettings(h.app, { claudeToken: "claude-token-xyz", githubConnected: true });
+    const { putMcpServer } = await import("../src/services/mcpServers");
+    const url = "http://127.0.0.1:3845/mcp";
+    await putMcpServer(h.app, "figma-desktop", { transport: "http", url, localOnly: true });
+    try {
+      const cfg = await t.configure();
+      expect(cfg).not.toBeNull();
+      const expected = location === "local" ? [{ name: "figma-desktop", transport: "http", url, headers: {} }] : undefined;
+      expect(cfg?.mcpServers).toEqual(expected);
+    } finally {
+      await t.close();
+    }
+  });
+
   it("configure is refused for an archived dork", async () => {
     const { h, t } = await setup("idle", { archived: true });
     await updateSettings(h.app, { claudeToken: "c", githubConnected: true });

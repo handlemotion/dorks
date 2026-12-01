@@ -266,6 +266,17 @@ describe("settings", () => {
     expect((await a.get("/api/mcp-servers")).json).toHaveLength(1);
   });
 
+  it("requires a loopback HTTP endpoint for local-only MCP servers and keeps their scope on edit", async () => {
+    const a = api(harness());
+    const path = "/api/mcp-servers/figma-desktop";
+    const input = { transport: "http", url: "http://127.0.0.1:3845/mcp" };
+    expect((await a.put(path, { ...input, localOnly: true })).status).toBe(200);
+    expect((await a.put(path, input)).status).toBe(200);
+    expect((await a.put(path, { ...input, url: "https://mcp.example.com/mcp" })).status).toBe(400);
+    expect((await a.put(path, { transport: "stdio", command: "figma" })).status).toBe(400);
+    expect((await a.get("/api/mcp-servers")).json).toMatchObject([{ name: "figma-desktop", url: input.url, localOnly: true }]);
+  });
+
   it("MCP OAuth: a 401 server is signed in to in the browser (discovery, registration, PKCE), refreshed on demand, and signed out when the grant is gone", async () => {
     // A server shaped like a real one (RFC 9728 metadata on the 401, an RFC 8414 authorization server with a path, RFC 7591 registration).
     const MCP = "https://mcp.example.com/mcp";

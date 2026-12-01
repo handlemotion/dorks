@@ -1787,25 +1787,34 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const mockOAuth = (name: string, http: boolean, headers: string[]) => (http && !headers.length ? (mcpServers.get(name)?.oauth ?? "signed_out") : null);
 
   // A loose stand-in for services/mcpServers.ts: no values are kept, only the names the views show.
+  const mockMcpView = (name: string, body: Ctx["body"], http: boolean): McpServerView => {
+    const saved = mcpServers.get(name);
+    const localOnly = typeof body.localOnly === "boolean" ? body.localOnly : saved?.localOnly;
+    const keys = (v: unknown) => (v && typeof v === "object" ? Object.keys(v).sort() : []);
+    const headerNames = http ? keys(body.headers) : [];
+    return {
+      name,
+      transport: http ? "http" : "stdio",
+      url: http ? (str(body.url) ?? null) : null,
+      command: http ? null : (str(body.command) ?? null),
+      args: !http && Array.isArray(body.args) ? body.args.map(String) : [],
+      headerNames,
+      envNames: http ? [] : keys(body.env),
+      oauth: localOnly ? null : mockOAuth(name, http, headerNames),
+      ...(localOnly ? { localOnly: true } : {}),
+      createdAt: saved?.createdAt ?? Date.now(),
+    };
+  };
+
   const routeMcp = ({ method, body, res }: Ctx, name: string) => {
     if (method === "PUT") {
       if (!/^[a-z][a-z0-9_-]{0,31}$/.test(name) || name === "dorks" || name === "computer") return fail(res, "invalid", "Pick another name.");
       const http = body.transport === "http";
       if (http ? !str(body.url) : !str(body.command)) return fail(res, "invalid", http ? "URL is required" : "command is required");
-      const keys = (v: unknown) => (v && typeof v === "object" ? Object.keys(v).sort() : []);
-      mcpServers.set(name, {
-        name,
-        transport: http ? "http" : "stdio",
-        url: http ? (str(body.url) ?? null) : null,
-        command: http ? null : (str(body.command) ?? null),
-        args: !http && Array.isArray(body.args) ? body.args.map(String) : [],
-        headerNames: http ? keys(body.headers) : [],
-        envNames: http ? [] : keys(body.env),
-        oauth: mockOAuth(name, http, keys(body.headers)),
-        createdAt: mcpServers.get(name)?.createdAt ?? Date.now(),
-      });
+      const view = mockMcpView(name, body, http);
+      mcpServers.set(name, view);
       broadcast({ t: "settings" });
-      return json(res, 200, { oauth: mcpServers.get(name)!.oauth });
+      return json(res, 200, { oauth: view.oauth });
     }
     if (method === "DELETE") {
       mcpServers.delete(name);

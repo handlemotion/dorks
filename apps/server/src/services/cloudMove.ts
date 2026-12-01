@@ -163,7 +163,7 @@ export async function buildManifest(app: App, ctx: { orgId: string; importId: st
   for (const r of app.db.all<{ name: string; value_enc: string }>("SELECT name, value_enc FROM secrets ORDER BY name"))
     variables.push({ name: r.name, value: await sealer.seal(`variable|${r.name}`, await decrypt(app.ring, r.value_enc, aad.secret(OWNER, r.name))) });
   const mcpServers = [];
-  for (const r of app.db.all<McpServerRow>("SELECT * FROM mcp_servers ORDER BY name")) {
+  for (const r of app.db.all<McpServerRow>("SELECT * FROM mcp_servers WHERE local_only = 0 ORDER BY name")) {
     const sealed = await openMcp(app, r);
     const names = JSON.parse(r.secret_names) as { headers: string[]; env: string[] };
     mcpServers.push({
