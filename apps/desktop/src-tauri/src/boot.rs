@@ -1,7 +1,6 @@
-//! Bringing the runtime up and down: secrets, port, sidecar supervision, window, keep-awake.
+//! Bringing the runtime up and down: secrets, port, sidecar supervision, and window.
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -41,7 +40,8 @@ async fn try_start(app: &AppHandle, state: &AppState) -> Result<RuntimeConfig, S
     let mut settings = Settings::load(&paths.settings_file()).map_err(|e| format!("{e}; fix or delete that file"))?;
     let owner_token = ensure_owner_token(&paths.owner_token_file()).map_err(|e| e.to_string())?;
     let ui_port = pick_port(settings.ui_port.or(Some(DEFAULT_UI_PORT)), &[]).map_err(|e| format!("no free port for the UI: {e}"))?;
-    if settings.ui_port != Some(ui_port) {
+    let removed_login_item = crate::login::remove_legacy(&mut settings);
+    if removed_login_item || settings.ui_port != Some(ui_port) {
         settings.ui_port = Some(ui_port);
         settings.save(&paths.settings_file()).map_err(|e| format!("cannot save settings: {e}"))?;
     }
@@ -116,7 +116,7 @@ fn resolve_bundled_bin(name: &str) -> Option<PathBuf> {
         .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix)) && p.is_file())
 }
 
-/// Forwards status changes to the tray and the UI, and keeps the keep-awake assertion in step.
+/// Forwards status changes to the tray and the UI.
 fn spawn_watcher(app: AppHandle, supervisor: Arc<Supervisor>) -> tauri::async_runtime::JoinHandle<()> {
     tauri::async_runtime::spawn(async move {
         let mut rx = supervisor.watch();
@@ -125,20 +125,11 @@ fn spawn_watcher(app: AppHandle, supervisor: Arc<Supervisor>) -> tauri::async_ru
             *app.state::<AppState>().status.lock().unwrap() = status.clone();
             let _ = app.emit(EVENT_SERVER_STATUS, &status);
             tray::refresh(&app);
-            apply_keep_awake(&app);
             if rx.changed().await.is_err() {
                 break;
             }
         }
     })
-}
-
-/// Holds the power assertion while the server is running and the UI reports dorks working or a schedule.
-pub fn apply_keep_awake(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    let want = matches!(*state.status.lock().unwrap(), Status::Running) && state.ui_active.load(Ordering::SeqCst);
-    state.keep_awake.lock().unwrap().set(want);
-    crate::login::set_no_nap(want);
 }
 
 /// Stops the server (gracefully). Safe to call twice.
@@ -149,8 +140,6 @@ pub async fn stop_runtime(app: &AppHandle) {
         runtime.supervisor.shutdown().await;
         runtime.watcher.abort();
     }
-    state.keep_awake.lock().unwrap().set(false);
-    crate::login::set_no_nap(false);
     *state.status.lock().unwrap() = Status::Stopped;
 }
 

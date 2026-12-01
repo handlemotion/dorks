@@ -16,6 +16,8 @@ Dorks.app
 - **Menu bar:** server status, Open Dorks, Open Data Folder, Open Server Log, Restart Server, Quit. Closing the window leaves the app running in the menu bar.
 - **Workspaces:** Dorks Cloud manages sessions, builds and automations. Each organization connects its own Boat account.
 - **Updates:** checks GitHub Releases shortly after launch and every 15 minutes, offers a newer version in the sidebar and the menu bar, and installs it in place (see [Updates](#updates)).
+On upgrade, Dorks removes the login item previously registered for local schedules if its settings record that it created the entry.
+
 ## Contract with the server
 
 Defined in one file, `crates/shell-core/src/contract.rs`. The server gets this environment (and only this plus `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `USER`, `LOGNAME`, and `GH_CONFIG_DIR` / `XDG_CONFIG_HOME` so the server's `gh auth token` finds the GitHub CLI's login):
@@ -43,7 +45,6 @@ Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke
 | `server_status()` | the server's status |
 | `restart_server()` | restart now, reset the failure history |
 | `open_data_dir()` | reveal the app directory in Finder |
-| `set_keep_awake(active, scheduled?)` | tell the shell dorks are (not) working, and whether an active automation has a schedule (omitted until known); returns whether the assertion is held |
 | `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch |
 | `set_window_theme("light" \| "dark" \| "system")` | the window appearance (title bar, `prefers-color-scheme`, the colour behind the page); remembered |
 | `update_status()` | where the in-app update stands (see "Updates"); `dorks://update` carries every change |

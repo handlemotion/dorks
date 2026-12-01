@@ -1,13 +1,10 @@
 //! Commands the UI can invoke (`Commands` in `@dorks/desktop/shell`).
 
-use std::sync::atomic::Ordering;
-
 use dorks_shell_core::supervisor::Status;
 use dorks_shell_core::window::{WindowMode, WindowTheme};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::boot;
 use crate::updater::{self, UpdateStatus, Updater};
 use crate::window;
 use crate::state::AppState;
@@ -68,16 +65,6 @@ pub fn copy_text(text: String) -> Result<(), String> {
         let _ = text;
         Err("no native clipboard on this platform".into())
     }
-}
-
-/// The UI reports whether dorks are working, and whether an active automation has a schedule (`scheduled`, left out until the UI
-/// knows). The Mac is kept awake while either holds, and the app opens at login while a schedule exists.
-#[tauri::command]
-pub fn set_keep_awake(app: AppHandle, state: State<'_, AppState>, active: bool, scheduled: Option<bool>) -> bool {
-    state.ui_active.store(active, Ordering::SeqCst);
-    boot::apply_keep_awake(&app);
-    crate::login::set_scheduled(&app, scheduled);
-    state.keep_awake.lock().unwrap().is_active()
 }
 
 /// Switches the window between `"onboarding"` (no traffic lights, fixed size, centred) and `"app"` (traffic lights over the
