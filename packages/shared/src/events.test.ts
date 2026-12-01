@@ -16,23 +16,27 @@ describe("unknown events", () => {
   });
 });
 
-it("settles only the question card named by the user's reply, including on transcript replay", () => {
+it("settles named card submissions and associates an ordinary chat reply with the latest open card", () => {
   const id = "688dcb56-9818-44aa-98df-54e88050b2cb";
   const other = "e9c9b645-8dd3-40a6-bde7-1ff7f8550a38";
+  const latest = "0493526f-c84f-4b5c-9fbd-badd6bd17397";
   const questions = [{ question: "Which filter should open first?", options: [{ label: "Active" }, { label: "All" }] }];
   const event = { dorkId: "chat", ts: 1 };
   const events = [
     { ...event, seq: 1, type: "tool_use", toolId: id, name: QUESTION_TOOL, summary: "", input: { questions } },
     { ...event, seq: 2, type: "tool_use", toolId: other, name: QUESTION_TOOL, summary: "", input: { questions } },
-    { ...event, seq: 3, type: "user_message", text: "A normal chat reply" },
-    { ...event, seq: 4, type: "user_message", text: questionReply(other, questions, ["All"]) },
-    { ...event, seq: 5, type: "user_message", text: questionReply(id, questions, []) },
+    { ...event, seq: 3, type: "tool_use", toolId: latest, name: QUESTION_TOOL, summary: "", input: { questions } },
+    { ...event, seq: 4, type: "user_message", text: "A coordinator message", from: { id: "coordinator", title: "Coordinator" } },
+    { ...event, seq: 5, type: "user_message", text: questionReply(other, questions, ["All"]) },
+    { ...event, seq: 6, type: "user_message", text: "Open the saved filter." },
+    { ...event, seq: 7, type: "user_message", text: questionReply(id, questions, []) },
   ].map((raw) => clientEvent.parse(raw));
-  const pending = events.slice(0, 3).reduce(fold, emptyView());
-  expect(pending.blocks.filter((b) => b.kind === "question").map((b) => b.status)).toEqual(["pending", "pending"]);
+  const pending = events.slice(0, 4).reduce(fold, emptyView());
+  expect(pending.blocks.filter((b) => b.kind === "question").map((b) => b.status)).toEqual(["pending", "pending", "pending"]);
   const replayed = events.reduce(fold, emptyView());
   expect(replayed.blocks.filter((b) => b.kind === "question").map((b) => [b.id, b.status])).toEqual([
     [id, "skipped"],
     [other, "answered"],
+    [latest, "replied"],
   ]);
 });

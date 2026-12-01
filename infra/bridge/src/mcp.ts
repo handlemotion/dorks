@@ -90,7 +90,7 @@ const TOOLS: Tool[] = [
     description:
       "Show a question card in this chat when a meaningful decision, missing information, or uncertainty calls for the user's input. " +
       "Group related questions in one call. Give concise choices with optional descriptions, or omit options for an open question. " +
-      "The user can choose an option, write their own answer, or skip. Ask for credentials only through the dedicated secure-input tool.",
+      "The user can choose an option, skip, or reply directly in chat. Ask for credentials only through the dedicated secure-input tool.",
     inputSchema: {
       type: "object",
       properties: questionRequest.toJSONSchema({ io: "input" }).properties!,

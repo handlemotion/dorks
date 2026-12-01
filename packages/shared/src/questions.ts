@@ -24,7 +24,6 @@ export const questionRequest = z.strictObject({
     .max(4),
 });
 export type Question = z.infer<typeof questionRequest>["questions"][number];
-export const MAX_QUESTION_ANSWER = 1200;
 
 const replyHeader = /^> (Answered|Skipped) your questions \(([0-9a-f-]{36})\)\n\n/;
 
