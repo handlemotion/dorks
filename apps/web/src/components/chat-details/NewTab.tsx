@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { AppWindowIcon, FileIcon, SearchIcon } from 'lucide-react'
+import { Button } from '@dorks/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@dorks/ui/input-group'
 import { EmptyState } from '../EmptyState'
 import { ImageLightbox, ImageTrigger, type LightboxImage } from '../ImageLightbox'
@@ -51,7 +52,7 @@ export function NewTab<P extends string>({
   const nothing = shownPrs.length + shownPreviews.length + shownArtifacts.length + shownPanels.length === 0
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={`mx-auto flex w-full max-w-[420px] flex-col gap-6 px-5 pb-10 ${totalRows > 6 ? 'pt-14' : 'pt-[18vh]'}`}>
+      <div className={`mx-auto flex min-h-full w-full max-w-[420px] flex-col gap-6 px-5 ${nothing ? '' : 'pb-10'} ${totalRows > 6 ? 'pt-14' : 'pt-[18vh]'}`}>
         <InputGroup className="h-[30px] rounded-(--control-radius) border-border bg-transparent dark:bg-transparent">
           <InputGroupAddon className="pl-2">
             <SearchIcon className="size-3.5" />
@@ -65,7 +66,15 @@ export function NewTab<P extends string>({
             className="text-sm"
           />
         </InputGroup>
-        {nothing && <EmptyState figure="drawer" title="No matches" />}
+        {nothing && (
+          <EmptyState figure="loupe" title="No matching tabs">
+            {q && (
+              <Button size="sm" variant="outline" onClick={() => setQuery('')}>
+                Clear search
+              </Button>
+            )}
+          </EmptyState>
+        )}
         {shownPrs.length > 0 && (
           <IndexSection title="Pull requests">
             {shownPrs.map((p, i) => (

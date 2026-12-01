@@ -114,9 +114,9 @@ function ChooseMachine({ place, machines }: { place: CloudPlace; machines: Cloud
       <DesktopLinks />
       <div className="flex w-full max-w-sm flex-col items-center gap-4">
         {machines.length === 0 ? (
-          <EmptyState figure="laptop" title={`Nothing runs ${name} yet`} description="A paired Mac appears here. Contact the organization owner for access." />
+          <EmptyState figure="router" title={`Nothing runs ${name} yet`} description="A paired Mac appears here. Contact the organization owner for access." />
         ) : (
-          <EmptyState figure="laptop" title={`Connect to a Mac in ${name}`} description={machines.some((m) => m.online) ? undefined : 'None of its Macs is online. Open Dorks on one of them.'} />
+          <EmptyState figure="router" title={`Connect to a Mac in ${name}`} description={machines.some((m) => m.online) ? undefined : 'None of its Macs is online. Open Dorks on one of them.'} />
         )}
         {listed.length > 0 && (
           <ul aria-label={`Macs in ${name}`} className="flex w-full flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface text-sm dark:border-transparent">

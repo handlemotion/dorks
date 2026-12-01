@@ -5,6 +5,7 @@ import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
 import { SettingsAddRow, SettingsButtonRow, SettingsGroup } from '../settings/kit'
+import { SettingsEmptyState } from '../settings/kit/empty'
 import { SettingsDialogHeader } from '../settings/kit/dialog'
 import { ROW, RowText, Tag } from './shared'
 import { ServiceDialog } from './ServiceDialog'
@@ -25,7 +26,7 @@ export function Services({ build, compact = false }: { build: BuildView; compact
         <DialogContent className="flex max-h-dvh flex-col">
           <SettingsDialogHeader title="Services" />
           <div data-slot="dialog-body" className="min-h-0 overflow-y-auto">
-            <ServiceList build={build} />
+            <ServiceList build={build} inDialog />
           </div>
         </DialogContent>
       </Dialog>
@@ -33,16 +34,17 @@ export function Services({ build, compact = false }: { build: BuildView; compact
   )
 }
 
-function ServiceList({ build }: { build: BuildView }) {
+function ServiceList({ build, inDialog }: { build: BuildView; inDialog?: boolean }) {
   const [editing, setEditing] = useState<BuildService | 'new' | null>(null)
+  const ServiceEmpty = inDialog ? EmptyState : SettingsEmptyState
   return (
     <>
       {build.services.length === 0 ? (
-        <EmptyState figure="plug" title="No services yet" description="Add a service for agents to run when they verify changes.">
+        <ServiceEmpty figure="plug" title="No services yet" description="Add a service for agents to run when they verify changes.">
           <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
             Add service
           </Button>
-        </EmptyState>
+        </ServiceEmpty>
       ) : (
         <SettingsGroup label="services">
           {build.services.map((s) => (

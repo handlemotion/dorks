@@ -7,7 +7,7 @@ import { Button } from '@dorks/ui/button'
 import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 import { orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from './kit/empty'
 import { SettingsCardState, SettingsPlanCard, SettingsPlanGrid, SettingsSegmented } from './kit/plan'
 import { SettingsButtonRow, SettingsGroup, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, SettingsValueRow } from './kit'
 
@@ -46,11 +46,11 @@ export function BillingPage() {
   const navigate = useNavigate()
   if (place?.cloud && !place.cloud.user)
     return (
-      <EmptyState figure="cabinet" title="Not signed in to Dorks Cloud" description="Plans belong to an organization in Dorks Cloud.">
+      <SettingsEmptyState figure="vault" title="Not signed in to Dorks Cloud" description="Plans belong to an organization in Dorks Cloud.">
         <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
           Sign in
         </Button>
-      </EmptyState>
+      </SettingsEmptyState>
     )
   const org = place?.org ?? place?.personal
   if (!place || !org) return <SettingsPageSkeleton />

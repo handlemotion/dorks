@@ -6,7 +6,7 @@ import { Button } from '@dorks/ui/button'
 import { startCloudSignIn } from '../../lib/cloudSignIn'
 import { usePending } from '../../lib/pending'
 import { useCloudInvitations, useCloudPlace } from '../CloudPlace'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from './kit/empty'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import {
@@ -36,7 +36,7 @@ import { initials } from '../Teammates'
 export function CloudPage() {
   const place = useCloudPlace()
   if (!place || !place.cloud) return <SettingsPageSkeleton />
-  if (!place.cloud.cloudUrl) return <EmptyState figure="relay" title="Dorks Cloud is off" description="Set DORKS_CLOUD_URL to sign in." />
+  if (!place.cloud.cloudUrl) return <SettingsEmptyState figure="dish" title="Dorks Cloud is off" description="Set DORKS_CLOUD_URL to sign in." />
   return place.cloud.user ? <SignedIn /> : <SignIn />
 }
 
@@ -46,11 +46,15 @@ function SignIn() {
   const { run, pending, error } = usePending()
   // Signed out, the page is one action: an empty state with it, not a section holding one row.
   return (
-    <EmptyState figure="relay" title="Not signed in to Dorks Cloud" description={error || (opened ? 'Finish signing in in your browser.' : 'For your organizations, your phone and your other Macs.')}>
+    <SettingsEmptyState
+      figure="dish"
+      title="Not signed in to Dorks Cloud"
+      description={error || (opened ? 'Finish signing in in your browser.' : 'For your organizations, your phone and your other Macs.')}
+    >
       <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
         {opened ? 'Open again' : 'Sign in'}
       </Button>
-    </EmptyState>
+    </SettingsEmptyState>
   )
 }
 

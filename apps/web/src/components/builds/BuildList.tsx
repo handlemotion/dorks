@@ -5,7 +5,7 @@ import { cn } from '@dorks/ui/cn'
 import type { BuildView } from '@dorks/client'
 import { useBuilds, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from '../settings/kit/empty'
 import { PageRail, RailPage } from '../PageRail'
 import { SettingsGroup, SettingsSection, SettingsSections } from '../settings/kit'
 import { usePending } from '../../lib/pending'
@@ -42,16 +42,17 @@ export function BuildList() {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <RailPage title="Builds">
-          <EmptyState figure="stack" title="No builds yet" description="A build is a machine set up once: tools installed, variables set, repositories cloned.">
+          <SettingsEmptyState figure="rebuild" title="No builds yet" description="Save a machine setup with the tools and repositories your agents need.">
             {newButton}
-          </EmptyState>
+          </SettingsEmptyState>
         </RailPage>
       </div>
     )
   const reviews = builds?.flatMap((b) => b.drafts.filter((d) => d.status === 'submitted').map((d) => ({ b, d }))) ?? []
   const requested = builds?.flatMap((b) => b.vars.filter((v) => v.requested).map((v) => ({ b, v }))) ?? []
+  const hasRequests = reviews.length + requested.length > 0
   const fallback = builds?.find((b) => b.isDefault)
-  const shown = builds?.filter((b) => matches(b, q))
+  const shown = (builds ?? []).filter((b) => matches(b, q))
   return (
     <div className="flex h-full min-h-0 flex-col">
       {fallback && <SetupDialog build={fallback} open={settingUp} onOpenChange={setSettingUp} />}
@@ -71,50 +72,58 @@ export function BuildList() {
             </>
           }
         />
-        <SettingsSections>
-          {(reviews.length > 0 || requested.length > 0) && (
-            <SettingsSection title="Needs you">
-              <SettingsGroup label="needs you">
-                {reviews.map(({ b, d }) => (
-                  <div key={d.id} className={ROW}>
-                    <SparklesIcon aria-hidden className="size-4 shrink-0 text-brand" />
-                    <RowText title={`An agent proposed changes to ${b.name}`} description={`${d.note ? `${firstLine(d.note)} · ` : ''}from ${d.dorkTitle || 'a session'} · ${ago(d.updatedAt)}`} />
-                    <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: b.id, review: d.id }} />}>
-                      Review
-                    </Button>
-                  </div>
-                ))}
-                {requested.map(({ b, v }) => (
-                  <div key={`${b.id}:${v.name}`} className={ROW}>
-                    <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-amber-700 dark:text-amber-400" />
-                    <RowText
-                      title={
-                        <>
-                          <code className="font-mono text-xs">{v.name}</code> is waiting for a value
-                        </>
-                      }
-                      description={`${b.name} needs it${v.buildTime ? ' while building' : ''}`}
-                    />
-                    <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: b.id }} />}>
-                      Fill in
-                    </Button>
-                  </div>
-                ))}
-              </SettingsGroup>
-            </SettingsSection>
-          )}
-          <BuildRows builds={shown} query={q} titled={reviews.length > 0 || requested.length > 0} onClear={() => setQuery('')} />
-        </SettingsSections>
+        {(hasRequests || !!shown.length) && (
+          <SettingsSections>
+            {hasRequests && (
+              <SettingsSection title="Needs you">
+                <SettingsGroup label="needs you">
+                  {reviews.map(({ b, d }) => (
+                    <div key={d.id} className={ROW}>
+                      <SparklesIcon aria-hidden className="size-4 shrink-0 text-brand" />
+                      <RowText title={`An agent proposed changes to ${b.name}`} description={`${d.note ? `${firstLine(d.note)} · ` : ''}from ${d.dorkTitle || 'a session'} · ${ago(d.updatedAt)}`} />
+                      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: b.id, review: d.id }} />}>
+                        Review
+                      </Button>
+                    </div>
+                  ))}
+                  {requested.map(({ b, v }) => (
+                    <div key={`${b.id}:${v.name}`} className={ROW}>
+                      <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                      <RowText
+                        title={
+                          <>
+                            <code className="font-mono text-xs">{v.name}</code> is waiting for a value
+                          </>
+                        }
+                        description={`${b.name} needs it${v.buildTime ? ' while building' : ''}`}
+                      />
+                      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: b.id }} />}>
+                        Fill in
+                      </Button>
+                    </div>
+                  ))}
+                </SettingsGroup>
+              </SettingsSection>
+            )}
+            {!!shown.length && <BuildRows builds={shown} titled={hasRequests} />}
+          </SettingsSections>
+        )}
+        {q && !shown.length && (
+          <SettingsEmptyState figure="rebuild" title="No matching builds" description="Try another name or repository.">
+            <Button size="sm" variant="outline" onClick={() => setQuery('')}>
+              Clear search
+            </Button>
+          </SettingsEmptyState>
+        )}
       </RailPage>
     </div>
   )
 }
 
-/** The builds a search left, or a way back when it left none. */
-function BuildRows({ builds, query, titled, onClear }: { builds?: BuildView[]; query: string; titled: boolean; onClear: () => void }) {
+function BuildRows({ builds, titled }: { builds: BuildView[]; titled: boolean }) {
   const group = (
     <SettingsGroup label="builds">
-      {builds?.map((b) => {
+      {builds.map((b) => {
         const s = status(b)
         return (
           <Link key={b.id} to="/builds" search={{ build: b.id }} className={LINK_ROW}>
@@ -136,16 +145,5 @@ function BuildRows({ builds, query, titled, onClear }: { builds?: BuildView[]; q
       })}
     </SettingsGroup>
   )
-  return (
-    <>
-      {!!builds?.length && (titled ? <SettingsSection title="Builds">{group}</SettingsSection> : group)}
-      {query && !builds?.length && (
-        <EmptyState figure="stack" title="No matching builds" description="Try another name or repository.">
-          <Button variant="outline" size="sm" onClick={onClear}>
-            Clear search
-          </Button>
-        </EmptyState>
-      )}
-    </>
-  )
+  return titled ? <SettingsSection title="Builds">{group}</SettingsSection> : group
 }

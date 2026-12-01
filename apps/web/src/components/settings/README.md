@@ -22,6 +22,7 @@ Page (settings/$page.tsx: RailPage, the 24px title on the 768px column as on Bui
 
 | Need | Use | File |
 | --- | --- | --- |
+| An empty page or standalone section | `SettingsEmptyState` | `kit/empty.tsx` |
 | A page's stack of sections | `SettingsSections` | `kit.tsx` |
 | A titled set of groups, with an optional count and one-line description | `SettingsSection` | `kit.tsx` |
 | A raised column of rows | `SettingsGroup` | `kit.tsx` |
@@ -71,7 +72,10 @@ last row of its group.
 
 **No section for one row.** A single action goes at the end of the group it belongs to: sign out with the account's profile, leave and
 delete with the organization, disconnect with the copy it deletes. When a whole page is one action (signed out, not on the plan),
-the page is an `EmptyState` with that action.
+the page uses `SettingsEmptyState` with that action.
+
+**Empty states.** Use `SettingsEmptyState` for an empty page or standalone section. Place the tall card directly below the title or toolbar and let it fill the available body. Center the figure, message, and available actions inside the card. In an already bounded panel, editor, log or dialog, use the shared `EmptyState` directly.
+- Floating page state → `<SettingsEmptyState figure="vault" title="Not signed in to Dorks Cloud">…</SettingsEmptyState>`.
 
 **Say less.** Use a description only when the row cannot be read without one. A state (*Signed in as octocat*, *Not set*) is fine;
 a sentence explaining a simple action (sign out) is not.
@@ -88,7 +92,7 @@ sets its own sleep), rather than show one that does nothing.
 - Not: rows that only print a terminal command, or a list that repeats the sidebar (the org switcher).
 - Not: a table of contents.
 
-**Plan cards** are the one card on a settings page (`kit/plan.tsx`): the strip on top, the name, the price at 32px with `/mo` and how
+**Plan cards** (`kit/plan.tsx`): the strip on top, the name, the price at 32px with `/mo` and how
 it's billed, check marks, a full-width action at the foot. 8px card, 6px strip, 4px segments, no shadow.
 
 ## Enforcement
@@ -98,6 +102,6 @@ it's billed, check marks, a full-width action at the foot. 8px card, 6px strip, 
   layout on a `@dorks/ui` control, never its look) and `shadcn/no-arbitrary-values` (theme scale only) are errors. `kit.tsx`, `kit/`
   and the sidebar's chrome are exempt.
 - **`pnpm test`** runs `apps/web/scripts/check-settings-kit.mjs`. It fails on text-only buttons, hand-made floating bars or toasts,
-  controls in a settings page's header, and sections holding one row. A line with `settings-kit: allow` and its reason is skipped.
+  controls in a settings page's header, sections holding one row, and bare empty states on settings pages. A line with `settings-kit: allow` and its reason is skipped.
 - `packages/ui/scripts/check-ui-rules.mjs` covers the app-wide rules (no shadows, no weight over medium).
 - Look at the page headless (Playwright) in light and dark before calling it done (`DESIGN.md`, "How to check your work").

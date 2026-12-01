@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import type { BuildView } from '@dorks/client'
 import { useBuild, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { EmptyState } from '../EmptyState'
+import { SettingsEmptyState } from '../settings/kit/empty'
 import { PageHeader } from '../PageHeader'
 import { SettingsFormsProvider, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
@@ -29,12 +29,12 @@ export function BuildPage({ id, run, review }: { id: string; run?: string; revie
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <PageHeader title="Builds" />
-        <div className="flex min-h-0 flex-1 items-center justify-center pb-12">
-          <EmptyState figure="stack" title="This build no longer exists">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+          <SettingsEmptyState figure="rebuild" title="This build no longer exists">
             <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" />}>
               Back to builds
             </Button>
-          </EmptyState>
+          </SettingsEmptyState>
         </div>
       </div>
     )

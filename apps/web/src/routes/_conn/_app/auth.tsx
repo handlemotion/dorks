@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { useCloudPlace } from '../../../components/CloudPlace'
-import { EmptyState } from '../../../components/EmptyState'
+import { SettingsEmptyState } from '../../../components/settings/kit/empty'
 import { PageHeader } from '../../../components/PageHeader'
 import { startCloudSignIn } from '../../../lib/cloudSignIn'
 
@@ -35,20 +35,20 @@ function AuthPage() {
   }, [place?.home, code, state])
   const body =
     !code || !state || error ? (
-      <EmptyState figure="relay" title="Sign-in did not finish" description={error || 'The link from the browser was incomplete.'}>
+      <SettingsEmptyState figure="padlock" title="Sign-in did not finish" description={error || 'The link from the browser was incomplete.'}>
         {place && (
           <Button size="sm" variant="outline" onClick={() => void startCloudSignIn(place.home).catch((e: unknown) => setError(errorMessage(e)))}>
             Sign in again
           </Button>
         )}
-      </EmptyState>
+      </SettingsEmptyState>
     ) : (
       <p className="text-sm text-muted-foreground">Signing in…</p>
     )
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title="Dorks Cloud" />
-      <div className="app-main flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">{body}</div>
+      <div className="app-main flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto p-6">{body}</div>
     </div>
   )
 }

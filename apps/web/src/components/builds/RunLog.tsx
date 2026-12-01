@@ -5,6 +5,7 @@ import { cn } from '@dorks/ui/cn'
 import type { RunView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
+import { EmptyState } from '../EmptyState'
 
 const lineTone = (l: string) =>
   /^\s*(E:|error\b|fatal\b|npm ERR!)/i.test(l) ? 'bg-destructive/7 text-destructive' : /^\s*(W:|warn(ing)?\b)/i.test(l) ? 'bg-amber-500/8 text-amber-800 dark:text-amber-300' : ''
@@ -61,14 +62,20 @@ export function RunLog({ buildId, run }: { buildId: string; run: RunView }) {
         ref={box}
         aria-label="run log"
         data-selectable
-        className="min-h-64 flex-1 overflow-auto py-2.5 font-mono text-xs leading-5"
+        className={cn('min-h-64 flex-1 overflow-auto', shown.length ? 'py-2.5 font-mono text-xs leading-5' : 'flex flex-col')}
         onScroll={(e) => {
           const el = e.currentTarget
           stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
         }}
       >
         {shown.length === 0 ? (
-          <p className="px-4 text-muted-foreground">{query ? 'No matches' : live ? 'Waiting for output…' : 'No output.'}</p>
+          <EmptyState figure="terminal" title={query.trim() ? 'No matching lines' : live ? 'Waiting for output…' : 'No output'}>
+            {query.trim() && (
+              <Button size="sm" variant="outline" onClick={() => setQuery('')}>
+                Clear search
+              </Button>
+            )}
+          </EmptyState>
         ) : (
           shown.map(({ l, n }) => (
             <div key={n} className={cn('flex pe-4', lineTone(l))}>

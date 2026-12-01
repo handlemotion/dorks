@@ -4,7 +4,7 @@ import type { CloudInvitation } from '@dorks/client'
 import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { useCloudPlace } from '../../../components/CloudPlace'
-import { EmptyState } from '../../../components/EmptyState'
+import { SettingsEmptyState } from '../../../components/settings/kit/empty'
 import { PageHeader } from '../../../components/PageHeader'
 import { usePending } from '../../../lib/pending'
 
@@ -36,29 +36,29 @@ function InvitePage() {
       void navigate({ to: '/dorks', search: {} })
     })
   const body = !signedIn ? (
-    <EmptyState figure="drawer" title="Sign in to accept the invitation" description="Use the email address the invitation was sent to.">
+    <SettingsEmptyState figure="rail" title="Sign in to accept the invitation" description="Use the email address the invitation was sent to.">
       <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
         Sign in
       </Button>
-    </EmptyState>
+    </SettingsEmptyState>
   ) : invitation === undefined ? (
     <p className="text-sm text-muted-foreground">Loading…</p>
   ) : !invitation || invitation.status !== 'pending' ? (
-    <EmptyState figure="drawer" title="This invitation is no longer open" description={readError || 'Ask for a new one.'} />
+    <SettingsEmptyState figure="rail" title="This invitation is no longer open" description={readError || 'Ask for a new one.'} />
   ) : (
-    <EmptyState figure="drawer" title={`Join ${invitation.organizationName ?? 'the organization'}`} description={`${invitation.inviterEmail ?? 'Someone'} invited you as ${invitation.role}.`}>
+    <SettingsEmptyState figure="rail" title={`Join ${invitation.organizationName ?? 'the organization'}`} description={`${invitation.inviterEmail ?? 'Someone'} invited you as ${invitation.role}.`}>
       <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(false)}>
         Decline
       </Button>
       <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(true)}>
         Join
       </Button>
-    </EmptyState>
+    </SettingsEmptyState>
   )
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title="Invitation" />
-      <div className="app-main flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">
+      <div className="app-main flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto p-6">
         {body}
         {error && (
           <p role="alert" className="text-sm text-destructive">
