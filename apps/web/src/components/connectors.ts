@@ -1,10 +1,12 @@
 import type { McpServerInput } from '@dorks/client'
-import { siAirtable, siBrave, siClickup, siCloudflare, siLinear, siNeon, siNotion, siPosthog, siRender, siSentry, siStripe, siSupabase } from 'simple-icons'
+import { siAirtable, siBrave, siClickup, siCloudflare, siFigma, siGithub, siLinear, siNeon, siNotion, siPosthog, siRailway, siRender, siSentry, siStripe, siSupabase, siVercel } from 'simple-icons'
 
-export type Connector = KeyConnector | OAuthConnector
+export type Connector = KeyConnector | RemoteConnector
 
 /** The sections the catalog is shown in, in order. */
 export const KINDS = [
+  { id: 'deployment', title: 'Deployment' },
+  { id: 'design', title: 'Design' },
   { id: 'engineering', title: 'Engineering' },
   { id: 'research', title: 'Web and docs' },
   { id: 'planning', title: 'Planning' },
@@ -19,6 +21,8 @@ interface Base {
   name: string
   by: string
   description: string
+  /** Keep less common presets discoverable through search. */
+  featured?: false
   /** A 24×24 path (simple-icons, or our own below) and brand colour; a monogram when there is none. */
   icon?: { path: string; hex: string; evenodd?: boolean }
 }
@@ -28,9 +32,7 @@ export interface KeyConnector extends Base {
   /** The server to save for a key. */
   server: (key: string) => McpServerInput
 }
-export interface OAuthConnector extends Base {
-  url: string
-}
+export type RemoteConnector = Base & { url: string } & ({ localOnly?: undefined; setupUrl?: undefined } | { localOnly: true; setupUrl: string })
 
 const bearer =
   (url: string, scheme = 'Bearer') =>
@@ -66,6 +68,54 @@ const APIFY = {
 }
 
 export const CONNECTORS: Connector[] = [
+  {
+    id: 'vercel',
+    kind: 'deployment',
+    name: 'Vercel',
+    by: 'Vercel',
+    description: 'Inspect projects, deployments and logs',
+    icon: icon(siVercel),
+    url: 'https://mcp.vercel.com',
+  },
+  {
+    id: 'railway',
+    kind: 'deployment',
+    name: 'Railway',
+    by: 'Railway',
+    description: 'Manage projects, services and deployments',
+    icon: icon(siRailway),
+    url: 'https://mcp.railway.com',
+  },
+  {
+    id: 'figma',
+    kind: 'design',
+    name: 'Figma Desktop',
+    by: 'Figma',
+    description: 'Read design context from Figma on this computer',
+    icon: icon(siFigma),
+    url: 'http://127.0.0.1:3845/mcp',
+    localOnly: true,
+    setupUrl: 'https://developers.figma.com/docs/figma-mcp-server/local-server-installation/',
+  },
+  {
+    id: 'paper',
+    kind: 'design',
+    name: 'Paper',
+    by: 'Paper',
+    description: 'Read and edit Paper designs',
+    url: 'https://mcp.paper.design',
+  },
+  {
+    id: 'github',
+    kind: 'engineering',
+    name: 'GitHub',
+    by: 'GitHub',
+    description: 'Work with repositories, issues and pull requests',
+    icon: icon(siGithub),
+    keyLabel: 'Personal access token',
+    keyUrl: 'https://github.com/settings/personal-access-tokens',
+    server: bearer('https://api.githubcopilot.com/mcp/'),
+  },
   // Engineering
   {
     id: 'sentry',
@@ -80,6 +130,7 @@ export const CONNECTORS: Connector[] = [
   },
   {
     id: 'posthog',
+    featured: false,
     kind: 'engineering',
     name: 'PostHog',
     by: 'PostHog',
@@ -91,7 +142,7 @@ export const CONNECTORS: Connector[] = [
   },
   {
     id: 'cloudflare',
-    kind: 'engineering',
+    kind: 'deployment',
     name: 'Cloudflare',
     by: 'Cloudflare',
     description: 'Workers, DNS, R2, D1 and the rest of the Cloudflare API',
@@ -102,7 +153,8 @@ export const CONNECTORS: Connector[] = [
   },
   {
     id: 'render',
-    kind: 'engineering',
+    featured: false,
+    kind: 'deployment',
     name: 'Render',
     by: 'Render',
     description: 'Services, deploys, logs and metrics on Render',
@@ -158,6 +210,7 @@ export const CONNECTORS: Connector[] = [
   },
   {
     id: 'exa',
+    featured: false,
     kind: 'research',
     name: 'Exa',
     by: 'Exa',
@@ -169,6 +222,7 @@ export const CONNECTORS: Connector[] = [
   },
   {
     id: 'brave-search',
+    featured: false,
     kind: 'research',
     name: 'Brave Search',
     by: 'Brave',
@@ -180,6 +234,7 @@ export const CONNECTORS: Connector[] = [
   },
   {
     id: 'apify',
+    featured: false,
     kind: 'research',
     name: 'Apify',
     by: 'Apify',
@@ -201,10 +256,9 @@ export const CONNECTORS: Connector[] = [
     keyUrl: 'https://linear.app/settings/account/security',
     server: bearer('https://mcp.linear.app/mcp'),
   },
-  // Design
-  // Communication
   {
     id: 'clickup',
+    featured: false,
     kind: 'planning',
     name: 'ClickUp',
     by: 'ClickUp',
@@ -215,6 +269,7 @@ export const CONNECTORS: Connector[] = [
   // Docs and files
   {
     id: 'notion',
+    featured: false,
     kind: 'files',
     name: 'Notion',
     by: 'Notion',
@@ -226,6 +281,7 @@ export const CONNECTORS: Connector[] = [
   },
   {
     id: 'airtable',
+    featured: false,
     kind: 'files',
     name: 'Airtable',
     by: 'Airtable',
@@ -236,6 +292,7 @@ export const CONNECTORS: Connector[] = [
   // Customers
   {
     id: 'stripe',
+    featured: false,
     kind: 'customers',
     name: 'Stripe',
     by: 'Stripe',

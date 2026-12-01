@@ -5,10 +5,11 @@ import { useMcpServers, useSkills } from '@dorks/client/react'
 import { useSidebar } from '@dorks/ui/sidebar'
 import { CONNECTORS, type Connector } from '../../../components/connectors'
 import { InstalledDetail } from '../../../components/plugins/InstalledDetail'
-import { BLANK_DRAFT, ConnectDialog, draftOf, isPreset, OAuthConnectDialog, ServerDialog, type Draft } from '../../../components/plugins/PluginsDialogs'
+import { BLANK_DRAFT, ConnectDialog, draftOf, isPreset, RemoteConnectDialog, ServerDialog, type Draft } from '../../../components/plugins/PluginsDialogs'
 import { PluginsNav, type InstalledPlugin, type PluginsTab, type SelectedItem } from '../../../components/plugins/PluginsNav'
 import { PluginsDirectory, SkillsDirectory } from '../../../components/plugins/PluginsTable'
 import { TAB_CLASS } from '../../../components/PullRequestPanel'
+import { useSettingsWhere } from '../../../components/settings/pages'
 import { AddSkillDialog } from '../../../components/SkillsTab'
 import { TITLEBAR_CONTROLS_END } from '../../../components/WindowControls'
 
@@ -82,6 +83,7 @@ function MobileHeader({ tab, selectedItem, onSelectTab }: { tab: PluginsTab; sel
 
 function PluginsPage() {
   const servers = useMcpServers()
+  const allowLocal = useSettingsWhere() === 'home'
   const skills = useSkills()
   const search = Route.useSearch()
   const tab: PluginsTab = search.tab ?? 'plugins'
@@ -141,6 +143,7 @@ function PluginsPage() {
             servers={servers}
             customServers={customServers}
             catalogServers={catalogServers}
+            allowLocal={allowLocal}
             onAddCustom={() => setDraft(BLANK_DRAFT)}
             onOpenConnector={openConnector}
             onEditServer={(s) => setDraft(draftOf(s))}
@@ -153,7 +156,7 @@ function PluginsPage() {
       {draft && <ServerDialog key={`${draft.name}:${draft.editing}`} initial={draft} onClose={() => setDraft(null)} />}
       {connecting &&
         ('url' in connecting ? (
-          <OAuthConnectDialog key={connecting.id} connector={connecting} onClose={() => setConnecting(null)} />
+          <RemoteConnectDialog key={connecting.id} connector={connecting} onClose={() => setConnecting(null)} />
         ) : (
           <ConnectDialog key={connecting.id} connector={connecting} connected={catalogServers.has(connecting.id)} onClose={() => setConnecting(null)} />
         ))}

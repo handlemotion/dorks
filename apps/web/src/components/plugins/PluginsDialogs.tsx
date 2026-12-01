@@ -8,7 +8,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@dorks/ui/field
 import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { Textarea } from '@dorks/ui/textarea'
-import { connectorById, type Connector, type KeyConnector, type OAuthConnector } from '../connectors'
+import { connectorById, type Connector, type KeyConnector, type RemoteConnector } from '../connectors'
 import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 
@@ -34,7 +34,7 @@ export const draftOf = (s: McpServerView): Draft => ({
 export function isPreset(s: McpServerView) {
   const c = connectorById(s.name)
   if (!c) return false
-  if ('url' in c) return s.transport === 'http' && s.url === c.url && s.headerNames.length === 0
+  if ('url' in c) return s.transport === 'http' && s.url === c.url && s.headerNames.length === 0 && !!s.localOnly === !!c.localOnly
   const p = c.server('')
   if (p.transport !== s.transport) return false
   return p.transport === 'http' ? p.url === s.url : p.command === s.command && JSON.stringify(p.args) === JSON.stringify(s.args)
@@ -137,13 +137,15 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
   )
 }
 
-/** Save the native endpoint, then open its OAuth flow. The installed detail handles later sign-ins. */
-export function OAuthConnectDialog({ connector: c, onClose }: { connector: OAuthConnector; onClose: () => void }) {
+/** Install a provider endpoint or open its browser sign-in. */
+export function RemoteConnectDialog({ connector: c, onClose }: { connector: RemoteConnector; onClose: () => void }) {
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
+  const setupUrl = c.setupUrl
   const connect = () =>
     void run(async () => {
-      const { oauth } = await actions.putMcpServer(c.id, { transport: 'http', url: c.url, requireOAuth: true })
+      const input: McpServerInput = c.localOnly ? { transport: 'http', url: c.url, localOnly: true } : { transport: 'http', url: c.url, requireOAuth: true }
+      const { oauth } = await actions.putMcpServer(c.id, input)
       if (oauth === 'signed_out') await signInMcp(actions, c.id)
       onClose()
     })
@@ -152,18 +154,33 @@ export function OAuthConnectDialog({ connector: c, onClose }: { connector: OAuth
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader className="gap-2">
-          <DialogTitle className="text-sm font-medium">Connect {c.name}</DialogTitle>
-          <DialogDescription className="text-sm leading-5">Sign in with an account you want to share with this workspace's agents.</DialogDescription>
+          <DialogTitle className="text-sm font-medium">
+            {c.localOnly ? 'Install' : 'Connect'} {c.name}
+          </DialogTitle>
+          <DialogDescription className="text-sm leading-5">
+            {c.localOnly
+              ? 'Enable the MCP server in Figma Desktop. This connection is available to agents on this computer.'
+              : "Sign in with an account you want to share with this workspace's agents."}
+          </DialogDescription>
         </DialogHeader>
-        {error && (
-          <p data-slot="dialog-body" role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
+        {(setupUrl || error) && (
+          <div data-slot="dialog-body">
+            {setupUrl && (
+              <Button variant="outline" size="sm" onClick={() => openExternal(setupUrl)}>
+                Figma Setup
+              </Button>
+            )}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
         )}
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
           <Button type="button" size="sm" disabled={pending} onClick={connect}>
-            {pending ? 'Opening…' : 'Sign In'}
+            {pending ? 'Connecting…' : c.localOnly ? 'Install' : 'Sign In'}
           </Button>
         </DialogFooter>
       </DialogContent>

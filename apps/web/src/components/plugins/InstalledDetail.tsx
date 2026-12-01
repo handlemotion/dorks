@@ -69,9 +69,9 @@ function ConnectorDetail({ connector: c, server, onManage, onRemoved }: { connec
                 }
               />
               <SettingsValueRow label="Provider" value={c.by} />
-              <SettingsValueRow label="Authentication" value={'keyLabel' in c ? c.keyLabel : 'OAuth'} />
+              <SettingsValueRow label="Authentication" value={'keyLabel' in c ? c.keyLabel : server.localOnly ? 'Figma Desktop' : 'OAuth'} />
               <SettingsValueRow label="Tool prefix" value={`mcp__${c.id}__*`} mono />
-              <SettingsValueRow label="Availability" value="Shared by every session" tone="muted" />
+              <SettingsValueRow label="Availability" value={server.localOnly ? 'On this computer' : 'Shared by every session'} tone="muted" />
             </SettingsGroup>
           </SettingsSection>
 

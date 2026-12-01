@@ -6,12 +6,11 @@ other agents (and the crew tools of coordinator dorks), is in [crews](crew.md).
 The owner adds MCP servers in **Customize**; agents get their tools when configured, in local sessions and sandboxes, next to the built-in `dorks` server
 (`infra/bridge/src/mcp.ts`). A server's tools show up as `mcp__<name>__<tool>`.
 
-- **Connectors** (`apps/web/src/components/connectors.ts`): cards for popular servers, shown in sections by kind
-  (Engineering, Web and docs, Planning, Design, Communication, Docs and files, Customers; `KINDS`). Key connectors (Sentry, PostHog,
-  Cloudflare, Render, Supabase, Neon, Context7, Firecrawl, Exa, Brave Search, Apify, Linear, Notion, Stripe) each take one key and saves an ordinary server named after the card. Only
-  servers that accept a static token belong here (an OAuth server is a custom remote one, see "OAuth").
-- **OAuth plugins** (ClickUp and Airtable): save a provider-hosted MCP server and sign in directly in the browser. The hosted
-  workspace shares the connection with its sessions. Use a provider account intended for that workspace.
+- **Connectors** (`apps/web/src/components/connectors.ts`): the directory features servers for deployment, design, engineering,
+  planning and documentation. Search also finds the rest of the catalog, including ClickUp and Airtable. Cloudflare and GitHub
+  use a provider token. Vercel, Railway, and Paper use browser OAuth, with connections shared by the workspace's agents.
+- **Figma Desktop**: enable the server in Figma's Dev Mode, then install the preset in a local Dorks workspace. It uses
+  `http://127.0.0.1:3845/mcp` and is sent only to sessions running on this computer.
 - **Custom remote (HTTP):** a URL plus optional headers, for any other hosted server (Streamable HTTP). One that asks for an OAuth
   sign-in gets a **Sign in** button (see "OAuth" below); saving it opens the sign-in straight away. The Plugins directory, sidebar, and
   detail view use the server’s HTTPS origin favicon when available.
@@ -39,9 +38,8 @@ do not get it until the owner signs in. The sign-in runs on the dorks server, in
 
 1. Discovery: Dorks tries `server/discover` (2026-07-28) and falls back to `initialize` for older servers. It reads the 401's `resource_metadata` (RFC 9728, else the well-known paths), then the authorization server's RFC 8414 or
    OpenID metadata. A server without protected resource metadata is its own authorization server (the 2025-03-26 spec).
-2. Dynamic client registration (RFC 7591) as a public client, with `<server URL>/oauth/mcp/callback` as the redirect. The
-   registration is kept and reused while the issuer and redirect stay the same. A server without a registration endpoint is refused
-   with a hint to use a token header instead.
+2. Dorks uses its public Client ID Metadata Document for supported providers and known callbacks. Older providers can register
+   a client dynamically (RFC 7591). The client is reused while the issuer and redirect stay the same.
 3. `POST /api/mcp-servers/:name/oauth {base}` returns the authorization URL (PKCE S256, a `resource` indicator, the challenge's
    scope plus `offline_access` when offered). `base` is the URL the browser reaches this server at. The callback
    (`GET /oauth/mcp/callback`, no token: the single-use random `state` is the capability) swaps the code for tokens, seals them with

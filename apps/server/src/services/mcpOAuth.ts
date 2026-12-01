@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { DorkLocation } from "@dorks/shared";
 import { AppFail, fail, type App } from "../app";
-import { open, saveOAuth, serverRow, type McpServerSealed } from "./mcpServers";
+import { open, saveOAuth, serverRow, type McpServerRow, type McpServerSealed } from "./mcpServers";
 
 // MCP authorization (docs/mcp.md, "OAuth"): a remote server that answers 401 the OAuth way is signed in to by the owner in a browser,
 // never in a sandbox. The server finds the authorization server (RFC 9728 protected resource metadata, then RFC 8414 / OpenID
@@ -24,6 +25,7 @@ const PENDING_MS = 10 * 60_000;
 /** A token this close to expiry is refreshed before it is handed out. */
 const MARGIN_MS = 60_000;
 export const CALLBACK_PATH = "/oauth/mcp/callback";
+const CLIENT_METADATA_ID = "https://api.dorks.build/oauth/mcp/client-metadata.json";
 
 interface Pending {
   name: string;
@@ -105,6 +107,7 @@ interface Discovery {
   authorizationEndpoint: string;
   tokenEndpoint: string;
   registrationEndpoint?: string;
+  clientMetadataSupported: boolean;
   resource: string;
   scope?: string;
 }
@@ -181,6 +184,7 @@ async function discover(app: App, url: string, headers: Record<string, string>):
     authorizationEndpoint: as.authorization_endpoint as string,
     tokenEndpoint: as.token_endpoint as string,
     registrationEndpoint: httpsOrLoopback(as.registration_endpoint) ? as.registration_endpoint : undefined,
+    clientMetadataSupported: as.client_id_metadata_document_supported === true,
     resource: typeof prm?.resource === "string" ? prm.resource : url.split("#")[0]!,
     scope: scopeOf(www, prm, as),
   };
@@ -218,6 +222,14 @@ async function register(app: App, endpoint: string, redirectUri: string): Promis
   return { id: body.client_id, secret, auth, redirectUri };
 }
 
+/** Local callbacks use the loopback redirects registered in Dorks' public client metadata. */
+async function registerClient(app: App, name: string, d: Discovery, redirectUri: string): Promise<OAuthSealed["client"]> {
+  const redirect = new URL(redirectUri);
+  if (d.clientMetadataSupported && redirect.protocol === "http:" && ["localhost", "127.0.0.1"].includes(redirect.hostname)) return { id: CLIENT_METADATA_ID, auth: "none", redirectUri };
+  if (!d.registrationEndpoint) fail("invalid", `${name}'s sign-in does not let new apps register for this callback. Add a token as a header instead.`);
+  return register(app, d.registrationEndpoint, redirectUri);
+}
+
 const oauthError = (b: Record<string, unknown>) => (typeof b.error === "string" ? `${b.error}${typeof b.error_description === "string" ? `: ${b.error_description.slice(0, 200)}` : ""}` : undefined);
 
 function sealedOf(sealed: McpServerSealed, name: string): OAuthSealed {
@@ -236,12 +248,8 @@ export async function startMcpSignIn(app: App, name: string, base: unknown): Pro
   if (!d) fail("invalid", `${name} does not ask for a sign-in. If it needs a token, add it as a header.`);
   const prev = sealed.oauth;
   const reuse = prev && prev.issuer === d.issuer && prev.client.redirectUri === redirectUri;
-  let client = reuse ? prev.client : undefined;
-  if (!client) {
-    if (!d.registrationEndpoint) fail("invalid", `${name}'s sign-in does not let new apps register. Add a token as a header instead.`);
-    client = await register(app, d.registrationEndpoint, redirectUri);
-  }
-  const { registrationEndpoint: _, ...where } = d;
+  const client = reuse ? prev.client : await registerClient(app, name, d, redirectUri);
+  const { registrationEndpoint: _, clientMetadataSupported: _cimd, ...where } = d;
   sealed.oauth = { ...where, client, tokens: prev?.tokens };
   if (!(await saveOAuth(app, name, row.oauth ?? "signed_out", sealed, false, row.secrets_enc))) fail("failed", `${name} changed meanwhile; try again`);
 
@@ -250,16 +258,24 @@ export async function startMcpSignIn(app: App, name: string, base: unknown): Pro
   const now = app.now();
   for (const [k, p] of pending) if (p.expiresAt < now) pending.delete(k);
   pending.set(state, { name, verifier, expiresAt: now + PENDING_MS });
+  return { url: authorizeUrl(d, client, verifier, state) };
+}
+
+function authorizeUrl(d: Discovery, client: OAuthSealed["client"], verifier: string, state: string): string {
   const q = new URL(d.authorizationEndpoint);
   q.searchParams.set("response_type", "code");
   q.searchParams.set("client_id", client.id);
-  q.searchParams.set("redirect_uri", redirectUri);
+  q.searchParams.set("redirect_uri", client.redirectUri);
   q.searchParams.set("code_challenge", b64url(createHash("sha256").update(verifier).digest()));
   q.searchParams.set("code_challenge_method", "S256");
   q.searchParams.set("state", state);
   q.searchParams.set("resource", d.resource);
-  if (d.scope) q.searchParams.set("scope", d.scope);
-  return { url: q.href };
+  if (d.issuer === "https://backboard.railway.com" && new URL(d.resource).origin === "https://mcp.railway.com") {
+    // Railway requires explicit consent and offline access to issue a refresh token.
+    q.searchParams.set("scope", [...new Set([...(d.scope?.split(/\s+/) ?? []), "openid", "offline_access"])].join(" "));
+    q.searchParams.set("prompt", "consent");
+  } else if (d.scope) q.searchParams.set("scope", d.scope);
+  return q.href;
 }
 
 type TokenGrant = { grant_type: "authorization_code"; code: string; code_verifier: string } | { grant_type: "refresh_token"; refresh_token: string };
@@ -324,18 +340,20 @@ export interface AccessToken {
  * A current access token for an agent's bridge (`mcp_token`). `stale` is a token the server just refused: when it is still the saved
  * one, it is refreshed even if it has not expired yet. A grant that is gone signs the server out (Customize offers the sign-in again).
  */
-export function mcpAccessToken(app: App, name: unknown, stale?: unknown): Promise<AccessToken> {
+export async function mcpAccessToken(app: App, name: unknown, stale?: unknown, location: DorkLocation = "cloud"): Promise<AccessToken> {
   if (typeof name !== "string") fail("invalid", "name is required");
+  const row = serverRow(app, name);
+  if (!row || row.oauth !== "signed_in") fail("not_configured", `Sign in to ${name} in Customize.`);
+  if (row.local_only && location !== "local") fail("forbidden", "That MCP server is available only to local sessions.");
   const running = refreshing.get(name);
   if (running) return running;
-  const p = accessToken(app, name, typeof stale === "string" ? stale : undefined).finally(() => refreshing.delete(name));
+  const p = accessToken(app, row, typeof stale === "string" ? stale : undefined).finally(() => refreshing.delete(name));
   refreshing.set(name, p);
   return p;
 }
 
-async function accessToken(app: App, name: string, stale: string | undefined): Promise<AccessToken> {
-  const row = serverRow(app, name);
-  if (!row || row.oauth !== "signed_in") fail("not_configured", `Sign in to ${name} in Customize.`);
+async function accessToken(app: App, row: McpServerRow, stale: string | undefined): Promise<AccessToken> {
+  const { name } = row;
   const sealed = await open(app, row);
   const o = sealedOf(sealed, name);
   const t = o.tokens;

@@ -142,7 +142,7 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `PUT /api/secrets/:name` | `{value}` | `{}` (`^[A-Z][A-Z0-9_]{0,63}$`, 16 KB max) |
 | `DELETE /api/secrets/:name` | | `{}` |
 | `GET /api/mcp-servers` | | `McpServerView[]` sorted by name: `{name, transport, url, command, args, headerNames, envNames, oauth, createdAt}`, never header or env values |
-| `PUT /api/mcp-servers/:name` | `{transport: "http", url, headers?, requireOAuth?}` or `{transport: "stdio", command, args?, env?}` | `{oauth}`: `signed_out` when the server asks for a sign-in. Adds or replaces. `requireOAuth: true` rejects a save if sign-in discovery fails. A `null` header/env value keeps the saved one. Restarts awake agents once their turn ends. See [MCP servers](mcp.md) |
+| `PUT /api/mcp-servers/:name` | `{transport: "http", url, headers?, requireOAuth?, localOnly?}` or `{transport: "stdio", command, args?, env?}` | `{oauth}`: `signed_out` when the server asks for a sign-in. Adds or replaces. `requireOAuth: true` rejects a save if sign-in discovery fails. `localOnly: true` restricts a loopback HTTP server to local sessions. A `null` header/env value keeps the saved one. Restarts awake agents once their turn ends. See [MCP servers](mcp.md) |
 | `DELETE /api/mcp-servers/:name` | | `{}` |
 | `POST /api/mcp-servers/:name/oauth` | `{base}` | `{url}`: the sign-in page of a server that asks for OAuth; the browser comes back to `GET /oauth/mcp/callback` (no token). See [MCP servers](mcp.md#oauth) |
 | `DELETE /api/mcp-servers/:name/oauth` | | `{}`. Signs out: forgets the tokens |
