@@ -34,7 +34,11 @@ export const draftOf = (s: McpServerView): Draft => ({
 export function isPreset(s: McpServerView) {
   const c = connectorById(s.name)
   if (!c) return false
-  if ('url' in c) return s.transport === 'http' && s.url === c.url && s.headerNames.length === 0 && !!s.localOnly === !!c.localOnly
+  if ('url' in c) {
+    // The API redacts query strings. Match that view only for a server recognized as OAuth.
+    const expectedUrl = s.oauth && c.url.includes('?') ? c.url.slice(0, c.url.indexOf('?')) + '?…' : c.url
+    return s.transport === 'http' && (s.url === c.url || s.url === expectedUrl) && s.headerNames.length === 0 && !!s.localOnly === !!c.localOnly
+  }
   const p = c.server('')
   if (p.transport !== s.transport) return false
   return p.transport === 'http' ? p.url === s.url : p.command === s.command && JSON.stringify(p.args) === JSON.stringify(s.args)

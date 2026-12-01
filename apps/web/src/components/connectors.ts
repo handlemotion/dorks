@@ -9,7 +9,9 @@ import {
   siFigma,
   siGithub,
   siGitlab,
+  siGrafana,
   siLinear,
+  siMongodb,
   siNeon,
   siNotion,
   siPosthog,
@@ -89,6 +91,14 @@ const APIFY = {
 
 export const CONNECTORS: Connector[] = [
   {
+    id: 'aws',
+    kind: 'deployment',
+    name: 'AWS',
+    by: 'Amazon Web Services',
+    description: 'Inspect and manage AWS resources with IAM permissions',
+    url: 'https://aws-mcp.us-east-1.api.aws/mcp?oauth=initialize',
+  },
+  {
     id: 'vercel',
     kind: 'deployment',
     name: 'Vercel',
@@ -156,6 +166,26 @@ export const CONNECTORS: Connector[] = [
     keyLabel: 'User auth token',
     keyUrl: 'https://sentry.io/settings/account/api/auth-tokens/',
     server: bearer('https://mcp.sentry.dev/mcp', 'Sentry-Bearer'),
+  },
+  {
+    id: 'grafana',
+    kind: 'engineering',
+    name: 'Grafana Cloud',
+    by: 'Grafana Labs',
+    description: 'Query metrics and logs, and inspect dashboards and alerts',
+    icon: icon(siGrafana),
+    url: 'https://mcp.grafana.com/mcp',
+  },
+  {
+    id: 'mongodb',
+    kind: 'engineering',
+    name: 'MongoDB',
+    by: 'MongoDB',
+    description: 'Inspect collections and query documents in read-only mode',
+    icon: icon(siMongodb),
+    keyLabel: 'Connection string',
+    keyUrl: 'https://www.mongodb.com/docs/mcp-server/local-mcp/configuration/methods/',
+    server: npx('mongodb-mcp-server@3.4.0', 'MDB_MCP_CONNECTION_STRING', ['--readOnly']),
   },
   {
     id: 'datadog',

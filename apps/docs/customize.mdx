@@ -12,7 +12,8 @@ Paste what a skill's README gives you (`npx skills add owner/repo`, a GitHub lin
 Add servers in **Plugins** to give agents their tools:
 
 - **Token plugins**: plug in a provider token for Cloudflare, GitHub, Datadog US1, Sentry, Linear, Context7, and other servers.
-- **OAuth plugins**: sign in to Vercel, Railway, Paper, GitLab.com, or Atlassian from Plugins. Agents in the workspace share the connection.
+- **OAuth plugins**: sign in to Vercel, Railway, Paper, GitLab.com, or Atlassian from Plugins. AWS and Grafana Cloud also use browser sign-in. Agents in the workspace share the connection.
+- **MongoDB**: install the read-only server with a connection string reachable from the agent’s runtime.
 - **Figma Desktop**: enable the MCP server in Figma Dev Mode, then install the preset for sessions running on your computer.
 - **Custom**: any remote (HTTP) server, with headers or an OAuth sign-in, or a local `stdio` command run in the sandbox.
 
