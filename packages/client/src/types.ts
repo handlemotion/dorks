@@ -31,7 +31,6 @@ export type {
   MachineType,
   McpServerView,
   McpServerInput,
-  ComposioStatus,
   SkillView,
   SkillCandidate,
   LocalSkill,

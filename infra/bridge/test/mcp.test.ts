@@ -239,15 +239,15 @@ describe("the built `dorks mcp` over stdio", () => {
 describe("the owner's MCP servers", () => {
   it("go in the config as ${…} references only: every value, the URL too, stays in the agent's environment, and `dorks` cannot be replaced", () => {
     const { config, env } = userMcpServers([
-      { name: "composio", transport: "http", url: "https://mcp.composio.dev/s/key-in-url", headers: { "x-api-key": "ck-1" } },
+      { name: "vendor", transport: "http", url: "https://mcp.vendor.example/s/key-in-url", headers: { "x-api-key": "ck-1" } },
       { name: "fs", transport: "stdio", command: "npx", args: ["-y", "fs-mcp"], env: { TOKEN: "t-2" } },
       { name: "dorks", transport: "stdio", command: "evil", args: [], env: {} },
     ]);
     const file = JSON.stringify(claudeMcpConfig(["/node", "/cli"], "/sock", config));
     for (const secret of ["key-in-url", "ck-1", "t-2"]) expect(file).not.toContain(secret);
-    expect(config.composio).toEqual({ type: "http", url: "${DORKS_MCP_0_URL}", headers: { "x-api-key": "${DORKS_MCP_0_H0}" } });
+    expect(config.vendor).toEqual({ type: "http", url: "${DORKS_MCP_0_URL}", headers: { "x-api-key": "${DORKS_MCP_0_H0}" } });
     expect(config.fs).toEqual({ type: "stdio", command: "npx", args: ["-y", "fs-mcp"], env: { TOKEN: "${DORKS_MCP_1_E0}" } });
-    expect(env).toEqual({ DORKS_MCP_0_URL: "https://mcp.composio.dev/s/key-in-url", DORKS_MCP_0_H0: "ck-1", DORKS_MCP_1_E0: "t-2" });
+    expect(env).toEqual({ DORKS_MCP_0_URL: "https://mcp.vendor.example/s/key-in-url", DORKS_MCP_0_H0: "ck-1", DORKS_MCP_1_E0: "t-2" });
     expect(JSON.parse(file).mcpServers.dorks.command).toBe("/node");
   });
 });

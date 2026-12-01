@@ -142,7 +142,7 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `PUT /api/secrets/:name` | `{value}` | `{}` (`^[A-Z][A-Z0-9_]{0,63}$`, 16 KB max) |
 | `DELETE /api/secrets/:name` | | `{}` |
 | `GET /api/mcp-servers` | | `McpServerView[]` sorted by name: `{name, transport, url, command, args, headerNames, envNames, oauth, createdAt}`, never header or env values |
-| `PUT /api/mcp-servers/:name` | `{transport: "http", url, headers?}` or `{transport: "stdio", command, args?, env?}` | `{oauth}`: `signed_out` when the server asks for a sign-in. Adds or replaces; a `null` header/env value keeps the saved one. Restarts awake Claude agents once their turn ends. See [MCP servers](mcp.md) |
+| `PUT /api/mcp-servers/:name` | `{transport: "http", url, headers?, requireOAuth?}` or `{transport: "stdio", command, args?, env?}` | `{oauth}`: `signed_out` when the server asks for a sign-in. Adds or replaces. `requireOAuth: true` rejects a save if sign-in discovery fails. A `null` header/env value keeps the saved one. Restarts awake agents once their turn ends. See [MCP servers](mcp.md) |
 | `DELETE /api/mcp-servers/:name` | | `{}` |
 | `POST /api/mcp-servers/:name/oauth` | `{base}` | `{url}`: the sign-in page of a server that asks for OAuth; the browser comes back to `GET /oauth/mcp/callback` (no token). See [MCP servers](mcp.md#oauth) |
 | `DELETE /api/mcp-servers/:name/oauth` | | `{}`. Signs out: forgets the tokens |
@@ -151,11 +151,6 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `POST /api/skills` | `{source, skills: string[]}` | `{installed}`. Downloads the source again and saves the named skills (all of them when it holds one); a skill of the same name is replaced. Awake Claude agents sync without a restart |
 | `POST /api/skills/:name/update` | | `{updated}`: downloads the skill again from its repository and ref |
 | `DELETE /api/skills/:name` | | `{}` |
-| `GET /api/composio` | | `{connected, toolkits}`: whether a Composio key is saved, and the apps signed in through it. See [MCP servers](mcp.md) |
-| `PUT /api/composio` | `{apiKey}` | `{}`. Checks the key with a Composio session and saves it as the `composio` server |
-| `DELETE /api/composio` | | `{}`. Removes the key and the `composio` server |
-| `POST /api/composio/toolkits/:toolkit/link` | | `{url}`: a Composio sign-in page for one app |
-| `DELETE /api/composio/toolkits/:toolkit` | | `{}`. Signs that app out |
 | `GET/POST /api/builds`, `GET/PATCH/DELETE /api/builds/:id`, `PUT /api/builds/:id/default`, `PUT/DELETE /api/builds/:id/vars/:name`, `GET/POST /api/builds/:id/runs`, `GET /api/builds/:id/runs/:runId/log`, `POST /api/builds/:id/runs/:runId/cancel`, `POST /api/builds/:id/drafts/:draftId/approve\|reject` | | Builds: named machine setups, see [builds](builds.md) ("UI and API") |
 | `GET/POST /api/automations`, `GET/PATCH/DELETE /api/automations/:id`, `GET/POST /api/automations/:id/runs` | | Automations: instructions an agent runs on a schedule or on repository events, each run a session; see [automations](automations.md) |
 | `POST /api/dorks/:id/local/:requestId`, `GET/PUT /api/local-access`, `DELETE /api/local-access/sessions[?dork=]` | | The owner's answer to a session's request to use this computer, the on/off switch and the sessions allowed: [local access](local-access.md) |

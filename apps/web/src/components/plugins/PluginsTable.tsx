@@ -23,8 +23,7 @@ const MORE_BUTTON = 'me-2 shrink-0 text-muted-foreground hover:text-foreground'
 export function PluginsDirectory({
   servers,
   customServers,
-  isConnected,
-  composioLoading,
+  catalogServers,
   onAddCustom,
   onOpenConnector,
   onEditServer,
@@ -32,8 +31,7 @@ export function PluginsDirectory({
 }: {
   servers: McpServerView[] | undefined
   customServers: McpServerView[]
-  isConnected: (c: Connector) => boolean
-  composioLoading: boolean
+  catalogServers: ReadonlyMap<string, McpServerView>
   onAddCustom: () => void
   onOpenConnector: (c: Connector) => void
   onEditServer: (s: McpServerView) => void
@@ -44,7 +42,7 @@ export function PluginsDirectory({
   const q = query.trim().toLowerCase()
 
   const groups = useMemo(() => {
-    const out: { id: string; title: string; items: ({ kind: 'connector'; c: Connector; connected: boolean } | { kind: 'server'; s: McpServerView })[] }[] = []
+    const out: { id: string; title: string; items: ({ kind: 'connector'; c: Connector; server?: McpServerView } | { kind: 'server'; s: McpServerView })[] }[] = []
 
     const matchingCustom = customServers.filter((s) => !q || s.name.toLowerCase().includes(q) || (s.url ?? s.command ?? '').toLowerCase().includes(q))
     if (matchingCustom.length > 0) {
@@ -57,7 +55,7 @@ export function PluginsDirectory({
 
     for (const k of KINDS) {
       const items = CONNECTORS.filter((c) => c.kind === k.id)
-        .map((c) => ({ kind: 'connector' as const, c, connected: isConnected(c) }))
+        .map((c) => ({ kind: 'connector' as const, c, server: catalogServers.get(c.id) }))
         .filter(({ c }) => {
           if (!q) return true
           return c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q) || c.by.toLowerCase().includes(q) || k.title.toLowerCase().includes(q)
@@ -65,14 +63,13 @@ export function PluginsDirectory({
       if (items.length > 0) out.push({ id: k.id, title: k.title, items })
     }
     return out
-  }, [customServers, isConnected, q])
+  }, [catalogServers, customServers, q])
 
   const total = groups.reduce((n, g) => n + g.items.length, 0)
 
   const uninstallConnector = async (c: Connector) => {
     try {
-      if (c.toolkit) await actions.composioUnlink(c.toolkit)
-      else await actions.deleteMcpServer(c.id)
+      await actions.deleteMcpServer(c.id)
       toast.success(`Uninstalled ${c.name}`)
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : `Could not uninstall ${c.name}`)
@@ -148,15 +145,17 @@ export function PluginsDirectory({
                     )
                   }
 
-                  const { c, connected } = item
-                  const loading = !servers || (!!c.toolkit && composioLoading)
+                  const { c, server } = item
+                  const loading = !servers
+                  const signedOut = server?.oauth === 'signed_out'
+                  const status = signedOut ? 'Sign in required' : 'Installed'
                   return (
                     <div key={c.id} className={ROW_WRAP}>
                       <button
                         type="button"
                         disabled={loading}
                         onClick={() => {
-                          if (connected) onInspectInstalled(`connector:${c.id}`)
+                          if (server) onInspectInstalled(`connector:${c.id}`)
                           else onOpenConnector(c)
                         }}
                         className={ROW_BUTTON}
@@ -168,22 +167,22 @@ export function PluginsDirectory({
                           <span className="truncate text-sm leading-4 text-foreground">{c.name}</span>
                           <span className="truncate text-xs leading-4 text-muted-foreground">{c.description}</span>
                         </span>
-                        {connected ? (
-                          <span title="Installed" aria-label="Installed" className="flex shrink-0 items-center">
-                            <StatusDot tone="success" />
+                        {server ? (
+                          <span title={status} aria-label={status} className="flex shrink-0 items-center">
+                            <StatusDot tone={signedOut ? 'warning' : 'success'} />
                           </span>
                         ) : (
                           <PlusIcon aria-hidden className="me-1 size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
                         )}
                       </button>
-                      {connected && (
+                      {server && (
                         <DropdownMenu>
                           <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`Manage ${c.name}`} disabled={loading} className={MORE_BUTTON} />}>
                             <EllipsisIcon className="size-4" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="min-w-40">
                             <DropdownMenuItem onClick={() => onInspectInstalled(`connector:${c.id}`)}>View details</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onOpenConnector(c)}>{c.toolkit ? 'Manage connection' : 'Replace key'}</DropdownMenuItem>
+                            {'keyLabel' in c && <DropdownMenuItem onClick={() => onOpenConnector(c)}>Replace key</DropdownMenuItem>}
                             <DropdownMenuSeparator />
                             <DropdownMenuItem variant="destructive" onClick={() => void uninstallConnector(c)}>
                               Uninstall

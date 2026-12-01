@@ -274,10 +274,19 @@ describe("settings", () => {
     let grant = "refresh-1";
     const tokenCalls: URLSearchParams[] = [];
     const routes: Record<string, (init?: RequestInit) => Response> = {
-      [`POST ${MCP}`]: (init) =>
-        new Headers(init?.headers).get("authorization")
-          ? Response.json({})
-          : Response.json({}, { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="read write"` } }),
+      [`POST ${MCP}`]: (init) => {
+        const headers = new Headers(init?.headers);
+        if (headers.has("authorization")) return Response.json({});
+        const body = JSON.parse(init?.body as string);
+        if (
+          headers.get("mcp-protocol-version") !== "2026-07-28" ||
+          headers.get("mcp-method") !== "server/discover" ||
+          body.method !== "server/discover" ||
+          body.params?._meta?.["io.modelcontextprotocol/protocolVersion"] !== "2026-07-28"
+        )
+          return new Response(null, { status: 400 });
+        return Response.json({}, { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="read write"` } });
+      },
       ["GET https://mcp.example.com/.well-known/oauth-protected-resource/mcp"]: () => Response.json({ resource: MCP, authorization_servers: [AS] }),
       ["GET https://auth.example.com/.well-known/oauth-authorization-server/api/auth"]: () =>
         Response.json({
@@ -313,7 +322,9 @@ describe("settings", () => {
     const { mcpServerConfigs } = await import("../src/services/mcpServers");
     const { mcpAccessToken } = await import("../src/services/mcpOAuth");
 
-    expect((await a.put("/api/mcp-servers/omni", { transport: "http", url: MCP })).json).toEqual({ oauth: "signed_out" });
+    expect((await a.put("/api/mcp-servers/omni", { transport: "http", url: MCP + "-unavailable", requireOAuth: true })).status).toBe(400);
+    expect((await a.get("/api/mcp-servers")).json).toEqual([]);
+    expect((await a.put("/api/mcp-servers/omni", { transport: "http", url: MCP, requireOAuth: true })).json).toEqual({ oauth: "signed_out" });
     expect(await mcpServerConfigs(h.app)).toEqual([]); // agents only get it once signed in
     const start = (await a.post("/api/mcp-servers/omni/oauth", { base: "http://127.0.0.1:4747/" })).json;
     const auth = new URL(start.url);
@@ -368,98 +379,6 @@ describe("settings", () => {
     // A server that takes a token of its own asks for no sign-in.
     expect((await a.put("/api/mcp-servers/keyed", { transport: "http", url: MCP, headers: { Authorization: "Bearer k" } })).json).toEqual({ oauth: null });
     expect((await a.post("/api/mcp-servers/keyed/oauth", { base: "http://127.0.0.1:4747" })).json.error.code).toBe("invalid");
-  });
-
-  it("connects Composio: the key opens a session, becomes the composio server, and signs apps in and out as one user", async () => {
-    // Composio's documented answers (docs.composio.dev/reference/api-reference/tool-router, connected-accounts).
-    const deleted: string[] = [];
-    let revoked = false;
-    const accounts = [
-      { id: "ca_f", toolkit: { slug: "figma" } },
-      { id: "ca_g", toolkit: { slug: "gmail" } },
-    ];
-    const routes: Record<string, (url: URL, init?: RequestInit) => Response> = {
-      "POST /api/v3.1/tool_router/session": (_url, init) => {
-        expect(JSON.parse(init?.body as string)).toEqual({ user_id: "dorks-owner" });
-        return Response.json({ session_id: "trs_1", mcp: { type: "http", url: "https://app.composio.dev/tool_router/v3/trs_1/mcp" } });
-      },
-      "POST /api/v3.1/tool_router/session/trs_1/link": () => Response.json({ redirect_url: "https://app.composio.dev/link/lt_1" }),
-      "GET /api/v3/connected_accounts": (url) => {
-        expect(url.searchParams.get("user_ids")).toBe("dorks-owner");
-        return Response.json({ items: accounts.filter((x) => !deleted.includes(x.id)) });
-      },
-      "DELETE /api/v3/connected_accounts": (url) => {
-        deleted.push(url.pathname.split("/").at(-1)!);
-        return Response.json({ success: true });
-      },
-    };
-    const h = harness({
-      fetch: (async (u: string | URL | Request, init?: RequestInit) => {
-        const url = new URL(u instanceof Request ? u.url : u);
-        if (revoked || new Headers(init?.headers).get("x-api-key") !== "ck-1") return Response.json({ error: { message: "Invalid API key: ck**-1", status: 401 } }, { status: 401 });
-        const path = url.pathname.startsWith("/api/v3/connected_accounts/") ? "/api/v3/connected_accounts" : url.pathname;
-        return routes[`${init?.method ?? "GET"} ${path}`]?.(url, init) ?? new Response("{}", { status: 404 });
-      }) as typeof fetch,
-    });
-    const a = api(h);
-    expect((await a.get("/api/composio")).json).toEqual({ connected: false, toolkits: [] });
-    expect((await a.post("/api/composio/toolkits/figma/link")).json.error.code).toBe("not_configured");
-    expect((await a.put("/api/composio", { apiKey: "wrong" })).json.error.code).toBe("invalid");
-    expect((await a.put("/api/composio", { apiKey: "ck-1" })).status).toBe(200);
-    const { mcpServerConfigs } = await import("../src/services/mcpServers");
-    expect(await mcpServerConfigs(h.app)).toEqual([{ name: "composio", transport: "http", url: "https://app.composio.dev/tool_router/v3/trs_1/mcp", headers: { "x-api-key": "ck-1" } }]);
-    expect(JSON.stringify((await a.get("/api/mcp-servers")).json)).not.toContain("ck-1");
-    expect((await a.get("/api/composio")).json).toEqual({ connected: true, toolkits: ["figma", "gmail"] });
-    expect((await a.post("/api/composio/toolkits/figma/link")).json).toEqual({ url: "https://app.composio.dev/link/lt_1" });
-    expect((await a.del("/api/composio/toolkits/figma")).status).toBe(200);
-    expect(deleted).toEqual(["ca_f"]); // only Figma's account, even if Composio ignored the filter
-    expect((await a.get("/api/composio")).json.toolkits).toEqual(["gmail"]);
-    expect((await a.post("/api/composio/toolkits/..%2Fx/link")).json.error.code).toBe("invalid");
-    accounts.push({ id: "ca_x", toolkit: { slug: "x" } });
-    revoked = true; // a revoked key: the status still says a key is saved, so it can be replaced or removed
-    expect((await a.get("/api/composio")).json).toEqual({ connected: true, toolkits: [], error: "Composio did not accept this API key: Invalid API key: ck**-1" });
-    expect((await a.del("/api/composio")).status).toBe(200);
-    expect((await a.get("/api/composio")).json.connected).toBe(false);
-  });
-
-  it("connects a personal Composio key in the owner's own consumer project, scoped on every call and in the MCP server", async () => {
-    // docs.composio.dev/reference/authenticating-to-composio#user-api-key and /docs/consumer-agents.
-    const scope = { "x-user-api-key": "uak_1", "x-org-id": "org_a", "x-project-id": "proj_c" };
-    const seen: string[] = [];
-    const routes: Record<string, (url: URL, h: Headers, init?: RequestInit) => Response> = {
-      "GET /api/v3.1/auth/session/info": () => Response.json({ project: { org: { id: "org_a" } } }),
-      "POST /api/v3.1/org/consumer/project/resolve": (_u, h) => {
-        expect(h.get("x-org-id")).toBe("org_a");
-        return Response.json({ org_id: "org_a", project_nano_id: "proj_c", consumer_user_id: "cu_me", config: { enable_instant: true } });
-      },
-      "POST /api/v3.1/tool_router/session": (_u, h, init) => {
-        for (const [k, v] of Object.entries(scope)) expect(h.get(k)).toBe(v);
-        expect(JSON.parse(init?.body as string)).toEqual({ user_id: "cu_me" });
-        return Response.json({ session_id: "trs_p", mcp: { type: "http", url: "https://backend.composio.dev/tool_router/trs_p/mcp" } });
-      },
-      "GET /api/v3.1/org/consumer/connected_toolkits": (url, h) => {
-        expect([h.get("x-org-id"), url.searchParams.get("user_id")]).toEqual(["org_a", "cu_me"]);
-        return Response.json({ toolkits: ["slack"], project_nano_id: "proj_c", user_id: "cu_me" });
-      },
-    };
-    const h = harness({
-      fetch: (async (u: string | URL | Request, init?: RequestInit) => {
-        const url = new URL(u instanceof Request ? u.url : u);
-        const hd = new Headers(init?.headers);
-        seen.push(url.pathname);
-        if (hd.get("x-api-key")) return Response.json({ error: { message: "Invalid API key", status: 401 } }, { status: 401 }); // a user key never goes as x-api-key
-        if (hd.get("x-user-api-key") !== "uak_1") return Response.json({ error: { message: "Invalid or revoked user API key", status: 401 } }, { status: 401 });
-        return routes[`${init?.method ?? "GET"} ${url.pathname}`]?.(url, hd, init) ?? new Response("{}", { status: 404 });
-      }) as typeof fetch,
-    });
-    const a = api(h);
-    expect((await a.put("/api/composio", { apiKey: "uak_2" })).json.error.message).toBe("Composio did not accept this API key: Invalid or revoked user API key");
-    expect((await a.put("/api/composio", { apiKey: "uak_1" })).status).toBe(200);
-    const { mcpServerConfigs } = await import("../src/services/mcpServers");
-    expect(await mcpServerConfigs(h.app)).toEqual([{ name: "composio", transport: "http", url: "https://backend.composio.dev/tool_router/trs_p/mcp", headers: scope }]);
-    seen.length = 0;
-    expect((await a.get("/api/composio")).json).toEqual({ connected: true, toolkits: ["slack"], personal: true, instant: true });
-    expect(seen).not.toContain("/api/v3.1/auth/session/info"); // the saved org is reused
   });
 });
 

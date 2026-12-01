@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronRightIcon } from 'lucide-react'
-import { useDorksClient, useMcpServers, useSkills, useStoreValue } from '@dorks/client/react'
+import { useMcpServers, useSkills } from '@dorks/client/react'
 import { useSidebar } from '@dorks/ui/sidebar'
 import { CONNECTORS, type Connector } from '../../../components/connectors'
 import { InstalledDetail } from '../../../components/plugins/InstalledDetail'
-import { AppDialog, BLANK_DRAFT, ComposioUnavailableDialog, ConnectDialog, draftOf, isComposio, isPreset, ServerDialog, type Draft } from '../../../components/plugins/PluginsDialogs'
+import { BLANK_DRAFT, ConnectDialog, draftOf, isPreset, OAuthConnectDialog, ServerDialog, type Draft } from '../../../components/plugins/PluginsDialogs'
 import { PluginsNav, type InstalledPlugin, type PluginsTab, type SelectedItem } from '../../../components/plugins/PluginsNav'
 import { PluginsDirectory, SkillsDirectory } from '../../../components/plugins/PluginsTable'
 import { TAB_CLASS } from '../../../components/PullRequestPanel'
@@ -82,10 +82,6 @@ function MobileHeader({ tab, selectedItem, onSelectTab }: { tab: PluginsTab; sel
 
 function PluginsPage() {
   const servers = useMcpServers()
-  const client = useDorksClient()
-  const composioState = useStoreValue(client.composio())
-  const composio = composioState.data
-  const composioLoading = !composio && composioState.status === 'loading'
   const skills = useSkills()
   const search = Route.useSearch()
   const tab: PluginsTab = search.tab ?? 'plugins'
@@ -95,20 +91,23 @@ function PluginsPage() {
   const [connecting, setConnecting] = useState<Connector | null>(null)
   const [addingSkill, setAddingSkill] = useState<{ source?: string } | null>(null)
 
-  const customServers = useMemo(() => servers?.filter((s) => !isPreset(s) && !isComposio(s)) ?? [], [servers])
-  const isConnected = useCallback((c: Connector) => (c.toolkit ? !!composio?.toolkits.includes(c.toolkit) : !!servers?.some((s) => s.name === c.id && isPreset(s))), [composio, servers])
+  const customServers = useMemo(() => servers?.filter((s) => !isPreset(s)) ?? [], [servers])
+  const catalogServers = useMemo(() => new Map(servers?.filter(isPreset).map((s) => [s.name, s])), [servers])
 
   const openConnector = (c: Connector) => {
-    const taken = !c.toolkit && servers?.find((s) => s.name === c.id && !isPreset(s))
+    const taken = servers?.find((s) => s.name === c.id && !isPreset(s))
     if (taken) setDraft(draftOf(taken))
     else setConnecting(c)
   }
 
   const installedPlugins = useMemo<InstalledPlugin[]>(() => {
-    const connectors: InstalledPlugin[] = CONNECTORS.filter(isConnected).map((connector) => ({ kind: 'connector', key: `connector:${connector.id}`, connector }))
+    const connectors: InstalledPlugin[] = CONNECTORS.flatMap((connector) => {
+      const server = catalogServers.get(connector.id)
+      return server ? [{ kind: 'connector', key: `connector:${connector.id}`, connector, server }] : []
+    })
     const custom: InstalledPlugin[] = customServers.map((server) => ({ kind: 'server', key: `server:${server.name}`, server }))
     return [...connectors, ...custom]
-  }, [customServers, isConnected])
+  }, [catalogServers, customServers])
 
   const selectedItem = useMemo<SelectedItem | undefined>(() => {
     if (!search.selected) return undefined
@@ -141,8 +140,7 @@ function PluginsPage() {
           <PluginsDirectory
             servers={servers}
             customServers={customServers}
-            isConnected={isConnected}
-            composioLoading={composioLoading}
+            catalogServers={catalogServers}
             onAddCustom={() => setDraft(BLANK_DRAFT)}
             onOpenConnector={openConnector}
             onEditServer={(s) => setDraft(draftOf(s))}
@@ -154,22 +152,10 @@ function PluginsPage() {
       {addingSkill && <AddSkillDialog key={addingSkill.source ?? ''} initial={addingSkill.source} onClose={() => setAddingSkill(null)} />}
       {draft && <ServerDialog key={`${draft.name}:${draft.editing}`} initial={draft} onClose={() => setDraft(null)} />}
       {connecting &&
-        (connecting.toolkit !== undefined ? (
-          composio ? (
-            <AppDialog
-              key={connecting.id}
-              app={connecting}
-              keySaved={!!composio?.connected}
-              instant={composio?.personal ? composio.instant : undefined}
-              statusError={composio?.error}
-              connected={isConnected(connecting)}
-              onClose={() => setConnecting(null)}
-            />
-          ) : (
-            <ComposioUnavailableDialog app={connecting} onClose={() => setConnecting(null)} />
-          )
+        ('url' in connecting ? (
+          <OAuthConnectDialog key={connecting.id} connector={connecting} onClose={() => setConnecting(null)} />
         ) : (
-          <ConnectDialog key={connecting.id} connector={connecting} connected={isConnected(connecting)} onClose={() => setConnecting(null)} />
+          <ConnectDialog key={connecting.id} connector={connecting} connected={catalogServers.has(connecting.id)} onClose={() => setConnecting(null)} />
         ))}
     </div>
   )

@@ -55,15 +55,27 @@ async function get(app: App, url: string): Promise<Json | null> {
   }
 }
 
-/** An unauthenticated MCP `initialize`, which an OAuth server answers with 401 and a `WWW-Authenticate` pointing at its metadata. */
+/** Discover an OAuth challenge on modern MCP servers and servers that still expect initialize. */
 async function probe(app: App, url: string, headers: Record<string, string>): Promise<Response | null> {
+  const version = "2026-07-28";
+  const method = "server/discover";
+  const clientInfo = { name: "dorks", version: "1" };
+  const sharedHeaders = { ...headers, "content-type": "application/json", accept: "application/json, text/event-stream" };
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const post = async (method: string, params: object, headers: Record<string, string>) => {
+    const res = await app.fetch(url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal });
+    await res.body?.cancel().catch(() => {});
+    return res;
+  };
   try {
-    return await app.fetch(url, {
-      method: "POST",
-      headers: { ...headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "dorks", version: "1" } } }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const modern = await post(
+      method,
+      { _meta: { "io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientInfo": clientInfo, "io.modelcontextprotocol/clientCapabilities": {} } },
+      { ...sharedHeaders, "mcp-protocol-version": version, "mcp-method": method },
+    );
+    // A challenge is independent of the protocol version. A modern response carries the version header.
+    if (modern.status === 401 || modern.headers.get("mcp-protocol-version") === version || modern.status >= 500) return modern;
+    return await post("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo }, sharedHeaders);
   } catch {
     return null;
   }

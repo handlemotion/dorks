@@ -7,7 +7,6 @@ import {
   type AutomationView,
   type CommentAnchor,
   type CommentView,
-  type ComposioStatus,
   type DorkMode,
   type McpOAuthState,
   type McpServerInput,
@@ -335,11 +334,6 @@ export function createApi(config: ApiConfig) {
     /** A sign-in page for an OAuth server; the browser comes back to this server, so it sends the URL it reaches it at. */
     mcpSignIn: (name: string) => request<{ url: string }>("POST", `/api/mcp-servers/${enc(name)}/oauth`, { base: new URL(base || "/", globalThis.location?.href).origin }),
     mcpSignOut: (name: string) => request<object>("DELETE", `/api/mcp-servers/${enc(name)}/oauth`),
-    composio: () => request<ComposioStatus>("GET", "/api/composio"),
-    connectComposio: (apiKey: string) => request<object>("PUT", "/api/composio", { apiKey }),
-    disconnectComposio: () => request<object>("DELETE", "/api/composio"),
-    composioLink: (toolkit: string) => request<{ url: string }>("POST", `/api/composio/toolkits/${enc(toolkit)}/link`),
-    composioUnlink: (toolkit: string) => request<object>("DELETE", `/api/composio/toolkits/${enc(toolkit)}`),
     // builds (docs/builds.md)
     listBuilds: () => request<BuildView[]>("GET", "/api/builds"),
     getBuild: (id: string) => request<BuildView>("GET", `/api/builds/${enc(id)}`),

@@ -21,7 +21,6 @@
     "./boatSnapshots": "./src/boatSnapshots.ts",
     "./snapshot": "./src/snapshot.ts",
     "./crypto": "./src/crypto.ts",
-    "./composio": "./src/composio.ts",
     "./bridgeAuth": "./src/bridgeAuth.ts",
     "./schedule": "./src/schedule.ts",
     "./normalize": "./src/normalize.ts",
@@ -57,10 +56,6 @@
       "./snapshot": {
         "types": "./dist/snapshot.d.ts",
         "default": "./dist/snapshot.js"
-      },
-      "./composio": {
-        "types": "./dist/composio.d.ts",
-        "default": "./dist/composio.js"
       },
       "./crypto": {
         "types": "./dist/crypto.d.ts",

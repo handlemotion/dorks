@@ -67,7 +67,7 @@ export interface PhoneView {
 // ---- the allowlist (docs/mobile.md, "Relay allowlist")
 
 const ALLOWED: [method: string, path: RegExp][] = [
-  ["GET", /^\/api\/(live|settings|usage|github\/repos|builds|skills|mcp-servers|composio)$/],
+  ["GET", /^\/api\/(live|settings|usage|github\/repos|builds|skills|mcp-servers)$/],
   ["GET", /^\/api\/builds\/[^/]+$/],
   ["POST", /^\/api\/images$/],
   ["GET", /^\/api\/images\/[^/]+$/],

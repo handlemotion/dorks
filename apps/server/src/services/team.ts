@@ -138,7 +138,7 @@ export function routedPath(path: string): string | null {
 
 /** A member: use dorks (create, chat, merge their PRs), and view everything the app shows. */
 const MEMBER: Rule[] = [
-  ["GET", /^\/api\/(live|me|settings|usage|github\/repos|builds|skills|mcp-servers|composio|automations)$/],
+  ["GET", /^\/api\/(live|me|settings|usage|github\/repos|builds|skills|mcp-servers|automations)$/],
   ["GET", /^\/api\/builds\/[^/]+(\/runs)?$/],
   ["GET", /^\/api\/automations\/[^/]+(\/runs)?$/],
   ["POST", /^\/api\/images$/],

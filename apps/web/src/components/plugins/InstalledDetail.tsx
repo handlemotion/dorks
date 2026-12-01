@@ -31,14 +31,16 @@ function OverviewRow({ icon, title, description, mono, control }: { icon: ReactN
 
 /** Focused settings-kit detail view for an installed plugin, custom server, or skill. */
 export function InstalledDetail({ item, onManageConnector, onEditServer, onRemoved }: { item: SelectedItem; onManageConnector: () => void; onEditServer: () => void; onRemoved: () => void }) {
-  if (item.kind === 'connector') return <ConnectorDetail connector={item.connector} onManage={onManageConnector} onRemoved={onRemoved} />
+  if (item.kind === 'connector') return <ConnectorDetail connector={item.connector} server={item.server} onManage={onManageConnector} onRemoved={onRemoved} />
   if (item.kind === 'server') return <ServerDetail server={item.server} onEdit={onEditServer} onRemoved={onRemoved} />
   return <SkillDetail skill={item.skill} onRemoved={onRemoved} />
 }
 
-function ConnectorDetail({ connector: c, onManage, onRemoved }: { connector: Connector; onManage: () => void; onRemoved: () => void }) {
+function ConnectorDetail({ connector: c, server, onManage, onRemoved }: { connector: Connector; server: McpServerView; onManage: () => void; onRemoved: () => void }) {
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
+  const signedOut = server.oauth === 'signed_out'
+  const status = signedOut ? 'Sign in required' : 'Installed'
   return (
     <div className="app-main min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-2xl px-4 pt-6 pb-16 sm:px-6">
@@ -51,18 +53,24 @@ function ConnectorDetail({ connector: c, onManage, onRemoved }: { connector: Con
                 description={c.description}
                 control={
                   <>
-                    <span title="Installed" aria-label="Installed" className="flex items-center">
-                      <StatusDot tone="success" />
+                    <span title={status} aria-label={status} className="flex items-center">
+                      <StatusDot tone={signedOut ? 'warning' : 'success'} />
                     </span>
-                    <Button size="sm" variant="outline" onClick={onManage}>
-                      {c.toolkit ? 'Manage' : 'Replace key'}
-                    </Button>
+                    {server.oauth ? (
+                      <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => (signedOut ? signInMcp(actions, c.id) : actions.mcpSignOut(c.id)))}>
+                        {signedOut ? 'Sign In' : 'Sign Out'}
+                      </Button>
+                    ) : 'keyLabel' in c ? (
+                      <Button size="sm" variant="outline" onClick={onManage}>
+                        Replace key
+                      </Button>
+                    ) : null}
                   </>
                 }
               />
               <SettingsValueRow label="Provider" value={c.by} />
-              <SettingsValueRow label="Authentication" value={c.toolkit !== undefined ? 'OAuth via Composio' : c.keyLabel} />
-              <SettingsValueRow label="Tool prefix" value={c.toolkit ? 'mcp__composio__*' : `mcp__${c.id}__*`} mono />
+              <SettingsValueRow label="Authentication" value={'keyLabel' in c ? c.keyLabel : 'OAuth'} />
+              <SettingsValueRow label="Tool prefix" value={`mcp__${c.id}__*`} mono />
               <SettingsValueRow label="Availability" value="Shared by every session" tone="muted" />
             </SettingsGroup>
           </SettingsSection>
@@ -77,8 +85,7 @@ function ConnectorDetail({ connector: c, onManage, onRemoved }: { connector: Con
                 disabled={pending}
                 onAction={() =>
                   void run(async () => {
-                    if (c.toolkit) await actions.composioUnlink(c.toolkit)
-                    else await actions.deleteMcpServer(c.id)
+                    await actions.deleteMcpServer(c.id)
                     toast.success(`Uninstalled ${c.name}`)
                     onRemoved()
                   })
