@@ -238,16 +238,16 @@ function CloudGithubEmpty({ github, onOpen }: { github: CloudGithub; onOpen: () 
   const manage = manageUrlOf(github.connection)
   if (manage)
     return (
-      <EmptyState figure="drawer" title="No repositories yet" description="Pick the repositories Dorks Agents may work in on GitHub.">
+      <EmptyState figure="lockers" title="No repositories yet" description="Pick the repositories Dorks Agents may work in on GitHub.">
         <Button size="sm" variant="outline" onClick={() => (onOpen(), openExternal(manage))}>
           Add repositories on GitHub
         </Button>
       </EmptyState>
     )
-  if (!github.connection?.configured) return <EmptyState figure="plug" title="GitHub isn’t available" description="This Dorks Cloud server has no GitHub app yet." />
-  if (!github.admin) return <EmptyState figure="plug" title="GitHub isn’t connected" description="Ask an owner or admin to connect GitHub." />
+  if (!github.connection?.configured) return <EmptyState figure="lockers" title="GitHub isn’t available" description="This Dorks Cloud server has no GitHub app yet." />
+  if (!github.admin) return <EmptyState figure="lockers" title="GitHub isn’t connected" description="Ask an owner or admin to connect GitHub." />
   return (
-    <EmptyState figure="plug" title="GitHub isn’t connected" description="Install Dorks Agents on GitHub and pick the repositories sessions work in.">
+    <EmptyState figure="lockers" title="GitHub isn’t connected" description="Install Dorks Agents on GitHub and pick the repositories sessions work in.">
       <Button size="sm" variant="outline" onClick={() => (onOpen(), void connectGithub(actions, 'new'))}>
         Connect GitHub
       </Button>

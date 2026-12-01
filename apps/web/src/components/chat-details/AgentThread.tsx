@@ -42,7 +42,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
   const thread = useMemo(() => (agent ? subagentThread(blocks, agent) : []), [blocks, agent])
   const running = agent?.status === 'running'
   const now = useSeconds(running)
-  if (!agent) return <EmptyState figure="stack" title="This agent is not loaded" description="Its chat shows here once the part of the transcript that ran it is loaded." />
+  if (!agent) return <EmptyState figure="query" title="This agent is not loaded" description="Its chat shows here once the part of the transcript that ran it is loaded." />
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller>

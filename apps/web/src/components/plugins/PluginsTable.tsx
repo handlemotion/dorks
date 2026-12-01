@@ -103,13 +103,11 @@ export function PluginsDirectory({
       />
 
       {total === 0 ? (
-        <div className="flex min-h-56 items-center justify-center py-8">
-          <EmptyState figure="drawer" title="No matching plugins" description="Try another name or category.">
-            <Button variant="outline" size="sm" onClick={() => setQuery('')}>
-              Clear search
-            </Button>
-          </EmptyState>
-        </div>
+        <EmptyState figure="patch" title="No matching plugins" description="Try another name or category.">
+          <Button variant="outline" size="sm" onClick={() => setQuery('')}>
+            Clear search
+          </Button>
+        </EmptyState>
       ) : (
         <SettingsSections>
           {groups.map((g) => (
@@ -253,40 +251,36 @@ export function SkillsDirectory({ skills, onAddSkill, onInspectInstalled }: { sk
 
   return (
     <RailPage title="Skills">
-      <PageRail
-        query={query}
-        onQueryChange={setQuery}
-        placeholder="Search installed skills…"
-        actions={
-          <Button size="sm" onClick={() => onAddSkill()}>
-            <PlusIcon data-icon="inline-start" />
-            Add skill
-          </Button>
-        }
-      />
+      {(total > 0 || q || found.length > 0) && (
+        <PageRail
+          query={query}
+          onQueryChange={setQuery}
+          placeholder="Search installed skills…"
+          actions={
+            <Button size="sm" onClick={() => onAddSkill()}>
+              <PlusIcon data-icon="inline-start" />
+              Add skill
+            </Button>
+          }
+        />
+      )}
 
       {total === 0 && found.length > 0 ? (
         <SettingsSections>
           <FoundOnComputer found={found} />
         </SettingsSections>
       ) : total === 0 ? (
-        <div className="flex min-h-56 items-center justify-center py-8">
-          <EmptyState
-            figure="drawer"
-            title={q ? 'No matching skills' : 'No skills yet'}
-            description={q ? 'Try another keyword or add a new skill from GitHub.' : 'Skills you add here reach every session, in each sandbox.'}
-          >
-            {q ? (
-              <Button variant="outline" size="sm" onClick={() => setQuery('')}>
-                Clear search
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" onClick={() => onAddSkill()}>
-                Add skill
-              </Button>
-            )}
-          </EmptyState>
-        </div>
+        <EmptyState figure="riffle" title={q ? 'No matching skills' : 'No skills yet'} description={q ? 'Try another keyword.' : 'Added skills are available in every session.'}>
+          {q ? (
+            <Button variant="outline" size="sm" onClick={() => setQuery('')}>
+              Clear search
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => onAddSkill()}>
+              Add skill
+            </Button>
+          )}
+        </EmptyState>
       ) : (
         <SettingsSections>
           {groups.map((g) => (

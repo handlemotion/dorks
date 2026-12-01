@@ -146,7 +146,7 @@ function Meter({ label, meter, unit }: { label: string; meter: VerificationMeter
 function UpgradePrompt() {
   // Without Dorks Teams the page is one action: an empty state pointing to Billing, not a section holding one row.
   return (
-    <EmptyState figure="stack" title="Verification comes with Dorks Teams" description="Sessions test against a masked copy of production.">
+    <EmptyState figure="plot" title="Verification comes with Dorks Teams" description="Sessions test against a masked copy of production.">
       <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: 'billing' }} />}>
         See plans
       </Button>

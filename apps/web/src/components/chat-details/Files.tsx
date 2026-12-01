@@ -51,16 +51,16 @@ export default function Files({ source }: { source: WorkspaceSource }) {
   }, [refresh])
   if (!list) {
     if (!roots.error) return null
-    if (roots.error.code === 'sleeping') return <EmptyState figure="laptop" title="Sandbox asleep" description="Its files show here while it is awake." />
+    if (roots.error.code === 'sleeping') return <EmptyState figure="cabinet" title="Sandbox asleep" description="Its files show here while it is awake." />
     return (
-      <EmptyState figure="relay" title="Couldn't load files" description={roots.error.message}>
+      <EmptyState figure="cabinet" title="Couldn't load files" description={roots.error.message}>
         <Button size="sm" variant="outline" onClick={refresh}>
           Try again
         </Button>
       </EmptyState>
     )
   }
-  if (!list.length) return <EmptyState figure="drawer" title="No repositories yet" description="Repositories cloned into the sandbox show up here." />
+  if (!list.length) return <EmptyState figure="cabinet" title="No repositories yet" description="Repositories cloned into the sandbox show up here." />
   const root = list.find((r) => r.id === chosen) ?? list.find((r) => r.primary) ?? list[0]!
   let docs = drafts.current.get(root.id)
   if (!docs) drafts.current.set(root.id, (docs = new Map()))
@@ -138,7 +138,7 @@ function Workspace({ source, root, roots, onRoot, docs: kept }: { source: Worksp
               onOverwrite={() => void write(true)}
               onReload={() => open && void load(open.path, true)}
             />
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="min-h-0 flex-1 overflow-auto has-[>[data-slot=empty]]:flex has-[>[data-slot=empty]]:flex-col">
               <EditorBody
                 open={open}
                 onChange={(text) => {
@@ -266,7 +266,7 @@ function EditorBody({ open, onChange, onSave }: { open?: Open; onChange: (text: 
   )
   if (!open) return <EmptyState figure="cabinet" title="No file open" description="Pick a file on the right to read or edit it." />
   if (open.state === 'loading') return null
-  if (open.state === 'error') return <EmptyState figure="relay" title="Couldn't open this file" description={open.message} />
+  if (open.state === 'error') return <EmptyState figure="cabinet" title="Couldn't open this file" description={open.message} />
   if (open.state === 'other')
     return (
       <EmptyState

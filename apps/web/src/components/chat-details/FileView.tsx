@@ -38,7 +38,7 @@ export function FileView({ path, read }: { path: string; read?: (path: string) =
           {shown.slice(slash + 1)}
         </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto has-[>[data-slot=empty]]:flex has-[>[data-slot=empty]]:flex-col">
         <Body s={read ? s : { state: 'error', message: 'Files open here from a session in a sandbox.' }} />
       </div>
     </div>
@@ -48,8 +48,8 @@ export function FileView({ path, read }: { path: string; read?: (path: string) =
 function Body({ s }: { s: State }) {
   if (s.state === 'loading') return null
   if (s.state === 'error') {
-    if (s.code === 'sleeping') return <EmptyState figure="laptop" title="Sandbox asleep" description="Its files open here while it is awake." />
-    return <EmptyState figure="relay" title="Couldn't open this file" description={s.message} />
+    if (s.code === 'sleeping') return <EmptyState figure="format" title="Sandbox asleep" description="Its files open here while it is awake." />
+    return <EmptyState figure="format" title="Couldn't open this file" description={s.message} />
   }
   const { file } = s
   if (file.kind === 'image')
@@ -68,7 +68,7 @@ function Body({ s }: { s: State }) {
     )
   return (
     <EmptyState
-      figure="cabinet"
+      figure="format"
       title="Can't show this file here"
       description={file.kind === 'binary' ? `It is a binary file (${human(file.size)}).` : `It is ${human(file.size)}; files up to 700 KB open here.`}
     />

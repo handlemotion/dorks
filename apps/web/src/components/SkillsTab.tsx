@@ -26,7 +26,7 @@ export function SkillsTab({ onAdd }: { onAdd: (source?: string) => void }) {
   return (
     <SettingsSections>
       {skills && skills.length === 0 ? (
-        <EmptyState figure="drawer" title="No skills yet" description="Skills you add here reach every session, in each sandbox.">
+        <EmptyState figure="riffle" title="No skills yet" description="Skills you add here reach every session, in each sandbox.">
           <Button variant="outline" size="sm" onClick={() => onAdd()}>
             Add skill
           </Button>

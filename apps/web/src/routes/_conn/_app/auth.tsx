@@ -35,7 +35,7 @@ function AuthPage() {
   }, [place?.home, code, state])
   const body =
     !code || !state || error ? (
-      <EmptyState figure="relay" title="Sign-in did not finish" description={error || 'The link from the browser was incomplete.'}>
+      <EmptyState figure="padlock" title="Sign-in did not finish" description={error || 'The link from the browser was incomplete.'}>
         {place && (
           <Button size="sm" variant="outline" onClick={() => void startCloudSignIn(place.home).catch((e: unknown) => setError(errorMessage(e)))}>
             Sign in again

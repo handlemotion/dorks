@@ -8,10 +8,10 @@ import { Input } from '@dorks/ui/input'
  */
 export function RailPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="app-main min-h-0 flex-1 overflow-y-auto">
+    <div className="app-main flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div data-tauri-drag-region className="h-16 shrink-0" />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-16 sm:px-6">
-        <h1 className="-mb-2 px-0.5 text-2xl leading-8 font-normal! tracking-tight text-foreground">{title}</h1>
+      <div className="mx-auto flex w-full max-w-3xl flex-auto flex-col gap-6 px-4 pb-16 has-[>[data-slot=empty]]:pb-0 sm:px-6">
+        <h1 className="-mb-2 shrink-0 px-0.5 text-2xl leading-8 font-normal! tracking-tight text-foreground">{title}</h1>
         {children}
       </div>
     </div>
@@ -21,7 +21,7 @@ export function RailPage({ title, children }: { title: string; children: ReactNo
 /** The top rail: a search input filling the row, then the page's buttons. */
 export function PageRail({ query, onQueryChange, placeholder, actions }: { query: string; onQueryChange: (q: string) => void; placeholder: string; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
       <div className="relative min-w-0 flex-1">
         <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input

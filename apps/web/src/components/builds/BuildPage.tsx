@@ -29,8 +29,8 @@ export function BuildPage({ id, run, review }: { id: string; run?: string; revie
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <PageHeader title="Builds" />
-        <div className="flex min-h-0 flex-1 items-center justify-center pb-12">
-          <EmptyState figure="stack" title="This build no longer exists">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <EmptyState figure="rebuild" title="This build no longer exists">
             <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" />}>
               Back to builds
             </Button>

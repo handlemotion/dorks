@@ -1,29 +1,81 @@
 import type { ReactNode } from 'react'
-import { Branches, Cabinet, Drawer, Exploded, Laptop, Plug, Relay, Stack } from '@lucasmarkes/hairline/react'
+import {
+  Branches,
+  Cabinet,
+  Dish,
+  Drawer,
+  Elevator,
+  Exploded,
+  Format,
+  Hub,
+  Laptop,
+  Lockers,
+  Loupe,
+  Padlock,
+  Patch,
+  Plot,
+  Plug,
+  Query,
+  Rail,
+  Rebuild,
+  Relay,
+  Riffle,
+  Router,
+  Settle,
+  Sieve,
+  Slow,
+  Stack,
+  Terminal,
+  Vault,
+} from '@lucasmarkes/hairline/react'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@dorks/ui/empty'
+import { EmptyCamera } from './EmptyCamera'
 
-/**
- * The empty-state figures: Hairline's isometric line drawings (`@lucasmarkes/hairline`), each an object shown holding nothing. They
- * answer the pointer, follow the app's theme on their own, and rest still under reduced motion. Add one here before using a new one.
- */
-const FIGURES = { laptop: Laptop, window: Exploded, drawer: Drawer, branches: Branches, plug: Plug, relay: Relay, stack: Stack, cabinet: Cabinet }
+/** One illustration per surface. Alternate states of the same surface keep its illustration. */
+const FIGURES = {
+  branches: Branches,
+  cabinet: Cabinet,
+  camera: EmptyCamera,
+  dish: Dish,
+  drawer: Drawer,
+  elevator: Elevator,
+  exploded: Exploded,
+  format: Format,
+  hub: Hub,
+  laptop: Laptop,
+  lockers: Lockers,
+  loupe: Loupe,
+  padlock: Padlock,
+  patch: Patch,
+  plot: Plot,
+  plug: Plug,
+  query: Query,
+  rail: Rail,
+  rebuild: Rebuild,
+  relay: Relay,
+  riffle: Riffle,
+  router: Router,
+  settle: Settle,
+  sieve: Sieve,
+  slow: Slow,
+  stack: Stack,
+  terminal: Terminal,
+  vault: Vault,
+}
 
-/**
- * Every empty state in the app, top to bottom: a figure (208px, 20px above the text), one or two lines of text (a title, and a description only when it
- * helps), then, 24px below, the actions as small buttons. Built on shadcn's Empty. See "Empty states" in AGENTS.md.
- */
+/** Centers the illustration, message and actions in the available space. On short panels the whole state scrolls. */
 export function EmptyState({ figure, title, description, children }: { figure: keyof typeof FIGURES; title: string; description?: string; children?: ReactNode }) {
   const Figure = FIGURES[figure]
   return (
-    <Empty className="gap-6 p-8">
-      <EmptyHeader className="gap-1">
-        <EmptyMedia className="mb-5 w-52 [&_svg]:pointer-events-auto">
-          <Figure aria-hidden className="w-full" />
+    <Empty className="min-h-0 flex-auto justify-center-safe gap-5 overflow-y-auto px-4 py-6">
+      <EmptyHeader className="min-w-0 shrink-0 gap-1">
+        <EmptyMedia aria-hidden className="mb-3 w-52 max-w-full [&_svg]:pointer-events-auto">
+          <Figure tabIndex={-1} className="w-full" />
         </EmptyMedia>
-        <EmptyTitle className="text-sm font-medium tracking-normal">{title}</EmptyTitle>
-        {description && <EmptyDescription className="text-sm">{description}</EmptyDescription>}
+        <EmptyTitle className="text-sm font-medium tracking-normal wrap-anywhere">{title}</EmptyTitle>
+        {description && <EmptyDescription className="text-sm wrap-anywhere">{description}</EmptyDescription>}
       </EmptyHeader>
-      {children && <EmptyContent className="flex-row justify-center gap-2">{children}</EmptyContent>}
+      {children && <EmptyContent className="shrink-0 flex-row flex-wrap justify-center gap-2">{children}</EmptyContent>}
     </Empty>
   )
 }

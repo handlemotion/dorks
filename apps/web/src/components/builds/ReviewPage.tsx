@@ -12,8 +12,8 @@ export function ReviewPage({ build, draftId }: { build: BuildView; draftId: stri
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <PageHeader parent={<BuildCrumb build={build} />} title="Change" />
-        <div className="flex min-h-0 flex-1 items-center justify-center pb-12">
-          <EmptyState figure="stack" title="This change is no longer waiting" description={draft ? `It was ${draft.status}.` : undefined}>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <EmptyState figure="exploded" title="This change is no longer waiting" description={draft ? `It was ${draft.status}.` : undefined}>
             <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: build.id }} />}>
               Back to {build.name}
             </Button>

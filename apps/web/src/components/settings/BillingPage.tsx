@@ -46,7 +46,7 @@ export function BillingPage() {
   const navigate = useNavigate()
   if (place?.cloud && !place.cloud.user)
     return (
-      <EmptyState figure="cabinet" title="Not signed in to Dorks Cloud" description="Plans belong to an organization in Dorks Cloud.">
+      <EmptyState figure="vault" title="Not signed in to Dorks Cloud" description="Plans belong to an organization in Dorks Cloud.">
         <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
           Sign in
         </Button>

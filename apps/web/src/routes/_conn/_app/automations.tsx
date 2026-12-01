@@ -110,7 +110,7 @@ function NewButton({ variant = 'outline' }: { variant?: 'outline' | 'default' })
 /** The empty list's line: a personal org is told why it can't add one (no action), a team what one is. */
 function emptyText(team: boolean) {
   if (!team) return 'Automations run in a team, on a server that is always on.'
-  return 'An agent that runs on a schedule, or when something happens in a repository or in Sentry. Start from a template, or from scratch.'
+  return 'Run an agent on a schedule or when an event happens in GitHub or Sentry.'
 }
 
 function AutomationList() {
@@ -119,43 +119,45 @@ function AutomationList() {
   const team = useIsTeamOrg()
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  const shown = automations?.filter((a) => !q || a.name.toLowerCase().includes(q) || a.triggers.some((t) => triggerText(t).toLowerCase().includes(q)))
-  const templates = (!team ? [] : TEMPLATES).filter((t) => !q || t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q))
+  const shown = (automations ?? []).filter((a) => !q || a.name.toLowerCase().includes(q) || a.triggers.some((t) => triggerText(t).toLowerCase().includes(q)))
+  const templates = (team && automations ? TEMPLATES : []).filter((t) => !q || t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q))
   return (
     <div className="flex h-full min-h-0 flex-col">
       <RailPage title="Automations">
         {!!automations?.length && <PageRail query={query} onQueryChange={setQuery} placeholder="Search automations…" actions={team ? <NewButton variant="default" /> : undefined} />}
-        <SettingsSections>
-          {automations?.length === 0 && (
-            <EmptyState figure="relay" title="No automations yet" description={emptyText(team)}>
-              {team && <NewButton />}
-            </EmptyState>
-          )}
-          {q && !shown?.length && !templates.length && (
-            <EmptyState figure="relay" title="No matching automations" description="Try another name, repository or event.">
-              <Button variant="outline" size="sm" onClick={() => setQuery('')}>
-                Clear search
-              </Button>
-            </EmptyState>
-          )}
-          {!!shown?.length && (
-            <SettingsGroup label="automations">
-              {shown.map((a) => {
-                const s = status(a)
-                return (
-                  <Link key={a.id} to="/automations" search={{ automation: a.id }} className={LINK_ROW}>
-                    <StatusDot tone={s.tone} />
-                    <RowText title={a.name} description={a.triggers.map(triggerText).join(' · ')} />
-                    <span className="hidden w-28 shrink-0 text-xs text-muted-foreground md:block">{a.lastRun ? `Ran ${ago(a.lastRun.createdAt)}` : 'No runs yet'}</span>
-                    <span className={cn('w-44 shrink-0 truncate text-end text-xs', TONE_TEXT[s.tone])}>{s.text}</span>
-                    <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                  </Link>
-                )
-              })}
-            </SettingsGroup>
-          )}
-          {automations && templates.length > 0 && <Templates templates={templates} />}
-        </SettingsSections>
+        {automations?.length === 0 && (
+          <EmptyState figure="slow" title="No automations yet" description={emptyText(team)}>
+            {team && <NewButton />}
+          </EmptyState>
+        )}
+        {q && !shown.length && !templates.length && (
+          <EmptyState figure="slow" title="No matching automations" description="Try another name, repository or event.">
+            <Button variant="outline" size="sm" onClick={() => setQuery('')}>
+              Clear search
+            </Button>
+          </EmptyState>
+        )}
+        {shown.length + templates.length > 0 && (
+          <SettingsSections>
+            {!!shown.length && (
+              <SettingsGroup label="automations">
+                {shown.map((a) => {
+                  const s = status(a)
+                  return (
+                    <Link key={a.id} to="/automations" search={{ automation: a.id }} className={LINK_ROW}>
+                      <StatusDot tone={s.tone} />
+                      <RowText title={a.name} description={a.triggers.map(triggerText).join(' · ')} />
+                      <span className="hidden w-28 shrink-0 text-xs text-muted-foreground md:block">{a.lastRun ? `Ran ${ago(a.lastRun.createdAt)}` : 'No runs yet'}</span>
+                      <span className={cn('w-44 shrink-0 truncate text-end text-xs', TONE_TEXT[s.tone])}>{s.text}</span>
+                      <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    </Link>
+                  )
+                })}
+              </SettingsGroup>
+            )}
+            {templates.length > 0 && <Templates templates={templates} />}
+          </SettingsSections>
+        )}
       </RailPage>
     </div>
   )
@@ -368,8 +370,8 @@ function AutomationPage({ id }: { id: string }) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <PageHeader parent={<Crumb />} title="Not found" />
-        <div className="flex min-h-0 flex-1 items-center justify-center pb-12">
-          <EmptyState figure="relay" title="This automation no longer exists">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <EmptyState figure="slow" title="This automation no longer exists">
             <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/automations" />}>
               Back to automations
             </Button>

@@ -263,7 +263,7 @@ function PullRequestView({
         <TabsContent value="overview">
           <Overview view={view} />
         </TabsContent>
-        <TabsContent value="files">
+        <TabsContent value="files" className="flex flex-col">
           {withPatch.length > 0 && (
             <div className="flex h-9 items-center gap-0.5 border-b pr-(--details-edge) pl-(--details-text)">
               <span className="text-xs">
@@ -310,8 +310,12 @@ function PullRequestView({
             }
           />
         </TabsContent>
-        <TabsContent value="checks">{gone('checks') ?? <Checks view={view} />}</TabsContent>
-        <TabsContent value="comments">{gone('comments') ?? <Comments view={view} now={now} onAsk={onAsk} />}</TabsContent>
+        <TabsContent value="checks" className="flex flex-col">
+          {gone('checks') ?? <Checks view={view} />}
+        </TabsContent>
+        <TabsContent value="comments" className="flex flex-col">
+          {gone('comments') ?? <Comments view={view} now={now} onAsk={onAsk} />}
+        </TabsContent>
       </Tabs>
     </div>
   )
