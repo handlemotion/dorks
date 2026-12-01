@@ -2,7 +2,7 @@ import { Children, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLinkProps, useLocation } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
 import type { DorkLocation, DorkState } from '@dorks/shared'
-import type { Usage } from '@dorks/client'
+import type { BuildView, Usage } from '@dorks/client'
 import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings, useUsage } from '@dorks/client/react'
 import { cn } from '@dorks/ui/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
@@ -12,6 +12,7 @@ import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
+import { lastUsedBuild, sessionBuilds } from '../lib/lastEnvironment'
 import { isFree } from '../lib/onboarding'
 import { AccountMenu } from './AccountMenu'
 import { PeopleMenuHost } from './ChatPeople'
@@ -54,6 +55,7 @@ export function AppSidebar() {
       id: d.id,
       title: d.title,
       repo: d.repo,
+      buildId: d.buildId,
       location: d.location,
       working: MOVING.has(d.state),
       state: d.state,
@@ -75,6 +77,7 @@ export function AppSidebar() {
   const settings = useSettings()
   const buildsShown = !settings || !isFree(settings) || !!builds?.length
   const reviews = (builds ?? []).reduce((n, b) => n + b.drafts.filter((d) => d.status === 'submitted').length, 0)
+  const last = lastUsedBuild(sessionBuilds(builds), dorks)
   return (
     <ChatPrefetch.Provider value={client.prefetchDork.bind(client)}>
       <AppSidebarView
@@ -84,6 +87,8 @@ export function AppSidebar() {
         counts={{ '/builds': reviews }}
         automations={team || existing}
         builds={buildsShown}
+        sessionBuilds={builds}
+        lastBuildSearch={last ? { ...last, location: 'cloud' } : undefined}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
         switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
         limits={limits}
@@ -97,8 +102,8 @@ export function AppSidebar() {
 }
 
 /**
- * The code sessions' sections (docs/local-dorks.md): one per repository and place, its sessions on this computer apart from its cloud
- * ones, which run on a build. Alphabetical by repository name, a repository's cloud section before its local one, Other last. A cloud
+ * Sessions without a listed build stay grouped by repository and place (docs/local-dorks.md).
+ * Alphabetical by repository name, a repository's cloud section before its local one, Other last. A cloud
  * section keeps the repository as its key (folded state and row order remembered from before local sessions). Once any session runs
  * locally (`placed`), every section says where its sessions run. A section is named by the repository alone (`dorks`), with its owner
  * only when two owners share the name.
@@ -161,18 +166,52 @@ const PAGES = [
   { to: '/plugins', label: 'Plugins', icon: BlocksIcon },
 ] as const
 
-function NewSessionLink({ nerd, active }: { nerd?: boolean; active?: boolean }) {
+type SessionSearch = { repo?: string; buildId?: string | null; location?: DorkLocation; mode?: 'nerd' }
+type SessionAction = { search: SessionSearch; label: string }
+
+function NewSessionLink({
+  search = {},
+  label = search.mode === 'nerd' ? 'New nerd' : 'New session',
+  active,
+  icon,
+  alwaysVisible,
+}: {
+  search?: SessionSearch
+  label?: string
+  active?: boolean
+  icon?: boolean
+  alwaysVisible?: boolean
+}) {
+  const { isMobile, setOpenMobile } = useSidebar()
   const link = useLinkProps({
     to: '/dorks',
-    search: nerd ? { mode: 'nerd' } : {},
+    search,
+    onClick: () => {
+      if (isMobile) setOpenMobile(false)
+    },
     // A fresh state on every click lets the same page visit focus the composer again.
     state: (prev) => ({ ...prev, visit: Date.now() }),
   })
+  if (icon) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        nativeButton={false}
+        render={<a {...link} />}
+        className={cn(SIDEBAR_ICON_BUTTON, 'shrink-0', !alwaysVisible && 'opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100')}
+        aria-label={label}
+        title={label}
+      >
+        <PlusIcon aria-hidden />
+      </Button>
+    )
+  }
   return (
     <a {...link} className={SIDEBAR_ROW} aria-current={active ? 'page' : undefined}>
       {/* The plus is a narrow glyph: drawn at 16px in the 14px column so it reads as wide as the page icons. */}
       <PlusIcon aria-hidden className="-mx-px size-4!" />
-      {nerd ? 'New nerd' : 'New session'}
+      {label}
     </a>
   )
 }
@@ -180,8 +219,8 @@ function NewSessionLink({ nerd, active }: { nerd?: boolean; active?: boolean }) 
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher (where
  * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the nerds, then the code
- * sessions under a Sessions label, grouped by repository and where they run (a label per repository, alphabetical, its local sessions in a section of their
- * own after its cloud one, each with a Cloud or Laptop icon once any session runs locally; a label folds its section shut and remembers it),
+ * sessions under a Sessions label, grouped by build or, for sessions on the base machine and this computer, by repository and location.
+ * Each label folds its section shut and remembers it,
  * each group reorderable and remembering its order; the account menu (the owner's avatar) at the foot. Rows are 30px, 2px apart, with one hover fill springing between them; groups are 16px apart. It sits
  * flat on the app fill in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  */
@@ -200,6 +239,8 @@ export function AppSidebarView({
   switcher,
   automations = true,
   builds = true,
+  sessionBuilds = [],
+  lastBuildSearch,
 }: {
   chats: Chat[]
   chatsLoaded?: boolean
@@ -207,6 +248,8 @@ export function AppSidebarView({
   automations?: boolean
   /** Whether the nav lists Builds: only where sessions may run in sandboxes (Dorks Free runs them on this Mac, builds are cloud images). */
   builds?: boolean
+  sessionBuilds?: BuildView[]
+  lastBuildSearch?: SessionSearch
   /** The org switcher (OrgSwitcher); a static Personal row without one (demos). */
   switcher?: ReactNode
   /** A count beside a page in the nav (Builds: agents' changes to review); nothing when zero. */
@@ -233,7 +276,6 @@ export function AppSidebarView({
   // sidebar.
   const nerds = chats.filter((c) => c.mode === 'nerd' && !c.parentId)
   const sessions = chats.filter((c) => c.mode !== 'nerd' && !c.parentId)
-  const { groups, placed, label } = repoSections(sessions)
   const [collapsed, toggle] = useCollapsedRepos()
   const hover = useRowHover()
   const rowLink = (active: boolean) => ({ 'data-active': active || undefined, 'aria-current': active ? ('page' as const) : undefined, className: SIDEBAR_ROW })
@@ -269,31 +311,22 @@ export function AppSidebarView({
             </nav>
             {/* Always shown: its + is where a nerd starts (the composer has no mode menu). */}
             <Group id="nerds" label="Nerds" emphasized add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
-              {chatsLoaded && nerds.length === 0 ? <NewSessionLink nerd /> : <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />}
+              {chatsLoaded && nerds.length === 0 ? (
+                <NewSessionLink search={{ mode: 'nerd' }} />
+              ) : (
+                <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
+              )}
             </Group>
-            {/* The code sessions under one label of their own, apart from the nerds: a section per repository and place inside it. */}
-            <Group id="sessions" label="Sessions" emphasized action={<SessionsMenu />} open={!collapsed.has('sessions')} onOpenChange={(next) => toggle('sessions', next)} contentClassName="gap-4">
-              {chatsLoaded && sessions.length === 0 && <NewSessionLink />}
-              {groups.map(([key, { repo, location, list }]) => {
-                const local = location === 'local'
-                const where = local ? ` on ${HERE}` : placed ? ' in the cloud' : ''
-                return (
-                  <Group
-                    key={key}
-                    id={key}
-                    label={label(repo)}
-                    icon={placed ? LOCATION_ICONS[location] : undefined}
-                    title={repo ? `${repo}${where}` : undefined}
-                    navLabel={`${repo || 'Other chats'}${where}`}
-                    add={repo ? { search: { repo, ...(placed ? { location } : {}) }, label: `New session in ${repo}${where}` } : undefined}
-                    open={!collapsed.has(key)}
-                    onOpenChange={(next) => toggle(key, next)}
-                  >
-                    <ChatList chats={list} orderKey={`${orderKey}.${key}`} to={chatTo} activeId={activeId} onArchive={onArchive} />
-                  </Group>
-                )
-              })}
-            </Group>
+            <SessionsSection
+              builds={sessionBuilds}
+              sessions={sessions}
+              focused={chats.find((c) => c.id === selected)}
+              lastBuildSearch={lastBuildSearch}
+              loaded={chatsLoaded}
+              collapsed={collapsed}
+              toggle={toggle}
+              listProps={{ orderKey, to: chatTo, activeId, onArchive }}
+            />
           </div>
           <div className="flex shrink-0 flex-col gap-2 pt-1.5">
             {usage}
@@ -302,6 +335,85 @@ export function AppSidebarView({
         </div>
       </div>
     </Sidebar>
+  )
+}
+
+function focusedSessionSearch(chat: Chat | undefined, builds: BuildView[]): SessionSearch | undefined {
+  if (!chat) return undefined
+  if (chat.location === 'local' && chat.repo) return { repo: chat.repo, buildId: null, location: 'local' }
+  const build = builds.find((b) => b.id === chat.buildId)
+  if (build?.image && build.repos.length > 0) return { repo: chat.repo, buildId: build.id, location: 'cloud' }
+  if (!chat.buildId && chat.repo) return { repo: chat.repo, buildId: null, location: 'cloud' }
+  return undefined
+}
+
+function SessionsSection({
+  builds,
+  sessions,
+  focused,
+  lastBuildSearch,
+  loaded,
+  collapsed,
+  toggle,
+  listProps,
+}: {
+  builds: BuildView[]
+  sessions: Chat[]
+  focused?: Chat
+  lastBuildSearch?: SessionSearch
+  loaded: boolean
+  collapsed: Set<string>
+  toggle: (id: string, open: boolean) => void
+  listProps: Omit<React.ComponentProps<typeof ChatList>, 'chats'>
+}) {
+  const { isMobile, setOpenMobile } = useSidebar()
+  const ids = new Set(builds.map((b) => b.id))
+  const { groups, placed, label } = repoSections(sessions.filter((c) => c.location === 'local' || !c.buildId || !ids.has(c.buildId)))
+  const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
+  const listFor = (id: string, list: Chat[]) => <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${id}`} />
+  const search = focusedSessionSearch(focused, builds) ?? lastBuildSearch ?? {}
+  return (
+    <Group {...groupState('sessions')} label="Sessions" emphasized action={<SessionsMenu />} add={{ search, label: 'New session' }} contentClassName="gap-4">
+      {loaded && sessions.length === 0 && builds.length === 0 && <NewSessionLink search={search} />}
+      {builds
+        .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+        .map((build) => {
+          const key = `build:${build.id}`
+          const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
+          const search: SessionSearch = { buildId: build.id, location: 'cloud' }
+          const add = build.image && build.repos.length > 0 ? { search, label: `New session in ${build.name}` } : undefined
+          return (
+            <Group key={key} {...groupState(key)} label={build.name} add={add}>
+              {list.length > 0 || !loaded ? (
+                listFor(key, list)
+              ) : add ? (
+                <NewSessionLink search={search} />
+              ) : (
+                <Link to="/builds" search={{ build: build.id }} className={SIDEBAR_ROW} onClick={() => isMobile && setOpenMobile(false)}>
+                  <BoxIcon aria-hidden />
+                  Set up build
+                </Link>
+              )}
+            </Group>
+          )
+        })}
+      {groups.map(([key, { repo, location, list }]) => {
+        const where = location === 'local' ? ` on ${HERE}` : placed ? ' in the cloud' : ''
+        return (
+          <Group
+            key={key}
+            {...groupState(key)}
+            label={label(repo)}
+            icon={placed ? LOCATION_ICONS[location] : undefined}
+            title={repo ? `${repo}${where}` : undefined}
+            navLabel={`${repo || 'Other chats'}${where}`}
+            add={repo ? { search: { repo, buildId: null, location }, label: `New session in ${repo}${where}` } : undefined}
+          >
+            {listFor(key, list)}
+          </Group>
+        )
+      })}
+    </Group>
   )
 }
 
@@ -356,7 +468,7 @@ function Group({
   icon?: (typeof LOCATION_ICONS)[DorkLocation]
   title?: string
   navLabel?: string
-  add?: { search: { repo?: string; location?: DorkLocation; mode?: 'nerd' }; label: string }
+  add?: SessionAction
   action?: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -375,18 +487,8 @@ function Group({
         ) : (
           <span className="flex-1 pl-2">{label}</span>
         )}
+        {add && <NewSessionLink {...add} icon alwaysVisible={!!action} />}
         {action}
-        {add && (
-          <Link
-            to="/dorks"
-            search={add.search}
-            aria-label={add.label}
-            title={add.label}
-            className="flex size-5 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground opacity-0 outline-none group-hover/section:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:opacity-100"
-          >
-            <PlusIcon aria-hidden className="size-3.5" />
-          </Link>
-        )}
       </div>
       <CollapsibleContent className={`flex flex-col ${contentClassName}`}>{children}</CollapsibleContent>
     </Collapsible>
