@@ -5,7 +5,6 @@ use dorks_shell_core::window::{WindowMode, WindowTheme};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::boot;
 use crate::updater::{self, UpdateStatus, Updater};
 use crate::window;
 use crate::state::AppState;
