@@ -2,22 +2,25 @@
 
 Status: **implemented**: watching and the Ship card (v1), the agent verifying and fixing (v2). v3 below is the plan, not built yet.
 
-Code: `apps/server/src/services/ships.ts` (the tracker), `services/poller.ts` (runs it each pass), `services/githubIngest.ts`
-(`onClosed` starts a ship), `apps/web/src/components/ShipCard.tsx` (the card). Wire types: `packages/shared/src/ship.ts`.
+Code: dorks-cloud `src/runtime/ships.ts` (the tracker: webhooks, the minute cron, the agent) and `src/runtime/shipLogic.ts` (GitHub's
+words as stages, `decide`), `apps/web/src/components/ShipCard.tsx` (the card). Wire types: `packages/shared/src/ship.ts`.
 
 A merged pull request is not a shipped one. The build on the base branch can fail, a migration can break, a deploy can hang, and
-before this nobody was looking: the PR subscription ended at the merge ([autonomy](autonomy.md)). A **ship** picks up where the
+the PR subscription ends at the merge ([autonomy](autonomy.md)). A **ship** picks up where the
 subscription stops. It follows the merge commit until what it set off has finished, and the chat shows it as one card under
 `PR #N merged`.
 
 ## What is watched (v1)
 
-When the poller sees a session's PR merge into the repository's **default branch** (`pr_closed` with `merge_commit_sha`; a stacked
-PR merging into its parent's branch is not a release), `startShip` inserts a `ships` row for that PR and session (once per PR per
-session, linked to its subscription) and appends a `ship` event. The box is not involved: the server watches while the sandbox
-sleeps, and wakes the agent only as "The agent" below says.
+When a PR a session follows merges into the repository's **default branch** (seen by a webhook or a GitHub read; a stacked PR
+merging into its parent's branch is not a release), `startShip` inserts a `runtime_ships` row for that PR and session (once per PR
+per session). The box is not involved: the Worker watches while the box sleeps, and wakes the agent only as "The agent" below says.
 
-Every poll pass (10 s) for the first 10 minutes, then every 30 s (`shipDue`), for each open ship, with conditional requests (a 304 is free against the rate limit), as the GitHub CLI's login. Startup restores an interrupted poll even when only merged PRs are still shipping.
+The Dorks GitHub App's `workflow_run`, `workflow_job`, `check_run`, `check_suite`, `status`, `deployment` and `deployment_status`
+webhooks read the repository's open ships again at once (`shipWebhook`); the minute cron (`shipTick`) reads every open ship for what
+only time decides and for anything a webhook missed. Reads use an installation token and conditional requests (a 304 is free against
+the rate limit). The App needs read access to Actions, Deployments, Checks, Commit statuses and Contents (dorks-cloud
+`docs/org-runtime.md`).
 
 | Read | Becomes |
 |---|---|
@@ -31,11 +34,12 @@ Ancestry answers (`GET /compare/<merge>...<sha>`, at most 3 new ones a pass) are
 workflow runs, 15 other apps' checks and 15 commit statuses, dropping only finished ones (a run or check still running or failed is
 always kept: it decides the ship), and keeps only http(s) links (a status's `javascript:` target is
 dropped): the card and the agent open them. A read that fails (other than a
-rate limit or a rejected token, which stop the pass like the PR poller) keeps what it showed last time. Bodies are kept with their ETags in `ships.poll`, so a 304 rebuilds the same stages.
+rate limit or a rejected token, which stop the pass) keeps what it showed last time. Bodies are kept with their ETags on the ship, so
+a 304 rebuilds the same stages.
 
 ### Status
 
-`decide` in `ships.ts`, a pure function of the stages and the clock:
+`decide` in `shipLogic.ts`, a pure function of the stages and the clock:
 
 | Status | When | Watch ends |
 |---|---|---|
@@ -45,7 +49,7 @@ rate limit or a rejected token, which stop the pass like the PR poller) keeps wh
 | `stalled` | Still running `SHIP_MAX_MS` (1 h) after the merge | yes |
 | `quiet` | Nothing at all on the merge commit after `SHIP_QUIET_MS` (5 min) | yes |
 
-When a poll succeeds and all stages have completion times, the settle window starts at the latest completion. Otherwise it starts when the poller observes that all stages are finished.
+When a read succeeds and all stages have completion times, the settle window starts at the latest completion. Otherwise it starts when a read observes that all stages are finished.
 
 Stage states: `pending` (queued, waiting for an environment's approval), `running`, `passed`, `failed` (failure, timed out,
 startup failure, action required, a deployment's failure or error), `skipped` (cancelled or skipped: says nothing about the code).
@@ -53,7 +57,8 @@ An `inactive` deployment was replaced by a newer one, so it was live: `passed`.
 
 ### The card
 
-Each change to what the card shows appends one `ship` event with the whole `ShipView`; clients keep the latest per `ship.id`
+Each change to what the card shows appends one `ship` event with the whole `ShipView` (a note command the bridge appends,
+dorks-cloud `src/runtime/chatCards.ts`); clients keep the latest per `ship.id`
 (`fold`, block kind `ship`). `ShipCard` (`apps/web/src/components/ShipCard.tsx`) is a minimal card on the surface fill: a small top line with the
 headline (`Shipping #N`, `Shipped #N`, `#N failed to ship`, `#N still shipping after an hour`, `Nothing ran after merging #N`) and,
 right, the merge commit, a passed deployment's host (its live URL) and how long it has run or took; then one row per stage with its
@@ -78,7 +83,7 @@ Archived sessions are still watched (people archive after merging); deleting a s
 
 ## The agent (v2)
 
-Code: `involveAgent` and `shipOp` in `services/ships.ts`, the `ship_verify` MCP tool (`infra/bridge/src/mcp.ts`), the `deployed` and
+Code: `involveAgent` in `shipLogic.ts` and `shipOp` in `ships.ts` (dorks-cloud), the `ship_verify` MCP tool (the bridge op `ship`, `infra/bridge/src/mcp.ts`), the `deployed` and
 `ship_failed` instructions in `packages/core/src/notifyRender.ts`.
 
 The ship wakes the session's agent at most twice, through the same `<dorks-event>` notifications as CI and reviews (the PR's ended
@@ -87,7 +92,7 @@ subscription carries them, so they render as that PR's section):
 - **`deployed`**, once per ship: the first time a deployment stage passes with a live URL while nothing has failed. The agent is told the
   URL and asked to verify **the change it made** there (the page or endpoint the PR changed, with a browser, Playwright or curl, a test
   login from [secure inputs](secure-inputs.md) when it needs one), never to deploy or touch production data, and to report with
-  `ship_verify { pr, ok, note }` (the PR it checked: several merged PRs of one session can wait at once, and the server never
+  `ship_verify { pr, ok, note }` (the PR it checked: several merged PRs of one session can wait at once, and the Worker never
   guesses which). A `verify` stage (`Verify on production`) joins the card as pending, so the ship waits for it; the
   agent's note becomes its detail. A failed check fails the ship (and the tool's answer asks for a fix-forward or revert PR). With no
   answer after `SHIP_VERIFY_MS` (20 minutes) the stage is skipped (`Not verified in time`) and the ship settles without it; a watch

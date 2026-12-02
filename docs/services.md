@@ -1,7 +1,7 @@
 # Services and live verification
 
-Status: **accepted and implemented**. Code: `packages/shared/src/builds.ts` (`buildService`), `apps/server/src/services/builds.ts` and
-`buildRuns.ts` (spec, build-time check), `infra/bridge/src/services.ts` (on-demand start), `infra/bridge/src/mcp.ts` (`service_*` tools),
+Code: `packages/shared/src/builds.ts` (`buildService`), dorks-cloud `src/runtime/buildSpec.ts` and `buildRuns.ts` (spec,
+build-time check), `infra/bridge/src/services.ts` (on-demand start), `infra/bridge/src/mcp.ts` (`service_*` tools),
 `infra/bridge/src/verify.ts` and `hooks.ts` (the verify gate), `apps/web/src/components/builds/Services.tsx`.
 
 An agent should test a change against the real running software (the dev server, the API, the database), not only with unit tests or
@@ -10,7 +10,7 @@ mocks. Two things make that fast and expected:
 1. **Services**: a build names its dev servers and backing services. The build starts each once, checks it and warms its caches, so the
    image holds everything a start needs. Nothing starts at boot; the agent starts one with `service_start` when it needs it, and it is up in
    seconds.
-2. **Live verification**: a Stop-hook gate. When a turn changed code, Haiku judges from the turn's tool calls whether the agent
+2. **Live verification**: a Stop-hook gate. When a turn changed code, a small model judges from the turn's tool calls whether the agent
    exercised the change against running software. If not, the agent is sent back once with what to start and what to exercise.
 
 ## What Boat offers (researched 2026-11)
@@ -24,7 +24,7 @@ From the Boat docs ([snapshots](https://docs.boat.dev/snapshots), [long-running 
 | Resume / restore | Behaves like a reboot: **enabled systemd units start again**, processes started by hand do not | No autostart (asked for): units are not used. The agent starts services itself |
 | Docker | Images and named volumes are kept; containers are recreated; **the build cache (`/var/lib/docker`) is not captured** | A `docker compose up db` service works; `docker pull` in the setup script lands in the image |
 | Playbook warming (`.ascii/playbook.json`) | Files opened while a sandbox *starts from a snapshot* are fetched first next time | Not used: a build sandbox starts from the base snapshot and runs for minutes, so it would record the setup, not a service start |
-| Repository setup scripts | Run at **every sandbox start**, before or beside it being ready | Not used: Dorks clones itself and runs setup once at build time (docs/builds.md) |
+| Repository setup scripts | Run at **every sandbox start**, before or beside it being ready | Not used: Dorks clones itself and runs setup once at build time ([builds](builds.md)) |
 | `host <port>` | A stable HTTPS URL for a listening port | Already used by `preview_show` |
 
 So there is no way to snapshot a running dev server. What can be prebuilt is everything up to the process: dependencies, compiled
@@ -38,7 +38,7 @@ They are part of the spec hash, so the owner approves them like the setup script
 services existed (no image goes stale on upgrade). Agents propose them with `machine_draft` `services`; the owner edits them under
 Verification on the build's page and reviews proposals on the draft review.
 
-**At build time** (`buildRuns.ts`, after the setup and repo scripts, same run script, same build-time variables): each service runs
+**At build time** (dorks-cloud `src/runtime/buildSpec.ts` `service-check`, after the setup and repo scripts, same run script, same build-time variables): each service runs
 through `service-check`: started in its own process group from its directory, waited on until its port listens (`ss`, any address)
 or, without a port, until it has run for 5 s; its first page is requested (`curl localhost:<port>/`, which is when dev servers
 compile), then the whole group is stopped. Up to 300 s per service. A service that exits or never listens fails the run with its last
@@ -63,14 +63,14 @@ The SessionStart context lists the build's services ("installed and warmed but n
 
 ## Live verification (the verify gate)
 
-Part of the Stop hook (docs/autonomy.md). Claude sessions only (the provider tested live); not for a crew coordinator.
+Part of the Stop hook ([autonomy](autonomy.md)). Claude and Codex sessions; not for a crew coordinator.
 
 - **What it sees.** The bridge reads every tool call on Claude's stream (`TurnActivity`, `verify.ts`) and the services it started,
   plus the turn's request. A Stop hook's own input carries only the final message, which is why the bridge collects this itself.
 - **When it runs.** At Stop, if the turn changed code: a working tree differs from when the last turn ended (HEAD, status and diff
   hashed per repo), or an edit tool ran. A question, a review or a plan changes nothing and costs nothing.
-- **The judge.** Haiku, beside the agent and outside its session (`claude -p --model haiku`, no tools, settings, MCP or transcript, as the
-  dork's title is made), gets the request, the numbered tool calls, the changed files, the services and the final message, and answers
+- **The judge.** A small model beside the agent and outside its session (Claude: `claude -p --model haiku`, no tools, settings, MCP or
+  transcript; Codex: the lightest model the ChatGPT plan lists, on an ephemeral thread; as the title is made), gets the request, the numbered tool calls, the changed files, the services and the final message, and answers
   `not_applicable` (docs, config, tests, types, no code change), `verified` (after the last edit the agent ran the program and exercised
   the change: requests to the endpoints, the page in a browser or a screenshot, the CLI on real input; or it states a concrete reason it
   cannot run here), or `needs_live_test` with one sentence of what to start and exercise. Unit tests, typecheck, mocks, jsdom and Vitest
@@ -124,12 +124,12 @@ The **Validation Engine** is the testing above: the agent starts the build's ser
 `DATABASE_URL`, and per-box traces (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=box-<session id>`, `SENTRY_TRACES_SAMPLE_RATE`,
 `PREVIEW_ENV_SPAN_BUDGET` from configure). On top of those, two agent tools in the bridge:
 
-- `telemetry_query` (`dorks telemetry`): this box's own errors, spans, per-route p95 and span usage, read by the server from Sentry under
+- `telemetry_query` (`dorks telemetry`): this box's own errors, spans, per-route p95 and span usage, read by the Worker from Sentry under
   the box's environment only.
 - `verification_run` (`dorks verification run [--path /x]…`; `infra/bridge/src/verification.ts`): runs the PR's base, then the agent's change, on
-  the same port and box, each against a **fresh branch of scrubbed production** the server makes for the run (`databases` in the
+  the same port and box, each against a **fresh branch of scrubbed production** the Worker makes for the run (`databases` in the
   `start` answer; deleted when the run reports or aborts, or with the session), replays the same load against both, and reports both
-  halves. The server compares them and posts the `Dorks / Verification` check on the head commit. Only GET and HEAD are sent unless the
+  halves. The Worker compares them (dorks-cloud `src/prodlike/gateCompare.ts`) and posts the `Dorks / Verification` check on the head commit. Only GET and HEAD are sent unless the
   team allows writes.
 - `verification_run` with `check: true` (`dorks verification check [--path /x]… [--plan plan.json]`): the quick look before a run, in
   seconds. It says which plan it resolved and from where, starts head's service once on the box's own data (no branches, no migrate or
@@ -145,10 +145,10 @@ What to start and replay comes from, in order:
    `{command, port, cwd?}`), `ready`, `setup`, `seed`, `migrate`, `load`, `rounds`, `requests`, `concurrency`. Field by field over
    the build's Verification: a field the file leaves out keeps the build's (`ready` only when the file names no service of its own).
    Existing `.dorks/preview-env.json` and `.dorks/prodlike.json` plans are recognized in that order when the canonical file is absent.
-2. The build's **Verification** (`verification` on the build, `buildVerification` in `packages/shared/src/builds.ts`): `service` (one of the build's
+2. The build's **Verification** (`previewEnv` on the build, `buildVerification` in `packages/shared/src/builds.ts`): `service` (one of the build's
    services with a port), `ready`, `migrations`, `seed`, `load`, plus the data half (`envVar`, `orm`, `evidence`). The owner sets it
    on the build's page (Verification section); a setup agent proposes it with `machine_draft` `verification` and the owner approves it with the
-   draft. Configure hands it to the bridge (`verification`); it is outside the spec hash, so editing it never makes the image stale.
+   draft. `configure` hands it to the bridge (`previewEnv`); it is outside the spec hash, so editing it never makes the image stale.
 3. Else the build's only service with a port.
 
 The build page links to plan files on the build's configured repository branches (or the default branches). Runs read the
@@ -170,15 +170,15 @@ How it runs, fast and like production:
 - **The port is checked first**: a build service holding it is stopped for the run and started again after; anything else refuses the
   run (it would be measured instead of the change). It is checked again before each half: a process base forked out of its group (a
   daemon, a container) would otherwise answer for head.
-- **Status codes count**: the server fails only on 5xx and network errors, so the box judges 4xx itself. A route base served (2xx/3xx,
+- **Status codes count**: the Worker fails only on 5xx and network errors, so the box judges 4xx itself. A route base served (2xx/3xx,
   never 4xx) that answers 4xx on head is a route the change broke: those answers count as head's failures. A route with no 2xx/3xx on
   either half is named in the notes, and when that is every route the run stops instead of posting a pass on nothing.
 - When Sentry has seen none of the requests after 45 s the app does not report to it: the run compares the box's own numbers and says
   how to add the SDK, instead of waiting three minutes.
 
 - **Stress** (`profile: "stress"`, the tool's argument or a plan field, `dorks verification run --stress`): round 1 runs at the plan's
-  concurrency and each round after doubles it (4, 8, 16; at most 64), the same for base and head round for round, so the server's
-  comparison stays paired. The request count does not change, so neither does the span budget. The server's table has one p95 per
+  concurrency and each round after doubles it (4, 8, 16; at most 64), the same for base and head round for round, so the Worker's
+  comparison stays paired. The request count does not change, so neither does the span budget. The Worker's table has one p95 per
   route, so under stress the runner adds a note with the box's p95 per round for the busiest routes, base then head: a gap that widens
   round by round is a load problem (a lock, a pool, an N+1).
 
@@ -209,7 +209,7 @@ markdown in `infra/bridge/skills/`:
   source. References: `sanitize.md` (columns by name, values by pattern, the checks after loading), `shape.md` (the aggregate queries
   and the seed).
 
-The server's `instructions`, `verification_run`'s description and the SessionStart Verification line name the skill URIs, so an agent
+The `dorks` MCP server's `instructions`, `verification_run`'s description and the SessionStart Verification line name the skill URIs, so an agent
 without native skill loading reads them as resources.
 
 The SessionStart context names the Verification when the box has it (its database a branch of production, its own Sentry

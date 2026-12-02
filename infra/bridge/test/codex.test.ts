@@ -42,7 +42,7 @@ async function setup(
     PATH: `${bin}:${process.env.PATH}`,
     HOME: home,
     DORK_ID: "codex_dork",
-    BRIDGE_PORT: "4748",
+    DORKS_WORKER_URL: "https://worker.example.com",
     BRIDGE_SECRET: "b".repeat(64),
     DORKS_STATE_DIR: state,
     DORKS_SOCK_DIR: state,

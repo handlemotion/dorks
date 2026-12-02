@@ -1,15 +1,16 @@
 # dorks-bridge: the in-box bridge
 
-The process that runs inside every sandbox. It runs the Claude Code CLI (or Codex) headlessly, and speaks the bridge protocol
-(`packages/shared/src/bridge.ts`) to the dorks server (`apps/server`) over one WebSocket, `WsTransport` in `src/transport.ts`. The bridge listens on loopback
-(`src/listen.ts`) and the server dials it through the box provider's hosted URL for that port. The wire
-protocol (handshake, rpc ops, command snapshot) is specified in [docs/architecture.md](../../docs/architecture.md).
+The process that runs inside every box (a Boat sandbox, or a local session's folder on the Mac). It runs the agent CLI (Claude Code,
+Codex, OpenCode or Antigravity) headlessly and connects it to the dorks-cloud Worker with `S2Transport` (`src/s2/transport.ts`): it
+appends the session's transcript to s2, tails its commands there, and calls the Worker over HTTPS for everything else. It listens on
+no port. The protocol (ops, s2 records, the signed calls) is specified in [docs/architecture.md](../../docs/architecture.md),
+"Bridge protocol"; the message types are in `packages/shared/src/bridge.ts`.
 
 ```
- server ──push: commands snapshot──▶ dorks-bridge ──stdin (stream-json)──▶ claude -p …
- server ◀──rpc push (batched, by seq)─┘             ◀──stdout (stream-json)──┘
- server ◀──rpc configure / gh_token (the only place secrets travel)
- server ◀──rpc subscribe_pr / unsubscribe_pr; push: subscriptions──┐
+ s2 commands stream ──tail (long poll)──▶ dorks-bridge ──stdin (stream-json)──▶ claude -p …
+ s2 events stream   ◀──append (fenced)───┘             ◀──stdout (stream-json)──┘
+ Worker ◀──POST /v1/bridge/<id>/connect, token, state, rpc (configure, gh_token: the only place secrets travel)
+ Worker ◀──rpc subscribe_pr / unsubscribe_pr; commands stream: subscriptions──┐
                                   git credential helper, `dorks`, `gh` shim ──unix socket──┘ (local RPC)
 ```
 
@@ -22,28 +23,30 @@ the credential socket serves the `dorks` CLI and the `gh` shim (see "Local RPC, 
 |---|---|
 | **Two Linux users: the bridge as root (or with `CAP_SETUID`), Claude as an unprivileged user** (e.g. `dork`) | Recommended, see "Privilege separation". `claude --permission-mode bypassPermissions` refuses to start as root/sudo, and a same-uid child can read the bridge's `/proc/<pid>/environ` and memory. Needs `setpriv` (util-linux, in every mainstream base image). A single unprivileged user also works (leave `CLAUDE_RUN_AS` unset) with the caveats below. |
 | `kernel.yama.ptrace_scope` ≥ 1 (`sysctl -w kernel.yama.ptrace_scope=1`, persist in `/etc/sysctl.d`) | Stops a same-uid process from attaching to the bridge. Required for the single-user layout, defence in depth for the two-user one. |
-| **Node.js ≥ 22** (developed and tested on 24) | Runs the bridge. `WsTransport` uses the global `WebSocket` (stable in Node 22). The bridge needs nothing else installed: it is one bundled file. |
+| **Node.js ≥ 22** (developed and tested on 24) | Runs the bridge (global `fetch`). The bridge needs nothing else installed: it is one bundled file. |
 | **git** (any version with `credential.helper` and `check-ref-format`; 2.30+) | Clone/fetch/checkout. The bridge sets `credential.helper` once, in the Claude user's global config (see "Git"). |
 | **Claude Code CLI on `PATH`** (or `CLAUDE_BIN`) | `curl -fsSL https://claude.ai/install.sh \| bash -s <version>` (native) or `npm i -g @anthropic-ai/claude-code`. Pin a version in the image and set `DISABLE_UPDATES=1` in the box env so it does not self-update. Verified against 2.1.293; the interrupt/stream-json flags used are the documented ones. |
 | `sync` (coreutils) | Used on `flush`; optional (the bridge ignores its absence). |
-| Outbound HTTPS to `github.com` and Anthropic; the box provider hosting `127.0.0.1:BRIDGE_PORT` for the server to dial (Boat's protected hosted port) | The bridge never connects to the server: the server connects to it. |
+| Outbound HTTPS to `github.com`, the agent's provider, s2 and the Worker (`DORKS_WORKER_URL`) | The bridge only dials out; nothing connects to it. |
 | `dorks-bridge` installed | `pnpm --filter @dorks/bridge build`, then copy `infra/bridge/dist/cli.mjs` to `/usr/local/bin/dorks-bridge` (it has a `#!/usr/bin/env node` shebang and is self-contained: the shared schemas are bundled, no `node_modules`). Symlink it as `dorks` and `gh` too (below). |
 | **`gh`** (pinned) at `/usr/bin/gh`, the **`gh stack`** extension | Not needed by the bridge itself; the `gh` shim runs them. `infra/snapshot` installs both. |
 
 ### How it is started
 
-The box entrypoint (owned by `infra/snapshot`) must start `dorks-bridge` as the box user, once per boot/resume, with these env vars (the
-server's box jobs provide them: the Boat driver sets `DORK_ID`, `BRIDGE_PORT` and `BRIDGE_SECRET` when it creates the sandbox):
+The box's creator starts `dorks-bridge` once per boot/resume with these env vars. For a sandbox the Worker sets them at create
+(dorks-cloud `src/runtime/boxEnv.ts`) and starts the bridge as the box user; for a local session the Mac app's companion does
+(`apps/server/src/services/macBoxes.ts`, [local sessions](../../docs/local-dorks.md)):
 
 ```
-DORK_ID=<dork id>   BRIDGE_PORT=4748   BRIDGE_SECRET_FILE=<path to a 0400 file holding the 64-hex secret>
+DORK_ID=<session id>   DORKS_WORKER_URL=<the Worker's base URL>   DORKS_TRANSPORT=s2
+BRIDGE_SECRET_FILE=<path to a 0400 file holding the 64-hex secret>   (or BRIDGE_SECRET)
 CLAUDE_RUN_AS=dork
 ```
 
-The secret is `HMAC-SHA256(bridgeSecretKey, "bridge|" + dorkId)`, with the key from the server's `secrets.json`. Prefer **`BRIDGE_SECRET_FILE`**: the bridge reads the file once and unlinks it, so the secret never sits in the process environment. `BRIDGE_SECRET` in env still works as a fallback (and is needed again if the box restarts the bridge after the file was consumed; have the entrypoint write the file on every start).
+The secret is `HMAC-SHA256(BRIDGE_SECRET_KEY, "bridge|" + dorkId)` (`packages/core/src/bridgeAuth.ts`), with the Worker's key. Prefer **`BRIDGE_SECRET_FILE`**: the bridge reads the file once and unlinks it, so the secret never sits in the process environment. `BRIDGE_SECRET` in env still works as a fallback (and is needed again if the box restarts the bridge after the file was consumed; have the entrypoint write the file on every start).
 
 Exit codes: `0` = clean (SIGTERM/SIGINT, or `connect` was refused with `sleeping`: the backend thinks this box is paused, so do **not**
-restart it); `1` = fatal (the backend answered `forbidden` because the dork was deleted, or `BRIDGE_PORT` could not be bound). Restart policy: restart on a crash or a
+restart it); `1` = fatal (the backend answered `forbidden` because the dork was deleted, or a required variable is missing). Restart policy: restart on a crash or a
 non-zero exit with backoff, never on `0`. On a pause the box is frozen or killed; on resume the entrypoint starts the bridge again and
 the backend re-sends `configure`.
 
@@ -52,24 +55,22 @@ The same binary has other entry points (below): `dorks-bridge credential --sock 
 
 ## Config and env it reads
 
-Required (provided by the box): `DORK_ID` and `BRIDGE_SECRET_FILE` (or `BRIDGE_SECRET`). `BRIDGE_PORT` (default `4748`) is the
-port the bridge listens on, on `127.0.0.1` only; the server sets it, and the local simulator gives each box its own. If the port
-cannot be bound the bridge exits 1.
+Required (provided by the box): `DORK_ID`, `BRIDGE_SECRET_FILE` (or `BRIDGE_SECRET`) and `DORKS_WORKER_URL` (an `http(s)` URL). Without
+them the bridge exits 1.
 
 | Var | Default | Meaning |
 |---|---|---|
 | `CLAUDE_BIN` | `claude` | The CLI binary. Tests point it at `test/fixtures/fake-claude.mjs`. |
 | `CLAUDE_RUN_AS` | _(unset)_ | Unprivileged user to run Claude (and the git clone/checkout) as, via `setpriv`. The bridge must be root. Sets the child's `HOME`/`USER` to that user's. |
-| `DORKS_TRANSPORT` | `ws` | `s2` for a cloud org's box: the bridge talks to s2 and the Worker and listens on no port ([architecture](../../docs/architecture.md), "Cloud sessions"). `BRIDGE_PORT` is then unused. |
-| `DORKS_WORKER_URL` | _(none)_ | The Worker's base URL; required with `DORKS_TRANSPORT=s2`. |
-| `DORKS_LOCAL_BOX` | _(unset)_ | `1` for a local dork's bridge, run by the owner's server on their own computer: no sandbox desktop, and the agent is told where it runs ([local dorks](../../docs/local-dorks.md)). |
-| `DORKS_PARENT_PID` | _(unset)_ | Exit within 2 s of this process (the server that started a local bridge) disappearing. |
+| `DORKS_TRANSPORT` | `s2` | Accepted for compatibility: `s2`, the only transport, or unset. Any other value is refused. |
+| `DORKS_LOCAL_BOX` | _(unset)_ | `1` for a local dork's bridge, run by the Mac app's companion on the owner's computer: no sandbox desktop, and the agent is told where it runs ([local dorks](../../docs/local-dorks.md)). |
+| `DORKS_PARENT_PID` | _(unset)_ | Exit within 2 s of this process (the Mac app's companion, which started a local bridge) disappearing. |
 | `DORKS_PERMISSION_MODE` | `bypassPermissions` | Passed to `--permission-mode`. See "Permission mode". |
 | `DORKS_CLAUDE_ARGS` | _(none)_ | Extra argv for the CLI, whitespace-separated (e.g. `--model sonnet`). |
 | `DORKS_WORKDIR` | `~/work` | Repos are cloned to `<workdir>/<owner>/<repo>`. |
 | `DORKS_SOCK_DIR` | `$XDG_RUNTIME_DIR/dorks-bridge-<DORK_ID>` (`/run/dorks-bridge-<DORK_ID>` as root, else `/tmp/dorks-bridge-<DORK_ID>-<uid>`) | `cred.sock`, the local RPC socket (0600, dir 0700). Never under the home directory: a Boat sandbox restored from a snapshot swaps `/home/user` for the hydrated copy about a minute after boot, and a socket bound before that becomes unreachable |
 | `DORKS_STATE_DIR` | `~/.dorks-bridge` | `messages.log` (ids of user messages and notifications already written, for dedupe across a bridge restart), `claude-settings.json` (the hooks handed to `claude --settings`) and `claude-mcp.json` (the MCP server handed to `claude --mcp-config`), both 0644 so the Claude user can read them and `stop-gate.json` (which Stop-gate conditions were already raised in the session). No secrets. Must survive a pause (it is on the box disk). |
-| `DORKS_GIT_BASE_URL` | `https://github.com` | Clone base: `<base>/<owner>/<repo>.git`. Local/e2e use `file://…`. |
+| `DORKS_GIT_BASE_URL` | `https://github.com` | Clone base: `<base>/<owner>/<repo>.git`. Tests use `file://…`. |
 | `HEARTBEAT_MS` | `30000` | `heartbeat` rpc interval. |
 | `DELTA_BATCH_MS` | `150` | Text deltas are coalesced into one event per window. |
 | `DORKS_BATCH_MS` | `50` | Debounce for sending a batch of other frames. |
@@ -85,17 +86,16 @@ is, optional) passes through.
 ## How it behaves
 
 **Connect / numbering.** The `connect` rpc returns `afterBridgeSeq`; new events are numbered from `max(local, afterBridgeSeq) + 1`.
-The server dials the bridge and redials after a drop (0.5 s to 10 s backoff). Each socket must finish the handshake within 10 s: the
-server's `hello` nonce, the bridge's `auth` with its own nonce and proof, and the server's `auth_ok` with its proof, which the bridge
-checks (closes 1008 if wrong); the secret never crosses the socket. At most 4 sockets may be mid-handshake (more are closed 1013), and
-a newly verified socket replaces the old one (closed 4000). The listener pings every 30 s and drops a socket that misses a pong. An rpc
-waits up to 15 s for a connection before it fails. On every new connection the bridge calls `connect` again
-(idempotent), continues numbering and replays any retained event above the new `afterBridgeSeq`, and the server re-sends the commands
-snapshot. `connect` refused with `sleeping` → exit 0. An rpc answered `forbidden` means the dork is gone: fatal, exit 1.
+`connect` asks the Worker for a grant (an s2 token, the fencing token, the stream names), fences the `events` stream (an older bridge of
+the same session then gets 412 on its next append and stops) and starts the long-poll tail of `commands` from the cursor of the
+first unacked command. The s2 token is renewed 5 minutes before it expires and whenever s2 refuses it. When the tail or an append
+fails for another reason the bridge connects again: new fence, numbering continued, retained events above the new
+`afterBridgeSeq` replayed, and the unacked commands delivered again from the cursor (deduped by id). `connect` refused with
+`sleeping` → exit 0. A call answered `forbidden` means the session is gone: fatal, exit 1.
 
 **Outbound buffer** (`src/outbox.ts`). One ordered queue, one batch in flight. A failed push is retried with capped exponential backoff
 (0.5 s → 30 s, jittered) forever; a batch is never dropped. Delivered events stay in a 2000-event replay window. If the `push` rpc returns
-`{ expectedBseq }` (the server saw a gap), the bridge rewinds to that seq and resends; a plain `{ ok: true }` counts as success. A push answering `{ ok: false, expectedBseq }` is treated as rejected as a whole: only retained *events* from that seq are replayed (control frames that were delivered are never repeated; ones in the rejected batch were never confirmed and are still queued). If `expectedBseq` is older than the replay window the retained events are renumbered from it (the lost ones can never be resent) instead of being retried forever, and if the backend is ahead of everything held the bridge numbers new events above it. `too_many_frames` halves the batch size; `event_too_large` replaces the oversized event with a `{type, truncated:true}` stub keeping its bseq, so one bad event cannot block the stream. Not durable across a bridge *process* crash: the numbering and the
+`{ expectedBseq }` (the backend saw a gap), the bridge rewinds to that seq and resends; a plain `{ ok: true }` counts as success. A push answering `{ ok: false, expectedBseq }` is treated as rejected as a whole: only retained *events* from that seq are replayed (control frames that were delivered are never repeated; ones in the rejected batch were never confirmed and are still queued). If `expectedBseq` is older than the replay window the retained events are renumbered from it (the lost ones can never be resent) instead of being retried forever, and if the backend is ahead of everything held the bridge numbers new events above it. `too_many_frames` halves the batch size; `event_too_large` replaces the oversized event with a `{type, truncated:true}` stub keeping its bseq, so one bad event cannot block the stream. Not durable across a bridge *process* crash: the numbering and the
 session recover from the backend (`afterBridgeSeq`) and `--resume`, but events not yet pushed are lost.
 
 **What is forwarded.** Only what `packages/core/src/normalize.ts` reads: `system/init` (reduced to `session_id`), `system/session_state_changed`,
@@ -142,8 +142,8 @@ set up, so it can clone and push.
 | Method | Params → result |
 |---|---|
 | `token` | `{ host }` → `{ token }`; only for `github.com` (and the clone host). `unavailable` until the first `configure`. |
-| `pr.sub` / `pr.unsub` | `{ repo: "owner/name", number, source?: "auto" \| "agent" }` / `{ repo, number }` → the ref. Validated here, then the `subscribe_pr` / `unsubscribe_pr` rpc; the call waits (≤ 2 s) until the cached list reflects it, so `sub` then `list` reads its own write. A server that does not answer within 10 s gives `unavailable`. |
-| `pr.list` | → `SubscriptionView[]`: the cached copy of the server's `subscriptions` push, which arrives after every (re)connect. Waits ≤ 5 s for the first copy; a malformed list is ignored and the last good one is kept. |
+| `pr.sub` / `pr.unsub` | `{ repo: "owner/name", number, source?: "auto" \| "agent" }` / `{ repo, number }` → the ref. Validated here, then the `subscribe_pr` / `unsubscribe_pr` rpc; the call waits (≤ 2 s) until the cached list reflects it, so `sub` then `list` reads its own write. A backend that does not answer within 10 s gives `unavailable`. |
+| `pr.list` | → `SubscriptionView[]`: the cached copy of the last `subscriptions` command, which comes again after every (re)connect. Waits ≤ 5 s for the first copy; a malformed list is ignored and the last good one is kept. |
 
 | `hook.stop` / `hook.postToolUse` / `hook.sessionStart` | The hook's JSON input (as Claude Code sends it) → the hook's JSON output, or `null` for "no opinion". See "Hooks". |
 
@@ -204,7 +204,7 @@ The same file sets `attribution` to empty, so Claude Code never adds its own `Co
 or PR on any machine; flag settings outrank the user's and the repo's files, so neither can turn it back on (checked with the real CLI).
 
 When `configure` has `codeMode: true`, the file also has `"env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1" }`: [Code Mode](https://code.claude.com/docs/en/code-mode),
-which `claude -p` (2.1.330 or later) turns on only from the env block of `--settings`. The server fixes it per dork at creation, because a
+which `claude -p` (2.1.330 or later) turns on only from the env block of `--settings`. The backend fixes it per dork at creation, because a
 session started in Code Mode resumes only with it on; the bridge writes one file per fast mode × Code Mode combination.
 
 | Hook | What the bridge does |
@@ -286,8 +286,7 @@ including every fail-open path; and `bridge.test.ts` ("autonomy: hooks") runs th
 
 `test/fixtures/fake-gh.mjs` stands in for the real gh in the shim tests (it reports its argv and `GH_TOKEN`, prints what the test asks for and exits
 with the code it is given). The `dorks` and shim tests run the **built bundle** under the names `dorks` / `gh` (symlinks, like the snapshot) against an
-in-process stand-in for the bridge's RPC socket; the bridge-level tests use the fake transport (`subscribePr`, `unsubscribePr`, a settable
-a settable subscriptions list), so none of this needs a server.
+in-process stand-in for the bridge's RPC socket; the bridge-level tests use the fake transport (`subscribePr`, `unsubscribePr`, a settable subscriptions list), so none of this needs a backend. `test/s2.test.ts` runs `S2Transport` against an in-memory s2 and a stand-in Worker.
 
 ### End to end
 
@@ -297,7 +296,7 @@ with real Claude; sessions through the Worker end to end are tested in dorks-clo
 ### Trying it with a real Claude token locally
 
 1. Get a token: `claude setup-token` (needs a Claude subscription) and `export CLAUDE_CODE_OAUTH_TOKEN=...` (or `ANTHROPIC_API_KEY`).
-2. Bridge-level check, no server needed: three short turns (reply, a Bash tool call, then resume in a new bridge process), and one turn proving the hooks
+2. Bridge-level check, no backend needed: three short turns (reply, a Bash tool call, then resume in a new bridge process), and one turn proving the hooks
    (SessionStart's context reaches the model, the Stop gate blocks an unpushed commit exactly once and the turn still ends, a repo hook still runs next to them):
    ```sh
    pnpm --filter @dorks/bridge test live
