@@ -19,6 +19,7 @@ import {
   LightbulbIcon,
   ListTodoIcon,
   LockIcon,
+  MessageCircleQuestionMarkIcon,
   NotebookTextIcon,
   PaletteIcon,
   PencilIcon,
@@ -299,6 +300,7 @@ const COMMAND_ICON: Record<string, LucideIcon> = {
   insights: NotebookTextIcon,
   advisor: LightbulbIcon,
   ship: RocketIcon,
+  btw: MessageCircleQuestionMarkIcon,
 }
 function ItemIcon({ item }: { item: Item }) {
   const Icon = item.group === 'Files' ? FileIcon : item.group === 'Skills' ? SparklesIcon : (COMMAND_ICON[item.name.slice(1)] ?? SquareTerminalIcon)

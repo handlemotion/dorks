@@ -27,7 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel
 import { InputGroup, InputGroupButton } from '@dorks/ui/input-group'
 import { resolveSharedImages } from '../../../components/ChatBlock'
 import { CrewDetails } from '../../../components/CrewDetails'
-import { AGENT_NAMES, SessionChat } from '../../../components/SessionChat'
+import { AGENT_NAMES, SessionChat, SideChatRefusal } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
 import { useVerificationRunRequest } from '../../../components/VerificationCard'
 import { requestPreview } from '../../../components/PreviewCard'
@@ -543,9 +543,11 @@ function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null 
   const [result, setResult] = useState<{ parentId: string; chat: SideChatSummary }>()
   const attempt = useRef<{ parentId: string; text: string; id: string; requestId: string }>(null)
   const send = async (text: string) => {
-    if (dork?.provider === 'antigravity') throw new Error('Antigravity does not support side chats in headless mode.')
-    if (!dork || !hasDetails || dork.mode === 'nerd') throw new Error('Open the session with Chat details to use /btw.')
-    if (dork.state !== 'idle') throw new Error('Use /btw when the main chat is idle.')
+    if (dork?.provider === 'antigravity') throw new SideChatRefusal('Antigravity has no side chats', 'Side chats need Claude or Codex; Antigravity cannot fork a conversation headless.')
+    if (!dork || !hasDetails || dork.mode === 'nerd')
+      throw new SideChatRefusal('Side chats need Chat details', 'A side chat opens as a tab in Chat details. Widen the window or open the chat on its own page.')
+    if (dork.state !== 'idle')
+      throw new SideChatRefusal('Wait for this turn to finish', 'A side chat forks the conversation between turns, so it can start once the main chat is idle. Send /btw again then, or stop the turn.')
     const parentId = dork.id
     const previous = attempt.current
     const request = previous?.parentId === parentId && previous.text === text ? previous : { parentId, text, id: crypto.randomUUID(), requestId: crypto.randomUUID() }
