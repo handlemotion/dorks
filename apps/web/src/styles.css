@@ -340,33 +340,3 @@
 [data-phone-thread] :is(input, textarea, [contenteditable='true']) {
   font-size: max(16px, 1em);
 }
-
-/* Conversation text scrolls beneath the toolbar. Two masked layers keep labels on
-   a legible surface and taper the blur to zero at the toolbar's own bottom edge. */
-.chat-header-material {
-  position: relative;
-  z-index: 2;
-  margin-bottom: -3rem;
-}
-
-.chat-header-material::before,
-.chat-header-material::after {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  content: '';
-}
-
-.chat-header-material::before {
-  background: linear-gradient(to bottom, var(--background), color-mix(in oklab, var(--background) 80%, transparent) 55%, transparent);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
-  mask-image: linear-gradient(to bottom, black 62%, transparent);
-}
-
-.chat-header-material::after {
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  mask-image: linear-gradient(to bottom, black 35%, transparent 85%);
-}

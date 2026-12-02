@@ -186,9 +186,9 @@ pub fn show_main(app: &AppHandle) {
     };
     #[cfg(target_os = "macos")]
     let builder = builder
-        // The web app paints the main pane and onboarding. The docked sidebar exposes the AppKit material.
+        // The web app paints the main pane and onboarding. The docked Sessions sidebar is left clear for the Liquid Glass view the
+        // shell keeps behind the webview (`window::native::set_sidebar_glass`); an NSVisualEffectView here would block that glass.
         .transparent(true)
-        .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Sidebar).build())
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         // The native window shadow, like every other Mac window (docs/desktop.md, "Shadow and border").

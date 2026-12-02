@@ -314,7 +314,6 @@ function sideChatPrompt(text: string): string | undefined {
 export function SessionChat({
   dork,
   compact,
-  underHeader,
   error: extraError,
   onOpenSteps,
   onOpenAgent,
@@ -324,7 +323,6 @@ export function SessionChat({
   dork: DorkView
   onSendSideChat?: (text: string) => Promise<void>
   compact?: boolean
-  underHeader?: boolean
   /** Another action's failure to show over the composer (archive, the page's own controls). */
   error?: string
   /**
@@ -425,11 +423,7 @@ export function SessionChat({
             aria-label="Session transcript"
             className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
           >
-            <MessageScrollerContent
-              data-under-header={underHeader}
-              className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 data-[under-header=true]:pt-18 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`}
-              data-testid="transcript"
-            >
+            <MessageScrollerContent className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`} data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>

@@ -24,6 +24,7 @@ pub fn traffic_light_position() -> LogicalPosition<f64> {
 
 /// Finishes a freshly built (still hidden) main window: mode geometry, then shows it. Main thread.
 pub fn finish(app: &AppHandle, window: &WebviewWindow, mode: WindowMode) {
+    native::install_sidebar_glass(window);
     apply_mode(app, window, mode);
     let _ = window.show();
     if !verification_mode() {
@@ -132,6 +133,14 @@ pub fn set_theme(app: &AppHandle, theme: WindowTheme) -> Result<(), String> {
     Ok(())
 }
 
+/// The `set_sidebar_width` command: the docked Sessions sidebar's width in points, 0 while none shows. The glass behind the webview
+/// takes exactly that column, so the sidebar's clear page pixels sit on it. Main thread.
+pub fn set_sidebar_width(app: &AppHandle, width: f64) {
+    if let Some(window) = app.get_webview_window("main") {
+        native::set_sidebar_glass(&window, if width.is_finite() { width.max(0.0) } else { 0.0 });
+    }
+}
+
 /// Called for the `Focused` event: AppKit can bring hidden buttons back (full screen, theme changes), so re-assert the mode.
 pub fn reassert(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
@@ -209,8 +218,75 @@ fn screens(app: &AppHandle) -> Vec<Rect> {
 
 #[cfg(target_os = "macos")]
 mod native {
-    use objc2_app_kit::{NSAppearanceCustomization, NSWindow, NSWindowButton};
+    use std::cell::RefCell;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyClass;
+    use objc2::msg_send;
+    use objc2_app_kit::{
+        NSAppearanceCustomization, NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+        NSVisualEffectView, NSWindow, NSWindowButton, NSWindowOrderingMode,
+    };
     use tauri::WebviewWindow;
+
+    thread_local! {
+        /// The glass behind the docked sidebar. AppKit objects live on the main thread, and so does this.
+        static SIDEBAR_GLASS: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) };
+    }
+
+    fn ns_window(window: &WebviewWindow) -> Option<&NSWindow> {
+        let ptr = window.ns_window().ok()?;
+        // SAFETY: Tauri hands out the live NSWindow of this window; we only message it on the main thread.
+        (!ptr.is_null()).then(|| unsafe { &*(ptr as *const NSWindow) })
+    }
+
+    /// The sidebar's material. macOS 26 and later: Liquid Glass (`NSGlassEffectView`, looked up at run time so the app still runs on
+    /// older systems), with square corners because the column runs edge to edge. Before that, the classic sidebar vibrancy.
+    fn sidebar_material() -> Retained<NSView> {
+        if let Some(class) = AnyClass::get(c"NSGlassEffectView") {
+            // SAFETY: `+new` on an NSView subclass returns a retained, initialised view; `cornerRadius` is a CGFloat property.
+            let view: Retained<NSView> = unsafe { msg_send![class, new] };
+            let _: () = unsafe { msg_send![&*view, setCornerRadius: 0.0f64] };
+            return view;
+        }
+        // SAFETY: as above; NSVisualEffectView is an NSView.
+        let effect: Retained<NSVisualEffectView> = unsafe { msg_send![AnyClass::get(c"NSVisualEffectView").expect("AppKit"), new] };
+        effect.setMaterial(NSVisualEffectMaterial::Sidebar);
+        effect.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+        effect.setState(NSVisualEffectState::FollowsWindowActiveState);
+        Retained::into_super(effect)
+    }
+
+    /// Puts the (hidden, zero-width) sidebar material under every other view of the window's content: the webview draws over it.
+    pub fn install_sidebar_glass(window: &WebviewWindow) {
+        let Some(content) = ns_window(window).and_then(|w| w.contentView()) else { return };
+        SIDEBAR_GLASS.with_borrow_mut(|slot| {
+            if slot.is_some() {
+                return;
+            }
+            let view = sidebar_material();
+            let mut frame = content.bounds();
+            frame.size.width = 0.0;
+            view.setFrame(frame);
+            view.setHidden(true);
+            // Pinned to the left edge at full height: a window resize keeps its width and stretches its height.
+            view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewHeightSizable | NSAutoresizingMaskOptions::ViewMaxXMargin);
+            content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
+            *slot = Some(view);
+        });
+    }
+
+    pub fn set_sidebar_glass(window: &WebviewWindow, width: f64) {
+        let Some(content) = ns_window(window).and_then(|w| w.contentView()) else { return };
+        SIDEBAR_GLASS.with_borrow(|slot| {
+            let Some(view) = slot else { return };
+            let mut frame = content.bounds();
+            frame.origin.x = 0.0;
+            frame.size.width = width.min(frame.size.width);
+            view.setFrame(frame);
+            view.setHidden(width <= 0.0);
+        });
+    }
 
     /// What AppKit has for the window right now, for the log: shadow, opacity, whether the three buttons are hidden, the
     /// resolved appearance, and the frame in points.
@@ -257,6 +333,8 @@ mod native {
 mod native {
     use tauri::WebviewWindow;
 
+    pub fn install_sidebar_glass(_: &WebviewWindow) {}
+    pub fn set_sidebar_glass(_: &WebviewWindow, _: f64) {}
     pub fn set_traffic_lights_hidden(_: &WebviewWindow, _: bool) {}
     pub fn describe(_: &WebviewWindow) -> String {
         "n/a".into()

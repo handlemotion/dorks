@@ -23,7 +23,7 @@ rounded:
 spacing:
   edge: 20px                          # chat title and composer share one edge; the transcript is indented to 30px
   bar: "40px rows, 30px buttons and tabs, 5px around them"
-elevation: none                       # no shadows or glows except the dropdown menu's soft shadow; blur only in conversation headers and the lightbox
+elevation: none                       # no shadows, glows or blur, except the dropdown menu's soft shadow and the lightbox's backdrop (85% background over a blur)
 ---
 
 # Dorks design
@@ -40,8 +40,12 @@ Rules that tooling enforces live in `AGENTS.md` and `packages/ui/README.md`; thi
   remembered) | page. While it is collapsed, hovering its toggle peeks it: the sidebar slides 16px and fades in above the page (a
   hairline on its right edge, nothing under it moves) so a page can be picked without opening it, and slides away when the pointer
   leaves, a row is picked or Escape is pressed. The divider is the resize handle. Phones get shadcn's sheet instead.
-  The Sessions sidebar uses the macOS sidebar material while docked and a solid neutral fill in the web app, sheet, and peek.
-  In light mode the selected row is white. Nerds are a horizontal strip of circular status links with names on hover and focus.
+  The Sessions sidebar sits on the Mac app's Liquid Glass while docked (the shell's native glass behind its column, the classic
+  sidebar vibrancy before macOS 26) and a solid neutral fill in the web app, sheet, and peek.
+  In light mode the selected row is white. There are no Sessions or Nerds headers: Nerds are a horizontal strip of circular
+  status links with names on hover and focus, ending in a dashed, unfilled plus circle that starts a new one (five of them while
+  there are none); sessions follow, grouped by build and repository, and a right-click on a group header holds New session,
+  All sessions, Archived sessions and Customize sidebar.
 - **Chat:** `ChatSplit` puts the chat and Chat details side by side (chat 600px by default, details everything else, both at least 360px; on window resize the sidebar and the chat keep their widths and details absorbs the change; a click on the handle snaps the chat back to 600px). Details
   run the full height, flush to the window's right edge, with no card or outer border: one full-height hairline (`border-l`) separates
   them from the chat, and the resize handle sits on it. Details hide below `lg`.
@@ -66,7 +70,9 @@ Rules that tooling enforces live in `AGENTS.md` and `packages/ui/README.md`; thi
   own page, the dork kept as the header's crumb and the sidebar's active row.
 - **Edges:** the page title and the composer start 20px from the column's edge (the composer 20px from the bottom too); the transcript
   is indented to 30px, a step in from both, so messages read as the content between them. The transcript keeps `max-w-3xl`.
-- **Headers** are 48px, one line, the title in regular 13px. No subtitles, no badges. Conversation headers use a progressive blur within the 48px bar as messages scroll behind it. Other headers use a full-width divider.
+- **Headers** are 48px, one line, the title in regular 13px, on a solid fill with a full-width bottom divider. No subtitles, no badges.
+  The chat header ends with quiet menu buttons for what the session works on and tracks: its branch (repository, copy, GitHub) and,
+  when there are any, its to-dos and pull requests. The whole bar moves the window in the Mac app; only its controls don't.
 
 ## Bars and alignment (Chat details)
 
@@ -152,7 +158,7 @@ motion. No animation on tab switches, no layout shifts.
 ## Don't
 
 - Anything the settings kit's README lists under Not (a Save above a section, a button in a title row, a text-only button, a section for one row, a bespoke toast).
-- Shadows (outside dropdown menus), glows, blur (outside conversation headers and the lightbox's backdrop), gradients, glass.
+- Shadows (outside dropdown menus), glows, blur (outside the lightbox's backdrop), gradients, glass (outside the Mac app's docked sidebar).
 - A third font size, or `font-semibold`/`font-bold`.
 - Pills (except onboarding's step buttons) or radii other than the ones above.
 - Cards inside panels, islands on islands, borders around sections.

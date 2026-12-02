@@ -84,6 +84,13 @@ pub fn set_window_theme(app: AppHandle, theme: WindowTheme) -> Result<(), String
     window::set_theme(&app, theme)
 }
 
+/// The docked Sessions sidebar's width in points (0 while it is collapsed or another page shows): the shell sizes the sidebar's
+/// Liquid Glass to that column. Not `async`, for the same main-thread reason as `set_window_mode`.
+#[tauri::command]
+pub fn set_sidebar_width(app: AppHandle, width: f64) {
+    window::set_sidebar_width(&app, width)
+}
+
 /// Where the in-app update stands (see `updater.rs`); `dorks://update` carries every change.
 #[tauri::command]
 pub fn update_status(updater: State<'_, Updater>) -> UpdateStatus {

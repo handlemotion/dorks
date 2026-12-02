@@ -1,5 +1,5 @@
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLinkProps, useLocation } from '@tanstack/react-router'
+import { Link, useLinkProps, useLocation, useNavigate } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
 import type { DorkLocation, DorkState } from '@dorks/shared'
 import type { BuildView, Usage } from '@dorks/client'
@@ -25,6 +25,7 @@ import { HERE, LOCATION_ICONS } from './LocationMenu'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
 import { useRowHover } from './useRowHover'
+import { openContextMenu } from '../lib/contextMenu'
 import { groupIsVisible, SessionGroupsDialog, useSessionGroupVisibility, type GroupVisibility, type SessionGroupOption } from './SessionGroupsDialog'
 
 const PR_NUMBER = /\/pull\/(\d+)/
@@ -182,6 +183,36 @@ const PAGES = [
 type SessionSearch = { repo?: string; buildId?: string | null; location?: DorkLocation; mode?: 'nerd' }
 type SessionAction = { search: SessionSearch; label: string }
 
+/**
+ * Empty places in the Nerds strip: dashed, unfilled circles with a plus, each starting a new nerd. Five while there are none, so the
+ * strip reads as room for them; one after the nerds once there are some.
+ */
+function NewNerdSlots({ count }: { count: number }) {
+  const { isMobile, setOpenMobile } = useSidebar()
+  const link = useLinkProps({
+    to: '/dorks',
+    search: { mode: 'nerd' },
+    onClick: () => {
+      if (isMobile) setOpenMobile(false)
+    },
+    state: (prev) => ({ ...prev, visit: Date.now() }),
+  })
+  return Array.from({ length: count }, (_, i) => (
+    <a
+      key={i}
+      {...link}
+      // One stop for the keyboard and screen readers; the rest are the same link, for the pointer.
+      aria-label={i === 0 ? 'New nerd' : undefined}
+      aria-hidden={i === 0 ? undefined : true}
+      tabIndex={i === 0 ? undefined : -1}
+      title="New nerd"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/35 text-muted-foreground/60 transition-colors outline-offset-2 hover:border-muted-foreground/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <PlusIcon aria-hidden className="size-3.5" />
+    </a>
+  ))
+}
+
 function NewSessionLink({
   search = {},
   label = search.mode === 'nerd' ? 'New nerd' : 'New session',
@@ -303,7 +334,7 @@ export function AppSidebarView({
     <Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className={isMobile ? undefined : 'h-full w-full'}>
       <div data-app-sidebar className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">
         {/* The title bar: the traffic lights and the floating toggle (AppFrame) sit over its start, back and forward at its end. */}
-        <div data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-0.5 pr-1.5" style={{ paddingLeft: isMobile ? 6 : TITLEBAR_AFTER_TOGGLE }}>
+        <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 items-center gap-0.5 pr-1.5" style={{ paddingLeft: isMobile ? 6 : TITLEBAR_AFTER_TOGGLE }}>
           <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
           {!isMobile && <HistoryButtons />}
         </div>
@@ -328,16 +359,9 @@ export function AppSidebarView({
                 </Link>
               ))}
             </nav>
-            <nav aria-label="Nerds" className="flex shrink-0 flex-col gap-0.5">
-              <div className={cn(SIDEBAR_SECTION, 'justify-between pr-1 font-medium text-foreground')}>
-                <span>Nerds</span>
-                <NewSessionLink search={{ mode: 'nerd' }} icon alwaysVisible />
-              </div>
-              {nerds.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto px-2 py-1">
-                  <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} spheres />
-                </div>
-              )}
+            <nav aria-label="Nerds" className="flex shrink-0 items-center gap-2 overflow-x-auto px-2 py-1">
+              {nerds.length > 0 && <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} spheres />}
+              <NewNerdSlots count={nerds.length > 0 ? 1 : 5} />
             </nav>
             <SessionsSection
               key={sessionGroupsKey}
@@ -410,6 +434,9 @@ function SessionsSection({
   listProps: Omit<React.ComponentProps<typeof ChatList>, 'chats'>
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
+  const navigate = useNavigate()
+  const [customizing, setCustomizing] = useState(false)
+  const noFocus = useRef<HTMLButtonElement>(null)
   const [visibility, saveVisibility] = useSessionGroupVisibility(storageKey)
   const sortedBuilds = builds
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
@@ -428,22 +455,38 @@ function SessionsSection({
   const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
   const listFor = (id: string, list: Chat[]) => <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${id}`} />
   const search = focusedSessionSearch(focused, builds) ?? lastBuildSearch ?? {}
+  const go = (to: '/dorks' | '/sessions', opts: { search?: SessionSearch; hash?: string }) => {
+    if (isMobile) setOpenMobile(false)
+    void navigate({ to, ...opts, state: (prev) => ({ ...prev, visit: Date.now(), sessionsVisit: Date.now() }) })
+  }
+  // A group header's right-click menu holds what the Sessions header used to: its new session, the session lists and Customize.
+  const groupMenu = (add?: SessionAction) => (event: React.MouseEvent) =>
+    openContextMenu(event, [
+      ...(add ? [{ label: add.label, onSelect: () => go('/dorks', { search: add.search }) }, 'separator' as const] : []),
+      { label: 'All sessions', onSelect: () => go('/sessions', { hash: '' }) },
+      { label: 'Archived sessions', onSelect: () => go('/sessions', { hash: 'archived' }) },
+      'separator',
+      { label: 'Customize sidebar', onSelect: () => setCustomizing(true) },
+    ])
   return (
-    <Group
-      {...groupState('sessions')}
-      label="Sessions"
-      emphasized
-      action={<SessionsMenu builds={sortedBuilds.map(({ option }) => option)} repos={options} visibility={visibility} onSave={saveVisibility} />}
-      add={{ search, label: 'New session' }}
-      contentClassName="gap-4"
-    >
+    <div className="flex shrink-0 flex-col gap-4">
+      {customizing && (
+        <SessionGroupsDialog
+          builds={sortedBuilds.map(({ option }) => option)}
+          repos={options}
+          visibility={visibility}
+          onSave={saveVisibility}
+          onClose={() => setCustomizing(false)}
+          menuRef={noFocus}
+        />
+      )}
       {loaded && groups.length === 0 && visibleBuilds.length === 0 && <NewSessionLink search={search} secondary />}
       {visibleBuilds.map(({ build, option: { id: key } }) => {
         const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
         const search: SessionSearch = { buildId: build.id, location: 'cloud' }
         const add = build.image && build.repos.length > 0 ? { search, label: `New session in ${build.name}` } : undefined
         return (
-          <Group key={key} {...groupState(key)} label={build.name} add={add}>
+          <Group key={key} {...groupState(key)} label={build.name} add={add} onContextMenu={groupMenu(add)}>
             {list.length > 0 || !loaded ? (
               listFor(key, list)
             ) : add ? (
@@ -469,52 +512,13 @@ function SessionsSection({
             title={repo ? `${repo}${where}` : undefined}
             navLabel={`${repo || 'Other chats'}${where}`}
             add={repo ? { search, label: `New session in ${repo}${where}` } : undefined}
+            onContextMenu={groupMenu(repo ? { search, label: `New session in ${repo}${where}` } : undefined)}
           >
             {list.length === 0 ? <NewSessionLink search={search} secondary /> : listFor(key, list)}
           </Group>
         )
       })}
-    </Group>
-  )
-}
-
-function SessionsMenu({
-  builds,
-  repos,
-  visibility,
-  onSave,
-}: {
-  builds: SessionGroupOption[]
-  repos: SessionGroupOption[]
-  visibility: GroupVisibility
-  onSave: (visibility: GroupVisibility) => void
-}) {
-  const { isMobile, setOpenMobile } = useSidebar()
-  const [customizing, setCustomizing] = useState(false)
-  const menuRef = useRef<HTMLButtonElement>(null)
-  const closeSidebar = () => {
-    if (isMobile) setOpenMobile(false)
-  }
-  const visit = () => ({ sessionsVisit: Date.now() })
-  return (
-    <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger render={<Button ref={menuRef} variant="ghost" size="icon-sm" className={SIDEBAR_ICON_BUTTON} aria-label="Sessions menu" />}>
-          <EllipsisIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
-            All sessions
-          </DropdownMenuLinkItem>
-          <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="archived" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
-            Archived sessions
-          </DropdownMenuLinkItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setCustomizing(true)}>Customize sidebar</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {customizing && <SessionGroupsDialog builds={builds} repos={repos} visibility={visibility} onSave={onSave} onClose={() => setCustomizing(false)} menuRef={menuRef} />}
-    </>
+    </div>
   )
 }
 
@@ -532,6 +536,7 @@ function Group({
   action,
   open,
   onOpenChange,
+  onContextMenu,
   emphasized,
   contentClassName = 'gap-0.5',
   children,
@@ -550,12 +555,14 @@ function Group({
   action?: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The header's right-click menu. */
+  onContextMenu?: (event: React.MouseEvent) => void
   children: ReactNode
 }) {
   const hasContent = Children.count(children) > 0
   return (
     <Collapsible data-group={id} open={open} onOpenChange={onOpenChange} render={<nav aria-label={navLabel ?? label} className="flex shrink-0 flex-col gap-0.5" />}>
-      <div className={cn(SIDEBAR_SECTION, 'group/section pr-1 pl-0', emphasized && 'font-medium text-foreground')} title={title}>
+      <div className={cn(SIDEBAR_SECTION, 'group/section pr-1 pl-0', emphasized && 'font-medium text-foreground')} title={title} onContextMenu={onContextMenu}>
         {hasContent ? (
           <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             {Icon && <Icon aria-hidden className="size-3 shrink-0" />}

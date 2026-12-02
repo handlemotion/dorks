@@ -158,7 +158,7 @@ function SideChatHistory({ chat, draft, awake, error, onRetry, wakeButton }: { c
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller>
         <MessageScrollerViewport aria-label="Side chat">
-          <MessageScrollerContent className="w-full gap-6 px-6 pt-18 pb-8">
+          <MessageScrollerContent className="w-full gap-6 px-6 pt-6 pb-8">
             <ChatMessages blocks={blocks} />
             {error && (
               <p role="status" className="text-sm text-muted-foreground">

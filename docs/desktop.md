@@ -46,6 +46,7 @@ Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke
 | `restart_server()` | restart now, reset the failure history |
 | `open_data_dir()` | reveal the app directory in Finder |
 | `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch |
+| `set_sidebar_width(width)` | the docked Sessions sidebar's width in px (0 while none shows); the shell sizes the Liquid Glass behind the webview to that column (`NSGlassEffectView` on macOS 26+, sidebar vibrancy before) |
 | `set_window_theme("light" \| "dark" \| "system")` | the window appearance (title bar, `prefers-color-scheme`, the colour behind the page); remembered |
 | `update_status()` | where the in-app update stands (see "Updates"); `dorks://update` carries every change |
 | `install_update()` | download and install the offered update, stop the server and relaunch; returns only if it failed |
@@ -64,10 +65,10 @@ The window is opaque: the page paints its own background (`--app`). Before the p
 | On `<html>` | Value |
 |---|---|
 | `data-window-mode` | `onboarding` or `app` |
-| `data-native-sidebar` | Present on macOS, where the docked Sessions sidebar reveals the native sidebar material |
+| `data-native-sidebar` | Present on macOS, where the docked Sessions sidebar is clear over the shell's sidebar glass (`set_sidebar_width`) |
 | `--titlebar-inset-left` | px to keep free at the left of the header for the traffic lights (78px in `app`, 0 in `onboarding`) |
 
-The title bar is an overlay: the page extends under it, so there is no native title bar to drag. Make the header a drag region with `data-tauri-drag-region` on the element (not on its interactive children), and start the header's own content at `var(--titlebar-inset-left)`. Double-clicking the region zooms the window. The permissions this needs (`core:window:allow-start-dragging`, `allow-internal-toggle-maximize`, `allow-toggle-maximize`) are in `capabilities/default.json`.
+The title bar is an overlay: the page extends under it, so there is no native title bar to drag. Make each top bar a drag region with `data-tauri-drag-region="deep"` on the bar: a press anywhere in it drags the window except on its controls (buttons, links, tabs, fields), which Tauri skips. A bare `data-tauri-drag-region` only answers presses on the element itself, not on its titles or spacers. Start the header's own content at `var(--titlebar-inset-left)`. Double-clicking the region zooms the window. The permissions this needs (`core:window:allow-start-dragging`, `allow-internal-toggle-maximize`, `allow-toggle-maximize`) are in `capabilities/default.json`.
 
 **Modes.** Call `set_window_mode` as soon as the app knows which it is in (at boot, and again if setup completes or is undone):
 
