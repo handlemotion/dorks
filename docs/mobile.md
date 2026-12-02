@@ -146,8 +146,9 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   tab, labeled by number. New tab lists the session’s pull requests and can reopen a closed tab.
 - **Chat**: the new-session form uses native menus and the photo library. An open session loads the same transcript, composer,
   cards and Chat details as desktop from a bundled local document. Chat details opens full-screen at phone widths. Progress, previews,
-  Verification, files and pull request panels use the desktop controls. The phone's composer provides a button for queueing without
-  a hardware keyboard.
+  Verification, files and pull request panels use the desktop controls. On iPhone the +, model, microphone and send pill share one
+  row in both composers. Model settings include effort. In a running chat, the + menu can queue a draft. The microphone uses
+  on-device speech recognition and puts the transcript in the draft for editing before sending.
 - **Session transport**: the shared `@dorks/client` in the thread reads the newest history first and follows the same s2 streams.
   A scoped bridge uses Expo fetch for workspace requests, protected images and s2 reads. It passes stream chunks as they arrive, keeps
   account credentials native and reopens the streams when the app returns to the foreground. Previews run in sandboxed iframes.

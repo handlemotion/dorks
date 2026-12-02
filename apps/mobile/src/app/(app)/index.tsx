@@ -84,18 +84,28 @@ function useNewChatOptions(settings?: Settings) {
   const menu = (
     <>
       <RepoMenu repos={github?.repos ?? []} value={chosenRepo} onChange={setRepo} />
-      <AgentMenu
-        provider={provider}
-        onChange={(choice) => {
-          setProvider(choice);
-          setModel({ model: null, effort: null });
-        }}
-      />
-      <ModelMenu choices={modelsFor(provider, settings)} model={model.model ?? undefined} effort={model.effort ?? undefined} onChange={(m, e) => setModel({ model: m, effort: e })} />
       <BuildMenu builds={builds} value={chosenBuild} onChange={setBuildId} />
     </>
   );
-  return { provider, chosenRepo, chosenBuild, model, menu };
+  const modelMenu = (
+    <ModelMenu
+      choices={modelsFor(provider, settings)}
+      model={model.model ?? undefined}
+      effort={model.effort ?? undefined}
+      onChange={(m, e) => setModel({ model: m, effort: e })}
+      agent={AGENTS[provider]}
+      agentMenu={
+        <AgentMenu
+          provider={provider}
+          onChange={(choice) => {
+            setProvider(choice);
+            setModel({ model: null, effort: null });
+          }}
+        />
+      }
+    />
+  );
+  return { provider, chosenRepo, chosenBuild, model, menu, modelMenu };
 }
 
 function AgentMenu({ provider, onChange }: { provider: Agent; onChange: (choice: Agent) => void }) {
@@ -114,7 +124,7 @@ function NewChat() {
   const { setDorkId } = useCurrentChat();
   const { data: settings, error: settingsError } = useSettingsState();
   const { live } = useConnection();
-  const { chosenRepo, chosenBuild, provider, model, menu } = useNewChatOptions(settings);
+  const { chosenRepo, chosenBuild, provider, model, menu, modelMenu } = useNewChatOptions(settings);
   const error = settingsError?.message ?? (live === "offline" ? "Reconnecting to the workspace…" : undefined);
 
   const start = async (message: string) => {
@@ -145,7 +155,7 @@ function NewChat() {
         {settings && <WorkspaceSetup settings={settings} />}
         <RecentChats onOpen={setDorkId} />
       </ScrollView>
-      <Composer busy={false} onSend={start} menu={menu} />
+      <Composer busy={false} onSend={start} menu={menu} modelMenu={modelMenu} />
     </ChatPage>
   );
 }

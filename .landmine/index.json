@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "generator": "landmines@0.2.2",
-  "generatedAt": "2026-12-02T17:43:51.656Z",
+  "generatedAt": "2026-12-02T18:27:53.908Z",
   "lockfiles": [
     "pnpm-lock.yaml"
   ],
@@ -20,7 +20,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:31.724Z",
+      "fetchedAt": "2026-12-02T18:26:16.317Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/language-tools/astro-check"
     },
@@ -38,7 +38,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:31.790Z",
+      "fetchedAt": "2026-12-02T18:26:16.369Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/integrations/react"
     },
@@ -56,7 +56,7 @@
         "unaffected": 0,
         "incidental": 9
       },
-      "fetchedAt": "2026-12-02T17:39:31.793Z",
+      "fetchedAt": "2026-12-02T18:26:16.371Z",
       "repo": "mui/base-ui",
       "repoDirectory": "packages/react"
     },
@@ -74,7 +74,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:31.795Z",
+      "fetchedAt": "2026-12-02T18:26:16.372Z",
       "repo": "better-auth/better-auth",
       "repoDirectory": "packages/expo"
     },
@@ -92,7 +92,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:39:34.475Z",
+      "fetchedAt": "2026-12-02T18:26:20.091Z",
       "repo": "changesets/changesets",
       "repoDirectory": "packages/changelog-github"
     },
@@ -110,7 +110,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:39:34.579Z",
+      "fetchedAt": "2026-12-02T18:26:20.631Z",
       "repo": "changesets/changesets",
       "repoDirectory": "packages/cli"
     },
@@ -128,7 +128,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:35.779Z",
+      "fetchedAt": "2026-12-02T18:26:23.765Z",
       "repo": "cloudflare/workerd"
     },
     {
@@ -145,7 +145,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:38.214Z",
+      "fetchedAt": "2026-12-02T18:26:25.446Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -162,7 +162,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:38.354Z",
+      "fetchedAt": "2026-12-02T18:26:26.516Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -179,7 +179,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:39.192Z",
+      "fetchedAt": "2026-12-02T18:26:27.429Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -196,7 +196,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:40.672Z",
+      "fetchedAt": "2026-12-02T18:26:28.840Z",
       "repo": "expo/google-fonts",
       "repoDirectory": "font-packages/inter"
     },
@@ -214,7 +214,7 @@
         "unaffected": 0,
         "incidental": 6
       },
-      "fetchedAt": "2026-12-02T17:39:40.673Z",
+      "fetchedAt": "2026-12-02T18:26:28.840Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-ui"
     },
@@ -232,7 +232,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:40.673Z",
+      "fetchedAt": "2026-12-02T18:26:28.844Z",
       "repo": "fontsource/font-files",
       "repoDirectory": "fonts/variable/geist"
     },
@@ -250,7 +250,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:40.897Z",
+      "fetchedAt": "2026-12-02T18:26:30.104Z",
       "repo": "fontsource/font-files",
       "repoDirectory": "fonts/variable/geist-mono"
     },
@@ -268,7 +268,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:42.439Z",
+      "fetchedAt": "2026-12-02T18:26:30.984Z",
       "repo": "lucasmarkes/hairline",
       "repoDirectory": "packages/hairline"
     },
@@ -286,7 +286,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:39:42.439Z",
+      "fetchedAt": "2026-12-02T18:26:31.624Z",
       "repo": "modelcontextprotocol/typescript-sdk"
     },
     {
@@ -303,7 +303,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:42.539Z",
+      "fetchedAt": "2026-12-02T18:26:32.851Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -320,7 +320,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:42.753Z",
+      "fetchedAt": "2026-12-02T18:26:32.851Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -337,7 +337,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:42.800Z",
+      "fetchedAt": "2026-12-02T18:26:33.060Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -354,7 +354,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:43.018Z",
+      "fetchedAt": "2026-12-02T18:26:33.079Z",
       "repo": "arturbien/ramka",
       "repoDirectory": "packages/ramka"
     },
@@ -372,7 +372,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:43.036Z",
+      "fetchedAt": "2026-12-02T18:26:33.303Z",
       "repo": "ridemountainpig/svgl-react"
     },
     {
@@ -389,7 +389,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:43.845Z",
+      "fetchedAt": "2026-12-02T18:26:33.745Z",
       "repo": "shadcn-ui/lint",
       "repoDirectory": "packages/lint"
     },
@@ -407,7 +407,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:45.540Z",
+      "fetchedAt": "2026-12-02T18:26:35.841Z",
       "repo": "shadcn-ui/ui",
       "repoDirectory": "packages/react"
     },
@@ -425,7 +425,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:45.676Z",
+      "fetchedAt": "2026-12-02T18:26:35.957Z",
       "repo": "tailwindlabs/tailwindcss",
       "repoDirectory": "packages/@tailwindcss-vite"
     },
@@ -443,7 +443,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:46.188Z",
+      "fetchedAt": "2026-12-02T18:26:37.071Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/react-router"
     },
@@ -461,7 +461,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:47.056Z",
+      "fetchedAt": "2026-12-02T18:26:37.721Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/router-cli"
     },
@@ -479,7 +479,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:47.951Z",
+      "fetchedAt": "2026-12-02T18:26:38.909Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/router-plugin"
     },
@@ -497,7 +497,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-02T17:39:48.596Z",
+      "fetchedAt": "2026-12-02T18:26:39.967Z",
       "repo": "tauri-apps/tauri"
     },
     {
@@ -514,7 +514,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:43:49.187Z",
+      "fetchedAt": "2026-12-02T18:26:40.655Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -531,7 +531,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:43:49.187Z",
+      "fetchedAt": "2026-12-02T18:26:40.655Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -548,7 +548,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:43:49.187Z",
+      "fetchedAt": "2026-12-02T18:26:40.655Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -565,7 +565,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:43:49.187Z",
+      "fetchedAt": "2026-12-02T18:26:40.655Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -582,7 +582,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:43:49.187Z",
+      "fetchedAt": "2026-12-02T18:26:40.655Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -599,7 +599,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:43:49.188Z",
+      "fetchedAt": "2026-12-02T18:26:40.655Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -616,7 +616,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:49.463Z",
+      "fetchedAt": "2026-12-02T18:26:40.655Z",
       "repo": "vitejs/vite-plugin-react",
       "repoDirectory": "packages/plugin-react"
     },
@@ -634,7 +634,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:49.522Z",
+      "fetchedAt": "2026-12-02T18:26:41.110Z",
       "repo": "voidzero-dev/vite-plus",
       "repoDirectory": "packages/core"
     },
@@ -652,7 +652,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:50.385Z",
+      "fetchedAt": "2026-12-02T18:26:42.165Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/astro"
     },
@@ -670,7 +670,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:51.506Z",
+      "fetchedAt": "2026-12-02T18:26:43.470Z",
       "repo": "beatgammit/base64-js"
     },
     {
@@ -687,7 +687,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:51.625Z",
+      "fetchedAt": "2026-12-02T18:26:43.627Z",
       "repo": "better-auth/better-auth",
       "repoDirectory": "packages/better-auth"
     },
@@ -705,7 +705,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:52.830Z",
+      "fetchedAt": "2026-12-02T18:26:44.524Z",
       "repo": "joe-bell/cva"
     },
     {
@@ -722,7 +722,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:52.937Z",
+      "fetchedAt": "2026-12-02T18:26:45.354Z",
       "repo": "dip/cmdk",
       "repoDirectory": "cmdk"
     },
@@ -740,7 +740,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:53.592Z",
+      "fetchedAt": "2026-12-02T18:26:46.579Z",
       "repo": "shadcn-ui/cn",
       "repoDirectory": "packages/cn"
     },
@@ -758,7 +758,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:54.984Z",
+      "fetchedAt": "2026-12-02T18:26:48.058Z",
       "repo": "Effect-TS/effect",
       "repoDirectory": "packages/effect"
     },
@@ -776,7 +776,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:55.382Z",
+      "fetchedAt": "2026-12-02T18:26:48.518Z",
       "repo": "Effect-TS/effect",
       "repoDirectory": "packages/effect"
     },
@@ -794,7 +794,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:55.800Z",
+      "fetchedAt": "2026-12-02T18:26:49.397Z",
       "repo": "evanw/esbuild"
     },
     {
@@ -811,7 +811,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:39:56.110Z",
+      "fetchedAt": "2026-12-02T18:26:50.419Z",
       "repo": "evanw/esbuild"
     },
     {
@@ -828,7 +828,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-02T17:39:57.354Z",
+      "fetchedAt": "2026-12-02T18:26:51.880Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo"
     },
@@ -846,7 +846,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-02T17:39:57.995Z",
+      "fetchedAt": "2026-12-02T18:26:53.544Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-apple-authentication"
     },
@@ -864,7 +864,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:39:58.336Z",
+      "fetchedAt": "2026-12-02T18:26:53.590Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-application"
     },
@@ -882,7 +882,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-02T17:40:00.449Z",
+      "fetchedAt": "2026-12-02T18:26:56.361Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-asset"
     },
@@ -900,7 +900,7 @@
         "unaffected": 0,
         "incidental": 6
       },
-      "fetchedAt": "2026-12-02T17:40:01.367Z",
+      "fetchedAt": "2026-12-02T18:26:57.133Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-constants"
     },
@@ -918,7 +918,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-02T17:40:01.736Z",
+      "fetchedAt": "2026-12-02T18:26:57.779Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-dev-client"
     },
@@ -936,7 +936,7 @@
         "unaffected": 0,
         "incidental": 14
       },
-      "fetchedAt": "2026-12-02T17:40:04.183Z",
+      "fetchedAt": "2026-12-02T18:26:59.916Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-file-system"
     },
@@ -954,7 +954,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-02T17:40:04.184Z",
+      "fetchedAt": "2026-12-02T18:26:59.917Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-glass-effect"
     },
@@ -972,7 +972,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:40:04.901Z",
+      "fetchedAt": "2026-12-02T18:27:00.691Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-haptics"
     },
@@ -990,7 +990,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-02T17:40:05.140Z",
+      "fetchedAt": "2026-12-02T18:27:00.737Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-image"
     },
@@ -1008,7 +1008,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-02T17:40:06.404Z",
+      "fetchedAt": "2026-12-02T18:27:02.461Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-image-picker"
     },
@@ -1026,7 +1026,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-02T17:40:07.439Z",
+      "fetchedAt": "2026-12-02T18:27:03.559Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-linking"
     },
@@ -1044,7 +1044,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-02T17:40:08.397Z",
+      "fetchedAt": "2026-12-02T18:27:03.929Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-network"
     },
@@ -1062,7 +1062,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:09.457Z",
+      "fetchedAt": "2026-12-02T18:27:05.184Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-router"
     },
@@ -1080,9 +1080,26 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-02T17:40:09.737Z",
+      "fetchedAt": "2026-12-02T18:27:05.539Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-secure-store"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-speech-recognition",
+      "version": "58.1.0",
+      "dev": false,
+      "status": "ok",
+      "searchHits": 0,
+      "verified": 0,
+      "landmines": 0,
+      "dropped": {
+        "unverified": 0,
+        "unaffected": 0,
+        "incidental": 0
+      },
+      "fetchedAt": "2026-12-02T18:27:05.664Z",
+      "repo": "jamsch/expo-speech-recognition"
     },
     {
       "ecosystem": "npm",
@@ -1098,7 +1115,7 @@
         "unaffected": 0,
         "incidental": 14
       },
-      "fetchedAt": "2026-12-02T17:40:09.901Z",
+      "fetchedAt": "2026-12-02T18:27:06.525Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-splash-screen"
     },
@@ -1116,7 +1133,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-02T17:40:10.864Z",
+      "fetchedAt": "2026-12-02T18:27:07.405Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-status-bar"
     },
@@ -1134,7 +1151,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-02T17:40:11.403Z",
+      "fetchedAt": "2026-12-02T18:27:07.893Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-symbols"
     },
@@ -1152,7 +1169,7 @@
         "unaffected": 1,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-02T17:40:11.775Z",
+      "fetchedAt": "2026-12-02T18:27:08.066Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-updates"
     },
@@ -1170,7 +1187,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-02T17:40:12.212Z",
+      "fetchedAt": "2026-12-02T18:27:08.537Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-web-browser"
     },
@@ -1188,7 +1205,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:12.671Z",
+      "fetchedAt": "2026-12-02T18:27:08.595Z",
       "repo": "honojs/hono"
     },
     {
@@ -1205,7 +1222,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:12.852Z",
+      "fetchedAt": "2026-12-02T18:27:09.018Z",
       "repo": "devanshranjan10/landmines"
     },
     {
@@ -1222,7 +1239,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:15.408Z",
+      "fetchedAt": "2026-12-02T18:27:11.827Z",
       "repo": "darkroomengineering/lenis"
     },
     {
@@ -1239,7 +1256,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:15.532Z",
+      "fetchedAt": "2026-12-02T18:27:11.906Z",
       "repo": "lucide-icons/lucide",
       "repoDirectory": "packages/lucide-react"
     },
@@ -1257,7 +1274,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:40:16.199Z",
+      "fetchedAt": "2026-12-02T18:27:12.737Z",
       "repo": "mermaid-js/mermaid"
     },
     {
@@ -1274,7 +1291,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:16.318Z",
+      "fetchedAt": "2026-12-02T18:27:13.404Z",
       "repo": "cloudflare/workers-sdk",
       "repoDirectory": "packages/miniflare"
     },
@@ -1292,7 +1309,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:17.541Z",
+      "fetchedAt": "2026-12-02T18:27:15.024Z",
       "repo": "qq15725/modern-screenshot"
     },
     {
@@ -1309,7 +1326,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:17.818Z",
+      "fetchedAt": "2026-12-02T18:27:15.564Z",
       "repo": "motiondivision/motion"
     },
     {
@@ -1326,7 +1343,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:18.418Z",
+      "fetchedAt": "2026-12-02T18:27:16.162Z",
       "repo": "pacocoursey/next-themes"
     },
     {
@@ -1343,7 +1360,7 @@
         "unaffected": 1,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:40:18.665Z",
+      "fetchedAt": "2026-12-02T18:27:17.872Z",
       "repo": "react/react",
       "repoDirectory": "packages/react"
     },
@@ -1361,7 +1378,7 @@
         "unaffected": 1,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:40:20.030Z",
+      "fetchedAt": "2026-12-02T18:27:18.490Z",
       "repo": "react/react",
       "repoDirectory": "packages/react-dom"
     },
@@ -1379,7 +1396,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:40:20.086Z",
+      "fetchedAt": "2026-12-02T18:27:18.907Z",
       "repo": "aidenybai/react-grab"
     },
     {
@@ -1396,7 +1413,7 @@
         "unaffected": 1,
         "incidental": 15
       },
-      "fetchedAt": "2026-12-02T17:40:22.321Z",
+      "fetchedAt": "2026-12-02T18:27:20.589Z",
       "repo": "react/react-native",
       "repoDirectory": "packages/react-native"
     },
@@ -1414,7 +1431,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:24.033Z",
+      "fetchedAt": "2026-12-02T18:27:21.352Z",
       "repo": "software-mansion/react-native-gesture-handler"
     },
     {
@@ -1431,7 +1448,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:40:26.176Z",
+      "fetchedAt": "2026-12-02T18:27:25.254Z",
       "repo": "kirillzyusko/react-native-keyboard-controller"
     },
     {
@@ -1448,7 +1465,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:40:26.177Z",
+      "fetchedAt": "2026-12-02T18:27:30.452Z",
       "repo": "software-mansion/react-native-reanimated",
       "repoDirectory": "packages/react-native-reanimated"
     },
@@ -1466,7 +1483,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:27.071Z",
+      "fetchedAt": "2026-12-02T18:27:31.408Z",
       "repo": "appandflow/react-native-safe-area-context"
     },
     {
@@ -1483,7 +1500,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:40:29.628Z",
+      "fetchedAt": "2026-12-02T18:27:31.408Z",
       "repo": "software-mansion/react-native-screens"
     },
     {
@@ -1500,7 +1517,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:43:49.747Z",
+      "fetchedAt": "2026-12-02T18:27:31.974Z",
       "repo": "react-native-webview/react-native-webview"
     },
     {
@@ -1517,7 +1534,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-02T17:40:30.656Z",
+      "fetchedAt": "2026-12-02T18:27:34.427Z",
       "repo": "software-mansion/react-native-reanimated",
       "repoDirectory": "packages/react-native-worklets"
     },
@@ -1535,7 +1552,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:33.699Z",
+      "fetchedAt": "2026-12-02T18:27:35.211Z",
       "repo": "bvaughn/react-resizable-panels"
     },
     {
@@ -1552,7 +1569,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-02T17:40:34.757Z",
+      "fetchedAt": "2026-12-02T18:27:36.606Z",
       "repo": "shadcn-ui/ui",
       "repoDirectory": "packages/shadcn"
     },
@@ -1570,7 +1587,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:35.145Z",
+      "fetchedAt": "2026-12-02T18:27:38.704Z",
       "repo": "shikijs/shiki",
       "repoDirectory": "packages/shiki"
     },
@@ -1588,7 +1605,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:36.765Z",
+      "fetchedAt": "2026-12-02T18:27:38.971Z",
       "repo": "simple-icons/simple-icons"
     },
     {
@@ -1605,7 +1622,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:37.388Z",
+      "fetchedAt": "2026-12-02T18:27:39.414Z",
       "repo": "emilkowalski/sonner"
     },
     {
@@ -1622,7 +1639,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:40:37.738Z",
+      "fetchedAt": "2026-12-02T18:27:40.553Z",
       "repo": "tailwindlabs/tailwindcss",
       "repoDirectory": "packages/tailwindcss"
     },
@@ -1640,7 +1657,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:40:37.943Z",
+      "fetchedAt": "2026-12-02T18:27:41.098Z",
       "repo": "Wombosvideo/tw-animate-css"
     },
     {
@@ -1657,7 +1674,7 @@
         "unaffected": 0,
         "incidental": 7
       },
-      "fetchedAt": "2026-12-02T17:40:38.597Z",
+      "fetchedAt": "2026-12-02T18:27:41.296Z",
       "repo": "microsoft/TypeScript"
     },
     {
@@ -1674,7 +1691,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:38.922Z",
+      "fetchedAt": "2026-12-02T18:27:41.609Z",
       "repo": "unjs/uqr"
     },
     {
@@ -1691,7 +1708,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-02T17:40:39.721Z",
+      "fetchedAt": "2026-12-02T18:27:42.312Z",
       "repo": "voidzero-dev/vite-plus",
       "repoDirectory": "packages/cli"
     },
@@ -1709,7 +1726,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:39.999Z",
+      "fetchedAt": "2026-12-02T18:27:43.180Z",
       "repo": "cloudflare/workers-sdk",
       "repoDirectory": "packages/wrangler"
     },
@@ -1727,7 +1744,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:40.592Z",
+      "fetchedAt": "2026-12-02T18:27:43.973Z",
       "repo": "websockets/ws"
     },
     {
@@ -1744,7 +1761,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-02T17:40:41.247Z",
+      "fetchedAt": "2026-12-02T18:27:46.057Z",
       "repo": "colinhacks/zod"
     }
   ],
@@ -150440,54 +150457,6 @@
       ]
     },
     {
-      "id": "microsoft/TypeScript#65000",
-      "ecosystem": "npm",
-      "package": "typescript",
-      "version": "6.0.3",
-      "issue": {
-        "number": 65000,
-        "title": "Format Document is not idempotent when a line break moves a token that enclosing nodes start at",
-        "url": "https://github.com/microsoft/TypeScript/issues/65000",
-        "createdAt": "2026-10-28T21:31:59Z",
-        "updatedAt": "2026-11-10T23:28:50Z",
-        "author": "roninjin10",
-        "labels": [
-          "Bug"
-        ],
-        "reactions": 0,
-        "comments": 0
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "adjacent",
-        "quote": "- TypeScript 6.0.3's language service (`getFormattingEditsForDocument`) behaves the same way."
-      },
-      "symbols": [
-        {
-          "name": "FormatDocument",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "getFormattingEditsForDocument",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "main",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
       "id": "microsoft/TypeScript#65078",
       "ecosystem": "npm",
       "package": "typescript",
@@ -154769,6 +154738,223 @@
       ]
     },
     {
+      "id": "microsoft/TypeScript#65683",
+      "ecosystem": "npm",
+      "package": "typescript",
+      "version": "6.0.3",
+      "issue": {
+        "number": 65683,
+        "title": "CommonJS emit does not update an exported binding when the assignment target is parenthesized or wrapped in `as`, `!`, `satisfies` or `<T>`",
+        "url": "https://github.com/microsoft/TypeScript/issues/65683",
+        "createdAt": "2026-11-26T04:08:52Z",
+        "updatedAt": "2026-12-02T17:19:11Z",
+        "author": "ktfth",
+        "labels": [
+          "Bug",
+          "Domain: JS Emit"
+        ],
+        "reactions": 0,
+        "comments": 0
+      },
+      "evidence": {
+        "strength": "medium",
+        "where": "body",
+        "kind": "plain",
+        "quote": "The tested TypeScript version is `main` at e0fce98ee (7.1.0-dev). 6.0.3 behaves the same, so this is not a regression. Every target is affected with `--module c"
+      },
+      "symbols": [
+        {
+          "name": "CommonJS",
+          "score": 1,
+          "sources": [
+            "title"
+          ]
+        },
+        {
+          "name": "satisfies",
+          "score": 1,
+          "sources": [
+            "title"
+          ]
+        },
+        {
+          "name": "ast.IsIdentifier",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "commonjsmodule",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "commonjsmodule.go",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "destructuringNeedsFlattening",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "IsIdentifier",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Left",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "moduletransforms",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "node.Left",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "node.Operand",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Operand",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "ParenthesizedExpression",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "PartiallyEmittedExpression",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "visitAssignmentExpression",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "visitCallExpression",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "visitDestructuringAssignmentTargetNoStack",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "visitPostfixUnaryExpression",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "visitPrefixUnaryExpression",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "visitTaggedTemplateExpression",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "ast",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "exports",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "exports.mode",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "go",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "main",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mode",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "node",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        }
+      ]
+    },
+    {
       "id": "microsoft/TypeScript#65686",
       "ecosystem": "npm",
       "package": "typescript",
@@ -154778,9 +154964,11 @@
         "title": "API: getTypeAtLocation returns the error type for an identifier inside a type reference",
         "url": "https://github.com/microsoft/TypeScript/issues/65686",
         "createdAt": "2026-11-26T10:33:03Z",
-        "updatedAt": "2026-11-26T10:33:03Z",
+        "updatedAt": "2026-12-02T18:14:51Z",
         "author": "LukasTy",
-        "labels": [],
+        "labels": [
+          "Bug"
+        ],
         "reactions": 0,
         "comments": 0
       },

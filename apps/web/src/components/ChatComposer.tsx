@@ -1,5 +1,5 @@
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, ListEndIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { modelLabel, type AgentModelChoice } from '@dorks/shared'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
@@ -21,6 +21,8 @@ import { useComposerMenu, type Mentions } from './ComposerMenu'
 import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
+import { usePhoneDictation } from '../phone/dictation'
+import { COMPOSER_PILL, PhoneComposerActions } from './PhoneComposerActions'
 import { rememberEffort, startingEffort } from '../lib/effort'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity'
@@ -356,31 +358,7 @@ function SendArrow() {
   )
 }
 
-function TouchQueueButton({ available, queue }: { available: boolean; queue?: () => void }) {
-  const phone = usePhoneThread()
-  if (!phone || !available) return null
-  return (
-    <InputGroupButton size="icon-sm" variant="ghost" aria-label="Queue message" onClick={queue}>
-      <ListEndIcon />
-    </InputGroupButton>
-  )
-}
-
-function MainButton({
-  onStop,
-  isNewSession,
-  pending,
-  canSend,
-  canQueue,
-  queue,
-}: {
-  onStop?: () => void
-  isNewSession: boolean
-  pending: boolean
-  canSend: boolean
-  canQueue: boolean
-  queue: () => void
-}) {
+function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onStop?: () => void; isNewSession: boolean; pending: boolean; canSend: boolean; canQueue: boolean }) {
   const phone = usePhoneThread()
   const showQueueShortcut = canQueue && !phone
   // While the agent works the button is Stop, until there is something to send: then it sends now, steering the turn.
@@ -395,35 +373,36 @@ function MainButton({
   }
   const label = isNewSession ? 'Create session' : onStop ? (showQueueShortcut ? `Steer now (${SEND_KEY} Enter queues it instead)` : 'Steer now') : 'Send message'
   return (
-    <>
-      <TouchQueueButton available={canSend && canQueue} queue={queue} />
-      <Tip
-        label={
-          onStop && showQueueShortcut && !isNewSession ? (
-            <KeyHints
-              hints={[
-                ['Steer now', ['Enter']],
-                ['Queue', ['mod', 'Enter']],
-              ]}
-            />
-          ) : (
-            label
-          )
-        }
-      >
-        <InputGroupButton type="submit" size="icon-sm" variant="default" className={MAIN} aria-label={label} disabled={!canSend}>
-          {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow />}
-        </InputGroupButton>
-      </Tip>
-    </>
+    <Tip
+      label={
+        onStop && showQueueShortcut && !isNewSession ? (
+          <KeyHints
+            hints={[
+              ['Steer now', ['Enter']],
+              ['Queue', ['mod', 'Enter']],
+            ]}
+          />
+        ) : (
+          label
+        )
+      }
+    >
+      <InputGroupButton type="submit" size="icon-sm" variant="default" className={MAIN} aria-label={label} disabled={!canSend}>
+        {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow />}
+      </InputGroupButton>
+    </Tip>
   )
 }
 
 /** Whether the session needs a repository, and the box's hint: the caller's, else what the mode's agent is asked for. */
-const modeOf = (mode: ModeChoice | undefined, placeholder?: string) => ({
-  needsRepo: !mode || mode.value === 'code',
-  hint: placeholder ?? MODE_HINTS[mode?.value ?? 'code'],
-})
+function modeOf(mode: ModeChoice | undefined, placeholder: string | undefined, environment: EnvironmentChoice | undefined) {
+  const needsRepo = !mode || mode.value === 'code'
+  return {
+    needsRepo,
+    hint: placeholder ?? MODE_HINTS[mode?.value ?? 'code'],
+    hasEnvironment: !environment || !needsRepo || !!environment.value.repo.trim(),
+  }
+}
 
 /** Where the session runs: the environment chooser for a new session, else its build (or, without one known, its repository). */
 function RepositoryControl({
@@ -728,7 +707,7 @@ function effortChoice(
 }
 type EffortChoice = NonNullable<ReturnType<typeof effortChoice>>
 
-function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: boolean }) {
+function EffortMenu({ choice, disabled, insideModel }: { choice: EffortChoice; disabled: boolean; insideModel: boolean }) {
   const { efforts, effort, set } = choice
   const label = effort ? effortName(effort) : 'Default'
   return (
@@ -740,11 +719,11 @@ function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: bool
             size="sm"
             variant="ghost"
             aria-label={`Effort: ${label}`}
-            className="h-7 gap-1.5 pe-2 ps-1 text-[13px] text-muted-foreground transition-colors duration-150 motion-reduce:transition-none"
+            className={`h-7 gap-1.5 pe-2 ps-1 text-[13px] text-muted-foreground transition-colors duration-150 motion-reduce:transition-none ${insideModel ? 'w-full justify-between px-2' : ''}`}
           />
         }
       >
-        <span>{label}</span>
+        <span>{insideModel ? `Effort: ${label}` : label}</span>
         <ChevronDownIcon className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="Effort">
@@ -759,6 +738,58 @@ function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: bool
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+function ModelMenuTrigger({
+  provider,
+  model,
+  label,
+  fast,
+  compactCaret,
+  phone,
+  disabled,
+}: {
+  provider: AgentProvider
+  model?: string
+  label: string
+  fast: boolean
+  compactCaret: boolean
+  phone: boolean
+  disabled: boolean
+}) {
+  return (
+    <PopoverTrigger
+      disabled={disabled}
+      render={
+        <InputGroupButton
+          size="sm"
+          variant="ghost"
+          aria-label={`Model: ${label}${fast ? ', fast mode' : ''}`}
+          title={label}
+          className={`h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none ${phone ? COMPOSER_PILL : ''}`}
+          data-model-trigger
+        />
+      }
+    >
+      <ModelTriggerLabel provider={provider} model={model} label={label} />
+      {fast && <ZapIcon className="fill-current text-muted-foreground" />}
+      {compactCaret ? (
+        <span aria-hidden data-compact-caret className="-ms-1.5 flex shrink-0 overflow-hidden">
+          <ChevronDownIcon className="ms-1.5 size-3.5" />
+        </span>
+      ) : (
+        <ChevronDownIcon className="size-3.5" />
+      )}
+    </PopoverTrigger>
+  )
+}
+
+function modelSelection(provider: AgentProvider, models: ModelPicker | undefined, choices: AgentModelChoice[], active: { model?: string } | undefined) {
+  const current = models?.model
+  // The checked model can be the alias selected by the user or the resolved model the agent reported.
+  const runs = active?.model ?? choices.find((c) => c.model === DEFAULT)?.resolved
+  const resolves = (e: ModelEntry) => !!runs && !current && choices.find((c) => c.model === e.model)?.resolved === runs
+  return (e: ModelEntry) => e.provider === provider && (e.model === current || resolves(e))
 }
 
 /**
@@ -776,6 +807,7 @@ function ModelControls({
   isNewSession,
   catalog = {},
   disabled,
+  phone,
 }: {
   provider: AgentProvider
   setProvider?: (provider: AgentProvider, choice?: { model?: string; effort?: string }) => void
@@ -787,19 +819,17 @@ function ModelControls({
   isNewSession: boolean
   catalog?: Partial<Record<AgentProvider, AgentModelChoice[]>>
   disabled: boolean
+  phone: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { models, choices, active, label, fastOffered, fast } = modelMenuState(provider, picker, agentLabel)
   const enabled: Record<AgentProvider, boolean> = { claude: true, codex: !!codexEnabled, opencode: openCodeEnabled !== false, antigravity: antigravityEnabled !== false }
-  const current = models?.model
-  // A session on the agent's default is checked on the model the agent runs (`opus` resolves to the `claude-opus-…` it reported).
-  const runs = active?.model ?? choices.find((c) => c.model === DEFAULT)?.resolved
-  const resolves = (e: ModelEntry) => !!runs && !current && choices.find((c) => c.model === e.model)?.resolved === runs
-  const isCurrent = (e: ModelEntry) => e.provider === provider && (e.model === current || resolves(e))
+  const isCurrent = modelSelection(provider, models, choices, active)
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
+  const effort = effortNow && <EffortMenu choice={effortNow} disabled={disabled} insideModel={phone} />
   const short = curated(geminiKnown(provider, choices, catalog))
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
@@ -818,33 +848,12 @@ function ModelControls({
           if (next) setQuery('')
         }}
       >
-        <PopoverTrigger
-          disabled={disabled}
-          render={
-            <InputGroupButton
-              size="sm"
-              variant="ghost"
-              aria-label={`Model: ${shownLabel}${fast ? ', fast mode' : ''}`}
-              title={shownLabel}
-              className="h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none"
-              data-model-trigger
-            />
-          }
-        >
-          <ModelTriggerLabel provider={provider} model={models?.model ?? active?.model} label={shownLabel} />
-          {fast && <ZapIcon className="fill-current text-muted-foreground" />}
-          {effortNow ? (
-            <span aria-hidden data-compact-caret className="-ms-1.5 flex shrink-0 overflow-hidden">
-              <ChevronDownIcon className="ms-1.5 size-3.5" />
-            </span>
-          ) : (
-            <ChevronDownIcon className="size-3.5" />
-          )}
-        </PopoverTrigger>
+        <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} fast={fast} compactCaret={!!effortNow && !phone} phone={phone} disabled={disabled} />
         {/* Styled as the app's dropdown menus (hairline, soft shadow, 32px rows), like the build chooser. */}
         <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
           <Command shouldFilter={false} loop className="rounded-none bg-transparent p-0">
             <CommandMenuInput aria-label={search} autoFocus value={query} onValueChange={setQuery} placeholder={`${search}…`} />
+            {phone && !q && <div className="empty:hidden p-1">{effort}</div>}
             {!q && models && provider === 'claude' && <FastModeSetting models={models} offered={fastOffered} fast={fast} />}
             <CommandList className="max-h-80">
               <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">No models match.</CommandEmpty>
@@ -864,7 +873,7 @@ function ModelControls({
           </Command>
         </PopoverContent>
       </Popover>
-      {effortNow && <EffortMenu choice={effortNow} disabled={disabled} />}
+      {!phone && effort}
     </div>
   )
 }
@@ -876,24 +885,60 @@ function composerLabel(discussion: boolean | undefined, first: boolean) {
 
 function ComposerControls({
   discussion,
+  inline,
+  phone,
   attach,
+  dictation,
+  onQueue,
+  locked,
   repository,
   model,
   usage,
   action,
 }: {
   discussion?: boolean
-  attach: ReactNode
+  inline: boolean
+  phone: boolean
+  attach?: () => void
+  dictation: ReturnType<typeof usePhoneDictation>
+  onQueue?: () => void
+  locked: boolean
   repository: ReactNode
   model: ReactNode
   usage: ReactNode
   action: ReactNode
 }) {
+  const attachButton = <AttachButton disabled={!attach} onClick={() => attach?.()} />
+  if (!inline) {
+    return (
+      <>
+        <div className="absolute bottom-2 left-2">{attachButton}</div>
+        <div className="absolute right-2 bottom-2">{action}</div>
+      </>
+    )
+  }
+  if (phone) {
+    return (
+      <InputGroupAddon align="block-end" className="cursor-default gap-1 px-2 pt-1 pb-2 [--control-radius:6px]">
+        <PhoneComposerActions
+          locked={locked}
+          active={dictation.active}
+          onDictation={dictation.toggle}
+          onAttach={attach}
+          onQueue={onQueue}
+          repository={repository}
+          usage={usage}
+          model={model}
+          send={action}
+        />
+      </InputGroupAddon>
+    )
+  }
   return (
-    <>
+    <InputGroupAddon align="block-end" className="cursor-default flex-wrap gap-1 px-2 pt-1 pb-2 text-[13px] font-normal [--control-radius:6px]">
       {!discussion && (
         <div className="flex min-w-0 items-center gap-1">
-          {attach}
+          {attachButton}
           {repository}
         </div>
       )}
@@ -902,7 +947,7 @@ function ComposerControls({
         {usage}
         <span className="ms-1 flex">{action}</span>
       </div>
-    </>
+    </InputGroupAddon>
   )
 }
 
@@ -1016,25 +1061,18 @@ export function Composer({
   const formRef = useRef<HTMLFormElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
+  const phone = usePhoneThread()
+  const dictation = usePhoneDictation(phone, textRef, setText)
   const { files, attachError, attach, remove, clearSent, ready, uploading } = useAttachments(upload, draftKey)
   const menu = useComposerMenu({ text, setText, textRef, mentions })
-  // A new reply puts the cursor in the box, ready to answer it.
-  useEffect(() => {
-    if (reply) textRef.current?.focus()
-  }, [reply])
-  // The text stays beside attach and the main button as it wraps, its last line level with them, with or without attached images
-  // above it.
+  useComposerFocus(textRef, reply, focusKey, disabled, typeToFocus)
   const isNewSession = environment !== undefined
   const locked = !!(pending || disabled)
-  const dragging = useFileDrop(attach, !!upload && !locked, formRef)
-  useEffect(() => {
-    if (focusKey === undefined || disabled || !matchMedia('(hover: hover)').matches) return
-    textRef.current?.focus()
-  }, [focusKey, disabled])
-  useTypeToFocus(textRef, !!typeToFocus && !disabled)
+  const canAttach = !!upload && !locked
+  const dragging = useFileDrop(attach, canAttach, formRef)
   const hasContent = hasMessage(text, ready.length, reply)
-  const { needsRepo, hint } = modeOf(mode, placeholder)
-  const canSend = hasContent && !uploading && !locked && (!environment || !needsRepo || !!environment.value.repo.trim())
+  const { needsRepo, hint, hasEnvironment } = modeOf(mode, placeholder, environment)
+  const canSend = canSubmitDraft(hasContent, uploading, locked, dictation.active, hasEnvironment)
   const submit = async (handler = onSubmit) => {
     const sent = files
     try {
@@ -1049,8 +1087,7 @@ export function Composer({
   const inline = !isNewSession
   // The text and attached images align 14px in under the attach icon in a running chat, or 44px in past the attach button in a new session.
   const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[44px]'
-  const attachButton = <AttachButton disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
-  const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} queue={() => void submit(onQueue)} />
+  const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelControls = (
     <ModelControls
@@ -1064,6 +1101,7 @@ export function Composer({
       isNewSession={isNewSession}
       catalog={catalog}
       disabled={menuLocked(pending, disabled, !!setProvider)}
+      phone={phone}
     />
   )
   return (
@@ -1168,18 +1206,19 @@ export function Composer({
               // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
               className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
             />
-            {inline ? (
-              // The two control groups can wrap inside a narrow chat without splitting the model and effort controls.
-              <InputGroupAddon align="block-end" className="cursor-default flex-wrap gap-1 px-2 pt-1 pb-2 text-[13px] font-normal [--control-radius:6px]">
-                <ComposerControls discussion={discussion} attach={attachButton} repository={repository} model={modelControls} usage={usage} action={mainButton} />
-              </InputGroupAddon>
-            ) : (
-              <>
-                {/* Attach and the main button keep one spot, 8px from the bottom corners, level with the text's last line. */}
-                <div className="absolute bottom-2 left-2">{attachButton}</div>
-                <div className="absolute right-2 bottom-2">{mainButton}</div>
-              </>
-            )}
+            <ComposerControls
+              discussion={discussion}
+              inline={inline}
+              phone={phone}
+              attach={canAttach ? () => fileRef.current?.click() : undefined}
+              dictation={dictation}
+              onQueue={queueAction(canSend, onQueue, submit)}
+              locked={locked}
+              repository={repository}
+              model={modelControls}
+              usage={usage}
+              action={mainButton}
+            />
           </InputGroup>
         </QueueFrame>
         {!inline && (
@@ -1204,6 +1243,23 @@ export function Composer({
       )}
     </div>
   )
+}
+
+const canSubmitDraft = (hasContent: boolean, uploading: boolean, locked: boolean, dictating: boolean, hasEnvironment: boolean) => hasContent && !uploading && !locked && !dictating && hasEnvironment
+
+type Submit = (images: AttachedImage[]) => void | Promise<unknown>
+const queueAction = (ready: boolean, handler: Submit | undefined, submit: (handler: Submit) => Promise<void>) => (ready && handler ? () => void submit(handler) : undefined)
+
+function useComposerFocus(textRef: RefObject<HTMLTextAreaElement | null>, reply?: Reply, focusKey?: string, disabled?: boolean, typeToFocus?: boolean) {
+  // A new reply puts the cursor in the box, ready to answer it.
+  useEffect(() => {
+    if (reply) textRef.current?.focus()
+  }, [reply, textRef])
+  useEffect(() => {
+    if (focusKey === undefined || disabled || !matchMedia('(hover: hover)').matches) return
+    textRef.current?.focus()
+  }, [focusKey, disabled, textRef])
+  useTypeToFocus(textRef, !!typeToFocus && !disabled)
 }
 
 /** Where typing goes already: a field, an editable element, or a dialog or menu (their own keys, type-ahead included). */

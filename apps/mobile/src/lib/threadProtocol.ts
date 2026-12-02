@@ -16,6 +16,7 @@ export type ThreadRequest =
   | { kind: "ready" }
   | { kind: "session"; id: string | null }
   | { kind: "external"; url: string }
+  | { kind: "dictation"; action: "start" | "stop" | "cancel" }
   | { kind: "cancel"; id: number }
   | { kind: "fetch"; id: number; url: string; method: string; headers: Record<string, string>; body?: string; binary?: boolean };
 
@@ -26,4 +27,5 @@ export type ThreadResponse =
   | { kind: "error"; id: number }
   | { kind: "session"; id: string }
   | { kind: "appearance"; value: ThreadConfig["appearance"] }
+  | { kind: "dictation"; active?: boolean; text?: string; error?: string }
   | { kind: "active"; value: boolean };
