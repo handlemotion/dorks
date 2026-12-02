@@ -54,7 +54,7 @@
 
 /* The sidebar's opaque fallback also backs the sheet and the collapsed sidebar's peek. */
 [data-app-sidebar] {
-  --app-sidebar-fill: #e5e5e3;
+  --app-sidebar-fill: #eaeae8;
   --app-sidebar-selection: #ffffff;
   --app-sidebar-hover: rgb(255 255 255 / 54%);
   --app-sidebar-nerd-badge: #d3d3d1;
@@ -107,10 +107,6 @@
     & [data-app-frame],
     & [data-sidebar-panel] [data-app-sidebar] {
       background-color: transparent;
-    }
-
-    &:not(.dark) [data-sidebar-panel] [data-app-sidebar] {
-      background-color: color-mix(in srgb, var(--surface) 12%, transparent);
     }
   }
 }
