@@ -54,7 +54,7 @@ Token settings are write-only: reads return booleans, and an empty string clears
 | Variable | Purpose |
 |---|---|
 | `DORKS_APP_DIR` | App support directory (default `~/Library/Application Support/Dorks`). Use a throwaway one when testing. |
-| `DORKS_DESKTOP_COMPANION` | `1` is set by the Mac shell. Enables the hosted account and org API relay and disables the local runtime and phone link. |
+| `DORKS_DESKTOP_COMPANION` | `1` is set by the Mac shell. Enables the hosted account and org API relay and disables the local runtime. Keeps the relay link, made when the owner signs in, for cloud sessions' local access ([local access](local-access.md)). |
 | `DORKS_SERVER_BIN` | Run this server binary instead of the bundled sidecar. |
 | `DORKS_WINDOW_NOFOCUS` | `1` for automated checks: no Dock icon, the window never takes focus and is parked off the screen. See [desktop.md](desktop.md), "Checking the chrome without taking the screen". |
 | `DORKS_SERVER_DIST`, `DORKS_WEB_DIST` | Build-time inputs for `prepare:sidecar` and `prepare:ui`. See [desktop.md](desktop.md). |

@@ -8,10 +8,7 @@ const PairBody = Schema.Struct({ name: Loose });
 // ---- the phone link (services/phoneLink.ts, docs/mobile.md): pairing this Mac with the iPhone app through the cloud relay
 export const phoneRoutes: Routes = (api, app) => {
   const on = handler(app);
-  api.get(
-    "/api/phone",
-    on((c) => service((a) => c.json(phoneLink(a).view()))),
-  );
+  linkStatusRoutes(api, app);
   api.post(
     "/api/phone/pair",
     on((c) =>
@@ -28,5 +25,14 @@ export const phoneRoutes: Routes = (api, app) => {
   api.delete(
     "/api/phone",
     on((c) => ok(c)(serviceAsync((a) => phoneLink(a).unpair()))),
+  );
+};
+
+/** Whether this computer is linked to the relay and connected: the Mac app's Settings › This computer reads it too. */
+export const linkStatusRoutes: Routes = (api, app) => {
+  const on = handler(app);
+  api.get(
+    "/api/phone",
+    on((c) => service((a) => c.json(phoneLink(a).view()))),
   );
 };

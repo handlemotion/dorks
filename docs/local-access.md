@@ -51,7 +51,7 @@ question is "may this session use my computer?", answered once.
 
 A session in a team's cloud (dorks-cloud's runtime) has no Dorks server on anyone's computer behind it, so its `local` op goes to the
 Worker (dorks-cloud `src/runtime/local.ts`). The computer is the one of **the person who started the session**: their Mac running
-Dorks, signed in to Dorks Cloud. The Worker reaches that Mac's server through the relay it already keeps open (docs/mobile.md), as that
+Dorks, signed in to Dorks Cloud. The Worker reaches that Mac's server through the relay (docs/mobile.md), as that
 person (an actor token for the Mac's organization), on two paths:
 
 | Path | What |
@@ -68,6 +68,10 @@ person (an actor token for the Mac's organization), on two paths:
   a cloud chat turns it on here (`always`).
 - **The same rules** check and run the request (paths, time limit, Dorks' own data never read). A run lives in this server's memory
   only; a restart ends it and the cloud tells the agent so.
+- **The link.** Signing in to Dorks Cloud in the Mac app pairs the computer with the relay in the account's personal organization
+  and opens the link (`cloudAccount.linkComputer`, also run at start and every 5 minutes); signing out unpairs it, and a link left by
+  another account is replaced. In the Mac app the relay reaches only the two paths above (`admit` in services/phoneLink.ts); Settings ›
+  This computer shows the switches and whether the link is connected.
 - No computer connected (the Mac is asleep, Dorks is closed, or not signed in): the agent hears so at once and can ask the person.
 
 ## API

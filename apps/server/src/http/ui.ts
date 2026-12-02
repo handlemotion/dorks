@@ -7,7 +7,7 @@ import { safeEqual } from "./ui/shared";
 import { publicRoutes } from "./ui/public";
 import { dorkRoutes } from "./ui/dorks";
 import { pullRoutes } from "./ui/pulls";
-import { localRoutes } from "./ui/local";
+import { localAccessRoutes, localRoutes } from "./ui/local";
 import { subscriptionRoutes } from "./ui/subscriptions";
 import { commentRoutes } from "./ui/comments";
 import { fileRoutes } from "./ui/files";
@@ -18,7 +18,7 @@ import { accountRoutes } from "./ui/accounts";
 import { buildRoutes } from "./ui/builds";
 import { automationRoutes } from "./ui/automations";
 import { liveRoutes, simFeedRoutes } from "./ui/live";
-import { phoneRoutes } from "./ui/phone";
+import { linkStatusRoutes, phoneRoutes } from "./ui/phone";
 import { teamRoutes } from "./ui/team";
 import { cloudRoutes, legacyCloudRoutes } from "./ui/cloud";
 
@@ -65,6 +65,9 @@ export function uiApp(app: App): Hono {
     cloudRoutes(api, app);
     settingsRoutes(api, app);
     liveRoutes(api, app);
+    // This computer, for cloud sessions (docs/local-access.md): its switches, its link, and the requests the relay brings.
+    localAccessRoutes(api, app);
+    linkStatusRoutes(api, app);
     return api;
   }
 
