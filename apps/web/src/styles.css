@@ -108,6 +108,10 @@
     & [data-sidebar-panel] [data-app-sidebar] {
       background-color: transparent;
     }
+
+    &:not(.dark) [data-sidebar-panel] [data-app-sidebar] {
+      background-color: color-mix(in srgb, var(--surface) 12%, transparent);
+    }
   }
 }
 
