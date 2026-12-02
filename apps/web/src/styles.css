@@ -71,6 +71,15 @@
   --muted-foreground: #b6b6b6;
 }
 
+/* The peek floats over the page, so it is the page's own white (dark: its background) rather than the docked grey; the selection,
+   hover and nerd badges darken it instead of lightening it. Placed after the theme rules above so it wins in both themes. */
+[data-sidebar-peek] [data-app-sidebar] {
+  --app-sidebar-fill: var(--background);
+  --app-sidebar-selection: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --app-sidebar-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --app-sidebar-nerd-badge: color-mix(in oklab, var(--foreground) 10%, var(--background));
+}
+
 [data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
   background-color: var(--app-sidebar-selection);
 }
