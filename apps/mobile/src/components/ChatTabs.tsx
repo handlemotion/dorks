@@ -15,7 +15,8 @@ type OpenPullRequest = (url: string, sha?: string) => void;
 const OpenPullRequestContext = createContext<OpenPullRequest>(() => {});
 export const useOpenPullRequest = () => useContext(OpenPullRequestContext);
 
-const THREAD: Tab = { key: "thread", label: "Thread", icon: "bubble.left" };
+const THREAD_KEY = "thread";
+const EDGE_WIDTH = 48;
 const prKey = (url: string) => `pr:${url}`;
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined;
 const prLabel = (pr: PullRequest) => (pr.number ? `#${pr.number}` : "Pull request");
@@ -30,25 +31,25 @@ export function SessionTabs({ dorkId, dork, children }: { dorkId: string; dork?:
     prs.set(pr.url, { ...known, ...pr, title: pr.title ?? known?.title });
   }
   return (
-    <ChatTabs dorkId={dorkId} prs={[...prs.values()]}>
+    <ChatTabs dorkId={dorkId} title={dork?.title} prs={[...prs.values()]}>
       {children}
     </ChatTabs>
   );
 }
 
 /** The thread stays mounted while a details tab is in front, preserving the draft and transcript position. */
-export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; dorkId?: string; prs?: PullRequest[] }) {
+export function ChatTabs({ children, dorkId, title, prs = [] }: { children: ReactNode; dorkId?: string; title?: string; prs?: PullRequest[] }) {
   const c = useColors();
   const router = useRouter();
   const { top } = useSafeAreaInsets();
-  const [selected, setSelected] = useState(THREAD.key);
+  const [selected, setSelected] = useState(THREAD_KEY);
   const [pickers, setPickers] = useState<string[]>([]);
   const [closed, setClosed] = useState<string[]>([]);
   const [opened, setOpened] = useState<PullRequest[]>([]);
   const nextPicker = useRef(0);
 
   const select = useCallback((key: string) => {
-    if (key !== THREAD.key) Keyboard.dismiss();
+    if (key !== THREAD_KEY) Keyboard.dismiss();
     setSelected(key);
   }, []);
 
@@ -64,9 +65,10 @@ export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; 
   const known = new Map(prs.map((pr) => [pr.url, pr]));
   for (const pr of opened) known.set(pr.url, { ...pr, ...known.get(pr.url), sha: pr.sha });
   const prTabs: Tab[] = [...known.values()].map((pr) => ({ key: prKey(pr.url), label: prLabel(pr), icon: "arrow.triangle.branch", pr }));
-  const tabs: Tab[] = [THREAD, ...prTabs.filter((tab) => !closed.includes(tab.key)), ...pickers.map((key): Tab => ({ key, label: "New tab", icon: "magnifyingglass" }))];
-  const active = tabs.find((tab) => tab.key === selected) ?? THREAD;
-  const showingThread = active.key === THREAD.key;
+  const thread: Tab = { key: THREAD_KEY, label: title || (dorkId ? "Chat" : "New chat"), icon: "bubble.left" };
+  const tabs: Tab[] = [thread, ...prTabs.filter((tab) => !closed.includes(tab.key)), ...pickers.map((key): Tab => ({ key, label: "New tab", icon: "magnifyingglass" }))];
+  const active = tabs.find((tab) => tab.key === selected) ?? thread;
+  const showingThread = active.key === THREAD_KEY;
 
   function add() {
     const key = `new:${nextPicker.current++}`;
@@ -85,9 +87,10 @@ export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; 
 
   return (
     <View style={[s.screen, { backgroundColor: c.background, paddingTop: top }]}>
-      <View style={[s.bar, { borderBottomColor: c.hairline }]}>
+      <View style={[s.bar, { backgroundColor: c.background }]}>
+        <View pointerEvents="none" style={[s.fade, { backgroundImage: `linear-gradient(${c.background}, transparent)` }]} />
         <BarButton
-          icon="line.3.horizontal"
+          edge="left"
           label="Chats"
           onPress={() => {
             Keyboard.dismiss();
@@ -95,7 +98,7 @@ export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; 
           }}
         />
         <TabStrip tabs={tabs} selected={active.key} select={select} close={close} />
-        <BarButton icon="plus" label="New tab" onPress={add} />
+        <BarButton edge="right" label="New tab" onPress={add} />
       </View>
       <View style={s.screen}>
         <View style={s.screen} pointerEvents={showingThread ? "auto" : "none"} accessibilityElementsHidden={!showingThread}>
@@ -122,12 +125,21 @@ export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; 
   );
 }
 
-function BarButton({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) {
+function BarButton({ edge, label, onPress }: { edge: "left" | "right"; label: string; onPress: () => void }) {
   const c = useColors();
+  const menu = edge === "left";
   return (
-    <View style={[s.fixed, { backgroundColor: c.background }]}>
+    <View pointerEvents="box-none" style={[s.fixed, menu ? s.left : s.right]}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: `linear-gradient(to ${menu ? "right" : "left"}, ${c.background} 65%, transparent)` }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.control, { backgroundColor: pressed ? c.fill : "transparent" }]}>
-        <SymbolView name={icon} size={16} tintColor={c.text} />
+        {menu ? (
+          <View style={s.menuIcon}>
+            <View style={[s.menuLine, { backgroundColor: c.text }]} />
+            <View style={[s.menuLine, { backgroundColor: c.text }]} />
+          </View>
+        ) : (
+          <SymbolView name="plus" size={16} tintColor={c.text} />
+        )}
       </Pressable>
     </View>
   );
@@ -142,7 +154,9 @@ function TabStrip({ tabs, selected, select, close }: { tabs: Tab[]; selected: st
     const tab = bounds.current.get(selected);
     if (!tab || !width.current) return;
     const start = offset.current;
-    const x = Math.max(0, Math.min(tab.x, Math.max(start, tab.x + tab.width - width.current)));
+    const left = tab.x - EDGE_WIDTH;
+    const right = tab.x + tab.width - width.current + EDGE_WIDTH;
+    const x = Math.max(0, Math.min(left, Math.max(start, right)));
     if (x !== start) scroll.current?.scrollTo({ x, animated: false });
   }, [selected]);
   useEffect(reveal, [reveal]);
@@ -183,39 +197,36 @@ function TabStrip({ tabs, selected, select, close }: { tabs: Tab[]; selected: st
 function TabButton({ tab, selected, select, close }: { tab: Tab; selected: boolean; select: (key: string) => void; close: (key: string) => void }) {
   const c = useColors();
   const color = selected ? c.text : c.muted;
-  const closable = tab.key !== THREAD.key;
+  const closable = tab.key !== THREAD_KEY;
   const name = tab.pr?.number ? `Pull request #${tab.pr.number}` : tab.label;
   return (
-    <>
-      <View style={[s.tabFill, selected && { backgroundColor: c.selected }]}>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel={name}
-          accessibilityState={{ selected }}
-          accessibilityActions={closable ? [{ name: "close", label: "Close tab" }] : undefined}
-          onAccessibilityAction={(event) => {
-            if (event.nativeEvent.actionName === "close") close(tab.key);
-          }}
-          onPress={() => select(tab.key)}
-          style={({ pressed }) => [s.tabButton, pressed && { backgroundColor: c.fill }]}
-        >
-          <SymbolView name={tab.icon} size={14} tintColor={tab.pr ? prColor(c, tab.pr.state, tab.pr.draft) : color} />
-          <Text numberOfLines={1} style={[s.label, { color }]}>
-            {tab.label}
-          </Text>
-        </Pressable>
-        {closable && (
-          <View style={s.close}>
-            {selected && (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} hitSlop={8} onPress={() => close(tab.key)}>
-                <SymbolView name="xmark" size={11} tintColor={c.muted} />
-              </Pressable>
-            )}
-          </View>
-        )}
-      </View>
-      {selected && <View style={[s.indicator, { backgroundColor: c.text }]} />}
-    </>
+    <View style={[s.tabFill, selected && { backgroundColor: c.activeTab }]}>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={name}
+        accessibilityState={{ selected }}
+        accessibilityActions={closable ? [{ name: "close", label: "Close tab" }] : undefined}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "close") close(tab.key);
+        }}
+        onPress={() => select(tab.key)}
+        style={({ pressed }) => [s.tabButton, pressed && { backgroundColor: c.fill }]}
+      >
+        <SymbolView name={tab.icon} size={14} tintColor={tab.pr ? prColor(c, tab.pr.state, tab.pr.draft) : color} />
+        <Text numberOfLines={1} style={[s.label, s.tabLabel, { color }]}>
+          {tab.label}
+        </Text>
+      </Pressable>
+      {closable && (
+        <View style={s.close}>
+          {selected && (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} hitSlop={8} onPress={() => close(tab.key)}>
+              <SymbolView name="xmark" size={11} tintColor={c.muted} />
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -246,17 +257,22 @@ function NewTab({ prs, onOpen }: { prs: Tab[]; onOpen: (url: string) => void }) 
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  bar: { height: 48, flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
-  fixed: { width: 48, alignItems: "center", justifyContent: "center" },
+  bar: { height: 48, flexDirection: "row", zIndex: 1 },
+  fade: { position: "absolute", top: "100%", left: 0, right: 0, height: 16 },
+  fixed: { position: "absolute", top: 0, bottom: 0, width: EDGE_WIDTH, zIndex: 1, alignItems: "center", justifyContent: "center" },
+  left: { left: 0 },
+  right: { right: 0 },
+  menuIcon: { gap: 4 },
+  menuLine: { width: 14, height: 1 },
   control: { width: 38, height: 38, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
   strip: { flex: 1 },
-  tabs: { gap: 2 },
+  tabs: { gap: 2, paddingHorizontal: EDGE_WIDTH },
   tab: { justifyContent: "center" },
   tabFill: { flexDirection: "row", alignItems: "center", borderRadius: radius.control },
   tabButton: { height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
   label: { fontSize: size.small },
+  tabLabel: { maxWidth: 168 },
   close: { width: 20, alignItems: "flex-start", justifyContent: "center" },
-  indicator: { height: 1, position: "absolute", bottom: 0, left: 8, right: 8 },
   index: { padding: 20, gap: 8 },
   indexRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.control, paddingHorizontal: 8 },
   indexTitle: { flex: 1, fontSize: size.ui },
