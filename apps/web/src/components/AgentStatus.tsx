@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
 import type { DorkState, TurnOutcome } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
+import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { DorkIcon, dorkIconState } from './DorkIcon'
+import { SubagentStatus } from './SubagentStatus'
 
 type Live = 'connecting' | 'live' | 'offline' | 'unauthorized'
 
@@ -45,8 +47,8 @@ export function useSeconds(on: boolean) {
 /**
  * The line at the end of the transcript that says what the Dork is doing: a dot and a few words (shimmering while something is
  * moving), announced politely to screen readers when it changes. `name` is the Dork's name when it has one. While it works, the
- * words are the step it is on (`step`, "Running pnpm test") and how long that has run (`since`). With `onOpen` the line is a button,
- * a chevron after it, that opens Progress on that step.
+ * words are the step it is on and how long that has run (`since`). Running subagents are nested under this line.
+ * With `onOpen` the line opens Progress on the current step.
  */
 export function AgentStatus({
   state,
@@ -54,9 +56,11 @@ export function AgentStatus({
   outcome,
   attention,
   name = 'Dork',
-  step,
+  tool,
   since,
   onOpen,
+  agents = [],
+  onOpenAgent,
   problem,
 }: {
   state?: DorkState
@@ -65,19 +69,22 @@ export function AgentStatus({
   /** True when the dork is waiting on the owner (computer access, build approval, etc.). */
   attention?: boolean
   name?: string
-  step?: string
+  tool?: ProgressToolBlock
   since?: number
   onOpen?: () => void
+  agents?: readonly Subagent[]
+  onOpenAgent?: (id: string) => void
   /** Why the Dork is in error (the server's message), said on this line in red instead of a separate error row. */
   problem?: string
 }) {
   const described = describeDork(name, state, live, outcome, problem)
   const working = state === 'working' && !!described.moving && live !== 'offline' && live !== 'connecting'
-  const label = working && step ? step : described.label
+  const running = agents.filter((agent) => agent.status === 'running')
+  const label = (working ? statusStep(tool, running.length) : undefined) ?? described.label
   const { moving } = described
   const iconState = dorkIconState(state, { working: moving, live, attention })
   const canOpen = Boolean(onOpen && working)
-  const now = useSeconds(working && since !== undefined)
+  const now = useSeconds(running.length > 0 || (working && since !== undefined))
   const time = working && since !== undefined ? workedFor(now - since) : undefined
   const words = (
     <>
@@ -93,19 +100,22 @@ export function AgentStatus({
     </>
   )
   return (
-    <div role="status" aria-live="polite" className="flex min-w-0 text-(length:--text-message) text-muted-foreground select-none" data-testid="agent-status">
-      {canOpen ? (
-        <button
-          type="button"
-          onClick={onOpen}
-          title="Show in Progress"
-          className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
-        >
-          {words}
-        </button>
-      ) : (
-        <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
-      )}
+    <div className="min-w-0 text-(length:--text-message) text-muted-foreground select-none">
+      <div role="status" aria-live="polite" className="flex min-w-0" data-testid="agent-status">
+        {canOpen ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            title="Show in Progress"
+            className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
+          >
+            {words}
+          </button>
+        ) : (
+          <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
+        )}
+      </div>
+      {running.length > 0 && <SubagentStatus agents={running} now={now} onOpen={onOpenAgent} />}
     </div>
   )
 }

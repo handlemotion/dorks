@@ -7,7 +7,6 @@ import { FrameLayout } from '../components/AppFrame'
 import { AppSidebarView } from '../components/AppSidebar'
 import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus } from '../components/AgentStatus'
-import { SubagentStatus } from '../components/SubagentStatus'
 import { ChatMessages } from '../components/ChatBlock'
 import { ChatToc } from '../components/ChatToc'
 import { ChatDetails } from '../components/ChatDetails'
@@ -17,7 +16,7 @@ import type { ChatDetailsData } from '../components/chat-details/types'
 import type { WorkspaceSource } from '../components/chat-details/Files'
 import type { PullRequestPanelData } from '../components/PullRequestPanel'
 import type { PullRequestView, WorkspaceTree } from '@dorks/client'
-import { currentStep, latestTasks, progressStore, progressTurns, stepLabel, subagents } from '../lib/progress'
+import { currentStep, latestTasks, progressStore, progressTurns, subagents } from '../lib/progress'
 import { Composer, type AgentProvider } from '../components/ChatComposer'
 import { PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
@@ -191,7 +190,7 @@ const demoBlocks: Block[] = [
     status: 'running',
     input: { command: 'pnpm --filter @dorks/bridge test', description: 'Running the bridge tests' },
   },
-  // Subagents: one done, two running (one in the background, each with a call of its own running), shown above the status line.
+  // Subagents: one done, two running (one in the background, each with a call of its own running).
   {
     kind: 'tool',
     id: 'ag1',
@@ -723,16 +722,15 @@ export function Demo() {
                           onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
                         />
                       </ShownPreviews.Provider>
-                      <div>
-                        <SubagentStatus agents={stopped ? [] : subagents(blocks)} onOpen={(id) => openSteps([id])} />
-                        <AgentStatus
-                          state={stopped ? 'idle' : 'working'}
-                          live="live"
-                          step={demoCurrent.tool && stepLabel(demoCurrent.tool)}
-                          since={demoCurrent.since}
-                          onOpen={() => openSteps(demoCurrent.tool ? [demoCurrent.tool.id] : [])}
-                        />
-                      </div>
+                      <AgentStatus
+                        state={stopped ? 'idle' : 'working'}
+                        live="live"
+                        tool={demoCurrent.tool}
+                        since={demoCurrent.since}
+                        onOpen={() => openSteps(demoCurrent.tool ? [demoCurrent.tool.id] : [])}
+                        agents={stopped ? [] : subagents(blocks)}
+                        onOpenAgent={(id) => openSteps([id])}
+                      />
                     </MessageScrollerContent>
                   </MessageScrollerViewport>
                   <ChatToc blocks={blocks} />
