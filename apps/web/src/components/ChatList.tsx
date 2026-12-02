@@ -255,11 +255,8 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
       data-working={chat.working || undefined}
       aria-label={sphere ? `${title} · ${iconLabel}` : undefined}
       title={sphere ? undefined : title}
-      className={
-        sphere
-          ? 'flex size-8 shrink-0 items-center justify-center rounded-full bg-(--app-sidebar-nerd-badge) text-sm outline-offset-2 hover:bg-(--app-sidebar-selection) aria-[current=page]:bg-(--app-sidebar-selection) aria-[current=page]:outline aria-[current=page]:outline-foreground/30 focus-visible:outline-2 focus-visible:outline-ring'
-          : `${SIDEBAR_ROW} ${rowPadding}`
-      }
+      data-nerd-sphere={sphere || undefined}
+      className={sphere ? 'flex size-8 shrink-0 items-center justify-center rounded-full text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring' : `${SIDEBAR_ROW} ${rowPadding}`}
     >
       {chat.icon ? (
         <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">

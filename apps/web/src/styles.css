@@ -58,7 +58,7 @@
   --app-sidebar-fill: #e5e5e3;
   --app-sidebar-selection: #ffffff;
   --app-sidebar-hover: rgb(255 255 255 / 54%);
-  --app-sidebar-nerd-badge: #f8f8f7;
+  --app-sidebar-nerd-badge: #d3d3d1;
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
@@ -73,6 +73,22 @@
 
 [data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
   background-color: var(--app-sidebar-selection);
+}
+
+[data-nerd-sphere] {
+  background-color: var(--app-sidebar-nerd-badge);
+}
+
+@media (hover: hover) {
+  [data-nerd-sphere]:hover {
+    background-color: color-mix(in oklab, var(--app-sidebar-nerd-badge), var(--foreground) 8%);
+  }
+}
+
+[data-nerd-sphere][aria-current='page'] {
+  --foreground: #171717;
+  --muted-foreground: #595959;
+  background-color: #ffffff;
 }
 
 /* The macOS shell puts the system material behind the webview. Reveal it only in the docked sidebar. */
