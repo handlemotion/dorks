@@ -28,6 +28,9 @@ export const FINAL_ANSWER_GUIDANCE = [
   "accounts, a local-only service, a file outside the repo), the dorks `local_run` and `local_read` tools run or read exactly that there; the",
   "first one asks the user for access to their computer, and every command shows in their chat. Use them only when needed, one at a time,",
   "never for credentials.",
+  // The bridge keeps the box's GitHub login current (credentials.ts); a refused push is retried, never handed to the user.
+  "Dorks gives this sandbox its GitHub login and keeps it current. If git or gh says the login is invalid or expired, run the command again:",
+  "the retry fetches a fresh one. Never ask the user for a GitHub token.",
 ].join(" ");
 
 /**
