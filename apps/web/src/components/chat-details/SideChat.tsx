@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorMessage, useDorksClient } from '@dorks/client/react'
 import type { Block, SideChatSummary, SideChatView } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -30,10 +30,10 @@ export function useSideChats(parent?: SideChatParent) {
       cancelled = true
     }
   }, [actions, id, awake])
-  return {
-    chats,
-    remember: (chat: SideChatSummary) => setChats((list) => (list?.some((item) => item.id === chat.id) ? list : [chat, ...(list ?? [])])),
-  }
+  const remember = useCallback((chat: SideChatSummary) => {
+    setChats((list) => (list?.some((item) => item.id === chat.id) ? list : [chat, ...(list ?? [])]))
+  }, [])
+  return { chats, remember }
 }
 
 export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatParent; chatId: string; draft: boolean; onSaved: (chat: SideChatSummary) => void }) {

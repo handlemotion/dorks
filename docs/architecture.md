@@ -258,7 +258,7 @@ the latest open card.
 
 ### Side chats
 
-The Chat details tab picker lists the parent session’s side chats. The first message forks the provider’s saved history between main-chat turns. Claude Code, Codex and OpenCode each issue a new provider conversation ID in the same sandbox. See [Provider session forks](session-forks.md) for the native APIs and Antigravity’s capabilities.
+The Chat details tab picker lists the parent session’s side chats. Submitting `/btw <question>` in the main composer opens that pane and sends the question into a new side chat. The first message forks the provider’s saved history between main-chat turns. Claude Code, Codex and OpenCode each issue a new provider conversation ID in the same sandbox. See [Provider session forks](session-forks.md) for the native APIs and Antigravity’s capabilities.
 
 `GET /api/dorks/:id/side-chats` lists branches, and `GET /api/dorks/:id/side-chats/:chat` reads a branch’s replies. `POST` to the branch with `{requestId, text}` starts a turn, and `POST` to its `/stop` interrupts it. Both identifiers are UUIDs. Retrying a recent request ID returns the existing turn. The server relays these requests as `side-chat.list`, `side-chat.get`, `side-chat.send` and `side-chat.stop` over the authenticated bridge call channel. The cloud Worker uses the same calls over s2.
 

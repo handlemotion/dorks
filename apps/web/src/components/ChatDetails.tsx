@@ -1,3 +1,4 @@
+import type { SideChatSummary } from '@dorks/shared'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIcon, MessageSquareIcon, BotIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
@@ -59,6 +60,8 @@ let handledAgent = 0
 export function ChatDetails({
   data,
   sideChatParent,
+  openedSideChat,
+  onSideChatOpened,
   sessionId,
   onClose,
   onGrab,
@@ -69,6 +72,8 @@ export function ChatDetails({
   /** The session a running preview's comments and messages belong to (absent in the dev demo). */ previewSession?: PreviewSession
   data: ChatDetailsData
   sideChatParent?: SideChatParent
+  openedSideChat?: SideChatSummary
+  onSideChatOpened?: () => void
   /** Whose open tabs to remember. Without it they last as long as the panel. */ sessionId?: string
   onClose?: () => void
   /** An element picked in a running preview, as agent context. */ onGrab?: (snippet: string) => void
@@ -166,11 +171,19 @@ export function ChatDetails({
     handledAgent = agentAsk.n
   }, [agentAsk, open])
 
+  const { remember } = sideChats
+  useEffect(() => {
+    if (!openedSideChat) return
+    remember(openedSideChat)
+    open(`side:${openedSideChat.id}`)
+    onSideChatOpened?.()
+  }, [open, remember, openedSideChat, onSideChatOpened])
+
   // Until the session's PRs are listed, a PR tab's state is only not known yet: no GitHub read for it.
   const prsLoaded = data.subscriptions !== undefined
   const label = (key: TabKey): { icon: ReactNode; text: ReactNode; title: string } => {
     if (isSideChatTab(key)) {
-      const title = sideChats.chats?.find((chat) => key === `side:${chat.id}`)?.title ?? 'Side chat'
+      const title = sideChatTitle(key, sideChats.chats)
       return { icon: <MessageSquareIcon />, text: title, title }
     }
     if (key.startsWith('new:')) return { icon: <SearchIcon />, text: 'New tab', title: 'New tab' }
@@ -336,6 +349,10 @@ export function ChatDetails({
       </aside>
     </>
   )
+}
+
+function sideChatTitle(key: TabKey, chats?: SideChatSummary[]) {
+  return chats?.find((chat) => key === `side:${chat.id}`)?.title ?? 'Side chat'
 }
 
 function isSideChatTab(key: TabKey) {

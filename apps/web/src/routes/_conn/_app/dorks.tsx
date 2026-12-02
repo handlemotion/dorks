@@ -2,7 +2,7 @@ import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import type { DesktopOptions } from '@dorks/client'
-import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode } from '@dorks/shared'
+import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode, type SideChatSummary } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import {
@@ -525,6 +525,27 @@ function sideChatParentOf(dork: Parameters<typeof ChatMenu>[0]['dork']) {
   }
 }
 
+function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null | undefined, hasDetails: boolean, showDetails: (open: boolean) => void) {
+  const { actions } = useDorksClient()
+  const [result, setResult] = useState<{ parentId: string; chat: SideChatSummary }>()
+  const attempt = useRef<{ parentId: string; text: string; id: string; requestId: string }>(null)
+  const send = async (text: string) => {
+    if (dork?.provider === 'antigravity') throw new Error('Antigravity does not support side chats in headless mode.')
+    if (!dork || !hasDetails || dork.mode === 'nerd') throw new Error('Open the session with Chat details to use /btw.')
+    if (dork.state !== 'idle') throw new Error('Use /btw when the main chat is idle.')
+    const parentId = dork.id
+    const previous = attempt.current
+    const request = previous?.parentId === parentId && previous.text === text ? previous : { parentId, text, id: crypto.randomUUID(), requestId: crypto.randomUUID() }
+    attempt.current = request
+    const chat = await actions.sendSideChat(parentId, request.id, request.requestId, text)
+    attempt.current = null
+    setResult({ parentId, chat })
+    showDetails(true)
+  }
+  const clear = useCallback(() => setResult(undefined), [])
+  return { send, clear, opened: result?.parentId === dork?.id ? result?.chat : undefined }
+}
+
 function Thread({ dorkId }: { dorkId: string }) {
   const client = useDorksClient()
   const { actions } = client
@@ -548,6 +569,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     [images, actions],
   )
   const { phone, hasDetails, detailsOpen, setDetailsOpen } = useThreadDetails()
+  const sideChatCommand = useSideChatCommand(dork, hasDetails, setDetailsOpen)
   // One draft for the composer and everything on the page that writes into it (Ask for…, picked elements).
   const setText = useDraftSetter(dorkId)
   // Each chat's Progress starts on its newest step.
@@ -605,6 +627,8 @@ function Thread({ dorkId }: { dorkId: string }) {
       <ChatDetails
         sessionId={dorkId}
         sideChatParent={sideChatParentOf(dork)}
+        openedSideChat={sideChatCommand.opened}
+        onSideChatOpened={sideChatCommand.clear}
         data={{
           ...detailsData(dork, work!, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
           subscriptions,
@@ -648,6 +672,7 @@ function Thread({ dorkId }: { dorkId: string }) {
               <SessionChat
                 dork={dork}
                 compact={phone}
+                onSendSideChat={sideChatCommand.send}
                 // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
                 onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
                 onOpenAgent={inDetails(requestAgent)}

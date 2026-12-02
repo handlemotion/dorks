@@ -302,6 +302,11 @@ function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Compos
   return <Composer {...props} draftKey={draftKey} text={text} setText={setText} />
 }
 
+function sideChatPrompt(text: string): string | undefined {
+  const match = /^\s*\/btw(?:\s+|$)/.exec(text)
+  return match ? text.slice(match[0].length).trim() : undefined
+}
+
 /**
  * A session's conversation: its transcript (the thread, light as everywhere: bubbles, then each turn's messages with its tool calls between them) and
  * the composer under it, with Stop, replies and the model menu. The page's chat and a dork's worker panel (CrewDetails) both use it;
@@ -314,8 +319,10 @@ export function SessionChat({
   onOpenSteps,
   onOpenAgent,
   onOpenPreview,
+  onSendSideChat,
 }: {
   dork: DorkView
+  onSendSideChat?: (text: string) => Promise<void>
   compact?: boolean
   /** Another action's failure to show over the composer (archive, the page's own controls). */
   error?: string
@@ -353,7 +360,15 @@ export function SessionChat({
       setText('')
       setReply(undefined)
       try {
-        await deliver(withReply(quoted, withImages(sent, images)))
+        const prompt = sideChatPrompt(sent)
+        if (prompt === undefined) {
+          await deliver(withReply(quoted, withImages(sent, images)))
+        } else {
+          if (!prompt) throw new Error('Add a question after /btw.')
+          if (!onSendSideChat) throw new Error('Side chats are unavailable here.')
+          if (images.length || quoted) throw new Error('Send /btw with text only.')
+          await onSendSideChat(prompt)
+        }
       } catch (e) {
         setText(sent)
         setReply(quoted)
