@@ -1,5 +1,17 @@
 # @dorks/desktop
 
+## 0.29.3
+
+### Patch Changes
+
+- [`db959ff`](https://github.com/handlemotion/dorks/commit/db959ff9be4389bd81a3af5465dbc399467b505a) Thanks [@dorks-agents[bot]](https://github.com/dorks-agents%5Bbot%5D)! - Cloud sessions can run commands and read files on your Mac again: signing in links this computer, and Settings › This computer shows the switches and whether it is connected.
+
+- [`73847e9`](https://github.com/handlemotion/dorks/commit/73847e94e5ac7850f724c878c9d4e1979f95f1d6) Thanks [@dorks-agents[bot]](https://github.com/dorks-agents%5Bbot%5D)! - The macOS sidebar now uses the system’s translucent sidebar material, with a white selection in light mode. Nerds are always available in a horizontal strip of circular status icons.
+
+- [`a1b41a2`](https://github.com/handlemotion/dorks/commit/a1b41a2d1a744a54f797ff62c6b56e367060198b) Thanks [@dorks-agents[bot]](https://github.com/dorks-agents%5Bbot%5D)! - Open Cloud chats with fewer requests and keep messages intact as the transcript switches to live updates. Retry stalled live connections sooner.
+
+- [`5a6f7f1`](https://github.com/handlemotion/dorks/commit/5a6f7f193c0380b94807cab571736fc5666c3ae6) Thanks [@dorks-agents[bot]](https://github.com/dorks-agents%5Bbot%5D)! - Open Cloud chats with more recent messages in the first read, and load linked chats while the workspace connects. Older messages load in smaller batches and keep your reading position as they finish rendering.
+
 ## 0.29.2
 
 ### Patch Changes
