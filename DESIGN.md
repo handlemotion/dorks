@@ -104,6 +104,8 @@ The pattern to copy for any toolbar:
 
 ## Components to reuse (not rebuild)
 
+On Mac, the new-session and chat composers keep one control row beneath the draft. The + menu holds attachments, environment, and usage. The model pill opens model and effort settings. The microphone starts system Dictation in the draft, and the 36 × 28 send pill also serves as Stop during a turn.
+
 | Need | Use |
 | --- | --- |
 | Any control, menu, dialog | `@dorks/ui/*` (shadcn, base-luma preset). Menus are shadcn `DropdownMenu`; merge related choices into one menu with labelled groups. |

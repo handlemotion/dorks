@@ -67,6 +67,24 @@ pub fn copy_text(text: String) -> Result<(), String> {
     }
 }
 
+/// Starts system Dictation for the focused composer field. AppKit handles the microphone and inserts the text.
+#[tauri::command]
+pub fn start_dictation() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{sel, MainThreadMarker};
+        use objc2_app_kit::NSApplication;
+
+        let mtm = MainThreadMarker::new().ok_or("Dictation requires the main thread.")?;
+        let app = NSApplication::sharedApplication(mtm);
+        // SAFETY: this is the system Dictation action. AppKit resolves the target from the responder chain.
+        if unsafe { app.sendAction_to_from(sel!(startDictation:), None, None) } {
+            return Ok(());
+        }
+    }
+    Err("Dictation is unavailable. Check Keyboard settings on your Mac.".into())
+}
+
 /// Switches the window between `"onboarding"` (no traffic lights, fixed size, centred) and `"app"` (traffic lights over the
 /// content, resizable, remembered frame). The shell remembers the mode for the next launch.
 ///

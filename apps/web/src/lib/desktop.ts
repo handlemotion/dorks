@@ -24,6 +24,8 @@ export function openExternal(url: string) {
 /** Copies `text` with the shell's clipboard, which WebKit's user-gesture rule does not apply to. Rejects in a browser. */
 export const copyNative = (text: string): Promise<void> => invoke('copy_text', { text })
 
+export const startDictation = (): Promise<void> => invoke('start_dictation')
+
 /** Returns the external URL to open in the OS browser for an anchor click, or null when the link should stay inside the app. */
 export function externalLinkHref(rawHref: string | null, resolvedHref: string, target: string, pageOrigin: string): string | null {
   if (!rawHref || rawHref.startsWith('#')) return null
