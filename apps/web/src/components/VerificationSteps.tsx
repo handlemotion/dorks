@@ -24,16 +24,30 @@ export function VerificationSteps({ run, link, className }: { run: VerificationR
         const body = (
           <>
             <look.icon aria-label={look.label} className={'size-4 shrink-0 ' + look.className} />
-            <span className={cn('min-w-0 truncate', i === current ? 'text-foreground' : 'text-muted-foreground')}>{step.label}</span>
+            <span className={cn('min-w-0 truncate @max-md/thread-card:wrap-anywhere @max-md/thread-card:whitespace-normal', i === current ? 'text-foreground' : 'text-muted-foreground')}>
+              {step.label}
+            </span>
             {issues ? (
               <Issues step={step} issues={issues} />
             ) : (
-              step.detail && <span className={cn('ml-auto shrink-0 truncate pl-3 tabular-nums', step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{step.detail}</span>
+              step.detail && (
+                <span
+                  className={cn(
+                    'ml-auto min-w-0 max-w-1/2 truncate pl-3 tabular-nums @max-md/thread-card:max-w-none @max-md/thread-card:col-span-2 @max-md/thread-card:col-start-2 @max-md/thread-card:row-start-2 @max-md/thread-card:ml-0 @max-md/thread-card:pl-0 @max-md/thread-card:text-xs @max-md/thread-card:wrap-anywhere @max-md/thread-card:whitespace-normal',
+                    step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+                  )}
+                >
+                  {step.detail}
+                </span>
+              )
             )}
           </>
         )
         const error = terminal ? run.error : null
-        const cls = cn('flex h-9 min-w-0 items-center gap-2 text-sm', error ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'px-[calc(var(--card-bleed,15px)-1px)]')
+        const cls = cn(
+          'flex h-9 min-w-0 items-center gap-2 text-sm @max-md/thread-card:grid @max-md/thread-card:h-auto @max-md/thread-card:min-h-9 @max-md/thread-card:grid-cols-[auto_minmax(0,1fr)_auto] @max-md/thread-card:gap-y-1 @max-md/thread-card:py-2',
+          error ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'px-[calc(var(--card-bleed,15px)-1px)]',
+        )
         if (error)
           return (
             <li key={i} data-step={step.state} className="bg-destructive p-1 dark:bg-red-700">
