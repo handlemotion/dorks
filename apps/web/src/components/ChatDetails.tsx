@@ -296,6 +296,7 @@ export function ChatDetails({
     }
   }
 
+  const sideChatSelected = isSideChatTab(tabs.selected)
   return (
     <>
       <aside
@@ -304,8 +305,8 @@ export function ChatDetails({
         className={['flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]', className].filter(Boolean).join(' ')}
       >
         <Tabs value={tabs.selected} onValueChange={(value) => tabs.select(value as TabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
-          {/* 48px, matching PageHeader: labels sit on the chat title's 24px line and the bottom hairline meets the chat header's. */}
-          <div data-tauri-drag-region className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-(--details-edge)">
+          {/* 48px, matching PageHeader: labels sit on the chat title's 24px line and the conversation scrolls behind the side-chat tab bar. */}
+          <div data-tauri-drag-region className={`flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge) ${sideChatSelected ? 'chat-header-material' : 'border-b border-border'}`}>
             <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
               {tabs.keys.map((key) => {
                 const { icon, text, title } = label(key)
