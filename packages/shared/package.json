@@ -15,7 +15,10 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./s2Records": "./src/s2Records.ts"
+    "./s2": "./src/s2.ts",
+    "./s2Reader": "./src/s2Reader.ts",
+    "./s2Records": "./src/s2Records.ts",
+    "./s2Writer": "./src/s2Writer.ts"
   },
   "publishConfig": {
     "exports": {
@@ -23,9 +26,21 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       },
+      "./s2": {
+        "types": "./dist/s2.d.ts",
+        "default": "./dist/s2.js"
+      },
+      "./s2Reader": {
+        "types": "./dist/s2Reader.d.ts",
+        "default": "./dist/s2Reader.js"
+      },
       "./s2Records": {
         "types": "./dist/s2Records.d.ts",
         "default": "./dist/s2Records.js"
+      },
+      "./s2Writer": {
+        "types": "./dist/s2Writer.d.ts",
+        "default": "./dist/s2Writer.js"
       },
       "./package.json": "./package.json"
     },

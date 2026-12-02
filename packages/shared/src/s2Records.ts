@@ -16,6 +16,8 @@
 // none: then nothing is written for it). "cmd" bodies are the command as the Worker appended it; "ret" bodies are
 // {id, ok, result} or {id, ok: false, error}. Records written by s2 itself (fence, trim) are command records; readers skip them.
 
+import type { ClientEvent } from "./events.ts";
+
 export type AppendRecord = { headers?: [string, string][]; body?: string; timestamp?: number };
 export type SequencedRecord = AppendRecord & { seq_num: number; timestamp: number };
 
@@ -134,6 +136,33 @@ export type SessionItem =
   /** Events outside the agent's numbered lines. */
   | { kind: "note"; seq: number; body: string; timestamp: number }
   | { kind: "ret"; seq: number; cid: string; body: string; timestamp: number };
+
+/** Each s2 record reserves this many transcript sequence numbers. */
+export const SEQ_PER_RECORD = 1000;
+
+/** Project a stream item into the same transcript rows for paged and live reads. */
+export function transcriptEvents(dorkId: string, item: SessionItem): ClientEvent[] {
+  if (item.kind === "ret" || (item.kind === "command" && item.by === "worker")) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(item.body);
+  } catch {
+    return [];
+  }
+  const seq = item.seq * SEQ_PER_RECORD;
+  const ts = item.timestamp;
+  if (item.kind === "command") {
+    // A person's message is the command echo. Other commands do not produce transcript rows.
+    const frame = value as { t?: unknown; text?: unknown; by?: { id?: unknown; name?: unknown } } | null;
+    if (frame?.t !== "user_message" || typeof frame.text !== "string") return [];
+    const by = frame.by && typeof frame.by.id === "string" ? { id: frame.by.id, name: typeof frame.by.name === "string" ? frame.by.name : "" } : undefined;
+    return [{ type: "user_message", text: frame.text, ...(by ? { by } : {}), seq, dorkId, ts }];
+  }
+  return (Array.isArray(value) ? value : [value])
+    .slice(0, SEQ_PER_RECORD)
+    .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object" && typeof entry.type === "string")
+    .map((entry, index) => ({ ...entry, seq: seq + index, dorkId, ts }) as ClientEvent);
+}
 
 /** A checkpoint from which a new reader can follow a session's events. */
 export type SessionCursor = { seq: number; bseq: number };

@@ -1,5 +1,4 @@
-// The bridge's writer for a session's s2 streams. Ported from handlemotion/dorks-cloud src/realtime @ df775f3 (bridge.ts, BridgeWriter), which
-// docs/realtime.md there describes; the changes are marked "bridge:".
+// The bridge's writer for a session's s2 streams. See dorks-cloud docs/realtime.md.
 //
 // Exactly-once appends: the Worker fenced the events stream with this bridge's token (connect), and the writer is then the stream's
 // only writer. Every batch carries that fencing token (a replaced or zombie bridge gets 412 and stops: FencedError) and
@@ -8,7 +7,7 @@
 // attempt as the success. So a retry never writes twice, and nothing written is skipped.
 //
 // Commands, at least once and deduplicated: the bridge acks a command once the agent has it; ack() appends its echo ("cmd" record)
-// to events, in order with the agent's output. bridge: commands may be acked out of order (a message waits for the agent while the
+// to events, in order with the agent's output. Commands may be acked out of order (a message waits for the agent while the
 // configure after it is done), so every record carries the cursor (`c`, the first unacked seq_num) and the cids acked past it (`a`).
 // A bridge that crashes between delivery and ack has not acked, so its successor delivers that command again (never lost). The
 // Worker may append the same cid twice (a retried client or fetch): the tail skips a cid delivered in this process, acked past
@@ -29,8 +28,8 @@ import {
   type Command,
   type Cursor,
   type SequencedRecord,
-} from "@dorks/shared/s2Records";
-import { S2, S2Error } from "./s2";
+} from "./s2Records.ts";
+import { S2Error, type S2 } from "./s2.ts";
 
 export const COMMAND_DEDUPE_WINDOW = 256;
 
@@ -69,17 +68,17 @@ export class BridgeWriter {
   lastBseq = 0;
   /** The first commands seq_num not acked yet: a restarted bridge reads from here. */
   cursor = 0;
-  /** bridge: acked commands at or after the cursor, by seq_num. */
+  /** Acked commands at or after the cursor, by seq_num. */
   private ackedAhead = new Map<number, string>();
-  /** bridge: delivered and not acked yet, by seq_num. */
+  /** Delivered and not acked yet, by seq_num. */
   private unacked = new Map<number, Command>();
-  /** bridge: the next commands seq_num the tail reads. */
+  /** The next commands seq_num the tail reads. */
   private readPos = 0;
   private lastQueuedBseq = 0;
   private queue: Pending[] = [];
   private queuedBytes = 0;
+  private admission = Promise.resolve();
   private flushing: Promise<void> | null = null;
-  private drained: (() => void)[] = [];
   private failed: unknown = null;
   /** Stats for tests and logs. */
   stats = { batches: 0, retries: 0, dedupedRetries: 0, duplicatesSkipped: 0 };
@@ -113,7 +112,7 @@ export class BridgeWriter {
     return w;
   }
 
-  /** bridge: the `a` header names cids, not seq_nums; they are matched when the tail reads them again. */
+  /** The `a` header names cids, which the command tail matches against their records. */
   private resumedAhead = new Set<string>();
   private seedAckedAhead(cids: string[]) {
     for (const c of cids) this.resumedAhead.add(c);
@@ -124,7 +123,7 @@ export class BridgeWriter {
     return this.failed;
   }
 
-  /** bridge: a fresh token for the same streams (the Worker renews it before it expires). */
+  /** A fresh token for the same streams (the Worker renews it before it expires). */
   setToken(token: string) {
     this.s2 = this.s2.withToken(token);
   }
@@ -140,13 +139,13 @@ export class BridgeWriter {
     return this.enqueue(records);
   }
 
-  /** bridge: client events the bridge adds itself (a "note" record). Resolves once durable. */
+  /** Client events the bridge adds itself (a "note" record). Resolves once durable. */
   note(body: string): Promise<void> {
     return this.enqueue([encodeNote(body, this.lastQueuedBseq, this.cursorNow())]);
   }
 
   /**
-   * Acks a delivered command: queues its echo (or, bridge: `ret`, the answer to a call), which moves the cursor past it. Call it
+   * Acks a delivered command: queues its echo (or `ret`, the answer to a call), which moves the cursor past it. Call it
    * once the agent has the command and before appending the agent's output for it. Resolves once durable; after that the command
    * is never redelivered. Acking a command twice, or one this writer never delivered, is a no-op.
    */
@@ -170,58 +169,57 @@ export class BridgeWriter {
   }
 
   /** Waits until everything queued is durable. */
-  flush(): Promise<void> {
-    if (!this.queue.length) return this.failed ? Promise.reject(this.failed) : Promise.resolve();
-    return new Promise<void>((resolve) => this.drained.push(resolve)).then(() => {
-      if (this.failed) throw this.failed;
+  async flush(): Promise<void> {
+    await this.admission;
+    await this.flushing;
+    if (this.failed) throw this.failed;
+  }
+
+  private enqueue(records: AppendRecord[]): Promise<void> {
+    if (this.failed) return Promise.reject(this.failed);
+    if (!records.length) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      // Admit producers in order, even while the flush owns the stream and makes room in the queue.
+      this.admission = this.admission.then(() => this.admit({ records, done: 0, resolve, reject })).catch(reject);
     });
   }
 
-  private async enqueue(records: AppendRecord[]) {
-    if (this.failed) throw this.failed;
-    if (!records.length) return;
+  private async admit(item: Pending) {
     const max = this.opts.maxQueueBytes ?? 16 * 1024 * 1024;
-    while (this.queuedBytes > max && !this.failed) await this.flushOnce();
-    const bytes = records.reduce((n, r) => n + meteredBytes(r), 0);
-    this.queuedBytes += bytes;
-    const p = new Promise<void>((resolve, reject) => this.queue.push({ records, done: 0, resolve, reject }));
-    this.kick();
-    return p;
+    if (this.queuedBytes > max) await this.flushing;
+    if (this.failed) throw this.failed;
+    this.queuedBytes += item.records.reduce((n, r) => n + meteredBytes(r), 0);
+    this.queue.push(item);
+    this.flushing ??= this.drain();
   }
 
-  private kick() {
-    if (this.flushing) return;
-    this.flushing = (async () => {
-      while (this.queue.length && !this.failed) await this.flushOnce();
+  private async drain() {
+    try {
+      while (this.queue.length) await this.flushOnce();
+    } catch (error) {
+      this.failed = error;
+      for (const item of this.queue.splice(0)) item.reject(error);
+      this.queuedBytes = 0;
+    } finally {
       this.flushing = null;
-      for (const d of this.drained.splice(0)) d();
-    })();
+    }
   }
 
-  private flushOnce(): Promise<void> {
+  private async flushOnce() {
     // One batch from the head of the queue (an item may span batches; it resolves when its last record is durable).
     const flat: { item: Pending; rec: AppendRecord }[] = [];
     for (const item of this.queue) for (const rec of item.records.slice(item.done)) flat.push({ item, rec });
     const batch = packBatches(flat.map((f) => f.rec))[0];
-    const owners = flat.slice(0, batch.length);
-    return this.appendBatch(batch).then(
-      () => {
-        this.stats.batches++;
-        for (const { item, rec } of owners) {
-          item.done++;
-          this.queuedBytes -= meteredBytes(rec);
-          const k = header(rec, "k");
-          const [i, n] = (header(rec, "p") ?? "0/1").split("/").map(Number);
-          if (k === "ev" || (k === "part" && i === n - 1)) this.lastBseq = Math.max(this.lastBseq, Number(header(rec, "b")));
-        }
-        while (this.queue.length && this.queue[0].done === this.queue[0].records.length) this.queue.shift()!.resolve();
-      },
-      (e) => {
-        this.failed = e;
-        for (const item of this.queue.splice(0)) item.reject(e);
-        this.queuedBytes = 0;
-      },
-    );
+    await this.appendBatch(batch);
+    this.stats.batches++;
+    for (const { item, rec } of flat.slice(0, batch.length)) {
+      item.done++;
+      this.queuedBytes -= meteredBytes(rec);
+      const k = header(rec, "k");
+      const [i, n] = (header(rec, "p") ?? "0/1").split("/").map(Number);
+      if (k === "ev" || (k === "part" && i === n - 1)) this.lastBseq = Math.max(this.lastBseq, Number(header(rec, "b")));
+    }
+    while (this.queue.length && this.queue[0].done === this.queue[0].records.length) this.queue.shift()!.resolve();
   }
 
   /** Appends one batch at nextSeq exactly once (see the header comment). */
@@ -280,7 +278,7 @@ export class BridgeWriter {
   }
 
   /**
-   * Tails the commands stream from the cursor (long poll, 30 s) and yields each new command. bridge: the caller acks each one
+   * Tails the commands stream from the cursor (long poll, 30 s) and yields each new command. The caller acks each one
    * whenever it is done with it (ack order is free); the next one is yielded meanwhile. Unacked commands come back after a
    * restart. Stop it with the signal.
    */

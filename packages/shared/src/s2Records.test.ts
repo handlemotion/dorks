@@ -1,33 +1,40 @@
-import { Assembler } from "@dorks/shared/s2Records";
 import { describe, expect, it } from "vite-plus/test";
-import { messageEvents, sessionEvents } from "./cloud-live.ts";
+import { Assembler, transcriptEvents } from "./s2Records.ts";
 
 describe("cloud transcript rows", () => {
   it("numbers each event of a record after its seq_num, ts from the record", () => {
-    const rows = sessionEvents(
-      "d1",
-      7,
-      1234,
-      JSON.stringify([
-        { type: "assistant_delta", messageId: "m", text: "a" },
-        { type: "assistant_message", messageId: "m", text: "ab" },
-      ]),
-    );
+    const rows = transcriptEvents("d1", {
+      kind: "event",
+      seq: 7,
+      timestamp: 1234,
+      bseq: 1,
+      body: JSON.stringify([{ type: "assistant_delta", messageId: "m", text: "a" }, { invalid: true }, { type: "assistant_message", messageId: "m", text: "ab" }]),
+    });
     expect(rows.map((e) => [e.seq, e.type, e.dorkId, e.ts])).toEqual([
       [7000, "assistant_delta", "d1", 1234],
       [7001, "assistant_message", "d1", 1234],
     ]);
   });
   it("reads a single object as one event and skips what is not an event", () => {
-    expect(sessionEvents("d1", 1, 0, JSON.stringify({ type: "error", message: "x" })).map((e) => e.type)).toEqual(["error"]);
-    expect(sessionEvents("d1", 1, 0, "not json")).toEqual([]);
-    expect(sessionEvents("d1", 1, 0, JSON.stringify([{ nope: 1 }]))).toEqual([]);
+    const note = { kind: "note", seq: 1, timestamp: 0 } as const;
+    expect(transcriptEvents("d1", { ...note, body: JSON.stringify({ type: "error", message: "x" }) }).map((e) => e.type)).toEqual(["error"]);
+    expect(transcriptEvents("d1", { ...note, body: "not json" })).toEqual([]);
+    expect(transcriptEvents("d1", { ...note, body: JSON.stringify([{ nope: 1 }]) })).toEqual([]);
   });
   it("turns a person's message echo into their user_message, and nothing else", () => {
-    const [m] = messageEvents("d1", 3, 9, JSON.stringify({ t: "user_message", id: "c", text: "hi", by: { id: "u1", name: "Ada" } }));
+    const cmd = {
+      kind: "command",
+      seq: 3,
+      timestamp: 9,
+      cid: "c",
+      body: JSON.stringify({ t: "user_message", id: "c", text: "hi", by: { id: "u1", name: "Ada" } }),
+    } as const;
+    const [m] = transcriptEvents("d1", cmd);
     expect(m).toMatchObject({ type: "user_message", text: "hi", by: { id: "u1", name: "Ada" }, seq: 3000, ts: 9 });
-    expect(messageEvents("d1", 3, 9, JSON.stringify({ t: "interrupt", id: "c" }))).toEqual([]);
-    expect(messageEvents("d1", 3, 9, JSON.stringify({ t: "notify", id: "c", text: "x", kinds: [], prs: [] }))).toEqual([]);
+    expect(transcriptEvents("d1", { ...cmd, by: "worker" })).toEqual([]);
+    expect(transcriptEvents("d1", { ...cmd, kind: "ret" })).toEqual([]);
+    expect(transcriptEvents("d1", { ...cmd, body: JSON.stringify({ t: "interrupt", id: "c" }) })).toEqual([]);
+    expect(transcriptEvents("d1", { ...cmd, body: JSON.stringify({ t: "notify", id: "c", text: "x", kinds: [], prs: [] }) })).toEqual([]);
   });
 });
 

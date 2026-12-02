@@ -19,8 +19,8 @@ import { EventsFeed } from "./events.ts";
 import { createApi, ApiError, type ApiConfig, type DesktopOptions, type NewComment } from "./http.ts";
 import { connectLive, type LiveStatus } from "./live.ts";
 import { connectCloudLive, followSession, type CloudLiveConfig, type SessionCursor } from "./cloud-live.ts";
-import { reconnectAll } from "./s2.ts";
-import type { ReadGrant } from "./s2.ts";
+import { reconnectAll } from "@dorks/shared/s2Reader";
+import type { ReadGrant } from "@dorks/shared/s2Reader";
 import { Query, type Optimistic, type QueryOptions, type Store } from "./store.ts";
 import type {
   BuildInput,
