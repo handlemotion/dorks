@@ -1,23 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import {
-  BotIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronUpIcon,
-  CircleCheckIcon,
-  CircleDotIcon,
-  CircleIcon,
-  CopyIcon,
-  ListFilterIcon,
-  ListTodoIcon,
-  MessageSquareIcon,
-  MessageSquareTextIcon,
-  PauseIcon,
-  PlayIcon,
-  SearchIcon,
-  XIcon,
-} from 'lucide-react'
+import { BotIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, ListFilterIcon, MessageSquareIcon, MessageSquareTextIcon, PauseIcon, PlayIcon, SearchIcon, XIcon } from 'lucide-react'
 import { MultiFileDiff } from './diffs'
 import { useTheme } from 'next-themes'
 import { Button } from '@dorks/ui/button'
@@ -49,6 +31,7 @@ import { EmptyState } from './EmptyState'
 import { BAR_BUTTON } from './PreviewBrowser'
 import { TOOL_KIND_ICONS } from './toolIcons'
 import { Tip } from './Tip'
+import { countCompletedTasks, TodoLabel, TodoList } from './TodoCard'
 import { requestAgent } from './chat-details/AgentThread'
 
 /** Ready filters for the menu beside the search box: each adds its term to the query (or takes it out again). */
@@ -62,24 +45,26 @@ const FILTERS = [
 
 const DETAIL_KEY = 'dorks.progress-detail-size'
 const DEFAULT_DETAIL_SIZE = '45%'
+const TASKS_KEY = 'dorks.progress-tasks-size'
+const DEFAULT_TASKS_SIZE = '25%'
+const TASKS_HEADER_HEIGHT = '2.5rem'
 
 /**
- * The detail's height, remembered per browser like every resizable panel's. It is kept apart from the group's layout: the detail only
- * mounts when a step is selected, so a layout saved without it (the steps alone, at 100%) must not wipe it.
+ * The lower panels remember independent heights, including when a panel is swapped out or the group shows only steps.
  */
-function savedDetailSize(): string {
+function savedPanelSize(key: string, defaultSize: string): string {
   try {
-    const n = Number(localStorage.getItem(DETAIL_KEY))
-    return n > 0 && n < 100 ? `${n}%` : DEFAULT_DETAIL_SIZE
+    const n = Number(localStorage.getItem(key))
+    return n > 0 && n < 100 ? `${n}%` : defaultSize
   } catch {
-    return DEFAULT_DETAIL_SIZE
+    return defaultSize
   }
 }
 
-function saveDetailSize(size: number | undefined) {
+function savePanelSize(key: string, size: number | undefined) {
   if (size === undefined) return
   try {
-    localStorage.setItem(DETAIL_KEY, String(size))
+    localStorage.setItem(key, String(size))
   } catch {
     /* private mode: keep the default */
   }
@@ -136,6 +121,8 @@ export function ProgressPanel({ turns, tasks = [] }: { turns: readonly ProgressT
   const [live, setLive] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const detail = usePanelRef()
+  const taskPanel = usePanelRef()
+  const [tasksOpen, setTasksOpen] = useState(true)
   const atEnd = useRef(true)
   const now = useNow()
   const { selectedKey, highlighted, reveal } = useProgress()
@@ -246,7 +233,7 @@ export function ProgressPanel({ turns, tasks = [] }: { turns: readonly ProgressT
     <div
       className="flex min-h-0 flex-1 flex-col"
       onKeyDown={(e) => {
-        if ((e.target as HTMLElement).closest('input, [role=menu]')) return
+        if ((e.target as HTMLElement).closest('input, [role=menu], [role=separator], [data-progress-tasks]')) return
         if (e.key === 'Escape' && selected) {
           e.preventDefault()
           select(null)
@@ -309,7 +296,14 @@ export function ProgressPanel({ turns, tasks = [] }: { turns: readonly ProgressT
         </InputGroup>
       </div>
       {/* The steps are always the group's first panel, so selecting one never remounts the list (its scroll stays). */}
-      <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1" onLayoutChanged={(sizes) => saveDetailSize(sizes.detail)}>
+      <ResizablePanelGroup
+        orientation="vertical"
+        className="min-h-0 flex-1"
+        onLayoutChanged={(sizes) => {
+          savePanelSize(DETAIL_KEY, sizes.detail)
+          if (taskPanel.current && !taskPanel.current.isCollapsed()) savePanelSize(TASKS_KEY, sizes.tasks)
+        }}
+      >
         <ResizablePanel id="steps" minSize={96}>
           <div
             ref={scroller}
@@ -344,11 +338,11 @@ export function ProgressPanel({ turns, tasks = [] }: { turns: readonly ProgressT
             )}
           </div>
         </ResizablePanel>
-        {selected && (
+        {selected ? (
           <>
             {/* The detail's top edge: the side panels' grip, laid down. A click puts the detail back to its default height. */}
             <PanelResizeHandle axis="y" aria-label="Resize steps and detail" onReset={() => detail.current?.resize(DEFAULT_DETAIL_SIZE)} />
-            <ResizablePanel id="detail" panelRef={detail} defaultSize={savedDetailSize()} minSize={120}>
+            <ResizablePanel id="detail" panelRef={detail} defaultSize={savedPanelSize(DETAIL_KEY, DEFAULT_DETAIL_SIZE)} minSize={120}>
               <StepDetail
                 key={selected.key}
                 step={selected}
@@ -357,9 +351,32 @@ export function ProgressPanel({ turns, tasks = [] }: { turns: readonly ProgressT
               />
             </ResizablePanel>
           </>
-        )}
+        ) : tasks.length > 0 ? (
+          <>
+            <PanelResizeHandle axis="y" aria-label="Resize steps and tasks" disabled={!tasksOpen} onReset={() => taskPanel.current?.resize(DEFAULT_TASKS_SIZE)} />
+            <ResizablePanel
+              id="tasks"
+              panelRef={taskPanel}
+              defaultSize={tasksOpen ? savedPanelSize(TASKS_KEY, DEFAULT_TASKS_SIZE) : TASKS_HEADER_HEIGHT}
+              minSize="5.5rem"
+              collapsible
+              collapsedSize={TASKS_HEADER_HEIGHT}
+              onResize={() => {
+                if (taskPanel.current) setTasksOpen(!taskPanel.current.isCollapsed())
+              }}
+            >
+              <Tasks
+                tasks={tasks}
+                open={tasksOpen}
+                onToggle={() => {
+                  if (tasksOpen) taskPanel.current?.collapse()
+                  else taskPanel.current?.resize(savedPanelSize(TASKS_KEY, DEFAULT_TASKS_SIZE))
+                }}
+              />
+            </ResizablePanel>
+          </>
+        ) : null}
       </ResizablePanelGroup>
-      {!selected && tasks.length > 0 && <Tasks tasks={tasks} />}
     </div>
   )
 }
@@ -663,45 +680,28 @@ function Part({ label, copy, plain, children }: { label: string; copy?: string; 
   )
 }
 
-/** The agent's task list at the foot (when no step is selected): how far it is (a bar and `3/9 done`), opening onto each task. */
-function Tasks({ tasks }: { tasks: readonly ProgressTask[] }) {
-  const [open, setOpen] = useState(true)
-  const done = tasks.filter((t) => t.status === 'completed').length
+/** The current plan at the foot of Progress, with its heading fixed while the list scrolls. */
+function Tasks({ tasks, open, onToggle }: { tasks: readonly ProgressTask[]; open: boolean; onToggle: () => void }) {
   return (
-    <section aria-label="Tasks" className="shrink-0 border-t">
+    <section aria-label="To-dos" data-progress-tasks className="flex h-full flex-col bg-surface">
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex h-10 w-full items-center gap-2 px-(--details-text) text-left text-sm outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.04]"
+        onClick={onToggle}
+        className="flex h-10 w-full shrink-0 items-center justify-between gap-2 px-(--details-text) text-left outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.04]"
       >
-        <ListTodoIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="flex-1">Tasks</span>
-        <span aria-hidden className="h-1 w-24 overflow-hidden rounded-full bg-brand/20 dark:bg-brand/35">
-          <span className="block h-full rounded-full bg-brand" style={{ width: `${(done / tasks.length) * 100}%` }} />
-        </span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {done}/{tasks.length} done
-        </span>
-        <ChevronRightIcon aria-hidden className={`size-3.5 shrink-0 text-muted-foreground ${open ? 'rotate-90' : ''}`} />
+        <TodoLabel done={countCompletedTasks(tasks)} total={tasks.length} />
+        <ChevronDownIcon aria-hidden className={`size-3.5 shrink-0 text-muted-foreground ${open ? '' : '-rotate-90'}`} />
       </button>
       {open && (
-        <ol className="max-h-40 overflow-y-auto pb-2">
-          {tasks.map((task, i) => (
-            <li key={i} className="flex h-7 items-center gap-2 px-(--details-text) text-sm">
-              {task.status === 'completed' ? (
-                <CircleCheckIcon aria-label="Done" className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              ) : task.status === 'in_progress' ? (
-                <CircleDotIcon aria-label="In progress" className="size-3.5 shrink-0 text-brand" />
-              ) : (
-                <CircleIcon aria-label="To do" className="size-3.5 shrink-0 text-muted-foreground" />
-              )}
-              <span className={`min-w-0 truncate ${task.status === 'completed' ? 'text-muted-foreground' : ''}`} title={task.content}>
-                <span className="text-muted-foreground tabular-nums">#{i + 1}</span> {task.content}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <div
+          role="region"
+          aria-label="Task list"
+          tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto px-(--details-text) pb-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <TodoList tasks={tasks} />
+        </div>
       )}
     </section>
   )
