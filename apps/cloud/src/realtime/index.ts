@@ -2,11 +2,11 @@
 // fences a session's events stream for a (new) bridge, issues scoped short-lived tokens, and appends commands.
 
 import { orgLiveStreams, orgStreamPrefix, sessionStreams, tokenId, tokenPrefix, type OrgLiveStreams, type SessionStreams } from "./names.ts";
-import { byteLength } from "./records.ts";
-import { S2, S2Error, type StreamConfig } from "./s2.ts";
+import { byteLength } from "@dorks/shared/s2Records";
+import { S2, S2Error, type StreamConfig } from "@dorks/shared/s2";
 
 export { NameError } from "./names.ts";
-export { S2Error } from "./s2.ts";
+export { S2Error } from "@dorks/shared/s2";
 
 export type RealtimeEnv = {
   /** The Worker's s2 token (secret). Least privilege: see docs/realtime.md, "The Worker's token". */

@@ -14,8 +14,8 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { SessionReader } from "../src/realtime/reader.ts";
-import { S2 } from "../src/realtime/s2.ts";
+import { StreamReader } from "@dorks/shared/s2Reader";
+import { S2 } from "@dorks/shared/s2";
 
 const { S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_ORG = "", BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI } = process.env;
 for (const [k, v] of Object.entries({ S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI })) if (!v) throw new Error(`${k} is required`);
@@ -193,7 +193,7 @@ async function main() {
   // bob follows the org feed from now on
   const feed = [];
   const stop = new AbortController();
-  const feedReader = new SessionReader({
+  const feedReader = new StreamReader({
     raw: true,
     fromTimestamp: Date.now(),
     grant: async () => {
@@ -228,7 +228,7 @@ async function main() {
   check("proofs: refused as forbidden", refusals);
 
   // --- the real bridge: connect, configure, the agent answers the first message ---
-  bob.reader = new SessionReader({ grant: () => ok(call("POST", `/v1/realtime/orgs/${teamId}/sessions/${id}/read-token`, { token: bob.token }), "read token") });
+  bob.reader = new StreamReader({ grant: () => ok(call("POST", `/v1/realtime/orgs/${teamId}/sessions/${id}/read-token`, { token: bob.token }), "read token") });
   const items = [];
   const readDone = (async () => {
     for await (const item of bob.reader.items(stop.signal)) items.push(item);

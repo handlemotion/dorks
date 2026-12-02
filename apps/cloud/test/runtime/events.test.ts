@@ -1,41 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { eventsOf, messageOf, SEQ_PER_RECORD } from "../../src/runtime/events.ts";
-
-test("a record's events are numbered seq_num * 1000 + index, with the record's timestamp (the app's live read does the same)", () => {
-  const rows = eventsOf(
-    "d",
-    4,
-    77,
-    JSON.stringify([
-      { type: "assistant_delta", messageId: "m", text: "a" },
-      { type: "turn_complete", outcome: "done" },
-    ]),
-  );
-  assert.deepEqual(
-    rows.map((e) => [e.seq, e.type, e.dorkId, e.ts]),
-    [
-      [4 * SEQ_PER_RECORD, "assistant_delta", "d", 77],
-      [4 * SEQ_PER_RECORD + 1, "turn_complete", "d", 77],
-    ],
-  );
-  assert.deepEqual(
-    eventsOf("d", 1, 0, JSON.stringify({ type: "error", message: "x" })).map((e) => e.type),
-    ["error"],
-  );
-  assert.deepEqual(eventsOf("d", 1, 0, "nope"), []);
-});
-
-test("a person's message is its command echo; other commands are not transcript events", () => {
-  assert.deepEqual(messageOf(JSON.stringify({ t: "user_message", id: "c", text: "hi", by: { id: "u", name: "Ada" } })), { type: "user_message", text: "hi", by: { id: "u", name: "Ada" } });
-  assert.deepEqual(messageOf(JSON.stringify({ t: "user_message", id: "c", text: "first" })), { type: "user_message", text: "first" });
-  assert.equal(messageOf(JSON.stringify({ t: "notify", id: "c", text: "x" })), null);
-  assert.equal(messageOf("{"), null);
-});
+import { SEQ_PER_RECORD } from "@dorks/shared/s2Records";
 
 test("pages read back the whole transcript once, newest first, across sparse windows and multi-part events", async () => {
   const { FakeS2, ROOT, ACCOUNT_URL, BASIN_URL } = await import("../realtime/fake-s2.ts");
-  const { encodeEvent, encodeCommandEcho } = await import("../../src/realtime/records.ts");
+  const { encodeEvent, encodeCommandEcho } = await import("@dorks/shared/s2Records");
   const { sessionStreams } = await import("../../src/realtime/names.ts");
   const { listEvents } = await import("../../src/runtime/events.ts");
   const fake = new FakeS2();

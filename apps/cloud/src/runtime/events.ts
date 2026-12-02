@@ -12,42 +12,14 @@
 import type { ClientEvent } from "@dorks/shared";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { sessionStreams } from "../realtime/names.ts";
-import { Assembler, header } from "../realtime/records.ts";
-import type { S2, SequencedRecord } from "../realtime/s2.ts";
+import { Assembler, header, SEQ_PER_RECORD, transcriptEvents, type SequencedRecord } from "@dorks/shared/s2Records";
+import type { S2 } from "@dorks/shared/s2";
 import type { RuntimeEnv } from "./env";
 
-export const SEQ_PER_RECORD = 1000;
 export const EVENTS_PAGE_DEFAULT = 100;
 export const EVENTS_PAGE_MAX = 500;
 const MAX_WINDOW = 5000;
 export const EVENTS_READ_TIMEOUT_MS = 8_000;
-
-/** One record's client events, numbered. A body that is one object (not an array) is one event. */
-export function eventsOf(dorkId: string, seq: number, timestamp: number, body: string): ClientEvent[] {
-  let v: unknown;
-  try {
-    v = JSON.parse(body);
-  } catch {
-    return [];
-  }
-  const list = (Array.isArray(v) ? v : [v]).slice(0, SEQ_PER_RECORD);
-  return list
-    .filter((e) => e && typeof e === "object" && typeof (e as { type?: unknown }).type === "string")
-    .map((e, i) => ({ ...(e as object), seq: seq * SEQ_PER_RECORD + i, dorkId, ts: timestamp }) as ClientEvent);
-}
-
-/** The user_message a command echo stands for (packages/shared commandFrame), or null. */
-export function messageOf(body: string): { type: "user_message"; text: string; by?: { id: string; name: string } } | null {
-  let f: { t?: unknown; text?: unknown; by?: { id?: unknown; name?: unknown } };
-  try {
-    f = JSON.parse(body);
-  } catch {
-    return null;
-  }
-  if (f?.t !== "user_message" || typeof f.text !== "string") return null;
-  const by = f.by && typeof f.by.id === "string" ? { id: f.by.id, name: typeof f.by.name === "string" ? f.by.name : "" } : undefined;
-  return { type: "user_message", text: f.text, ...(by ? { by } : {}) };
-}
 
 type EventsPage = { events: ClientEvent[]; hasMore: boolean; resume?: { seq: number; bseq: number } };
 
@@ -87,14 +59,9 @@ async function leadingParts(stream: EventStream, first: SequencedRecord | undefi
 
 function decode(dorkId: string, asm: Assembler, records: SequencedRecord[]) {
   const events: ClientEvent[] = [];
-  for (const record of records)
-    for (const item of asm.push(record)) {
-      if (item.kind === "event" || item.kind === "note") events.push(...eventsOf(dorkId, item.seq, item.timestamp, item.body));
-      else if (item.kind === "command" && item.by !== "worker") {
-        const message = messageOf(item.body);
-        if (message) events.push({ ...message, seq: item.seq * SEQ_PER_RECORD, ts: item.timestamp, dorkId });
-      }
-    }
+  for (const record of records) {
+    for (const item of asm.push(record)) events.push(...transcriptEvents(dorkId, item));
+  }
   return events;
 }
 
@@ -144,7 +111,7 @@ async function newestPage(stream: EventStream, before: number | undefined, limit
         events: events.reverse().slice(0, limit),
         hasMore: events.length > limit || start > 0,
         // The cursor belongs to this page's snapshot, even if S2 has accepted more records in the meantime.
-        ...(before === undefined ? { resume: { seq: asm.safeSeq, bseq: asm.lastBseq } } : {}),
+        ...(before === undefined ? { resume: asm.resume } : {}),
       };
     }
     // Sparse windows may have mostly command echoes. Reuse records already fetched when extending the window.

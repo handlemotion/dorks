@@ -12,7 +12,7 @@ import { MAX_FILE_BYTES, MAX_FILE_PATHS, rankFiles } from "@dorks/shared";
 import { MAX_FILE_WRITE_BYTES, validRootId, validWorkspacePath, type WorkingChanges, type WorkspaceFile, type WorkspaceRoot, type WorkspaceTree } from "@dorks/shared";
 import { MAX_COMMAND_BYTES, realtimeFromEnv, type Realtime } from "../realtime/index.ts";
 import { sessionStreams } from "../realtime/names.ts";
-import { header } from "../realtime/records.ts";
+import { header } from "@dorks/shared/s2Records";
 import type { RuntimeEnv } from "./env";
 import type { SessionRow } from "./lifecycle";
 
