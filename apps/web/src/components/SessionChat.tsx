@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
-import { useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
+import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
+import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus } from './AgentStatus'
@@ -300,6 +301,24 @@ function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Compos
   return <Composer {...props} draftKey={draftKey} text={text} setText={setText} />
 }
 
+const SIDE_CHAT_COMMAND = { name: 'btw', description: 'Ask a side question in a side chat' }
+
+/** Why `/btw` could not start a side chat: a short title and what to do about it, shown in a toast. */
+export class SideChatRefusal extends Error {
+  constructor(
+    title: string,
+    readonly detail: string,
+  ) {
+    super(title)
+  }
+}
+
+/** A refusal says itself; anything else (the sandbox's answer, the network) is the reason under a generic title. */
+function toastSideChatError(e: unknown) {
+  if (e instanceof SideChatRefusal) toast.error(e.message, { description: e.detail })
+  else toast.error('Could not start the side chat', { description: errorMessage(e) })
+}
+
 function sideChatPrompt(text: string): string | undefined {
   const match = /^\s*\/btw(?:\s+|$)/.exec(text)
   return match ? text.slice(match[0].length).trim() : undefined
@@ -348,7 +367,12 @@ export function SessionChat({
   const builds = useBuilds()
   const { live } = useConnection()
   const agent = AGENT_NAMES[dork.provider]
-  const mentions = useMentions(dork.provider, dorkId, dork.commands)
+  const agentMentions = useMentions(dork.provider, dorkId, dork.commands)
+  // `/btw` is Dorks' own command, not the agent's, so the agent never lists it: the `/` menu offers it wherever side chats can be sent.
+  const mentions = useMemo(
+    () => (onSendSideChat && agentMentions.commands ? { ...agentMentions, commands: [SIDE_CHAT_COMMAND, ...agentMentions.commands.filter((c) => c.name !== 'btw')] } : agentMentions),
+    [agentMentions, onSendSideChat],
+  )
   const canReply = !dork.archived
   /** Sends the composer's text (and reply) one way or the other; puts both back if the server refuses. */
   const sendWith: SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Parameters<typeof withImages>[1]) =>
@@ -362,10 +386,17 @@ export function SessionChat({
         if (prompt === undefined) {
           await deliver(withReply(quoted, withImages(sent, images)))
         } else {
-          if (!prompt) throw new Error('Add a question after /btw.')
-          if (!onSendSideChat) throw new Error('Side chats are unavailable here.')
-          if (images.length || quoted) throw new Error('Send /btw with text only.')
-          await onSendSideChat(prompt)
+          // A side chat's refusals are toasts, not the composer's error line: the message stays in the box to send again.
+          try {
+            if (!prompt) throw new SideChatRefusal('Add a question after /btw', 'Type what you want to ask, like “/btw why is this test slow?”')
+            if (!onSendSideChat) throw new SideChatRefusal('Side chats are not available here', 'Open the chat on its own page to ask a side question.')
+            if (images.length || quoted) throw new SideChatRefusal('/btw takes text only', 'Remove the attached images and the quoted reply, then send again.')
+            await onSendSideChat(prompt)
+          } catch (e) {
+            setText(sent)
+            setReply(quoted)
+            toastSideChatError(e)
+          }
         }
       } catch (e) {
         setText(sent)
