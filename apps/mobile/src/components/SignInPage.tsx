@@ -11,7 +11,7 @@ export function SignInPage({ title, detail, children, footer }: { title: string;
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.welcome }]} edges={["top", "bottom"]}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
       <View style={styles.body}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={() => router.back()} style={styles.back}>
           <SymbolView name="chevron.left" size={20} tintColor={c.text} weight="medium" />

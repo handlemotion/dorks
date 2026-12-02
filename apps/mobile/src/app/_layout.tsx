@@ -30,7 +30,7 @@ export default function RootLayout() {
   // The launch screen stays up (holdSplash) until the first real screen lets it go: sign-in, or the app once its workspaces load.
   if (isPending || !fontsLoaded) return null;
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.background }}>
       <KeyboardProvider>
         <ThemeProvider value={theme}>
           <Stack screenOptions={{ headerShown: false }}>

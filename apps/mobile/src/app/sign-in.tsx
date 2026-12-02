@@ -36,7 +36,7 @@ export default function SignIn() {
   const pending = finishing ? activeSocial : null;
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.welcome }]} edges={["top", "bottom"]}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
       <View style={styles.hero}>
         <Image source={dark ? mark.dark : mark.light} style={styles.mark} contentFit="contain" accessible={false} />
         <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
