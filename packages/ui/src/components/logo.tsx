@@ -5,6 +5,7 @@ import antigravity from "../assets/logos/antigravity.svg?url"
 import claude from "../assets/logos/claude.svg?url"
 import codexDark from "../assets/logos/codex_dark.svg?url"
 import codexLight from "../assets/logos/codex_light.svg?url"
+import devin from "../assets/logos/devin.svg?url"
 import githubDark from "../assets/logos/github-dark.svg?url"
 import githubLight from "../assets/logos/github-light.svg?url"
 import grokDark from "../assets/logos/grok-dark.svg?url"
@@ -18,6 +19,7 @@ export const LOGOS = {
   antigravity: { light: antigravity },
   claude: { light: claude },
   codex: { light: codexLight, dark: codexDark },
+  devin: { light: devin },
   github: { light: githubLight, dark: githubDark },
   grok: { light: grokLight, dark: grokDark },
   openai: { light: openaiLight, dark: openaiDark },

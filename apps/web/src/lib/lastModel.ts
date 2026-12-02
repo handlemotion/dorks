@@ -9,7 +9,7 @@ export function lastModel(): Selection | undefined {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     const provider = saved?.provider
-    if (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity' && provider !== 'opencode') return undefined
+    if (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity' && provider !== 'opencode' && provider !== 'devin') return undefined
     return {
       provider,
       model: typeof saved.model === 'string' ? saved.model : undefined,

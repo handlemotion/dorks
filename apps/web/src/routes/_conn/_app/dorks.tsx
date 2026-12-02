@@ -171,12 +171,15 @@ function useNewSessionRepos(dorks: { repo: string }[] | undefined): string[] {
 /** Another agent is connected but Claude is not: the page suggests adding a Claude token. */
 const claudeOnlyMissing = (s: Settings) => !s.claudeToken && !!s.codexAccount
 
-const agentGate = (provider: AgentProvider, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean) => {
+const agentGate = (provider: AgentProvider, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean, devinReady: boolean) => {
   // OpenCode signs in with shared secrets (its provider keys): a missing one shows up in the thread.
-  const missing = provider === 'claude' ? !claudeReady : provider === 'codex' ? !codexReady : provider === 'antigravity' ? !antigravityReady : false
+  const ready: Record<AgentProvider, boolean> = { claude: claudeReady, codex: codexReady, antigravity: antigravityReady, devin: devinReady, opencode: true }
+  const missing = !ready[provider]
   // Antigravity is never in the setup checklist on its own, so a missing sign-in is always said here.
-  return { missing, notice: missing && ((provider === 'claude' && (codexReady || antigravityReady)) || provider === 'antigravity') }
+  return { missing, notice: missing && ((provider === 'claude' && (codexReady || antigravityReady || devinReady)) || provider === 'antigravity' || provider === 'devin') }
 }
+
+const sessionAgentGate = (local: boolean, ...agents: Parameters<typeof agentGate>) => (local ? { missing: false, notice: false } : agentGate(...agents))
 
 /**
  * The new session's model menu: Claude's models (what its agent last reported), or Antigravity's (what `agy models` listed for the
@@ -200,7 +203,7 @@ function newSessionPicker(provider: AgentProvider, settings: ReturnType<typeof u
     }
   }
   // Antigravity's list may not be known yet; a model from the menu's short list is chosen all the same (agy checks it at start).
-  if (provider === 'antigravity') return { choices: settings?.antigravityModels ?? [], model: choice.model, onChange: (model) => setChoice({ model }) }
+  if (provider === 'antigravity' || provider === 'devin') return plainSessionPicker(provider, settings, choice, setChoice)
   // Codex lists its models once a session has run (the plan's list is then remembered); before that the menu's short list names them.
   // With none picked, the short list's first.
   if (provider === 'codex') {
@@ -213,24 +216,34 @@ function newSessionPicker(provider: AgentProvider, settings: ReturnType<typeof u
   return undefined
 }
 
+const plainSessionPicker = (provider: 'antigravity' | 'devin', settings: Settings | undefined, choice: Choice, setChoice: (c: Choice) => void): ModelPicker => ({
+  choices: provider === 'antigravity' ? (settings?.antigravityModels ?? []) : [],
+  model: choice.model,
+  onChange: (model) => setChoice({ model }),
+})
+
 /** What the first message sends for the model: the picker's own values, so it never differs from what the menu showed. */
 function startChoice(provider: AgentProvider, picker: ModelPicker | undefined): Choice {
   if (!picker) return {}
   if (provider === 'claude') return { model: picker.model, effort: picker.effort, fast: picker.fast }
   if (provider === 'codex') return picker.model ? { model: picker.model, effort: picker.effort } : {}
-  if (provider === 'antigravity') return picker.model ? { model: picker.model } : {}
+  if (provider === 'antigravity' || provider === 'devin') return picker.model ? { model: picker.model } : {}
   return {}
 }
 
 /** The agent a new session starts on: Claude when it is connected, else the one that is. */
-const firstReady = (claude: boolean, codex: boolean, antigravity: boolean): AgentProvider => (claude ? 'claude' : codex ? 'codex' : antigravity ? 'antigravity' : 'claude')
+const firstReady = (claude: boolean, codex: boolean, antigravity: boolean, devin: boolean): AgentProvider =>
+  claude ? 'claude' : codex ? 'codex' : antigravity ? 'antigravity' : devin ? 'devin' : 'claude'
 
-function useNewSessionModel(local: boolean, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean) {
+function useNewSessionModel(local: boolean, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean, devinReady: boolean, devinAvailable: boolean) {
   const [selection, setSelection] = useState(lastModel)
   const [pickedModel, setPickedModel] = useState(false)
-  const fallback = firstReady(claudeReady, codexReady, antigravityReady)
+  const fallback = firstReady(claudeReady, codexReady, antigravityReady, devinReady)
   const savedProvider = selection?.provider
-  const provider = savedProvider && (pickedModel || local || !agentGate(savedProvider, claudeReady, codexReady, antigravityReady).missing) ? savedProvider : fallback
+  const provider =
+    savedProvider && (savedProvider !== 'devin' || devinAvailable) && (pickedModel || local || !agentGate(savedProvider, claudeReady, codexReady, antigravityReady, devinReady).missing)
+      ? savedProvider
+      : fallback
   const choice = selection?.provider === provider ? selection : {}
   const setProvider = (provider: AgentProvider, choice?: Choice) => {
     const next = { provider, ...choice }
@@ -245,7 +258,11 @@ function useNewSessionModel(local: boolean, claudeReady: boolean, codexReady: bo
 function AgentNotice({ provider }: { provider: AgentProvider }) {
   return (
     <p className="mx-5 mb-2 text-sm text-destructive" role="status">
-      {provider === 'antigravity' ? (
+      {provider === 'devin' ? (
+        <Link to="/settings/$page" params={{ page: 'connections' }} hash="ai-accounts" className="font-medium underline underline-offset-4">
+          Connect Devin in Settings
+        </Link>
+      ) : provider === 'antigravity' ? (
         <>
           <Link to="/settings/$page" params={{ page: 'connections' }} hash="ai-accounts" className="font-medium underline underline-offset-4">
             Sign in with Google in settings
@@ -308,10 +325,12 @@ function NewDork({
   const location = useNewSessionLocation(initialLocation)
   const local = location?.value === 'local'
   const [message, setMessage] = useDraft('new')
-  const { provider, choice, setProvider } = useNewSessionModel(local, claudeReady, codexReady, antigravityReady)
+  const devinReady = !!settings?.devinReady
+  const devinAvailable = !!settings?.devinAvailable
+  const { provider, choice, setProvider } = useNewSessionModel(local, claudeReady, codexReady, antigravityReady, devinReady, devinAvailable)
   const { run, pending, error } = usePending()
   // A local session's agent uses its CLI's own login on this computer, so none of Dorks' sign-ins gate it.
-  const agent = local ? { missing: false, notice: false } : agentGate(provider, claudeReady, codexReady, antigravityReady)
+  const agent = sessionAgentGate(local, provider, claudeReady, codexReady, antigravityReady, devinReady)
   const mode = newSessionMode(initialRepo, initialMode)
   // Only a code session starts in its repository, so only its `@` menu has files to offer. Its chats are the ones on the build it
   // starts on (a chat or nerd: the default build).
@@ -330,6 +349,7 @@ function NewDork({
         provider={provider}
         setProvider={setProvider}
         codexEnabled={codexReady}
+        devinEnabled={devinAvailable}
         pending={pending}
         disabled={(local ? !localReady : disabled) || agent.missing}
         error={error}

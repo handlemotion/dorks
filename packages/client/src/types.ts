@@ -37,7 +37,7 @@ export type {
   SkillResolution,
 } from "@dorks/shared";
 
-export type Provider = "claude" | "codex" | "opencode" | "antigravity";
+export type Provider = "claude" | "codex" | "opencode" | "antigravity" | "devin";
 
 /** A message waiting for the agent's current turn to end (`POST /api/dorks/:id/queue`). */
 export interface QueuedMessage {
@@ -163,6 +163,9 @@ export interface Settings {
   claudeToken: boolean;
   /** Antigravity is signed in with Google (agy's token, stored encrypted). */
   antigravityToken?: boolean;
+  /** Devin is offered in a personal workspace. Ready means the workspace has a CLI sign-in saved. */
+  devinAvailable?: boolean;
+  devinReady?: boolean;
   /** Antigravity can start: signed in with Google, or a shared secret for it. */
   antigravityReady?: boolean;
   /** Antigravity's Google sign-in while not signed in; null once it is. */
@@ -244,6 +247,8 @@ export interface SettingsPatch {
   claudeToken?: string;
   /** "" signs Antigravity out. */
   antigravityToken?: string;
+  /** Write-only contents of the official Devin CLI credentials.toml. Empty disconnects the account. */
+  devinCredentials?: string;
   baseSnapshotId?: string;
   /** New Claude sessions start in Code Mode; sessions already started keep what they had. */
   claudeCodeMode?: boolean;

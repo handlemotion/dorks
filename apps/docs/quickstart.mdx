@@ -14,7 +14,9 @@ description: "From download to your first pull request."
     Sign in to your [Boat](https://boat.dev) account and choose its organization. Dorks prepares the base machine for sessions. Boat bills your account for sandboxes while they are awake.
   </Step>
   <Step title="Connect an agent">
-    Set up Claude, Codex or Antigravity from the workspace’s setup checklist. One agent connection is enough to start.
+    Set up Claude, Codex or Antigravity from the workspace’s setup checklist, or connect Devin under **Settings → Connections** in your personal workspace. One agent connection is enough to start.
+
+    For Devin, [install the CLI and sign in](https://docs.devin.ai/cli) with `devin auth login`, then choose **Devin** in the session’s model menu. Local sessions use this login on your Mac. For cloud sessions, select the CLI’s `credentials.toml` in Connections and save. On macOS, the file is in `~/.local/share/devin` unless you set `XDG_DATA_HOME`, in which case it is in `$XDG_DATA_HOME/devin`.
   </Step>
   <Step title="Connect GitHub">
     Install the Dorks Agents GitHub App on the repositories you want agents to access.

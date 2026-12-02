@@ -14,7 +14,7 @@ export const stepDone = (s: Settings): Record<StepId, boolean> => ({
   snapshot: !!s.baseSnapshotId,
   // One agent is enough to start. Claude (a token) is the default; Codex's ChatGPT sign-in or Antigravity's Google sign-in alone
   // also count.
-  agents: s.claudeToken || !!s.codexAccount || !!s.antigravityReady,
+  agents: s.claudeToken || !!s.codexAccount || !!s.antigravityReady || !!s.devinReady,
   github: s.github.configured,
 })
 

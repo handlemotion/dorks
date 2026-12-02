@@ -128,7 +128,7 @@ function LoadOlder({
   )
 }
 
-export const AGENT_NAMES: Record<DorkView['provider'], string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' }
+export const AGENT_NAMES: Record<DorkView['provider'], string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin' }
 
 /** The model menu for a running session: Claude's models, the ones OpenCode's providers offer, Antigravity's, or the ChatGPT plan's for Codex. */
 export function claudePicker(dork: DorkView, fallback: AgentModelChoice[] | undefined, onChange: ModelPicker['onChange']): ModelPicker | undefined {
@@ -374,8 +374,11 @@ export function SessionChat({
   const agentMentions = useMentions(dork.provider, dorkId, dork.commands, chatsBuild(dork))
   // `/btw` is Dorks' own command, not the agent's, so the agent never lists it: the `/` menu offers it wherever side chats can be sent.
   const mentions = useMemo(
-    () => (onSendSideChat && agentMentions.commands ? { ...agentMentions, commands: [SIDE_CHAT_COMMAND, ...agentMentions.commands.filter((c) => c.name !== 'btw')] } : agentMentions),
-    [agentMentions, onSendSideChat],
+    () =>
+      dork.provider !== 'devin' && onSendSideChat && agentMentions.commands
+        ? { ...agentMentions, commands: [SIDE_CHAT_COMMAND, ...agentMentions.commands.filter((c) => c.name !== 'btw')] }
+        : agentMentions,
+    [agentMentions, dork.provider, onSendSideChat],
   )
   const canReply = !dork.archived
   /** Sends the composer's text (and reply) one way or the other; puts both back if the server refuses. */
@@ -386,7 +389,7 @@ export function SessionChat({
       setText('')
       setReply(undefined)
       try {
-        const prompt = sideChatPrompt(sent)
+        const prompt = dork.provider === 'devin' ? undefined : sideChatPrompt(sent)
         if (prompt === undefined) {
           await deliver(withReply(quoted, withImages(sent, images)))
         } else {

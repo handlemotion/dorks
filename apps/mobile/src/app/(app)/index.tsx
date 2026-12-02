@@ -49,7 +49,7 @@ function SessionScreen({ dorkId }: { dorkId: string }) {
   );
 }
 
-const AGENTS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" } as const;
+const AGENTS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", devin: "Devin" } as const;
 type Agent = keyof typeof AGENTS;
 
 function modelsFor(provider: Dork["provider"], settings?: Settings) {
@@ -68,7 +68,8 @@ function modelsFor(provider: Dork["provider"], settings?: Settings) {
 function defaultAgent(settings?: Settings): Agent {
   if (settings?.claudeToken) return "claude";
   if (settings?.codexAccount) return "codex";
-  return settings?.antigravityReady ? "antigravity" : "claude";
+  if (settings?.antigravityReady) return "antigravity";
+  return settings?.devinReady ? "devin" : "claude";
 }
 
 function useNewChatOptions(settings?: Settings) {
@@ -77,7 +78,7 @@ function useNewChatOptions(settings?: Settings) {
   const recent = useDorks()?.[0]?.repo;
   const [repo, setRepo] = useState<string>();
   const [pickedProvider, setProvider] = useState<Agent>();
-  const provider = pickedProvider ?? defaultAgent(settings);
+  const provider = pickedProvider === "devin" && !settings?.devinReady ? defaultAgent(settings) : (pickedProvider ?? defaultAgent(settings));
   const [model, setModel] = useState<{ model: string | null; effort: string | null }>({ model: null, effort: null });
   const [buildId, setBuildId] = useState<string>();
   const chosenRepo = repo ?? (recent && github?.repos.includes(recent) ? recent : "");
@@ -98,6 +99,7 @@ function useNewChatOptions(settings?: Settings) {
       agentPicker={
         <AgentPicker
           provider={provider}
+          devinReady={!!settings?.devinReady}
           onChange={(choice) => {
             setProvider(choice);
             setModel({ model: null, effort: null });
@@ -109,15 +111,17 @@ function useNewChatOptions(settings?: Settings) {
   return { provider, chosenRepo, chosenBuild, model, menu, modelMenu };
 }
 
-function AgentPicker({ provider, onChange }: { provider: Agent; onChange: (choice: Agent) => void }) {
+function AgentPicker({ provider, devinReady, onChange }: { provider: Agent; devinReady: boolean; onChange: (choice: Agent) => void }) {
   return (
     <Section title="Agent">
       <Picker modifiers={[pickerStyle("inline")]} selection={provider} onSelectionChange={onChange}>
-        {(Object.keys(AGENTS) as Agent[]).map((choice) => (
-          <UIText key={choice} modifiers={[tag(choice)]}>
-            {AGENTS[choice]}
-          </UIText>
-        ))}
+        {(Object.keys(AGENTS) as Agent[])
+          .filter((choice) => choice !== "devin" || devinReady)
+          .map((choice) => (
+            <UIText key={choice} modifiers={[tag(choice)]}>
+              {AGENTS[choice]}
+            </UIText>
+          ))}
       </Picker>
     </Section>
   );
