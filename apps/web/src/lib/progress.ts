@@ -264,7 +264,7 @@ export function matchesFilter(block: WorkBlock, query: string): boolean {
 
 export { isTodoTool, taskSnapshots, latestTasks, type ProgressTask } from '@dorks/shared'
 
-/** A subagent the agent started (Claude's `Agent` or `Task` tool), as the lines above the status line show it. */
+/** A subagent the agent started (Claude's `Agent` or `Task` tool), as the status tree shows it. */
 export type Subagent = {
   readonly block: ProgressToolBlock
   /** What it was asked to do, in a few words (the call's `description`). */
@@ -283,7 +283,7 @@ const GENERAL_AGENTS = new Set(['general-purpose', 'claude', 'fork'])
 const launchedInBackground = (b: ProgressToolBlock) => b.status === 'ok' && (b.input?.run_in_background === true || b.task?.background === true || /^\s*async agent launched/i.test(b.preview ?? ''))
 
 /**
- * The subagents to show above the status line, in the order they started: those of the work since the owner's last message, and
+ * The subagents to show under the status line, in the order they started: those of the work since the owner's last message, and
  * any from earlier work that still runs (a background agent outlives the turn that started it). One counts as running while its
  * call runs; launched in the background, for as long as its task reports running, or (with no task updates, as from agents that send
  * none) until the turn that started it ends or for as long as one of its own calls runs. Finished subagents of earlier messages are
@@ -357,9 +357,8 @@ export function subagentThread(blocks: readonly Block[], agent: Subagent): Block
   return out
 }
 
-/** The status line's words for the agent's own running call; on a subagent's call, whose line sits just above, how many it waits on. */
-export function statusStep(tool: ProgressToolBlock, agents: readonly Subagent[]): string {
-  const running = agents.filter((a) => a.status === 'running').length
-  if (!isAgentTool(tool.name) || running === 0) return stepLabel(tool)
-  return running === 1 ? 'Waiting on an agent' : `Waiting on ${running} agents`
+/** Use the subagent count when the main agent has no other running call to report. */
+export function statusStep(tool: ProgressToolBlock | undefined, running: number): string | undefined {
+  if (running > 0 && (!tool || isAgentTool(tool.name))) return running === 1 ? 'Running 1 subagent' : `Running ${running} subagents`
+  return tool && stepLabel(tool)
 }

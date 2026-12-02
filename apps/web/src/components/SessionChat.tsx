@@ -5,7 +5,6 @@ import { useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSe
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus } from './AgentStatus'
-import { SubagentStatus } from './SubagentStatus'
 import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
@@ -21,7 +20,7 @@ import { rememberModel } from '../lib/lastModel'
 import { usePhoneThread } from '../phone/context'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
-import { currentStep, statusStep, subagents } from '../lib/progress'
+import { currentStep, subagents } from '../lib/progress'
 
 export type DorkView = NonNullable<ReturnType<typeof useDork>>
 
@@ -451,19 +450,18 @@ export function SessionChat({
                   Could not load messages: {eventsError.message}. Retrying…
                 </p>
               )}
-              <div>
-                <SubagentStatus agents={agents} onOpen={agentOpener(onOpenAgent, onOpenSteps)} />
-                <AgentStatus
-                  state={dork.state}
-                  live={live}
-                  outcome={view.lastOutcome}
-                  attention={attention.waiting}
-                  step={current.tool && statusStep(current.tool, agents)}
-                  since={current.since}
-                  problem={problem}
-                  onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}
-                />
-              </div>
+              <AgentStatus
+                state={dork.state}
+                live={live}
+                outcome={view.lastOutcome}
+                attention={attention.waiting}
+                tool={current.tool}
+                since={current.since}
+                problem={problem}
+                onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}
+                agents={agents}
+                onOpenAgent={agentOpener(onOpenAgent, onOpenSteps)}
+              />
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <ChatToc blocks={shown} hidden={compact} />
