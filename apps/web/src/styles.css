@@ -99,14 +99,28 @@
   background-color: #ffffff;
 }
 
-/* The macOS shell puts the system material behind the webview. Reveal it only in the docked sidebar. */
-@media not (prefers-reduced-transparency: reduce) {
-  html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
+/* The macOS shell puts the system material behind the webview. WKWebView can lack the reduced-transparency media feature,
+   so reveal the native backdrop by default. A negated query for an unknown feature never matches. */
+html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
+  &,
+  & body,
+  & [data-app-frame],
+  & [data-sidebar-panel] [data-app-sidebar] {
+    background-color: transparent;
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
     &,
-    & body,
-    & [data-app-frame],
+    & body {
+      background-color: var(--app);
+    }
+
+    & [data-app-frame] {
+      background-color: var(--background);
+    }
+
     & [data-sidebar-panel] [data-app-sidebar] {
-      background-color: transparent;
+      background-color: var(--app-sidebar-fill);
     }
   }
 }
