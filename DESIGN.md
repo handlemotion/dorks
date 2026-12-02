@@ -41,8 +41,9 @@ Rules that tooling enforces live in `AGENTS.md` and `packages/ui/README.md`; thi
   hairline on its right edge, nothing under it moves) so a page can be picked without opening it, and slides away when the pointer
   leaves, a row is picked or Escape is pressed. The divider is the resize handle. Phones get shadcn's sheet instead.
   The Sessions sidebar sits on the Mac app's Liquid Glass while docked (the shell's native glass behind its column, the classic
-  sidebar vibrancy before macOS 26) and a solid neutral fill in the web app, sheet, and peek.
-  In light mode the selected row is white. There are no Sessions or Nerds headers: Nerds are a horizontal strip of circular
+  sidebar vibrancy before macOS 26) and a solid neutral fill in the web app and sheet. The peek is white (the page background
+  in dark), its selected row and hover a light grey.
+  In light mode the docked selected row is white. There are no Sessions or Nerds headers: Nerds are a horizontal strip of circular
   status links with names on hover and focus, ending in a dashed, unfilled plus circle that starts a new one (five of them while
   there are none); sessions follow, grouped by build and repository, and a right-click on a group header holds New session,
   All sessions, Archived sessions and Customize sidebar.
