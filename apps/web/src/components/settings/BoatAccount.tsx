@@ -24,7 +24,7 @@ export function BoatAccount({ settings }: { settings: Settings }) {
     })
   const disconnect = () =>
     void run(async () => {
-      await actions.signOutBoat()
+      await actions.updateSettings({ boatKey: '' })
       setWaiting(false)
     })
   return (

@@ -59,7 +59,7 @@ function Account({ name, provider, connected, email, children }: { name: string;
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <SettingsDialogHeader title={name} description={status} />
-          {open && children}
+          {open && <div data-slot="dialog-body">{children}</div>}
         </DialogContent>
       </Dialog>
     </>
@@ -151,7 +151,7 @@ function DevinSignIn({ connected }: { connected: boolean }) {
       )}
       <SettingsStatus error={restart.error} />
       {!connected && !view && !fallback && (
-        <Button type="button" size="sm" variant="outline" onClick={() => setFallback(true)}>
+        <Button type="button" size="sm" variant="outline" className="self-start" onClick={() => setFallback(true)}>
           Use credentials file
         </Button>
       )}
