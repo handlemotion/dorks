@@ -1,11 +1,10 @@
-// The dev loop for the Mac app's UI: the companion server (apps/server, Bun) and the web app with HMR. Sessions run on the
-// dorks-cloud Worker (its own repository); run it locally there (`pnpm dev`, http://localhost:8787), which the companion uses by
-// default here. Set DORKS_CLOUD_URL to use another one.
-//   pnpm dev                 companion + web (http://localhost:3000)
+// Start the local Worker, sign-in site, companion and web app. DORKS_CLOUD_URL selects an external Worker.
 // Data lives in .dev-data (git-ignored); delete it for a fresh start. The owner token is a fixed, dev-only value (override with
 // DORKS_OWNER_TOKEN, DORKS_DATA_DIR, DORKS_UI_PORT).
 import { createServer } from "node:net";
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -27,12 +26,16 @@ const availablePort = (port) =>
     });
   });
 const webPort = await availablePort(3000).catch(() => availablePort(0));
+const localCloud = process.env.DORKS_CLOUD_URL === undefined;
+const cloudUrl = process.env.DORKS_CLOUD_URL ?? "http://localhost:8787";
+const siteUrl = process.env.DORKS_SITE_URL ?? (localCloud ? "http://localhost:4321" : undefined);
 const token = process.env.DORKS_OWNER_TOKEN || "dev-owner-token";
 const env = {
   ...process.env,
   DORKS_DATA_DIR: process.env.DORKS_DATA_DIR || join(root, ".dev-data"),
   DORKS_OWNER_TOKEN: token,
-  DORKS_CLOUD_URL: process.env.DORKS_CLOUD_URL ?? "http://localhost:8787",
+  DORKS_CLOUD_URL: cloudUrl,
+  ...(siteUrl ? { DORKS_SITE_URL: siteUrl } : {}),
   DORKS_UI_ORIGINS: [process.env.DORKS_UI_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000", `http://localhost:${webPort}`, `http://127.0.0.1:${webPort}`].join(","),
 };
 
@@ -41,20 +44,57 @@ let stopping = false;
 const stop = (code = 0) => {
   if (stopping) return;
   stopping = true;
-  for (const c of children) c.kill("SIGTERM");
+  for (const child of children) {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) continue;
+    try {
+      process.kill(process.platform === "win32" ? child.pid : -child.pid, "SIGTERM");
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  }
   setTimeout(() => process.exit(code), 300);
 };
 process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));
 const run = (name, cmd, args, opts) => {
-  const child = spawn(cmd, args, opts);
+  const child = spawn(cmd, args, { ...opts, detached: process.platform !== "win32" });
   children.push(child);
+  child.on("error", (error) => {
+    console.error(`[dev] could not start ${name}: ${error.message}`);
+    stop(1);
+  });
   child.on("exit", (code) => {
     if (!stopping) console.error(`[dev] ${name} exited (${code}); stopping`);
     stop(code ?? 1);
   });
   return child;
 };
+
+if (localCloud) {
+  try {
+    await availablePort(8787);
+    if (!process.env.DORKS_SITE_URL) await availablePort(4321);
+  } catch (error) {
+    console.error(`[dev] ${error.message}. Stop the local service or set DORKS_CLOUD_URL to use a running Worker.`);
+    process.exit(1);
+  }
+  const cwd = join(root, "apps/cloud");
+  const example = readFileSync(join(cwd, ".dev.vars.example"), "utf8");
+  const vars = example
+    .replace(/^(BETTER_AUTH_SECRET|ORG_SECRETS_KEK|BRIDGE_SECRET_KEY)=$/gm, (_, name) => `${name}=${randomBytes(32).toString("base64")}`)
+    .replace(/^BOAT_(API_URL|API_KEY)=.*$/gm, "");
+  try {
+    writeFileSync(join(cwd, ".dev.vars"), vars, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+  const migration = spawnSync("pnpm", ["db:migrate:local"], { cwd, env, stdio: "inherit" });
+  if (migration.status !== 0) process.exit(migration.status ?? 1);
+  run("cloud", "pnpm", ["dev"], { cwd, env, stdio: "inherit" });
+  if (!process.env.DORKS_SITE_URL) {
+    run("sign-in site", "pnpm", ["--filter", "@dorks/site", "dev", "--port", "4321", "--ignore-lock"], { cwd: root, env: { ...env, PUBLIC_CLOUD_URL: cloudUrl }, stdio: "inherit" });
+  }
+}
 
 const server = run("companion", "bun", ["run", join(root, "apps/server/src/main.ts")], { env, stdio: ["ignore", "pipe", "inherit"] });
 const ready = await new Promise((resolve) => {

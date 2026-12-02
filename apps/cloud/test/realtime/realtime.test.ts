@@ -1,12 +1,12 @@
 // node --test test/realtime/: the realtime layer against an in-memory s2 (test/realtime/fake-s2.ts). Seconds, no network.
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { BridgeWriter, FencedError } from "../../src/realtime/bridge.ts";
+import { BridgeWriter, FencedError } from "@dorks/shared/s2Writer";
 import { Realtime } from "../../src/realtime/index.ts";
 import { NameError, orgLiveStreams, sessionStreams, tokenId } from "../../src/realtime/names.ts";
-import { Assembler, encodeEvent, packBatches, PART_BYTES, splitUtf8, byteLength } from "../../src/realtime/records.ts";
-import { SessionReader } from "../../src/realtime/reader.ts";
-import { S2, S2Error } from "../../src/realtime/s2.ts";
+import { Assembler, encodeEvent, packBatches, PART_BYTES, splitUtf8, byteLength } from "@dorks/shared/s2Records";
+import { StreamReader } from "@dorks/shared/s2Reader";
+import { S2, S2Error } from "@dorks/shared/s2";
 import { ACCOUNT_URL, BASIN_URL, FakeS2, ROOT } from "./fake-s2.ts";
 
 const BASIN = "test-basin";
@@ -30,7 +30,7 @@ async function bridge(rt: Realtime, s2: S2, org: string, session: string) {
 
 const events = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ bseq: from + i, body: JSON.stringify({ n: from + i }) }));
 
-async function collect(reader: SessionReader, n: number, onItem?: (i: number) => void) {
+async function collect(reader: StreamReader, n: number, onItem?: (i: number) => void) {
   const ac = new AbortController();
   const out = [];
   for await (const item of reader.items(ac.signal)) {
@@ -76,7 +76,7 @@ test("records: utf-8 splitting, parts, batches and reassembly", () => {
 test("a client reads every event once across dropped connections", async () => {
   const { s2, rt } = setup();
   const { w } = await bridge(rt, s2, ORG_A, "s1");
-  const reader = new SessionReader({ grant: () => rt.readToken(ORG_A, "s1"), fetch: s2.cfg.fetch });
+  const reader = new StreamReader({ grant: () => rt.readToken(ORG_A, "s1"), fetch: s2.cfg.fetch });
   const reading = collect(reader, 100, (n) => n % 17 === 0 && reader.dropConnection());
   for (let i = 1; i <= 100; i += 10) await w.append(events(i, i + 9));
   const items = await reading;
@@ -228,7 +228,7 @@ test("encrypted basin: per-session keys from the KEK, required on reads", async 
   const other = await rt.keyFor(ORG_A, "s2");
   assert.notEqual(other, g.encryptionKey);
   await assert.rejects(s2.withToken(grant.token).read(g.streams.events, { seqNum: 0 }), (e: S2Error) => e.status === 400 && e.code === "bad_header");
-  const reader = new SessionReader({ grant: () => rt.readToken(ORG_A, "s1"), fetch: s2.cfg.fetch });
+  const reader = new StreamReader({ grant: () => rt.readToken(ORG_A, "s1"), fetch: s2.cfg.fetch });
   assert.equal((await collect(reader, 2)).length, 2);
 });
 
@@ -258,7 +258,7 @@ test("org live streams: members read feed and presence with one read-only token;
   await rt.liveToken(ORG_B);
   await assert.rejects(asA.read(orgLiveStreams(ORG_B).feed, { seqNum: 0 }), (e: S2Error) => e.status === 403);
   await assert.rejects(asA.read(sessionStreams(ORG_A, "s1").events, { seqNum: 0 }), (e: S2Error) => e.status === 403);
-  const reader = new SessionReader({
+  const reader = new StreamReader({
     raw: true,
     fromTimestamp: Date.now() - 60_000,
     grant: async () => {
@@ -283,7 +283,7 @@ test("a Free workspace's live token reads its feed but cannot read presence", as
 test("a reader reconnects with a fresh grant at least every maxConnectionMs", async () => {
   const { s2, rt } = setup();
   const { w } = await bridge(rt, s2, ORG_A, "s1");
-  const reader = new SessionReader({ grant: () => rt.readToken(ORG_A, "s1"), fetch: s2.cfg.fetch, maxConnectionMs: 1000 });
+  const reader = new StreamReader({ grant: () => rt.readToken(ORG_A, "s1"), fetch: s2.cfg.fetch, maxConnectionMs: 1000 });
   const reading = collect(reader, 3);
   await w.append(events(1, 1));
   await new Promise((r) => setTimeout(r, 2300));

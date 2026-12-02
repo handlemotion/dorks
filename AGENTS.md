@@ -25,7 +25,7 @@ A PR that changes what users get in the app adds a changeset (`pnpm changeset`, 
 
 Test changes against running servers, not only unit tests. Sessions run on the Worker in `apps/cloud`. For Worker bindings, local setup and HTTP checks, read [apps/cloud/README.md](apps/cloud/README.md).
 
-- `pnpm dev:cloud` runs the local Worker on port 8787 after setup. `pnpm dev` runs the companion and web app against it (`DORKS_CLOUD_URL` picks another Worker). Data in `.dev-data`, delete it for a clean start. It prints the URL to open, with the dev owner token in it.
+- `pnpm dev` starts the Worker, sign-in site, companion and web app, then prints the URL to open. `DORKS_CLOUD_URL` selects an existing Worker. `pnpm dev:cloud` starts only the Worker after setup.
 - Web against an in-memory mock server: `pnpm dev:mock`. Desktop shell: `pnpm dev:desktop`.
 - For a throwaway companion that cannot collide with another one, set `DORKS_DATA_DIR=<temp dir>` and `DORKS_UI_PORT=0`; it prints one JSON `ready` line with the UI URL.
 - `pnpm check` checks formatting and lints the workspace (Vite+, `vp check`; `pnpm fmt` fixes formatting), including [`@shadcn/lint`](https://github.com/shadcn-ui/lint)'s design-system rules registered in `vite.config.ts` (after UI changes, fix every `shadcn(...)` error it reports); `pnpm test` runs every package.

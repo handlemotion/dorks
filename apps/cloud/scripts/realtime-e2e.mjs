@@ -15,11 +15,11 @@ import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { BridgeWriter, FencedError } from "../src/realtime/bridge.ts";
-import { SessionReader } from "../src/realtime/reader.ts";
-import { S2, S2Error } from "../src/realtime/s2.ts";
+import { BridgeWriter, FencedError } from "@dorks/shared/s2Writer";
+import { StreamReader } from "@dorks/shared/s2Reader";
+import { S2, S2Error } from "@dorks/shared/s2";
 import { sessionStreams } from "../src/realtime/names.ts";
-import { Assembler } from "../src/realtime/records.ts";
+import { Assembler } from "@dorks/shared/s2Records";
 
 const ADMIN = process.env.S2_ADMIN_TOKEN;
 if (!ADMIN) throw new Error("S2_ADMIN_TOKEN is required");
@@ -199,7 +199,7 @@ async function main() {
 
   // --- two members read over SSE; alice's connection is dropped every 150 items ---
   const grantFor = (user) => async () => ok(call("POST", `/v1/realtime/orgs/${ORG}/sessions/${SESSION}/read-token`, { token: user.token }), "read token");
-  const readers = { alice: new SessionReader({ grant: grantFor(alice) }), bob: new SessionReader({ grant: grantFor(bob) }) };
+  const readers = { alice: new StreamReader({ grant: grantFor(alice) }), bob: new StreamReader({ grant: grantFor(bob) }) };
   const seen = { alice: [], bob: [] };
   const stop = new AbortController();
   const reading = Object.entries(readers).map(async ([who, r]) => {
@@ -399,7 +399,7 @@ async function main() {
   const liveStop = new AbortController();
   const got = { feed: [], presence: [] };
   const live = ["feed", "presence"].map(async (which) => {
-    const r = new SessionReader({ raw: true, fromTimestamp: Date.now() - 60_000, grant: liveGrant(bob, which) });
+    const r = new StreamReader({ raw: true, fromTimestamp: Date.now() - 60_000, grant: liveGrant(bob, which) });
     for await (const item of r.items(liveStop.signal)) got[which].push(JSON.parse(item.body));
   });
   await sleep(1500);

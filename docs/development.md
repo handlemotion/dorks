@@ -37,14 +37,14 @@ pnpm install
 
 ```sh
 pnpm dev:cloud           # local Worker (http://localhost:8787), after the cloud setup
-pnpm dev                 # the companion server + web with HMR, against a local Worker (http://localhost:8787); prints the URL to open
+pnpm dev                 # Worker, sign-in site, companion and web with HMR; prints the URL to open
 pnpm dev:web             # only the web app (http://localhost:3000)
 pnpm dev:mock            # web plus an in-memory mock server, no Worker needed
 pnpm dev:desktop         # the Tauri app (builds the companion and web UI into it)
 ```
 
-`pnpm dev` runs the companion (`apps/server`) with `DORKS_CLOUD_URL=http://localhost:8787` (set it to use another Worker) and the web
-app with its launch URL. Sign in to Dorks Cloud from the app to work on an org's sessions; they run on the Worker. It keeps the
+`pnpm dev` creates local Worker credentials on first run, applies the D1 migrations, and starts the Worker on 8787, the sign-in
+site on 4321, the companion and the web app. Set `DORKS_CLOUD_URL` to use an existing Worker and start only the companion and web app. Sign in to Dorks Cloud from the app to work on an org's sessions; they run on the Worker. It keeps the
 companion's data in `.dev-data` (git-ignored); delete it for a clean start. It uses a fixed, dev-only owner token
 (`dev-owner-token`), so no secret or `.env` is needed. Port `0` picks a free port (`DORKS_UI_PORT=0`). Every variable is in
 [docs/env.md](env.md). Outside `pnpm dev` the owner token is generated into `<data dir>/secrets.json`.

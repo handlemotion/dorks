@@ -10,7 +10,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash, createHmac, createVerify, generateKeyPairSync, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { S2 } from "../src/realtime/s2.ts";
+import { S2 } from "@dorks/shared/s2";
 
 const { S2_ADMIN_TOKEN, S2_BASIN } = process.env;
 if (!S2_ADMIN_TOKEN || !S2_BASIN) throw new Error("S2_ADMIN_TOKEN and S2_BASIN are required");

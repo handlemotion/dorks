@@ -15,8 +15,8 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { SessionReader } from "../src/realtime/reader.ts";
-import { S2 } from "../src/realtime/s2.ts";
+import { StreamReader } from "@dorks/shared/s2Reader";
+import { S2 } from "@dorks/shared/s2";
 
 const { S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_ORG = "", BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI } = process.env;
 for (const [k, v] of Object.entries({ S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI })) if (!v) throw new Error(`${k} is required`);
@@ -325,7 +325,7 @@ async function main() {
   // --- the real bridge for that session: configure carries the build's variables; the agent drafts through the build op ---
   const stop = new AbortController();
   const items = [];
-  const reader = new SessionReader({ grant: () => ok(call("POST", `/v1/realtime/orgs/${teamId}/sessions/${sessionId}/read-token`, { token: bob.token }), "read token") });
+  const reader = new StreamReader({ grant: () => ok(call("POST", `/v1/realtime/orgs/${teamId}/sessions/${sessionId}/read-token`, { token: bob.token }), "read token") });
   const readDone = (async () => {
     for await (const item of reader.items(stop.signal)) items.push(item);
   })();

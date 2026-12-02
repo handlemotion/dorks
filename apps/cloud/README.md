@@ -6,30 +6,13 @@ the org's Boat sandbox or on its paired Mac. See [architecture](../../docs/archi
 
 ## Run locally
 
-From the repository root, install the workspace and create local secrets. Use separate random values for auth, org-secret encryption
-and bridge authentication. Keep the keys stable for as long as you keep the local database.
+From the repository root, run `pnpm install --frozen-lockfile` and `pnpm dev`. This creates `apps/cloud/.dev.vars` with local keys
+if absent, applies the D1 migrations and starts the Worker, sign-in site, companion and web app. Keep the keys stable for as long
+as you keep the local database. Use `pnpm dev:cloud` after this setup if you only need the Worker.
 
-```sh
-pnpm install --frozen-lockfile
-cd apps/cloud
-(umask 077; sed \
-  -e "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" \
-  -e "s|^ORG_SECRETS_KEK=.*|ORG_SECRETS_KEK=$(openssl rand -base64 32)|" \
-  -e "s|^BRIDGE_SECRET_KEY=.*|BRIDGE_SECRET_KEY=$(openssl rand -base64 32)|" \
-  .dev.vars.example > .dev.vars)
-pnpm db:migrate:local
-pnpm dev
-```
-
-Run the site and the Mac companion/web UI from the repository root in separate terminals. Use `localhost` consistently so the
-browser can send the local authentication cookie. The site's sign-in uses the local Worker. Enter the email code from the Worker's
+Use `localhost` consistently so the browser can send the local authentication cookie. Enter the email code from the Worker's
 local log. The desktop app can accept the `dorks://auth` link. In a web-only dev session, pass its `code` and `state` to the loopback
 companion's [sign-in finish endpoint](../../docs/architecture.md#companion-api-loopback-http) with the dev owner token.
-
-```sh
-PUBLIC_CLOUD_URL=http://localhost:8787 pnpm --filter @dorks/site dev --port 4321
-DORKS_CLOUD_URL=http://localhost:8787 DORKS_SITE_URL=http://localhost:4321 pnpm dev
-```
 
 For sessions, set `S2_BASIN` and `S2_ACCESS_TOKEN` to your own s2 basin and a token that can manage its streams and issue scoped
 tokens. For an encrypted basin, also set a persistent random `S2_ENCRYPTION_KEK`. Set `S2_EVENTS_RETENTION_DAYS` to a retention

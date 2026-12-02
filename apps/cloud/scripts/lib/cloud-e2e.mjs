@@ -8,8 +8,8 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { SessionReader } from "../../src/realtime/reader.ts";
-import { S2 } from "../../src/realtime/s2.ts";
+import { StreamReader } from "@dorks/shared/s2Reader";
+import { S2 } from "@dorks/shared/s2";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -193,7 +193,7 @@ export async function cloudSession(name, opts = {}) {
 
     /** The org feed as bob reads it. */
     h.feed = [];
-    const feedReader = new SessionReader({
+    const feedReader = new StreamReader({
       raw: true,
       fromTimestamp: Date.now(),
       grant: async () => {
@@ -213,7 +213,7 @@ export async function cloudSession(name, opts = {}) {
       boxId = String(await waitFor("the box", async () => (await h.row(id)).box_id));
       check("session started: a real Boat sandbox", { box: boxId, boat: await h.boatState(boxId) });
       const items = [];
-      const reader = new SessionReader({ grant: () => ok(call("POST", `/v1/realtime/orgs/${h.org}/sessions/${id}/read-token`, { token: h.bob.token }), "read token") });
+      const reader = new StreamReader({ grant: () => ok(call("POST", `/v1/realtime/orgs/${h.org}/sessions/${id}/read-token`, { token: h.bob.token }), "read token") });
       readers.push(
         (async () => {
           for await (const item of reader.items(stop.signal)) items.push(item);

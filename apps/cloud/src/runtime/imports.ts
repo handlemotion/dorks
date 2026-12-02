@@ -16,7 +16,7 @@ import { createAutomation } from "../automations/store";
 import { entitlementsFor } from "../entitlements";
 import { ensurePersonalOrg, personalOrgId } from "../personal-org";
 import { sessionStreams } from "../realtime/names.ts";
-import { encodeNote, meteredBytes } from "../realtime/records.ts";
+import { encodeNote, meteredBytes } from "@dorks/shared/s2Records";
 import { realtimeFromEnv, S2Error, type Realtime } from "../realtime/index.ts";
 import type { RuntimeEnv } from "./env";
 import { startRun } from "./buildRuns";
