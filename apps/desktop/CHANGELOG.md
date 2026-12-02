@@ -1,5 +1,15 @@
 # @dorks/desktop
 
+## 0.30.1
+
+### Patch Changes
+
+- [`a211b6a`](https://github.com/handlemotion/dorks/commit/a211b6ac0a399bbe0997bc843f6baf80c72b48b7) Thanks [@dorks-agents[bot]](https://github.com/dorks-agents%5Bbot%5D)! - The Changes tab now shows the agent's work as it happens, before there is a pull request: every file it changed on its branch, including uncommitted edits and new files, with their diffs.
+
+- [`a2bed08`](https://github.com/handlemotion/dorks/commit/a2bed08503e1fed2caaa6df935e223162b6b2a1e) Thanks [@dorks-agents[bot]](https://github.com/dorks-agents%5Bbot%5D)! - The Mac app's docked sidebar uses Liquid Glass, chat headers are solid again with the branch, to-dos and pull requests on the right, every top bar drags the window, and the Cloud or Local menu closes after a pick.
+
+- [`aa0f912`](https://github.com/handlemotion/dorks/commit/aa0f912412ce252f78684f72e38eda17461313b1) Thanks [@dorks-agents[bot]](https://github.com/dorks-agents%5Bbot%5D)! - Rename a chat by clicking its name in the header: hover shows the field, Enter or clicking away saves, Escape cancels.
+
 ## 0.30.0
 
 ### Minor Changes
