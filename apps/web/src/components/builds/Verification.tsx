@@ -1,10 +1,11 @@
+import { MountedDialog } from '../MountedDialog'
 import { useState } from 'react'
 import { SettingsCodeInput, SettingsCodeTextarea } from '../settings/kit/fields'
 import { SettingsDialogHeader } from '../settings/kit/dialog'
 import type { BuildVerification, BuildView, VerificationRequest } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { openExternal } from '../../lib/desktop'
@@ -105,7 +106,7 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
       onClose()
     })
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent className="flex max-h-dvh flex-col">
         <form
           className="contents"
@@ -184,6 +185,6 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }

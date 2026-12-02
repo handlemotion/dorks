@@ -1,9 +1,10 @@
+import { MountedDialog } from '../MountedDialog'
 import { useState } from 'react'
 import { XIcon } from 'lucide-react'
 import type { McpServerInput, McpServerView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
@@ -77,7 +78,7 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
   const { run, pending, error } = usePending()
   const [key, setKey] = useState('')
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <form
           className="flex flex-col"
@@ -137,7 +138,7 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
 
@@ -153,7 +154,7 @@ export function RemoteConnectDialog({ connector: c, onClose }: { connector: Remo
     })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <DialogHeader className="gap-2">
           <DialogTitle className="text-sm font-medium">Connect {c.name}</DialogTitle>
@@ -173,7 +174,7 @@ export function RemoteConnectDialog({ connector: c, onClose }: { connector: Remo
           </Button>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
 
@@ -199,7 +200,7 @@ export function ServerDialog({ initial, onClose }: { initial: Draft; onClose: ()
     })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <form
           className="flex max-h-[85vh] flex-col"
@@ -263,7 +264,7 @@ export function ServerDialog({ initial, onClose }: { initial: Draft; onClose: ()
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
 

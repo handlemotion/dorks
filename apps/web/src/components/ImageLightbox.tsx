@@ -6,6 +6,7 @@ import type { CommentThread } from '@dorks/shared'
 import { toast } from 'sonner'
 import { copyImage, downloadImage } from '../lib/images'
 import { useCopyFeedback } from '../lib/useCopyFeedback'
+import { useEscape } from '../lib/useEscape'
 import { PreviewMarks } from './preview/PreviewMarks'
 import type { Rect } from './preview/useOverlay'
 import { Rail, RailDivider, ToolButton } from './PreviewBrowser'
@@ -82,11 +83,12 @@ export function ImageLightbox({ images, label, children }: { images: LightboxIma
 function Chrome({ images, index, label, media }: { images: LightboxImage[]; index: number; label: string; media: Map<number, HTMLElement> }) {
   const image = images[index]
   const multiple = images.length > 1
-  const comments = useImageComments(image?.imageId)
   const [commenting, setCommenting] = useState(false)
   const [showComments, setShowComments] = useState(true)
   const [draft, setDraft] = useState<ImageAnchor | null>(null)
   const [active, setActive] = useState<string | null>(null)
+  const comments = useImageComments(image?.imageId, setActive)
+  const closeDraft = () => setDraft(null)
   // Another image drops what was being done on this one.
   useEffect(() => {
     setCommenting(false)
@@ -96,20 +98,18 @@ function Chrome({ images, index, label, media }: { images: LightboxImage[]; inde
   const box = useMediaBox(() => media.get(index) ?? null, !!comments)
   // Escape backs out of commenting first (the tool, then a thread), and only closes the lightbox when nothing is open. A comment box
   // handles its own Escape.
-  const engaged = commenting || !!draft || !!active
-  useEffect(() => {
-    if (!engaged) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target instanceof HTMLElement && e.target.closest('textarea, input'))) return
-      e.preventDefault()
-      e.stopPropagation()
-      if (draft) setDraft(null)
+  useEscape(
+    commenting || !!draft || !!active,
+    (event) => {
+      if (event.target instanceof HTMLElement && event.target.closest('textarea, input')) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (draft) closeDraft()
       else if (active) setActive(null)
       else setCommenting(false)
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [engaged, draft, active])
+    },
+    { capture: true },
+  )
 
   const toScreen = useCallback(
     (a: Pick<ImageAnchor, 'x' | 'y' | 'width' | 'height'>): Rect | null =>
@@ -132,22 +132,13 @@ function Chrome({ images, index, label, media }: { images: LightboxImage[]; inde
           <PreviewMarks
             threads={shown}
             names={comments.names}
-            actions={{
-              ...comments.actions,
-              resolve: async (thread, resolved) => {
-                await comments.actions.resolve(thread, resolved)
-                if (resolved) setActive(null)
-              },
-              remove: async (comment) => {
-                await comments.actions.remove(comment)
-                setActive((a) => (a === comment ? null : a))
-              },
-            }}
+            actions={comments.actions}
             active={active}
             setActive={setActive}
             draft={draft && draftBox ? { anchor: draft, box: draftBox } : null}
             onDraftSend={(body) => comments.add(draft!, body)}
-            onDraftClose={() => setDraft(null)}
+            onDraftClose={closeDraft}
+            dismissOnEscape={false}
           >
             {draftBox && draftBox.width > 0 && (
               <span aria-hidden className="absolute rounded-[2px] border-2 border-brand bg-brand/10" style={{ left: draftBox.x, top: draftBox.y, width: draftBox.width, height: draftBox.height }} />

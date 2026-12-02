@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowUpIcon, CheckIcon, EllipsisIcon, PencilIcon, ReplyIcon, RotateCcwIcon, Trash2Icon, UserRoundIcon } from 'lucide-react'
 import type { CommentThread, CommentView } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -14,11 +14,11 @@ export type Names = { owner: string; agent: string; /** The owner's GitHub avata
 export const authorName = (c: CommentView, names: Names) => (c.author === 'owner' ? names.owner : names.agent)
 
 /** A text box with Send in its corner; Enter sends, Shift+Enter is a new line. `compact` is one 32px row, for a thread. */
-export function ChatBox(props: {
+function ChatBox(props: {
   textareaRef: RefObject<HTMLTextAreaElement | null>
   value: string
   onChange: (text: string) => void
-  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
+  onCancel: () => void
   label: string
   placeholder: string
   sendLabel: string
@@ -37,7 +37,12 @@ export function ChatBox(props: {
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
         onKeyDown={(e) => {
-          props.onKeyDown?.(e)
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            props.onCancel()
+            return
+          }
           if (e.defaultPrevented) return
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
@@ -219,12 +224,7 @@ function EditBox(props: { text: string; onDone: () => void; onSave: (body: strin
       onSend={save}
       value={text}
       onChange={setText}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.preventDefault()
-        e.stopPropagation()
-        props.onDone()
-      }}
+      onCancel={props.onDone}
     />
   )
 }
@@ -247,23 +247,7 @@ function ReplyBox(props: { onSend: (body: string) => Promise<unknown>; onCancel:
       })
   }
   return (
-    <ChatBox
-      compact
-      textareaRef={field}
-      label="Reply"
-      placeholder="Reply"
-      sendLabel="Send reply"
-      canSend={!!text.trim()}
-      onSend={send}
-      value={text}
-      onChange={setText}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.preventDefault()
-        e.stopPropagation()
-        props.onCancel()
-      }}
-    />
+    <ChatBox compact textareaRef={field} label="Reply" placeholder="Reply" sendLabel="Send reply" canSend={!!text.trim()} onSend={send} value={text} onChange={setText} onCancel={props.onCancel} />
   )
 }
 
@@ -292,12 +276,7 @@ export function NewComment(props: { onSend: (body: string) => Promise<unknown>; 
       onSend={send}
       value={text}
       onChange={setText}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.preventDefault()
-        e.stopPropagation()
-        props.onClose()
-      }}
+      onCancel={props.onClose}
     />
   )
 }

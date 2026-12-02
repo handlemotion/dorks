@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { CommentThread } from '@dorks/shared'
+import { useEscape } from '../../lib/useEscape'
 import { CommentRow, Face, NewComment, authorName, type Names, type ThreadActions } from './CommentThread'
 import type { Picked, Rect } from './useOverlay'
 
@@ -21,7 +22,7 @@ function beside(box: Rect, w: number, h: number, room: { width: number; height: 
 
 const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.width, height: r.height })
 
-function useDismiss(open: boolean, close: () => void) {
+function useDismiss(open: boolean, close: () => void, dismissOnEscape: boolean) {
   const panel = useRef<HTMLDivElement>(null)
   const latest = useRef(close)
   latest.current = close
@@ -32,14 +33,10 @@ function useDismiss(open: boolean, close: () => void) {
       if (!t || panel.current?.contains(t) || t.closest('[data-comment-bubble], [role=menu], [data-slot=dropdown-menu-content]')) return
       latest.current()
     }
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && latest.current()
     document.addEventListener('pointerdown', down)
-    document.addEventListener('keydown', key)
-    return () => {
-      document.removeEventListener('pointerdown', down)
-      document.removeEventListener('keydown', key)
-    }
+    return () => document.removeEventListener('pointerdown', down)
   }, [open])
+  useEscape(open && dismissOnEscape, close, { target: document })
   return panel
 }
 
@@ -68,6 +65,8 @@ export function PreviewMarks(props: {
   draft: Picked | null
   onDraftSend: (body: string) => Promise<unknown>
   onDraftClose: () => void
+  /** The lightbox coordinates Escape with its own close shortcut. */
+  dismissOnEscape?: boolean
   /** Drawn under the bubbles: the picker's hover box, the area being drawn. */
   children?: ReactNode
 }) {
@@ -76,8 +75,9 @@ export function PreviewMarks(props: {
   const [hovered, setHovered] = useState<string | null>(null)
   const [replying, setReplying] = useState<string | null>(null)
   const open = props.threads.find((t) => t.thread.root.id === props.active)
-  const panel = useDismiss(!!open, () => props.setActive(null))
-  const draftPanel = useDismiss(!!props.draft, props.onDraftClose)
+  const dismissOnEscape = props.dismissOnEscape ?? true
+  const panel = useDismiss(!!open, () => props.setActive(null), dismissOnEscape)
+  const draftPanel = useDismiss(!!props.draft, props.onDraftClose, dismissOnEscape)
   // An element's bubble sits on its top-right corner, tail down; a passage's at the end of its last line.
   const spot = (rects: Rect[], text: boolean) => {
     const r = rects[rects.length - 1]!
@@ -91,6 +91,7 @@ export function PreviewMarks(props: {
         const id = thread.root.id
         const text = thread.root.anchor?.kind === 'text'
         const lit = hovered === id || props.active === id
+        const toggle = () => props.setActive(props.active === id ? null : id)
         return (
           <div key={id}>
             {text
@@ -101,7 +102,7 @@ export function PreviewMarks(props: {
                     aria-label="Open comment"
                     tabIndex={-1}
                     data-comment-bubble
-                    onClick={() => props.setActive(props.active === id ? null : id)}
+                    onClick={toggle}
                     onPointerEnter={() => setHovered(id)}
                     onPointerLeave={() => setHovered(null)}
                     style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
@@ -109,14 +110,7 @@ export function PreviewMarks(props: {
                   />
                 ))
               : null}
-            <Bubble
-              thread={thread}
-              names={props.names}
-              at={spot(rects, text)}
-              selected={props.active === id}
-              onPress={() => props.setActive(props.active === id ? null : id)}
-              onHover={(on) => setHovered(on ? id : null)}
-            />
+            <Bubble thread={thread} names={props.names} at={spot(rects, text)} selected={props.active === id} onPress={toggle} onHover={(on) => setHovered(on ? id : null)} />
           </div>
         )
       })}

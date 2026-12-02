@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { CommentAnchor } from '@dorks/shared'
+import { useEscape } from '../../lib/useEscape'
 
 // The app's side of the preview overlay (infra/bridge/overlay/overlay.ts, docs/architecture.md "Preview proxy"): the page in the
 // frame is on another origin, so everything that needs its DOM is asked for over postMessage, and every answer is checked to come
@@ -50,7 +51,7 @@ export function useOverlay(frame: RefObject<HTMLIFrameElement | null>, url: stri
   const [ready, setReady] = useState(false)
   const [path, setPath] = useState('/')
   const [hover, setHover] = useState<HoverBox | null>(null)
-  const [picking, setPicking] = useState<PickMode | null>(null)
+  const [picking, pick] = useState<PickMode | null>(null)
   const [rects, setRects] = useState<Map<string, Rect[] | null>>(new Map())
   const [pointer, setPointer] = useState<Pointer | null>(null)
   const captures = useRef(new Map<string, { resolve: (shot: Shot) => void; reject: (e: Error) => void }>())
@@ -62,7 +63,7 @@ export function useOverlay(frame: RefObject<HTMLIFrameElement | null>, url: stri
 
   useEffect(() => {
     setReady(false)
-    setPicking(null)
+    pick(null)
     setHover(null)
     setRects(new Map())
   }, [url, reloads])
@@ -86,7 +87,7 @@ export function useOverlay(frame: RefObject<HTMLIFrameElement | null>, url: stri
       },
       location: (d) => typeof d.path === 'string' && setPath(d.path),
       hover: (d) => setHover((d.box as HoverBox | null) ?? null),
-      picking: (d) => d.on === false && setPicking(null),
+      picking: (d) => d.on === false && pick(null),
       grab: onPick,
       selection: onPick,
       marks: (d) => Array.isArray(d.marks) && setRects(new Map(d.marks.map((m) => [m.id, m.rects]))),
@@ -104,12 +105,7 @@ export function useOverlay(frame: RefObject<HTMLIFrameElement | null>, url: stri
   }, [frame])
 
   // Escape in the app ends picking too (the page has its own).
-  useEffect(() => {
-    if (!picking) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(null)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [picking])
+  useEscape(picking !== null, () => pick(null))
   useEffect(() => {
     if (ready) post(picking ? { type: 'pick', on: true, mode: picking } : { type: 'pick', on: false })
     if (!picking) setHover(null)
@@ -131,7 +127,7 @@ export function useOverlay(frame: RefObject<HTMLIFrameElement | null>, url: stri
     rects,
     /** Asks the page to say it is there (after a load: its first "ready" may have come before this listener). */
     hello: () => post({ type: 'hello' }),
-    pick: (mode: PickMode | null) => setPicking(mode),
+    pick,
     setMarks: (marks: Mark[]) => post({ type: 'marks', marks }),
     reveal: (id: string) => post({ type: 'reveal', id }),
     pointer,

@@ -1,10 +1,11 @@
+import { MountedDialog } from '../MountedDialog'
 import { useState } from 'react'
 import { SettingsCodeTextarea } from '../settings/kit/fields'
 import { SettingsDialogHeader } from '../settings/kit/dialog'
 import type { BuildRepo, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { usePending } from '../../lib/pending'
@@ -22,7 +23,7 @@ export function RepoDialog({ build, repo, onClose }: { build: BuildView; repo: B
     })
   const next: BuildRepo = { repo: repo.repo, ...(branch.trim() ? { branch: branch.trim() } : {}), ...(script.trim() ? { setupScript: script } : {}) }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <form
           className="contents"
@@ -67,6 +68,6 @@ export function RepoDialog({ build, repo, onClose }: { build: BuildView; repo: B
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
