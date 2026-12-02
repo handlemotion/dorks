@@ -8,6 +8,7 @@ import {
   type CommentAnchor,
   type CommentView,
   type DorkMode,
+  type DorkProperties,
   type McpOAuthState,
   type McpServerInput,
   type McpServerView,
@@ -216,6 +217,8 @@ export function createApi(config: ApiConfig) {
     chooseCodexModel: (id: string, model: string, effort: string) => request<object>("POST", `${dork(id)}/codex-model`, { model, effort }),
     /** Newest first with `before` (or neither); ascending with `after` (everything with seq > after). */
     events: (id: string, q: { before?: number; after?: number; limit?: number } = {}) => request<EventsPage>("GET", `${dork(id)}/events`, undefined, q),
+    /** The chat's Properties menu: where its agent works and the tools it is given. */
+    dorkProperties: (id: string) => request<DorkProperties>("GET", `${dork(id)}/properties`),
     listSubscriptions: (id: string) => request<SubscriptionView[]>("GET", `${dork(id)}/subscriptions`),
     subscribe: (id: string, pr: PrRefInput) => request<object>("POST", `${dork(id)}/subscriptions`, pr),
     unsubscribe: (id: string, pr: PrRefInput) => request<object>("DELETE", `${dork(id)}/subscriptions`, pr),

@@ -4,6 +4,7 @@ import type {
   AutomationView,
   CommentView,
   DorkMode,
+  DorkProperties,
   McpServerInput,
   McpServerView,
   MergeMethod,
@@ -657,6 +658,11 @@ export class DorksClient {
   /** The Changes tab before a pull request (`#` is never in a root id, so this key is no checkout's). */
   workingChanges(dorkId: string) {
     return this.query<WorkingChanges>(`workspace:${dorkId}:#changes`, () => this.api.workingChanges(dorkId));
+  }
+
+  /** The chat's Properties menu (packages/shared/src/properties.ts). */
+  properties(dorkId: string) {
+    return this.query<DorkProperties>(`props:${dorkId}`, () => this.api.dorkProperties(dorkId));
   }
 
   subscriptions(dorkId: string) {

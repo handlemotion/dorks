@@ -1266,6 +1266,20 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         ),
     ],
     ["* subscriptions/resume", ({ res }) => json(res, 200, {})],
+    [
+      "GET properties",
+      ({ res }, d) =>
+        json(res, 200, {
+          workDir: d.repo ? (d.location === "local" ? `~/Library/Application Support/Dorks/boxes/local-${d.id.slice(0, 8)}/work/${d.repo}` : `~/work/${d.repo}`) : null,
+          build: null,
+          mcpServers: [
+            { name: "dorks", transport: "stdio", builtIn: true, signedOut: false },
+            { name: "linear", transport: "http", builtIn: false, signedOut: false },
+            { name: "sentry", transport: "http", builtIn: false, signedOut: true },
+          ],
+          skills: ["frontend-design", "release-notes"],
+        }),
+    ],
   ]);
 
   const routeDork = (c: Ctx, m: RegExpExecArray) => {
@@ -1940,7 +1954,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|merge-requests\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|wake|sleep|read|unread|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|merge-requests\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|wake|sleep|read|unread|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);
