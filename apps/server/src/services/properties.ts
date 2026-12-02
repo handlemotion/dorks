@@ -7,7 +7,6 @@ import { worktreePath } from "../lib/localGit";
 import { getBuild } from "./builds";
 import { owned } from "./dorks";
 import { listMcpServers } from "./mcpServers";
-import { listSkills } from "./skills";
 
 /** Where a cloud sandbox clones the session's repository (`~/work/<owner>/<name>`, the same layout as a local box's `work`). */
 const SANDBOX_WORK = "~/work";
@@ -27,6 +26,5 @@ export function dorkProperties(app: App, dorkId: string): DorkProperties {
     workDir,
     build: build ? { id: build.id, name: build.name } : null,
     mcpServers,
-    skills: listSkills(app).map((s) => s.name),
   };
 }

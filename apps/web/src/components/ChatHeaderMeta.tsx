@@ -1,4 +1,4 @@
-import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, ListChecksIcon, type LucideIcon } from 'lucide-react'
+import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, GitPullRequestIcon, ListChecksIcon, type LucideIcon } from 'lucide-react'
 import type { SubscriptionView } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
@@ -55,7 +55,8 @@ function TrackingMenu({ tasks, prs }: { tasks: readonly ProgressTask[]; prs: Tra
     <DropdownMenu>
       <Tip label="To-dos and pull requests">
         <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className={`${META_BUTTON} tabular-nums`} aria-label={summary} />}>
-          <ListChecksIcon />
+          {/* With no to-dos it only tracks pull requests, so it shows a pull request, not a checklist. */}
+          {tasks.length > 0 ? <ListChecksIcon /> : <GitPullRequestIcon />}
           {tasks.length > 0 ? (
             <span>
               {done}/{tasks.length}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BlocksIcon, CircleUserIcon, ClockIcon, CopyIcon, FolderIcon, GitBranchIcon, GitPullRequestIcon, ListIcon, type LucideIcon, PackageIcon, SparklesIcon, UsersIcon } from 'lucide-react'
+import { BlocksIcon, CircleUserIcon, CopyIcon, FolderIcon, GitBranchIcon, GitPullRequestIcon, InfoIcon, type LucideIcon, PackageIcon, UsersIcon } from 'lucide-react'
 import type { Person } from '@dorks/client'
 import { useDorkProperties, useSubscriptions, useViewers } from '@dorks/client/react'
 import type { DorkProperties, SubscriptionView } from '@dorks/shared'
@@ -27,7 +27,7 @@ import { Tip } from './Tip'
 
 /**
  * The chat's Properties, behind one icon in its header: who started it and who is in it, the pull requests it is subscribed to
- * and how each stands, where its agent works (repository, branch, checkout, build) and what it is given (MCP servers, skills).
+ * and how each stands, where its agent works (repository, branch, checkout, build) and what it is given (MCP servers).
  * The machine-side facts come from `GET /api/dorks/:id/properties` when the menu opens.
  */
 export function ChatProperties({ dork }: { dork: DorkView }) {
@@ -35,7 +35,7 @@ export function ChatProperties({ dork }: { dork: DorkView }) {
     <DropdownMenu>
       <Tip label="Properties">
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className={BAR_BUTTON} aria-label="Properties" />}>
-          <ListIcon />
+          <InfoIcon />
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent align="end" className="w-72">
@@ -54,9 +54,9 @@ function PropertiesList({ dork }: { dork: DorkView }) {
       <DropdownMenuLabel>Properties</DropdownMenuLabel>
       <Static icon={CircleUserIcon} label="Created by">
         {dork.createdBy ? <PersonValue person={dork.createdBy} /> : 'You'}
-      </Static>
-      <Static icon={ClockIcon} label="Started">
-        <span title={new Date(dork.createdAt).toLocaleString()}>{ago(dork.createdAt)}</span>
+        <span className="shrink-0" title={new Date(dork.createdAt).toLocaleString()}>
+          {ago(dork.createdAt)}
+        </span>
       </Static>
       <PeopleSub dork={dork} />
       <SubscriptionsSub subscriptions={subscriptions} />
@@ -68,7 +68,6 @@ function PropertiesList({ dork }: { dork: DorkView }) {
         </Static>
       )}
       {props && <McpSub servers={props.mcpServers} />}
-      {props && props.skills.length > 0 && <SkillsSub skills={props.skills} />}
     </DropdownMenuGroup>
   )
 }
@@ -220,21 +219,6 @@ function McpSub({ servers }: { servers: DorkProperties['mcpServers'] }) {
             <span className={`size-1.5 shrink-0 rounded-full ${s.signedOut ? 'bg-muted-foreground/40' : 'bg-emerald-500'}`} aria-hidden />
             <span className={`min-w-0 truncate font-mono text-xs ${s.signedOut ? 'text-muted-foreground' : ''}`}>{s.name}</span>
             <span className="ms-auto shrink-0 ps-3 text-muted-foreground">{s.builtIn ? 'Built in' : s.signedOut ? 'Needs sign-in' : s.transport === 'http' ? 'HTTP' : 'Command'}</span>
-          </div>
-        ))}
-      </DropdownMenuGroup>
-    </SubRow>
-  )
-}
-
-function SkillsSub({ skills }: { skills: string[] }) {
-  return (
-    <SubRow icon={SparklesIcon} label="Skills" value={skills.length}>
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Installed for every session</DropdownMenuLabel>
-        {skills.map((s) => (
-          <div key={s} className="flex min-h-7 min-w-0 items-center px-2 font-mono text-xs">
-            <span className="truncate">{s}</span>
           </div>
         ))}
       </DropdownMenuGroup>

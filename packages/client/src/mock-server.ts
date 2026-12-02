@@ -1277,7 +1277,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
             { name: "linear", transport: "http", builtIn: false, signedOut: false },
             { name: "sentry", transport: "http", builtIn: false, signedOut: true },
           ],
-          skills: ["frontend-design", "release-notes"],
         }),
     ],
   ]);

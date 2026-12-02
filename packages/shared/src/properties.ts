@@ -11,6 +11,4 @@ export interface DorkProperties {
    * `signedOut`: the server needs a sign-in, so the agent does not get it until the owner signs in.
    */
   mcpServers: { name: string; transport: "http" | "stdio"; builtIn: boolean; signedOut: boolean }[];
-  /** The skills every session is given (Customize), by name. */
-  skills: string[];
 }
