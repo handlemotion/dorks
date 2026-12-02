@@ -18,6 +18,7 @@ import { bridgeSecret, type Input } from "./core";
 import type { RuntimeEnv } from "./env";
 import { checkHttpProof } from "@dorks/shared";
 import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
+import { DEVIN_CREDENTIALS, devinCredentials } from "./devin";
 import { getSecret, secretNames } from "./secrets";
 import { ANTIGRAVITY_SECRETS, antigravityReady, rememberModels } from "./antigravity";
 import { CODEX_AUTH, codexAuth, CodexError, rememberCodexModels } from "./codex";
@@ -233,7 +234,7 @@ async function publish(env: RuntimeEnv, s: SessionRow) {
 }
 
 /** Org secrets that are the runtime's own, never handed to the agent's environment (Codex's saved sign-in holds its refresh token). */
-const NOT_AGENT_ENV = new Set(["BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT", "GITHUB_TOKEN", CODEX_AUTH]);
+const NOT_AGENT_ENV = new Set(["BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT", "GITHUB_TOKEN", CODEX_AUTH, DEVIN_CREDENTIALS]);
 /** The org's agent sign-ins, which a local session (on its starter's Mac, with their own logins) never gets. */
 const AGENT_LOGINS = new Set<string>(["CLAUDE_CODE_OAUTH_TOKEN", ...ANTIGRAVITY_SECRETS]);
 /** States in which a bridge may be configured: its box exists and is (coming) up. */
@@ -269,9 +270,12 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     // which reach the bridge with the other org secrets below (handlemotion/dorks infra/bridge/src/antigravity.ts).
     // Codex signs in with a current access token from the org's ChatGPT sign-in (src/runtime/codex.ts), never its refresh token.
     const claude = local ? undefined : await getSecret(env, s.org_id, "CLAUDE_CODE_OAUTH_TOKEN");
+    const devin = !local && provider === "devin" ? await devinCredentials(env, s.org_id) : undefined;
     let codex: Awaited<ReturnType<typeof codexAuth>> = null;
     if (local) {
       // nothing to check: a CLI that is signed out on the Mac says so in the chat
+    } else if (provider === "devin") {
+      if (!devin) return fail(412, "onboarding_incomplete", "Connect Devin in Settings › Connections in your personal workspace.");
     } else if (provider === "antigravity") {
       if (!(await antigravityReady(env, s.org_id))) return fail(412, "onboarding_incomplete", "The team has not connected Antigravity (sign in with Google in Settings)");
     } else if (provider === "codex") {
@@ -292,7 +296,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     }
     // The session's build (docs/builds.md): its variables over the org's (the Claude token still wins), and its services.
     const build = row?.build_id ? await getBuild(env, s.org_id, row.build_id) : undefined;
-    if (build) for (const [name, value] of Object.entries(await buildVarValues(env, s.org_id, build.id))) if (name !== "CLAUDE_CODE_OAUTH_TOKEN") agentEnv[name] = value;
+    if (build) for (const [name, value] of Object.entries(await buildVarValues(env, s.org_id, build.id))) if (name !== "CLAUDE_CODE_OAUTH_TOKEN" && name !== DEVIN_CREDENTIALS) agentEnv[name] = value;
     // Prod-like testing (src/prodlike): the session's own database branch under the data source's variable (DATABASE_URL), over any
     // org or build value of that name. Never the data source's credential: only this branch's URL.
     Object.assign(agentEnv, await branchEnv(env, s.org_id, s.id));
@@ -330,6 +334,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
             }),
         env: { ...agentEnv, ...github.commitEnv },
         ...(codex ? { codexAuth: codex } : {}),
+        ...(devin ? { devinCredentials: devin } : {}),
         // The org's MCP servers (Customize, src/runtime/mcp.ts), values opened; absent when there are none.
         ...(mcpServers.length ? { mcpServers } : {}),
         ...(skills.length ? { skills } : {}),

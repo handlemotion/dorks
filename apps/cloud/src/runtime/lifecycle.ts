@@ -262,8 +262,8 @@ export type StartInput = {
   /** The first message: what the agent is asked to do. */
   instructions: string;
   title?: string;
-  /** The agent: claude (default), antigravity (Google's agy, src/runtime/antigravity.ts) or codex (src/runtime/codex.ts). */
-  provider?: "claude" | "antigravity" | "codex";
+  /** The session’s agent. Claude is the default. */
+  provider?: "claude" | "antigravity" | "codex" | "devin";
   /** A Claude model alias or id and an effort, an Antigravity slug (`agy models`), or a Codex model and effort; absent: the agent's defaults. */
   model?: string | null;
   effort?: string | null;

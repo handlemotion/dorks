@@ -9,6 +9,9 @@ import { createMiddleware } from "hono/factory";
 import { session, type AppEnv } from "../session";
 import { can, workspaceRole } from "../teams";
 import { fail } from "../util";
+import { personalOwner } from "../github/member";
+import { cancelDevinSignIn, DevinSignInError, finishDevinSignIn, startDevinSignIn } from "./devinSignIn";
+import { DEVIN_CREDENTIALS } from "./devin";
 import { defaultBuildId } from "./builds";
 import { dorksBaseLabel, teamBase } from "./baseSnapshot";
 import type { RuntimeEnv } from "./env";
@@ -34,12 +37,13 @@ const member = createMiddleware<SEnv>(async (c, next) => {
 
 /** The Settings view (packages/client types.ts) of a cloud org. */
 export async function cloudSettings(env: RuntimeEnv, orgId: string) {
-  const [names, gh, defaultBuild, base, codeMode] = await Promise.all([
+  const [names, gh, defaultBuild, base, codeMode, personal] = await Promise.all([
     secretNames(env, orgId).catch((e) => (e instanceof SecretsUnavailable ? [] : Promise.reject(e))),
     env.DB.prepare("select account_login from github_installations where org_id = ? and suspended_at is null order by created_at limit 1").bind(orgId).first<{ account_login: string }>(),
     defaultBuildId(env, orgId),
     teamBase(env, orgId, { tolerant: true }),
     claudeCodeMode(env, orgId),
+    personalOwner(env, orgId),
   ]);
   const has = new Set(names.map((n) => n.name));
   const hasCodex = has.has(codex.CODEX_AUTH);
@@ -53,6 +57,8 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string) {
   ]);
   return {
     claudeToken: has.has("CLAUDE_CODE_OAUTH_TOKEN"),
+    devinAvailable: !!personal,
+    devinReady: !!personal && has.has(DEVIN_CREDENTIALS),
     // Antigravity: the org's Google sign-in (agy's token file), or a Gemini API key, as org secrets.
     antigravityToken: has.has(ANTIGRAVITY_TOKEN),
     antigravityReady: ANTIGRAVITY_SECRETS.some((n) => has.has(n)),
@@ -97,6 +103,7 @@ function boatSignInView(env: BoatAuthEnv, connected: boolean) {
 /** SettingsPatch fields a cloud org stores, as the org secret each one is. "" clears it. */
 const SECRET_OF: Record<string, string> = {
   claudeToken: "CLAUDE_CODE_OAUTH_TOKEN",
+  devinCredentials: DEVIN_CREDENTIALS,
   // agy's token file (as the sign-in saved it, or pasted); "" signs Antigravity out.
   antigravityToken: ANTIGRAVITY_TOKEN,
   boatKey: "BOAT_API_KEY",
@@ -115,6 +122,7 @@ settingsApi.put(P, session, member, async (c) => {
   const patch = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!patch || typeof patch !== "object") return fail(400, "invalid", "a JSON body is required");
   if (patch.claudeCodeMode !== undefined && typeof patch.claudeCodeMode !== "boolean") return fail(400, "invalid", "claudeCodeMode must be true or false");
+  if (patch.devinCredentials !== undefined && (await personalOwner(renv(c), org(c))) !== c.get("userId")) return fail(403, "forbidden", "Connect Devin in your personal workspace.");
   const writes = Object.entries(patch).filter(([k]) => k in SECRET_OF);
   for (const [k, v] of writes) {
     if (typeof v !== "string" || new TextEncoder().encode(v).length > MAX_SECRET_BYTES) return fail(400, "invalid", `${k} must be a string`);
@@ -122,6 +130,7 @@ settingsApi.put(P, session, member, async (c) => {
   try {
     for (const [k, v] of writes) {
       const name = SECRET_OF[k]!;
+      if (k === "devinCredentials") await cancelDevinSignIn(renv(c), org(c));
       if (k === "antigravityToken" && v === "") await signOut(renv(c), org(c));
       // Disconnect Boat: the sign-in goes with the key.
       else if (k === "boatKey" && v === "") {
@@ -180,6 +189,38 @@ settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in/finish", session, memb
     return c.json({ antigravitySignIn: v });
   } catch (e) {
     return agyFail(e);
+  }
+});
+
+const devinSignIn = "/v1/orgs/:orgId/api/devin/sign-in";
+settingsApi.post(devinSignIn, session, member, async (c) => {
+  const env = renv(c);
+  if ((await personalOwner(env, org(c))) !== c.get("userId")) return fail(403, "forbidden", "Connect Devin in your personal workspace.");
+  try {
+    return c.json({ url: await startDevinSignIn(env, org(c)) });
+  } catch (e) {
+    if (e instanceof DevinSignInError) return fail(e.status, "devin_sign_in", e.message);
+    throw e;
+  }
+});
+settingsApi.delete(devinSignIn, session, member, async (c) => {
+  const env = renv(c);
+  if ((await personalOwner(env, org(c))) !== c.get("userId")) return fail(403, "forbidden", "Connect Devin in your personal workspace.");
+  await cancelDevinSignIn(env, org(c));
+  return c.json({});
+});
+settingsApi.post(devinSignIn + "/finish", session, member, async (c) => {
+  const env = renv(c);
+  const user = c.get("userId");
+  if ((await personalOwner(env, org(c))) !== user) return fail(403, "forbidden", "Connect Devin in your personal workspace.");
+  const body = (await c.req.json().catch(() => null)) as { url?: unknown } | null;
+  try {
+    await finishDevinSignIn(env, org(c), user, body?.url);
+    await publishSettings(env, org(c));
+    return c.json({});
+  } catch (e) {
+    if (e instanceof DevinSignInError) return fail(e.status, "devin_sign_in", e.message);
+    throw e;
   }
 });
 

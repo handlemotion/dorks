@@ -23,6 +23,7 @@ import { twinSweep } from "./prodlike/setup";
 import { expireImports } from "./runtime/imports";
 import { runtimeTick } from "./runtime/timers";
 import { expireSignIns } from "./runtime/antigravity";
+import { expireDevinSignIns } from "./runtime/devinSignIn";
 import { expireSignIns as expireCodexSignIns } from "./runtime/codex";
 import { automationRoutes } from "./automations/routes";
 import { fireDueSchedules, sentryAutomations } from "./automations/store";
@@ -352,6 +353,7 @@ export default {
         fireDueSchedules(env, controller.scheduledTime),
         expireImports(env),
         expireSignIns(env), // Antigravity sign-ins nobody finished (src/runtime/antigravity.ts)
+        expireDevinSignIns(env),
         expireCodexSignIns(env), // and Codex's (src/runtime/codex.ts)
         twinSweep(env, controller.scheduledTime), // hosted production-like data projects: retention after a downgrade, hourly usage (src/prodlike/setup.ts)
         finalizeVerificationRuns(env),

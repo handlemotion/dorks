@@ -5,6 +5,7 @@ import type { RuntimeEnv } from "./env";
 import { startSession, type StartInput } from "./lifecycle";
 import { getSecret } from "./secrets";
 import { boatConnected } from "./boatAuth";
+import { devinCredentials } from "./devin";
 import { antigravityReady } from "./antigravity";
 import { codexReady } from "./codex";
 import { defaultBuildId, getBuild } from "./builds";
@@ -26,7 +27,7 @@ export interface SessionEngine {
       instructions: string;
       title: string;
       /** claude (default), antigravity or codex. */
-      provider?: "claude" | "antigravity" | "codex";
+      provider?: "claude" | "antigravity" | "codex" | "devin";
       model?: string | null;
       effort?: string | null;
       /** A build (its image); omitted: the org's default build when it has an image; null: the base machine. */
@@ -70,7 +71,9 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
   // A local session's agent signs in with the starter's own CLI login on their Mac, and needs no Boat.
   if (req.local) return;
   // The agent's sign-in: Claude's token, Antigravity's Google sign-in (or a Gemini API key), or Codex's ChatGPT sign-in.
-  if (req.provider === "antigravity") {
+  if (req.provider === "devin") {
+    if (!(await devinCredentials(env, orgId))) throw new SessionRefused("Connect Devin in Settings › Connections in your personal workspace.");
+  } else if (req.provider === "antigravity") {
     if (!(await antigravityReady(env, orgId))) throw new SessionRefused("Connect Antigravity first: sign in with Google in Settings › AI accounts.");
   } else if (req.provider === "codex") {
     if (!(await codexReady(env, orgId))) throw new SessionRefused("Connect Codex first: sign in with ChatGPT in Settings › AI accounts.");

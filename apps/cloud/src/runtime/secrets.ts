@@ -8,7 +8,7 @@ import type { RuntimeEnv } from "./env";
 export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 export const MAX_SECRET_BYTES = 16 * 1024;
 /** Read by the runtime itself: the agents' sign-ins (Claude, Antigravity, Codex), and a Teams org's Boat sign-in (src/runtime/boatAuth.ts) or key, organization and base snapshot. */
-export const RUNTIME_SECRETS = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTIGRAVITY_OAUTH_TOKEN", "CODEX_AUTH_JSON", "BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT"] as const;
+export const RUNTIME_SECRETS = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTIGRAVITY_OAUTH_TOKEN", "CODEX_AUTH_JSON", "DEVIN_CREDENTIALS_TOML", "BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT"] as const;
 
 export class SecretsUnavailable extends Error {}
 
