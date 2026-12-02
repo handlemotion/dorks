@@ -1,4 +1,16 @@
-import { MAX_FILE_WRITE_BYTES, OPEN_IMAGE_TYPES, validOpenPath, validRootId, validWorkspacePath, type OpenedFile, type WorkspaceFile, type WorkspaceRoot, type WorkspaceTree } from "@dorks/shared";
+import {
+  MAX_CHANGED_FILES,
+  MAX_FILE_WRITE_BYTES,
+  OPEN_IMAGE_TYPES,
+  type WorkingChanges,
+  validOpenPath,
+  validRootId,
+  validWorkspacePath,
+  type OpenedFile,
+  type WorkspaceFile,
+  type WorkspaceRoot,
+  type WorkspaceTree,
+} from "@dorks/shared";
 import { fail, type App } from "../app";
 import { owned } from "./dorks";
 
@@ -61,6 +73,22 @@ export async function workspaceTree(app: App, dorkId: string, root: unknown): Pr
     truncated: r.truncated === true,
     status: r.status.map(obj).filter((s) => typeof s.path === "string" && typeof s.status === "string") as WorkspaceTree["status"],
   };
+}
+
+/**
+ * `GET /api/dorks/:id/workspace/changes`: the Changes tab before a pull request, what the session's checkout changes against where its
+ * branch left the default branch, committed or not (untracked files included), each file with its stats and, when it fits, its patch.
+ */
+export async function workingChanges(app: App, dorkId: string): Promise<WorkingChanges> {
+  const r = obj(await callBridge(app, dorkId, "fs.changes", {}));
+  if (!validRootId(r.root) || !Array.isArray(r.files)) return badAnswer();
+  const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
+  const files = r.files
+    .map(obj)
+    .filter((f) => validWorkspacePath(f.path))
+    .slice(0, MAX_CHANGED_FILES)
+    .map((f) => ({ path: f.path as string, additions: count(f.additions), deletions: count(f.deletions), ...(typeof f.patch === "string" ? { patch: f.patch } : {}) }));
+  return { root: r.root, files, truncated: r.truncated === true || r.files.length > files.length };
 }
 
 /** `GET /api/dorks/:id/workspace/file?root=&path=`: one file's text and its SHA-256, or only its size when binary or too large. */

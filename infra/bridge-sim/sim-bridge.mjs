@@ -291,6 +291,11 @@ function workspaceCall(op, args) {
   if (op === "fs.open") return openCall(args.path);
   const roots = [...(simRepo ? [{ id: simRepo, name: simRepo, branch: "dorks/sim", primary: true }] : []), { id: "sim/notes", name: "sim/notes", branch: "main", primary: false }];
   if (op === "fs.roots") return { roots };
+  if (op === "fs.changes") {
+    if (!simRepo) throw callError("not_found", "The session has no repository yet.");
+    const patch = "diff --git a/src/app.tsx b/src/app.tsx\n--- a/src/app.tsx\n+++ b/src/app.tsx\n@@ -1,3 +1,4 @@\n import { render } from './render'\n-render('old')\n+render('new')\n+export {}\n \n";
+    return { root: simRepo, truncated: false, files: [{ path: "src/app.tsx", additions: 2, deletions: 1, patch }] };
+  }
   if (!roots.some((r) => r.id === args.root)) throw callError("not_found", "That repository is not in this sandbox.");
   const files = simTree(args.root);
   if (op === "fs.tree") return { root: args.root, paths: [...files.keys()], truncated: false, status: args.root === simRepo ? [{ path: "src/app.tsx", status: "modified" }] : [] };

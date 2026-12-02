@@ -93,4 +93,30 @@ describe("Workspace", () => {
       expect(() => ws.open(path), path).toThrow(expect.objectContaining({ code: "invalid" }));
     }
   });
+
+  it("shows the branch's work since it left the default branch: commits, uncommitted edits, renames and new files", async () => {
+    const { primary, ws } = setup();
+    const env = { ...process.env, HOME: primary, GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: primary, env });
+    writeFileSync(join(primary, "src/old.ts"), "export const o = 1\nexport const p = 2\nexport const q = 3\n");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    git("checkout", "-qb", "work");
+    writeFileSync(join(primary, "src/app.ts"), "export const a = 2\n");
+    git("commit", "-qam", "committed edit");
+    git("mv", "src/old.ts", "src/new.ts");
+    writeFileSync(join(primary, "src/app.ts"), "export const a = 3\nexport const b = 4\n");
+    writeFileSync(join(primary, "src/fresh.ts"), "one\ntwo");
+    const { root, files, truncated } = await ws.changes();
+    expect({ root, truncated }).toEqual({ root: "acme/web", truncated: false });
+    expect(files.map(({ path, additions, deletions }) => ({ path, additions, deletions }))).toEqual([
+      { path: "src/app.ts", additions: 2, deletions: 1 },
+      { path: "src/fresh.ts", additions: 2, deletions: 0 },
+      { path: "src/new.ts", additions: 0, deletions: 0 },
+    ]);
+    expect(files[0].patch).toContain("+export const b = 4");
+    expect(files[1].patch).toContain("@@ -0,0 +1,2 @@\n+one\n+two\n\\ No newline at end of file");
+  });
 });

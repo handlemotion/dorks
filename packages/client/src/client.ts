@@ -13,6 +13,7 @@ import type {
   SubscriptionView,
   WorkspaceRoot,
   WorkspaceTree,
+  WorkingChanges,
 } from "@dorks/shared";
 import { EventsFeed } from "./events.ts";
 import { createApi, ApiError, type ApiConfig, type DesktopOptions, type NewComment } from "./http.ts";
@@ -653,6 +654,10 @@ export class DorksClient {
   workspaceTree(dorkId: string, root: string) {
     return this.query<WorkspaceTree>(`workspace:${dorkId}:${root}`, () => this.api.workspaceTree(dorkId, root));
   }
+  /** The Changes tab before a pull request (`#` is never in a root id, so this key is no checkout's). */
+  workingChanges(dorkId: string) {
+    return this.query<WorkingChanges>(`workspace:${dorkId}:#changes`, () => this.api.workingChanges(dorkId));
+  }
 
   subscriptions(dorkId: string) {
     return this.query<SubscriptionView[]>(`subs:${dorkId}`, () => this.api.listSubscriptions(dorkId));
@@ -852,6 +857,7 @@ export class DorksClient {
     /** The session's files matching `q`, best first (the composer's `@` menu). */
     /** Lists the sandbox's checkouts and their files again. */
     refreshWorkspace: (id: string) => this.invalidate(`workspace:${id}`),
+    refreshWorkingChanges: (id: string) => this.queries.get(`workspace:${id}:#changes`)?.invalidate(),
     readWorkspaceFile: (id: string, root: string, path: string) => this.api.readWorkspaceFile(id, root, path),
     sideChats: (id: string) => this.api.sideChats(id),
     sideChat: (id: string, chatId: string) => this.api.sideChat(id, chatId),

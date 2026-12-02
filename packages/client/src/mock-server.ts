@@ -1151,6 +1151,22 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     [
+      "GET workspace/changes",
+      ({ res }, d) => {
+        if (!d.repo) return fail(res, "not_found", "The session has no repository yet.");
+        const patch =
+          "diff --git a/apps/web/src/lib/draft.ts b/apps/web/src/lib/draft.ts\nnew file mode 100644\n--- /dev/null\n+++ b/apps/web/src/lib/draft.ts\n@@ -0,0 +1,2 @@\n+export const draft = new Map<string, string>()\n+export const clear = (id: string) => draft.delete(id)\n";
+        return json(res, 200, {
+          root: d.repo,
+          truncated: false,
+          files: [
+            { path: "apps/web/src/components/ChatComposer.tsx", additions: 12, deletions: 3 },
+            { path: "apps/web/src/lib/draft.ts", additions: 2, deletions: 0, patch },
+          ],
+        });
+      },
+    ],
+    [
       // A file the agent linked: its repository's, by relative path.
       "GET workspace/open",
       ({ url, res }, d) => {

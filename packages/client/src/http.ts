@@ -21,6 +21,7 @@ import {
   type WorkspaceFile,
   type WorkspaceRoot,
   type WorkspaceTree,
+  type WorkingChanges,
   type SideChatSummary,
   type SideChatView,
 } from "@dorks/shared";
@@ -227,6 +228,8 @@ export function createApi(config: ApiConfig) {
     stopSideChat: (id: string, chatId: string) => request<Record<string, never>>("POST", `${dork(id)}/side-chats/${enc(chatId)}/stop`, {}),
     workspaceRoots: (id: string) => request<{ roots: WorkspaceRoot[] }>("GET", `${dork(id)}/workspace`),
     workspaceTree: (id: string, root: string) => request<WorkspaceTree>("GET", `${dork(id)}/workspace/tree`, undefined, { root }),
+    /** The Changes tab before a pull request: the session's checkout against its fork point, uncommitted edits included. */
+    workingChanges: (id: string) => request<WorkingChanges>("GET", `${dork(id)}/workspace/changes`),
     readWorkspaceFile: (id: string, root: string, path: string) => request<WorkspaceFile>("GET", `${dork(id)}/workspace/file`, undefined, { root, path }),
     /** A file the agent linked in a message, read-only: relative to its repository, or absolute in the work directory or /tmp. */
     openWorkspaceFile: (id: string, path: string) => request<OpenedFile>("GET", `${dork(id)}/workspace/open`, undefined, { path }),
