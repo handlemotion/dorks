@@ -2,7 +2,7 @@
   "name": "@dorks/bridge",
   "version": "0.1.2",
   "private": true,
-  "description": "The in-box bridge: runs the Claude Code CLI in a sandbox and speaks the dorks bridge protocol over a WebSocket.",
+  "description": "The in-box bridge: runs the agent CLIs in a sandbox and connects them to the Dorks Worker over s2 and HTTPS.",
   "bin": {
     "dorks-bridge": "./dist/cli.mjs"
   },
@@ -14,8 +14,7 @@
   },
   "dependencies": {
     "@dorks/core": "workspace:*",
-    "@dorks/shared": "workspace:*",
-    "ws": "^8.22.2"
+    "@dorks/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",
@@ -24,7 +23,8 @@
     "modern-screenshot": "^4.7.0",
     "react-grab": "0.2.0",
     "typescript": "^6.0.2",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "ws": "^8.22.2"
   },
   "engines": {
     "node": ">=22"

@@ -2,22 +2,13 @@ import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** The bridge's port inside a box when BRIDGE_PORT is unset (the server sets it; the local simulator gives each box its own). */
-export const DEFAULT_BRIDGE_PORT = 4748;
-
-/** Everything the bridge reads from its own environment. The box provides DORK_ID, BRIDGE_SECRET and BRIDGE_PORT; the rest are optional knobs. */
+/** Everything the bridge reads from its own environment. The box provides DORK_ID, BRIDGE_SECRET and DORKS_WORKER_URL; the rest are optional knobs. */
 export interface Config {
   dorkId: string;
-  /** The loopback port the bridge listens on; the box provider exposes it, and the server dials it (docs/architecture.md). */
-  bridgePort: number;
   /** Never logged, never forwarded to the Claude child. */
   bridgeSecret: string;
-  /**
-   * How the bridge reaches its backend. `ws` (default): the owner's server dials this box's bridge port (a Mac, Dorks Local).
-   * `s2`: a cloud org's session; the bridge talks to s2 and to the Worker at `workerUrl`, and listens on nothing (s2/transport.ts).
-   */
-  transport: "ws" | "s2";
-  workerUrl: string | null;
+  /** The Worker's base URL (`DORKS_WORKER_URL`): the bridge talks to s2 and to the Worker, and listens on no port (s2/transport.ts). */
+  workerUrl: string;
   /** `DORKS_LOCAL_BOX=1`: a local dork's bridge, run by the owner's server on their own computer (docs/local-dorks.md). */
   local: boolean;
   /**
@@ -76,14 +67,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const { DORK_ID: dorkId } = env;
   const bridgeSecret = readSecret(env);
   if (!dorkId || !bridgeSecret) throw new Error("DORK_ID and BRIDGE_SECRET (or BRIDGE_SECRET_FILE) are required");
-  const bridgePort = Number(env.BRIDGE_PORT || DEFAULT_BRIDGE_PORT);
-  if (!Number.isInteger(bridgePort) || bridgePort < 1 || bridgePort > 65535) throw new Error("BRIDGE_PORT must be a port number");
   const stateDir = env.DORKS_STATE_DIR || join(homedir(), ".dorks-bridge");
   return {
     dorkId,
-    bridgePort,
     bridgeSecret,
-    ...transportOf(env),
+    workerUrl: workerUrlOf(env),
     local: env.DORKS_LOCAL_BOX === "1",
     skillsRoot: env.DORKS_SKILLS_ROOT || null,
     claudeBin: env.CLAUDE_BIN || "claude",
@@ -103,12 +91,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   };
 }
 
-/** `DORKS_TRANSPORT=s2` (a cloud org's box) needs the Worker's URL; anything else is the WebSocket transport. */
-function transportOf(env: NodeJS.ProcessEnv): Pick<Config, "transport" | "workerUrl"> {
-  const workerUrl = env.DORKS_WORKER_URL?.replace(/\/+$/, "") || null;
-  if (env.DORKS_TRANSPORT !== "s2") return { transport: "ws", workerUrl };
-  if (!workerUrl?.match(/^https?:\/\//)) throw new Error("DORKS_TRANSPORT=s2 needs DORKS_WORKER_URL (the Worker's base URL)");
-  return { transport: "s2", workerUrl };
+/** s2 is the bridge's only transport: `DORKS_TRANSPORT` may be unset or `s2` (what boxes set), and the Worker's URL is required. */
+function workerUrlOf(env: NodeJS.ProcessEnv): string {
+  if (env.DORKS_TRANSPORT && env.DORKS_TRANSPORT !== "s2") throw new Error("DORKS_TRANSPORT must be s2 or unset: the bridge has no other transport");
+  const workerUrl = env.DORKS_WORKER_URL?.replace(/\/+$/, "");
+  if (!workerUrl?.match(/^https?:\/\//)) throw new Error("DORKS_WORKER_URL (the Worker's base URL, http or https) is required");
+  return workerUrl;
 }
 
 /**

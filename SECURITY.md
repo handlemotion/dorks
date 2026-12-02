@@ -6,41 +6,45 @@ Email the maintainers through the address on the GitHub profile of the repositor
 
 ## Threat model
 
-Dorks is a single-owner app. The owner runs the server on their own machine, and agents run in the owner's Boat sandboxes. Nothing is hosted for Dorks itself: the owner's machine dials out to the sandboxes and accepts no inbound connections.
+Dorks Cloud runs every session: its Worker (`handlemotion/dorks-cloud`, on Cloudflare) holds the organizations, their sessions and their
+secrets, and drives each session's box. A box is a Boat sandbox on the organization's own Boat account, or, for a local session, a
+folder and a bridge process on the starter's Mac ([local sessions](docs/local-dorks.md)). The Mac app's companion (`apps/server`) serves
+the app on loopback and dials out to the cloud relay; it accepts no inbound connections.
 
 | Surface | Exposure | Protection |
 |---|---|---|
-| UI API and live stream | `127.0.0.1:<ui port>` only | Bearer owner token, CORS limited to `DORKS_UI_ORIGINS` (the desktop app's origin by default), and a `Host` check that refuses any name but `127.0.0.1`, `localhost` and `[::1]` (DNS rebinding). |
-| Bridge socket | Inside each sandbox, reached by the server through Boat's hosted-port URL for that box | Boat's per-port token (`_port_auth` cookie) in front; then a challenge-response in both directions proving the per-dork HMAC secret before anything else crosses the socket. The secret is never sent. |
-| Data at rest | `<data dir>/dorks.db` and `secrets.json` | Boat key, Claude token and CLI secrets are AES-GCM encrypted (the GitHub token is never stored: the server reads it from the GitHub CLI when needed), with additional data binding each to its purpose. `secrets.json` is mode 600 and holds the three server keys. |
-| Secrets in transit to a sandbox | Bridge socket | Decrypted only inside the `configure` rpc of an authenticated socket. Never stored in a command row, never in the sandbox's creation environment. The creation environment holds only `DORK_ID`, `BRIDGE_PORT` and `BRIDGE_SECRET`. |
-
-### How the server reaches a sandbox
-
-The server reaches each sandbox's bridge through Boat's hosted-port URL for that box (protected by Boat's per-port token, sent as the `_port_auth` cookie). The owner's machine opens no inbound port. Both sides prove they hold the per-dork HMAC secret with a challenge-response before anything else crosses the socket; the secret itself never does.
+| Companion API and live stream | `127.0.0.1:<ui port>` only | Bearer owner token, CORS limited to `DORKS_UI_ORIGINS` (the desktop app's origin by default), and a `Host` check that refuses any name but `127.0.0.1`, `localhost` and `[::1]` (DNS rebinding). |
+| Relay link | A WebSocket the Mac dials to the relay | Each relayed request carries a short-lived identity token the cloud signed (`x-dorks-actor`), verified by the companion against the cloud's JWKS, its org and the computer's owner. Only the local-access and local-session-box paths are reachable, and only for the account that paired the computer ([cloud](docs/cloud.md), "The companion"). |
+| Bridge to Worker | HTTPS from the box to the Worker and s2; the box listens on no port | Every call proves the per-session secret: HMAC-SHA256 over the timestamp, method, path and body hash (60 s of skew), so a captured request cannot be replayed with another body or path, or after a minute. The secret itself never crosses. |
+| Transcripts and commands | s2 streams per session | Streams are encrypted (`s2-encryption-key`); clients read with read-only tokens scoped to one session or the org's feed, for 10 minutes. Secrets are never in s2 or a command: they exist only in the `configure` answer. |
+| Data at rest | The Worker's D1; the companion's `<data dir>` | Org secrets (Claude token, Boat sign-in or key, MCP and CLI secrets) are AES-GCM envelopes under a per-org key derived from a Worker secret, with the org and name as additional data. The companion's account session, Mac token and each local box's bridge secret are AES-GCM encrypted; `secrets.json` is mode 600. |
+| A box's creation environment | Boat, or the companion | Only the session id, its bridge secret, the transport and the Worker's URL. |
 
 ### What a sandbox can read
 
-Code running in a sandbox runs with the agent's privileges and should be treated as able to read everything the dork was given:
+Code running in a box runs with the agent's privileges and should be treated as able to read everything the session was given:
 
-- the GitHub token (it is how the agent pushes and uses `gh`),
-- the Claude token, if you set one,
-- your CLI secrets,
-- for Codex dorks, a ChatGPT access token from Dorks' own sign-in (short-lived; the refresh token stays on your computer). Linux permissions inside the box do not protect it from code that can use `sudo`,
-- that dork's bridge secret,
-- whatever its desktop shows: code in the box can drive Boat's computer tools and read the screen and Chrome, including pages you sign in to while you have control in the Computer tab.
+- the GitHub token: the workspace owner's GitHub App user authorization in a personal workspace, an installation token in a team
+  ([GitHub](docs/github.md)),
+- the Claude token, if the workspace saved one (not in a local session, which uses the Mac's own CLI logins),
+- the workspace's shared variables, CLI secrets and MCP server values,
+- for Codex sessions, a ChatGPT access token (short-lived; the refresh token stays with the Worker),
+- that session's bridge secret,
+- whatever its desktop shows: code in the box can drive Boat's computer tools and read the screen and Chrome ([computer use](docs/computer-use.md)).
 
-The Computer tab's stream URL is a bearer credential to that interactive desktop. The server mints it per view, returns it only over the owner-authenticated UI API with `Cache-Control: no-store`, and never stores or logs it ([computer use](docs/computer-use.md)).
+A **local session** runs unsandboxed on the starter's Mac, with their permissions and their agent CLIs' logins: its agent can do
+anything they can on that computer. **Local access** lets a cloud session's agent run commands as the computer's owner once they allow
+it for that session ([local access](docs/local-access.md)).
 
-A sandbox's calls to the server are bounded: at most 64 rpcs in flight per bridge session, image thumbnails made one at a time and never for images over 50 megapixels, at most one forced ChatGPT token refresh a minute, at most one forced refresh a minute per signed-in MCP server (and MCP tokens only for a running, unarchived dork), and at most 256 MB sent to one bridge a minute (past that the server closes the socket, so a bridge that asks for large answers and never reads them cannot exhaust its memory). A local dork's bridge refuses WebSocket upgrades from web pages (any `Origin` header).
+In a team workspace every member may use every session: message, interrupt, archive and delete ([cloud](docs/cloud.md), "Roles"). Text
+a malicious repository puts in a transcript is read by everyone in that session's chat.
 
-The desktop app hands the owner token only to its own bundled page (`tauri://localhost`): the window can also load preview origins, so the injected config checks the page's origin first. Preview iframes are sandboxed without `allow-top-navigation`, so a preview cannot replace the app's window.
+The desktop app hands the owner token only to its own bundled page (`tauri://localhost`): the window can also load preview origins,
+so the injected config checks the page's origin first. Preview iframes are sandboxed without `allow-top-navigation`, so a preview
+cannot replace the app's window.
 
-A coordinator (nerd) dork can read and leave notes on the owner's other sessions ([modes](docs/modes.md)), so text a malicious repository puts in one session's transcript can reach others through it. A note runs a turn in the session it reaches, so only the computer owner's own nerds may leave one on a local dork; a teammate's nerd can read it, like the teammate, but not write to it. Teammates (through the relay) may read a local dork but neither message nor control it: interrupting, switching its mode or model, changing its queue, archiving, deleting, and merging or updating its pull requests are the owner's.
-
-An MCP server's sign-in must be for that server: protected resource metadata that names another resource (RFC 9728 §3.3) is refused, so a lookalike server cannot have you sign in to another service and receive its token. A skill adopted from this computer is read only from inside its own folder: links out of it (say `refs -> ~/.ssh`) are skipped.
-
-So: use dorks only on repositories you trust, and remember the GitHub token is your GitHub CLI login's: it can do everything you can. To narrow it, sign `gh` in as a dedicated account that only has the repositories dorks should touch ([GitHub](docs/github.md)). A sandbox cannot reach other dorks' bridge sessions (secrets are per dork) or the UI API (loopback only).
+So: use dorks only on repositories you trust, and remember the GitHub token can do everything its authorization or installation can.
+A box cannot reach other sessions' bridge calls (secrets are per session) or the companion's API (loopback only).
 
 ### Dev server previews
 
@@ -48,10 +52,12 @@ When the agent shows a dev server (`preview_show`), the port is hosted on Boat *
 
 ### Not defended against
 
-- Anyone with access to your user account on the machine (they can read `secrets.json`).
+- Anyone with access to your user account on the Mac (they can read `secrets.json` and local sessions' folders).
 - A malicious repository run by the agent, which can use the credentials above.
-- A compromised cloud relay, while this computer has no organization: tokenless relayed requests count as the owner's paired phone, which may start and drive local sessions. Once the relay has told the server its organization and owner, it cannot change them (pairing again does).
-- A leaked per-dork secret together with that box's hosted-port token: whoever holds both could pass the challenge-response as that dork's server. Deleting the dork ends that. Changing `bridgeSecretKey` in `secrets.json` invalidates every existing sandbox.
+- A compromised cloud relay before the companion knows its organization and owner: the relay's unsigned `PATCH /v1/mac` answer names
+  them the first time. Once known, the relay cannot change them (pairing again does).
+- A leaked bridge secret: whoever holds it can act as that session's bridge toward the Worker while the session runs, including
+  reading its `configure` answer. Deleting the session ends that.
 
 ## Supply chain
 

@@ -220,8 +220,7 @@ IDs are UUID strings. Times are epoch milliseconds.
 ## Bridge protocol
 
 The bridge (`infra/bridge`) runs the agent in its box and talks to the Worker: its transcript and commands go through s2, and it calls
-the Worker over HTTPS ("Transport" below). Its older WebSocket transport (`WsTransport`, a loopback listener a server dialed) is still
-in its code; nothing dials it now.
+the Worker over HTTPS ("Transport" below). It listens on no port: nothing dials a box.
 
 **Ops** (bridge to Worker, the `rpc` call below): `{op, args}`, answered with the result or an `AppError`. The Worker implements
 them (handlemotion/dorks-cloud `src/runtime/bridge.ts`, which lists the ones not ported yet).
@@ -234,7 +233,7 @@ them (handlemotion/dorks-cloud `src/runtime/bridge.ts`, which lists the ones not
 | `unsubscribe_pr` | `{repo, number}` | `{}` |
 | `build` | `{action: "get"\|"draft"\|"run"\|"logs"\|"submit", ...}` | The agent's `machine_*` MCP tools ([builds](builds.md), "Agent tooling"), scoped to this dork's build. Never returns a secret value |
 | `local` | `{action: "request"\|"wait", ...}` | The agent's `local_run`/`local_read`/`local_wait` tools: ask to run a command or read a file on the owner's computer, and wait for the answer and the result. Nothing runs unless the owner allowed the session (or every session): [local access](local-access.md) |
-| `crew` | `{tool, args}` | A coordinator's or worker's crew tools ([crews](crew.md)), the same table as `POST /mcp`, scoped to the dork's crew: a coordinator reaches only its workers, a worker only its coordinator and siblings. A plain dork is `forbidden`. One `dork_wait` waits at most 8 s |
+| `crew` | `{tool, args}` | A coordinator's or worker's crew tools ([crews](crew.md)), scoped to the dork's crew. The Worker does not serve this op yet (cloud sessions have no crews) |
 | `codex_token` | | `{accessToken, accountId, planType}`: a fresh ChatGPT access token for a Codex dork, after Codex on the owner's computer refreshed Dorks' sign-in. Errors `not_configured` (no ChatGPT sign-in) |
 | `debug` | `{action: "inspect"\|"logs"\|"transcript", debugId?, ...}` | The agent's `debug_inspect`/`debug_logs`/`debug_transcript` tools: this dork's (or, with a live debug ID, another dork's) state, private diagnostics log, sandbox seen from the provider and transcript, scrubbed of secrets. Errors `forbidden` (unknown or expired debug ID): [debugging](debugging.md) |
 | `mcp_token` | `{name, stale?}` | `{authorization, expiresAt}`: a current access token for an OAuth MCP server, refreshed when about to expire or when `stale` (the token the server just refused) is still the saved one. Errors `not_configured` (not signed in, or the grant is gone) |
@@ -276,7 +275,7 @@ the latest open card.
 
 ### Transport (`S2Transport`)
 
-Every box (a Boat sandbox, or a local session's box on the Mac) runs the bridge with `DORKS_TRANSPORT=s2` and `DORKS_WORKER_URL`: nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (handlemotion/dorks-cloud, `docs/org-runtime.md` and `docs/realtime.md`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.
+Every box (a Boat sandbox, or a local session's box on the Mac) runs the bridge with `DORKS_WORKER_URL` (and `DORKS_TRANSPORT=s2`, its only transport): nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (handlemotion/dorks-cloud, `docs/org-runtime.md` and `docs/realtime.md`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.
 
 | op | body | answer |
 |---|---|---|

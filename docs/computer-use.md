@@ -1,12 +1,12 @@
 # ADR: Computer use
 
-Status: accepted (2026-11-10). Built on Boat's native desktop; verified by a spike on a sandbox made from our base snapshot (results below). Live playback of the WebRTC stream inside the app and an agent turn that drives the desktop have not been run end to end yet.
+Status: accepted (2026-11-10). Built on Boat's native desktop; verified by a spike on a sandbox made from our base snapshot (results below). The dorks-cloud Worker does not serve `POST /api/dorks/:id/desktop` yet, so the Computer tab cannot show a cloud session's desktop; the agent's computer tools and screenshots work.
 
 ## Context
 
 The agent should drive a computer of its own (a desktop with a browser), and the owner should watch it live in the Computer tab of Chat details and take over when needed. Fast, cheap, no new account.
 
-Each dork is a Boat sandbox ([boat.md](boat.md)), an x86_64 Linux VM at $0.036/hour. The agent is the Claude Code CLI, started by the bridge with `--mcp-config` for our `dorks` MCP server (`infra/bridge/src/mcp.ts`).
+A cloud session's box is a Boat sandbox ([boat.md](boat.md)), an x86_64 Linux VM at $0.036/hour. The agent is the Claude Code CLI, started by the bridge with `--mcp-config` for our `dorks` MCP server (`infra/bridge/src/mcp.ts`).
 
 ## What Boat ships
 
@@ -83,10 +83,8 @@ Use Boat's native desktop for both halves.
   - It waits out `provisioning` for up to 30 s, then fails with the retryable code `provisioning`.
   - It accepts only `https://` URLs and adds `overlay=0` before the fragment, which hides Boat's viewer chrome.
   - It is an optional method on the `BoxProvider` seam (`packages/core/src/box.ts`).
-  - The sim returns the path of a stand-in page (`GET /sim/desktop`). The mock server returns a `data:` page.
-- **UI API**: `POST /api/dorks/:id/desktop` → `{url}` with `Cache-Control: no-store` ([architecture](architecture.md)).
-  - Answers `sleeping` unless the dork is `working` or `idle`. It never wakes a dork.
-  - Never stores or logs the URL.
+  - The mock server (`pnpm dev:mock`) returns a `data:` page.
+- **UI API**: `POST /api/dorks/:id/desktop` → `{url}` with `Cache-Control: no-store` is the client's contract (`desktopUrl` in `packages/client/src/http.ts`): `sleeping` unless the dork is `working` or `idle`, never waking it, never storing or logging the URL. The Worker has no such route yet.
 - **Bridge** (`infra/bridge/src/guidance.ts`, `standingGuidance`):
   - Boat's own `computer` server is used as is. Boat registers it for both agents: in `~/.claude.json` for Claude Code and in `~/.codex/config.toml` for Codex.
   - When `/opt/ascii/cua-driver/cua-driver` exists, the standing guidance gets one paragraph (Claude: an `--append-system-prompt`). It says the desktop exists, that the owner watches it, and to use it to check what the agent builds.
@@ -100,7 +98,7 @@ Use Boat's native desktop for both halves.
 
 ### Security
 
-- The stream URL is a bearer credential to a live, interactive desktop. It is returned only over the owner-authenticated UI API and never logged or stored. The iframe sends no referrer.
+- The stream URL is a bearer credential to a live, interactive desktop. The contract returns it only over the authenticated session API and never logs or stores it. The iframe sends no referrer.
 - Code in the sandbox can drive the desktop and read the screen, including anything the owner types while in control. This is the same trust model as before ([SECURITY.md](../SECURITY.md)).
 
 ### Screenshots in the chat
@@ -108,17 +106,18 @@ Use Boat's native desktop for both halves.
 The computer tools' screenshots reach only the model. To show the owner its work, the agent calls the `dorks` MCP tool `screenshot_share`
 (`infra/bridge/src/mcp.ts`): `url` renders a page in headless Chrome (a throwaway profile, 1440x900 at scale 2 by default, `dark` for
 prefers-color-scheme dark; Chrome, Chromium or a Playwright-downloaded Chromium), `path` shares an image file, and neither grabs the whole
-desktop (`ffmpeg -f x11grab`). The bridge sends the bytes to the server (`share_image`), which stores them in `images` and serves them at
-`GET /images/:id` (the 128-bit id is the capability, so a plain `<img>` loads it; `?w=<px>` serves a smaller WebP copy, 640 or 1280 px wide,
-made on first request and kept in `image_thumbs`, for tiles and thumbnails: `services/imageThumbs.ts`). The tool returns `![caption](dorks-image:<id>)` and the
-image itself, so the agent can check it; the web resolves the id to the server URL, and the Artifacts tab lists the dork's screenshots.
-The standing guidance (`guidance.ts`) tells every agent to verify visual work this way and put the images in its final answer.
+desktop (`ffmpeg -f x11grab`). The bridge sends the bytes to the Worker (`share_image`, dorks-cloud `src/runtime/chatImages.ts`), which
+stores them as the session's and serves them to the org's members at `/v1/orgs/:org/api/images/:id` (`?w=` serves a smaller WebP copy,
+made on first request and kept in `org_image_thumbs`, for tiles and thumbnails). The tool returns `![caption](dorks-image:<id>)` and the
+image itself, so the agent can check it; the web resolves the id to that URL, and the Artifacts tab lists the dork's screenshots. The
+standing guidance (`guidance.ts`) tells every agent to verify visual work this way and put the images in its final answer.
 
 Images the owner attaches to a message use the same store: `POST /api/images`, named in the message the same way, claimed by the dork when
-the message is sent, and handed to Claude as image blocks (the bridge loads them with `get_image`).
+the message is sent, and handed to the agent (the bridge loads them with `get_image`).
 
 ## Next
 
+- **Serve `POST /api/dorks/:id/desktop` on the Worker** (core's `desktopUrl`, on the Boat account that made the box).
 - **Run one real turn.**
   - Check the WebRTC stream plays inside the desktop app.
   - Ask a dork to "open the dev server in Chrome and screenshot it" and confirm the tab follows.

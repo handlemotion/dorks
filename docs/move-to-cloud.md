@@ -1,31 +1,16 @@
 # Move to cloud
 
-Dorks workspaces run on the hosted runtime. Previously stored Mac data stays in the original database. The legacy server’s move and
-export APIs are available from a development checkout for assisted migration. They are disabled in the Mac app’s companion mode.
+A Mac's stored workspace (sessions, builds, automations and settings in its own database) moves into a Dorks Cloud organization
+through the Worker's import API: an exporter opens an import, uploads a manifest, every session's events and every chat image, and
+commits. The format is shared (`packages/shared/src/cloudExport.ts`), so the Worker validates exactly what an exporter builds.
 
-The Worker’s import endpoints require an eligible Teams workspace and an owner or admin account. They support taking over an
-organization previously served by the source Mac, or copying from the owner’s personal Mac to another organization.
+No exporter ships in this repository: the Mac app's companion serves no `/api/cloud/move` or `/api/cloud/export`, though
+`@dorks/client` still has `cloudMove` and `cloudStartMove` for them.
 
 What moves: sessions with their transcripts and images, **builds** (definition and variables; the image is rebuilt in the cloud for a
 build the owner had approved), automations (on their builds), MCP servers, skills, shared variables and settings. A **local** session
-([local dorks](local-dorks.md)) moves without its worktree: in the cloud its next message starts a sandbox from the pushed branch, so work
-that was never committed and pushed stays on the Mac.
-
-## What the Mac does (`apps/server/src/services/cloudMove.ts`)
-
-1. Refuses while a session is working (`409 conflict`), then **freezes** the Mac (`lifecycle/freeze.ts`): until the move ends,
-   no message, notification or automation run may start or wake a session (`409`, its transaction rolled back), so nothing lands
-   on the Mac only after it was copied. Pauses every idle session (`sleep_due`) and waits until all are asleep.
-2. `POST /v1/orgs/:orgId/imports` → an import id and the key secrets are sealed to.
-3. `PUT …/manifest`, every session's events in parts (each at most `maxPartBytes` of UTF-8 JSON), every chat image, then
-   `POST …/commit`. Every phase is recorded in `meta.cloud_move`. A commit whose answer is lost, or a restart mid-commit
-   (`recoverMove` at startup), is reconciled with `GET …/imports/:id` before anything is retried: `committed` finishes the move,
-   `open` retries the commit.
-4. Turns its own automations off (the cloud runs them now), records the move as done and unfreezes.
-
-`GET /api/cloud/move` is the progress the app polls; `POST /api/cloud/move {orgId}` starts it; `POST /api/cloud/export {importId, key}`
-returns the whole export as one file (the same builder), for support and for checking a move by hand. All three are the local
-owner's only: a teammate reaching this server through the relay gets `403`.
+moves without its worktree: in the cloud its next message starts a sandbox from the pushed branch, so work that was never committed
+and pushed stays on the Mac.
 
 ## The format (`packages/shared/src/cloudExport.ts`)
 
@@ -45,26 +30,25 @@ events are exactly `1..lastSeq` and every image has its bytes). `format: "dorks-
 | `builds` | each build's name, machine size, setup script, repos, services, `approved` (the owner approved this spec), `hadImage`, and its variables (`secret`, `buildTime`, the value sealed as `build-var\|<build>\|<name>`, null when nobody filled it in); `defaultBuildId` | the image (a snapshot in this Mac's Boat account), runs, drafts |
 | `settings` | sleep minutes, comment policy, Code Mode default, Boat org and environment, Sentry org and URL; `reenter`: which of `claudeToken`, `boatKey`, `sentryToken`, `antigravityToken`, `github` the Mac had, for the cloud to ask again | the credentials themselves |
 
-**Sealing.** No secret travels in clear. The import's key is ECDH P-256 (`alg: "ECDH-ES+HKDF-SHA256+A256GCM"`). The Mac makes one
+**Sealing.** No secret travels in clear. The import's key is ECDH P-256 (`alg: "ECDH-ES+HKDF-SHA256+A256GCM"`). The exporter makes one
 ephemeral key pair per export (`sealing.epk`), derives an AES-256-GCM key with HKDF-SHA256 (salt = import id, info
 `dorks-import-v1`) and seals each value with a random IV and additional data `dorks-import-v1|<orgId>|<importId>|<what>`, where
 `what` is `variable|<name>` or `mcp|<name>`. A sealed value cannot be replayed into another org, import or name. The cloud opens
 them with `openImportSealed(privateJwk, manifest)` and stores them as org secrets; the private key never leaves it and can be
 dropped after the commit.
 
-## The import API (dorks-cloud builds it)
+## The import API (dorks-cloud `src/runtime/importRoutes.ts`, `imports.ts`)
 
-Better Auth session (`authorization: Bearer <session>`), the caller an `owner` or `admin` of the org (else `403`). Errors are
-`{code, message}`.
+Better Auth session (`authorization: Bearer <session>`), the caller an `owner` or `admin` of the org (a member gets `403`, a
+non-member `404`), on any plan. Errors are `{code, message}`.
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /v1/orgs/:orgId/imports` | `importCreate`: `{format, version, source: {kind: "mac", macId}, counts: {sessions, events}}` | `201 importCreated`: `{importId, key: {kid, alg, jwk}, maxPartBytes, expiresAt}`. A plan other than `teams`/`cloud`: `403`. From `source.macId`: a **take-over** when the Mac is a server of the org, a **copy** when it is the caller's own Mac in their personal workspace and the org is another; any other Mac `403 forbidden`. An org that already runs in the cloud takes more imports (they merge) |
+| `POST /v1/orgs/:orgId/imports` | `importCreate`: `{format, version, source: {kind: "mac", macId}, counts: {sessions, events}}` | `201 importCreated`: `{importId, key: {kid, alg, jwk}, maxPartBytes, expiresAt}`. From `source.macId`: a **take-over** when the Mac is a server of the org, a **copy** when it is the caller's own Mac in their personal workspace and the org is another; any other Mac `403 forbidden`. An org that already runs in the cloud takes more imports (they merge) |
 | `PUT …/imports/:id/manifest` | `exportManifest` (its `orgId`, `importId` must match) | `200`; may be sent again until the commit |
-| `PUT …/imports/:id/sessions/:sessionId/events` | `exportEventsPart`: `{events}` (≤ `maxPartBytes`, ≤ 5000) | `200 {expectedSeq}`. Seqs already stored are skipped; a gap is `409 {code: "conflict", expectedSeq}` and the Mac resumes there. A part over `maxPartBytes`: `413` |
+| `PUT …/imports/:id/sessions/:sessionId/events` | `exportEventsPart`: `{events}` (≤ `maxPartBytes`, ≤ 5000) | `200 {expectedSeq}`. Seqs already stored are skipped; a gap is `409 {code: "conflict", expectedSeq}` and the exporter resumes there. A part over `maxPartBytes`: `413` |
 | `PUT …/imports/:id/images/:imageId` | `exportImageData`: `{mime, data}` (base64), for an image the manifest lists | `200`; served afterwards at the org's image URL under the same id |
 | `GET …/imports/:id` | | `{status: "open" \| "committed", sessions: {<id>: {nextSeq}}}` |
-| `POST …/imports/:id/commit` | `{}` | `200 importCommitted`: `{runtime: "cloud", kind: "takeover" \| "copy", sessions, events, builds, automations, mcpServers, skills, variables, images, skipped: [{what, name, why}], reenter, macRemoved}`, after it checked every session has `count` events, opened the secrets and wrote the org (D1 rows, s2 `events` streams in seq order, org secrets, builds with their variables re-sealed and approved images rebuilt, automations with fresh schedules). Names the org already has (variables, MCP servers, skills) stay and come back in `skipped`. A team taken over loses its Mac (`macRemoved: true`); the personal workspace keeps it, and a copy leaves the Mac where it is. `GET /v1/orgs` then lists the org with `runtime: "cloud"` and the app runs it on the Worker. `409 {missing: [{sessionId, nextSeq}], missingImages}` if events or images are missing. Must be idempotent in effect: a commit retried after a lost answer finds the import `committed` (`GET`) |
+| `POST …/imports/:id/commit` | `{}` | `200 importCommitted`: `{runtime: "cloud", kind: "takeover" \| "copy", sessions, events, builds, automations, mcpServers, skills, variables, images, skipped: [{what, name, why}], reenter, macRemoved}`, after it checked every session has `count` events, opened the secrets and wrote the org (D1 rows, s2 `events` streams in seq order, org secrets, builds with their variables re-sealed and approved images rebuilt, automations with fresh schedules). Names the org already has (variables, MCP servers, skills) stay and come back in `skipped`. A team taken over loses its Mac (`macRemoved: true`); the personal workspace keeps it, and a copy leaves the Mac where it is. `GET /v1/orgs` then lists the org with `runtime: "cloud"` and the app runs it on the Worker. `409 {missing: [{sessionId, nextSeq}], missingImages}` if events or images are missing. Idempotent in effect: a commit retried after a lost answer finds the import `committed` (`GET`) |
 
-An import that is never committed changes nothing and expires (`expiresAt`). The reference implementation, in memory, is
-`apps/server/test/fixtures/cloudImport.ts` (the server tests run the move against it).
+An import that is never committed changes nothing and expires (`expiresAt`).
