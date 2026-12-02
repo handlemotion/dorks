@@ -23,7 +23,7 @@ export default defineConfig({
       "vite-plus/prefer-vite-plus-imports": "error",
       "shadcn/no-unknown-classes": [
         "error",
-        { allow: ["app-main", "app-backdrop", "ma-play", "cn-markdown", "toaster", "dialog-body", "dorks-mark-*", "dork-flap", "animate-in", "fade-in-*", "slide-in-from-*"] },
+        { allow: ["app-main", "app-backdrop", "ma-play", "cn-markdown", "toaster", "dialog-body", "dorks-mark-*", "dork-flap", "animate-in", "fade-in-*", "slide-in-from-*", "fs", "fs-*"] },
       ],
     },
     overrides: [
@@ -31,6 +31,8 @@ export default defineConfig({
       { files: ["apps/cloud/**"], rules: { complexity: "warn" } },
       // React Native has no Tailwind; the shadcn files stay as published.
       { files: ["apps/mobile/**", "packages/ui/src/components/ui/**"], rules: { "shadcn/no-unknown-classes": "off" } },
+      // The site's copy of the Stageshow kit (its own plain CSS, as published); the feature pictures on it style themselves with fs-* in features.css.
+      { files: ["apps/site/src/components/stageshow/**"], rules: { "shadcn/no-unknown-classes": "off", complexity: "off" } },
       {
         // The settings kit (apps/web/src/components/settings/README.md): pages built on it (Settings, Builds) compose its rows and never
         // restyle a @dorks/ui control or reach for an arbitrary value; the look lives in kit.tsx, the one file allowed to style them.
