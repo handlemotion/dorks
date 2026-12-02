@@ -3,6 +3,7 @@ import { createClient } from '@dorks/client'
 import type { CloudPlace } from '../components/CloudPlace'
 import { getRouter } from '../router'
 import { phoneTransport } from './transport'
+import { receiveDictation } from './dictation'
 import type { ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
 
 export function connectPhone(config: ThreadConfig) {
@@ -44,6 +45,9 @@ export function connectPhone(config: ThreadConfig) {
       case 'active':
         if (!active && message.value) client.reconnect()
         active = message.value
+        break
+      case 'dictation':
+        receiveDictation(message)
         break
       default:
         transport.receive(message)

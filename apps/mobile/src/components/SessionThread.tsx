@@ -7,6 +7,7 @@ import { ActivityIndicator, AppState, Linking, StyleSheet, Text, useColorScheme,
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
 import { useCurrentChat } from "@/lib/chat";
+import { useDictation } from "@/lib/dictation";
 import { threadNetwork } from "@/lib/threadNetwork";
 import type { ThreadConfig, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
@@ -55,6 +56,15 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
   const latest = useRef({ id, appearance });
   latest.current = { id, appearance };
   const emit = useCallback((message: ThreadResponse) => view.current?.injectJavaScript(`window.receiveDorksPhoneMessage?.(${JSON.stringify(message)});true;`), []);
+  const dictation = useDictation(
+    (text) => emit({ kind: "dictation", text }),
+    (error) => emit({ kind: "dictation", error }),
+  );
+  const cancelDictation = dictation.cancel;
+  useEffect(() => cancelDictation, [id, cancelDictation]);
+  useEffect(() => {
+    if (loaded.current) emit({ kind: "dictation", active: dictation.active });
+  }, [dictation.active, emit]);
   const [config] = useState<ThreadConfig>(() => ({
     channel: uuid.v4(),
     session: id,
@@ -84,9 +94,10 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
       syncActive();
       return () => {
         focused.current = false;
+        cancelDictation();
         syncActive();
       };
-    }, [syncActive]),
+    }, [cancelDictation, syncActive]),
   );
 
   const onMessage = ({ nativeEvent: { data, url } }: WebViewMessageEvent) => {
@@ -113,6 +124,11 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
         break;
       case "external":
         openExternal(message.url);
+        break;
+      case "dictation":
+        if (message.action === "cancel") dictation.cancel();
+        if (message.action === "stop") dictation.stop();
+        if (message.action === "start" && focused.current && AppState.currentState === "active") void dictation.start();
         break;
       case "session":
         setDorkId(message.id);
@@ -153,6 +169,7 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
       onOpenWindow={({ nativeEvent }) => openExternal(nativeEvent.targetUrl)}
       onContentProcessDidTerminate={() => {
         loaded.current = false;
+        cancelDictation();
         net.reset();
         view.current?.reload();
       }}
