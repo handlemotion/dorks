@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { BoxNotFoundError } from "../src/box";
 import { boatBox, BoatError, desktopUrl, type BoatCall, type BoatOptions } from "../src/boat";
 
@@ -24,7 +24,7 @@ function fake() {
   const collection = ({ method, url, body, headers }: Req) => {
     if (method === "GET") {
       const label = url.searchParams.get("label");
-      const matches = [...boxes.values()].filter((b) => !label || `dorks=${b.labels.dorks}` === label);
+      const matches = [...boxes.values()].filter((b) => !label || Object.entries(b.labels).some(([k, v]) => `${k}=${v}` === label));
       return json({ ok: true, sandboxes: matches, pageInfo: { nextCursor: null } });
     }
     const key = headers["Idempotency-Key"];
@@ -44,7 +44,7 @@ function fake() {
       json(body.detached ? { ok: true, processId: "p1" } : { ok: true, exitCode: 0, stdout: body.command.includes('sha256sum "$(') ? `${boxBridgeSha}  /usr/local/bin/dorks-bridge\n` : "" }),
     "PUT /files": () => json({ ok: true }),
     "POST /stop": (box) => json({ ok: true, status: "archiving", sandbox: Object.assign(box, { state: "archiving" }) }, 202),
-    "POST /resume": (box) => json({ ok: true, sandbox: Object.assign(box, { state: "resuming" }) }, 202),
+    "POST /resume": (box) => json({ ok: true, sandbox: Object.assign(box, { state: box.state === "archiving" ? "idle" : "resuming" }) }, 202),
     "POST /host": (box, body) => json({ url: `https://dk${box.id.slice(3)}-${body.port}.on.boat.dev${body.public ? "" : "?_token=tok_secret"}`, access: body.public ? "public" : "protected" }),
     "DELETE ": (box) => (boxes.delete(box.id), json({ ok: true }, 202)),
   };
@@ -105,7 +105,7 @@ describe("Boat sandbox provider", () => {
     expect(post.body).toEqual({
       from: "dorks-base",
       name: NAME,
-      labels: { dorks: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      labels: { dorks: expect.stringMatching(/^[a-f0-9]{64}$/), "dorks-generation": post.headers["Idempotency-Key"] },
       env: CREATE.env,
       noEnv: true,
       ttlSeconds: null,
@@ -202,30 +202,71 @@ describe("Boat sandbox provider", () => {
     await expect(f.provider.delete(first.id)).resolves.toBeUndefined();
   });
 
-  it("replaces an expired stopped sandbox instead of adopting it forever", async () => {
+  it("does not adopt or delete a different generation's sandbox", async () => {
     const f = fake();
     const first = await f.provider.createFromSnapshot("dorks-base", CREATE);
-    Object.assign(f.boxes.get(first.id)!, { state: "archived", dataExpiredAt: "2026-11-01T00:00:00Z" });
+    f.boxes.get(first.id)!.state = "idle";
     const second = await f.provider.createFromSnapshot("dorks-base", { ...CREATE, generation: 2 });
     expect(second.id).not.toBe(first.id);
-    expect(f.boxes.has(first.id)).toBe(false);
+    expect(f.boxes.has(first.id)).toBe(true);
   });
 
-  it("deletes a new sandbox when its bridge cannot start, so it cannot bill indefinitely", async () => {
+  it("records the box before bridge startup and reuses it when startup fails", async () => {
     const f = fake();
-    f.setFail((method, path) => (method === "POST" && path.endsWith("/commands") ? new Response(JSON.stringify({ ok: true, exitCode: 127 })) : undefined));
-    await expect(f.provider.createFromSnapshot("dorks-base", CREATE)).rejects.toThrow(/missing flock or dorks-bridge/);
-    expect(f.boxes.size).toBe(0);
-    expect(f.requests.find((r) => r.method === "DELETE")?.headers["X-Ascii-Confirm-Delete"]).toMatch(/^bx_/);
+    let recorded: string | undefined;
+    f.setFail((method, path) => {
+      if (method !== "POST" || !path.endsWith("/commands")) return;
+      expect(recorded).toBeDefined();
+      return new Response(JSON.stringify({ ok: true, exitCode: 127 }));
+    });
+    const onAllocated = async (id: string) => {
+      recorded = id;
+      return true;
+    };
+    await expect(f.provider.createFromSnapshot("dorks-base", { ...CREATE, onAllocated })).rejects.toThrow(/missing flock or dorks-bridge/);
+    const id = recorded;
+    expect(f.boxes.has(id!)).toBe(true);
+    f.setFail(undefined);
+    await expect(f.provider.createFromSnapshot("dorks-base", { ...CREATE, onAllocated })).resolves.toEqual({ id });
+    expect(f.boxes.size).toBe(1);
   });
 
-  it("treats expired snapshot data as a missing box, but not arbitrary conflicts", async () => {
+  it("leaves an in-flight stop available for a superseding wake", async () => {
+    const f = fake();
+    const { id } = await f.provider.createFromSnapshot("dorks-base", CREATE);
+    await f.provider.pause(id, async () => false);
+    expect(f.boxes.get(id)?.state).toBe("archiving");
+  });
+
+  it("requests a warm resume before waiting for a stop and honors Retry-After", async () => {
+    const f = fake();
+    const delays: number[] = [];
+    const provider = boatBox({
+      apiKey: KEY,
+      scope: "warm test",
+      fetch: f.fetcher,
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+    });
+    const { id } = await provider.createFromSnapshot("dorks-base", CREATE);
+    let attempts = 0;
+    f.setFail((method, path) => {
+      if (method === "GET" && path.endsWith(id)) return Response.json({ sandbox: { id, state: "archiving" } });
+      if (path.endsWith("/resume") && attempts++ === 0) return Response.json({ code: "sandbox_stopping" }, { status: 409, headers: { "Retry-After": "5" } });
+    });
+    await provider.resume(id);
+    expect(attempts).toBe(2);
+    expect(delays).toEqual([5000]);
+  });
+
+  it("treats expired snapshot data as a missing box but preserves other conflicts", async () => {
     const f = fake();
     const { id } = await f.provider.createFromSnapshot("dorks-base", CREATE);
     f.boxes.get(id)!.state = "archived";
     f.setFail((method, path) => (method === "POST" && path.endsWith("/resume") ? new Response(JSON.stringify({ code: "snapshot_data_expired" }), { status: 409 }) : undefined));
     await expect(f.provider.resume(id)).rejects.toBeInstanceOf(BoxNotFoundError);
-    f.setFail((method, path) => (method === "POST" && path.endsWith("/resume") ? new Response(JSON.stringify({ code: "sandbox_stopping" }), { status: 409 }) : undefined));
+    f.setFail((method, path) => (method === "POST" && path.endsWith("/resume") ? new Response(JSON.stringify({ code: "type_too_small" }), { status: 409 }) : undefined));
     await expect(f.provider.resume(id)).rejects.toBeInstanceOf(BoatError);
   });
 

@@ -1,12 +1,23 @@
 // Thin seam over sandbox providers. The Dork lifecycle depends only on this, so provider API details
 // stay in their own files (boat.ts here; the simulator in apps/server).
 export interface BoxProvider {
-  /** Must be idempotent on `name`: a retry after a crash returns the box it already made instead of leaking a second. */
-  createFromSnapshot(snapshotId: string, opts: { name: string; initCommand: string; env: Record<string, string>; generation?: number; machineType?: string }): Promise<{ id: string }>;
+  /** A retry of the same name and generation returns its existing box. */
+  createFromSnapshot(
+    snapshotId: string,
+    opts: {
+      name: string;
+      initCommand: string;
+      env: Record<string, string>;
+      generation?: number;
+      machineType?: string;
+      /** Boat calls this before starting the bridge. Return false to skip startup for a superseded operation. */
+      onAllocated?: (id: string) => Promise<boolean>;
+    },
+  ): Promise<{ id: string }>;
   /** Idempotent: resuming a running box is not an error. Throws BoxNotFoundError if the box no longer exists. */
   resume(boxId: string): Promise<void>;
-  /** Idempotent: pausing a paused box is not an error. */
-  pause(boxId: string): Promise<void>;
+  /** Idempotent. Boat stops waiting for archival if the caller's pause has been superseded. */
+  pause(boxId: string, isCurrent?: () => Promise<boolean>): Promise<void>;
   /** Idempotent: deleting a missing box is not an error. */
   delete(boxId: string): Promise<void>;
   /**

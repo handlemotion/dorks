@@ -2,12 +2,12 @@ import { Effect, Option, Schema } from "effect";
 import { BoxNotFoundError, BRIDGE_PORT, type BoxInspection, type BoxProvider, type CommandLogPage, type DesktopOptions, type HostPortOptions } from "./box";
 import {
   BoatError,
-  BOX_ID,
   createdId,
   decodeOr,
   deleteSandbox,
   getSandbox,
   isBoatStatus,
+  ignoreStatus,
   isGone,
   isTransient,
   listSandboxes,
@@ -49,7 +49,7 @@ export function boatBox(opts: BoatOptions): BoxProvider {
   return {
     createFromSnapshot: (snapshotId, o) => run(ops.create(snapshotId, o)),
     resume: (id) => run(ops.wake(id)),
-    pause: (id) => run(ops.pause(id)),
+    pause: (id, isCurrent) => run(ops.pause(id, isCurrent)),
     delete: (id) => run(deleteSandbox(call, id)),
     desktopUrl: (id, o) => run(sandboxPath(id, "/desktop").pipe(Effect.flatMap((p) => desktopUrl(call, p, o, pause)))),
     hostPort: (id, port, o) => run(sandboxPath(id, "/host").pipe(Effect.flatMap((p) => hostPort(call, p, port, o)))),
@@ -152,24 +152,9 @@ export const commandLog = (call: BoatCall, id: string, commandId: string, o: { s
   });
 
 function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
-  /** Polls until the sandbox reaches one of `states`; a vanished sandbox is `BoxNotFoundError`. */
-  const waitFor = (id: string, states: Set<string>) =>
-    pollUntil(
-      getSandbox(call, id).pipe(
-        Effect.flatMap(
-          Option.match({
-            onNone: () => Effect.fail(notFound()),
-            onSome: (s) =>
-              isGone(s)
-                ? Effect.fail(notFound())
-                : s.state === "error"
-                  ? Effect.fail(new BoatError("boat: sandbox entered error state"))
-                  : Effect.succeed(states.has(s.state) ? Option.some(s) : Option.none()),
-          }),
-        ),
-      ),
-      { everyMs: POLL_MS, withinMs: WAIT_MS, pause, onTimeout: () => new BoatError(`boat: sandbox did not reach ${[...states].join("/")} in time`) },
-    );
+  const stopping = (s: Sandbox) => s.state === "archiving" || s.stop?.status === "pending" || s.stop?.status === "failing";
+  const get = (id: string) => getSandbox(call, id).pipe(Effect.map(Option.getOrUndefined));
+  const retry = <A>(operation: Effect.Effect<A, BoatError>, retryable: (e: BoatError) => boolean) => retryWhile(operation, { retryable, everyMs: POLL_MS, withinMs: WAIT_MS, pause });
 
   const labelFor = (name: string) =>
     Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${opts.scope}\n${name}`))).pipe(
@@ -193,63 +178,54 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
   const start = (id: string) =>
     Effect.gen(function* () {
       const commands = yield* sandboxPath(id, "/commands");
-      const check = yield* call("check", "POST", commands, {
-        body: { command: 'command -v flock >/dev/null && command -v dorks-bridge >/dev/null && sha256sum "$(command -v dorks-bridge)"' },
-      });
-      if (check?.exitCode !== 0) return yield* new BoatError("boat: base snapshot is missing flock or dorks-bridge");
+      // Boat waits for a provisioning sandbox for up to 60 seconds when it receives a command.
+      const canRetry = (e: BoatError) => e.code === "boat_starting" || isTransient(e);
       const bridge = opts.bridge ? yield* Effect.promise(() => opts.bridge!().catch(() => undefined)) : undefined;
+      const check = yield* retry(
+        call("check", "POST", commands, {
+          body: { command: bridge ? 'command -v flock >/dev/null && sha256sum "$(command -v dorks-bridge)"' : "command -v flock >/dev/null && command -v dorks-bridge >/dev/null", timeoutSeconds: 10 },
+          timeoutMs: 75_000,
+        }),
+        canRetry,
+      );
+      if (check?.exitCode !== 0) return yield* new BoatError("boat: base snapshot is missing flock or dorks-bridge");
       if (bridge && !String(check?.stdout ?? "").startsWith(bridge.sha256)) yield* refreshBridge(id, commands, bridge);
-      yield* call("start", "POST", commands, { body: { command: "flock -n /tmp/dorks-bridge.lock dorks-bridge", detached: true } });
+      yield* retry(call("start", "POST", commands, { body: { command: "flock -n /tmp/dorks-bridge.lock dorks-bridge", detached: true } }), canRetry);
     });
 
-  const resumeArchived = (id: string) =>
-    sandboxPath(id, "/resume").pipe(
-      Effect.flatMap((p) => call("resume", "POST", p, { body: { ttlSeconds: null } })),
-      Effect.catchIf(
-        (e) => e.code === "snapshot_data_expired" || isBoatStatus(e, 404),
-        () => Effect.fail(notFound()),
-      ),
-    );
+  const resume = (id: string) =>
+    Effect.gen(function* () {
+      const path = yield* sandboxPath(id, "/resume");
+      // A plain resume can take back the machine from an in-flight stop. Boat asks for a retry if it cannot hand it back yet.
+      const attempt = call("resume", "POST", path, { body: { ttlSeconds: null } }).pipe(
+        Effect.asVoid,
+        Effect.catchIf(isTransient, (e) =>
+          get(id).pipe(Effect.flatMap((s) => (s && !stopping(s) && (READY.has(s.state) || s.state === "provisioning" || s.state === "resuming") ? Effect.void : Effect.fail(e)))),
+        ),
+      );
+      yield* retry(attempt, (e) => e.code === "sandbox_stopping" || isTransient(e)).pipe(
+        Effect.catchIf(
+          (e) => e.code === "snapshot_data_expired" || isBoatStatus(e, 404),
+          () => Effect.fail(notFound()),
+        ),
+      );
+    });
 
   const wake = (id: string) =>
     Effect.gen(function* () {
-      let sandbox = Option.getOrUndefined(yield* getSandbox(call, id));
+      const sandbox = yield* get(id);
       if (!sandbox || isGone(sandbox)) return yield* Effect.fail(notFound());
-      if (sandbox.state === "archiving") sandbox = yield* waitFor(id, new Set(["archived"]));
-      if (sandbox.state === "archived" || sandbox.state === "error") yield* resumeArchived(id);
-      yield* waitFor(id, READY);
+      if (stopping(sandbox) || sandbox.state === "archived" || sandbox.state === "error") yield* resume(id);
       yield* start(id);
     });
 
-  /** Adopts this name's live sandbox (a retried create after a lost response), replacing it if it turns out to be gone. */
-  const adopt = (live: Sandbox) =>
-    wake(live.id).pipe(
-      Effect.as(Option.some({ id: live.id })),
-      Effect.catchIf(
-        (e) => e instanceof BoxNotFoundError,
-        () => deleteSandbox(call, live.id).pipe(Effect.as(Option.none())),
-      ),
-    );
-
-  /** Waits for a new sandbox and starts its bridge, deleting it on failure so it cannot bill indefinitely. */
-  const bringUp = (id: string) =>
-    waitFor(id, READY).pipe(
-      Effect.andThen(start(id)),
-      Effect.as({ id }),
-      Effect.tapError(() => deleteSandbox(call, id).pipe(Effect.catch(() => Effect.sync(() => console.error("boat create: could not clean up sandbox", id))))),
-    );
-
-  const create = (snapshotId: string, { name, initCommand, env, generation, machineType }: CreateOptions) =>
+  const create = (snapshotId: string, { name, initCommand, env, generation, machineType, onAllocated }: CreateOptions) =>
     Effect.gen(function* () {
       if (initCommand !== "dorks-bridge") return yield* new BoatError("boat: unsupported bridge command");
       const label = yield* labelFor(name);
-      const existing = yield* listSandboxes(call, "dorks", label);
-      const live = existing.find((b) => b.state !== "error" && !isGone(b));
-      if (live) {
-        const adopted = yield* adopt(live);
-        if (Option.isSome(adopted)) return adopted.value;
-      }
-      for (const stale of existing.filter((b) => b.id !== live?.id && (b.state === "error" || b.dataExpiredAt))) yield* deleteSandbox(call, stale.id);
+      const key = `dorks-${label}-${generation ?? 0}`;
+      const existing = yield* listSandboxes(call, "dorks-generation", key);
+      const live = existing.find((b) => !isGone(b));
       const body = {
         from: snapshotId,
         name,
@@ -260,27 +236,43 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
         noEnv: true,
         ttlSeconds: null,
       };
-      const headers = { "Idempotency-Key": `dorks-${label}-${generation ?? 0}` };
-      const created = yield* retryWhile(call("create", "POST", "/sandboxes", { body, headers }), { retryable: isTransient, everyMs: POLL_MS, withinMs: WAIT_MS, pause });
-      return yield* bringUp(yield* createdId(created));
+      const post = (body: unknown) => retry(call("create", "POST", "/sandboxes", { body, headers: { "Idempotency-Key": key } }), isTransient);
+      // A job started by the previous driver can still replay its original request using the same key.
+      const created = live
+        ? undefined
+        : yield* post({ ...body, labels: { ...body.labels, "dorks-generation": key } }).pipe(
+            Effect.catchIf(
+              (e) => e.code === "idempotency_key_reused",
+              () => post(body),
+            ),
+          );
+      const id = live?.id ?? (yield* createdId(created));
+      if (onAllocated && !(yield* Effect.promise(() => onAllocated(id)))) return { id };
+      // An idempotent replay may return a box that has since stopped.
+      if (live || created?.sandbox?.state === "archived" || created?.sandbox?.state === "archiving" || created?.sandbox?.state === "error") yield* wake(id);
+      else yield* start(id);
+      return { id };
     });
 
-  const pauseBox = (id: string) =>
+  const pauseBox = (id: string, isCurrent?: () => Promise<boolean>) =>
     Effect.gen(function* () {
-      const sandbox = Option.getOrUndefined(yield* getSandbox(call, id));
-      if (!sandbox || sandbox.state === "archived" || sandbox.state === "cancelled") return;
-      if (sandbox.state !== "archiving") {
-        const stopped = yield* sandboxPath(id, "/stop").pipe(
-          Effect.flatMap((p) => call("stop", "POST", p)),
-          Effect.as(true),
-          Effect.catchIf(
-            (e) => isBoatStatus(e, 404),
-            () => Effect.succeed(false),
-          ),
-        );
-        if (!stopped) return;
+      const sandbox = yield* get(id);
+      if (!sandbox || isGone(sandbox) || sandbox.state === "archived") return;
+      if (!stopping(sandbox)) {
+        const path = yield* sandboxPath(id, "/stop");
+        yield* call("stop", "POST", path).pipe(ignoreStatus(404));
       }
-      yield* waitFor(id, new Set(["archived"]));
+      const archived = Effect.gen(function* () {
+        if (isCurrent && !(yield* Effect.promise(isCurrent))) return Option.some(undefined);
+        const s = yield* get(id);
+        return !s || isGone(s) || s.state === "archived" ? Option.some(undefined) : Option.none();
+      });
+      yield* pollUntil(archived, {
+        everyMs: POLL_MS,
+        withinMs: WAIT_MS,
+        pause,
+        onTimeout: () => new BoatError("boat: sandbox did not finish stopping in time"),
+      });
     });
 
   return { create, wake, pause: pauseBox };

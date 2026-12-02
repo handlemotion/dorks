@@ -69,17 +69,23 @@ sandbox would hold the refresh token.
 The Worker's lifecycle (dorks-cloud `src/runtime/lifecycle.ts`, on the reducer in `packages/core/src/machine.ts`) queues box jobs that a
 Queue consumer runs with the driver (`src/runtime/jobs.ts`):
 
-- **Create** uses the snapshot as `from` (the session's build image, else the base), the build's `type`, a label scoped to the org so a
-  retried create adopts its own box, the bridge's environment (`DORK_ID`, `BRIDGE_SECRET`, `DORKS_TRANSPORT=s2`, `DORKS_WORKER_URL`;
-  dorks-cloud `src/runtime/boxEnv.ts`), `ttlSeconds: null` and an idempotency key per generation. The driver checks the box has `flock`
-  and `dorks-bridge`, then starts the bridge detached under `flock -n /tmp/dorks-bridge.lock`. The bridge listens on no port: it dials
-  out, so nothing is hosted for it.
-- **Pause** is Boat `stop`; the driver waits for `archived`. **Resume** waits for `ready` and starts the bridge again. A resume whose
-  bridge does not come up before the watchdog fires is replaced once by a fresh box from the snapshot; unpushed work on the old box is
-  lost.
-- **Delete** sends `X-Ascii-Confirm-Delete` with the exact sandbox id. A box Boat no longer has is reported as not found, and the
-  session gets a fresh one on its next message.
-- Boat API errors are logged by operation and HTTP status only, never by response body.
+- **Create** uses the build image or base snapshot as `from`, the build's machine type, and the bridge's environment
+  (dorks-cloud `src/runtime/boxEnv.ts`). An idempotency key and a label scoped to the org, session, and operation generation let a
+  retried job find the same sandbox. The Worker records its ID as soon as Boat allocates it, before starting the bridge.
+- **Pause** uses Boat's normal stop so the disk is saved. **Resume** uses the same sandbox ID and needs no base image. A wake can
+  supersede an in-flight stop so Boat can hand the machine back without a cold start. The driver honors Boat's retry delay and
+  uses the command endpoint's readiness wait to start the bridge under `flock -n /tmp/dorks-bridge.lock`.
+- **Recovery** keeps the recorded sandbox when bridge startup fails or a wake times out, so a retry can recover the same workspace
+  and agent files. If Boat confirms the sandbox is missing or its disk expired, the Worker can provision a replacement. The
+  transcript remains in Dorks' realtime storage.
+- **Delete** sends `X-Ascii-Confirm-Delete` with the exact sandbox ID. Boat API errors log the operation and HTTP status without
+  including the response body.
+
+Boat API reference: [create](https://docs.boat.dev/api/reference/sandboxes/create-sandbox),
+[stop](https://docs.boat.dev/api/reference/sandboxes/stop-and-archive-sandbox),
+[resume](https://docs.boat.dev/api/reference/sandboxes/resume-sandbox),
+[commands](https://docs.boat.dev/api/reference/agent/execute-sandbox-command),
+[delete](https://docs.boat.dev/api/reference/sandboxes/permanently-delete-sandbox-data).
 
 ## Hosted ports
 
@@ -102,5 +108,3 @@ as a running preview. See [hosting](https://docs.boat.dev/hosting).
 
 Every Boat sandbox has a Linux desktop with Chrome and Boat's `computer` MCP server, which the agent can use
 ([computer use](computer-use.md)). The Worker does not serve the Computer tab's live view yet: it has no `desktop` route.
-
-API reference: [create](https://docs.boat.dev/api/reference/sandboxes/create-sandbox), [stop](https://docs.boat.dev/api/reference/sandboxes/stop-and-archive-sandbox), [resume](https://docs.boat.dev/api/reference/sandboxes/resume-sandbox), [commands](https://docs.boat.dev/api/reference/agent/execute-sandbox-command), [delete](https://docs.boat.dev/api/reference/sandboxes/permanently-delete-sandbox-data).
