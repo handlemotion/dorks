@@ -45,7 +45,7 @@ import { initialEnvironment, rememberEnvironment, sessionBuilds } from '../../..
 import { withImages, Composer, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
 import { lastModel, rememberModel, type ModelChoice as Choice } from '../../../lib/lastModel'
 import { startingEffort } from '../../../lib/effort'
-import { useChatShortcuts } from '../../../components/ChatActions'
+import { ChatTitle, useChatShortcuts } from '../../../components/ChatActions'
 import { ChatMenu } from '../../../components/ChatMenu'
 import { ChatPeople } from '../../../components/ChatPeople'
 import { UsageMenu } from '../../../components/UsageMenu'
@@ -721,7 +721,7 @@ function ThreadHeader({
     <PageHeader
       leading={<ChatMenu dork={dork} />}
       parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
-      title={dork.mode === 'nerd' && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
+      title={<ChatTitle dork={dork} />}
       actions={
         <>
           {dork.mode !== 'nerd' && <ChatHeaderMeta dork={dork} tasks={tasks} subscriptions={subscriptions} />}
