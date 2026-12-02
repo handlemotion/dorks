@@ -5,6 +5,7 @@ import { Button } from '@dorks/ui/button'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { usePending } from '../../lib/pending'
+import { BoatAccount } from './BoatAccount'
 import { StepProgress } from '../StepProgress'
 import { SettingsCodeInput } from './kit/fields'
 import {
@@ -29,6 +30,7 @@ import {
 export function MachinePage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
+      <BoatAccount settings={settings} />
       <Variables />
       <Snapshot settings={settings} />
     </SettingsSections>

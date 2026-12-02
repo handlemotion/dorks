@@ -281,8 +281,7 @@ at the ACP prompt boundary and uses a separate summarizer session for titles and
 and synced skills use Devin's native config directory inside the session state directory. See the [Devin ACP command
 reference](https://docs.devin.ai/cli/reference/commands#devin-acp) and [hook reference](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks).
 
-A local Devin session uses the owner's existing CLI login. A personal cloud workspace stores the CLI's
-`credentials.toml` as an encrypted workspace setting, returned only in a Devin cloud bridge's `configure`.
+A local Devin session uses the owner's existing CLI login. In a personal cloud workspace, Connections starts Devin's native browser authentication in a disposable Boat sandbox. The Worker validates the pasted loopback callback against the pending attempt and retrieves the resulting CLI credentials through Boat's file API. The dialog also supports importing `credentials.toml`. The workspace encrypts the saved login and returns it only in a Devin cloud bridge's `configure`.
 The bridge installs the pinned CLI in its state directory if the sandbox has no Devin CLI and writes the
 credential file with mode 0600. A new base snapshot or rebuilt custom image needs the Devin-capable bridge.
 

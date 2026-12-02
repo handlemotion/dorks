@@ -23,9 +23,9 @@ function Appearance() {
 }
 
 /** Where each setup step is set: its page and section. GitHub is the Dorks Agents app, on the Organization page. */
-const WHERE: Record<StepId, { page: SettingsPageId; hash: string }> = {
-  boat: { page: 'connections', hash: 'boat' },
-  agents: { page: 'connections', hash: 'ai-accounts' },
+const WHERE: Record<StepId, { page: SettingsPageId; hash?: string }> = {
+  boat: { page: 'machine' },
+  agents: { page: 'connections' },
   github: { page: 'organization', hash: 'github-installations' },
   snapshot: { page: 'machine', hash: 'base-snapshot' },
 }
