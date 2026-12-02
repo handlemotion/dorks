@@ -53,6 +53,44 @@
   }
 }
 
+/* The sidebar's opaque fallback also backs the sheet and the collapsed sidebar's peek. */
+[data-app-sidebar] {
+  --app-sidebar-fill: #e5e5e3;
+  --app-sidebar-selection: #ffffff;
+  --app-sidebar-hover: rgb(255 255 255 / 54%);
+  --app-sidebar-nerd-badge: #f8f8f7;
+  --muted-foreground: #595959;
+  background-color: var(--app-sidebar-fill);
+}
+
+.dark [data-app-sidebar] {
+  --app-sidebar-fill: #262626;
+  --app-sidebar-selection: #414141;
+  --app-sidebar-hover: rgb(255 255 255 / 8%);
+  --app-sidebar-nerd-badge: #505050;
+  --muted-foreground: #b6b6b6;
+}
+
+[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
+  background-color: var(--app-sidebar-selection);
+}
+
+[data-app-sidebar] [aria-current='page'] [data-nerd-badge] {
+  background-color: var(--app-sidebar-fill);
+}
+
+/* The macOS shell puts the system material behind the webview. Reveal it only in the docked sidebar. */
+@media not (prefers-reduced-transparency: reduce) {
+  html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
+    &,
+    & body,
+    & [data-app-frame],
+    & [data-sidebar-panel] [data-app-sidebar] {
+      background-color: transparent;
+    }
+  }
+}
+
 /* Move the reserved space into the model button as its chevron opens. The effort button and toolbar keep their positions. */
 [data-model-trigger]:has(> [data-compact-caret]) {
   --model-chevron-space: 1.5rem;

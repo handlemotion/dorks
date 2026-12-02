@@ -9,8 +9,8 @@ import { TITLEBAR_START, WindowControls } from './WindowControls'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
 
 /**
- * The app frame is flat and white (`bg-background`, #ffffff): the sidebar and the page share it, split by a full-height divider that is also
- * the resize handle (react-resizable-panels, through shadcn's Resizable). The sidebar's width is remembered; collapsing it (its
+ * The sidebar and the page are split by a full-height divider that is also the resize handle (react-resizable-panels, through
+ * shadcn's Resizable). The sidebar's width is remembered; collapsing it (its
  * toggle, ⌘B, or dragging it shut) collapses the panel. On phones the sidebar is shadcn's sheet instead. Onboarding keeps the grey
  * app fill and is outside this frame.
  */
@@ -104,7 +104,7 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
     return (
       <>
         {sidebar}
-        <SidebarInset className="min-h-0 overflow-hidden bg-transparent">
+        <SidebarInset className="min-h-0 overflow-hidden bg-background">
           <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         </SidebarInset>
       </>
@@ -114,6 +114,7 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
     <ResizablePanelGroup resizeTargetMinimumSize={{ fine: 24, coarse: 37 }} orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
       <ResizablePanel
         id="sidebar"
+        data-sidebar-panel
         className="overflow-hidden"
         panelRef={panel}
         // 300px by default, and it keeps its width when the window resizes: the page takes the difference.
@@ -135,7 +136,7 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
       {/* Drag to resize; a click snaps the sidebar back to its default width. */}
       <PanelResizeHandle aria-label="Resize sidebar" onReset={() => panel.current?.resize(SIDEBAR_WIDTH)} disabled={!open} className={!open ? 'hidden' : undefined} />
       <ResizablePanel id="main" minSize={480}>
-        <SidebarInset className="h-full min-h-0 overflow-hidden bg-transparent">
+        <SidebarInset className="h-full min-h-0 overflow-hidden bg-background">
           <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         </SidebarInset>
       </ResizablePanel>

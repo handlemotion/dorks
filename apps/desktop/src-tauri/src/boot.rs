@@ -179,12 +179,16 @@ pub fn show_main(app: &AppHandle) {
         .disable_drag_drop_handler()
         .on_navigation(move |url| allow_navigation(&handle, url))
         .on_new_window(move |url, _features| open_new_window(&opener, url));
+    #[cfg(not(target_os = "macos"))]
     let builder = match theme.backdrop() {
         Some((r, g, b)) => builder.background_color(tauri::window::Color(r, g, b, 255)),
         None => builder,
     };
     #[cfg(target_os = "macos")]
     let builder = builder
+        // The web app paints the main pane and onboarding. The docked sidebar exposes the AppKit material.
+        .transparent(true)
+        .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Sidebar).build())
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         // The native window shadow, like every other Mac window (docs/desktop.md, "Shadow and border").

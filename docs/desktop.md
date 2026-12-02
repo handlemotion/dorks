@@ -64,6 +64,7 @@ The window is opaque: the page paints its own background (`--app`). Before the p
 | On `<html>` | Value |
 |---|---|
 | `data-window-mode` | `onboarding` or `app` |
+| `data-native-sidebar` | Present on macOS, where the docked Sessions sidebar reveals the native sidebar material |
 | `--titlebar-inset-left` | px to keep free at the left of the header for the traffic lights (78px in `app`, 0 in `onboarding`) |
 
 The title bar is an overlay: the page extends under it, so there is no native title bar to drag. Make the header a drag region with `data-tauri-drag-region` on the element (not on its interactive children), and start the header's own content at `var(--titlebar-inset-left)`. Double-clicking the region zooms the window. The permissions this needs (`core:window:allow-start-dragging`, `allow-internal-toggle-maximize`, `allow-toggle-maximize`) are in `capabilities/default.json`.

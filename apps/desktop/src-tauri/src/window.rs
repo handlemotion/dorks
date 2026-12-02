@@ -122,6 +122,7 @@ pub fn set_theme(app: &AppHandle, theme: WindowTheme) -> Result<(), String> {
     app.state::<AppState>().settings.lock().unwrap().window_theme = theme;
     if let Some(window) = app.get_webview_window("main") {
         window.set_theme(tauri_theme(theme)).map_err(|e| format!("cannot change the window theme: {e}"))?;
+        #[cfg(not(target_os = "macos"))]
         if let Some((r, g, b)) = theme.backdrop() {
             window.set_background_color(Some(tauri::window::Color(r, g, b, 255))).map_err(|e| format!("cannot change the window colour: {e}"))?;
         }

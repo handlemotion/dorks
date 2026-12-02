@@ -231,7 +231,11 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
           title={starter ? `${chat.title} · started by ${starter.name}` : chat.title}
           className={`${SIDEBAR_ROW} ${pad}`}
         >
-          {chat.icon ? (
+          {chat.mode === 'nerd' && !chat.parentId ? (
+            <span data-nerd-badge className="-mx-1 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-(--app-sidebar-nerd-badge) text-[13px] leading-none">
+              {chat.icon ? <span aria-hidden>{chat.icon}</span> : <DorkIcon size={12} state={iconState} label={iconLabel} className="size-3!" />}
+            </span>
+          ) : chat.icon ? (
             <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
               {chat.icon}
             </span>
