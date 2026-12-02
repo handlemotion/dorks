@@ -208,6 +208,54 @@ export function ChatDialogsHost() {
   return null
 }
 
+/**
+ * The open chat's name in its header, renamable in place: it reads as plain text, shows a control's border on hover and becomes a
+ * text field on click. Enter or clicking away saves, Escape puts the name back. The field sizes to the name, so it does not move.
+ */
+export function ChatTitle({ dork }: { dork: Dork }) {
+  const { actions } = useDorksClient()
+  const [draft, setDraft] = useState<string | undefined>(undefined)
+  const value = draft ?? dork.title
+  const save = () => {
+    const next = draft?.trim()
+    setDraft(undefined)
+    if (next && next !== dork.title) void actions.renameDork(dork.id, next).catch(fail('rename the chat'))
+  }
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {dork.mode === 'nerd' && dork.icon && <span aria-hidden>{dork.icon}</span>}
+      {/* The hidden copy sizes the field to its text; both share padding and border so the text sits where plain text would. */}
+      <span className="-mx-1.5 inline-grid min-w-0">
+        <span aria-hidden className="invisible col-start-1 row-start-1 truncate border border-transparent px-1.5 whitespace-pre">
+          {value || ' '}
+        </span>
+        <input
+          aria-label="Chat name"
+          value={value}
+          maxLength={200}
+          spellCheck={false}
+          onFocus={(e) => {
+            setDraft(dork.title)
+            e.target.select()
+          }}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setDraft(dork.title)
+              const el = e.currentTarget
+              requestAnimationFrame(() => el.blur())
+            }
+          }}
+          className="col-start-1 row-start-1 w-full min-w-0 truncate rounded-(--control-radius) border border-transparent bg-transparent px-1.5 py-0.5 outline-none hover:border-input focus:border-ring"
+        />
+      </span>
+    </span>
+  )
+}
+
 function RenameDialog({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   const { actions } = useDorksClient()
   const [name, setName] = useState(title)

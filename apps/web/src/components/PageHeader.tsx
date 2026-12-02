@@ -44,7 +44,8 @@ function Header({ title, leading, parent, titleActions, actions, roomForSidebar 
               <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             </>
           )}
-          <h1 className="truncate text-sm font-normal!">{title}</h1>
+          {/* A title that is a control (a renamable name) keeps its overflow visible, so its hover border is not clipped. */}
+          <h1 className={`${typeof title === 'string' ? 'truncate' : 'flex min-w-0'} text-sm font-normal!`}>{title}</h1>
         </div>
         {titleActions && <div className="-ml-1 flex shrink-0 items-center gap-0.5">{titleActions}</div>}
       </div>
