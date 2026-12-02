@@ -29,6 +29,8 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
+      # The Worker's tsconfig names its generated bindings (gitignored), which `pnpm check` type-aware lint reads.
+      - run: pnpm --filter @dorks/cloud types
       - run: pnpm check
       - run: pnpm -r typecheck
       - run: pnpm -r --if-present test
