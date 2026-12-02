@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 
-/** The chat the Chat tab shows: a session's id, or null for a new chat. The sidebar picks it. */
+/** The chat the Chat tab shows: a session's id, or null for a new chat. The Chats page picks it. */
 const Ctx = createContext<{ dorkId: string | null; setDorkId: (id: string | null) => void } | null>(null);
 
 export function CurrentChatProvider({ children }: { children: ReactNode }) {

@@ -93,9 +93,9 @@ function OtherBlock({ block, dorkId }: { block: AgentBlock; dorkId: string }) {
     case "question":
       return context && <QuestionCard block={block} dork={context.dork} />;
     case "merge":
-      return <MergeRequestCard block={block} dorkId={dorkId} />;
+      return <MergeRequestCard block={block} />;
     case "ship":
-      return <ShipCard ship={block.ship} dorkId={dorkId} />;
+      return <ShipCard ship={block.ship} />;
     case "crew":
       return <CrewCard block={block} onOpen={setDorkId} />;
     default:

@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import { SymbolView, type SFSymbol } from "expo-symbols";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useShell } from "@/components/Shell";
 import { useCurrentChat } from "@/lib/chat";
 import { WorkspaceMenu } from "@/components/WorkspaceMenu";
 import { radius, type as size, useColors } from "@/lib/theme";
@@ -12,7 +11,7 @@ import { radius, type as size, useColors } from "@/lib/theme";
 function Row({ icon, label, onPress, selected, detail }: { icon?: SFSymbol; label: string; onPress: () => void; selected?: boolean; detail?: string }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.row, { backgroundColor: selected || pressed ? c.selected : "transparent" }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} style={({ pressed }) => [s.row, { backgroundColor: selected || pressed ? c.selected : "transparent" }]}>
       {icon && <SymbolView name={icon} size={17} tintColor={c.text} />}
       <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
         {label}
@@ -34,47 +33,42 @@ function ChatList({ onOpen }: { onOpen: (id: string) => void }) {
   return dorks.map((d: Dork) => <Row key={d.id} label={d.title || "New chat"} detail={d.state === "working" ? "…" : undefined} selected={d.id === dorkId} onPress={() => onOpen(d.id)} />);
 }
 
-/** Under the sliding app: New chat, the pages, then the chats (the desktop sidebar's sessions). */
-export function Sidebar() {
+/** The workspace switcher, chat list and workspace pages. */
+export default function ChatsPage() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const shell = useShell();
   const { setDorkId } = useCurrentChat();
   const client = useOptionalDorksClient();
-  const go = (path: "/" | "/customize" | "/automations" | "/settings") => {
-    shell.close();
-    if (path === "/settings") router.push(path);
-    else router.navigate(path);
-  };
   const openChat = (id: string | null) => {
     setDorkId(id);
-    go("/");
+    router.dismissTo("/");
   };
   return (
-    <View style={[s.root, { paddingTop: insets.top + 8 }]}>
+    <ScrollView style={s.root} contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 16 }]}>
       <View style={s.head}>
         <WorkspaceMenu />
       </View>
       <View style={s.group}>
         {client && <Row icon="square.and.pencil" label="New chat" onPress={() => openChat(null)} />}
-        {client && <Row icon="square.grid.2x2" label="Plugins" onPress={() => go("/customize")} />}
-        {client && <Row icon="clock" label="Automations" onPress={() => go("/automations")} />}
-        <Row icon="gearshape" label="Settings" onPress={() => go("/settings")} />
+        {client && <Row icon="square.grid.2x2" label="Plugins" onPress={() => router.push("/customize")} />}
+        {client && <Row icon="clock" label="Automations" onPress={() => router.push("/automations")} />}
+        <Row icon="gearshape" label="Settings" onPress={() => router.push("/settings")} />
       </View>
       {client && (
         <>
           <ChatsTitle />
-          <ScrollView contentContainerStyle={[s.group, { paddingBottom: insets.bottom + 16 }]}>
+          <View style={s.group}>
             <ChatList onOpen={openChat} />
-          </ScrollView>
+          </View>
         </>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 12 },
+  root: { flex: 1 },
+  body: { paddingHorizontal: 12, paddingTop: 8 },
   head: { paddingHorizontal: 8, paddingBottom: 16, gap: 2, alignItems: "flex-start" },
   group: { gap: 2 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, height: 44, paddingHorizontal: 10, borderRadius: radius.control },

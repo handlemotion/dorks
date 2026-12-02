@@ -1,6 +1,6 @@
 import { useBuild, useDorksClient } from "@dorks/client/react";
 import { questionReply, RUN_STEPS, type Block, type ChatRun, type DraftView, type ProgressTask } from "@dorks/shared";
-import { useRouter } from "expo-router";
+import { useOpenPullRequest } from "@/components/ChatTabs";
 import { SymbolView, type SFSymbol } from "expo-symbols";
 import { useRef, useState, type ReactNode } from "react";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -258,8 +258,8 @@ export function VerificationCard({ run }: { run: CardBlock<"verificationRun">["r
 
 const SHIP_STATUS = { watching: "Shipping", shipped: "Shipped", failed: "Ship failed", stalled: "Ship stalled", quiet: "No deployment activity" };
 
-export function ShipCard({ ship, dorkId }: { ship: CardBlock<"ship">["ship"]; dorkId: string }) {
-  const router = useRouter();
+export function ShipCard({ ship }: { ship: CardBlock<"ship">["ship"] }) {
+  const openPullRequest = useOpenPullRequest();
   return (
     <Card icon="paperplane" title={`${SHIP_STATUS[ship.status]} · #${ship.number}`}>
       {!!ship.title && <Detail>{ship.title}</Detail>}
@@ -267,25 +267,21 @@ export function ShipCard({ ship, dorkId }: { ship: CardBlock<"ship">["ship"]; do
         <Step key={stage.id} label={stage.name} state={stage.state} url={stage.url ?? stage.environmentUrl} detail={stage.detail} />
       ))}
       <View style={s.actions}>
-        <CardAction label="View pull request" secondary action={() => router.push({ pathname: "/pr", params: { dork: dorkId, url: ship.url } })} />
+        <CardAction label="View pull request" secondary action={() => openPullRequest(ship.url)} />
       </View>
     </Card>
   );
 }
 
-export function MergeRequestCard({ block, dorkId }: { block: CardBlock<"merge">; dorkId: string }) {
-  const router = useRouter();
+export function MergeRequestCard({ block }: { block: CardBlock<"merge"> }) {
+  const openPullRequest = useOpenPullRequest();
   return (
     <Card icon="arrow.triangle.merge" title={`Pull request #${block.number} · ${block.status === "pending" ? "Merge requested" : block.status}`}>
       <Detail>{block.title}</Detail>
       {!!block.note && <Detail>{block.note}</Detail>}
       {!!block.reason && <Detail error={block.status === "failed"}>{block.reason}</Detail>}
       <View style={s.actions}>
-        <CardAction
-          label="Review pull request"
-          secondary
-          action={() => router.push({ pathname: "/pr", params: { dork: dorkId, url: block.url, sha: block.status === "pending" ? block.sha : undefined } })}
-        />
+        <CardAction label="Review pull request" secondary action={() => openPullRequest(block.url, block.status === "pending" ? block.sha : undefined)} />
       </View>
     </Card>
   );

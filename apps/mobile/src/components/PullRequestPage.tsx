@@ -1,13 +1,13 @@
 import type { PullRequestView } from "@dorks/shared";
 import { useDorksClient, usePullRequest, useSubscriptions } from "@dorks/client/react";
-import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MergeFacts, SlideToMerge } from "@/components/SlideToMerge";
 import { errorText } from "@/lib/format";
 import { prColor, type as size, useColors, type Colors } from "@/lib/theme";
 
-// A pull request as a native sheet: title, state, branches, checks, changed files with their stats, and Slide to merge, pinned to
+// A pull request page: title, state, branches, checks, changed files with their stats, and Slide to merge, pinned to
 // the head SHA shown (a newer push makes the merge fail instead of merging something unseen).
 
 const STATE: Record<string, string> = { open: "Open", merged: "Merged", closed: "Closed" };
@@ -19,17 +19,17 @@ const BLOCKED: Partial<Record<PullRequestView["mergeableState"], string>> = {
   draft: "Draft",
 };
 
-export default function PullRequestSheet() {
+export function PullRequestPage({ dorkId, url, sha }: { dorkId: string; url: string; sha?: string }) {
   const c = useColors();
-  const { dork, url, sha } = useLocalSearchParams<{ dork: string; url?: string; sha?: string }>();
-  const { data: pr, status, error } = usePullRequest(dork, url);
+  const { bottom } = useSafeAreaInsets();
+  const { data: pr, status, error } = usePullRequest(dorkId, url);
 
   if (!pr) {
     return <View style={[s.center, { backgroundColor: c.background }]}>{status === "loading" ? <ActivityIndicator /> : <Text style={{ color: c.muted }}>{error?.message ?? "Not found"}</Text>}</View>;
   }
 
   return (
-    <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={s.body}>
+    <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={[s.body, { paddingBottom: bottom + 20 }]}>
       <View style={s.head}>
         <Text style={[s.meta, { color: prColor(c, pr.state, pr.draft) }]}>
           {pr.draft && pr.state === "open" ? "Draft" : STATE[pr.state]} · #{pr.number} · {pr.repo}
@@ -40,7 +40,7 @@ export default function PullRequestSheet() {
         </Text>
       </View>
 
-      {pr.state === "open" && <MergeCard dork={dork} pr={pr} c={c} requestedSha={sha} />}
+      {pr.state === "open" && <MergeCard dork={dorkId} pr={pr} c={c} requestedSha={sha} />}
 
       <Checks pr={pr} c={c} />
 

@@ -3,13 +3,13 @@ import { useBuilds, useConnection, useDork, useDorkEvents, useDorks, useDorksCli
 import { useEffect, useState, type ReactNode } from "react";
 import { Button as NativeButton, Menu } from "@expo/ui/swift-ui";
 import { GlassView } from "expo-glass-effect";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ChatTabs, SessionTabs } from "@/components/ChatTabs";
 import { WorkspaceSetup } from "@/components/WorkspaceSetup";
 import { Composer } from "@/components/Composer";
 import { BuildMenu, ModelMenu, RepoMenu } from "@/components/ComposerMenus";
-import { GlassIconButton } from "@/components/Glass";
-import { Header } from "@/components/Header";
-import { PrPills } from "@/components/PrPills";
 import { QueuedMessages } from "@/components/QueuedMessages";
 import { StatusLine } from "@/components/StatusLine";
 import { Thread } from "@/components/Thread";
@@ -17,22 +17,45 @@ import { useCurrentChat } from "@/lib/chat";
 import { errorText, greeting } from "@/lib/format";
 import { type as size, useColors } from "@/lib/theme";
 
-/** The page under the header: the tab bar's inset at the bottom, and the keyboard's while it is up. */
-function Page({ title, right, children }: { title?: string; right?: ReactNode; children: ReactNode }) {
-  const c = useColors();
+/** Reserve the space the system keyboard occupies as it moves so the transcript ends above the composer. */
+function ChatPage({ children }: { children: ReactNode }) {
   return (
-    <View style={[s.fill, { backgroundColor: c.background }]}>
-      <Header title={title} right={right} />
-      <KeyboardAvoidingView behavior="padding" style={s.fill}>
+    <SafeAreaView edges={["bottom"]} style={s.fill}>
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={s.fill}>
         {children}
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 }
 
-export default function ChatTab() {
+export default function ChatScreen() {
   const { dorkId } = useCurrentChat();
-  return dorkId ? <SessionChat key={dorkId} dorkId={dorkId} /> : <NewChat />;
+  return dorkId ? (
+    <SessionScreen key={dorkId} dorkId={dorkId} />
+  ) : (
+    <ChatTabs>
+      <NewChat />
+    </ChatTabs>
+  );
+}
+
+function SessionScreen({ dorkId }: { dorkId: string }) {
+  const dork = useDork(dorkId);
+  return (
+    <SessionTabs dorkId={dorkId} dork={dork}>
+      {dork && <SessionChat dork={dork} />}
+      {dork === null && <DeletedChat />}
+    </SessionTabs>
+  );
+}
+
+function DeletedChat() {
+  const c = useColors();
+  return (
+    <View style={s.greeting}>
+      <Text style={[s.hello, { color: c.muted }]}>Chat deleted</Text>
+    </View>
+  );
 }
 
 const AGENTS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" } as const;
@@ -118,8 +141,8 @@ function NewChat() {
   };
 
   return (
-    <Page>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.center}>
+    <ChatPage>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={s.center}>
         <View style={s.greeting}>
           <Text style={[s.hello, { color: c.text }]}>{greeting()} 👋</Text>
           <Text style={[s.hello, { color: c.muted }]}>What are we tackling today?</Text>
@@ -133,26 +156,25 @@ function NewChat() {
         <RecentChats onOpen={setDorkId} />
       </ScrollView>
       <Composer busy={false} onSend={start} menu={menu} />
-    </Page>
+    </ChatPage>
   );
 }
 
 const BUSY = new Set<Dork["state"]>(["working", "creating", "waking"]);
 
-/** A session's thread and its composer: PRs and queued messages above it, its repository, model and build under it. */
-function SessionChat({ dorkId }: { dorkId: string }) {
+/** A session’s thread, queued messages and composer. */
+function SessionChat({ dork }: { dork: Dork }) {
   const c = useColors();
-  const dork = useDork(dorkId);
+  const dorkId = dork.id;
   const { view, canLoadMore, loadMore, send } = useDorkEvents(dorkId);
   const { actions } = useDorksClient();
   const { live } = useConnection();
   const settings = useSettings();
   const people = usePresence(dorkId);
-  const unread = dork?.unread;
+  const unread = dork.unread;
   useEffect(() => {
     if (unread) void actions.markRead(dorkId).catch(() => {});
   }, [actions, dorkId, unread]);
-  const { setDorkId } = useCurrentChat();
   const [error, setError] = useState<string>();
   const run = (p: Promise<unknown>) =>
     p.then(
@@ -160,19 +182,12 @@ function SessionChat({ dorkId }: { dorkId: string }) {
       (e) => setError(errorText(e)),
     );
 
-  if (dork === undefined) return <Page>{null}</Page>;
-  if (dork === null)
-    return (
-      <Page>
-        <View style={s.greeting}>
-          <Text style={[s.hello, { color: c.muted }]}>Chat deleted</Text>
-        </View>
-      </Page>
-    );
-
   const busy = BUSY.has(dork.state);
   return (
-    <Page title={dork.title} right={<GlassIconButton icon="square.and.pencil" label="New chat" onPress={() => setDorkId(null)} />}>
+    <ChatPage>
+      <Text accessibilityRole="header" numberOfLines={1} style={[s.threadTitle, { color: c.muted }]}>
+        {dork.title}
+      </Text>
       <Thread
         dork={dork}
         blocks={view.blocks}
@@ -193,12 +208,11 @@ function SessionChat({ dorkId }: { dorkId: string }) {
           <>
             {error && <Text style={[s.error, { color: c.danger }]}>{error}</Text>}
             <QueuedMessages queue={dork.queue ?? []} onSend={(id) => void run(actions.takeQueued(dorkId, id, true))} onRemove={(id) => void run(actions.takeQueued(dorkId, id, false))} />
-            <PrPills dorkId={dorkId} />
           </>
         }
         menu={<ModelMenu choices={dork.modelChoices ?? modelsFor(dork.provider, settings)} model={dork.model} effort={dork.effort} onChange={(m, e) => void run(actions.chooseModel(dorkId, m, e))} />}
       />
-    </Page>
+    </ChatPage>
   );
 }
 
@@ -233,6 +247,7 @@ const s = StyleSheet.create({
   center: { flexGrow: 1, justifyContent: "center", gap: 22, paddingHorizontal: 28, paddingVertical: 12 },
   greeting: { alignItems: "center", gap: 2 },
   hello: { fontSize: 20, lineHeight: 26, textAlign: "center" },
+  threadTitle: { fontSize: size.small, paddingHorizontal: 20, paddingTop: 10 },
   footer: { gap: 6 },
   error: { fontSize: size.small, paddingHorizontal: 10 },
   stack: { paddingBottom: 10 },

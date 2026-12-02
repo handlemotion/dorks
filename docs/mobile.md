@@ -134,28 +134,27 @@ logged or kept. End-to-end encryption with a key exchanged in the QR code is the
 
 ## iPhone app (`apps/mobile`)
 
-The top bar lists the signed-in account’s organizations from `GET /v1/orgs`. An organization running on the Worker uses
+The Chats page lists the signed-in account’s organizations from `GET /v1/orgs`. An organization running on the Worker uses
 `/v1/orgs/:orgId/api/*` for API calls and `/v1/realtime/orgs/:orgId/*` to obtain s2 read grants. The phone’s Better Auth session
 authorizes both. The selection is remembered per account, and each workspace has its own client and navigation state.
 
 Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components), following the phone's light or dark setting.
 
-- **Shell**: a top-left glass menu button slides the whole app to the right and reveals the sidebar underneath (a pan from the left
-  edge does the same): New chat, the chat list (the desktop sidebar's sessions), and links to Chat, Customize and Settings.
-- **Tabs**: a compact bar of three icons at the centre: **Chat**, **Plugins** (skills, MCP servers, connected apps) and **Automations** (on or off, run now, the last run). Builds comes later.
-- **Chat**: the empty state greets ("Good morning", "What are we tackling today?") above the composer. The app shares the sign-in
-  canvas, with an opaque white composer in light mode and a dark raised surface in dark mode. Text sits above the send button and
-  the native `+` menu for photos, repository, model and build. A thread is the desktop's: the same
-  folded blocks (`fold` from `@dorks/shared`), final answers shown and turns folded behind "Worked for 2m 14s", queued messages,
-  Stop while it works, and model selection. The thread renders to-do, machine change and build, Verification, preview, ship, merge
-  request, secure input, computer access and crew cards. Secure inputs can be answered on the Worker. A pending merge request opens
-  its pull request sheet and pins the action to the requested commit.
-- **Pull requests**: the session's open PRs are pills above the composer (`#201` with its state). A pill opens the PR as a native
-  sheet: title, branches, checks, changed files with stats, and **Slide to merge** (the merge method the repository prefers;
-  `Merge stack` for a stacked PR), pinned to the head SHA shown.
+- **Navigation**: the top bar has a fixed Chats button and a fixed New tab button, with horizontally scrolling tabs between them.
+  Chats opens a full page with the workspace switcher, New chat, the chat list, Plugins, Automations and Settings. The thread is
+  the first tab. Each pull request has its own closable tab, labeled by number. New tab lists the session’s pull requests and
+  can reopen a closed tab.
+- **Chat**: the empty state greets above the composer. The app shares the sign-in canvas, with an opaque white composer in light
+  mode and a dark raised surface in dark mode. Text sits above Send and the native `+` menu for photos, repository, model,
+  effort and build. The composer follows the iOS keyboard with
+  [Keyboard Controller’s avoidance view](https://kirillzyusko.github.io/react-native-keyboard-controller/docs/1.22.0/api/components/keyboard-avoiding-view).
+  The transcript includes the same folded blocks and cards as desktop, queued messages, and the status line.
+- **Pull requests**: a tab shows the title, branches, checks, changed files with stats, and **Slide to merge** (the repository’s
+  preferred merge method, or **Merge stack** for a stacked PR). The action is pinned to the head SHA shown. Opening a pending
+  merge request from the thread checks that the head SHA still matches the requested commit.
 - **Customize**: skills (install from a source, update, remove), MCP servers and connected apps (read only for v1).
 - **Settings**: the current organization, invitations and sign out.
-- **Native first**: tabs, sheets, menus, context menus and haptics are native components (`@expo/ui`,
+- **Native first**: menus, context menus and haptics are native components (`@expo/ui`,
   `expo-glass-effect`, `expo-symbols`); React Native views only where no native one exists (the transcript, the composer).
 
 ### Updates and releases
