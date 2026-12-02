@@ -10,16 +10,16 @@ export const READY = new Set(["ready", "idle", "running"]);
 export const POLL_MS = 2_000;
 
 /** A failed Boat call. Carries the HTTP status and Boat's error code, never the response body. */
-export class BoatError extends Data.TaggedError("BoatError")<{ readonly message: string; readonly status?: number; readonly code?: string }> {
-  constructor(message: string, status?: number, code?: string) {
-    super({ message, status, code });
+export class BoatError extends Data.TaggedError("BoatError")<{ readonly message: string; readonly status?: number; readonly code?: string; readonly retryAfterMs?: number }> {
+  constructor(message: string, status?: number, code?: string, retryAfterMs?: number) {
+    super({ message, status, code, retryAfterMs });
   }
 }
 
 export const isBoatStatus = (e: unknown, ...statuses: number[]): boolean => e instanceof BoatError && e.status !== undefined && statuses.includes(e.status);
 
 /** Worth asking again with the same idempotency key: Boat is still working on it, had a server error, or the network failed. */
-export const isTransient = (e: BoatError) => e.code === "idempotency_in_progress" || isBoatStatus(e, 500, 502, 503) || e.message.includes("network error");
+export const isTransient = (e: BoatError) => e.code === "idempotency_in_progress" || isBoatStatus(e, 429, 500, 502, 503, 504) || e.message.includes("network error");
 
 /** The request never got an answer: offline, DNS, a dropped connection or a timeout. */
 export const isNetworkError = (e: unknown) => e instanceof BoatError && e.status === undefined && e.message.includes("network error");
@@ -83,7 +83,9 @@ export const boatFetch = (opts: Pick<BoatOptions, "apiKey" | "org" | "fetch">, o
     if (res.ok) return res;
     const code = codeOf(yield* readJson(res));
     const hint = res.status === 401 || res.status === 403 ? "; check the Boat API key and its access" : "";
-    return yield* new BoatError(`boat ${op}: HTTP ${res.status}${hint}`, res.status, code);
+    const retryAfter = res.headers.get("Retry-After");
+    const retryAfterMs = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1_000 : undefined;
+    return yield* new BoatError(`boat ${op}: HTTP ${res.status}${hint}`, res.status, code, retryAfterMs);
   });
 
 const Refused = Schema.Struct({ ok: Schema.Literal(false) });
@@ -159,12 +161,12 @@ export const retryWhile = <A, R>(
 ): Effect.Effect<A, BoatError, R> =>
   Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + o.withinMs;
-    const giveUp = (e: BoatError) => Clock.currentTimeMillis.pipe(Effect.map((now) => !o.retryable(e) || now >= deadline));
     for (;;) {
       const result = yield* Effect.result(self);
       if (result._tag === "Success") return result.success;
-      if (yield* giveUp(result.failure)) return yield* Effect.fail(result.failure);
-      yield* o.pause(o.everyMs);
+      const delay = Math.max(o.everyMs, result.failure.retryAfterMs ?? 0);
+      if (!o.retryable(result.failure) || (yield* Clock.currentTimeMillis) + delay >= deadline) return yield* Effect.fail(result.failure);
+      yield* o.pause(delay);
     }
   });
 
@@ -174,6 +176,7 @@ export const Sandbox = Schema.Struct({
   state: Schema.String,
   labels: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   dataExpiredAt: Schema.optional(Schema.NullOr(Schema.String)),
+  stop: Schema.optional(Schema.NullOr(Schema.Struct({ status: Schema.String }))),
 });
 export type Sandbox = typeof Sandbox.Type;
 
