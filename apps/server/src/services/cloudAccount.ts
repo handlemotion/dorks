@@ -1,6 +1,5 @@
 import { planOf, type PlanId } from "@dorks/shared";
 import { phoneLink } from "./phoneLink";
-import { rememberPlan } from "./plan";
 import { localOwner } from "./team";
 import { fail, OWNER, touch, type App } from "../app";
 import { aad } from "../lib/aad";
@@ -8,12 +7,12 @@ import { decrypt, encrypt } from "@dorks/core/crypto";
 import { update } from "../db";
 import { randomBytes } from "node:crypto";
 
-// The Dorks Cloud account (docs/mobile.md, "Desktop: Dorks Cloud"): the owner signs this server in to the relay in the browser, with
+// The Dorks Cloud account (docs/mobile.md, "Desktop: Dorks Cloud"): the owner signs the Mac app in to Dorks Cloud in the browser, with
 // the same account the phone uses. The app opens the site's sign-in with a one-time `state` from here; the site hands back a
-// `dorks://auth?code&state` link, and this server checks the state and redeems the code for a session (`/v1/app-handoff/redeem`). The session token is kept encrypted in settings (`cloud_session_enc`) and never
-// leaves this server: the UI reads the account's places (its Macs, its organizations and the servers Dorks runs for them) through
-// `GET /api/cloud/places` (`/v1/orgs`), and talks to another server through `/api/cloud/servers/:id/api/*`, which this server forwards to the
-// relay's `/v1/macs/:id/api/*` with the session. The relay and the server it reaches decide what that may do.
+// `dorks://auth?code&state` link, and this server checks the state and redeems the code for a session (`/v1/app-handoff/redeem`).
+// The session token is kept encrypted in settings (`cloud_session_enc`) and never leaves this server: the UI reads the account's
+// places (its organizations and the computers linked to them) through `GET /api/cloud/places` (`/v1/orgs`), and talks to an org the
+// Worker runs through `/api/cloud/orgs/:id/*`, which this server forwards with the session. The Worker decides what that may do.
 
 export interface CloudUser {
   id: string;
@@ -243,7 +242,7 @@ const ORG_ACTIONS: Record<string, "GET" | "POST"> = {
 };
 
 export const cloudAccount = {
-  /** One request to Dorks Cloud as the signed-in account (the import API of services/cloudMove.ts). An ended session fails here. */
+  /** One request to Dorks Cloud as the signed-in account. An ended session fails here. */
   async request(app: App, path: string, init: RequestInit): Promise<Response> {
     const s = await signedIn(app);
     const res = await call(app, path, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${s.token}` } });
@@ -254,14 +253,14 @@ export const cloudAccount = {
   /**
    * The Mac app keeps this computer linked to the signed-in account (docs/local-access.md, "Cloud sessions"): paired with the relay in
    * the account's personal organization, so a cloud session the account starts can use it. Run at start, after a sign-in and every few
-   * minutes; a no-op outside the Mac app, while signed out, or while it is linked to this account already. A link left by another
+   * minutes; a no-op while signed out, or while it is linked to this account already. A link left by another
    * account is dropped first: the computer belongs to whoever is signed in on it.
    */
   linkComputer(app: App): Promise<void> {
     const running = linking.get(app);
     if (running) return running;
     const run = (async () => {
-      if (!app.cfg.desktopCompanion || !cloudOf(app)) return;
+      if (!cloudOf(app)) return;
       const s = await readSession(app);
       if (!s) return;
       const link = phoneLink(app);
@@ -336,11 +335,10 @@ export const cloudAccount = {
   async signOut(app: App): Promise<void> {
     const s = await readSession(app);
     await saveSession(app, null);
-    // Signed out, the Mac app's computer is nobody's: cloud sessions can no longer reach it.
-    if (app.cfg.desktopCompanion)
-      await phoneLink(app)
-        .unpair()
-        .catch(() => {});
+    // Signed out, the computer is nobody's: cloud sessions can no longer reach it.
+    await Promise.resolve()
+      .then(() => phoneLink(app).unpair())
+      .catch(() => {});
     // Best effort: the session is forgotten here either way.
     if (s && cloudOf(app)) await app.fetch(`${cloudOf(app)}/api/auth/sign-out`, jsonPost({}, s.token)).catch(() => {});
   },
@@ -355,7 +353,6 @@ export const cloudAccount = {
     if (fromMacs) res = await call(app, "/v1/macs", auth);
     if (!res.ok) await refused(res, "Dorks Cloud could not list your organizations");
     const orgs = fromMacs ? orgsFromMacs(await readJson(res)) : list(await readJson(res), orgOf);
-    rememberPlan(app, orgs);
     return { orgs: orgs.toSorted((a, b) => Number(b.personal) - Number(a.personal)) };
   },
 
@@ -396,15 +393,6 @@ export const cloudAccount = {
       fail(b?.code === "MEMBER_LIMIT_REACHED" ? "limit" : res.status === 404 ? "not_found" : res.status === 429 ? "rate_limited" : res.status >= 500 ? "failed" : "invalid", message.slice(0, 200));
     }
     return out ?? {};
-  },
-
-  /**
-   * Forwards one UI API request to a server through the relay (`/v1/macs/:id/${rest}`), streaming the answer back (`/api/live`
-   * included). `rest` is `api/...` or `api/images/:id`; anything else, or a path that tries to climb out, is refused.
-   */
-  async forward(app: App, serverId: string, rest: string, req: Request): Promise<Response> {
-    if (!/^[\w-]{1,128}$/.test(serverId) || !/^api\/[\w./-]*$/.test(rest) || /(^|\/)\.\.?(\/|$)|\/\//.test(rest)) fail("invalid", "Not a server path");
-    return relay(app, `/v1/macs/${encodeURIComponent(serverId)}/${rest}`, req);
   },
 
   /**

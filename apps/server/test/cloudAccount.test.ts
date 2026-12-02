@@ -3,13 +3,13 @@ import { uiApp } from "../src/http/ui";
 import type { CloudAccountView, CloudOrg, CloudPlaces, CloudView } from "../src/services/cloudAccount";
 import { fakeFetch, harness } from "./harness";
 
-// The Dorks Cloud account (services/cloudAccount.ts): this server signs in to the relay through the browser handoff, keeps the session
-// encrypted, lists the account's places and forwards the UI API of another server with the session, never with the owner token.
+// The Dorks Cloud account (services/cloudAccount.ts): the Mac app signs in through the browser handoff, keeps the session encrypted,
+// lists the account's places and forwards an org's UI API to the Worker with the session, never with the owner token.
 
 const CLOUD = "https://relay.test";
 
 describe("cloud account", () => {
-  it("signs in, lists places, forwards with the session and forgets an expired one", async () => {
+  it("signs in, lists places, manages orgs and forgets an expired session", async () => {
     let live = true;
     const redeemed: string[] = [];
     const fetch = fakeFetch((url, init) => {
@@ -49,7 +49,6 @@ describe("cloud account", () => {
       if (url.pathname === "/api/auth/organization/invite-member") return Response.json({ code: "MEMBER_LIMIT_REACHED", message: "This organization has reached its member limit" }, { status: 403 });
       if (url.pathname === "/api/auth/organization/get-full-organization") return Response.json({ id: url.searchParams.get("organizationId"), members: [] });
       if (url.pathname === "/api/auth/organization/create") return Response.json({ id: "o2", name: "Friends", slug: "friends-x", logo: null });
-      if (url.pathname === "/v1/macs/h1/api/dorks") return Response.json([{ id: "d1" }]);
       return new Response("{}", { status: 404 });
     });
     const h = harness({ fetch, config: { cloudUrl: CLOUD } });
@@ -91,22 +90,13 @@ describe("cloud account", () => {
     expect((await call("POST", "/api/cloud/auth/organization/set-active", {})).status).toBe(404);
     expect((await call("GET", "/api/cloud/auth/organization/delete")).status).toBe(404);
 
-    // Another server's UI API: the relay sees the session, never the owner token; the owner token is still required here.
-    const res = await call("GET", "/api/cloud/servers/h1/api/dorks");
-    expect(await res.json()).toEqual([{ id: "d1" }]);
-    const forwarded = fetch.calls.find((c) => c.url === "/v1/macs/h1/api/dorks")!;
-    expect(forwarded.headers.get("authorization")).toBe("Bearer sess-secret");
-    expect((await call("GET", "/api/cloud/servers/h1/api/dorks", undefined, "wrong")).status).toBe(401);
-    expect((await call("GET", "/api/cloud/servers/h1/api/..%2f..%2fv1/macs")).status).toBe(400);
-    expect((await call("GET", "/api/cloud/servers/h1/v1/macs")).status).toBe(400);
-
     // The relay ended the session: it is forgotten, and the UI is asked to sign in again.
     live = false;
     expect((await call("GET", "/api/cloud/places")).status).toBe(412);
     expect(((await (await call("GET", "/api/cloud")).json()) as CloudView).user).toBeNull();
   });
 
-  it("relays hosted workspaces and account actions in companion mode without exposing a local runtime", async () => {
+  it("relays hosted workspaces and account actions without exposing a local runtime", async () => {
     let user = { id: "u1", name: "Ada", email: "ada@example.com", image: null as string | null };
     let sessions = [
       { id: "s-this", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-26T00:00:00Z", expiresAt: "2026-12-26T00:00:00Z", ipAddress: null, userAgent: "Bun/1.3", current: true },
@@ -141,7 +131,7 @@ describe("cloud account", () => {
       if (new Headers(init?.headers).get("authorization") !== "Bearer sess-secret") return Response.json({ error: { message: "unauthorized" } }, { status: 401 });
       return routes[`${init?.method ?? "GET"} ${url.pathname}`]?.(init) ?? new Response("{}", { status: 404 });
     });
-    const h = harness({ fetch, config: { cloudUrl: CLOUD, desktopCompanion: true } });
+    const h = harness({ fetch, config: { cloudUrl: CLOUD } });
     const ui = uiApp(h.app);
     const call = (method: string, path: string, body?: unknown, type = "application/json") =>
       ui.fetch(
@@ -157,6 +147,8 @@ describe("cloud account", () => {
     await call("POST", "/api/cloud/sign-in/finish", { code: "good-code-1", state: new URL(url).searchParams.get("state") });
 
     expect(await (await call("GET", "/api/cloud/orgs/o1/api/dorks")).json()).toEqual([{ id: "hosted-session" }]);
+    expect(fetch.calls.find((c) => c.url === "/v1/orgs/o1/api/dorks")!.headers.get("authorization")).toBe("Bearer sess-secret");
+    expect((await call("GET", "/api/cloud/orgs/o1/api/..%2f..%2fv1/macs")).status).toBe(400);
     expect((await call("GET", "/api/dorks")).status).toBe(404);
     expect((await call("POST", "/api/dorks", {})).status).toBe(404);
     expect((await call("PUT", "/api/settings", { localAlwaysAllow: true })).status).toBe(200);

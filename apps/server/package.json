@@ -1,7 +1,7 @@
 {
   "name": "@dorks/server",
   "private": true,
-  "description": "The local-first dorks server: SQLite state, lifecycle machine, timers, Boat driver, GitHub poller, UI API and bridge WebSocket.",
+  "description": "The Mac app's companion: Dorks Cloud sign-in, this computer's relay link, local access for cloud sessions and local sessions' boxes.",
   "type": "module",
   "scripts": {
     "dev": "bun run src/main.ts",
@@ -12,10 +12,8 @@
   "dependencies": {
     "@dorks/core": "workspace:*",
     "@dorks/shared": "workspace:*",
-    "@modelcontextprotocol/server": "2.4.0",
     "effect": "4.1.2",
-    "hono": "^4.13.16",
-    "zod": "^4.6.5"
+    "hono": "^4.13.16"
   },
   "devDependencies": {
     "@types/bun": "^1.3.0",

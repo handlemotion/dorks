@@ -1,83 +1,143 @@
 # Dorks architecture
 
-Dorks Cloud hosts workspaces and runs sessions in each organization’s Boat account. Its Worker and workspace API live in
-`handlemotion/dorks-cloud` ([Cloud](cloud.md)). The Mac app starts a loopback companion for account sign-in and the hosted API relay.
-The iPhone app uses the Worker directly. In companion mode the local runtime, scheduler, and phone link are disabled.
+Dorks Cloud runs every session. Its Worker (`handlemotion/dorks-cloud`, a Cloudflare Worker with s2 streams) holds the orgs, their
+sessions and their settings, starts each session's box (a Boat sandbox, or for a local session a box on the owner's Mac) and answers
+the bridge in it ([Cloud](cloud.md)). This repository holds the clients and what runs in the boxes:
 
-The sections below document the local server runtime retained for development and legacy data export, and the protocols shared with
-the hosted runtime.
+- `apps/web`: the UI, a static React SPA, shown in a browser and in the Mac app.
+- `apps/mobile`: the iPhone app, which talks to the Worker directly.
+- `apps/desktop`: the Mac app (Tauri), which starts the companion below and shows `apps/web` against it.
+- `apps/server`: the Mac app's **companion**, a loopback server for what only the Mac can do.
+- `infra/bridge`: the bridge each box runs: the agent CLIs, and the session's transcript and commands over s2.
+- `packages/core`, `packages/shared`: code and wire types this repository and the Worker share (the Worker vendors them).
+- `packages/client`: the typed client, live streams and React hooks the web app uses.
 
-## Decision
-
-The development runtime runs in `apps/server` as a single local process. It owns a SQLite database, the lifecycle state machine, a durable timer queue, the Boat driver and a GitHub poller. The server dials *out* to each awake sandbox's **bridge** over a WebSocket (the box provider's hosted URL for the bridge port), so the owner's machine opens no inbound port and needs no public URL; the UI talks to it over loopback HTTP.
-
-### Why not keep Convex
-
-Convex gave us live queries, a durable scheduler, transactions and a WebSocket the bridge connects out over. For a local, single-owner product it costs more than it gives:
-
-- **Convex would have to be public.** With Convex the bridge must reach the backend from Boat's cloud, so the backend needs a public URL, and Convex serves everything (UI queries, mutations, admin) on one origin, so exposing it exposes all of it. Our own server dials each box's bridge instead, so it exposes nothing, and the bridge socket speaks one narrow, mutually authenticated protocol.
-- **Deploy toolchain and licence.** Running functions locally needs the self-hosted `convex-backend` binary (FSL licence), a CLI plus bundler to deploy functions, admin-key handling and env sync. That is a lot of moving parts to ship inside a desktop app.
-- **No local-first sync story.** Convex is the database; there is nothing to replicate to or from a cloud later.
-- **What we actually used is small.** Three live queries, a scheduler used as a timer table, and single-document transactions. SQLite with a single writer gives the same atomicity (`BEGIN IMMEDIATE`), a `timers` table gives durable timers, and a Server-Sent-Events invalidation stream gives live UI updates.
-
-The pure logic carries over unchanged: the lifecycle reducer (`packages/core/src/machine.ts`), the stream normalizer, AES-GCM envelope, the Boat driver, the bridge HMAC, the notification renderer and the shared wire types in `packages/shared`.
-
-### Sync later
-
-The per-dork `events` table is append-only with a dense `seq`. That is the replication unit: a later cloud sync can ship `events` (and settings) by `(dork_id, seq)` without redesigning the model.
-
-## Shape
+## The companion (`apps/server`)
 
 ```
- desktop app (Tauri) ── spawns ──► apps/server  (one binary, Bun)
-   UI (static SPA) ──HTTP+SSE──►  UI listener   127.0.0.1:<ui port>     owner-token auth
-                                  bridge links  ──WS, dials out──► Boat hosted URL ──► dorks-bridge 127.0.0.1:4748 (each awake box)
-                                      │
-                                      ├─ SQLite (WAL)       <data dir>/dorks.db
-                                      ├─ lifecycle driver   one SQLite transaction per input
-                                      ├─ timers             durable table + in-process scheduler
-                                      ├─ box jobs           Boat driver, outside transactions
-                                      └─ GitHub poller      ETag polling with a stored token
+ Mac app (Tauri) ── spawns ──► apps/server  (one binary, Bun)
+   UI (apps/web) ──HTTP+SSE──►  companion API   127.0.0.1:<ui port>     owner-token auth
+                                  ├─ /api/cloud/*        Dorks Cloud account; an org's API forwarded to the Worker with the session
+                                  ├─ relay link          ──WS, dials out──► dorks-cloud relay ──► cloud sessions' requests
+                                  ├─ local access        commands and file reads for cloud sessions, when the owner allows
+                                  ├─ local sessions      one bridge process per box under <data dir>/local/sessions
+                                  └─ SQLite (WAL)        <data dir>/dorks.db
 ```
 
-Runtime: Bun (`bun:sqlite`, `Bun.serve`), compiled with `bun build --compile` into one sidecar binary per target. The code under `apps/server/src` is runtime-neutral except `main.ts`: the SQLite adapter picks `bun:sqlite` under Bun and `node:sqlite` under Node 24, so the unit tests run under Vitest (`vp test`) on Node against the real code and an in-memory database.
+It does four things:
 
-### Process model and atomicity
+1. **Dorks Cloud sign-in** (`services/cloudAccount.ts`, docs/mobile.md "Desktop: Dorks Cloud"): the browser sign-in and its
+   `dorks://auth` handoff, the account's profile and sessions, its orgs and team management, and every request the app makes to an
+   org, forwarded to the Worker with the stored session (`/api/cloud/orgs/:id/*`). The session token never leaves the companion.
+2. **The relay link** (`services/phoneLink.ts`): signed in, the computer is paired in the account's personal org and dials the relay.
+   Dorks Cloud reaches it only through the link, and only as this computer's owner (`remoteLocalAllowed` in `services/team.ts`
+   checks the cloud's signed identity token on each relayed request).
+3. **Local access for cloud sessions** (`services/local.ts`, [local access](local-access.md)): a session's request to run a command
+   or read a file here, under this computer's switches (Agents can ask, Always allow).
+4. **Local sessions' boxes** (`services/macBoxes.ts`, [local sessions](local-dorks.md)): the Worker creates, pauses, resumes and
+   deletes a local session's box here through the relay; each box is a folder and one bridge process with the s2 transport.
 
-- All state changes are **synchronous functions over one SQLite connection**, wrapped in `BEGIN IMMEDIATE ... COMMIT`. A thrown error rolls back everything (this is how a rejected message to an archived dork also un-persists its outbox row).
-- Anything async (Boat calls, GitHub calls, HMAC verification, decryption) happens **outside** transactions and reports back through a transactional function carrying the box-operation generation (`op_gen`), exactly as before, so a stale result from a superseded operation is ignored.
-- Effects that must survive a crash are rows in `timers`: `owner` (a dork id or `""`), `name`, `due_at`, `payload`. Jobs (work that calls a provider, so it cannot run in a transaction) are timers too: `box:create:<gen>`, `box:resume:<gen>`, `box:pause:<gen>` (one row per operation generation, so a superseded operation still runs and its stale result is ignored), `box:destroy`, `orphan:<boxId>`, `stall:<subscriptionId>` and the global `poll`. A timer is claimed by deleting its row in the transaction that starts running it (at-most-once, like Convex scheduled functions; every provider call is idempotent). On boot the scheduler reloads the table, so due timers fire immediately.
-- After the outermost commit, the transaction's change set is published to live listeners (SSE clients and connected bridge sessions). A rollback discards it.
+Runtime: Bun (`bun:sqlite`, `Bun.serve`), compiled with `bun build --compile` into one sidecar binary per target, with the bridge
+bundle embedded (`snapshot/embedded.bun.ts`). The code under `apps/server/src` is runtime-neutral except `main.ts`: the SQLite
+adapter picks `bun:sqlite` under Bun and `node:sqlite` under Node 24, so the unit tests run under Vitest on Node. The process is a
+stack of Effect Layers (`server.ts`, `listeners.ts`, `main.ts`): config, database and hub, the app, the UI listener and the relay
+link. SIGTERM, SIGINT and the parent watch (`DORKS_PARENT_PID`) close it in reverse. The database keeps every table older releases
+made (`migrations.ts` is append-only); the companion uses `settings`, `meta` and `mac_boxes`.
 
-## Configuration
+Configuration: [env.md](env.md). On start the server prints one JSON line for its supervisor, `{"ready":true,"ui":"http://127.0.0.1:4747"}`.
 
-Environment (all optional except where noted); a desktop shell sets these when it spawns the sidecar.
+### Companion API (loopback HTTP)
 
-| Variable | Default | Purpose |
+Auth: `Authorization: Bearer <owner token>` on everything but `GET /api/health` (`/api/live` also accepts `?access_token=`). A
+request whose `Host` is not loopback is refused (DNS rebinding); CORS allows only `DORKS_UI_ORIGINS`. Errors are `{"error": AppError}`
+(`packages/shared/src/errors.ts`) with a matching status (`invalid` 400, `forbidden` 401, `not_found` 404, `conflict` 409,
+`limit`/`rate_limited` 429, `not_configured` 412, other 500).
+
+| Method and path | Body / query | Result |
 |---|---|---|
-| `DORKS_DATA_DIR` | `~/Library/Application Support/Dorks` (macOS), `$XDG_DATA_HOME/dorks` | Holds `dorks.db` and `secrets.json` |
-| `DORKS_UI_PORT` | `4747` (`0` = random) | UI listener, bound to `127.0.0.1` |
-| `DORKS_OWNER_TOKEN` | generated | Bearer token for the UI API. Generated once into `secrets.json` if unset |
-| `DORKS_UI_ORIGINS` | tauri (`pnpm dev` adds the web app's) | Comma-separated browser origins allowed by CORS |
-| `BOX_PROVIDER` | `boat` | The cloud provider: `boat`, or `sim` for the local simulator and tests. A local dork always uses the local provider ([local dorks](local-dorks.md)) |
-| `DORKS_LOCAL` | on | `0` turns local dorks off. Never offered on a server with `DORKS_ORG_ID` |
-| `DORKS_NODE_BIN` | `node` on the login PATH | The Node.js local bridges run with |
-| `DORKS_GIT_BASE_URL` | `https://github.com` | Where local dorks clone repositories from; development points it at local remotes (`file://…`) |
-| `SIM_HOST_KEY` | none | Required when `BOX_PROVIDER=sim`; guards `GET /sim/boxes` (header `x-sim-host-key`), which `infra/bridge-sim/host.mjs` polls to start and stop fake sandboxes |
-| `DORKS_DESKTOP_COMPANION` | off | Set by the desktop shell. Enables the hosted API relay and disables the local runtime; keeps the relay link for cloud sessions' local access. |
-| `DORKS_PARENT_PID` | none | The supervising process (the desktop shell sets it). The server shuts down gracefully within a few seconds of that process disappearing |
-| `SIM_LATENCY_MS` | `700` | Sim only: how long a simulated sandbox takes to stop or start, so the polling host always notices |
-| `SIM_BUILD_STEP_MS` | `400` | Sim only: pause per step of the simulated base-snapshot build, so progress is visible |
-| `DORKS_BRIDGE_BUNDLE` | none | Development: path of a bridge bundle to build snapshots from instead of the embedded one (see "Base snapshot") |
-| `DORKS_DEBUG_BRIDGE` | none | Logs bridge frame names and sizes to stderr; never `configure` results or secrets |
+| `GET /api/health` | no auth | `{ok: true}` |
+| `GET /api/settings` | | The client's `Settings` (`packages/client/src/types.ts`): `localAlwaysAllow`, and fixed values for the fields every server answers with |
+| `PUT /api/settings` | `{localAlwaysAllow}` | `{}`; any other field is `invalid` |
+| `GET /api/live` | | Server-Sent Events: `{"t":"hello","now"}` on connect, `{"t":"settings"}` when this computer's settings, local access, link or account change; a `: ping` comment every 20 s |
+| `GET /api/cloud` | | `{cloudUrl, user}`: the signed-in account, or null |
+| `POST /api/cloud/sign-in` | | `{url}`: the site's sign-in page with a one-time `state`, for the default browser |
+| `POST /api/cloud/sign-in/finish` | `{code, state}` | `{cloudUrl, user}`, from the `dorks://auth` link. Then links the computer to the account |
+| `DELETE /api/cloud/session` | | `{}`: signs out and unpairs the computer |
+| `GET /api/cloud/places` | | `{orgs}`: the account's orgs, personal first |
+| `POST /api/cloud/orgs` | `{name}` | A new team |
+| `GET/PATCH /api/cloud/account`, `PUT/DELETE /api/cloud/account/avatar`, `DELETE /api/cloud/account/sessions[/:id]`, `PUT/DELETE /api/cloud/orgs/:id/logo` | | Settings › Account and the org's logo |
+| `GET/POST /api/cloud/auth/organization/:action` | | Better Auth's organization endpoints on an allowlist (members, invitations, roles, leave, rename, delete) |
+| `* /api/cloud/orgs/:id/*`, `GET /cloud/orgs/:id/images/:image` | | An org's API (`api/*`), realtime tokens (`realtime/*`), `entitlements` and `billing/*`, forwarded to the Worker; shared images without a token (the image id is the capability) |
+| `GET /api/phone` | | `{cloudUrl, paired, macId, name, link, pairing}`: the relay link (Settings › This computer) |
+| `GET /api/local-access` | | `{enabled, sessions: []}` |
+| `PUT /api/local-access` | `{enabled}` | `{}`. Off also turns Always allow off and refuses every request |
+| `DELETE /api/local-access/sessions` | | `{}`. Sessions are allowed in their own chats, on Dorks Cloud: none are kept here |
+| `POST /api/local-access/remote` | `{kind, command?, cwd?, path?, reason, timeoutSeconds?, allowed?, always?}` | Relay, owner only: `{status: "ask"}`, or a run `{runId, status, ...}` ([local access](local-access.md)) |
+| `GET /api/local-access/remote/:runId` | `?waitMs=` | Relay, owner only: the run, once settled or after at most 8 s |
+| `POST /api/mac-boxes`, `POST /api/mac-boxes/:id/resume\|pause`, `DELETE /api/mac-boxes/:id` | `{id, env}` on create | Relay, owner only: a local session's box ([local sessions](local-dorks.md)) |
 
-`secrets.json` (mode 600) holds `bridgeSecretKey` (HMAC key for per-dork bridge secrets), `encryptionKey` (AES-GCM, base64 32 bytes) and `ownerToken`, generated on first run. The Boat API key, Claude token and CLI secrets are **settings** stored encrypted in SQLite (GitHub is the GitHub CLI's login, read live and never stored: [GitHub](github.md)), so the UI can change them without touching the environment.
+Through the relay only the last five rows are reachable, and only for the account that paired the computer.
 
-On startup the server prints one JSON line to stdout for a supervisor: `{"ready":true,"ui":"http://127.0.0.1:4747","bridge":"ws://127.0.0.1:4748/bridge"}`. `GET /api/health` answers `{"ok":true}` without auth.
+### Security model
 
-## UI API (loopback HTTP)
+- Loopback only, a bearer owner token, CORS limited to configured origins, `Host` checked against DNS rebinding.
+- The relay is trusted with nothing: each relayed request carries the cloud's identity token, checked against its JWKS
+  (`lib/jwt.ts`), its org against the one the computer is linked in, and its user against the computer's owner.
+- At rest: the account session, the relay's Mac token and each box's bridge secret are AES-GCM encrypted (`packages/core/src/crypto.ts`;
+  the additional data in `apps/server/src/lib/aad.ts` binds each to its purpose); `secrets.json` is mode 600.
+- A command a session runs here gets the owner's login shell and PATH without the companion's own variables, a time limit that kills
+  its process group, and nothing outlives the companion. File reads never reach the data directory.
 
-Auth: `Authorization: Bearer <owner token>` (SSE also accepts `?access_token=`, since `EventSource` cannot set headers). Bodies and responses are JSON. Errors are `{"error": AppError}` (see `packages/shared/src/errors.ts`) with a matching HTTP status (`invalid` 400, `forbidden` 401, `not_found` 404, `conflict`/`archived`/`deleting` 409, `limit` 429, `not_configured`/`onboarding_incomplete` 412, other 500).
+### Build and test
+
+```sh
+pnpm --filter @dorks/server test         # vp test (Vitest) on Node 24 (node:sqlite), in-memory database, fake clock and network
+pnpm --filter @dorks/server typecheck
+pnpm --filter @dorks/server build        # bun build --compile -> apps/server/dist/dorks-server-<target triple> (+ dorks-server for the host); `--all` for both macOS targets
+```
+
+## Live updates
+
+### `GET /api/live` (Server-Sent Events)
+
+The companion's stream and, for an org, the same messages from s2 (below). One stream per client. Messages are `data: <json>\n\n`; a `: ping` comment every 20 s keeps proxies open. They are **invalidations** (refetch the thing named), except a transcript's, which carries its rows. A client drops a stream that stays silent for 45 s (no message, no ping) and dials again; the `hello` that follows resyncs it.
+
+| Message | Meaning |
+|---|---|
+| `{"t":"hello","now":<ms>}` | sent on connect; refetch everything you show |
+| `{"t":"dorks"}` | the dork list changed (rows, order or archive state) |
+| `{"t":"dork","dorkId"}` | one dork's row changed |
+| `{"t":"events","dorkId","seq","events"?}` | the transcript tail is now `seq` (coalesced to at most one message per 50 ms per dork). `events` are the rows that changed, from the first one any change in the window wrote (a grown message or a new row) to the tail, as `GET events?after=` serves them: fold them in when they continue what you hold, else (and when `events` is absent: over 200 rows or 256 KB) refetch `events?after=<your last seq - 1>` |
+| `{"t":"subscriptions","dorkId"}` | PR subscriptions changed |
+| `{"t":"settings"}` | settings or secret names changed |
+| `{"t":"snapshot"}` | the base-snapshot build changed (a step, a result); refetch `GET /api/snapshot` |
+| `{"t":"builds"}` | the build list changed; refetch `GET /api/builds` |
+| `{"t":"build","buildId"}` | one build, its runs, drafts or a run's log changed; refetch it, its runs and an open log |
+| `{"t":"automations"}` | an automation, its runs or a watched repository changed; refetch the automations and run histories you show |
+
+`packages/client` wraps this (`useDorks`, `useDork`, `useDorkEvents`, `useSettings`), replacing `@dorks/convex/client` and `convex/react`. An open chat folds the pushed rows in as they arrive, so a running turn costs it no reads (a browser allows 6 connections a host, and a read per streamed token queued behind slower ones). `DorksClient.start()` holds the stream and returns its release: it stays open while anything holds it (the screen's `DorksProvider`, the cloud place watching the home server while it resolves), so one part of the app letting go never closes it under another.
+
+**Writes show at once.** A change to a dork (archive and restore, rename, delete, mark read, mode, model) and a PR merge are optimistic: the client patches the reads it has cached (the lists, the dork, the PR), sends the request, then reads them again. A patch is applied over every read that lands while it is pending, so a read the server answered before the write cannot put the old row back, and it is dropped once a read that started after the server confirmed it lands (a merge's row: once the poller has recorded it). A refused write takes its patch back and rejects, for the UI to say why. Reads also start before their screen: the app's first reads go out with the settings the connection gate waits for, a chat's row and newest page load when the pointer rests on its sidebar row, and a chat opened from the sidebar shows its row while its own read is in flight. A read less than 2 s old is not fetched again for a new subscriber, and the first `hello` of a stream does not refetch what was read since it opened. A read (GET) that has not answered in 30 s fails and is retried like any failed read, and a cloud org's token routes and s2 tail check give up after 15 s: without a bound, one request a stalled relay or a half-open socket never answered held back every later refresh of the same data. A cloud org opens without waiting on Dorks Cloud for the places: the org picked last time is remembered per home server, as the places listed it (only an org the Worker runs, or this Mac), and the places read again right after.
+
+### Cloud orgs (s2)
+
+A cloud workspace on either plan runs on the dorks-cloud Worker, which holds no stream open (handlemotion/dorks-cloud `docs/realtime.md`). The app resolves it in `apps/web/src/lib/place.ts` (`resolveTarget`) and points the client at `<home>/api/cloud/orgs/:id`: the home server forwards `api/*` to the Worker's `/v1/orgs/:id/api/*` (REST, unchanged) and `realtime/*` to `/v1/realtime/orgs/:id/*`. With `cloud` set, `@dorks/client` (`cloud-live.ts`, `s2.ts`) reads s2 instead of `/api/live`:
+
+- **Org feed** (`POST realtime/live-token`): the same messages as `/api/live`, a local `hello` when the read opens and again after a failure.
+- **An open transcript** (`POST realtime/sessions/:id/read-token`): the session's `events` stream carries the `ClientEvent`s themselves. The newest page and the read token load in parallel. The page carries the S2 cursor of its snapshot, before any unfinished multipart record, and the live read starts there. Older Workers fall back to a tail check and a REST catch-up. Reads resume after drops, refresh the token at least every 10 minutes, and send the stream's `s2-encryption-key`. A dial that has no response headers within 15 s is retried. S2 sends a `ping` on idle connections, so a read that hears nothing for 45 s reconnects. A read that ends backs off before retrying. Reads also reconnect when the network comes back or the app is shown after 10 s in the background (`reconnectAll`).
+- **The session list**: the org runtime publishes only `{t: "dork", dorkId}`, so for a cloud org that also reads the lists again (once per 750 ms burst). A new session's first message is in its transcript only once the agent reads it, after the box starts: the client shows it meanwhile (`EventsFeed.show`).
+
+`pnpm dev:mock` lists such an org when `MOCK_ORG_RUNTIME` names a dorks-cloud Worker, an org on it and a member's token (`packages/client/src/mock-cloud.ts`).
+
+## Session API
+
+The API the web and iPhone apps work with for an org's sessions. It began as this repository's server's; the dorks-cloud Worker now
+serves it per org at `/v1/orgs/:id/api/*` (handlemotion/dorks-cloud, `src/runtime/api.ts`, which says which routes it has so far),
+and the Mac app reaches it through the companion's `/api/cloud/orgs/:id/api/*`. The table is the contract the clients
+(`packages/client`) are written against; mentions of the owner's computer, local dorks and the server's own MCP endpoint describe the
+retired server.
+
+Auth: a bearer token (SSE also accepts `?access_token=`, since `EventSource` cannot set headers). Bodies and responses are JSON. Errors are `{"error": AppError}` (see `packages/shared/src/errors.ts`) with a matching HTTP status (`invalid` 400, `forbidden` 401, `not_found` 404, `conflict`/`archived`/`deleting` 409, `limit` 429, `not_configured`/`onboarding_incomplete` 412, other 500).
 
 IDs are UUID strings. Times are epoch milliseconds.
 
@@ -101,7 +161,7 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `POST /api/dorks/:id/interrupt` | | `{}` |
 | `POST /api/dorks/:id/wake` | | `{}`: Wake up, a message's wake without the message (the machine's `wake`): a `sleeping` dork resumes, one in `error` resumes or starts a fresh box, then waits `idle` until its sleep timer. A no-op while awake; error `archived` for an archived dork |
 | `POST /api/dorks/:id/sleep` | | `{}`: Stop session, the sleep timer now (the machine's `sleep`): an `idle` cloud dork with nothing in flight pauses; a `working` one is interrupted (shown as Stopped, the queue held, as with `interrupt`) and paused. A no-op otherwise and for a local dork |
-| `POST /api/dorks/:id/desktop` | `{theme?: "light"\|"dark"}` | `{url}`: a fresh live view of the dork's computer for an iframe ([computer use](computer-use.md)). Never stored or logged; minted per view because Boat's URL must be opened within 10 minutes. Error `sleeping` (409) unless the dork is `working` or `idle` (this never wakes it), `timeout` (504) while the stream is still starting. Under the sim it is a path to a stand-in page, `GET /sim/desktop` |
+| `POST /api/dorks/:id/desktop` | `{theme?: "light"\|"dark"}` | `{url}`: a fresh live view of the dork's computer for an iframe ([computer use](computer-use.md)). Never stored or logged; minted per view because Boat's URL must be opened within 10 minutes. Error `sleeping` (409) unless the dork is `working` or `idle` (this never wakes it), `timeout` (504) while the stream is still starting. |
 | `POST /api/dorks/:id/debug-id` | none | `{debugId, expiresAt}`: a new debug ID for the chat (`dbg_` + 32 hex), valid 24 hours. Pasted into another chat, it lets that chat's agent read this one, read-only: [debugging](debugging.md) |
 | `POST /api/dorks/:id/read` | none | `{}`; the owner read the chat. A dork is `unread: true` from the end of a turn (working → idle) until this or the owner's next message, on every device |
 | `POST /api/dorks/:id/unread` | none | `{}`; Mark unread: the chat is `unread: true` again, on every device, until it is read |
@@ -154,71 +214,22 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `DELETE /api/skills/:name` | | `{}` |
 | `GET/POST /api/builds`, `GET/PATCH/DELETE /api/builds/:id`, `PUT /api/builds/:id/default`, `PUT/DELETE /api/builds/:id/vars/:name`, `GET/POST /api/builds/:id/runs`, `GET /api/builds/:id/runs/:runId/log`, `POST /api/builds/:id/runs/:runId/cancel`, `POST /api/builds/:id/drafts/:draftId/approve\|reject` | | Builds: named machine setups, see [builds](builds.md) ("UI and API") |
 | `GET/POST /api/automations`, `GET/PATCH/DELETE /api/automations/:id`, `GET/POST /api/automations/:id/runs` | | Automations: instructions an agent runs on a schedule or on repository events, each run a session; see [automations](automations.md) |
-| `POST /api/dorks/:id/local/:requestId`, `GET/PUT /api/local-access`, `DELETE /api/local-access/sessions[?dork=]` | | The owner's answer to a session's request to use this computer, the on/off switch and the sessions allowed: [local access](local-access.md) |
-| `GET /api/health` | no auth | `{ok: true}` |
-| `POST /mcp` | JSON-RPC (MCP, Streamable HTTP, on the MCP TypeScript SDK v2) | The dorks MCP server for the owner's other agents: `dork_*`, `build_*`, `repo_list`, `feedback_send` and the `send-feedback` skill ([feedback](feedback.md)). Owner bearer token; a browser `Origin` outside `DORKS_UI_ORIGINS` is 403; `GET`/`DELETE` are 405. See [crews](crew.md) |
 
 `ClientEvent` and `SubscriptionView` are the zod types in `packages/shared`. A `ship` event carries the whole `ShipView` of a merged PR's ship each time it changes; clients keep the latest per `ship.id` ([shipping](shipping.md)). A `turn_complete` carries `outcome` (`done`, `stopped` after the user's Stop, `failed`) and, for a `done` turn, `finalMessageId`: the turn's final answer, the last assistant message with no tool call after it, named by the server from the agent's stream. Clients show the final answer and fold the rest of the turn behind a checkpoint, "Worked for 2m 14s" (`durationMs`), that opens the turn's whole history; they never infer the final answer from position. Turns stored before these fields existed have neither. Every agent session is told this (`infra/bridge/src/guidance.ts`, as Claude's `--append-system-prompt` and Codex's `developerInstructions`), so it writes a self-contained final answer. The event log is append-only; a growing assistant message keeps **one** row whose text grows in place (same `seq`), so a client that tails must re-read from its last known `seq` inclusive.
 
-### Live updates: `GET /api/live` (Server-Sent Events)
+## Bridge protocol
 
-One stream per client. Messages are `data: <json>\n\n`; a `: ping` comment every 20 s keeps proxies open. They are **invalidations** (refetch the thing named), except a transcript's, which carries its rows. A client drops a stream that stays silent for 45 s (no message, no ping) and dials again; the `hello` that follows resyncs it.
+The bridge (`infra/bridge`) runs the agent in its box and talks to the Worker: its transcript and commands go through s2, and it calls
+the Worker over HTTPS ("Transport" below). Its older WebSocket transport (`WsTransport`, a loopback listener a server dialed) is still
+in its code; nothing dials it now.
 
-| Message | Meaning |
-|---|---|
-| `{"t":"hello","now":<ms>}` | sent on connect; refetch everything you show |
-| `{"t":"dorks"}` | the dork list changed (rows, order or archive state) |
-| `{"t":"dork","dorkId"}` | one dork's row changed |
-| `{"t":"events","dorkId","seq","events"?}` | the transcript tail is now `seq` (coalesced to at most one message per 50 ms per dork). `events` are the rows that changed, from the first one any change in the window wrote (a grown message or a new row) to the tail, as `GET events?after=` serves them: fold them in when they continue what you hold, else (and when `events` is absent: over 200 rows or 256 KB) refetch `events?after=<your last seq - 1>` |
-| `{"t":"subscriptions","dorkId"}` | PR subscriptions changed |
-| `{"t":"settings"}` | settings or secret names changed |
-| `{"t":"snapshot"}` | the base-snapshot build changed (a step, a result); refetch `GET /api/snapshot` |
-| `{"t":"builds"}` | the build list changed; refetch `GET /api/builds` |
-| `{"t":"build","buildId"}` | one build, its runs, drafts or a run's log changed; refetch it, its runs and an open log |
-| `{"t":"automations"}` | an automation, its runs or a watched repository changed; refetch the automations and run histories you show |
-
-`packages/client` wraps this (`useDorks`, `useDork`, `useDorkEvents`, `useSettings`), replacing `@dorks/convex/client` and `convex/react`. An open chat folds the pushed rows in as they arrive, so a running turn costs it no reads (a browser allows 6 connections a host, and a read per streamed token queued behind slower ones). `DorksClient.start()` holds the stream and returns its release: it stays open while anything holds it (the screen's `DorksProvider`, the cloud place watching the home server while it resolves), so one part of the app letting go never closes it under another.
-
-**Writes show at once.** A change to a dork (archive and restore, rename, delete, mark read, mode, model) and a PR merge are optimistic: the client patches the reads it has cached (the lists, the dork, the PR), sends the request, then reads them again. A patch is applied over every read that lands while it is pending, so a read the server answered before the write cannot put the old row back, and it is dropped once a read that started after the server confirmed it lands (a merge's row: once the poller has recorded it). A refused write takes its patch back and rejects, for the UI to say why. Reads also start before their screen: the app's first reads go out with the settings the connection gate waits for, a chat's row and newest page load when the pointer rests on its sidebar row, and a chat opened from the sidebar shows its row while its own read is in flight. A read less than 2 s old is not fetched again for a new subscriber, and the first `hello` of a stream does not refetch what was read since it opened. A read (GET) that has not answered in 30 s fails and is retried like any failed read, and a cloud org's token routes and s2 tail check give up after 15 s: without a bound, one request a stalled relay or a half-open socket never answered held back every later refresh of the same data. A cloud org opens without waiting on Dorks Cloud for the places: the org picked last time is remembered per home server, as the places listed it (only an org the Worker runs, or this Mac), and the places read again right after.
-
-### Live updates for cloud orgs (s2)
-
-A cloud workspace on either plan runs on the dorks-cloud Worker, which holds no stream open (handlemotion/dorks-cloud `docs/realtime.md`). The app resolves it in `apps/web/src/lib/place.ts` (`resolveTarget`) and points the client at `<home>/api/cloud/orgs/:id`: the home server forwards `api/*` to the Worker's `/v1/orgs/:id/api/*` (REST, unchanged) and `realtime/*` to `/v1/realtime/orgs/:id/*`. With `cloud` set, `@dorks/client` (`cloud-live.ts`, `s2.ts`) reads s2 instead of `/api/live`:
-
-- **Org feed** (`POST realtime/live-token`): the same messages as `/api/live`, a local `hello` when the read opens and again after a failure.
-- **An open transcript** (`POST realtime/sessions/:id/read-token`): the session's `events` stream carries the `ClientEvent`s themselves. The newest page and the read token load in parallel. The page carries the S2 cursor of its snapshot, before any unfinished multipart record, and the live read starts there. Older Workers fall back to a tail check and a REST catch-up. Reads resume after drops, refresh the token at least every 10 minutes, and send the stream's `s2-encryption-key`. A dial that has no response headers within 15 s is retried. S2 sends a `ping` on idle connections, so a read that hears nothing for 45 s reconnects. A read that ends backs off before retrying. Reads also reconnect when the network comes back or the app is shown after 10 s in the background (`reconnectAll`).
-- **The session list**: the org runtime publishes only `{t: "dork", dorkId}`, so for a cloud org that also reads the lists again (once per 750 ms burst). A new session's first message is in its transcript only once the agent reads it, after the box starts: the client shows it meanwhile (`EventsFeed.show`).
-
-`pnpm dev:mock` lists such an org when `MOCK_ORG_RUNTIME` names a dorks-cloud Worker, an org on it and a member's token (`packages/client/src/mock-cloud.ts`).
-
-## Bridge protocol (WebSocket, dialed by the server)
-
-**Where the bridge listens.** In the box the bridge listens on `127.0.0.1:BRIDGE_PORT` (`4748`). The box is created with exactly `DORK_ID`, `BRIDGE_PORT` and `BRIDGE_SECRET` in its environment. Frames are JSON text.
-
-**Endpoint.** `BoxProvider.bridgeEndpoint(boxId)` (`packages/core/src/box.ts`) gives the URL and headers to dial. For Boat (`packages/core/src/boat.ts`) it is `POST /sandboxes/<id>/host` with `{port: 4748, public: false, localhost: true, title: "Dorks bridge"}`; Boat answers a protected URL `https://<sub>-4748.on.boat.dev?_token=…`, and the server dials `wss://<sub>-4748.on.boat.dev/` with `Cookie: _port_auth=<token>`. The token is a bearer credential: never stored or logged. Port 4748 is reserved, so `preview_show` refuses it. The simulator gives each sim box its own loopback port (`sim_boxes.bridge_port`, `bridgePort` in `/sim/boxes`) and the server dials `ws://127.0.0.1:<port>/`.
-
-**Links** (`http/bridgeLinks.ts`). Every 500 ms the server reconciles the dorks that have a `box_id`, are not deleting and are `creating`, `waking`, `working` or `idle`, and keeps one socket per dork. A dropped or refused socket is dialed again with backoff from 0.5 s to 10 s; after every 5 failed dials in a row it asks the provider for the endpoint again. A socket silent for 100 s is dropped and redialed (the bridge heartbeats every 30 s). On its side the bridge's listener pings every 30 s and terminates sockets that miss a pong.
-
-**Handshake.** Each side proves it holds the per-dork secret, `secret = HMAC-SHA256(bridgeSecretKey, "bridge|" + dorkId)` hex, without sending it (`packages/shared/src/bridgeProof.ts`):
-
-1. On open the server sends `{"t":"hello","nonce":Ns}` (32 random bytes, hex).
-2. The bridge answers `{"t":"auth","dorkId","nonce":Nb,"proof"}` with `proof = HMAC-SHA256(secret, "bridge|" + Ns + "|" + Nb)` hex.
-3. The server checks that `dorkId` is the dork it dialed, the proof, and that the dork exists and is not deleting; otherwise, or with no first frame within 5 s, it closes with 4403.
-4. The server sends `{"t":"auth_ok","proof"}` with `proof = HMAC-SHA256(secret, "server|" + Nb + "|" + Ns)`; the bridge checks it and closes with 1008 if it is wrong.
-
-The bridge closes a socket that has not finished the handshake within 10 s and takes at most 4 handshakes at once (more are closed with 1013). A newly verified socket replaces the old one, which is closed with 4000. Nothing is served to an unauthenticated socket.
-
-**Calls** (server to bridge, the Files tab): `{"t":"call","id":<n>,"op":"fs.roots"|"fs.tree"|"fs.read"|"fs.write"|"fs.open"|"fs.changes","args":{...}}`, answered by `{"t":"ret","id":<n>,"ok":true,"result":...}` or `{"t":"ret","id":<n>,"ok":false,"error":{code,message}}` (`invalid`, `not_found`, `conflict`, else `failed`) on the same socket. A bridge older than calls ignores them and the server's call times out.
-
-**Requests** (bridge to server): `{"t":"rpc","id":<n>,"op":"<op>","args":{...}}`. **Responses**: `{"t":"res","id":<n>,"ok":true,"result":...}` or `{"t":"res","id":<n>,"ok":false,"error":AppError}`.
+**Ops** (bridge to Worker, the `rpc` call below): `{op, args}`, answered with the result or an `AppError`. The Worker implements
+them (handlemotion/dorks-cloud `src/runtime/bridge.ts`, which lists the ones not ported yet).
 
 | op | args | result |
 |---|---|---|
-| `connect` | | `{afterBridgeSeq}`. Error `sleeping` if the dork is asleep (a bridge must not wake anything). Marks the bridge seen and queues a `configure` command |
-| `heartbeat` | | `{}`. Bridge liveness; back after a blip while `working`/`idle` re-arms the machine |
-| `push` | `{frames: FromBridge[]}` (at most 500 frames, 256 KB per event) | `{ok:true}` or `{ok:false,expectedBseq}` when the batch has a gap. A gap applies nothing: the bridge resends from `expectedBseq`. Events numbered `<=` the stored `bridge_seq` are replays and skipped. Errors `too_many_frames`, `event_too_large` |
 | `configure` | | the `configure` `ToBridge` frame (Claude token, shared and build variables, GitHub token, repo or `null` for a setup session, resume session) or `null` if refused. **The only place secrets are decrypted**; they exist only in this response, never stored in a command row |
-| `gh_token` | | `{token}` or `null` (the GitHub CLI's current token). The bridge asks again every five minutes, and at once after GitHub refuses the token it holds (git's credential `erase`), so a box keeps working when `gh` signs in again; the server no longer queues `gh_token` commands |
+| `gh_token` | | `{token}` or `null`: a current GitHub token for the box. The bridge asks again every five minutes, and at once after GitHub refuses the token it holds (git's credential `erase`) |
 | `subscribe_pr` | `{repo, number, source: "auto"\|"agent"}` | `{}` (idempotent) |
 | `unsubscribe_pr` | `{repo, number}` | `{}` |
 | `build` | `{action: "get"\|"draft"\|"run"\|"logs"\|"submit", ...}` | The agent's `machine_*` MCP tools ([builds](builds.md), "Agent tooling"), scoped to this dork's build. Never returns a secret value |
@@ -233,9 +244,15 @@ The bridge closes a socket that has not finished the handshake within 10 s and t
 | `comment` | `{action: "list" \| "reply" \| "resolve", id?, body?, all?}` | The comment_* MCP tools ("Preview comments"): `list` answers `{text}`, the open threads (all with `all`) as the agent reads them; `reply` and `resolve` write as the agent. Errors `invalid`, `not_found` |
 | `ship` | `{action: "verify", repo, number, ok, note}` | `{text}`. The agent's `ship_verify` MCP tool: its check of a merged PR's live deployment, recorded on the session's ship that waits for one ([shipping](shipping.md), "The agent"). Errors `invalid`, `not_found` (no ship waiting) |
 
+
+**Calls** (Worker to bridge, the Files tab): `{"t":"call","id":<n>,"op":"fs.roots"|"fs.tree"|"fs.read"|"fs.write"|"fs.open","args":{...}}`, answered by `{"t":"ret","id":<n>,"ok":true,"result":...}` or `{"t":"ret","id":<n>,"ok":false,"error":{code,message}}` (`invalid`, `not_found`, `conflict`, else `failed`).
+
+`push` frames, `ToBridge`, `FromBridge` and `CommandFrame` are the zod types in `packages/shared/src/bridge.ts`. For Claude, `configure` carries `model`/`effort` when chosen; the bridge sends the CLI an `initialize` control request and relays its model list as an `agent_models` frame (`{models: AgentModelChoice[], effort}`), and passes the `model` of `system/init` through. `configure` lists the owner's skills as `skills: {name, digest}[]`; the bridge writes changed ones into `~/.claude/skills` before it starts the agent, and a change to them alone never restarts it ([skills](skills.md)). On a build with services, `configure` carries them as `services: BuildService[]`, what the agent's `service_start` can start ([services](services.md)). A `configure` whose model or effort changed restarts the CLI on the same session after the current turn. Codex signs in with Dorks' own ChatGPT sign-in when there is one (`configure` carries `codexAuth`, a current access token; the `codex_token` rpc returns a fresh one, [Boat](boat.md)); `codex_issue` becomes an error event, `agent_models` carries the plan's models with their efforts (as for Claude), and `codex_models` lists the usable ones when the chosen model is not on the plan. While a dork's title is still its first message (`title_source = 'message'`), `configure` carries that message as `nameFrom`: the bridge asks a light model beside the agent (Haiku through `claude -p`, or a `luna`/mini Codex model on a side thread) for a 5–7 word name and sends a `title` frame; the Worker applies it only over the placeholder, never over a name the user typed.
+
+
 ### Agents
 
-Every agent speaks Claude Code's stream-json to the server; the other adapters translate (`infra/bridge/src/codex.ts`, `opencode.ts`,
+Every agent speaks Claude Code's stream-json to the bridge's core; the other adapters translate (`infra/bridge/src/codex.ts`, `opencode.ts`,
 `antigravity.ts`). Codex runs as `codex app-server` (JSON-RPC on stdio), one thread per dork:
 
 | | Claude Code | Codex |
@@ -257,38 +274,30 @@ tool transcript and returns immediately. Cards contain multiple-choice questions
 directly in chat. Card submissions carry their reference and question text in an ordinary chat message. A direct reply settles
 the latest open card.
 
-### Side chats
+### Transport (`S2Transport`)
 
-The Chat details tab picker lists the parent session’s side chats. Submitting `/btw <question>` in the main composer opens that pane and sends the question into a new side chat. The first message forks the provider’s saved history between main-chat turns. Claude Code, Codex and OpenCode each issue a new provider conversation ID in the same sandbox. See [Provider session forks](session-forks.md) for the native APIs and Antigravity’s capabilities.
-
-`GET /api/dorks/:id/side-chats` lists branches, and `GET /api/dorks/:id/side-chats/:chat` reads a branch’s replies. `POST` to the branch with `{requestId, text}` starts a turn, and `POST` to its `/stop` interrupts it. Both identifiers are UUIDs. Retrying a recent request ID returns the existing turn. The server relays these requests as `side-chat.list`, `side-chat.get`, `side-chat.send` and `side-chat.stop` over the authenticated bridge call channel. The cloud Worker uses the same calls over s2.
-
-The bridge saves recent messages and the fork’s provider ID on the parent sandbox’s disk. A side chat uses a discussion adapter without the parent’s Dorks hooks or writes. The parent’s lifecycle governs the shared sandbox. A pause interrupts active side replies, and the same disk is needed to continue after wake. Closing a tab only hides it.
-
-### Cloud sessions (`S2Transport`)
-
-A box of a cloud workspace (Free or Teams) runs the same bridge with `DORKS_TRANSPORT=s2` and `DORKS_WORKER_URL`: nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (handlemotion/dorks-cloud, `docs/org-runtime.md` and `docs/realtime.md`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.
+Every box (a Boat sandbox, or a local session's box on the Mac) runs the bridge with `DORKS_TRANSPORT=s2` and `DORKS_WORKER_URL`: nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (handlemotion/dorks-cloud, `docs/org-runtime.md` and `docs/realtime.md`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.
 
 | op | body | answer |
 |---|---|---|
-| `connect` | `{}` | `{basin, basinUrl?, streams: {events, commands}, token, tokenExpiresAt, fence, encryptionKey}`: fences `events` with a fresh token (the previous bridge's appends then get 412 and it exits), issues an s2 token for the session's prefix (append, read, check-tail; 1 h) and appends a `fetch_configure` command, as the server's `connect` queues one. The bridge's `afterBridgeSeq` is the last bseq in the stream |
+| `connect` | `{}` | `{basin, basinUrl?, streams: {events, commands}, token, tokenExpiresAt, fence, encryptionKey}`: fences `events` with a fresh token (the previous bridge's appends then get 412 and it exits), issues an s2 token for the session's prefix (append, read, check-tail; 1 h) and appends a `fetch_configure` command. The bridge's `afterBridgeSeq` is the last bseq in the stream |
 | `token` | `{}` | `{token, expiresAt}`: a fresh s2 token, asked for 5 minutes before expiry and whenever s2 refuses one |
 | `state` | `{frames}` | `{}`. The `push` frames other than events (`ready`, `ack`, `agent_exited`, `flushed`, `title`, `agent_models`, ...) plus what the server derives from the stream: `{t: "session", sessionId, model?}`, `turn_started`, `turn_idle`, `{t: "preview", text}`. Sent after the events before them are durable. `{frames: []}` is the heartbeat |
-| `rpc` | `{op, args}` | `{result}`: the ops and shapes of the table above (`configure`, `gh_token`, `subscribe_pr`, `skill`, ...) |
+| `rpc` | `{op, args}` | `{result}`: the ops and shapes of "Ops" above (`configure`, `gh_token`, `subscribe_pr`, `skill`, ...) |
 
-The bridge normalizes the agent's lines into client events itself (`@dorks/core/normalize`, plus the turn's `finalMessageId` and `stopped` as `services/bridge.ts` stamps them) and appends them as s2 records in the layout of dorks-cloud's `src/realtime/records.ts` (fenced, `match_seq_num`, exactly once; `infra/bridge/src/s2/records.ts` documents the headers). A `commands` record's id is the cid (for messages also the frame's `id`) and its body a `CommandFrame`, `{t: "call", id, op, args}` (answered by a `ret` record in `events`) or `{t: "subscriptions", views}`. The bridge acks a command by appending its echo to `events`, the commit point; acks may come out of order, so every record carries the cursor (`c`, the first unacked command) and the cids acked past it (`a`). A restarted bridge delivers again what was not acked and skips duplicate cids. `pnpm --filter @dorks/bridge test s2` covers this against an in-memory s2; `test/s2-live.test.ts` runs the built bridge on a real s2 basin with real Claude, including two `kill -9`s.
+The bridge normalizes the agent's lines into client events itself (`@dorks/core/normalize`, plus the turn's `finalMessageId` and `stopped`) and appends them as s2 records in the layout of dorks-cloud's `src/realtime/records.ts` (fenced, `match_seq_num`, exactly once; `infra/bridge/src/s2/records.ts` documents the headers). A `commands` record's id is the cid (for messages also the frame's `id`) and its body a `CommandFrame`, `{t: "call", id, op, args}` (answered by a `ret` record in `events`) or `{t: "subscriptions", views}`. The bridge acks a command by appending its echo to `events`, the commit point; acks may come out of order, so every record carries the cursor (`c`, the first unacked command) and the cids acked past it (`a`). A restarted bridge delivers again what was not acked and skips duplicate cids. `pnpm --filter @dorks/bridge test s2` covers this against an in-memory s2; `test/s2-live.test.ts` runs the built bridge on a real s2 basin with real Claude, including two `kill -9`s.
 
 ### Mentions
 
 The composer offers a menu above the box (`apps/web/src/components/ComposerMenu.tsx`): `/` as a message's first word lists the agent's skills and commands, `/` later in the message lists its skills only (a command runs only as the first word), `@` after a space (or at the start) searches the repository's files. Picking one writes `/name ` or `@path ` into the text; nothing else changes about the message, and the agent reads both as it would in a terminal.
 
-- **Commands** come from Claude Code's `initialize` answer (`commands`: name, description, argument hint; skills included, their source at the end of the description, `(user)` or `(project)`). The bridge relays them as `agent_commands` and the server keeps them on the dork (`agent_commands`). Before a session has reported any, and for a new session, the menu lists the owner's installed skills. Other agents get no `/` menu.
-- **Files**: the bridge lists the working tree with `git ls-files --cached --others --exclude-standard` when the agent starts and every 15 s (`infra/bridge/src/files.ts`), and sends `files` only when the listing changed, at most 5000 paths in 180 KB (`truncated` past that). The server keeps the last listing per dork (`dork_files`), so the menu works while the box sleeps, and answers searches with `GET /api/dorks/:id/files`. A new session's first message searches the repository it will start in (`GET /api/repo-files`): for the owner at the server's computer, its local clone's default branch (`git ls-tree`, where a local session's worktree starts), else the last listing a session in that repository sent.
+- **Commands** come from Claude Code's `initialize` answer (`commands`: name, description, argument hint; skills included, their source at the end of the description, `(user)` or `(project)`). The bridge relays them as `agent_commands` and the Worker keeps them on the session. Before a session has reported any, and for a new session, the menu lists the owner's installed skills. Other agents get no `/` menu.
+- **Files**: the bridge lists the working tree with `git ls-files --cached --others --exclude-standard` when the agent starts and every 15 s (`infra/bridge/src/files.ts`), and sends `files` only when the listing changed, at most 5000 paths in 180 KB (`truncated` past that). The Worker keeps the last listing per session, so the menu works while the box sleeps, and answers searches with `GET /api/dorks/:id/files`.
 - **Codex** gets a `skill` input item for each of its skills named with `/` anywhere in a message, and the first turn waits for its skill list, so the first message can name one.
 
 ### Files
 
-Chat details' **Files** tab (`apps/web/src/components/chat-details/Files.tsx`) browses and edits the repositories checked out in the sandbox: Pierre's editor (`@pierre/diffs`, `File` in an edit session) on the left, Pierre's file tree (`@pierre/trees`) on the right under a chooser of the checkouts. Nothing is stored on the server; each read is a `call` to the bridge (`infra/bridge/src/workspace.ts`, `services/workspace.ts`), only while the sandbox is awake.
+Chat details' **Files** tab (`apps/web/src/components/chat-details/Files.tsx`) browses and edits the repositories checked out in the sandbox: Pierre's editor (`@pierre/diffs`, `File` in an edit session) on the left, Pierre's file tree (`@pierre/trees`) on the right under a chooser of the checkouts. Nothing is stored by the Worker; each read is a `call` to the bridge (`infra/bridge/src/workspace.ts`), only while the box is awake.
 
 - **Checkouts**: every git repository in the work directory, at its top or one or two levels down (`owner/name`, where the bridge clones the session's repository and a build's), so one the agent cloned beside it shows too. Each is named after its GitHub `origin`, with its branch.
 - **Paths** are checked by shape (`validWorkspacePath`: relative, no `..`, nothing in `.git`) on the server and the bridge, then resolved through symlinks by the bridge, which refuses anything outside the checkout or in a `.git`. Only existing files are written, in place, so their owner and mode stay the agent user's.
@@ -306,75 +315,7 @@ A preview is not hosted straight from the agent's dev server. On `preview.show` 
 
 The proxies' ports are kept in `<state dir>/previews.json`: a hosted URL survives a pause, but every process stops, so the bridge listens on the same ports again when it starts. If a proxy cannot start, the bridge hosts the port directly, as before (no picker).
 
-**Pushes** (server to bridge): `{"t":"commands","cmds":[{cid, frame: CommandFrame}]}` is the **snapshot of unacknowledged commands** and is re-sent whenever it changes (and once right after `auth_ok`). Delivery is idempotent: the bridge dedupes by `cid`/message id and acknowledges with a `push` `ack` frame, which removes the command. This gives resume-after-reconnect for free: after a drop the bridge re-auths, calls `connect` (learning `afterBridgeSeq`, the event cursor, so it replays events above it) and receives the current snapshot. `{"t":"subscriptions","views":SubscriptionView[]}` is sent likewise for the bridge's PR cache.
-
-`push` frames, `ToBridge`, `FromBridge` and `CommandFrame` are the zod types in `packages/shared/src/bridge.ts`. The server does not queue `gh_token` commands. For Claude, `configure` carries `model`/`effort` when chosen; the bridge sends the CLI an `initialize` control request and relays its model list as an `agent_models` frame (`{models: AgentModelChoice[], effort}`), and passes the `model` of `system/init` through. `configure` lists the owner's skills as `skills: {name, digest}[]`; the bridge writes changed ones into `~/.claude/skills` before it starts the agent, and a change to them alone never restarts it ([skills](skills.md)). On a build with services, `configure` carries them as `services: BuildService[]`, what the agent's `service_start` can start ([services](services.md)). A `configure` whose model or effort changed restarts the CLI on the same session after the current turn. Codex signs in with Dorks' own ChatGPT sign-in when there is one (`configure` carries `codexAuth`, a current access token; the `codex_token` rpc returns a fresh one, [Boat](boat.md)); `codex_issue` becomes an error event, `agent_models` carries the plan's models with their efforts (as for Claude), and `codex_models` lists the usable ones when the chosen model is not on the plan. While a dork's title is still its first message (`title_source = 'message'`), `configure` carries that message as `nameFrom`: the bridge asks a light model beside the agent (Haiku through `claude -p`, or a `luna`/mini Codex model on a side thread) for a 5–7 word name and sends a `title` frame; the server applies it only over the placeholder, never over a name the user typed.
-
-The `Transport` interface in `infra/bridge/src/transport.ts` is unchanged; `WsTransport` implements it over this protocol. It takes an acceptor (the loopback listener, `infra/bridge/src/listen.ts`) instead of a URL, and an rpc waits up to 15 s for the server to connect before it fails.
-
-
-### Preview comments
-
-The owner comments on a running preview in Chat details (`PreviewBrowser`): on an element, or on a passage of text; or on one of the session's images in the lightbox (`ImageLightbox`, `ImageComments.tsx`): on a point or an area of it. Dorks keeps the threads (`preview_comments`, `apps/server/src/services/comments.ts`); the agent answers in them.
-
-- **Anchors** come from the preview overlay: the page path, React Grab's selector for the element, its tag, and the component and source file when the page is a dev build; a text comment adds the quoted words and up to 32 characters before and after them, so the overlay can find the passage again after a reload or an edit; an area comment is a rectangle in document pixels plus its screenshot (an uploaded image the comment claims for the dork; the notification carries it as `![…](dorks-image:<id>)`, which the bridge turns into the image in the agent's turn). The app draws a bubble on each commented element and highlights each passage, from the positions the overlay reports (`marks`). An image comment's anchor (`kind: "image"`) is the image's id and its spot in fractions of the image (0 to 1 from the top-left, plus a width and height for an area), with no `port`; the image must be the dork's, and the notification carries it as `![…](dorks-image:<id>)` like an area's screenshot.
-- **Delivery** reuses the autonomy path (docs/autonomy.md): each comment or reply of the owner's waits (`notified = 0`) for the `comments_notify` timer (5 s from the first, not sliding), which folds them into one `notify` command, `<dorks-event source="preview">`, held mid-turn like any notification, with a transcript card (`notify` event, `source: "preview"`). Every agent gets it the same way.
-- **Answers**: the MCP tools `comment_list`, `comment_reply` and `comment_resolve` (bridge op `comment`, `{action: "list" | "reply" | "resolve", id?, body?, all?}`). The agent's replies wake nothing. The owner can reopen a thread or write in it again, which reaches the agent as a reply.
-- **Live**: every change publishes `{t: "comments", dorkId}` on `/api/live`.
-
-Nothing in the preview writes to the chat's composer: every tool ends in a comment. The toolbar also shows rulers: the overlay follows the pointer (`track`) and reports the element under it.
-
-## Base snapshot ("Prepare Boat")
-
-Every sandbox is created from a saved snapshot in the user's own Boat account (snapshots are per account), and the app builds it in one click instead of the manual `boat` steps in `docs/boat.md`. Code: `services/snapshot.ts` (the job), `packages/core/src/snapshot.ts` (the provider seam), `packages/core/src/boatSnapshots.ts` (Boat), `snapshot/assets.ts` (what goes in).
-
-`GET /api/snapshot` returns `{state: "none"|"building"|"ready"|"failed", snapshot, managed, stale, step, stepIndex, stepCount, message, error, startedAt, finishedAt, builtBundleId, currentBundleId, canBuild, cannotBuildReason}`:
-
-- `snapshot` is the saved snapshot this app last built or adopted (`dorks-base-<12 hex of the installer>`, shared by every install on the Boat account with the same installer: when it is already saved and ready, the build step uses it without a sandbox; `force` builds it again). `managed` is true when `settings.baseSnapshotId` is that snapshot; a name entered by hand (for example a `bsh_` share code) is never judged stale.
-- `stale` means it was built from an older installer (`infra/snapshot/boat-install.sh`) than this app now carries; `POST /api/snapshot/build` rebuilds it (no `force` needed). `bundleId` is the first 12 hex of sha256(installer). A newer bridge alone does not make it stale: a box whose `dorks-bridge` differs from the server's gets the server's installed when it starts.
-- `state: "failed"` keeps `snapshot` (the last good one) and leaves `baseSnapshotId` alone: dorks keep starting from it. `error` is a message written for the user; for an installer failure it ends with the last lines of its output.
-- Steps, in order: `prepare` (delete earlier build sandboxes: the recorded one and any with this install's `dorks-build` label), `create` (no account credentials, a 2 h lifetime as a safety net), `start`, `upload` (bridge bundle as base64, installer as text, then a sha256 check), `install` (`boat-install.sh`, 10 minute cap), `save` (Boat's saved-snapshot API, polled until OUR sandbox's save is `ready`; re-saving a name replaces the old artifact only once the new one is ready), `finish` (set `baseSnapshotId`). The build sandbox is deleted on every outcome; if Boat refuses, an `orphan:<id>` job retries.
-- The job is a `snapshot:build` timer; a crash leaves the row `running` and the next start queues it again as a new attempt (`recoverSnapshotBuild`).
-- The bridge bundle and the installer are embedded in the compiled sidecar (`snapshot/embedded.bun.ts`, resolved by `bun build --compile`; `scripts/build.ts` builds the bridge first). From source they are read from `infra/`.
-- `BOX_PROVIDER=sim` swaps in an in-memory provider (`SIM_BUILD_STEP_MS`), so the whole flow runs without Boat.
-
-Boat API used (https://docs.boat.dev): `POST|GET /sandboxes`, `GET|DELETE /sandboxes/{id}`, `PUT /sandboxes/{id}/files`, `POST /sandboxes/{id}/commands`, `POST /saved-snapshots`, `GET /saved-snapshots/{name}`.
-
-## Builds
-
-Optional, named machine setups layered on the base snapshot: a build's image is a Boat saved snapshot made by a run job
-(`services/buildRuns.ts`, timers `build:run:<id>` and `build:forget:<image>`), a dork on a build starts from that image at the build's
-size, and the build's variables reach it through `configure`. Agents propose changes through the `build` bridge op; only the owner
-applies them. The full design: [builds](builds.md).
-
-## Lifecycle
-
-`packages/core/src/machine.ts` is unchanged apart from dropping the GitHub-token-refresh effects. Dispatch applies an input in one transaction: persist the new state, append a `status` event, then run effects (arm/cancel timers, enqueue box jobs, release held notifications, enqueue `interrupt`). Pausing keeps the same intent-with-generation model (`flushing` → `pausing` → `cancelled`). Timers: `sleep`, `watchdog`, `bridge_watch`, `flush`, `notify`, `pause_retry`. Archiving a dork whose box already sleeps sets `box:retire`, which lets the provider release what it can make again (`BoxProvider.retire`: a local dork's worktree). Box jobs ask `app.getBox(dork.location)` for the provider; the machine itself is the same for every location ([local dorks](local-dorks.md)). Global jobs (owner `''`): `poll`, `sweep`, `snapshot:build`, `orphan:<boxId>`, `build:run:<runId>`, `build:forget:<image>`, `automation:<id>` (an automation's schedules) and `automation-watch` (the repository watcher, [automations](automations.md)).
-
-## GitHub (autonomy)
-
-No GitHub App and no webhooks. One **token**, the GitHub CLI's (`gh auth token`, read live and never stored, [GitHub](github.md)), is handed to the sandbox in `configure` and used by the server's poller. Every 10 s (when any subscription is active) the poller reads each subscribed PR with conditional requests (`If-None-Match`; a 304 is free against the rate limit): the PR (head, base, state, mergeability), its reviews, its conversation and review comments since the last cursor, and the check suites of the head. It turns differences into the same normalized events the webhook path produced (`pr_closed`, `pr_synchronize`, `pr_base_changed`, `review`, `comment`, `check_suite`, mergeability) and feeds them through the same routing, CI-attempt budget, debounce inbox and `notify` rendering as before. Polling catches up after the machine sleeps, which webhooks cannot.
-
-Identity: the dork acts as whoever owns the token. Events authored by the token's own login are ignored (they are the agent's own), so use a dedicated bot account's token if you also want your comments on the PR to wake the dork; otherwise talk to it in the chat.
-
-## Security model
-
-- UI listener: loopback only, bearer owner token, CORS limited to configured origins.
-- Bridge: the server dials out; nothing on the owner's machine listens for sandboxes. In the box the bridge listens on loopback only, reachable through the provider's protected hosted URL (Boat's per-port token). Authentication is the mutual per-dork HMAC handshake; secrets are returned only over an authenticated socket and never persisted in command rows.
-- At rest: Boat key, Claude token and CLI secrets are AES-GCM encrypted (the GitHub token is not stored: it stays in `gh`) (`packages/core/src/crypto.ts`; the additional data in `apps/server/src/lib/aad.ts` binds each to its purpose); `secrets.json` is mode 600.
-
-## Build and test
-
-```sh
-pnpm --filter @dorks/server test         # vp test (Vitest) on Node 24 (node:sqlite), in-memory database, fake clock and sandbox provider
-pnpm --filter @dorks/server typecheck
-pnpm --filter @dorks/server build        # bun build --compile -> apps/server/dist/dorks-server-<target triple> (+ dorks-server for the host); `--all` for both macOS targets
-node apps/server/scripts/e2e.mjs         # a real server process (SERVER_BIN=<binary> for the compiled one) with the simulated sandbox host
-BRIDGE_IMPL=real node apps/server/scripts/e2e.mjs   # same, with the real in-box bridge and a fake Claude CLI
-```
-
-The compiled sidecar is about 64 MB (arm64) / 70 MB (x64): that is the Bun runtime plus the bundled code. The binary needs no files next to it; the database and `secrets.json` live in `DORKS_DATA_DIR`.
-
 ## Out of scope here
 
-The Tauri shell (`docs/desktop.md`). The web client lives in `packages/client` and `apps/web`; `apps/convex` has been removed.
+The Tauri shell ([desktop](desktop.md)). The Worker, its storage and its runtime: handlemotion/dorks-cloud (`docs/org-runtime.md`,
+`docs/realtime.md`).

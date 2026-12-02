@@ -6,7 +6,7 @@
 // tool_result, a result and an idle state change. Interrupts, `--resume` and EOF behave like the real CLI.
 //
 // Test hooks (all via the child env, so they only exist when a test sets them):
-//   FAKE_CLAUDE_DELTAS / FAKE_CLAUDE_GAP_MS   text deltas per turn / gap between them (defaults 40 / 40, like infra/bridge-sim)
+//   FAKE_CLAUDE_DELTAS / FAKE_CLAUDE_GAP_MS   text deltas per turn / gap between them (defaults 40 / 40)
 //   FAKE_CLAUDE_REPORT=<file>                 at startup, write {argv, cwd, envKeys, env} as JSON
 //   message text "crash"      -> exit(3) mid-turn;   "permission" -> ask the host for permission and report the answer
 //   message text "noise"      -> emit events the bridge must not forward
