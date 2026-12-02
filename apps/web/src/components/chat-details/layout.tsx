@@ -84,8 +84,8 @@ export function ChatSplit({ details, children }: { details?: ReactNode; children
       <ResizablePanel id="chat" panelRef={chat} defaultSize={CHAT_WIDTH} minSize={360} groupResizeBehavior="preserve-pixel-size">
         <div className="flex h-full min-w-0">{children}</div>
       </ResizablePanel>
-      {/* A click on the handle snaps the chat back to its default width. */}
-      <PanelResizeHandle aria-label="Resize chat and details" className="w-0 bg-transparent" onReset={() => chat.current?.resize(CHAT_WIDTH)} />
+      {/* Start below the header so the resize target leaves the toolbar buttons clickable. */}
+      <PanelResizeHandle aria-label="Resize chat and details" className="mt-12 w-0 bg-transparent" onReset={() => chat.current?.resize(CHAT_WIDTH)} />
       <ResizablePanel id="details" minSize={360}>
         {details}
       </ResizablePanel>
