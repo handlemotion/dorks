@@ -140,3 +140,27 @@ it("never lets a reader resume past an event whose parts are still arriving", ()
   });
   expect(a.safeSeq).toBe(2);
 });
+
+it("retries a connection that hangs before headers without skipping the first record", async () => {
+  const starts: string[] = [];
+  const reader = new StreamReader({
+    raw: true,
+    connectTimeoutMs: 30,
+    grant: async () => ({ token: "t", url: "https://b.s2.dev/v1/streams/s/records", expiresAt: Date.now() + 600_000 }),
+    fetch: async (url, init) => {
+      starts.push(new URL(String(url)).searchParams.get("seq_num")!);
+      if (starts.length === 1) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+        });
+      }
+      return new Response('event: batch\ndata: {"records":[{"seq_num":7,"timestamp":0,"body":"resumed"}]}\n\n');
+    },
+    afterSeq: 6,
+  });
+  for await (const item of reader.items()) {
+    expect(item).toMatchObject({ seq: 7, body: "resumed" });
+    break;
+  }
+  expect(starts).toEqual(["7", "7"]);
+});

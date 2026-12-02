@@ -527,6 +527,8 @@ export interface SnapshotStatus {
 export interface EventsPage {
   events: ClientEvent[];
   hasMore: boolean;
+  /** Cloud's newest page can resume directly in S2 after this record. */
+  resume?: { seq: number; bseq: number };
 }
 
 /** One message of the `/api/live` stream. They are invalidations, not payloads: refetch what they name. */

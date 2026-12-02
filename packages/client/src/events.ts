@@ -1,6 +1,7 @@
 import { emptyView, fold, foldHistory, type ClientEvent, type DorkView } from "@dorks/shared";
 import type { Api } from "./http.ts";
 import { ApiError } from "./http.ts";
+import type { SessionCursor } from "./cloud-live.ts";
 import type { Store } from "./store.ts";
 
 export interface EventsState {
@@ -62,6 +63,8 @@ export class EventsFeed implements Store<EventsState> {
   private oldest = Number.POSITIVE_INFINITY;
   private hasMore = false;
   private started = false;
+  private initialRead: Promise<SessionCursor | undefined> | undefined;
+  private initialCursor: SessionCursor | undefined;
   private loadingMore = false;
   private error: ApiError | undefined;
   private chain: Promise<void> = Promise.resolve();
@@ -98,7 +101,7 @@ export class EventsFeed implements Store<EventsState> {
     this.listeners.add(listener);
     this.idleSince = undefined;
     if (this.listeners.size === 1) {
-      // First page, or a catch-up after having been away; a followed transcript asks for it itself, once its stream is placed.
+      // A cloud follow can start directly from the first page’s cursor.
       if (this.follow) this.unfollow = this.follow(this);
       else this.requestTail();
     }
@@ -209,23 +212,44 @@ export class EventsFeed implements Store<EventsState> {
     this.chain = this.chain.then(job, job);
   }
 
-  private async tail() {
+  /** Shares the initial read between prefetch, its first subscribers and the cloud stream. */
+  loadInitial(): Promise<SessionCursor | undefined> {
+    if (this.started) return Promise.resolve(this.initialCursor);
+    return (this.initialRead ??= this.readInitial());
+  }
+
+  private async readInitial() {
     try {
-      if (!this.started) {
-        const page = await this.api.events(this.dorkId, { limit: this.pageSize });
-        this.started = true;
-        this.hasMore = page.hasMore;
+      const page = await this.api.events(this.dorkId, { limit: this.pageSize });
+      this.started = true;
+      this.initialCursor = page.resume;
+      this.hasMore = page.hasMore;
+      this.upsert(page.events);
+      this.error = undefined;
+      this.failures = 0;
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.initialRead = undefined;
+      this.publish();
+    }
+    return this.initialCursor;
+  }
+
+  private async tail() {
+    if (!this.started) {
+      await this.loadInitial();
+      return;
+    }
+    try {
+      // `after` is exclusive; start one below the newest seq so a message that grew in place is re-read.
+      let after = Math.max(0, this.folded.lastSeq - 1);
+      for (;;) {
+        const page = await this.api.events(this.dorkId, { after, limit: 200 });
         this.upsert(page.events);
-      } else {
-        // `after` is exclusive; start one below the newest seq so a message that grew in place is re-read.
-        let after = Math.max(0, this.folded.lastSeq - 1);
-        for (;;) {
-          const page = await this.api.events(this.dorkId, { after, limit: 200 });
-          this.upsert(page.events);
-          const last = page.events.at(-1)?.seq;
-          if (!page.hasMore || last === undefined || last <= after) break;
-          after = last;
-        }
+        const last = page.events.at(-1)?.seq;
+        if (!page.hasMore || last === undefined || last <= after) break;
+        after = last;
       }
       this.error = undefined;
       this.failures = 0;

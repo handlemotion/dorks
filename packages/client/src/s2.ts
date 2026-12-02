@@ -109,6 +109,8 @@ export interface ReaderOptions {
   raw?: boolean;
   /** For a first connection without `afterSeq`: start at this timestamp (ms). */
   fromTimestamp?: number;
+  /** How long to wait for SSE response headers. Default 15 s. */
+  connectTimeoutMs?: number;
   /** A read that hears nothing (no record, no ping) this long is opened again. Default 45 s. */
   idleMs?: number;
   /** Each time a read is open (the first, and after every reconnect). */
@@ -132,6 +134,20 @@ export function timeoutSignal(ms: number): AbortSignal {
   const c = new AbortController();
   setTimeout(() => c.abort(), ms);
   return c.signal;
+}
+
+/** Wait for the next retry, or stop as soon as the reader is closed. */
+export function waitForRetry(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
 }
 
 /** The stream's next seq_num (check-tail; the read token allows it). */
@@ -220,12 +236,12 @@ export class StreamReader {
         Math.max(1000, Math.min(untilRefresh, maxConn)),
       );
       try {
-        yield* this.read(f, grant, conn.signal);
+        yield* this.read(f, grant, conn);
       } catch (e) {
         if (signal?.aborted) return;
         const next = this.recover(e, conn.signal.aborted);
         if (next.regrant) grant = null; // expired or revoked: ask the Worker again (it refuses one if we are no longer a member)
-        if (next.waitMs) await new Promise((r) => setTimeout(r, next.waitMs));
+        if (next.waitMs) await waitForRetry(next.waitMs, signal);
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
@@ -236,12 +252,16 @@ export class StreamReader {
   private failures = 0;
 
   /** One SSE read from the last seq_num, until s2 ends it or it is aborted (dropped, refreshing, closed). */
-  private async *read(f: typeof fetch, grant: ReadGrant, signal: AbortSignal): AsyncGenerator<SessionItem | RawItem> {
+  private async *read(f: typeof fetch, grant: ReadGrant, conn: AbortController): AsyncGenerator<SessionItem | RawItem> {
+    const { signal } = conn;
     const start = this.assembler.lastSeq < 0 && this.opts.fromTimestamp !== undefined ? `timestamp=${this.opts.fromTimestamp}` : `seq_num=${this.assembler.lastSeq + 1}`;
-    const res = await f(`${grant.url}?${start}&clamp=true`, { headers: { ...authHeaders(grant), accept: "text/event-stream", "s2-format": "raw" }, signal });
+    const dial = setTimeout(() => conn.abort(new Error("s2 connection timed out")), this.opts.connectTimeoutMs ?? 15_000);
+    const res = await f(`${grant.url}?${start}&clamp=true`, {
+      headers: { ...authHeaders(grant), accept: "text/event-stream", "s2-format": "raw" },
+      signal,
+    }).finally(() => clearTimeout(dial));
     if (!res.ok || !res.body) throw await s2Error(res, "read");
     this.stats.connections++;
-    this.failures = 0;
     this.opts.onConnect?.();
     let idle: ReturnType<typeof setTimeout> | undefined;
     const alive = () => {
@@ -254,8 +274,10 @@ export class StreamReader {
         if (signal.aborted) return;
         alive();
         if (ev.event === "error") throw new Error(`s2 read session error: ${ev.data}`);
+        this.failures = 0;
         if (ev.event === "batch") yield* this.records((JSON.parse(ev.data) as ReadBatch).records);
       }
+      if (!signal.aborted) throw new Error("s2 read ended");
     } finally {
       clearTimeout(idle);
     }
