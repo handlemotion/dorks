@@ -1,4 +1,16 @@
-import { commandFrame, QUESTION_TOOL, questionRequest, type CrewRole, type McpServerConfig, type PrRef, type SkillRef, type BuildService, type BuildVerification, type ToBridge } from "@dorks/shared";
+import {
+  commandFrame,
+  crewRoleOf,
+  QUESTION_TOOL,
+  questionRequest,
+  type CrewRole,
+  type McpServerConfig,
+  type PrRef,
+  type SkillRef,
+  type BuildService,
+  type BuildVerification,
+  type ToBridge,
+} from "@dorks/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -506,7 +518,7 @@ export class Bridge {
           cfg.repo,
           Object.entries(cfg.env).sort(),
           cfg.mcpServers ?? [],
-          cfg.role ?? null,
+          crewRoleOf(cfg),
           cfg.mode, // absent (an older server) is code
         ]),
       )
@@ -532,7 +544,7 @@ export class Bridge {
     this.agentKey = key;
     this.provider = provider;
     this.agentConfig = cfg;
-    this.role = cfg.role ?? null;
+    this.role = crewRoleOf(cfg);
     this.nameFrom = cfg.nameFrom ?? null;
     this.startAgent(this.resumableSession(provider, env, cfg.resumeSessionId), []);
     this.pipeline.control({ t: "ack", id: cid });

@@ -3,7 +3,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from
 import { BoxIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { parseQuestionReply, type Block } from '@dorks/shared'
+import { parseQuestionReply, splitChatMentions, type Block } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { openContextMenu } from '../lib/contextMenu'
@@ -542,6 +542,21 @@ function useStableImages(images: LightboxImage[]): LightboxImage[] {
   return same ? prev.current : images
 }
 
+/** A message's text with its chat mentions (`@[title](dork:id)`, the composer's `@` menu) shown as links to those chats. */
+function MentionedText({ text }: { text: string }) {
+  const parts = splitChatMentions(text)
+  if (parts.length === 1 && 'text' in parts[0]!) return text
+  return parts.map((p, i) =>
+    'text' in p ? (
+      p.text
+    ) : (
+      <Link key={i} to="/dorks" search={{ dork: p.id }} className="font-medium underline-offset-2 hover:underline">
+        @{p.title}
+      </Link>
+    ),
+  )
+}
+
 /** One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. */
 const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string }) {
   const questionReply = parseQuestionReply(block.text)
@@ -571,7 +586,9 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
                 {/* The composer's grey in light, white in dark (see packages/ui/README.md). `!` beats the bubble variant background. */}
-                <BubbleContent className="rounded-[10px]! px-3! py-2! whitespace-pre-wrap bg-user-bubble! text-(length:--text-message)! text-user-bubble-foreground!">{text}</BubbleContent>
+                <BubbleContent className="rounded-[10px]! px-3! py-2! whitespace-pre-wrap bg-user-bubble! text-(length:--text-message)! text-user-bubble-foreground!">
+                  <MentionedText text={text} />
+                </BubbleContent>
               </Bubble>
             </HoverActions>
           )}

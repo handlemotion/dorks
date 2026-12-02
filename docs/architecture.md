@@ -289,10 +289,11 @@ The bridge normalizes the agent's lines into client events itself (`@dorks/core/
 
 ### Mentions
 
-The composer offers a menu above the box (`apps/web/src/components/ComposerMenu.tsx`): `/` as a message's first word lists the agent's skills and commands, `/` later in the message lists its skills only (a command runs only as the first word), `@` after a space (or at the start) searches the repository's files. Picking one writes `/name ` or `@path ` into the text; nothing else changes about the message, and the agent reads both as it would in a terminal.
+The composer offers a menu above the box (`apps/web/src/components/ComposerMenu.tsx`): `/` as a message's first word lists the agent's skills and commands, `/` later in the message lists its skills only (a command runs only as the first word), `@` after a space (or at the start) lists the other chats on the build and searches the repository's files. Picking one writes `/name ` or `@path ` into the text; nothing else changes about the message, and the agent reads both as it would in a terminal.
 
 - **Commands** come from Claude Code's `initialize` answer (`commands`: name, description, argument hint; skills included, their source at the end of the description, `(user)` or `(project)`). The bridge relays them as `agent_commands` and the Worker keeps them on the session. Before a session has reported any, and for a new session, the menu lists the owner's installed skills. Other agents get no `/` menu.
 - **Files**: the bridge lists the working tree with `git ls-files --cached --others --exclude-standard` when the agent starts and every 15 s (`infra/bridge/src/files.ts`), and sends `files` only when the listing changed, at most 5000 paths in 180 KB (`truncated` past that). The Worker keeps the last listing per session, so the menu works while the box sleeps, and answers searches with `GET /api/dorks/:id/files`.
+- **Chats**: `@` also lists the other live chats on the session's build (the ones its agent reaches with the `dork_*` tools, [crews](crew.md), "Threads"), above the files. Picking one writes `@[title](dork:id)`; the user bubble shows it as a link to that chat.
 - **Codex** gets a `skill` input item for each of its skills named with `/` anywhere in a message, and the first turn waits for its skill list, so the first message can name one.
 
 ### Files

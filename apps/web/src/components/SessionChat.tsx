@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
+import type { Dork } from '@dorks/client'
 import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
 import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
@@ -329,6 +330,9 @@ function sideChatPrompt(text: string): string | undefined {
  * the composer under it, with Stop, replies and the model menu. The page's chat and a dork's worker panel (CrewDetails) both use it;
  * `compact` is the panel's narrower column.
  */
+/** The build whose chats the `@` menu offers: the session's own. A local session reaches no other threads (docs/crew.md, "Threads"). */
+const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
+
 export function SessionChat({
   dork,
   compact,
@@ -367,7 +371,7 @@ export function SessionChat({
   const builds = useBuilds()
   const { live } = useConnection()
   const agent = AGENT_NAMES[dork.provider]
-  const agentMentions = useMentions(dork.provider, dorkId, dork.commands)
+  const agentMentions = useMentions(dork.provider, dorkId, dork.commands, chatsBuild(dork))
   // `/btw` is Dorks' own command, not the agent's, so the agent never lists it: the `/` menu offers it wherever side chats can be sent.
   const mentions = useMemo(
     () => (onSendSideChat && agentMentions.commands ? { ...agentMentions, commands: [SIDE_CHAT_COMMAND, ...agentMentions.commands.filter((c) => c.name !== 'btw')] } : agentMentions),

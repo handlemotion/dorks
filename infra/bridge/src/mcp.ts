@@ -1363,7 +1363,7 @@ const byName = new Map(TOOLS.map((t) => [t.name, t]));
 type Crew = { role: CrewRole | null };
 
 // ---------------------------------------------------------------- crew tools (docs/crew.md)
-// Listed only for a coordinator or worker dork (the bridge answers `crew.role` from its configure). The table and the result text are
+// Listed only for a coordinator, a worker or a plain thread whose runtime offers threads (the bridge answers `crew.role` from its configure). The table and the result text are
 // shared with the server's external MCP endpoint (packages/shared/src/crew.ts); the server scopes every call to this dork's crew.
 
 const crewTools = (role: CrewRole | null) => (role ? crewToolsFor(role).map(({ audience: _a, ...t }) => t) : []);
@@ -1402,7 +1402,7 @@ const INSTRUCTIONS =
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
   "To test like production (verification_run, verification_traffic, stress, realistic data), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
   "When Dorks itself misbehaves (the box setup, a Dorks hook or one of these tools) or works differently from what its docs or your instructions say, or the user asks you to tell the Dorks team something, report it with feedback_send and the send-feedback skill (skill://send-feedback/SKILL.md). " +
-  "In a crew (a coordinator and its worker dorks), the dork_ tools start, message and follow the other dorks.";
+  "The dork_ tools start, list, follow and message the other threads (dorks) on this machine setup, or your crew's; notes to another thread are for what it needs, never status.";
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };
 const failure = (code: number, message: string): Reply => ({ error: { code, message } });

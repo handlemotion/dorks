@@ -313,8 +313,9 @@ function NewDork({
   // A local session's agent uses its CLI's own login on this computer, so none of Dorks' sign-ins gate it.
   const agent = local ? { missing: false, notice: false } : agentGate(provider, claudeReady, codexReady, antigravityReady)
   const mode = newSessionMode(initialRepo, initialMode)
-  // Only a code session starts in its repository, so only its `@` menu has files to offer.
-  const mentions = useMentions(provider)
+  // Only a code session starts in its repository, so only its `@` menu has files to offer. Its chats are the ones on the build it
+  // starts on (a chat or nerd: the default build).
+  const mentions = useMentions(provider, undefined, undefined, local ? undefined : mode === 'code' ? buildId : (settings?.defaultBuildId ?? null))
   const picker = newSessionPicker(provider, settings, choice, (next) => setProvider(provider, next))
   return (
     <div className="[&>div]:max-w-none">

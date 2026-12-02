@@ -5,6 +5,7 @@ import { agentCommand, filePath, MAX_AGENT_COMMANDS, MAX_FILE_PATHS } from "./me
 import { notifyKind, prRef } from "./autonomy.ts";
 import { buildService, buildVerification, MAX_BUILD_SERVICES } from "./builds.ts";
 import { DORK_MODES, dorkModeOf } from "./modes.ts";
+import type { CrewRole } from "./crew.ts";
 
 /**
  * An autonomy notification (docs/autonomy.md). Delivered and acked exactly like `user_message` (same dedupe by id), but the backend
@@ -95,6 +96,9 @@ export const toBridge = z.discriminatedUnion("t", [
     mcpServers: z.array(mcpServerConfig).max(50).optional(),
     // The dork's place in a crew (docs/crew.md): its guidance and which crew tools the in-box MCP server lists. Absent: a plain dork.
     role: z.enum(["coordinator", "worker"]).optional(),
+    // A plain session that reaches the other threads on its build (docs/crew.md, "Threads"): the `peer` tools and guidance. Ignored with
+    // a `role`. A field of its own, not a third role, so a bridge from before it still parses the configure.
+    threads: z.boolean().optional(),
     // The dork's mode (docs/modes.md): its instructions and crew tools. Absent from an older server: code; its retired `chat` is code too.
     mode: z.preprocess((v) => (v === undefined ? v : dorkModeOf(v)), z.enum(DORK_MODES).optional()),
     // The owner's skills (Customize, see skills.ts): the bridge keeps ~/.claude/skills in step, fetching changed ones with the `skill`
@@ -112,6 +116,9 @@ export const toBridge = z.discriminatedUnion("t", [
   z.object({ t: z.literal("gh_token"), token: z.string() }),
 ]);
 export type ToBridge = z.infer<typeof toBridge>;
+
+/** The session's crew role from its configure: a crew role, else `peer` when the runtime offers threads (docs/crew.md), else none. */
+export const crewRoleOf = (cfg: { role?: "coordinator" | "worker"; threads?: boolean }): CrewRole | null => cfg.role ?? (cfg.threads ? "peer" : null);
 
 /** Bridge -> DO. */
 export const fromBridge = z.discriminatedUnion("t", [
