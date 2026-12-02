@@ -193,13 +193,14 @@ settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in/finish", session, memb
 });
 
 const devinSignIn = "/v1/orgs/:orgId/api/devin/sign-in";
+const devinFail = (e: DevinSignInError) => fail(e.status, e.status === 400 ? "invalid" : e.status === 409 ? "conflict" : "failed", e.message);
 settingsApi.post(devinSignIn, session, member, async (c) => {
   const env = renv(c);
   if ((await personalOwner(env, org(c))) !== c.get("userId")) return fail(403, "forbidden", "Connect Devin in your personal workspace.");
   try {
     return c.json({ url: await startDevinSignIn(env, org(c)) });
   } catch (e) {
-    if (e instanceof DevinSignInError) return fail(e.status, "devin_sign_in", e.message);
+    if (e instanceof DevinSignInError) return devinFail(e);
     throw e;
   }
 });
@@ -219,7 +220,7 @@ settingsApi.post(devinSignIn + "/finish", session, member, async (c) => {
     await publishSettings(env, org(c));
     return c.json({});
   } catch (e) {
-    if (e instanceof DevinSignInError) return fail(e.status, "devin_sign_in", e.message);
+    if (e instanceof DevinSignInError) return devinFail(e);
     throw e;
   }
 });
