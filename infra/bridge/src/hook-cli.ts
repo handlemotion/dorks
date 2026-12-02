@@ -1,4 +1,5 @@
 import { rpcCall } from "./rpc";
+import { obj } from "./json";
 
 // `dorks hook <event>`: the command Claude Code runs for each hook (bridge-written settings, see hooks.ts). It forwards the hook's JSON
 // input to the bridge over the local RPC and prints the bridge's answer, if any, as the hook's JSON output.
@@ -18,15 +19,29 @@ export type HookEvent = keyof typeof HOOK_EVENTS;
 
 const isEvent = (s: string | undefined): s is HookEvent => s !== undefined && Object.hasOwn(HOOK_EVENTS, s);
 
-export async function runHook(event: string | undefined, env: NodeJS.ProcessEnv, readInput: () => Promise<string>, out: (s: string) => void): Promise<number> {
+export async function runHook(event: string | undefined, env: NodeJS.ProcessEnv, readInput: () => Promise<string>, out: (s: string) => void, devin = false): Promise<number> {
   const sock = env.DORKS_SOCK;
   if (!isEvent(event) || !sock) return 0;
   try {
-    const input = JSON.parse(await readInput());
+    const raw: unknown = JSON.parse(await readInput());
+    const input = devin ? devinHookInput(raw) : raw;
     const reply = await rpcCall(sock, HOOK_EVENTS[event].method, input, (HOOK_EVENTS[event].timeoutS - 2) * 1000);
-    if (reply && typeof reply === "object") out(JSON.stringify(reply) + "\n");
+    if (reply && typeof reply === "object") out(JSON.stringify(devin ? devinHookOutput(reply) : reply) + "\n");
   } catch {
     /* fail open */
   }
   return 0;
+}
+
+/** Translate Devin's native exec hook into the common tool hook contract. */
+function devinHookInput(raw: unknown) {
+  const input = obj(raw);
+  if (input.tool_name !== "exec") return input;
+  return { ...input, tool_name: "Bash", tool_response: obj(input.tool_response).output };
+}
+
+function devinHookOutput(reply: unknown) {
+  const output = obj(reply);
+  const specific = obj(output.hookSpecificOutput);
+  return specific.permissionDecision === "deny" ? { decision: "block", reason: specific.permissionDecisionReason } : output;
 }

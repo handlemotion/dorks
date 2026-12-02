@@ -24,7 +24,7 @@ export interface Config {
   runAs: string | null;
   /** Base URL repos are cloned from: `<gitBaseUrl>/<owner>/<repo>.git`. */
   gitBaseUrl: string;
-  /** Holds the dedupe journal and the files handed to Claude. Not secrets at rest: the token only ever lives in memory. */
+  /** Holds the dedupe journal and per-agent config. Devin stores its CLI login here in a private file for cloud sessions. */
   stateDir: string;
   /** Where the local RPC socket lives (`stateDir` when unset). Never under a lazily restored home: see `runtimeSockDir`. */
   sockDir?: string;

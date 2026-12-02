@@ -70,7 +70,7 @@ export const toBridge = z.discriminatedUnion("t", [
   // Sent on every bridge connect. Must be idempotent: if claude is already running with this config, only re-send `ready`.
   z.object({
     t: z.literal("configure"),
-    provider: z.enum(["claude", "codex", "opencode", "antigravity"]).optional(),
+    provider: z.enum(["claude", "codex", "opencode", "antigravity", "devin"]).optional(),
     codexModel: z.object({ model: z.string(), effort: z.string() }).optional(),
     // Claude: the model (a CLI alias such as `opus`, or a full id) and effort chosen in the UI; absent means the CLI's default.
     // OpenCode: `provider/model` (`opencode/deepseek-v4.1-flash`); absent means OpenCode's own default.
@@ -86,6 +86,8 @@ export const toBridge = z.discriminatedUnion("t", [
     // Codex with Dorks' own ChatGPT sign-in: a current access token (never the refresh token), for `account/login/start`
     // `chatgptAuthTokens`; the bridge asks for a fresh one with the `codex_token` rpc. Absent (a local dork without it): the CLI's own login.
     codexAuth: z.object({ accessToken: z.string(), accountId: z.string(), planType: z.string().nullable() }).optional(),
+    // The official Devin CLI subscription credentials, only for this Devin cloud box. Local sessions use their CLI login.
+    devinCredentials: z.string().max(16384).optional(),
     // null: a session with no starting repo (a machine-setup session, docs/builds.md): the agent starts in the work directory.
     repo: z.object({ fullName: z.string(), branch: z.string() }).nullable(),
     resumeSessionId: z.string().nullable(),

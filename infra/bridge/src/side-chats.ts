@@ -137,7 +137,7 @@ export class SideChats {
 
   private parentFor(existing: SavedChat | null): Parent {
     const parent = this.parent();
-    if (!parent || parent.provider === "antigravity") return refuse("invalid", "This agent does not offer side chats.");
+    if (!parent || parent.provider === "antigravity" || parent.provider === "devin") return refuse("invalid", "This agent does not offer side chats.");
     if (existing && existing.provider !== parent.provider) return refuse("conflict", "Switch back to the side chat’s provider to continue.");
     return parent;
   }
