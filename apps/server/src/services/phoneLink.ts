@@ -11,6 +11,7 @@ import { FAILURE_MESSAGE, memberFromToken, remoteLocalAllowed, runAs, serverOrg,
 // (services/team.ts) lets it through: the relay forwards, this server decides.
 
 const PAIR_POLL_MS = 2_000;
+const CONNECT_TIMEOUT_MS = 10_000;
 const PING_MS = 25_000;
 const SILENT_MS = 70_000;
 const BACKOFF_START_MS = 1_000;
@@ -193,6 +194,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
   let state: LinkState = "off";
   let ws: Socket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let handshake: ReturnType<typeof setTimeout> | undefined;
   let pinger: ReturnType<typeof setInterval> | undefined;
   let failures = 0;
   let lastSeen = 0;
@@ -211,6 +213,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
   };
 
   const drop = () => {
+    clearTimeout(handshake);
     clearInterval(pinger);
     for (const c of inFlight.values()) c.abort();
     inFlight.clear();
@@ -250,7 +253,9 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
       .catch(() => {
         if (!ctl.signal.aborted) send({ t: "error", id: f.id, message: "failed" });
       })
-      .finally(() => inFlight.delete(key));
+      .finally(() => {
+        if (inFlight.get(key) === ctl) inFlight.delete(key);
+      });
   };
 
   /** Each time the link opens: which organization owns this server now (a Mac paired before teams learns it here). */
@@ -267,6 +272,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
 
   function connect() {
     if (stopped || !paired || !cloud) return;
+    clearTimeout(retry);
     drop();
     setState("connecting");
     let sock: Socket;
@@ -276,7 +282,15 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
       return schedule();
     }
     ws = sock;
+    // A stalled upgrade can leave WebSocket connecting without an open or close event.
+    handshake = setTimeout(() => {
+      if (ws !== sock) return;
+      drop();
+      schedule();
+    }, CONNECT_TIMEOUT_MS);
     sock.onopen = () => {
+      if (ws !== sock) return;
+      clearTimeout(handshake);
       failures = 0;
       void learnOrg();
       lastSeen = app.now();
@@ -287,6 +301,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
       }, PING_MS);
     };
     sock.onmessage = (m) => {
+      if (ws !== sock) return;
       try {
         onFrame(JSON.parse(String(m.data)) as InFrame);
       } catch {

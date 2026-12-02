@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { uiApp } from "../src/http/ui";
 import { startPhoneLink, type Dial } from "../src/services/phoneLink";
 import { fakeFetch, harness } from "./harness";
@@ -10,7 +10,7 @@ const CLOUD = "https://relay.test";
 
 type Sent = { t: string; id?: string; status?: number; data?: string };
 
-function fakeRelay() {
+function fakeRelay(autoOpen = true) {
   const r = { sent: [] as Sent[], dials: [] as { url: string; auth: string }[], sock: undefined as undefined | ReturnType<typeof makeSock> };
   function makeSock() {
     const s = {
@@ -32,7 +32,7 @@ function fakeRelay() {
   const dial: Dial = (url, headers) => {
     r.dials.push({ url, auth: headers.authorization! });
     r.sock = makeSock();
-    queueMicrotask(() => r.sock!.open());
+    if (autoOpen) queueMicrotask(() => r.sock!.open());
     return r.sock;
   };
   return { r, dial };
@@ -91,6 +91,35 @@ describe("phone link", () => {
     expect(link.view()).toMatchObject({ paired: false, link: "off" });
     expect(h.app.db.get<{ cloud_mac_id: string | null }>("SELECT cloud_mac_id FROM settings WHERE id = 1")!.cloud_mac_id).toBeNull();
     link.stop();
+  });
+
+  it("reconnects a stalled handshake using the saved pairing", async () => {
+    const fetch = fakeFetch((url) => {
+      if (url.pathname === "/v1/pair/start") return Response.json({ pairId: "p1", pollToken: "pt", code: "ABCD2345", expiresAt: Date.now() + 600_000 });
+      if (url.pathname === "/v1/pair/poll") return Response.json({ status: "claimed", macId: "mac1", macToken: "mac-secret" });
+      return new Response("{}", { status: 404 });
+    });
+    const h = harness({ fetch, config: { cloudUrl: CLOUD } });
+    const { r, dial } = fakeRelay(false);
+    vi.useFakeTimers();
+    const link = startPhoneLink(h.app, () => new Response("{}"), dial);
+    try {
+      await link.pair(undefined, async () => {});
+      const stalled = r.sock!;
+      expect(link.view().link).toBe("connecting");
+
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(stalled.readyState).toBe(3);
+      expect(r.dials).toHaveLength(2);
+      expect(r.dials[1]).toEqual(r.dials[0]);
+      r.sock!.open();
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(link.view()).toMatchObject({ paired: true, macId: "mac1", link: "online" });
+      expect(r.dials).toHaveLength(2);
+    } finally {
+      link.stop();
+      vi.useRealTimers();
+    }
   });
 
   it("ignores a claim that arrives after the pairing was cancelled", async () => {
