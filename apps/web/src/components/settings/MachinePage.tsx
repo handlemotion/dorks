@@ -4,7 +4,6 @@ import { useDorksClient, useSnapshotState, useStoreValue } from '@dorks/client/r
 import { Button } from '@dorks/ui/button'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
-import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
 import { StepProgress } from '../StepProgress'
 import { SettingsCodeInput } from './kit/fields'
@@ -25,14 +24,13 @@ import {
   useSettingsForm,
 } from './kit'
 
-// Settings › Machine: what the machine every session runs on holds: the variables it gets and, where sessions run in sandboxes, the
-// base snapshot it starts from. How sessions behave is on Settings › Sessions.
+// Settings › Machine: what the machine every session runs on holds: the variables it gets and the base snapshot it starts from. How sessions behave is on Settings › Sessions.
 
 export function MachinePage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
       <Variables />
-      {!isFree(settings) && <Snapshot settings={settings} />}
+      <Snapshot settings={settings} />
     </SettingsSections>
   )
 }

@@ -425,10 +425,10 @@ function RepositoryControl({
   local?: boolean
 }) {
   if (hidden) return null
-  // A local session works on this computer, in a worktree of its repository (docs/local-dorks.md): no build, no sandbox.
+  // A local session works on this computer, in its own clone of its repository (docs/local-dorks.md): no build, no sandbox.
   if (local && !environment) {
     return (
-      <span title={repo ? `On ${HERE}, in a worktree of ${repo}` : `On ${HERE}`} data-testid="chat-local" className="flex h-7 min-w-0 items-center gap-1.5 px-2 text-[13px] text-muted-foreground">
+      <span title={repo ? `On ${HERE}, in a clone of ${repo}` : `On ${HERE}`} data-testid="chat-local" className="flex h-7 min-w-0 items-center gap-1.5 px-2 text-[13px] text-muted-foreground">
         <LaptopIcon className="size-3.5 shrink-0" />
         <span className="max-w-48 truncate">{repo || 'Local'}</span>
       </span>
