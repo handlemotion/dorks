@@ -6,7 +6,7 @@
 // The desktop shell's CSP must allow these reads (`connect-src https://*.s2.dev` in apps/desktop/src-tauri/tauri.conf.json): without
 // it WebKit refuses every s2 fetch and a cloud workspace sits on "Reconnecting to the server…".
 import type { ClientEvent } from "@dorks/shared";
-import { checkTail, StreamReader, timeoutSignal, type ReadGrant } from "./s2.ts";
+import { checkTail, StreamReader, timeoutSignal, waitForRetry, type ReadGrant } from "./s2.ts";
 import type { LiveStatus } from "./live.ts";
 import type { LiveMessage, Person } from "./types.ts";
 
@@ -64,7 +64,7 @@ function supervise(o: Common, run: (signal: AbortSignal) => Promise<void>, onFai
         const unauthorized = e instanceof GrantError && e.status === 401;
         onFail(unauthorized);
         if (unauthorized) return; // a wrong token never fixes itself; the app has to ask for a new one
-        await new Promise((r) => setTimeout(r, backoff(attempt++)));
+        await waitForRetry(backoff(attempt++), abort.signal);
       }
     }
   })();
@@ -272,11 +272,8 @@ export function messageEvents(dorkId: string, seq: number, timestamp: number, bo
 }
 
 /**
- * Follows one session's `events` stream into the transcript. The first follow calls `ready` (the transcript reads its newest page over
- * REST) while it checks the stream's tail, calls `ready` again once the tail is placed (the transcript reads what landed meanwhile),
- * then reads from that tail, so nothing appended between them is missed. Later
- * follows resume after `cursor`. Events arrive in batches; an event read twice (REST and s2) is the same row, and the transcript
- * keeps one. Returns a function that stops it.
+ * Follows a session from its last delivered record or the cursor of its newest REST page. Old Workers omit the cursor:
+ * check their tail and then catch up over REST before relying on live records alone.
  */
 export function followSession(
   o: Common & {
@@ -284,19 +281,14 @@ export function followSession(
     cursor: SessionCursor | null;
     /** A read grant kept from an earlier follow of this session: reused while valid, so reopening a chat issues no new token. */
     cached?: { get: () => ReadGrant | undefined; set: (g: ReadGrant) => void };
-    ready: () => void;
+    loadInitial: () => Promise<SessionCursor | undefined>;
+    catchUp: () => void;
     onEvents: (events: ClientEvent[], cursor: SessionCursor) => void;
     onUnauthorized: () => void;
   },
 ): () => void {
   let cursor = o.cursor;
-  let readied = false;
   let retried = false;
-  const ready = () => {
-    if (readied) return;
-    readied = true;
-    o.ready();
-  };
   const grant = async () => {
     const g = await post<ReadGrant>(o, `/sessions/${encodeURIComponent(o.dorkId)}/read-token`);
     o.cached?.set(g);
@@ -311,14 +303,17 @@ export function followSession(
       retried = true;
       let first: ReadGrant | null = kept && kept.expiresAt - Date.now() > 60_000 ? kept : null;
       if (!cursor) {
-        // The newest page loads over REST while the stream is placed (a read grant, then its tail: two round trips), not after.
-        ready();
-        first ??= await grant();
-        cursor = { seq: (await checkTail(first, o.fetch)) - 1, bseq: 0 };
-        // Then one more REST read, after the tail was placed: it has whatever landed between the first page and the tail.
-        o.ready();
+        const [snapshot, readGrant] = await Promise.all([o.loadInitial(), first ?? grant()]);
+        if (signal.aborted) return;
+        first = readGrant;
+        if (snapshot) cursor = snapshot;
+        else {
+          cursor = { seq: (await checkTail(first, o.fetch)) - 1, bseq: 0 };
+          if (signal.aborted) return;
+          // The earlier page may have missed records that landed before the tail check.
+          o.catchUp();
+        }
       }
-      ready();
       const reader = new StreamReader({
         afterSeq: cursor.seq,
         afterBseq: cursor.bseq,
@@ -359,7 +354,7 @@ export function followSession(
       }
     },
     (unauthorized) => {
-      ready(); // the transcript still loads over REST while s2 cannot be read
+      o.catchUp(); // REST also works when s2 cannot be read
       if (unauthorized) o.onUnauthorized();
     },
   );

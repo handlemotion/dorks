@@ -679,7 +679,8 @@ export class DorksClient {
               dorkId,
               cursor: this.cursors.get(dorkId) ?? null,
               cached: { get: () => this.grants.get(dorkId), set: (g) => void this.grants.set(dorkId, g) },
-              ready: () => feed.requestTail(),
+              loadInitial: () => feed.loadInitial(),
+              catchUp: () => feed.requestTail(),
               onEvents: (events, cursor) => {
                 this.cursors.set(dorkId, cursor);
                 feed.ingest(events);
