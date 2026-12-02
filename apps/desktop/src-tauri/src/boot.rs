@@ -186,8 +186,7 @@ pub fn show_main(app: &AppHandle) {
     };
     #[cfg(target_os = "macos")]
     let builder = builder
-        // The web app paints the main pane and onboarding. The docked Sessions sidebar is left clear for the Liquid Glass view the
-        // shell keeps behind the webview (`window::native::set_sidebar_glass`); an NSVisualEffectView here would block that glass.
+        // The web app paints the main pane and onboarding. The docked Sessions sidebar is clear over its native backdrop.
         .transparent(true)
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)

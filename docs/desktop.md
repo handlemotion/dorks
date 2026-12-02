@@ -46,7 +46,7 @@ Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke
 | `restart_server()` | restart now, reset the failure history |
 | `open_data_dir()` | reveal the app directory in Finder |
 | `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch |
-| `set_sidebar_width(width)` | the docked Sessions sidebar's width in px (0 while none shows); the shell sizes the Liquid Glass behind the webview to that column (`NSGlassEffectView` on macOS 26+, sidebar vibrancy before) |
+| `set_sidebar_width(width)` | the docked Sessions sidebar's width in px (0 while none shows). The shell sizes an AppKit sidebar material behind the webview to that column, where it blurs the windows and desktop behind Dorks. |
 | `set_window_theme("light" \| "dark" \| "system")` | the window appearance (title bar, `prefers-color-scheme`, the colour behind the page); remembered |
 | `update_status()` | where the in-app update stands (see "Updates"); `dorks://update` carries every change |
 | `install_update()` | download and install the offered update, stop the server and relaunch; returns only if it failed |
@@ -58,7 +58,7 @@ The window only ever shows the bundled UI; other `http(s)` links open in the bro
 
 ## Window chrome
 
-The window is opaque: the page paints its own background (`--app`). Before the page's first paint the window shows the theme's `--app` colour (`WindowTheme::backdrop`), or the system's default with `system`. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
+The page paints its own background (`--app`) except in the docked Sessions sidebar, where macOS provides the backdrop. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
 
 `window.__DORKS__.chrome` is `{ mode, titlebarInsetLeft }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
 

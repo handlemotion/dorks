@@ -17,7 +17,7 @@ function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
 let sidebarGlass = -1
 
 /**
- * Sizes the Liquid Glass the macOS shell keeps behind the docked Sessions sidebar to its column (0 hides it). Only where the shell
+ * Sizes the native material the macOS shell keeps behind the docked Sessions sidebar to its column (0 hides it). Only where the shell
  * provides it (`data-native-sidebar` on <html>). Rounded up, so the glass never stops short of the page's opaque edge.
  */
 export function setSidebarGlass(width: number) {
