@@ -1,0 +1,17 @@
+import type { RealtimeEnv } from "../realtime/index.ts";
+
+/** The Worker's environment as the runtime reads it: the generated Env plus its secrets. */
+export type RuntimeEnv = Env &
+  RealtimeEnv & {
+    /** Base64, 32 bytes: each org's secrets key is derived from it (HKDF, info = org id). Losing it loses every org's secrets. */
+    ORG_SECRETS_KEK?: string;
+    /** HMAC key for per-session bridge secrets (core lib/bridgeAuth.ts). */
+    BRIDGE_SECRET_KEY?: string;
+    /** Idle minutes before a session's box is paused (default 5); RUNTIME_SLEEP_MS overrides it in development. */
+    RUNTIME_SLEEP_MS?: string;
+    /** Dorks' base snapshot on its own Boat account, for Dorks Cloud orgs' sandboxes (a var). */
+    CLOUD_BOAT_SNAPSHOT?: string;
+    /** Dorks Teams' base snapshot: CLOUD_BOAT_SNAPSHOT's Boat share code (a var), which any team's Boat key creates sandboxes from. */
+    BOAT_BASE_SHARE?: string;
+    DEV?: string;
+  };

@@ -133,7 +133,7 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
 
 ## Desktop: Dorks Cloud
 
-The desktop (and the web UI) works in Dorks Cloud **organizations** ([dorks-cloud](https://github.com/handlemotion/dorks-cloud), teams):
+The desktop (and the web UI) works in Dorks Cloud **organizations** ([dorks-cloud](../apps/cloud/README.md), teams):
 every account has a personal org, made at sign-up, and can create or join others. Every org's sessions run on the Worker
 ([cloud](cloud.md)).
 

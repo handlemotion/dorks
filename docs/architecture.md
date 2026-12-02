@@ -1,15 +1,16 @@
 # Dorks architecture
 
-Dorks Cloud runs every session. Its Worker (`handlemotion/dorks-cloud`, a Cloudflare Worker with s2 streams) holds the orgs, their
+Dorks Cloud runs every session. Its Worker ([`apps/cloud`](../apps/cloud/README.md), a Cloudflare Worker with s2 streams) holds the orgs, their
 sessions and their settings, starts each session's box (a Boat sandbox, or for a local session a box on the owner's Mac) and answers
-the bridge in it ([Cloud](cloud.md)). This repository holds the clients and what runs in the boxes:
+the bridge in it ([Cloud](cloud.md)). The workspace includes:
 
+- `apps/cloud`: the Worker, including the session runtime, account API and relay.
 - `apps/web`: the UI, a static React SPA, shown in a browser and in the Mac app.
 - `apps/mobile`: the iPhone app, which talks to the Worker directly.
 - `apps/desktop`: the Mac app (Tauri), which starts the companion below and shows `apps/web` against it.
 - `apps/server`: the Mac app's **companion**, a loopback server for what only the Mac can do.
 - `infra/bridge`: the bridge each box runs: the agent CLIs, and the session's transcript and commands over s2.
-- `packages/core`, `packages/shared`: code and wire types this repository and the Worker share (the Worker vendors them).
+- `packages/core`, `packages/shared`: logic and wire types shared by the Worker, bridge and clients.
 - `packages/client`: the typed client, live streams and React hooks the web app uses.
 
 ## The companion (`apps/server`)
@@ -292,7 +293,7 @@ the latest open card.
 
 ### Transport (`S2Transport`)
 
-Every box (a Boat sandbox, or a local session's box on the Mac) runs the bridge with `DORKS_WORKER_URL` (and `DORKS_TRANSPORT=s2`, its only transport): nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (handlemotion/dorks-cloud, `docs/org-runtime.md` and `docs/realtime.md`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.
+Every box (a Boat sandbox, or a local session's box on the Mac) runs the bridge with `DORKS_WORKER_URL` (and `DORKS_TRANSPORT=s2`, its only transport): nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (`apps/cloud/src/runtime` and `apps/cloud/src/realtime`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.
 
 | op | body | answer |
 |---|---|---|
@@ -334,5 +335,4 @@ The proxies' ports are kept in `<state dir>/previews.json`: a hosted URL survive
 
 ## Out of scope here
 
-The Tauri shell ([desktop](desktop.md)). The Worker, its storage and its runtime: handlemotion/dorks-cloud (`docs/org-runtime.md`,
-`docs/realtime.md`).
+See [desktop](desktop.md) for the Tauri shell and [Worker setup](../apps/cloud/README.md) for the Worker bindings and local development.

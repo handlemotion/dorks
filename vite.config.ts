@@ -27,6 +27,8 @@ export default defineConfig({
       ],
     },
     overrides: [
+      // Report inherited Worker complexity during the migration. The existing limit still applies throughout the rest of the workspace.
+      { files: ["apps/cloud/**"], rules: { complexity: "warn" } },
       // React Native has no Tailwind; the shadcn files stay as published.
       { files: ["apps/mobile/**", "packages/ui/src/components/ui/**"], rules: { "shadcn/no-unknown-classes": "off" } },
       {

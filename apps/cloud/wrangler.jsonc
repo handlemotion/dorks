@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dorks-cloud",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/10 * * * *", "* * * * *"] },
+  "vars": {
+    "APPLE_CLIENT_ID": "build.dorks.ios",
+    "EMAIL_FROM": "sign-in@example.test",
+  },
+  "send_email": [{ "name": "EMAIL" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dorks-cloud",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "queues": {
+    "producers": [{ "binding": "RUNTIME_JOBS", "queue": "dorks-runtime-jobs" }],
+    "consumers": [{ "queue": "dorks-runtime-jobs", "max_batch_size": 1, "max_retries": 3 }],
+  },
+  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "dorks-cloud-avatars" }],
+  "images": { "binding": "IMAGES" },
+  "durable_objects": {
+    "bindings": [{ "name": "MAC_RELAY", "class_name": "MacRelay" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MacRelay"] }],
+}
