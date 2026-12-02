@@ -755,4 +755,31 @@ export const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  `
+  -- Computer use (services/computer.ts): a third request kind, a Cua Driver call. SQLite cannot change a CHECK, so the table is rebuilt.
+  CREATE TABLE local_requests_next (
+    id TEXT PRIMARY KEY,
+    dork_id TEXT NOT NULL REFERENCES dorks (id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('run', 'read', 'computer')),
+    command TEXT,
+    cwd TEXT,
+    path TEXT,
+    reason TEXT NOT NULL,
+    timeout_ms INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'denied', 'expired', 'done', 'failed')),
+    exit_code INTEGER,
+    output TEXT,
+    truncated INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    expires_at INTEGER NOT NULL,
+    decided_at INTEGER,
+    finished_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO local_requests_next (id, dork_id, kind, command, cwd, path, reason, timeout_ms, status, exit_code, output, truncated, error, expires_at, decided_at, finished_at, created_at)
+    SELECT id, dork_id, kind, command, cwd, path, reason, timeout_ms, status, exit_code, output, truncated, error, expires_at, decided_at, finished_at, created_at FROM local_requests;
+  DROP TABLE local_requests;
+  ALTER TABLE local_requests_next RENAME TO local_requests;
+  CREATE INDEX local_requests_dork ON local_requests (dork_id, status);
+  `,
 ];

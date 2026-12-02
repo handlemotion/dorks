@@ -695,6 +695,38 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "local_computer",
+    title: "Use apps on the user's computer",
+    description:
+      "Drive the apps on the user's own Mac (not this sandbox) through Cua Driver, in the background: it does not raise windows, move the user's " +
+      "pointer or switch their frontmost app. Each call runs one Cua Driver tool; this session keeps one connection, so element tokens and " +
+      "screenshots from a read stay valid for the calls after it. Start with list_tools (every tool, one line each) and describe_tool " +
+      '{ "name": "click" } (its arguments). Usual flow: agent_display { "action": "create" } once, so windows you open go to a virtual display ' +
+      "the user does not see; launch_app (or list_apps / list_windows), set_window_frame onto that display, get_window_state for the window's " +
+      "elements and a screenshot, then click / type_text / press_key / run_steps by element_token, and get_window_state again to check. Use it " +
+      "for what needs the user's own Mac (a native app, a signed-in app, a simulator, the Dorks app); use this sandbox's own desktop for web " +
+      "pages. The session's first local_* call asks the user for access to their computer, like local_run, and every call shows in their chat. " +
+      "Never read or type passwords, keys or other credentials, and do not change or delete the user's data unless they asked for exactly that.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tool: { type: "string", description: "A Cua Driver tool, e.g. get_window_state, or list_tools / describe_tool." },
+        args: { type: "object", description: 'That tool\'s arguments, e.g. { "pid": 812, "window_id": 4410 }.', additionalProperties: true },
+        reason: { type: "string", description: "For the session's first call: one sentence for the user on why you need their computer." },
+        timeoutSeconds: { type: "integer", minimum: 1, maximum: 600, description: "Optional: give up after this many seconds. Default 60." },
+      },
+      required: ["tool"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: true, openWorldHint: true },
+    async run(args, sock) {
+      if (typeof args.tool !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(args.tool)) throw new ToolError("`tool` must be a Cua Driver tool name; list_tools names them.");
+      if (args.args !== undefined && (typeof args.args !== "object" || args.args === null || Array.isArray(args.args))) throw new ToolError("`args` must be an object.");
+      const r = await rpcCall<LocalResult>(sock, "local", { action: "request", kind: "computer", tool: args.tool, args: args.args, reason: args.reason, timeoutSeconds: args.timeoutSeconds });
+      return localContent(await settleLocal(sock, r.requestId, r));
+    },
+  },
+  {
     name: "local_wait",
     title: "Keep waiting for a request on the user's computer",
     description:
@@ -709,7 +741,7 @@ const TOOLS: Tool[] = [
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(args, sock) {
       if (typeof args.requestId !== "string" || !args.requestId) throw new ToolError("`requestId` is required.");
-      return waitLocal(sock, args.requestId);
+      return localContent(await settleLocal(sock, args.requestId));
     },
   },
   // ---- input_*: secure inputs (docs/secure-inputs.md). The user types values the agent uses without ever reading them.
@@ -997,12 +1029,14 @@ const TOOLS: Tool[] = [
 const LOCAL_WAIT_MS = 5 * 60_000;
 type LocalResult = {
   requestId: string;
-  kind: "run" | "read";
+  kind: "run" | "read" | "computer";
   status: "pending" | "running" | "denied" | "expired" | "done" | "failed";
   exitCode?: number | null;
   output?: string;
   truncated?: boolean;
   error?: string;
+  /** A computer call's screenshots. */
+  images?: Array<{ data: string; mimeType: string }>;
 };
 
 type InputResult = { requestId: string; status: "pending" | "provided" | "dismissed" | "expired"; names?: string[] };
@@ -1035,16 +1069,23 @@ export function describeInput(r: InputResult): string {
 
 async function askLocal(sock: string, args: Record<string, unknown>): Promise<string> {
   const r = await rpcCall<LocalResult>(sock, "local", { action: "request", ...args });
-  return waitLocal(sock, r.requestId, r);
+  return describeLocal(await settleLocal(sock, r.requestId, r));
 }
 
-async function waitLocal(sock: string, requestId: string, first?: LocalResult): Promise<string> {
+async function settleLocal(sock: string, requestId: string, first?: LocalResult): Promise<LocalResult> {
   const deadline = Date.now() + LOCAL_WAIT_MS;
   let r = first;
   while (!r || ((r.status === "pending" || r.status === "running") && Date.now() < deadline)) {
     r = await rpcCall<LocalResult>(sock, "local", { action: "wait", requestId, waitMs: 8_000 });
   }
-  return describeLocal(r);
+  return r;
+}
+
+/** The text, then a computer call's screenshots for the agent to look at. */
+function localContent(r: LocalResult): string | Content[] {
+  const text = describeLocal(r);
+  if (!r.images?.length) return text;
+  return [{ type: "text", text }, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))];
 }
 
 export function describeLocal(r: LocalResult): string {
@@ -1063,6 +1104,7 @@ export function describeLocal(r: LocalResult): string {
   const body = r.output ?? "";
   const cut = r.truncated ? (kind === "read" ? "\n\n[Only the first 256 KB of the file.]" : "\n\n[The middle of the output was cut.]") : "";
   if (kind === "read") return r.status === "done" ? body + cut : `Could not read it: ${r.error ?? "unknown error"}`;
+  if (kind === "computer") return r.status === "done" ? body.trim() || "Done." : `Cua Driver refused or failed: ${r.error ?? "unknown error"}`;
   const head = r.error ? `${r.error}${r.exitCode != null ? ` Exit code ${r.exitCode}.` : ""}` : `Exit code ${r.exitCode ?? "unknown"}.`;
   return body.trim() ? `${head}\n\n${body}${cut}` : `${head} No output.`;
 }

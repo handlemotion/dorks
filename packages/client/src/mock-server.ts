@@ -553,14 +553,15 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /**
    * The fake agent's `local_run` (docs/local-access.md): asks the owner unless this session (or every session) is allowed, then
-   * "runs" and reports a canned output. `then` continues the turn once it settled.
+   * "runs" and reports a canned output. `then` continues the turn once it settled. `computer`: a `local_computer` call instead, its
+   * `command` the Cua Driver tool and arguments.
    */
-  const askLocal = (dorkId: string, command: string, reason: string, output: string, then: () => void) => {
+  const askLocal = (dorkId: string, command: string, reason: string, output: string, then: () => void, computer = false) => {
     const requestId = `local-${randomUUID().slice(0, 8)}`;
     const toolId = `tool-${requestId}`;
     // The real agent calls the dorks MCP tool around the request: its tool_use comes first, its tool_result once the request settled.
-    append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__local_run", summary: command, input: { command, reason } });
-    append(dorkId, { type: "local_request", requestId, kind: "run", command, cwd: "~/app", reason });
+    append(dorkId, { type: "tool_use", toolId, name: computer ? "mcp__dorks__local_computer" : "mcp__dorks__local_run", summary: command, input: { command, reason } });
+    append(dorkId, computer ? { type: "local_request", requestId, kind: "computer", command, reason } : { type: "local_request", requestId, kind: "run", command, cwd: "~/app", reason });
     const run = (via: "session" | "always" | "standing") => {
       append(dorkId, { type: "local_decision", requestId, decision: "allowed", via });
       later(tick, () => {
@@ -661,7 +662,17 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       const reason = "To see which simulators are booted on your Mac before I run the UI tests there.";
       later(tick, () =>
         askLocal(dorkId, "xcrun simctl list devices booted", reason, "== Devices ==\n-- iOS 19.0 --\n    iPhone 17 Pro (5C1F…) (Booted)", () =>
-          askLocal(dorkId, "git -C ~/app status --short", "To check your local checkout has no changes I would miss.", " M src/App.tsx\n?? notes.md", () => runTurn(dorkId, prompt, true)),
+          askLocal(dorkId, "git -C ~/app status --short", "To check your local checkout has no changes I would miss.", " M src/App.tsx\n?? notes.md", () =>
+            askLocal(
+              dorkId,
+              'get_window_state {"pid":812,"window_id":4410}',
+              reason,
+              'window_id=4410 pid=812 size=1440x900 elements=38\n- [0] AXWindow "Dorks"\n  - [1] AXButton (Settings)',
+              () =>
+                askLocal(dorkId, 'click {"pid":812,"window_id":4410,"element_token":"s0000001a:1"}', reason, "Sent: AXPress on [1] AXButton (Settings).", () => runTurn(dorkId, prompt, true), true),
+              true,
+            ),
+          ),
         ),
       );
       return;

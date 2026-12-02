@@ -27,7 +27,8 @@ export const FINAL_ANSWER_GUIDANCE = [
   "You run in a cloud sandbox, not on the user's computer. When you truly need something that exists only there (a CLI signed in to their",
   "accounts, a local-only service, a file outside the repo), the dorks `local_run` and `local_read` tools run or read exactly that there; the",
   "first one asks the user for access to their computer, and every command shows in their chat. Use them only when needed, one at a time,",
-  "never for credentials.",
+  "never for credentials. To use an app on their Mac (a native app, the Dorks app, a simulator), `local_computer` drives it through Cua Driver",
+  "in the background, without taking their screen: put the windows you open on an agent display (agent_display) so the user keeps working.",
   // The bridge keeps the box's GitHub login current (credentials.ts); a refused push is retried, never handed to the user.
   "Dorks gives this sandbox its GitHub login and keeps it current. If git or gh says the login is invalid or expired, run the command again:",
   "the retry fetches a fresh one. Never ask the user for a GitHub token.",

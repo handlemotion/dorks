@@ -380,7 +380,7 @@ function toolRun(blocks: AgentBlock[], start: number): ToolBlock[] {
  * The dorks tools whose call already has its own row in the thread (the request on the owner's computer, the secure input form):
  * their tool line would say the same thing again ("Used local run"). They stay in Progress.
  */
-const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_wait|input_request|input_wait|pr_merge_request)$/
+const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_computer|local_wait|input_request|input_wait|pr_merge_request)$/
 
 /** Machine calls whose card says it (`BuildDraftCard`): hidden from the tool line once they worked and the card is there. */
 const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build', mcp__dorks__ask_user: 'question' }

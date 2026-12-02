@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { FileTextIcon, LaptopIcon, ShieldCheckIcon, ShieldXIcon, TerminalIcon, TimerOffIcon } from 'lucide-react'
+import { FileTextIcon, LaptopIcon, MousePointerClickIcon, ShieldCheckIcon, ShieldXIcon, TerminalIcon, TimerOffIcon } from 'lucide-react'
 import type { Block } from '@dorks/shared'
 import type { LocalDecision } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
@@ -11,7 +11,8 @@ import { CARD_BLEED } from './ShipCard'
 
 // An agent's request to use the owner's own computer (docs/local-access.md). The owner is asked once per session: the first request is
 // a compact card ("Claude wants to access your computer", the agent's reason, Allow for this session / Always allow / Deny). Every
-// command or read after that, and the first one once answered, is one line in the thread whose output folds open under it.
+// command or read after that, and the first one once answered, is one line in the thread whose output folds open under it. A computer
+// request (`computer`) is one Cua Driver call: its tool name and arguments, e.g. `click {"pid":812,…}`.
 
 type LocalBlock = Extract<Block, { kind: 'local' }>
 
@@ -22,7 +23,10 @@ export function LocalAccessProvider({ dorkId, agent, children }: { dorkId: strin
   return <LocalAccessContext.Provider value={{ dorkId, agent }}>{children}</LocalAccessContext.Provider>
 }
 
-const target = (block: LocalBlock) => (block.request === 'run' ? block.command : block.path) ?? ''
+const target = (block: LocalBlock) => (block.request === 'read' ? block.path : block.command) ?? ''
+
+const firstAsk = (block: LocalBlock) =>
+  block.request === 'run' ? `First: ${target(block)}${block.cwd ? ` in ${block.cwd}` : ''}` : block.request === 'computer' ? `First: ${target(block)}` : `First: read ${target(block)}`
 
 export function LocalRequestCard({ block }: { block: LocalBlock }) {
   const agent = useContext(LocalAccessContext)?.agent ?? 'The agent'
@@ -58,7 +62,7 @@ function AccessPrompt({ block, agent }: { block: LocalBlock; agent: string }) {
         </p>
         <p className="pl-6.5 text-sm text-muted-foreground">{block.reason}</p>
         <p className="truncate pl-6.5 font-mono text-xs text-muted-foreground" title={target(block)}>
-          {block.request === 'run' ? `First: ${target(block)}${block.cwd ? ` in ${block.cwd}` : ''}` : `First: read ${target(block)}`}
+          {firstAsk(block)}
         </p>
       </div>
       {ctx && (
@@ -85,6 +89,10 @@ function AccessPrompt({ block, agent }: { block: LocalBlock; agent: string }) {
 
 function lineTitle(block: LocalBlock): string {
   const run = block.request === 'run'
+  if (block.request === 'computer' && (block.status === 'pending' || block.status === 'allowed' || block.status === 'done' || block.status === 'failed')) {
+    const verb = block.status === 'done' ? 'Used your computer' : block.status === 'failed' ? 'Failed on your computer' : 'Using your computer'
+    return `${verb}: ${target(block)}`
+  }
   switch (block.status) {
     case 'denied':
       return 'You declined access to your computer'
@@ -104,7 +112,18 @@ function lineTitle(block: LocalBlock): string {
 function LocalLine({ block }: { block: LocalBlock }) {
   const agent = useContext(LocalAccessContext)?.agent ?? 'The agent'
   const title = lineTitle(block)
-  const icon = block.status === 'denied' ? <ShieldXIcon /> : block.status === 'expired' ? <TimerOffIcon /> : block.request === 'run' ? <TerminalIcon /> : <FileTextIcon />
+  const icon =
+    block.status === 'denied' ? (
+      <ShieldXIcon />
+    ) : block.status === 'expired' ? (
+      <TimerOffIcon />
+    ) : block.request === 'run' ? (
+      <TerminalIcon />
+    ) : block.request === 'computer' ? (
+      <MousePointerClickIcon />
+    ) : (
+      <FileTextIcon />
+    )
   const line = (
     <TraceLine
       status={block.status === 'allowed' ? 'running' : block.status === 'failed' ? 'error' : undefined}

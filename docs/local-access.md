@@ -32,6 +32,27 @@ question is "may this session use my computer?", answered once.
    (16 KB + 48 KB). A read returns up to 256 KB of a text file. Each command is one line in the chat ("Ran on your computer:
    `cmd`") whose output folds open under it.
 
+## Computer use
+
+`local_computer {tool, args?, reason?}` drives apps on the owner's Mac through [Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver)
+(MIT), the macOS build of the driver behind the sandbox desktop's `computer` tools ([computer use](computer-use.md)). It acts in the
+background: no raised window, no move of the owner's pointer, no change of the frontmost app; `agent_display` adds a virtual display the
+owner's screens do not show, and windows moved there are out of the way entirely. Apps that refuse background input (games, canvas apps)
+make Cua answer with an escalation, and the agent retries that one action with `delivery_mode: "foreground"`, which raises the window for
+the action and gives focus back.
+
+- **Same permission.** A computer call is a third request kind, `computer`, under the same session answer as `local_run`; each call is
+  one line in the chat ("Used your computer: `click {…}`"). Its `command` is the tool name, a space, and its arguments as JSON.
+- **One connection per session.** The server (`services/computer.ts`) keeps a `cua-driver mcp` process per dork (and per cloud session,
+  keyed by the `session` the cloud sends), since Cua ties element tokens, screenshots and agent displays to the connection that made them.
+  It ends after 10 minutes without a call, and with the server.
+- **Screenshots** go back to the agent as image content, from memory only: they are not stored in `local_requests` or the transcript.
+- **Two tools are Dorks' own**: `list_tools` (every Cua tool, one line each) and `describe_tool {name}` (one tool's description and schema).
+- **Install and permissions are Cua's.** The server looks for `/Applications/CuaDriver.app`, then `~/.local/bin/cua-driver`, then PATH.
+  Without it the agent hears how to install it (with the owner's OK, through `local_run`: Cua's installer with `--no-connect`, no admin
+  rights). Accessibility and Screen Recording are granted to CuaDriver.app, whose daemon does the work (`cua-driver permissions grant`
+  walks the owner through both); Dorks itself needs neither.
+
 ## Permission model
 
 - **Default:** a session asks once. **Allow for this session** lets every later request of that session (dork) run without asking
@@ -78,7 +99,7 @@ person (an actor token for the Mac's organization), on two paths:
 
 | Where | What |
 |---|---|
-| Bridge op `local` | `{action: "request", kind: "run"\|"read", command?, cwd?, path?, reason, timeoutSeconds?}` → `{requestId, kind, status}`; `{action: "wait", requestId, waitMs?}` → `{requestId, kind, status, exitCode?, output?, truncated?, error?}`. `status`: `pending`, `running`, `denied`, `expired`, `done`, `failed`. Errors `forbidden` (turned off), `conflict` (one already waiting) |
+| Bridge op `local` | `{action: "request", kind: "run"\|"read"\|"computer", command?, cwd?, path?, tool?, args?, reason, timeoutSeconds?}` → `{requestId, kind, status}`; `{action: "wait", requestId, waitMs?}` → `{requestId, kind, status, exitCode?, output?, truncated?, error?}`. `status`: `pending`, `running`, `denied`, `expired`, `done`, `failed`. Errors `forbidden` (turned off), `conflict` (one already waiting) |
 | `POST /api/dorks/:id/local/:requestId` | `{decision: "session"\|"always"\|"deny"}` |
 | `GET /api/local-access` | `{enabled, sessions: [{dorkId, dorkTitle, allowedAt}]}` (the sessions allowed) |
 | `PUT /api/local-access` | `{enabled}` |

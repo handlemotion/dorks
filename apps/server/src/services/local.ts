@@ -8,6 +8,7 @@ import { getDork } from "../data";
 import { insert, update } from "../db";
 import { append, cancelTimer, setTimer } from "../lifecycle/dispatch";
 import { readSettings } from "./settings";
+import { decodeComputer, DEFAULT_TIMEOUT_S as COMPUTER_TIMEOUT_S, encodeComputer, runComputer, type ComputerImage } from "./computer";
 
 // Local access (docs/local-access.md): a dork's agent runs in a cloud sandbox, but this server runs on the owner's own computer. When
 // the agent needs something that only exists there (a CLI that is signed in, a file, a local service), it asks through its bridge
@@ -17,6 +18,9 @@ import { readSettings } from "./settings";
 //
 // The request is a row; the owner's answer and the result are events in the transcript, so the chat is the audit log. The agent's tool
 // call waits on the row (`waitLocal`, a short poll the bridge repeats) and gets the output back in the same turn.
+//
+// A third kind, `computer`, drives the owner's apps in the background through Cua Driver (services/computer.ts) under the same
+// permission; its screenshots go back to the agent from memory and are never stored.
 
 export const REQUEST_TTL_MS = 10 * 60_000; // an unanswered request expires (the agent's tool call stops waiting before this)
 export const DEFAULT_TIMEOUT_S = 120;
@@ -67,6 +71,7 @@ export interface LocalResultView {
   output?: string;
   truncated?: boolean;
   error?: string;
+  images?: ComputerImage[];
 }
 
 /** A session the owner allowed to use this computer (Allow for this session). */
@@ -156,7 +161,8 @@ const str = (v: unknown, what: string, max: number, required = true): string | u
 /** What the agent asks for, checked: the same rules for a dork on this server and for a cloud session (`remoteLocal`). */
 function parseAsk(args: Record<string, unknown>) {
   const kind = args.kind;
-  if (kind !== "run" && kind !== "read") return fail("invalid", "kind must be run or read.");
+  if (kind !== "run" && kind !== "read" && kind !== "computer") return fail("invalid", "kind must be run, read or computer.");
+  if (kind === "computer") return { kind: kind as LocalKind, ...parseComputer(args), cwd: undefined, path: undefined };
   const reason = str(args.reason, "reason", MAX_REASON_CHARS)!;
   const command = kind === "run" ? str(args.command, "command", MAX_COMMAND_CHARS) : undefined;
   const cwd = kind === "run" ? expandPath(str(args.cwd, "cwd", MAX_PATH_CHARS, false) ?? "~") : undefined;
@@ -168,6 +174,26 @@ function parseAsk(args: Record<string, unknown>) {
     timeoutS = t as number;
   }
   return { kind: kind as LocalKind, reason, command, cwd, path, timeoutS };
+}
+
+/** A Cua Driver call: `tool` and `args` from the agent, or the `command` they were stored as (a cloud session's request). */
+function parseComputer(args: Record<string, unknown>) {
+  let command: string;
+  try {
+    const stored = args.tool === undefined ? decodeComputer(str(args.command, "command", MAX_COMMAND_CHARS)!) : null;
+    command = stored ? encodeComputer(stored.tool, stored.args) : encodeComputer(args.tool, args.args);
+  } catch (e) {
+    return fail("invalid", e instanceof Error ? e.message : "Give a tool and its args.");
+  }
+  if (command.length > MAX_COMMAND_CHARS) fail("invalid", `The call is longer than ${MAX_COMMAND_CHARS} characters.`);
+  const reason = str(args.reason, "reason", MAX_REASON_CHARS, false) ?? "Use apps on your computer in the background";
+  let timeoutS = COMPUTER_TIMEOUT_S;
+  const t = args.timeoutSeconds;
+  if (t !== undefined) {
+    if (typeof t !== "number" || !Number.isInteger(t) || t < 1 || t > MAX_TIMEOUT_S) fail("invalid", `timeoutSeconds must be an integer from 1 to ${MAX_TIMEOUT_S}.`);
+    timeoutS = t as number;
+  }
+  return { reason, command, timeoutS };
 }
 
 const OFF_MESSAGE = "The owner turned off access to their computer (Settings, Your computer). Ask them in your reply to run it themselves, or to turn it back on.";
@@ -204,7 +230,7 @@ export function requestLocal(app: App, dorkId: string, args: Record<string, unkn
 
 const requestRow = (app: App, id: string) => app.db.get<RequestRow>("SELECT * FROM local_requests WHERE id = ?", id);
 
-export function resultView(r: RequestRow): LocalResultView {
+export function resultView(r: RequestRow, images?: ComputerImage[]): LocalResultView {
   return {
     requestId: r.id,
     kind: r.kind,
@@ -212,7 +238,20 @@ export function resultView(r: RequestRow): LocalResultView {
     ...(r.exit_code !== null || r.status === "done" || r.status === "failed" ? { exitCode: r.exit_code } : {}),
     ...(r.output !== null ? { output: r.output, truncated: !!r.truncated } : {}),
     ...(r.error ? { error: r.error } : {}),
+    ...(images?.length ? { images } : {}),
   };
+}
+
+/** A computer call's screenshots, held in memory for the agent's next wait (never stored). */
+const heldImages = new WeakMap<App, Map<string, { images: ComputerImage[]; at: number }>>();
+const IMAGES_KEEP_MS = 5 * 60_000;
+function holdImages(app: App, requestId: string, images: ComputerImage[] | undefined) {
+  if (!images?.length) return;
+  let m = heldImages.get(app);
+  if (!m) heldImages.set(app, (m = new Map()));
+  const now = app.now();
+  for (const [id, v] of m) if (now - v.at > IMAGES_KEEP_MS) m.delete(id);
+  m.set(requestId, { images, at: now });
 }
 
 /** The agent waits for the answer and the result: returns once the request is settled, or after `waitMs` with its current status. */
@@ -223,7 +262,7 @@ export async function waitLocal(app: App, dorkId: string, requestId: unknown, wa
   for (;;) {
     const r = requestRow(app, requestId);
     if (!r || r.dork_id !== dorkId) return fail("not_found", "There is no such request for this session.");
-    if ((r.status !== "pending" && r.status !== "running") || app.now() >= deadline) return resultView(r);
+    if ((r.status !== "pending" && r.status !== "running") || app.now() >= deadline) return resultView(r, heldImages.get(app)?.get(r.id)?.images);
     await app.sleep(250);
   }
 }
@@ -312,6 +351,7 @@ interface Outcome {
   output: string | null;
   truncated: boolean;
   error?: string;
+  images?: ComputerImage[];
 }
 
 async function execute(app: App, requestId: string) {
@@ -319,11 +359,18 @@ async function execute(app: App, requestId: string) {
   if (!r || r.status !== "running") return;
   let outcome: Outcome;
   try {
-    outcome = r.kind === "run" ? await runCommand(r.command!, r.cwd!, r.timeout_ms) : readText(app, r.path!);
+    outcome = await perform(app, { kind: r.kind, command: r.command, cwd: r.cwd, path: r.path, timeoutMs: r.timeout_ms }, r.dork_id);
   } catch (e) {
     outcome = { ok: false, exitCode: null, output: null, truncated: false, error: e instanceof Error ? e.message.slice(0, 300) : "failed" };
   }
+  holdImages(app, requestId, outcome.images);
   app.db.tx(() => finish(app, requestId, outcome));
+}
+
+/** Does what was asked: a command, a read, or a Cua Driver call in the session's own connection (`session`). */
+function perform(app: App, r: { kind: LocalKind; command?: string | null; cwd?: string | null; path?: string | null; timeoutMs: number }, session: string): Promise<Outcome> | Outcome {
+  if (r.kind === "computer") return runComputer(session, r.command!, r.timeoutMs);
+  return r.kind === "run" ? runCommand(r.command!, r.cwd!, r.timeoutMs) : readText(app, r.path!);
 }
 
 function finish(app: App, requestId: string, o: Outcome) {
@@ -516,6 +563,7 @@ export interface RemoteRunView {
   output?: string;
   truncated?: boolean;
   error?: string;
+  images?: ComputerImage[];
 }
 
 const remoteView = (runId: string, r: RemoteRun): RemoteRunView => {
@@ -527,6 +575,7 @@ const remoteView = (runId: string, r: RemoteRun): RemoteRunView => {
     exitCode: o.exitCode,
     ...(o.output !== null ? { output: o.output, truncated: o.truncated } : {}),
     ...(o.error ? { error: o.error } : {}),
+    ...(o.images?.length ? { images: o.images } : {}),
   };
 };
 
@@ -555,7 +604,9 @@ export function remoteLocal(app: App, args: Record<string, unknown>): { status: 
   void (async () => {
     let o: Outcome;
     try {
-      o = ask.kind === "run" ? await runCommand(ask.command!, ask.cwd!, ask.timeoutS * 1000) : readText(app, ask.path!);
+      // A cloud session's computer calls share one Cua connection per session (`session`: its id on the cloud).
+      const session = `cloud:${typeof args.session === "string" ? args.session.slice(0, 100) : "default"}`;
+      o = await perform(app, { kind: ask.kind, command: ask.command, cwd: ask.cwd, path: ask.path, timeoutMs: ask.timeoutS * 1000 }, session);
     } catch (e) {
       o = { ok: false, exitCode: null, output: null, truncated: false, error: e instanceof Error ? e.message.slice(0, 300) : "failed" };
     }

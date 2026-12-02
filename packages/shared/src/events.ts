@@ -8,8 +8,11 @@ import { draftChanges } from "./buildDiff.ts";
 
 export const dorkState = z.enum(["creating", "working", "idle", "sleeping", "waking", "error"]);
 
-/** What an agent may ask to do on the owner's computer: run a shell command, or read one text file. */
-export const localKind = z.enum(["run", "read"]);
+/**
+ * What an agent may ask to do on the owner's computer: run a shell command, read one text file, or call one Cua Driver tool (`computer`,
+ * its `command` is the tool name then its arguments as JSON).
+ */
+export const localKind = z.enum(["run", "read", "computer"]);
 export type LocalKind = z.infer<typeof localKind>;
 
 export const turnOutcome = z.enum(["done", "stopped", "failed"]);
