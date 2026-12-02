@@ -1,3 +1,4 @@
+import { MountedDialog } from '../MountedDialog'
 import { useState } from 'react'
 import { SettingsCodeInput } from '../settings/kit/fields'
 import { SettingsDialogHeader } from '../settings/kit/dialog'
@@ -5,7 +6,7 @@ import type { BuildVarView, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
-import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { usePending } from '../../lib/pending'
 
@@ -20,7 +21,7 @@ export function VarDialog({ build, variable, onClose }: { build: BuildView; vari
   const [buildTime, setBuildTime] = useState(variable?.buildTime ?? false)
   const { run, pending, error } = usePending()
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <form
           className="contents"
@@ -76,6 +77,6 @@ export function VarDialog({ build, variable, onClose }: { build: BuildView; vari
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }

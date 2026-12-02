@@ -18,7 +18,9 @@ import { commentThreads, type CommentAnchor, type CommentView } from '@dorks/sha
 import type { DorksClient, QueryState, Store } from '@dorks/client'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { Button, buttonVariants } from '@dorks/ui/button'
-import type { Names, ThreadActions } from './preview/CommentThread'
+import type { Names } from './preview/CommentThread'
+import { threadActions } from './preview/threadActions'
+import { listenForEscape, useEscape } from '../lib/useEscape'
 import { ProviderIcon, type AgentProvider } from './ChatComposer'
 import { PreviewMarks, useSize } from './preview/PreviewMarks'
 import { MARGIN, RULER, Rulers } from './preview/Rulers'
@@ -191,7 +193,6 @@ function useSameOriginPicker(frame: React.RefObject<HTMLIFrameElement | null>, s
       e.preventDefault()
       e.stopPropagation()
     }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && done()
     const onLeave = () => setBox(null)
     const cursor = doc.documentElement.style.cursor
     doc.documentElement.style.cursor = 'crosshair'
@@ -199,8 +200,8 @@ function useSameOriginPicker(frame: React.RefObject<HTMLIFrameElement | null>, s
     doc.addEventListener('click', onClick, true)
     doc.addEventListener('mousedown', block, true)
     doc.addEventListener('mouseleave', onLeave)
-    doc.addEventListener('keydown', onKey)
-    window.addEventListener('keydown', onKey)
+    const stopFrameEscape = listenForEscape(doc, done)
+    const stopWindowEscape = listenForEscape(window, done)
     return () => {
       setBox(null)
       doc.documentElement.style.cursor = cursor
@@ -208,8 +209,8 @@ function useSameOriginPicker(frame: React.RefObject<HTMLIFrameElement | null>, s
       doc.removeEventListener('click', onClick, true)
       doc.removeEventListener('mousedown', block, true)
       doc.removeEventListener('mouseleave', onLeave)
-      doc.removeEventListener('keydown', onKey)
-      window.removeEventListener('keydown', onKey)
+      stopFrameEscape()
+      stopWindowEscape()
     }
   }, [on, loaded, frame, stage, done, onGrab])
   return box
@@ -223,7 +224,7 @@ function usePreviewComments(
   overlay: Overlay,
   tools: boolean,
   showComments: boolean,
-  setActive: (f: (a: string | null) => string | null) => void,
+  setActive: React.Dispatch<React.SetStateAction<string | null>>,
 ) {
   const all = useMaybe<CommentView[]>(useMemo(() => (client && session ? client.comments(session.id) : null), [client, session?.id])) // eslint-disable-line react-hooks/exhaustive-deps
   const threads = useMemo(() => commentThreads(all ?? []).filter((t) => port === undefined || t.root.port === port), [all, port])
@@ -240,20 +241,7 @@ function usePreviewComments(
     )
   }, [tools, open, setMarks])
   const shown = useMemo(() => (showComments ? open.flatMap((thread) => (rects.get(thread.root.id) ? [{ thread, rects: rects.get(thread.root.id)! }] : [])) : []), [open, rects, showComments])
-  const id = session?.id ?? ''
-  const actions: ThreadActions = {
-    reply: (thread, body) => client!.actions.replyComment(id, thread, body),
-    resolve: async (thread, resolved) => {
-      await client!.actions.changeComment(id, thread, { resolved })
-      if (resolved) setActive(() => null)
-    },
-    edit: (comment, body) => client!.actions.changeComment(id, comment, { body }),
-    remove: async (comment) => {
-      await client!.actions.deleteComment(id, comment)
-      setActive((a) => (a === comment ? null : a))
-    },
-  }
-  return { threads, open, shown, actions }
+  return { shown, actions: threadActions(client!, session?.id ?? '', setActive) }
 }
 
 /** Draws a rectangle over the page; `onDrawn` gets it (in the frame's viewport) once it is big enough to mean something. */
@@ -482,6 +470,8 @@ export function PreviewBrowser({
   const [showComments, setShowComments] = useState(true)
   const [rulers, setRulers] = useState(false)
   const [problem, setProblem] = useState('')
+  const closeDraft = () => setDraft(null)
+  const stopDrawing = () => setDrawing(false)
 
   const overlay = useOverlay(frame, current, reloads, (p) => {
     // One element tool: the pick opens a comment on it.
@@ -508,16 +498,11 @@ export function PreviewBrowser({
   useEffect(() => {
     if (tools) track(rulers)
   }, [tools, rulers, track])
-  useEffect(() => {
-    if (!drawing) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDrawing(false)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [drawing])
+  useEscape(drawing, stopDrawing)
 
   /** A drawn area becomes a comment on it: its screenshot is uploaded now, the comment box opens beside it. */
   const capture = async (rect: Rect) => {
-    setDrawing(false)
+    stopDrawing()
     setCapturing(true)
     setProblem('')
     try {
@@ -535,13 +520,13 @@ export function PreviewBrowser({
 
   const activeTool = activeToolOf({ drawing: drawing || capturing, picking: overlay.picking, intent, sameOriginPicking })
   const onTool = (tool: Tool) => {
-    setDraft(null)
+    closeDraft()
     if (!tools) return setSameOriginPicking((p) => !p)
     if (tool === 'capture') {
       overlay.pick(null)
       return setDrawing((d) => !d)
     }
-    setDrawing(false)
+    stopDrawing()
     if (activeTool === tool) return overlay.pick(null)
     overlay.pick(tool === 'text' ? 'text' : 'element')
   }
@@ -586,7 +571,7 @@ export function PreviewBrowser({
               setActive={setActive}
               draft={onScreen(draft, view.scale)}
               onDraftSend={(body) => client!.actions.addComment(session!.id, { body, anchor: draft!.anchor, port: server.port ?? 0 })}
-              onDraftClose={() => setDraft(null)}
+              onDraftClose={closeDraft}
             >
               <HoverOutline box={hoverOnScreen(overlay.hover, sameOriginBox, view.scale)} />
             </PreviewMarks>

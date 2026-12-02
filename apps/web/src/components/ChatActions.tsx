@@ -1,3 +1,4 @@
+import { MountedDialog } from './MountedDialog'
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import {
@@ -20,7 +21,7 @@ import type { Dork } from '@dorks/client'
 import { useDork, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@dorks/ui/dropdown-menu'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
@@ -257,7 +258,7 @@ function RenameDialog({ id, title, onClose }: { id: string; title: string; onClo
     if (next && next !== title) void actions.renameDork(id, next).catch(fail('rename the chat'))
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <form
           className="contents"
@@ -278,7 +279,7 @@ function RenameDialog({ id, title, onClose }: { id: string; title: string; onClo
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
 
@@ -288,7 +289,7 @@ function DeleteDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { search } = useLocation()
   const [deleting, setDeleting] = useState(false)
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <DialogHeader className="gap-2">
           <DialogTitle className="text-sm font-medium">Delete this chat?</DialogTitle>
@@ -318,7 +319,7 @@ function DeleteDialog({ id, onClose }: { id: string; onClose: () => void }) {
           </Button>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
 
@@ -335,7 +336,7 @@ function FeedbackDialog({ id, onClose }: { id: string; onClose: () => void }) {
     onClose()
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <form
           className="contents"
@@ -375,7 +376,7 @@ function FeedbackDialog({ id, onClose }: { id: string; onClose: () => void }) {
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
 

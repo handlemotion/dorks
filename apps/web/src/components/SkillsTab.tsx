@@ -1,10 +1,11 @@
+import { MountedDialog } from './MountedDialog'
 import { useEffect, useState } from 'react'
 import { BookOpenIcon, CheckIcon, PlusIcon } from 'lucide-react'
 import type { SkillResolution, SkillView } from '@dorks/client'
 import { useDorksClient, useSkills } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { usePending } from '../lib/pending'
@@ -158,7 +159,7 @@ export function AddSkillDialog({ initial, onClose }: { initial?: string; onClose
     })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent>
         <form
           className="flex max-h-[85vh] flex-col"
@@ -220,7 +221,7 @@ export function AddSkillDialog({ initial, onClose }: { initial?: string; onClose
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }
 

@@ -1,7 +1,8 @@
+import { MountedDialog } from './MountedDialog'
 import { useState, type RefObject } from 'react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Input } from '@dorks/ui/input'
 import { EmptyState } from './EmptyState'
 
@@ -58,7 +59,7 @@ export function SessionGroupsDialog({
   ].filter(({ options }) => options.length > 0)
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <MountedDialog onClose={onClose}>
       <DialogContent finalFocus={menuRef} className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <DialogHeader>
           <DialogTitle>Customize sidebar</DialogTitle>
@@ -103,6 +104,6 @@ export function SessionGroupsDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+    </MountedDialog>
   )
 }

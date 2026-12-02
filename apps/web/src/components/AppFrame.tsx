@@ -7,6 +7,7 @@ import { AppSidebar } from './AppSidebar'
 import { SIDEBAR_WIDTH } from './sidebarChrome'
 import { TITLEBAR_START, WindowControls } from './WindowControls'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
+import { useEscape } from '../lib/useEscape'
 import { setSidebarGlass } from '../lib/desktop'
 
 /**
@@ -38,6 +39,10 @@ function Frame({ sidebar }: { sidebar: ReactNode }) {
   const [peek, setPeek] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   const cancel = useCallback(() => window.clearTimeout(timer.current), [])
+  const closePeek = useCallback(() => {
+    cancel()
+    setPeek(false)
+  }, [cancel])
   const show = useCallback(() => {
     cancel()
     if (enabled) setPeek(true)
@@ -47,22 +52,16 @@ function Frame({ sidebar }: { sidebar: ReactNode }) {
     timer.current = window.setTimeout(function close() {
       // A menu opened from the sidebar (the org switcher, a row's context menu) lives in a portal outside it: stay until it closes.
       if (document.querySelector('[role="menu"]')) timer.current = window.setTimeout(close, PEEK_LINGER)
-      else setPeek(false)
+      else closePeek()
     }, PEEK_LINGER)
-  }, [cancel])
+  }, [cancel, closePeek])
   useEffect(() => cancel, [cancel])
   // Opening the sidebar for real, or moving to another page, ends the peek.
   const { pathname, searchStr } = useLocation()
   useEffect(() => {
-    cancel()
-    setPeek(false)
-  }, [enabled, pathname, searchStr, cancel])
-  useEffect(() => {
-    if (!peek) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPeek(false)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [peek])
+    closePeek()
+  }, [enabled, pathname, searchStr, closePeek])
+  useEscape(peek, closePeek)
   const shown = peek && enabled
   return (
     <>

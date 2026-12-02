@@ -1,7 +1,7 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { commentThreads, type CommentAnchor, type CommentThread, type CommentView } from '@dorks/shared'
 import { useOptionalDorksClient } from '@dorks/client/react'
-import type { ThreadActions } from './preview/CommentThread'
+import { threadActions } from './preview/threadActions'
 import { namesOf, useMaybe, type PreviewSession } from './PreviewBrowser'
 
 // Comments on images: the preview's comment threads (components/preview/), anchored on a point or an area of one of the session's
@@ -18,7 +18,7 @@ export function ImageCommentsProvider({ session, children }: { session: PreviewS
 export type ImageAnchor = Extract<CommentAnchor, { kind: 'image' }>
 
 /** The open threads on one image (by its `dorks-image` id) and how to write them; null where images cannot be commented on. */
-export function useImageComments(imageId: string | undefined) {
+export function useImageComments(imageId: string | undefined, setActive: Dispatch<SetStateAction<string | null>>) {
   const session = useContext(SessionContext)
   const client = useOptionalDorksClient()
   const live = session && client ? client : null
@@ -27,16 +27,10 @@ export function useImageComments(imageId: string | undefined) {
   const threads = useMemo<CommentThread[]>(() => commentThreads(all ?? [], false).filter((t) => t.root.anchor?.kind === 'image' && t.root.anchor.image === imageId), [all, imageId])
   if (!live || !session || !imageId) return null
   const id = session.id
-  const actions: ThreadActions = {
-    reply: (thread, body) => live.actions.replyComment(id, thread, body),
-    resolve: (thread, resolved) => live.actions.changeComment(id, thread, { resolved }),
-    edit: (comment, body) => live.actions.changeComment(id, comment, { body }),
-    remove: (comment) => live.actions.deleteComment(id, comment),
-  }
   return {
     threads,
     names: namesOf(settings?.github.login, session),
-    actions,
+    actions: threadActions(live, id, setActive),
     add: (anchor: ImageAnchor, body: string) => live.actions.addComment(id, { body, anchor }),
   }
 }
