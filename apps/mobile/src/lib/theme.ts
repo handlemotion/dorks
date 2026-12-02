@@ -4,9 +4,7 @@ import { useColorScheme } from "react-native";
 // 400 and 500 weights only. The theme follows the phone's light or dark setting.
 
 const light = {
-  background: "#ffffff",
-  /** The sidebar under the sliding app, and filled rows. */
-  app: "#f2f2f2",
+  background: "#fafafa",
   /** A raised card on the page: the merge card. */
   card: "#f5f5f5",
   text: "#0a0a0a",
@@ -25,8 +23,7 @@ const light = {
   merged: "#8250df",
   closed: "#cf222e",
   draft: "#737373",
-  /** Sign-in (ported from Wok's iOS sign-in): its canvas, raised controls, their edge, quiet ink and the primary button. */
-  welcome: "#fafafa",
+  /** Opaque raised controls, including the composer and sign-in fields. */
   surface: "#ffffff",
   border: "#e8e8e8",
   subtle: "#a6a6a6",
@@ -36,7 +33,6 @@ const light = {
 
 const dark: typeof light = {
   background: "#0a0a0a",
-  app: "#171717",
   card: "#1f1f1f",
   text: "#fafafa",
   muted: "#a1a1a1",
@@ -53,7 +49,6 @@ const dark: typeof light = {
   merged: "#a371f7",
   closed: "#f85149",
   draft: "#a1a1a1",
-  welcome: "#0a0a0a",
   surface: "#171717",
   border: "rgba(255,255,255,0.1)",
   subtle: "#737373",

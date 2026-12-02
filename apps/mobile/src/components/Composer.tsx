@@ -2,10 +2,10 @@ import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Button, Host, Image as UIImage, Menu } from "@expo/ui/swift-ui";
+import { accessibilityLabel, background, contentShape, frame, shapes } from "@expo/ui/swift-ui/modifiers";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
 import { ActionSheetIOS, ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { GlassCapsule } from "@/components/Glass";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { useWorkspace } from "@/lib/workspaces";
@@ -13,13 +13,15 @@ import { radius, type as size, useColors } from "@/lib/theme";
 
 type Attachment = { key: string; uri: string; name: string; id?: string; failed?: boolean };
 
+const ACTION_SIZE = 36;
+const ACTION_TARGET = 44;
+
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: Attachment[]) =>
   [text.trim(), ...images.filter((i) => i.id).map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
 
 /**
- * The glass composer: a + menu (photos, and `menu`: repository, model, build), the text, and a round button that sends, or stops
- * while the agent works and nothing is typed. While a turn runs, a tap sends now (steering it); a long press offers to queue it.
+ * While a turn runs, a tap sends now (steering it) and a long press offers to queue it.
  */
 export function Composer({
   busy,
@@ -87,12 +89,13 @@ export function Composer({
     ActionSheetIOS.showActionSheetWithOptions({ options: ["Queue", "Cancel"], cancelButtonIndex: 1 }, (i) => i === 0 && void deliver(onQueue));
   };
 
-  const stop = busy && !ready && onStop;
+  const stop = busy && !ready && !sending ? onStop : undefined;
+  const disabled = !stop && !ready;
   return (
     <View style={s.root}>
       {above}
       {error && <Text style={[s.error, { color: c.danger }]}>{error}</Text>}
-      <GlassCapsule style={s.glass}>
+      <View style={[s.composer, { backgroundColor: c.surface, borderColor: c.border }]}>
         {images.length > 0 && (
           <View style={s.images}>
             {images.map((i) => (
@@ -102,48 +105,60 @@ export function Composer({
             ))}
           </View>
         )}
-        <View style={s.row}>
-          <View style={s.side}>
-            <Host matchContents>
-              <Menu label={<UIImage systemName="plus" size={20} color={c.text} />}>
-                <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
-                {menu}
-              </Menu>
-            </Host>
-          </View>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Ask anything"
-            placeholderTextColor={c.muted}
-            multiline
-            style={[s.input, { color: c.text, textAlign: text ? "left" : "center" }]}
-          />
-          {stop || ready || sending ? (
-            <Pressable
-              onPress={() => (stop ? onStop() : ready && void deliver(onSend))}
-              onLongPress={busy ? queueMenu : undefined}
-              accessibilityLabel={stop ? "Stop" : "Send"}
-              style={[s.send, { backgroundColor: c.brand }]}
+        <TextInput value={text} onChangeText={setText} placeholder="Ask anything" placeholderTextColor={c.muted} accessibilityLabel="Message" multiline style={[s.input, { color: c.text }]} />
+        <View style={s.actions}>
+          <Host matchContents>
+            <Menu
+              modifiers={[accessibilityLabel("Composer options")]}
+              label={
+                <UIImage
+                  systemName="plus"
+                  size={18}
+                  color={c.text}
+                  modifiers={[
+                    frame({ width: ACTION_SIZE, height: ACTION_SIZE }),
+                    background(c.fill, shapes.circle()),
+                    frame({ width: ACTION_TARGET, height: ACTION_TARGET }),
+                    contentShape(shapes.rectangle()),
+                  ]}
+                />
+              }
             >
-              {sending ? <ActivityIndicator size="small" color={c.onBrand} /> : <SymbolView name={stop ? "stop.fill" : "arrow.up"} size={stop ? 13 : 16} weight="semibold" tintColor={c.onBrand} />}
-            </Pressable>
-          ) : (
-            <View style={s.side} />
-          )}
+              <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
+              {menu}
+            </Menu>
+          </Host>
+          <Pressable
+            disabled={disabled}
+            onPress={() => (stop ? stop() : void deliver(onSend))}
+            onLongPress={busy && onQueue ? queueMenu : undefined}
+            accessibilityRole="button"
+            accessibilityLabel={stop ? "Stop" : "Send"}
+            accessibilityState={{ disabled, busy: sending }}
+            style={s.actionTarget}
+          >
+            <View style={[s.action, { backgroundColor: disabled ? c.fill : c.text }]}>
+              {sending ? (
+                <ActivityIndicator size="small" color={c.muted} />
+              ) : (
+                <SymbolView name={stop ? "stop.fill" : "arrow.up"} size={stop ? 13 : 18} weight="semibold" tintColor={disabled ? c.muted : c.surface} style={disabled ? s.disabledIcon : undefined} />
+              )}
+            </View>
+          </Pressable>
         </View>
-      </GlassCapsule>
+      </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 6, gap: 8 },
-  glass: { borderRadius: 22, paddingHorizontal: 6, paddingVertical: 4 },
-  row: { flexDirection: "row", alignItems: "center", gap: 4 },
-  side: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-  input: { flex: 1, fontSize: size.message, lineHeight: 20, maxHeight: 160, paddingTop: 7, paddingBottom: 7 },
-  send: { width: 32, height: 32, borderRadius: 16, marginHorizontal: 2, alignItems: "center", justifyContent: "center" },
+  composer: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 7, paddingTop: 6, paddingBottom: 3 },
+  input: { fontSize: size.message, lineHeight: 22, minHeight: 40, maxHeight: 160, paddingHorizontal: 8, paddingVertical: 9, textAlign: "left" },
+  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  actionTarget: { width: ACTION_TARGET, height: ACTION_TARGET, alignItems: "center", justifyContent: "center" },
+  action: { width: ACTION_SIZE, height: ACTION_SIZE, borderRadius: ACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
+  disabledIcon: { opacity: 0.45 },
   images: { flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 6 },
   thumb: { width: 56, height: 56, borderRadius: radius.control, borderWidth: 1 },
   error: { fontSize: size.small, paddingHorizontal: 8 },

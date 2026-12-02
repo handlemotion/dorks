@@ -58,7 +58,7 @@ export function Shell({ sidebar, children }: { sidebar: ReactNode; children: Rea
 
   return (
     <Ctx.Provider value={value}>
-      <View style={[s.fill, { backgroundColor: c.app }]}>
+      <View style={[s.fill, { backgroundColor: c.background }]}>
         <Animated.View style={[s.sidebar, { width: travel }, under]} pointerEvents={isOpen ? "auto" : "none"}>
           {sidebar}
         </Animated.View>

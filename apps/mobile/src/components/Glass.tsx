@@ -16,7 +16,7 @@ export function GlassIconButton({ icon, label, onPress, size = 44 }: { icon: SFS
   );
 }
 
-/** A Liquid Glass capsule around anything: the composer, the PR pills. */
+/** A Liquid Glass capsule for the PR pills. */
 export function GlassCapsule({ children, style, interactive }: { children: ReactNode; style?: StyleProp<ViewStyle>; interactive?: boolean }) {
   return (
     <GlassView isInteractive={interactive} style={style}>

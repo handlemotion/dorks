@@ -143,9 +143,9 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
 - **Shell**: a top-left glass menu button slides the whole app to the right and reveals the sidebar underneath (a pan from the left
   edge does the same): New chat, the chat list (the desktop sidebar's sessions), and links to Chat, Customize and Settings.
 - **Tabs**: a compact bar of three icons at the centre: **Chat**, **Plugins** (skills, MCP servers, connected apps) and **Automations** (on or off, run now, the last run). Builds comes later.
-- **Chat**: the empty state greets ("Good morning", "What are we tackling today?") above the composer. The composer is glass with
-  `+` (photo library, attaches images through `POST /api/images`), the text, and send; under it the repository, model (any of
-  `settings.claudeModels`, effort included) and build (any of `/api/builds`) as native menus. A thread is the desktop's: the same
+- **Chat**: the empty state greets ("Good morning", "What are we tackling today?") above the composer. The app shares the sign-in
+  canvas, with an opaque white composer in light mode and a dark raised surface in dark mode. Text sits above the send button and
+  the native `+` menu for photos, repository, model and build. A thread is the desktop's: the same
   folded blocks (`fold` from `@dorks/shared`), final answers shown and turns folded behind "Worked for 2m 14s", queued messages,
   Stop while it works, and model selection. The thread renders to-do, machine change and build, Verification, preview, ship, merge
   request, secure input, computer access and crew cards. Secure inputs can be answered on the Worker. A pending merge request opens
