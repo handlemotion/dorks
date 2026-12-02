@@ -16,7 +16,6 @@ type HeaderProps = {
   titleActions?: ReactNode
   actions?: ReactNode
   chatMaterial?: boolean
-  showDivider?: boolean
 }
 
 export function PageHeader(props: HeaderProps) {
@@ -29,12 +28,12 @@ function DesktopHeader(props: HeaderProps) {
   return <Header {...props} roomForSidebar={!open || isMobile} />
 }
 
-function Header({ title, leading, parent, titleActions, actions, chatMaterial, showDivider = true, roomForSidebar }: HeaderProps & { roomForSidebar?: boolean }) {
+function Header({ title, leading, parent, titleActions, actions, chatMaterial, roomForSidebar }: HeaderProps & { roomForSidebar?: boolean }) {
   return (
     // While the sidebar is hidden, the floating title bar controls (AppFrame) sit over the header's start, so the title begins after them.
     <header
       data-tauri-drag-region
-      className={`flex h-12 shrink-0 items-center gap-0.5 pr-3 ${leading ? 'pl-2' : 'pl-5'} ${chatMaterial ? 'chat-header-material' : showDivider ? 'border-b border-border' : ''}`}
+      className={`flex h-12 shrink-0 items-center gap-0.5 pr-3 ${leading ? 'pl-2' : 'pl-5'} ${chatMaterial ? 'chat-header-material' : 'border-b border-border'}`}
       style={roomForSidebar ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}
     >
       {leading && <div className="mr-1 flex shrink-0 items-center">{leading}</div>}

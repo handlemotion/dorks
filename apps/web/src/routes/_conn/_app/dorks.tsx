@@ -615,7 +615,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       </p>
     )
   const crew = dork.mode === 'nerd'
-  const chatMaterial = hasChatMaterial(dork, loading)
+  const chatMaterial = !phone && hasChatMaterial(dork, loading)
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>
     hasDetails && !crew
@@ -657,7 +657,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
         <ThreadLayout phone={phone} details={details} open={detailsOpen} onOpen={setDetailsOpen}>
           <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-            <ThreadHeader dork={dork} phone={phone} chatMaterial={chatMaterial} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />
+            {!phone && <ThreadHeader dork={dork} chatMaterial={chatMaterial} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />}
             <CodexModelForm dork={dork} />
             {loading ? (
               <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
@@ -682,18 +682,17 @@ function Thread({ dorkId }: { dorkId: string }) {
   )
 }
 
-function ThreadHeader({ dork, phone, chatMaterial, detailsOpen, onShowDetails }: { dork: DorkView; phone: boolean; chatMaterial: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
+function ThreadHeader({ dork, chatMaterial, detailsOpen, onShowDetails }: { dork: DorkView; chatMaterial: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
   return (
     <PageHeader
       leading={<ChatMenu dork={dork} />}
       chatMaterial={chatMaterial}
-      showDivider={!phone}
       parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
       title={dork.mode === 'nerd' && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
       actions={
         <>
           <ChatPeople chat={dork} />
-          {!detailsOpen && <ShowDetailsButton phone={phone} onClick={onShowDetails} />}
+          {!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />}
         </>
       }
     />

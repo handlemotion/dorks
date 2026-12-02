@@ -2,4 +2,4 @@
 "@dorks/desktop": patch
 ---
 
-On iPhone, the chat tab bar fades into the conversation and uses a solid fill for the selected tab. The chat actions menu opens from the left of the conversation header.
+On iPhone, the chat title lives in the tab strip. Tabs scroll under the fixed Chats and New tab buttons, and the bar fades into the conversation.
