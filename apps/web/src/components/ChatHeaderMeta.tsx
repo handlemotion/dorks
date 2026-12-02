@@ -1,58 +1,30 @@
-import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, CopyIcon, GitBranchIcon, ListChecksIcon, type LucideIcon } from 'lucide-react'
+import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, GitPullRequestIcon, ListChecksIcon, type LucideIcon } from 'lucide-react'
 import type { SubscriptionView } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
-import { Logo, LOGOS } from '@dorks/ui/logo'
-import { copyText } from '../lib/contextMenu'
 import { openExternal } from '../lib/desktop'
 import type { ProgressTask } from '../lib/progress'
 import { BAR_BUTTON } from './PreviewBrowser'
 import { PrIcon } from './PrStatus'
 import type { DorkView } from './SessionChat'
 import { Tip } from './Tip'
+import { ChatProperties } from './ChatProperties'
 
 /**
- * The right side of the chat header: where the session works (its branch, with its repository a click away) and what it is tracking
- * (the agent's to-do list and the pull requests it watches). Each is one quiet button that opens a menu; nothing shows that the
- * session does not have.
+ * The right side of the chat header: what the session is tracking (the agent's to-do list and the pull requests it watches), then its
+ * Properties (who is in it, where it works, what its agent is given). Each is one quiet button that opens a menu.
  */
 export function ChatHeaderMeta({ dork, tasks, subscriptions }: { dork: DorkView; tasks: readonly ProgressTask[]; subscriptions?: readonly SubscriptionView[] }) {
   const prs = trackedPrs(dork, subscriptions)
   return (
     <div className="flex min-w-0 shrink items-center gap-0.5">
-      {dork.repo && dork.branch && <BranchMenu repo={dork.repo} branch={dork.branch} />}
       {(tasks.length > 0 || prs.length > 0) && <TrackingMenu tasks={tasks} prs={prs} />}
+      <ChatProperties dork={dork} />
     </div>
   )
 }
 
 const META_BUTTON = `${BAR_BUTTON} h-[30px] w-auto! min-w-0 gap-1.5 px-2 text-sm font-normal`
-
-function BranchMenu({ repo, branch }: { repo: string; branch: string }) {
-  return (
-    <DropdownMenu>
-      <Tip label={repo}>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className={META_BUTTON} aria-label={`Branch ${branch} in ${repo}`} />}>
-          <GitBranchIcon />
-          <span className="max-w-44 truncate">{branch}</span>
-        </DropdownMenuTrigger>
-      </Tip>
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{repo}</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => copyText(branch, 'Branch name copied')}>
-            <CopyIcon />
-            Copy branch name
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openExternal(`https://github.com/${repo}`)}>
-            <Logo {...LOGOS.github} className="size-4 shrink-0" />
-            Open on GitHub
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
 
 type TrackedPr = { url: string; repo: string; number: number; title?: string; state?: 'open' | 'merged' | 'closed'; subscribed: boolean }
 
@@ -83,7 +55,8 @@ function TrackingMenu({ tasks, prs }: { tasks: readonly ProgressTask[]; prs: Tra
     <DropdownMenu>
       <Tip label="To-dos and pull requests">
         <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className={`${META_BUTTON} tabular-nums`} aria-label={summary} />}>
-          <ListChecksIcon />
+          {/* With no to-dos it only tracks pull requests, so it shows a pull request, not a checklist. */}
+          {tasks.length > 0 ? <ListChecksIcon /> : <GitPullRequestIcon />}
           {tasks.length > 0 ? (
             <span>
               {done}/{tasks.length}

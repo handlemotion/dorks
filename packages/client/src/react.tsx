@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import {
   toAppError,
+  type DorkProperties,
   type McpServerView,
   type LocalSkill,
   type SkillView,
@@ -100,6 +101,11 @@ export function usePresence(dorkId: string): Person[] {
     return () => client.viewing(null);
   }, [client, dorkId]);
   return useStore(client.presenceStore).get(dorkId) ?? NO_VIEWERS;
+}
+
+/** Who looks at `dorkId` now, without saying this client shows it (`usePresence` does that, once per open chat). */
+export function useViewers(dorkId: string): Person[] {
+  return useStore(useDorksClient().presenceStore).get(dorkId) ?? NO_VIEWERS;
 }
 
 export function useSettings(): Settings | undefined {
@@ -232,6 +238,11 @@ export function useWorkspaceTree(dorkId: string, root: string): QueryState<Works
 /** The session's checkout against its fork point, uncommitted edits included (the Changes tab before a pull request). */
 export function useWorkingChanges(dorkId: string): QueryState<WorkingChanges> {
   return useStore(useDorksClient().workingChanges(dorkId));
+}
+
+/** The chat's Properties menu: where its agent works and the tools it is given. */
+export function useDorkProperties(dorkId: string): QueryState<DorkProperties> {
+  return useStore(useDorksClient().properties(dorkId));
 }
 
 export function useSubscriptions(dorkId: string): SubscriptionView[] | undefined {

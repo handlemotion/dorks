@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { Effect, Schema } from "effect";
 import { getDorkView, owned } from "../../services/dorks";
 import * as subs from "../../services/subscriptions";
+import { dorkProperties } from "../../services/properties";
 import { body, ok, service } from "../route";
 import { drive, handler, id, type Routes } from "./shared";
 
@@ -15,6 +16,11 @@ export const subscriptionRoutes: Routes = (api, app) => {
     "/api/dorks/:id/subscriptions",
     // Merged and closed ones too (they stay in the session's list); the agent's bridge sees only live ones.
     on((c) => service((a) => c.json(getDorkView(a, id(c)) ? subs.sessionSubscriptionViews(a, id(c)) : []))),
+  );
+  // The chat's Properties menu: where its agent works and the tools it is given (services/properties.ts).
+  api.get(
+    "/api/dorks/:id/properties",
+    on((c) => service((a) => c.json(dorkProperties(a, id(c))))),
   );
   api.post(
     "/api/dorks/:id/subscriptions",

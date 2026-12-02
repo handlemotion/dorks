@@ -8,6 +8,7 @@ export * from "./builds.ts";
 export * from "./buildDiff.ts";
 export * from "./pullRequest.ts";
 export * from "./mcp.ts";
+export * from "./properties.ts";
 export * from "./crew.ts";
 export * from "./modes.ts";
 export * from "./location.ts";
