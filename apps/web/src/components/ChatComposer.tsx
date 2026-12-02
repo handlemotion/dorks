@@ -22,7 +22,8 @@ import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
 import { usePhoneDictation } from '../phone/dictation'
-import { COMPOSER_PILL, PhoneComposerActions } from './PhoneComposerActions'
+import { PHONE_COMPOSER_OUTLINE, PhoneComposerActions } from './PhoneComposerActions'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@dorks/ui/sheet'
 import { rememberEffort, startingEffort } from '../lib/effort'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity'
@@ -74,8 +75,8 @@ function EffortBars({ level }: { level: number }) {
     </svg>
   )
 }
-/** The main button (send or stop): a 36 × 28 pill in the foreground colour (black, white in dark). Disabled: a quiet grey fill with a dimmed arrow. */
-const MAIN = 'h-7 w-9 rounded-full bg-foreground text-background hover:bg-foreground/85 [&_svg]:size-3.5 disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
+/** Send and Stop use the foreground fill. A disabled Send has a quiet grey fill and a dimmed arrow. */
+const MAIN = 'rounded-full bg-foreground text-background hover:bg-foreground/85 [&_svg]:size-3.5 disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
 const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 const DEFAULT = 'default'
 /** The model a new session starts on when nothing else is chosen: Opus, the family's current version. */
@@ -360,12 +361,13 @@ function SendArrow() {
 
 function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onStop?: () => void; isNewSession: boolean; pending: boolean; canSend: boolean; canQueue: boolean }) {
   const phone = usePhoneThread()
+  const style = `${MAIN} ${phone ? 'h-8 w-10 transition-none hover:bg-foreground' : 'h-7 w-9'}`
   const showQueueShortcut = canQueue && !phone
   // While the agent works the button is Stop, until there is something to send: then it sends now, steering the turn.
   if (onStop && !canSend) {
     return (
       <Tip label="Stop agent">
-        <InputGroupButton size="icon-sm" variant="default" className={MAIN} aria-label="Stop agent" onClick={onStop}>
+        <InputGroupButton size="icon-sm" variant="default" className={style} aria-label="Stop agent" onClick={onStop}>
           <SquareIcon className="size-3! fill-current" />
         </InputGroupButton>
       </Tip>
@@ -387,7 +389,7 @@ function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onSt
         )
       }
     >
-      <InputGroupButton type="submit" size="icon-sm" variant="default" className={MAIN} aria-label={label} disabled={!canSend}>
+      <InputGroupButton type="submit" size="icon-sm" variant="default" className={style} aria-label={label} disabled={!canSend}>
         {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow />}
       </InputGroupButton>
     </Tip>
@@ -707,7 +709,7 @@ function effortChoice(
 }
 type EffortChoice = NonNullable<ReturnType<typeof effortChoice>>
 
-function EffortMenu({ choice, disabled, insideModel }: { choice: EffortChoice; disabled: boolean; insideModel: boolean }) {
+function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: boolean }) {
   const { efforts, effort, set } = choice
   const label = effort ? effortName(effort) : 'Default'
   return (
@@ -719,11 +721,11 @@ function EffortMenu({ choice, disabled, insideModel }: { choice: EffortChoice; d
             size="sm"
             variant="ghost"
             aria-label={`Effort: ${label}`}
-            className={`h-7 gap-1.5 pe-2 ps-1 text-[13px] text-muted-foreground transition-colors duration-150 motion-reduce:transition-none ${insideModel ? 'w-full justify-between px-2' : ''}`}
+            className="h-7 gap-1.5 pe-2 ps-1 text-[13px] text-muted-foreground transition-colors duration-150 motion-reduce:transition-none"
           />
         }
       >
-        <span>{insideModel ? `Effort: ${label}` : label}</span>
+        <span>{label}</span>
         <ChevronDownIcon className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="Effort">
@@ -740,6 +742,49 @@ function EffortMenu({ choice, disabled, insideModel }: { choice: EffortChoice; d
   )
 }
 
+function ThinkingOptions({ choice }: { choice: EffortChoice }) {
+  const { effort, efforts, set } = choice
+  return (
+    <fieldset className="px-4 pb-3">
+      <legend className="mb-1.5 text-xs text-muted-foreground">Thinking</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {efforts.map((level) => (
+          <InputGroupButton
+            key={level}
+            size="sm"
+            variant="outline"
+            aria-pressed={effort === level}
+            onClick={() => set(level)}
+            className="h-9 px-2.5 transition-none aria-pressed:border-foreground/30 aria-pressed:bg-foreground/[0.08]"
+          >
+            {effortName(level)}
+          </InputGroupButton>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function ModelPickerContent({ phone, children }: { phone: boolean; children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  if (!phone)
+    return (
+      <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
+        {children}
+      </PopoverContent>
+    )
+  return (
+    <SheetContent side="bottom" initialFocus={heading} className="max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)] motion-reduce:transition-none">
+      <SheetHeader className="px-4 pt-5 pb-3">
+        <SheetTitle ref={heading} tabIndex={-1} className="outline-none">
+          Model and thinking
+        </SheetTitle>
+      </SheetHeader>
+      {children}
+    </SheetContent>
+  )
+}
+
 function ModelMenuTrigger({
   provider,
   model,
@@ -747,6 +792,7 @@ function ModelMenuTrigger({
   fast,
   compactCaret,
   phone,
+  thinking,
   disabled,
 }: {
   provider: AgentProvider
@@ -755,32 +801,35 @@ function ModelMenuTrigger({
   fast: boolean
   compactCaret: boolean
   phone: boolean
+  thinking?: string
   disabled: boolean
 }) {
+  const Trigger = phone ? SheetTrigger : PopoverTrigger
   return (
-    <PopoverTrigger
+    <Trigger
       disabled={disabled}
       render={
         <InputGroupButton
           size="sm"
           variant="ghost"
-          aria-label={`Model: ${label}${fast ? ', fast mode' : ''}`}
+          aria-label={`Model: ${label}${fast ? ', fast mode' : ''}${thinking ? `, thinking: ${thinking}` : ''}`}
           title={label}
-          className={`h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none ${phone ? COMPOSER_PILL : ''}`}
+          className={`min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none ${phone ? PHONE_COMPOSER_OUTLINE : 'h-7'}`}
           data-model-trigger
         />
       }
     >
       <ModelTriggerLabel provider={provider} model={model} label={label} />
+      {thinking && <span className="shrink-0 text-xs">{thinking}</span>}
       {fast && <ZapIcon className="fill-current text-muted-foreground" />}
       {compactCaret ? (
         <span aria-hidden data-compact-caret className="-ms-1.5 flex shrink-0 overflow-hidden">
           <ChevronDownIcon className="ms-1.5 size-3.5" />
         </span>
       ) : (
-        <ChevronDownIcon className="size-3.5" />
+        <ChevronDownIcon className={phone ? 'size-3.5 max-[350px]:hidden' : 'size-3.5'} />
       )}
-    </PopoverTrigger>
+    </Trigger>
   )
 }
 
@@ -829,7 +878,7 @@ function ModelControls({
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
-  const effort = effortNow && <EffortMenu choice={effortNow} disabled={disabled} insideModel={phone} />
+  const thinking = phoneThinking(phone, effortNow)
   const short = curated(geminiKnown(provider, choices, catalog))
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
@@ -839,21 +888,30 @@ function ModelControls({
     setOpen(false)
     pickModel(e, { provider, setProvider, models, choices, catalog, searched: !!q })
   }
+  const Picker = phone ? Sheet : Popover
   return (
     <div className="flex min-w-0 items-center">
-      <Popover
+      <Picker
         open={open}
         onOpenChange={(next) => {
           setOpen(next)
           if (next) setQuery('')
         }}
       >
-        <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} fast={fast} compactCaret={!!effortNow && !phone} phone={phone} disabled={disabled} />
-        {/* Styled as the app's dropdown menus (hairline, soft shadow, 32px rows), like the build chooser. */}
-        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
+        <ModelMenuTrigger
+          provider={provider}
+          model={models?.model ?? active?.model}
+          label={shownLabel}
+          fast={fast}
+          compactCaret={!!effortNow && !phone}
+          phone={phone}
+          thinking={thinking}
+          disabled={disabled}
+        />
+        <ModelPickerContent phone={phone}>
+          {thinking && effortNow && <ThinkingOptions choice={effortNow} />}
           <Command shouldFilter={false} loop className="rounded-none bg-transparent p-0">
-            <CommandMenuInput aria-label={search} autoFocus value={query} onValueChange={setQuery} placeholder={`${search}…`} />
-            {phone && !q && <div className="empty:hidden p-1">{effort}</div>}
+            <CommandMenuInput aria-label={search} autoFocus={!phone} value={query} onValueChange={setQuery} placeholder={`${search}…`} />
             {!q && models && provider === 'claude' && <FastModeSetting models={models} offered={fastOffered} fast={fast} />}
             <CommandList className="max-h-80">
               <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">No models match.</CommandEmpty>
@@ -871,12 +929,14 @@ function ModelControls({
             </CommandList>
             {models && !isNewSession && <ModelConfirmation active={active} />}
           </Command>
-        </PopoverContent>
-      </Popover>
-      {!phone && effort}
+        </ModelPickerContent>
+      </Picker>
+      {!phone && effortNow && <EffortMenu choice={effortNow} disabled={disabled} />}
     </div>
   )
 }
+
+const phoneThinking = (phone: boolean, choice?: EffortChoice) => (phone && choice ? (choice.effort ? effortName(choice.effort) : 'Default') : undefined)
 
 function composerLabel(discussion: boolean | undefined, first: boolean) {
   if (discussion) return 'Side chat message'

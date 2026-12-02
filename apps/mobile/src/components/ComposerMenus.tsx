@@ -1,13 +1,26 @@
 import type { AgentModelChoice } from "@dorks/shared";
 import { modelLabel } from "@dorks/shared";
-import { HStack, Image, Menu, Picker, Section, Text as UIText } from "@expo/ui/swift-ui";
-import { accessibilityLabel, background, contentShape, font, foregroundStyle, frame, lineLimit, padding, shapes, tag } from "@expo/ui/swift-ui/modifiers";
-import type { ReactNode } from "react";
-import { useColors } from "@/lib/theme";
-
-// Native composer pickers keep the current value checked.
+import { BottomSheet, Button, HStack, Image, List, Menu, Picker, Section, Spacer, Text as UIText } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  contentShape,
+  font,
+  foregroundStyle,
+  frame,
+  lineLimit,
+  padding,
+  pickerStyle,
+  presentationDragIndicator,
+  shapes,
+  strokeBorder,
+  tag,
+} from "@expo/ui/swift-ui/modifiers";
+import { useState, type ReactNode } from "react";
+import { composerControl, useColors } from "@/lib/theme";
 
 const DEFAULT = "default";
+const thinkingLabel = (effort: string) => (effort === "xhigh" ? "Extra high" : effort.charAt(0).toUpperCase() + effort.slice(1));
 
 export function ModelMenu({
   choices,
@@ -15,57 +28,80 @@ export function ModelMenu({
   effort,
   onChange,
   agent,
-  agentMenu,
+  agentPicker,
 }: {
   choices: AgentModelChoice[];
   model: string | undefined;
   effort: string | undefined;
   onChange: (model: string | null, effort: string | null) => void;
   agent: string;
-  agentMenu: ReactNode;
+  agentPicker: ReactNode;
 }) {
   const c = useColors();
+  const [presented, setPresented] = useState(false);
   const selected = choices.find((m) => m.model === (model ?? DEFAULT));
   const label = selected ? modelLabel(selected).replace(/^Claude /, "") : agent;
   const efforts = selected?.efforts ?? [];
+  const thinking = efforts.length > 0 ? thinkingLabel(effort ?? DEFAULT) : undefined;
   return (
-    <Menu
-      modifiers={[accessibilityLabel(`Model: ${label}`)]}
-      label={
-        <HStack spacing={5} modifiers={[padding({ horizontal: 10 }), frame({ height: 28 }), background(c.fill, shapes.capsule()), frame({ height: 44 }), contentShape(shapes.rectangle())]}>
-          <UIText modifiers={[font({ size: 13, weight: "medium" }), foregroundStyle(c.text), lineLimit(1), frame({ maxWidth: 100 })]}>{label}</UIText>
-          <Image systemName="chevron.down" size={9} color={c.muted} />
-        </HStack>
+    <BottomSheet
+      isPresented={presented}
+      onIsPresentedChange={setPresented}
+      anchor={
+        <Button onPress={() => setPresented(true)} modifiers={[buttonStyle("plain"), accessibilityLabel(`Model: ${label}${thinking ? `, thinking: ${thinking}` : ""}`)]}>
+          <HStack
+            spacing={5}
+            modifiers={[
+              padding({ horizontal: 9 }),
+              frame({ maxWidth: 140 }),
+              frame({ height: composerControl.height }),
+              strokeBorder({ shape: "capsule", content: c.border }),
+              frame({ height: composerControl.target }),
+              contentShape(shapes.rectangle()),
+            ]}
+          >
+            <UIText modifiers={[font({ size: 13, weight: "medium" }), foregroundStyle(c.text), lineLimit(1)]}>{label}</UIText>
+            {thinking && <UIText modifiers={[font({ size: 12 }), foregroundStyle(c.muted), lineLimit(1)]}>{thinking}</UIText>}
+            <Image systemName="chevron.down" size={9} color={c.muted} />
+          </HStack>
+        </Button>
       }
     >
-      {agentMenu}
-      {choices.length > 0 && (
-        <Section>
-          <Picker selection={model ?? DEFAULT} onSelectionChange={(m: string) => onChange(m === DEFAULT ? null : m, null)}>
-            <UIText modifiers={[tag(DEFAULT)]}>Default</UIText>
-            {choices
-              .filter((m) => m.model !== DEFAULT)
-              .map((m) => (
-                <UIText key={m.model} modifiers={[tag(m.model)]}>
-                  {modelLabel(m)}
+      <List modifiers={[presentationDragIndicator("visible")]}>
+        <HStack>
+          <UIText modifiers={[font({ size: 17, weight: "medium" })]}>Model and thinking</UIText>
+          <Spacer />
+          <Button label="Done" onPress={() => setPresented(false)} />
+        </HStack>
+        {agentPicker}
+        {choices.length > 0 && (
+          <Section title="Model">
+            <Picker modifiers={[pickerStyle("inline")]} selection={model ?? DEFAULT} onSelectionChange={(m: string) => onChange(m === DEFAULT ? null : m, null)}>
+              <UIText modifiers={[tag(DEFAULT)]}>Default</UIText>
+              {choices
+                .filter((m) => m.model !== DEFAULT)
+                .map((m) => (
+                  <UIText key={m.model} modifiers={[tag(m.model)]}>
+                    {modelLabel(m)}
+                  </UIText>
+                ))}
+            </Picker>
+          </Section>
+        )}
+        {thinking && (
+          <Section title="Thinking">
+            <Picker modifiers={[pickerStyle("inline")]} selection={effort ?? DEFAULT} onSelectionChange={(e: string) => onChange(model ?? null, e === DEFAULT ? null : e)}>
+              <UIText modifiers={[tag(DEFAULT)]}>Default</UIText>
+              {efforts.map((e) => (
+                <UIText key={e} modifiers={[tag(e)]}>
+                  {thinkingLabel(e)}
                 </UIText>
               ))}
-          </Picker>
-        </Section>
-      )}
-      {efforts.length > 0 && (
-        <Section title="Effort">
-          <Picker selection={effort ?? DEFAULT} onSelectionChange={(e: string) => onChange(model ?? null, e === DEFAULT ? null : e)}>
-            <UIText modifiers={[tag(DEFAULT)]}>Default</UIText>
-            {efforts.map((e) => (
-              <UIText key={e} modifiers={[tag(e)]}>
-                {e}
-              </UIText>
-            ))}
-          </Picker>
-        </Section>
-      )}
-    </Menu>
+            </Picker>
+          </Section>
+        )}
+      </List>
+    </BottomSheet>
   );
 }
 

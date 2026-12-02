@@ -4,7 +4,9 @@ import { InputGroupButton } from '@dorks/ui/input-group'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 
-export const COMPOSER_PILL = 'rounded-full bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground [--control-radius:var(--radius-pill)]'
+const PILL = 'h-[32px] rounded-full [--control-radius:var(--radius-pill)]'
+export const PHONE_COMPOSER_OUTLINE = `${PILL} border-foreground/10 bg-transparent hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent`
+const ATTACH_PILL = `${PILL} w-8 bg-foreground/[0.06] hover:bg-foreground/[0.06] aria-expanded:bg-foreground/[0.06] dark:hover:bg-foreground/[0.06]`
 
 export function PhoneComposerActions({
   locked,
@@ -34,34 +36,36 @@ export function PhoneComposerActions({
   }
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <InputGroupButton size="icon-sm" className={`size-7 shrink-0 ${COMPOSER_PILL}`} aria-label="Composer options">
-              <PlusIcon className="size-4" />
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger
+            render={
+              <InputGroupButton size="icon-sm" className={`shrink-0 ${ATTACH_PILL}`} aria-label="Composer options">
+                <PlusIcon className="size-4" />
+              </InputGroupButton>
+            }
+          />
+          <PopoverContent align="start" side="top" className={`${MENU_POPUP_CLASS} w-56 gap-0 p-1 ring-0`} aria-label="Composer options">
+            <InputGroupButton size="sm" className="h-9 justify-start px-2 text-muted-foreground" disabled={!onAttach} onClick={() => onAttach && run(onAttach)}>
+              <ImageIcon className="size-3.5" />
+              Attach images
             </InputGroupButton>
-          }
-        />
-        <PopoverContent align="start" side="top" className={`${MENU_POPUP_CLASS} w-56 gap-0 p-1 ring-0`} aria-label="Composer options">
-          <InputGroupButton size="sm" className="h-9 justify-start px-2 text-muted-foreground" disabled={!onAttach} onClick={() => onAttach && run(onAttach)}>
-            <ImageIcon className="size-3.5" />
-            Attach images
-          </InputGroupButton>
-          {onQueue && (
-            <InputGroupButton size="sm" className="h-9 justify-start px-2 text-muted-foreground" onClick={() => run(onQueue)}>
-              <ListEndIcon className="size-3.5" />
-              Queue message
-            </InputGroupButton>
-          )}
-          {repository}
-          <div className="pl-2 empty:hidden">{usage}</div>
-        </PopoverContent>
-      </Popover>
-      <div className="ml-auto flex min-w-0 items-center gap-1.5">
+            {onQueue && (
+              <InputGroupButton size="sm" className="h-9 justify-start px-2 text-muted-foreground" onClick={() => run(onQueue)}>
+                <ListEndIcon className="size-3.5" />
+                Queue message
+              </InputGroupButton>
+            )}
+            {repository}
+            <div className="pl-2 empty:hidden">{usage}</div>
+          </PopoverContent>
+        </Popover>
         {model}
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <InputGroupButton
           size="icon-sm"
-          className={`size-7 shrink-0 ${COMPOSER_PILL} aria-pressed:bg-foreground/[0.12] aria-pressed:text-foreground`}
+          className={`w-8 shrink-0 ${PHONE_COMPOSER_OUTLINE} aria-pressed:border-foreground/35 aria-pressed:text-foreground`}
           aria-label={active ? 'Stop dictation' : 'Start dictation'}
           aria-pressed={active}
           disabled={locked}
