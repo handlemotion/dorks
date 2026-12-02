@@ -233,9 +233,9 @@ function NewSessionLink({
 
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher (where
- * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the nerds, then the code
+ * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the Nerds strip, then the code
  * sessions under a Sessions label, grouped by build or, for sessions on the base machine and this computer, by repository and location.
- * Each label folds its section shut and remembers it,
+ * Each session group folds shut and remembers it,
  * each group reorderable and remembering its order; the account menu (the owner's avatar) at the foot. Rows are 30px, 2px apart, with one hover fill springing between them; groups are 16px apart. It sits
  * in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  */
@@ -328,14 +328,17 @@ export function AppSidebarView({
                 </Link>
               ))}
             </nav>
-            {/* Always shown: its + is where a nerd starts (the composer has no mode menu). */}
-            <Group id="nerds" label="Nerds" emphasized add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
-              {chatsLoaded && nerds.length === 0 ? (
-                <NewSessionLink search={{ mode: 'nerd' }} secondary />
-              ) : (
-                <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
+            <nav aria-label="Nerds" className="flex shrink-0 flex-col gap-0.5">
+              <div className={cn(SIDEBAR_SECTION, 'justify-between pr-1 font-medium text-foreground')}>
+                <span>Nerds</span>
+                <NewSessionLink search={{ mode: 'nerd' }} icon alwaysVisible />
+              </div>
+              {nerds.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto px-2 py-1">
+                  <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} spheres />
+                </div>
               )}
-            </Group>
+            </nav>
             <SessionsSection
               key={sessionGroupsKey}
               storageKey={sessionGroupsKey}

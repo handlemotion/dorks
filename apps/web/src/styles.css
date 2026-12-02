@@ -75,10 +75,6 @@
   background-color: var(--app-sidebar-selection);
 }
 
-[data-app-sidebar] [aria-current='page'] [data-nerd-badge] {
-  background-color: var(--app-sidebar-fill);
-}
-
 /* The macOS shell puts the system material behind the webview. Reveal it only in the docked sidebar. */
 @media not (prefers-reduced-transparency: reduce) {
   html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
