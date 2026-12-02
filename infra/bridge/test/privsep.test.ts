@@ -10,7 +10,7 @@ import { makeLogger, Redactor } from "../src/redact";
 import { builtCli, FAKE_CLAUDE, FakeTransport, makeRemote, tmp, waitFor } from "./helpers";
 
 describe("BRIDGE_SECRET_FILE", () => {
-  const base = { DORK_ID: "d", BRIDGE_PORT: "4748" };
+  const base = { DORK_ID: "d", DORKS_WORKER_URL: "https://worker.example.com" };
 
   it("is read once and unlinked, so the secret never sits in the environment", () => {
     const f = join(tmp("secret-"), "bridge-secret");
@@ -27,6 +27,12 @@ describe("BRIDGE_SECRET_FILE", () => {
 
   it("is required one way or the other", () => {
     expect(() => loadConfig(base)).toThrow(/BRIDGE_SECRET/);
+  });
+
+  it("needs the Worker's URL, and s2 is the only transport", () => {
+    expect(() => loadConfig({ DORK_ID: "d", BRIDGE_SECRET: "s" })).toThrow(/DORKS_WORKER_URL/);
+    expect(() => loadConfig({ ...base, BRIDGE_SECRET: "s", DORKS_TRANSPORT: "ws" })).toThrow(/DORKS_TRANSPORT/);
+    expect(loadConfig({ ...base, BRIDGE_SECRET: "s", DORKS_TRANSPORT: "s2" }).workerUrl).toBe("https://worker.example.com");
   });
 
   it("neither the file path variable nor CLAUDE_RUN_AS reaches the child", () => {
@@ -76,7 +82,7 @@ describe.skipIf(typeof process.getuid !== "function" || process.getuid() !== 0)(
       PATH: "/usr/local/bin:/usr/bin:/bin",
       HOME: "/root",
       DORK_ID: "d1",
-      BRIDGE_PORT: "4748",
+      DORKS_WORKER_URL: "https://worker.example.com",
       BRIDGE_SECRET_FILE: secretFile,
       DORKS_STATE_DIR: state,
       DORKS_SOCK_DIR: state,

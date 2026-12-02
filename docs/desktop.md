@@ -1,6 +1,6 @@
 # Desktop app (macOS)
 
-`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It shows the static web UI and supervises the loopback companion (`apps/server`). The companion stores the device’s hosted sign-in and forwards API requests to Dorks Cloud. It also keeps this computer linked to the signed-in account through the cloud relay, so cloud sessions can ask to run a command or read a file on it ([local access](local-access.md), "Cloud sessions"). Architecture of the server and the bridge protocol: [architecture.md](architecture.md).
+`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It shows the static web UI and supervises the loopback companion (`apps/server`). The companion stores the device’s hosted sign-in and forwards API requests to Dorks Cloud. It also keeps this computer linked to the signed-in account through the cloud relay, so cloud sessions can ask to run a command or read a file on it ([local access](local-access.md), "The Mac's side"). The companion's API and the bridge protocol: [architecture.md](architecture.md).
 
 ```
 Dorks.app
@@ -20,14 +20,14 @@ On upgrade, Dorks removes the login item previously registered for local schedul
 
 ## Contract with the server
 
-Defined in one file, `crates/shell-core/src/contract.rs`. The server gets this environment (and only this plus `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `USER`, `LOGNAME`, and `GH_CONFIG_DIR` / `XDG_CONFIG_HOME` so the server's `gh auth token` finds the GitHub CLI's login):
+Defined in one file, `crates/shell-core/src/contract.rs`. The server gets this environment (and only this plus `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `USER`, `LOGNAME`, and `GH_CONFIG_DIR` / `XDG_CONFIG_HOME`, where the GitHub CLI keeps its config):
 
 | Variable | Value |
 |---|---|
 | `DORKS_DATA_DIR` | `<app dir>/server` |
 | `DORKS_OWNER_TOKEN` | the owner token |
 | `DORKS_UI_PORT` | the loopback UI port |
-| `DORKS_DESKTOP_COMPANION` | `1`. The server is always the companion now and does not read it |
+| `DORKS_DESKTOP_COMPANION` | `1` (the companion does not read it) |
 | `DORKS_PARENT_PID` | the shell's pid. The server should exit if it disappears (optional; the shell also reaps orphans) |
 
 ## What the UI gets
@@ -76,7 +76,7 @@ The title bar is an overlay: the page extends under it, so there is no native ti
 | `onboarding` | hidden (the three buttons are hidden, the window keeps its native rounded corners) | fixed 920 x 680, not resizable | centred in the screen's usable area |
 | `app` | visible over the content, inset as above | 1200 x 800 by default, resizable, minimum 900 x 600 | the remembered frame if it is still on a screen, else centred |
 
-The shell remembers the last mode and the app-mode frame (`windowMode`, `windowFrame` in `settings.json`, logical points, saved a moment after the last move or resize and on close and quit) and opens the window already in that mode, so there is no flash of the wrong chrome. A fresh install has no mode and starts in `onboarding`; an install from before this existed also starts there until the page calls `set_window_mode("app")`. The shell does not ask the server whether setup is done: the page already knows, and one owner of that decision is simpler.
+The shell remembers the last mode and the app-mode frame (`windowMode`, `windowFrame` in `settings.json`, logical points, saved a moment after the last move or resize and on close and quit) and opens the window already in that mode, so there is no flash of the wrong chrome. With no remembered mode the window starts in `onboarding` until the page calls `set_window_mode("app")`. The shell does not ask the server whether setup is done: the page already knows, and one owner of that decision is simpler.
 
 **Theme.** The title bar follows the window appearance, so the app reports its own theme. Call `set_window_theme` whenever the app theme changes (`"system"` while the user has not picked one). With no call, the window follows macOS, including when macOS switches by itself at sunset. The page's `prefers-color-scheme` follows the same setting. Remembered as `windowTheme`. Note that Tauri applies this app-wide, which is fine for a one-window app.
 
@@ -100,7 +100,7 @@ the UI and refuses everything else:
 | Link | Opens |
 |---|---|
 | `dorks://invite/<id>` (a Dorks Cloud invitation email) | `#/invite/<id>`: Join or Decline |
-| `dorks://auth?code=...&state=...` (the website, after a Dorks Cloud sign-in) | `#/auth`: the local server redeems the code ([mobile](mobile.md), "Desktop: Dorks Cloud") |
+| `dorks://auth?code=...&state=...` (the website, after a Dorks Cloud sign-in) | `#/auth`: the companion redeems the code ([mobile](mobile.md), "Desktop: Dorks Cloud") |
 | `dorks://github?from=settings\|new` (Dorks Cloud, after a cloud org's GitHub App install) | Settings, Organization (`from=settings`), else a new session; the app reads the org's GitHub connection again |
 | `dorks://prodlike` (Dorks Cloud, after connecting Neon) | Settings, Verification |
 
@@ -121,7 +121,7 @@ pnpm --filter @dorks/desktop check:app    # clippy + tests for the whole workspa
 pnpm --filter @dorks/desktop prepare:stub # stand-in server + placeholder page, to work on the shell without Bun
 ```
 
-- **Sidecar:** `prepare:sidecar` (run by `dev` and `build`) puts `dorks-server-<target triple>` in `src-tauri/binaries`. It takes the server from `apps/server/dist` (`DORKS_SERVER_DIST`) and rebuilds it first when it is missing or older than `apps/server/src`: with the server's `build` script once it has one, otherwise `bun build --compile --target=bun-darwin-arm64|x64`. About 60 MB per architecture. There is no silent fallback to the stub: `--stub` has to be asked for.
+- **Sidecar:** `prepare:sidecar` (run by `dev` and `build`) puts `dorks-server-<target triple>` in `src-tauri/binaries`. It takes the server from `apps/server/dist` (`DORKS_SERVER_DIST`) and rebuilds it first when it is missing or older than `apps/server/src`, with the server's `build` script (`bun run scripts/build.ts`). About 60 MB per architecture. There is no silent fallback to the stub: `--stub` has to be asked for.
 - **UI:** `prepare:ui` builds `apps/web` (`pnpm --filter @dorks/web build`) and copies `apps/web/dist/client` (`DORKS_WEB_DIST`) into `dist`. `--no-build` reuses an existing build; `--placeholder` copies the status page in `ui/`.
 - At run time `DORKS_SERVER_BIN=/path/to/dorks-server` overrides the bundled sidecar.
 - Use a throwaway data directory when trying things: `DORKS_APP_DIR=/tmp/dorks-test`.
@@ -166,7 +166,6 @@ The sidecar is signed with the app's identity and the hardened runtime. `src-tau
 
 ## Not done yet
 
-- The window was run with the real server and the real SPA (first-run setup renders and talks to the sidecar).
 - Real icons.
 - The update path from one signed release to the next has not been run end to end yet: 0.0.1 predates the update prompt (it has the updater but no check), so 0.0.1 users install 0.1.0 by hand once, and the first real in-app update is 0.1.0 to the next release.
 - No Intel build: releases are Apple silicon only. `prepare-sidecar --target universal-apple-darwin` still works locally.

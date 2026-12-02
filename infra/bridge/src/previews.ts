@@ -15,7 +15,7 @@ export type ShownPreview = { port: number; url: string; title?: string };
 /** Ports the box provider uses itself (Boat: SSH, the desktop stream, its agents); the server refuses them too. */
 const reserved = (port: number) => [22, 6080, 8090, 8911].includes(port) || (port >= 47984 && port <= 48010);
 
-export function previewMethods(t: Transport, log: Log, crew: () => { role: CrewRole | null } = () => ({ role: null }), proxies?: PreviewProxies, bridgePort?: number): RpcMethods {
+export function previewMethods(t: Transport, log: Log, crew: () => { role: CrewRole | null } = () => ({ role: null }), proxies?: PreviewProxies): RpcMethods {
   return {
     // `crew.role`: which crew tools (docs/crew.md) the in-box MCP server lists. Answered here from the last configure.
     "crew.role": () => crew(),
@@ -31,7 +31,7 @@ export function previewMethods(t: Transport, log: Log, crew: () => { role: CrewR
       const title = typeof p.title === "string" && p.title.trim() ? p.title.trim() : undefined;
       const port = p.port;
       let via: number | undefined;
-      if (proxies && !reserved(port) && port !== bridgePort) {
+      if (proxies && !reserved(port)) {
         try {
           via = await proxies.forTarget(port);
         } catch (e) {

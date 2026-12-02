@@ -551,9 +551,6 @@ importers:
       '@dorks/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      ws:
-        specifier: ^8.22.2
-        version: 8.22.2
     devDependencies:
       '@types/node':
         specifier: ^26.6.4
@@ -576,6 +573,9 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.6.0(@astrojs/compiler-rs@0.5.3)(@edge-runtime/vm@5.0.0)(@types/node@26.6.4)(@vitest/ui@5.1.0)(@volar/typescript@2.4.31(typescript@6.0.3))(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.2)(typescript@6.0.3)(yaml@2.9.1)
+      ws:
+        specifier: ^8.22.2
+        version: 8.22.2
 
   packages/client:
     dependencies:

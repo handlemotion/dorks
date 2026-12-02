@@ -21,7 +21,7 @@ import { BridgeWriter, FencedError } from "./writer";
 //                      `events` as a "ret" record) or {t: "subscriptions", views}
 //   heartbeat          POST /v1/bridge/:id/state {frames: []}
 //   token              POST /v1/bridge/:id/token -> {token, expiresAt}: before the s2 token expires, and whenever s2 refuses it
-//   every other op     POST /v1/bridge/:id/rpc {op, args} -> {result}: the ops and shapes of the WebSocket transport's rpc
+//   every other op     POST /v1/bridge/:id/rpc {op, args} -> {result}: the Transport interface's other methods (../transport.ts)
 // Every call carries `authorization: DorksBridge <ts>.<proof>` (httpProof in @dorks/shared): the per-session secret never
 // leaves the box. A refusal is an AppError body ({code, message}): `forbidden` stops the bridge, `sleeping` exits it.
 

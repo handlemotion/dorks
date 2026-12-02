@@ -1,7 +1,8 @@
 # Dorks Cloud: plans, teams and identity
 
-Status: in progress. The cloud side lives in `handlemotion/dorks-cloud` (private); this page is the contract between it and
-`apps/server`, and describes the server side. The relay protocol itself is in [mobile](mobile.md).
+Dorks Cloud (`handlemotion/dorks-cloud`, private) holds accounts, organizations and their sessions: its Worker runs every session
+([architecture](architecture.md)). This page covers plans, roles and the identity tokens the Mac app's companion checks. The relay
+protocol is in [mobile](mobile.md).
 
 ## Plans
 
@@ -16,9 +17,8 @@ is simply an org with one member.
 Each organization has a hosted workspace with its own sessions and settings. Upgrading to Teams adds collaboration and Verification.
 A downgrade keeps the owner’s hosted workspace and BYOB sandboxes, and suspends teammate access and Teams features.
 
-The cloud named these `free` and `collab` before (dorks-cloud#20 renamed them, with `hostedServer` becoming `orgRuntime`), and had a
-`cloud` plan (Dorks Cloud). `apps/server` and the app read `free` as `local`, and `collab` and `cloud` as `teams` (`planOf` in
-`packages/shared/src/plans.ts`), in identity tokens and `GET /v1/orgs` alike.
+`planOf` (`packages/shared/src/plans.ts`) reads the plan ids `free` as `local`, and `collab` and `cloud` as `teams`, in identity tokens and
+`GET /v1/orgs` alike.
 
 **Connecting Boat.** An owner or admin connects the organization's own Boat account with Boat's OAuth ("Sign in with Boat",
 [docs.boat.dev/oauth-apps](https://docs.boat.dev/oauth-apps)), from the site's onboarding (Connect Boat) or the app's setup checklist
@@ -46,13 +46,14 @@ includedMinutes: 0, usedMinutes: 0, overage: {enabled: false, capCents: 0, spent
 
 ## Workspace routing
 
-Mac and iPhone clients use the Worker’s organization API. `GET /v1/orgs` advertises access through `cloudAvailable`. Its Mac
-pairings and legacy runtime preferences are retained for older clients and migration.
+The Mac, web and iPhone apps list the account's organizations with `GET /v1/orgs` and run each one on the Worker
+(`/v1/orgs/:orgId/api/*`); `resolveTarget` in `apps/web/src/lib/place.ts` picks the org, or the companion itself when signed out
+or when the org's `cloudAvailable` is false.
 
-A server learns its org when it pairs (`orgId` in the claimed answer of `POST /v1/pair/poll`) and again each time its link opens
-(`PATCH /v1/mac`, which answers `{macId, name, orgId, kind, pairedBy?}`), so a Mac paired before teams existed picks it up. It keeps it in
-`settings.cloud_org_id`; the server Dorks runs for an org is started with `DORKS_ORG_ID` instead ([env](env.md)). `pairedBy: {id, name, email}` is
-who paired it: the server keeps it (`settings.cloud_owner`) and treats the local owner as that person.
+Signed in, the companion links the computer to the relay in the account's personal org (`cloudAccount.linkComputer`). Each time
+the link opens it calls `PATCH /v1/mac`, which answers `{macId, name, orgId, kind, pairedBy?}`; the companion keeps the org in
+`settings.cloud_org_id` and `pairedBy: {id, name, email}` in `settings.cloud_owner`, and treats that person as the computer's
+owner. The relay may only fill these in: once known they change only by pairing again.
 
 ## Identity
 
@@ -63,70 +64,46 @@ The cloud signs a short-lived JWT for whoever makes a request: Better Auth's `jw
 |---|---|
 | `sub` | The user's id |
 | `name`, `email` | Who they are, for attribution and for the agent |
-| `org` | The org that owns the target server (not the session's active org) |
+| `org` | The org the request is for (not the session's active org) |
 | `role` | Their role in that org: `owner`, `admin` or `member` |
 | `plan` | The org's plan: `local`, `teams` or `cloud` (`free` and `collab` read as `local` and `teams`) |
 
-The relay puts it in the `x-dorks-actor` header of every request frame it sends a server ([mobile](mobile.md), "Link protocol").
+The relay puts it in the `x-dorks-actor` header of every request frame it sends a Mac ([mobile](mobile.md), "Link protocol").
 `GET /api/auth/token` returns the same token for the session's active org.
 
-## This server (`apps/server`)
+## Roles
 
-`services/team.ts` decides who a request is (its **actor**), `lib/jwt.ts` checks tokens, `services/presence.ts` keeps presence.
-
-- **The local owner** holds the owner token on loopback (the desktop app, the web app, `pnpm dev`) and may do anything, as before.
-  Once the cloud named them (`pairedBy`), their messages, chats, presence and `GET /api/me` carry that user's id and name, so
-  teammates see a real name and the owner's own phone (the same user id) sees their messages as theirs. Before that they are "Owner".
-- **A relayed request with `x-dorks-actor`** is a teammate. The server verifies the token itself: the signature against the cloud's
-  JWKS (cached; fetched again every 10 minutes, or when a token names an unknown key id, at most every 30 s, which covers a rotation),
-  `exp` and `nbf` (30 s of skew), `iss` and `aud`, and `org` against its own org. It never trusts the relay: a forged or replayed
-  header from a compromised relay fails the signature or the expiry. A refused token answers 403 `forbidden`, with a message that
-  says why ("This server belongs to another team").
-- **A relayed request without a token** is the single-owner phone of [mobile](mobile.md), on its v1 allowlist, but only while the
-  server has no org yet. Once it knows its org, every relayed request needs a token.
-
-The relay path hands the request to the UI API with the owner token and records its actor against the `Request` object itself
-(`runAs`), so no header a client sends can name an actor.
-
-### Roles
-
-Enforced by the server on every relayed request, whatever the relay allowed (`teamAllowed`):
+The Worker enforces roles on every request (`workspaceRole` and `can` in dorks-cloud `src/teams.ts`):
 
 | Role | May |
 |---|---|
-| member | Use dorks: create them, chat, queue, stop, merge their PRs, comments, files. View settings, usage, repos, builds, automations and their runs, skills, MCP servers, connected apps. Upload images. `GET /api/me`, `POST /api/presence`. |
-| admin, owner | Everything a member may, plus settings writes, secret **names** (and setting or deleting a secret), automations (create, edit, delete, run now, Sentry projects), builds (every route) and skills (install, update, remove). Deleting anyone's preview comment (moderation); editing one stays with its author. |
+| member | Use sessions: create them, message, interrupt, archive, delete. Read settings. |
+| admin, owner | Everything a member may, plus manage the org's servers and settings (`server: ["manage"]`): settings and secret writes, Boat's sign-in, imports ([move to cloud](move-to-cloud.md)), members and invitations. The owner also manages billing and may delete the org. |
 
-Never, for any role: local access (`/api/dorks/:id/local/*`, `/api/local-access`), secure inputs (`/api/dorks/:id/inputs/*`), the
-box's live desktop, MCP server definitions, sign-ins (Boat, Antigravity, the snapshot build), phone pairing, `/mcp` and the sim
-routes. Secret values never leave the server, as before.
+### Attribution
 
-### Attribution and the agent
-
-Everything a teammate does is stored with who did it, as `{id, name}` (the local owner only once the cloud named them; a schedule and an event store nothing):
-
-- **Messages**: the `user_message` event carries `by`; a queued message keeps it (`queued_messages.sent_by`) until it goes out.
-- **Sessions**: `dorks.created_by`, `createdBy` on the dork.
-- **Automation runs**: a run started by hand carries `by` (`automation_runs.run_by`), and the session it starts is created by them.
-
-The agent is told who wrote each message in a shared chat: the text it receives starts with
-`[Message from Ada Lovelace (ada@team.test)]` and a blank line, so it can address people and knows who asked for what. A teammate's
-message always says so; the local owner's does once someone else has written in that chat (a solo owner's agent sees nothing new). The transcript keeps the message as
-written, with `by` beside it.
-
-The web app shows the sender's name over a teammate's bubble once the viewer is identified. Pending and unattributed messages
-have no name above them. The app shows the initials of whoever started a chat at the end of its sidebar row, and shows who else
-is looking in the chat's header.
+A message carries who sent it as `by: {id, name}` (`messageCommand` in dorks-cloud `src/runtime/lifecycle.ts`), and a
+session keeps `created_by`; the web app shows the sender's name over a teammate's bubble and the starter's initials in the sidebar.
+An automation run's messages carry no `by`.
 
 ### Presence
 
-In memory only. A client (a tab, a phone) opens `/api/live?client=<id>` (8 to 64 letters, digits, `-` or `_`) and says which dork
-it shows with `POST /api/presence {client, dorkId | null}`. It counts while its live stream is open, or for a minute after it posted
-when it has none. Every live stream gets `{t: "presence", dorkId, viewers: [{id, name}]}` right after `hello` for each dork with
-viewers, then whenever a dork's viewers change. The local owner shows by their cloud id and name, else as `{id: "owner", name: "Owner"}`. A person's client ids are
-kept under their own id, so nobody can move another person's presence.
+Dorks Teams only: a client posts a heartbeat to `POST /v1/realtime/orgs/:orgId/presence` and reads the org's presence
+stream from s2 with its live token (dorks-cloud `src/realtime/routes.ts`).
 
-### `GET /api/me`
+## The companion (`apps/server`)
 
-`{kind: "local"|"phone"|"member", id, name, email, role, org, plan, serverOrg}`: who this request is (the local owner's cloud id and name once known, else null)
-and the org the server belongs to.
+`services/team.ts` decides who a request is (its **actor**) and `lib/jwt.ts` checks tokens.
+
+- **The local owner** holds the owner token on loopback (the Mac app) and may use every companion route.
+- **A relayed request** must carry `x-dorks-actor`. The companion verifies it itself: the signature against the cloud's JWKS (cached,
+  fetched again every 10 minutes, or when a token names an unknown key id at most every 30 s, which covers a rotation), `exp` and
+  `nbf` (30 s of skew), `iss` and `aud`, and `org` against the computer's org. It never trusts the relay: a forged or replayed header
+  from a compromised relay fails the signature or the expiry. A refused token answers 403 `forbidden` with why ("This server belongs
+  to another team").
+- **What the relay reaches** (`remoteLocalAllowed`): only `/api/local-access/remote*` ([local access](local-access.md)) and
+  `/api/mac-boxes*` ([local sessions](local-dorks.md)), and only for the account that paired the computer, whatever their role.
+  Encoded slashes, dot segments and malformed escapes are refused before routing.
+
+The relay path hands the request to the companion's API with the owner token and records its actor against the `Request` object
+itself (`runAs`), so no header a client sends can name an actor.
