@@ -1,3 +1,4 @@
+import { SessionImage } from '../SessionImage'
 import { useState, type ReactNode } from 'react'
 import { AppWindowIcon, FileIcon, SearchIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
@@ -121,7 +122,7 @@ export function NewTab<P extends string>({
                       <ImageTrigger index={index} className={`${INDEX_ROW} cursor-zoom-in`} aria-label={`Open ${a.name}`}>
                         {({ imageRef, morphRef }) => (
                           <>
-                            <img
+                            <SessionImage
                               ref={(node) => {
                                 imageRef(node)
                                 morphRef(node)

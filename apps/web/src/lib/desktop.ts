@@ -17,6 +17,7 @@ function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
 /** Opens a web page in the default browser: through the shell in the desktop app, where WKWebView can drop `window.open`. */
 export function openExternal(url: string) {
   if (isDesktop()) send('open_url', { url })
+  else if (window.__DORKS_PHONE__) window.ReactNativeWebView?.postMessage(JSON.stringify({ kind: 'external', url, channel: window.__DORKS_PHONE__.channel }))
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
@@ -42,7 +43,7 @@ export function externalLinkHref(rawHref: string | null, resolvedHref: string, t
  * Intercept plain left-clicks on external anchors and hand them straight to `openExternal`; Cmd/middle-clicks still hit `on_new_window`.
  */
 export function installDesktopLinkHandler() {
-  if (!isDesktop()) return
+  if (!isDesktop() && !window.__DORKS_PHONE__) return
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     const anchor = e.target instanceof Element ? e.target.closest('a[href]') : null

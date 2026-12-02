@@ -18,6 +18,7 @@ import { QueuedMessages } from './QueuedMessages'
 import { SEND_KEY } from './Reply'
 import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { rememberModel } from '../lib/lastModel'
+import { usePhoneThread } from '../phone/context'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, statusStep, subagents } from '../lib/progress'
@@ -40,11 +41,12 @@ type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Att
 function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith, restore: (text: string) => void) {
   const { actions } = useDorksClient()
   const action = usePending()
+  const phone = usePhoneThread()
   const busy = canReply && (dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking')
   const queue = dork.queue ?? []
   return {
     error: action.error,
-    placeholder: busy ? `Enter to steer, ${SEND_KEY} Enter to queue` : undefined,
+    placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to steer, ${SEND_KEY} Enter to queue`) : undefined,
     onQueue: busy ? sendWith((message) => actions.queueMessage(dork.id, message)) : undefined,
     queued:
       queue.length > 0 ? (

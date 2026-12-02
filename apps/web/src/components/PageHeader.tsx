@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
 import { useSidebar } from '@dorks/ui/sidebar'
+import { usePhoneThread } from '../phone/context'
 import { TITLEBAR_CONTROLS_END } from './WindowControls'
 
 /**
@@ -8,11 +9,22 @@ import { TITLEBAR_CONTROLS_END } from './WindowControls'
  * with a bottom hairline aligned with the Chat details / Crew details tab bar. The sidebar toggle shows here only while the sidebar is hidden;
  * otherwise it lives in the sidebar's own header. `titleActions` sit right after the title.
  */
-export function PageHeader({ title, parent, titleActions, actions }: { title: ReactNode; parent?: ReactNode; titleActions?: ReactNode; actions?: ReactNode }) {
+type HeaderProps = { title: ReactNode; parent?: ReactNode; titleActions?: ReactNode; actions?: ReactNode }
+
+export function PageHeader(props: HeaderProps) {
+  const phone = usePhoneThread()
+  return phone ? <Header {...props} /> : <DesktopHeader {...props} />
+}
+
+function DesktopHeader(props: HeaderProps) {
   const { open, isMobile } = useSidebar()
+  return <Header {...props} roomForSidebar={!open || isMobile} />
+}
+
+function Header({ title, parent, titleActions, actions, roomForSidebar }: HeaderProps & { roomForSidebar?: boolean }) {
   return (
     // While the sidebar is hidden, the floating title bar controls (AppFrame) sit over the header's start, so the title begins after them.
-    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border pr-3 pl-5" style={!open || isMobile ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}>
+    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border pr-3 pl-5" style={roomForSidebar ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}>
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-sm">
           {parent && (

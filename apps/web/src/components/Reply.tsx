@@ -1,3 +1,4 @@
+import { SessionImage } from './SessionImage'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { ArrowUpIcon, ReplyIcon, XIcon } from 'lucide-react'
 import { Popover, PopoverContent } from '@dorks/ui/popover'
@@ -219,7 +220,7 @@ function ReplyLine({ reply, className = '' }: { reply: Reply; className?: string
     <span className={`flex min-w-0 items-center gap-2 ${className}`}>
       <ReplyIcon aria-hidden className="size-3.5 shrink-0" />
       {reply.kind === 'image' && reply.src && (
-        <img
+        <SessionImage
           src={sizedImage(reply.src, THUMB_WIDTH)}
           alt=""
           decoding="async"

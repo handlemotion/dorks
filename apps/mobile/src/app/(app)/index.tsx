@@ -1,6 +1,6 @@
 import type { Dork, Settings } from "@dorks/client";
-import { useBuilds, useConnection, useDork, useDorkEvents, useDorks, useDorksClient, useGithubRepos, usePresence, useSettings, useSettingsState } from "@dorks/client/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useBuilds, useConnection, useDork, useDorks, useDorksClient, useGithubRepos, useSettingsState } from "@dorks/client/react";
+import { useState, type ReactNode } from "react";
 import { Button as NativeButton, Menu } from "@expo/ui/swift-ui";
 import { GlassView } from "expo-glass-effect";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -10,11 +10,9 @@ import { ChatTabs, SessionTabs } from "@/components/ChatTabs";
 import { WorkspaceSetup } from "@/components/WorkspaceSetup";
 import { Composer } from "@/components/Composer";
 import { BuildMenu, ModelMenu, RepoMenu } from "@/components/ComposerMenus";
-import { QueuedMessages } from "@/components/QueuedMessages";
-import { StatusLine } from "@/components/StatusLine";
-import { Thread } from "@/components/Thread";
+import { SessionThread } from "@/components/SessionThread";
 import { useCurrentChat } from "@/lib/chat";
-import { errorText, greeting } from "@/lib/format";
+import { greeting } from "@/lib/format";
 import { type as size, useColors } from "@/lib/theme";
 
 /** Reserve the space the system keyboard occupies as it moves so the transcript ends above the composer. */
@@ -43,18 +41,10 @@ function SessionScreen({ dorkId }: { dorkId: string }) {
   const dork = useDork(dorkId);
   return (
     <SessionTabs dorkId={dorkId} dork={dork}>
-      {dork && <SessionChat dork={dork} />}
-      {dork === null && <DeletedChat />}
+      <ChatPage>
+        <SessionThread id={dorkId} />
+      </ChatPage>
     </SessionTabs>
-  );
-}
-
-function DeletedChat() {
-  const c = useColors();
-  return (
-    <View style={s.greeting}>
-      <Text style={[s.hello, { color: c.muted }]}>Chat deleted</Text>
-    </View>
   );
 }
 
@@ -160,62 +150,6 @@ function NewChat() {
   );
 }
 
-const BUSY = new Set<Dork["state"]>(["working", "creating", "waking"]);
-
-/** A session’s thread, queued messages and composer. */
-function SessionChat({ dork }: { dork: Dork }) {
-  const c = useColors();
-  const dorkId = dork.id;
-  const { view, canLoadMore, loadMore, send } = useDorkEvents(dorkId);
-  const { actions } = useDorksClient();
-  const { live } = useConnection();
-  const settings = useSettings();
-  const people = usePresence(dorkId);
-  const unread = dork.unread;
-  useEffect(() => {
-    if (unread) void actions.markRead(dorkId).catch(() => {});
-  }, [actions, dorkId, unread]);
-  const [error, setError] = useState<string>();
-  const run = (p: Promise<unknown>) =>
-    p.then(
-      () => setError(undefined),
-      (e) => setError(errorText(e)),
-    );
-
-  const busy = BUSY.has(dork.state);
-  return (
-    <ChatPage>
-      <Text accessibilityRole="header" numberOfLines={1} style={[s.threadTitle, { color: c.muted }]}>
-        {dork.title}
-      </Text>
-      <Thread
-        dork={dork}
-        blocks={view.blocks}
-        onLoadMore={() => canLoadMore && loadMore()}
-        footer={
-          <View style={s.footer}>
-            {people.length > 1 && <Text style={[s.error, { color: c.muted }]}>{people.map((person) => person.name).join(", ")}</Text>}
-            <StatusLine state={dork.state} live={live} blocks={view.blocks} />
-          </View>
-        }
-      />
-      <Composer
-        busy={busy && !dork.archived}
-        onSend={send}
-        onQueue={(m) => actions.queueMessage(dorkId, m)}
-        onStop={dork.state === "working" ? () => void run(actions.interrupt(dorkId)) : undefined}
-        above={
-          <>
-            {error && <Text style={[s.error, { color: c.danger }]}>{error}</Text>}
-            <QueuedMessages queue={dork.queue ?? []} onSend={(id) => void run(actions.takeQueued(dorkId, id, true))} onRemove={(id) => void run(actions.takeQueued(dorkId, id, false))} />
-          </>
-        }
-        menu={<ModelMenu choices={dork.modelChoices ?? modelsFor(dork.provider, settings)} model={dork.model} effort={dork.effort} onChange={(m, e) => void run(actions.chooseModel(dorkId, m, e))} />}
-      />
-    </ChatPage>
-  );
-}
-
 /** The latest chat as a glass card, with the next one peeking out under it, like a notification stack. */
 function RecentChats({ onOpen }: { onOpen: (id: string) => void }) {
   const c = useColors();
@@ -247,8 +181,6 @@ const s = StyleSheet.create({
   center: { flexGrow: 1, justifyContent: "center", gap: 22, paddingHorizontal: 28, paddingVertical: 12 },
   greeting: { alignItems: "center", gap: 2 },
   hello: { fontSize: 20, lineHeight: 26, textAlign: "center" },
-  threadTitle: { fontSize: size.small, paddingHorizontal: 20, paddingTop: 10 },
-  footer: { gap: 6 },
   error: { fontSize: size.small, paddingHorizontal: 10 },
   stack: { paddingBottom: 10 },
   card: { borderRadius: 24 },

@@ -98,24 +98,23 @@ function ShipPanel({ ship }: { ship: ShipView }) {
       className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
     >
       <p className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
-        <span className={`min-w-0 truncate ${bad ? 'text-destructive' : ''}`}>{headline(ship)}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums">
-          <a href={`https://github.com/${ship.repo}/commit/${ship.sha}`} target="_blank" rel="noreferrer" className="font-mono hover:text-foreground">
+        <span className={`min-w-0 max-w-[45%] shrink-0 truncate ${bad ? 'text-destructive' : ''}`}>{headline(ship)}</span>
+        <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
+          <a href={`https://github.com/${ship.repo}/commit/${ship.sha}`} target="_blank" rel="noreferrer" className="shrink-0 font-mono hover:text-foreground">
             {ship.sha.slice(0, 7)}
           </a>
           {live && (
-            <>
-              <span aria-hidden>·</span>
-              <a href={live} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-foreground">
-                {host(live)}
-                <ExternalLinkIcon aria-hidden className="size-3" />
-              </a>
-            </>
+            <a href={live} target="_blank" rel="noreferrer" title={host(live)} className="flex min-w-0 max-w-48 items-center gap-1 rounded-full bg-foreground/[0.05] px-2 py-0.5 hover:text-foreground">
+              <span className="truncate">{host(live)}</span>
+              <ExternalLinkIcon aria-hidden className="size-3 shrink-0" />
+            </a>
           )}
           {time && (
             <>
-              <span aria-hidden>·</span>
-              <span>{time}</span>
+              <span aria-hidden className="shrink-0">
+                ·
+              </span>
+              <span className="shrink-0">{time}</span>
             </>
           )}
         </span>

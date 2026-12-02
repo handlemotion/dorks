@@ -1,3 +1,5 @@
+import { phoneImageFetch } from '../phone/transport'
+
 /** A shared image's URL (`…/images/<id>`), as the server's smaller copy at `width` px; any other URL as it is. */
 export function sizedImage(src: string, width: number): string {
   return /\/images\/[0-9a-f]{32}$/.test(src) ? `${src}?w=${width}` : src
@@ -9,7 +11,7 @@ export const THUMB_WIDTH = 640
 export const INLINE_WIDTH = 1920
 
 async function fetchImage(src: string): Promise<Blob> {
-  const response = await fetch(src)
+  const response = await (phoneImageFetch(src) ?? fetch)(src)
   if (!response.ok) throw new Error('Image request failed')
   const image = await response.blob()
   if (!image.type.startsWith('image/')) throw new Error('Response is not an image')

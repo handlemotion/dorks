@@ -1,0 +1,69 @@
+import { createMemoryHistory } from '@tanstack/react-router'
+import { createClient } from '@dorks/client'
+import type { CloudPlace } from '../components/CloudPlace'
+import { getRouter } from '../router'
+import { phoneTransport } from './transport'
+import type { ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
+
+export function connectPhone(config: ThreadConfig) {
+  document.documentElement.dataset.phoneThread = ''
+  const transport = phoneTransport(config)
+  window.dorksPhoneFetch = transport.fetch
+  const client = createClient({
+    baseUrl: config.baseUrl,
+    imageBaseUrl: config.baseUrl + '/api',
+    token: '',
+    clientId: config.channel,
+    fetch: transport.fetch,
+    cloud: config.realtimeUrl ? { realtimeUrl: config.realtimeUrl, presence: config.presence } : undefined,
+    olderPageSize: 400,
+  })
+  const history = createMemoryHistory({ initialEntries: ['/dorks?dork=' + encodeURIComponent(config.session)] })
+  const router = getRouter(history)
+  let session = config.session
+  let active = true
+  router.subscribe('onResolved', ({ toLocation }) => {
+    if (toLocation.pathname !== '/dorks') return
+    const id = (toLocation.search as { dork?: string }).dork
+    if (id === session) return
+    session = id ?? ''
+    transport.post({ kind: 'session', id: id ?? null })
+  })
+  window.receiveDorksPhoneMessage = (message) => {
+    switch (message.kind) {
+      case 'session':
+        if (message.id !== session || router.state.location.pathname !== '/dorks') {
+          session = message.id
+          client.prefetchDork(session)
+          void router.navigate({ to: '/dorks', search: { dork: session }, replace: true })
+        }
+        break
+      case 'appearance':
+        window.dispatchEvent(new CustomEvent('phone-appearance', { detail: message.value }))
+        break
+      case 'active':
+        if (!active && message.value) client.reconnect()
+        active = message.value
+        break
+      default:
+        transport.receive(message)
+    }
+  }
+  client.prefetchDork(session)
+  transport.post({ kind: 'ready' })
+  const place: CloudPlace | null = config.org
+    ? {
+        home: client,
+        cloud: config.user && { cloudUrl: new URL(config.baseUrl).origin, user: { ...config.user, image: null } },
+        cloudError: undefined,
+        places: undefined,
+        development: false,
+        org: config.org,
+        personal: config.org.personal ? config.org : null,
+        target: { kind: 'cloud', org: config.org },
+        resolving: false,
+        chooseOrg: () => {},
+      }
+    : null
+  return { client, router, place, appearance: config.appearance }
+}

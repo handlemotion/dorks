@@ -1,12 +1,12 @@
 import { createHashHistory, createRouter } from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
 
-export function getRouter() {
+export function getRouter(history = createHashHistory()) {
   return createRouter({
     routeTree,
     // Hash routing: the built app is plain static files that the desktop shell or any static host serves from an arbitrary
     // path or custom scheme, with no server-side fallback to index.html.
-    history: createHashHistory(),
+    history,
     scrollRestoration: true,
     // The app scrolls inside the shell's main panel, not the window, and the layout keeps that element mounted across pages, so
     // reset it on navigation or the next page opens at the previous one's scroll offset.

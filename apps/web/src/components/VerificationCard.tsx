@@ -47,15 +47,17 @@ export function VerificationRail({ run, action, framed }: { run: VerificationRun
   return (
     <div
       className={cn(
-        'flex h-9 min-w-0 shrink-0 items-center gap-1.5 text-sm tabular-nums',
+        'flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1 text-sm tabular-nums',
         framed ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'border-b border-surface-line last:border-b-0 dark:border-foreground/10 px-[calc(var(--card-bleed,15px)-1px)]',
       )}
     >
-      <span className={s.className}>{s.label}</span>
-      <span className="min-w-0 truncate text-muted-foreground">
-        {short(run.baseSha)} → {run.draft ? 'uncommitted' : short(run.headSha)}
-        {took ? ' · ' + took : ''}
-      </span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <span className={s.className}>{s.label}</span>
+        <span className="text-muted-foreground">
+          {short(run.baseSha)} → {run.draft ? 'uncommitted' : short(run.headSha)}
+          {took ? ' · ' + took : ''}
+        </span>
+      </div>
       {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
     </div>
   )
@@ -83,16 +85,16 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
       data-testid="preview-run"
       data-status={run.status}
       data-verdict={run.verdict ?? undefined}
-      className={CARD_BLEED + ' my-1.5 flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line dark:border-foreground/10 bg-surface !px-0'}
+      className={CARD_BLEED + ' @container/thread-card my-1.5 flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line dark:border-foreground/10 bg-surface !px-0'}
     >
       {run.steps.length ? (
         <>
           <VerificationRail run={run} action={open} />
-          <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <div className="flex items-center justify-center border-r border-surface-line dark:border-foreground/10 p-3">
-              <VerificationScene run={run} className="h-[220px] w-auto max-w-full" />
+          <div className="grid min-w-0 grid-cols-1 @md/thread-card:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="flex items-center justify-center border-b border-surface-line p-3 @md/thread-card:border-r @md/thread-card:border-b-0 dark:border-foreground/10">
+              <VerificationScene run={run} className="h-36 w-auto max-w-full @md/thread-card:h-[220px]" />
             </div>
-            <VerificationSteps run={run} link={run.checkUrl} className="self-center" />
+            <VerificationSteps run={run} link={run.checkUrl} className="self-start" />
           </div>
         </>
       ) : (

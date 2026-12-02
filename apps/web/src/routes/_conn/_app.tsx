@@ -1,7 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
+import { ArrowLeftIcon } from 'lucide-react'
+import { Button } from '@dorks/ui/button'
 import { useEffect } from 'react'
 import { AppFrame } from '../../components/AppFrame'
 import { ChatDialogsHost } from '../../components/ChatActions'
+import { usePhoneThread } from '../../phone/context'
 import { setWindowMode } from '../../lib/desktop'
 
 // Pathless layout for the pages that show the sidebar (/dorks, /settings); /onboarding is a focused page without it.
@@ -9,11 +12,37 @@ export const Route = createFileRoute('/_conn/_app')({ component: AppLayout })
 
 function AppLayout() {
   // The desktop window shows its traffic lights only in the app, never during onboarding.
-  useEffect(() => setWindowMode('app'), [])
+  const phone = usePhoneThread()
+  useEffect(() => {
+    if (!phone) setWindowMode('app')
+  }, [phone])
   return (
     <>
-      <AppFrame />
+      {phone ? <PhonePage /> : <AppFrame />}
       <ChatDialogsHost />
     </>
+  )
+}
+
+function PhonePage() {
+  const router = useRouter()
+  const chat = useRouterState({ select: (state) => state.location.pathname === '/dorks' })
+  return (
+    <main className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+      {chat ? (
+        <Outlet />
+      ) : (
+        <>
+          <div className="shrink-0 px-4 py-1">
+            <Button size="sm" variant="ghost" onClick={() => router.history.back()}>
+              <ArrowLeftIcon /> Back to chat
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <Outlet />
+          </div>
+        </>
+      )}
+    </main>
   )
 }

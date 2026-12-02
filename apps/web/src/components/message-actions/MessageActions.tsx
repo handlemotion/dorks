@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { usePhoneThread } from '../../phone/context'
 import { Tip } from '../Tip'
 import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
 
@@ -171,6 +172,7 @@ export function HoverActions({
   /** When the message was sent: its clock time leads the toolbar. */
   sentAt?: Date
 }) {
+  const phone = usePhoneThread()
   const time = sentAt && (
     <Tip label={formatAbsolute(sentAt)}>
       <time dateTime={sentAt.toISOString()} className="cursor-default text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -179,7 +181,18 @@ export function HoverActions({
     </Tip>
   )
   return (
-    <div data-testid="hover-actions" className={cn('group/msg relative min-w-0', className)}>
+    <div
+      data-testid="hover-actions"
+      className={cn('group/msg relative min-w-0', className)}
+      tabIndex={phone ? 0 : undefined}
+      onClick={
+        phone
+          ? (event) => {
+              if (event.target instanceof Element && !event.target.closest('button, a, input, textarea')) event.currentTarget.focus({ preventScroll: true })
+            }
+          : undefined
+      }
+    >
       {children}
       {/* The whole rail above the message belongs to it while it shows: the pointer can go up to the toolbar on any path without
           leaving the message. `pb-1`, not a margin, so the 4px gap is part of the rail too. Pointer events only while shown, so it

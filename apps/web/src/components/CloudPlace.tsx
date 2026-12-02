@@ -32,10 +32,10 @@ export interface CloudPlace {
 
 const orgKey = (org: CloudOrg | null) => org && `${org.id}:${org.personal}:${org.plan}`
 
-const CTX = createContext<CloudPlace | null>(null)
+export const CloudPlaceContext = createContext<CloudPlace | null>(null)
 
 /** The cloud place, or null outside the connection gate (design demos). */
-export const useCloudPlace = () => useContext(CTX)
+export const useCloudPlace = () => useContext(CloudPlaceContext)
 
 const IDLE: QueryState<CloudPlaces> = { status: 'ready', data: undefined, error: undefined }
 const idle: Store<QueryState<CloudPlaces>> = { getSnapshot: () => IDLE, subscribe: () => () => {} }
@@ -97,7 +97,7 @@ export function CloudPlaceProvider({ conn, children }: { conn: Connection; child
     resolving,
     chooseOrg: (orgId) => setChoice({ orgId }),
   }
-  return <CTX.Provider value={place}>{children(client, place)}</CTX.Provider>
+  return <CloudPlaceContext.Provider value={place}>{children(client, place)}</CloudPlaceContext.Provider>
 }
 
 const NO_INVITES: QueryState<CloudInvitation[]> = { status: 'ready', data: [], error: undefined }

@@ -1,4 +1,5 @@
-import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { SessionImage } from './SessionImage'
+import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, ListEndIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { modelLabel, type AgentModelChoice } from '@dorks/shared'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
@@ -19,6 +20,7 @@ import { ReplyBanner, SEND_KEY } from './Reply'
 import { useComposerMenu, type Mentions } from './ComposerMenu'
 import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
+import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity'
@@ -271,7 +273,7 @@ function AttachmentTile({ file, index, onRemove }: { file: Pending; index: numbe
     >
       <ImageTrigger index={index} aria-label={`Open ${file.name}`} className="block size-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
         {({ imageRef, morphRef }) => (
-          <img
+          <SessionImage
             ref={(node) => {
               imageRef(node)
               morphRef(node)
@@ -354,7 +356,33 @@ function SendArrow() {
   )
 }
 
-function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onStop?: () => void; isNewSession: boolean; pending: boolean; canSend: boolean; canQueue: boolean }) {
+function TouchQueueButton({ available, queue }: { available: boolean; queue?: () => void }) {
+  const phone = usePhoneThread()
+  if (!phone || !available) return null
+  return (
+    <InputGroupButton size="icon-sm" variant="ghost" aria-label="Queue message" onClick={queue}>
+      <ListEndIcon />
+    </InputGroupButton>
+  )
+}
+
+function MainButton({
+  onStop,
+  isNewSession,
+  pending,
+  canSend,
+  canQueue,
+  queue,
+}: {
+  onStop?: () => void
+  isNewSession: boolean
+  pending: boolean
+  canSend: boolean
+  canQueue: boolean
+  queue: () => void
+}) {
+  const phone = usePhoneThread()
+  const showQueueShortcut = canQueue && !phone
   // While the agent works the button is Stop, until there is something to send: then it sends now, steering the turn.
   if (onStop && !canSend) {
     return (
@@ -365,26 +393,29 @@ function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onSt
       </Tip>
     )
   }
-  const label = isNewSession ? 'Create session' : onStop ? (canQueue ? `Steer now (${SEND_KEY} Enter queues it instead)` : 'Steer now') : 'Send message'
+  const label = isNewSession ? 'Create session' : onStop ? (showQueueShortcut ? `Steer now (${SEND_KEY} Enter queues it instead)` : 'Steer now') : 'Send message'
   return (
-    <Tip
-      label={
-        onStop && canQueue && !isNewSession ? (
-          <KeyHints
-            hints={[
-              ['Steer now', ['Enter']],
-              ['Queue', ['mod', 'Enter']],
-            ]}
-          />
-        ) : (
-          label
-        )
-      }
-    >
-      <InputGroupButton type="submit" size="icon-sm" variant="default" className={MAIN} aria-label={label} disabled={!canSend}>
-        {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow />}
-      </InputGroupButton>
-    </Tip>
+    <>
+      <TouchQueueButton available={canSend && canQueue} queue={queue} />
+      <Tip
+        label={
+          onStop && showQueueShortcut && !isNewSession ? (
+            <KeyHints
+              hints={[
+                ['Steer now', ['Enter']],
+                ['Queue', ['mod', 'Enter']],
+              ]}
+            />
+          ) : (
+            label
+          )
+        }
+      >
+        <InputGroupButton type="submit" size="icon-sm" variant="default" className={MAIN} aria-label={label} disabled={!canSend}>
+          {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow />}
+        </InputGroupButton>
+      </Tip>
+    </>
   )
 }
 
@@ -980,7 +1011,7 @@ export function Composer({
   // The text and attached images align 14px in under the attach icon in a running chat, or 44px in past the attach button in a new session.
   const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[44px]'
   const attachButton = <AttachButton disabled={!upload || locked} onClick={() => fileRef.current?.click()} />
-  const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={!!onQueue} />
+  const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} queue={() => void submit(onQueue)} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelControls = (
     <ModelControls

@@ -1,5 +1,9 @@
-import { StrictMode, type CSSProperties } from 'react'
+import { StrictMode, useEffect, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
+import { DorksProvider } from '@dorks/client/react'
+import { CloudPlaceContext } from './components/CloudPlace'
+import { PhoneContext } from './phone/context'
+import { connectPhone } from './phone/connect'
 import { RouterProvider } from '@tanstack/react-router'
 import { ThemeProvider } from 'next-themes'
 import './geist.css'
@@ -16,18 +20,39 @@ import { ContextMenuHost, installDesktopContextMenu } from './lib/contextMenu'
 installDesktopLinkHandler()
 installDesktopContextMenu()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {/* Follows the system appearance; `.dark` on <html> is what the shadcn tokens key off. */}
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-      <ThemeSync />
-      {/* Every toast in the app: one stack, bottom right, light or dark with the theme (theme.css). */}
+const phone = window.__DORKS_PHONE__ && connectPhone(window.__DORKS_PHONE__)
+const app = <RouterProvider router={phone?.router ?? getRouter()} />
+
+function Application() {
+  const [appearance, setAppearance] = useState(phone?.appearance)
+  useEffect(() => {
+    if (!phone) return
+    const update = (event: Event) => setAppearance((event as CustomEvent<'light' | 'dark'>).detail)
+    window.addEventListener('phone-appearance', update)
+    return () => window.removeEventListener('phone-appearance', update)
+  }, [])
+  return (
+    <ThemeProvider attribute="class" defaultTheme={phone?.appearance ?? 'system'} forcedTheme={appearance} enableSystem disableTransitionOnChange>
+      <ThemeSync appearance={appearance} />
       <Toaster position="bottom-right" closeButton style={{ '--width': '340px' } as CSSProperties} />
-      {/* Names of icon-only actions (components/Tip.tsx): after a short rest, then instant while moving between them. */}
       <TooltipProvider delay={400}>
-        <RouterProvider router={getRouter()} />
+        {phone ? (
+          <PhoneContext.Provider value>
+            <CloudPlaceContext.Provider value={phone.place}>
+              <DorksProvider client={phone.client}>{app}</DorksProvider>
+            </CloudPlaceContext.Provider>
+          </PhoneContext.Provider>
+        ) : (
+          app
+        )}
         <ContextMenuHost />
       </TooltipProvider>
     </ThemeProvider>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Application />
   </StrictMode>,
 )
