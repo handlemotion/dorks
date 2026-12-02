@@ -59,6 +59,7 @@ Rules that tooling enforces live in `AGENTS.md` and `packages/ui/README.md`; thi
   under its title, that open in the New tab's place (a PR on one row: state icon, title, `#N`, diff stats when known; a PR stacked on
   another PR's branch is indented under it; image
   thumbnails get a 15% hairline; Changes is left out once PRs have their rows); empty sections are left out, and a search with no results says `No matches`.
+- **Side chats** are created and reopened from the New tab’s Side chats list. A side chat has the normal tab close control, its own transcript and a text composer directly under the tab bar. The first message forks the main chat’s context into that tab.
 - **Dorks** (coordinators, `docs/crew.md`) are a sidebar group with their emoji; their workers have no rows. A dork's details are
   `CrewDetails`: the same 40px bar and 28px tabs, fixed to Sessions, Artifacts and one tab per worker PR. A worker opens inside
   Sessions under a full-width 40px bar (state, title, then full screen, stop, archive, close) with its chat below; full screen is its

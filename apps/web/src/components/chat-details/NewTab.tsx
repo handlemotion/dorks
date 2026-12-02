@@ -1,6 +1,7 @@
 import { SessionImage } from '../SessionImage'
 import { useState, type ReactNode } from 'react'
-import { AppWindowIcon, FileIcon, SearchIcon } from 'lucide-react'
+import { AppWindowIcon, FileIcon, MessageSquareIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import type { SideChatSummary } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@dorks/ui/input-group'
 import { EmptyState } from '../EmptyState'
@@ -21,6 +22,9 @@ const INDEX_ROW =
  */
 export function NewTab<P extends string>({
   prs,
+  sideChats,
+  onNewSideChat,
+  onOpenSideChat,
   artifacts,
   previews,
   panels,
@@ -30,6 +34,9 @@ export function NewTab<P extends string>({
   onOpenPreview,
 }: {
   prs: IndexPr[]
+  sideChats?: SideChatSummary[]
+  onNewSideChat?: () => void
+  onOpenSideChat?: (id: string) => void
   artifacts: Artifact[]
   previews: PreviewServer[]
   /** The panels to list under Tools (without those another section already lists, such as the local diff once PRs have rows). */ panels: P[]
@@ -49,8 +56,10 @@ export function NewTab<P extends string>({
   const images: LightboxImage[] = artifacts
     .filter((a) => a.src)
     .map((a) => ({ id: a.id, src: a.src!, thumb: a.thumb, alt: a.name, caption: a.name, width: a.width, height: a.height, imageId: a.imageId }))
-  const totalRows = prs.length + previews.length + artifacts.filter((a) => a.src || a.href).length + panels.length
-  const nothing = shownPrs.length + shownPreviews.length + shownArtifacts.length + shownPanels.length === 0
+  const showNewSideChat = sideChats !== undefined && match('New side chat')
+  const shownSideChats = sideChats?.filter((chat) => match(chat.title, 'side chat')) ?? []
+  const totalRows = (sideChats ? sideChats.length + 1 : 0) + prs.length + previews.length + artifacts.filter((a) => a.src || a.href).length + panels.length
+  const nothing = shownPrs.length + shownPreviews.length + shownArtifacts.length + shownPanels.length === 0 && !showNewSideChat && !shownSideChats.length
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className={`mx-auto flex min-h-full w-full max-w-[420px] flex-col gap-6 px-5 ${nothing ? '' : 'pb-10'} ${totalRows > 6 ? 'pt-14' : 'pt-[18vh]'}`}>
@@ -75,6 +84,26 @@ export function NewTab<P extends string>({
               </Button>
             )}
           </EmptyState>
+        )}
+        {(showNewSideChat || shownSideChats.length > 0) && (
+          <IndexSection title="Side chats">
+            {showNewSideChat && (
+              <li>
+                <button type="button" className={INDEX_ROW} onClick={onNewSideChat}>
+                  <PlusIcon />
+                  New side chat
+                </button>
+              </li>
+            )}
+            {shownSideChats.map((chat) => (
+              <li key={chat.id}>
+                <button type="button" className={INDEX_ROW} onClick={() => onOpenSideChat?.(chat.id)}>
+                  <MessageSquareIcon />
+                  <span className="truncate">{chat.title}</span>
+                </button>
+              </li>
+            ))}
+          </IndexSection>
         )}
         {shownPrs.length > 0 && (
           <IndexSection title="Pull requests">

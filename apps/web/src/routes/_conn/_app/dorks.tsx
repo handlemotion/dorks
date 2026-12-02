@@ -515,6 +515,16 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
   )
 }
 
+function sideChatParentOf(dork: Parameters<typeof ChatMenu>[0]['dork']) {
+  if (dork.provider === 'antigravity') return undefined
+  return {
+    id: dork.id,
+    awake: !dork.archived && (dork.state === 'idle' || dork.state === 'working'),
+    idle: dork.state === 'idle',
+    canWake: !dork.archived && dork.state === 'sleeping',
+  }
+}
+
 function Thread({ dorkId }: { dorkId: string }) {
   const client = useDorksClient()
   const { actions } = client
@@ -594,6 +604,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     ) : (
       <ChatDetails
         sessionId={dorkId}
+        sideChatParent={sideChatParentOf(dork)}
         data={{
           ...detailsData(dork, work!, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
           subscriptions,

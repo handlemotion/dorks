@@ -256,6 +256,14 @@ tool transcript and returns immediately. Cards contain multiple-choice questions
 directly in chat. Card submissions carry their reference and question text in an ordinary chat message. A direct reply settles
 the latest open card.
 
+### Side chats
+
+The Chat details tab picker lists the parent session’s side chats. The first message forks the provider’s saved history between main-chat turns. Claude Code, Codex and OpenCode each issue a new provider conversation ID in the same sandbox. See [Provider session forks](session-forks.md) for the native APIs and Antigravity’s capabilities.
+
+`GET /api/dorks/:id/side-chats` lists branches, and `GET /api/dorks/:id/side-chats/:chat` reads a branch’s replies. `POST` to the branch with `{requestId, text}` starts a turn, and `POST` to its `/stop` interrupts it. Both identifiers are UUIDs. Retrying a recent request ID returns the existing turn. The server relays these requests as `side-chat.list`, `side-chat.get`, `side-chat.send` and `side-chat.stop` over the authenticated bridge call channel. The cloud Worker uses the same calls over s2.
+
+The bridge saves recent messages and the fork’s provider ID on the parent sandbox’s disk. A side chat uses a discussion adapter without the parent’s Dorks hooks or writes. The parent’s lifecycle governs the shared sandbox. A pause interrupts active side replies, and the same disk is needed to continue after wake. Closing a tab only hides it.
+
 ### Cloud sessions (`S2Transport`)
 
 A box of a cloud workspace (Free or Teams) runs the same bridge with `DORKS_TRANSPORT=s2` and `DORKS_WORKER_URL`: nothing dials it, and it listens on no port. It appends the session's transcript to s2 and tails its commands there, and calls the stateless Worker (handlemotion/dorks-cloud, `docs/org-runtime.md` and `docs/realtime.md`) over HTTPS for the rest (`infra/bridge/src/s2/`). Every call is `POST <worker>/v1/bridge/<dorkId>/<op>` with `authorization: DorksBridge <ts>.<proof>`, `proof = HMAC-SHA256(secret, "bridge|" + ts + "|" + METHOD + " " + path + " " + sha256hex(body))` (`httpProof`/`checkHttpProof` in `packages/shared/src/bridgeProof.ts`, 60 s of clock skew). Refusals are AppError bodies; `forbidden` stops the bridge, `sleeping` exits it.

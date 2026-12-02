@@ -84,10 +84,12 @@ export class OpenCodeAgent extends TurnRunner {
     const password = randomBytes(24).toString("base64url");
     ctx.redactor.add(password);
     this.auth = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
-    const config = join(ctx.bridge.stateDir, "opencode.json");
-    writeFileSync(config, JSON.stringify(openCodeConfig({ ...ctx, model: ctx.configure.model }), null, 2) + "\n");
+    const config = join(ctx.bridge.stateDir, ctx.sideChat ? "opencode-side-chat.json" : "opencode.json");
+    const settings = ctx.sideChat ? { permission: "deny", share: "disabled", autoupdate: false } : openCodeConfig({ ...ctx, model: ctx.configure.model });
+    writeFileSync(config, JSON.stringify(settings, null, 2) + "\n");
     chmodSync(config, 0o644); // the agent's user reads it; references only, no values
     const env: NodeJS.ProcessEnv = { ...ctx.env, OPENCODE_CONFIG: config, OPENCODE_SERVER_PASSWORD: password, OPENCODE_DISABLE_AUTOUPDATE: "1" };
+    if (ctx.sideChat) env.OPENCODE_CONFIG_CONTENT = JSON.stringify(settings);
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
     this.proc = new AgentProcess({
       name: "OpenCode",
@@ -158,12 +160,18 @@ export class OpenCodeAgent extends TurnRunner {
   /** Resumes the saved session when OpenCode still has it (its storage lives in the box's home), else starts one. */
   private async session(): Promise<string> {
     const resume = this.ctx.resumeSessionId;
+    if (this.ctx.sideChat?.fork) {
+      const id = text(obj((await this.api("POST", `/session/${encodeURIComponent(resume ?? "")}/fork`, {})).body).id);
+      if (!id) throw new Error("OpenCode did not return a fork");
+      return id;
+    }
     if (resume) {
       try {
         await this.api("GET", `/session/${encodeURIComponent(resume)}`);
         this.briefed = true; // its first turn already had the briefing
         return resume;
       } catch {
+        if (this.ctx.sideChat) throw new Error("Side chat history could not be loaded");
         this.ctx.log("opencode: saved session not found, starting a fresh one");
       }
     }
@@ -318,7 +326,12 @@ export class OpenCodeAgent extends TurnRunner {
     this.warned = false;
     try {
       const text = briefing ? `${systemReminder(briefing)}\n\n${message}` : message;
-      await this.api("POST", `/session/${this.sessionId}/prompt_async`, { parts: [{ type: "text", text }], system: this.ctx.guidance.join("\n\n"), ...modelRef(this.model) });
+      await this.api("POST", `/session/${this.sessionId}/prompt_async`, {
+        parts: [{ type: "text", text }],
+        system: this.ctx.guidance.join("\n\n"),
+        ...(this.ctx.sideChat ? { tools: NO_TOOLS } : {}),
+        ...modelRef(this.model),
+      });
     } catch (e) {
       this.ctx.log("opencode: could not start the turn:", errTag(e));
       if (this.alive) this.ctx.host.onIssue("OpenCode could not start the turn. Check its provider key and plan limits before retrying.");

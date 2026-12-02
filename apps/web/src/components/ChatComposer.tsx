@@ -869,6 +869,43 @@ function ModelControls({
   )
 }
 
+function composerLabel(discussion: boolean | undefined, first: boolean) {
+  if (discussion) return 'Side chat message'
+  return first ? 'first message' : 'message'
+}
+
+function ComposerControls({
+  discussion,
+  attach,
+  repository,
+  model,
+  usage,
+  action,
+}: {
+  discussion?: boolean
+  attach: ReactNode
+  repository: ReactNode
+  model: ReactNode
+  usage: ReactNode
+  action: ReactNode
+}) {
+  return (
+    <>
+      {!discussion && (
+        <div className="flex min-w-0 items-center gap-1">
+          {attach}
+          {repository}
+        </div>
+      )}
+      <div className="ml-auto flex min-w-0 items-center gap-1">
+        {!discussion && model}
+        {usage}
+        <span className="ms-1 flex">{action}</span>
+      </div>
+    </>
+  )
+}
+
 /**
  * The message box: the AI Elements prompt input, copied from the published component (ui.shadcn.com/docs/ai-elements/base/prompt-input,
  * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button; in the new session form the compact bar below
@@ -877,6 +914,7 @@ function ModelControls({
  * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page).
  */
 export function Composer({
+  discussion,
   text,
   setText,
   onSubmit,
@@ -912,6 +950,7 @@ export function Composer({
   usage,
   mentions,
 }: {
+  discussion?: boolean
   text: string
   setText: (text: string) => void
   /** Resolves once sent; the attachments are cleared then, and kept if it throws or resolves `false`. */
@@ -1084,7 +1123,7 @@ export function Composer({
               </InputGroupAddon>
             ) : null}
             <InputGroupTextarea
-              aria-label={isNewSession ? 'first message' : 'message'}
+              aria-label={composerLabel(discussion, isNewSession)}
               // Not a credential field: keep Safari's and password managers' autofill off it.
               name="prompt"
               autoComplete="off"
@@ -1132,15 +1171,7 @@ export function Composer({
             {inline ? (
               // The two control groups can wrap inside a narrow chat without splitting the model and effort controls.
               <InputGroupAddon align="block-end" className="cursor-default flex-wrap gap-1 px-2 pt-1 pb-2 text-[13px] font-normal [--control-radius:6px]">
-                <div className="flex min-w-0 items-center gap-1">
-                  {attachButton}
-                  {repository}
-                </div>
-                <div className="ml-auto flex min-w-0 items-center gap-1">
-                  {modelControls}
-                  {usage}
-                  <span className="ms-1 flex">{mainButton}</span>
-                </div>
+                <ComposerControls discussion={discussion} attach={attachButton} repository={repository} model={modelControls} usage={usage} action={mainButton} />
               </InputGroupAddon>
             ) : (
               <>

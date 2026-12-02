@@ -11,6 +11,7 @@ import { localAccessRoutes, localRoutes } from "./ui/local";
 import { subscriptionRoutes } from "./ui/subscriptions";
 import { commentRoutes } from "./ui/comments";
 import { fileRoutes } from "./ui/files";
+import { sideChatRoutes } from "./ui/sideChats";
 import { workspaceRoutes } from "./ui/workspace";
 import { settingsRoutes } from "./ui/settings";
 import { customizeRoutes } from "./ui/customize";
@@ -83,6 +84,7 @@ export function uiApp(app: App): Hono {
     commentRoutes,
     fileRoutes,
     workspaceRoutes,
+    sideChatRoutes,
     settingsRoutes,
     customizeRoutes,
     accountRoutes,

@@ -60,6 +60,8 @@ export interface AgentContext {
   cwd: string;
   env: NodeJS.ProcessEnv;
   resumeSessionId: string | null;
+  /** A discussion branch uses the provider’s history without the parent chat’s hooks or write tools. */
+  sideChat?: { fork: boolean };
   runAs: Identity | null;
   redactor: Redactor;
   log: Log;

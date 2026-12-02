@@ -32,6 +32,7 @@ import { syncSkills } from "./skills";
 import { FileWatcher } from "./files";
 import { isIdle, Transcript } from "./transcript";
 import { Workspace } from "./workspace";
+import { SideChats } from "./side-chats";
 import type { CommandEntry, Transport } from "./transport";
 
 /** The verify judge must answer inside the Stop hook's 60 s, beside the git scan. */
@@ -111,6 +112,7 @@ export class Bridge {
   private readonly log: Log;
   private readonly redactor: Redactor;
   private readonly previews: PreviewProxies;
+  private readonly sideChats: SideChats;
 
   constructor(private d: BridgeDeps) {
     this.cfg = d.cfg;
@@ -185,7 +187,13 @@ export class Bridge {
     this.rpc = new RpcServer(join(sockDir, this.runAs ? "cred/cred.sock" : "cred.sock"), this.rpcMethods(), this.runAs);
     // The Files tab and the files the agent links: the server reads and writes the box's checkouts through `call` frames (workspace.ts).
     const workspace = new Workspace({ workDir: this.cfg.workDir, primary: () => this.agentCtx?.dir ?? null, baseEnv: env, runAs: this.runAs, hidden: [this.cfg.stateDir, sockDir] });
-    this.t.onCall?.((op, args) => workspace.call(op, args));
+    this.sideChats = new SideChats(
+      join(this.cfg.stateDir, "side-chats"),
+      PROVIDERS,
+      () => (this.agentCtx && this.agentConfig ? { provider: this.provider, agent: this.agent, context: (resume, host) => this.context(resume, host) } : null),
+      (value) => this.redactor.scrub(this.inputs.scrubDeep(value) as string),
+    );
+    this.t.onCall?.(async (op, args) => (op.startsWith("side-chat.") ? this.sideChats.call(op, args) : workspace.call(op, args)));
     this.written = this.loadWritten();
   }
 
@@ -266,7 +274,7 @@ export class Bridge {
     this.closed = true;
     this.unsubs.splice(0).forEach((u) => u());
     if (this.hb) clearInterval(this.hb);
-    await this.agent?.stop(2000);
+    await Promise.all([this.agent?.stop(2000), this.sideChats.stop()]);
     this.pipeline.flushDelta();
     this.outbox.flushNow();
     await Promise.race([this.outbox.drained(), new Promise((r) => setTimeout(r, drainMs))]);
@@ -411,6 +419,7 @@ export class Bridge {
   }
 
   private async flush(cid: string, flushCid: string) {
+    await this.sideChats.stop();
     if (this.agent?.alive && !(await this.agent.waitIdle(this.cfg.flushIdleWaitMs))) {
       // Still mid-turn after the grace period: stop the turn so the transcript is consistent before the box pauses.
       this.log("flush: agent still mid-turn, interrupting it");
@@ -421,6 +430,7 @@ export class Bridge {
     await this.persistSession();
     this.pipeline.control({ t: "ack", id: cid });
     this.pipeline.control({ t: "flushed", cid: flushCid }, true);
+    if (!this.closed) this.sideChats.reopen(); // a pause can be cancelled while the bridge is flushing
   }
 
   /** The CLI appends its transcript as it goes; make sure the OS has it (and the working tree) on disk before the box pauses. */
@@ -470,6 +480,7 @@ export class Bridge {
   private async configure(cid: string) {
     const cfg = await this.t.configure();
     if (!cfg) return this.log("configure refused (the backend recorded why)");
+    this.sideChats.reopen();
     this.redactor.add(cfg.ghToken);
     this.redactor.addAll(Object.values(cfg.env));
     const userMcp = userMcpServers(cfg.mcpServers ?? [], (name) => this.mcpProxy.urlFor(name));
@@ -587,7 +598,7 @@ export class Bridge {
   }
 
   private startAgent(resume: string | null, resend: string[]) {
-    const { dir, env } = this.agentCtx!;
+    const { dir } = this.agentCtx!;
     const host: AgentHost = {
       onRaw: (raw) => {
         const sid = agent.sessionId;
@@ -638,7 +649,18 @@ export class Bridge {
         return typeof context === "string" && context ? context : null;
       },
     };
-    const ctx: AgentContext = {
+    const ctx = this.context(resume, host);
+    const agent = PROVIDERS[this.provider].create(ctx);
+    this.agent = agent;
+    this.watchFiles(dir);
+    void this.hooks.turnBoundary(); // the verify gate judges each turn against the trees as they are now
+    this.log("agent started", resume ? "(resuming a session)" : "(new session)");
+    for (const text of resend) void agent.sendUserMessage(text).catch(() => this.log("could not resend a message to the new session"));
+  }
+
+  private context(resume: string | null, host: AgentHost): AgentContext {
+    const { dir, env } = this.agentCtx!;
+    return {
       cwd: dir,
       env,
       resumeSessionId: resume,
@@ -655,12 +677,6 @@ export class Bridge {
       guidance: standingGuidance(this.role, !!this.cfg.local),
       backend: { getImage: (id) => this.t.getImage(id), codexToken: () => this.t.codexToken() },
     };
-    const agent = PROVIDERS[this.provider].create(ctx);
-    this.agent = agent;
-    this.watchFiles(dir);
-    void this.hooks.turnBoundary(); // the verify gate judges each turn against the trees as they are now
-    this.log("agent started", resume ? "(resuming a session)" : "(new session)");
-    for (const text of resend) void agent.sendUserMessage(text).catch(() => this.log("could not resend a message to the new session"));
   }
 
   /** The repository's files for the composer's `@` menu: one watcher per working directory, kept across agent restarts. */
