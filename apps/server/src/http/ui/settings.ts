@@ -30,7 +30,21 @@ export const settingsRoutes: Routes = (api, app) => {
       }),
     ),
   );
-  if (app.cfg.desktopCompanion) return;
+  if (app.cfg.desktopCompanion) {
+    // The Mac app's own settings are this computer's local access (Settings › This computer); everything else is the org's, on Dorks Cloud.
+    api.put(
+      "/api/settings",
+      on((c) =>
+        Effect.gen(function* () {
+          const patch = yield* looseBody(c);
+          if (Object.keys(patch).some((k) => k !== "localAlwaysAllow")) yield* service(() => fail("invalid", "Only localAlwaysAllow can be set on this computer"));
+          yield* serviceAsync((a) => updateSettings(a, patch));
+          return c.json({});
+        }),
+      ),
+    );
+    return;
+  }
   api.put(
     "/api/settings",
     on((c) =>

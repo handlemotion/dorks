@@ -1,6 +1,7 @@
 import { planOf, type PlanId } from "@dorks/shared";
 import { phoneLink } from "./phoneLink";
 import { rememberPlan } from "./plan";
+import { localOwner } from "./team";
 import { fail, OWNER, touch, type App } from "../app";
 import { aad } from "../lib/aad";
 import { decrypt, encrypt } from "@dorks/core/crypto";
@@ -82,6 +83,9 @@ interface Session {
   token: string;
   user: CloudUser;
 }
+
+/** A link being made, per app: a sign-in and the periodic check may both ask at once. */
+const linking = new WeakMap<App, Promise<void>>();
 
 const cloudOf = (app: App) => app.cfg.cloudUrl?.replace(/\/+$/, "") || null;
 
@@ -247,6 +251,37 @@ export const cloudAccount = {
     return res;
   },
 
+  /**
+   * The Mac app keeps this computer linked to the signed-in account (docs/local-access.md, "Cloud sessions"): paired with the relay in
+   * the account's personal organization, so a cloud session the account starts can use it. Run at start, after a sign-in and every few
+   * minutes; a no-op outside the Mac app, while signed out, or while it is linked to this account already. A link left by another
+   * account is dropped first: the computer belongs to whoever is signed in on it.
+   */
+  linkComputer(app: App): Promise<void> {
+    const running = linking.get(app);
+    if (running) return running;
+    const run = (async () => {
+      if (!app.cfg.desktopCompanion || !cloudOf(app)) return;
+      const s = await readSession(app);
+      if (!s) return;
+      const link = phoneLink(app);
+      await link.ready;
+      const view = link.view();
+      if (view.pairing) return;
+      if (view.paired) {
+        // Its owner is learnt once the link opens (PATCH /v1/mac); until then it is taken to be this account's.
+        const owner = localOwner(app)?.id;
+        if (!owner || owner === s.user.id) return;
+        await link.unpair();
+      }
+      const personal = (await cloudAccount.places(app)).orgs.find((o) => o.personal);
+      if (!personal) fail("failed", "Dorks Cloud did not name a personal organization for this account");
+      await cloudAccount.pairMac(app, personal.id);
+    })().finally(() => linking.delete(app));
+    linking.set(app, run);
+    return run;
+  },
+
   /** Pair this computer through the same relay protocol the iPhone uses, with the signed-in desktop account. */
   async pairMac(app: App, orgId: string): Promise<void> {
     const s = await signedIn(app);
@@ -294,12 +329,18 @@ export const cloudAccount = {
     if (!token) fail("failed", "Dorks Cloud answered without a session");
     const user = userOf(body?.user) ?? (await sessionUser(app, token));
     await saveSession(app, { token, user });
+    void cloudAccount.linkComputer(app).catch((e: unknown) => console.error("computer link:", e instanceof Error ? e.message : e));
     return { cloudUrl: cloudOf(app), user };
   },
 
   async signOut(app: App): Promise<void> {
     const s = await readSession(app);
     await saveSession(app, null);
+    // Signed out, the Mac app's computer is nobody's: cloud sessions can no longer reach it.
+    if (app.cfg.desktopCompanion)
+      await phoneLink(app)
+        .unpair()
+        .catch(() => {});
     // Best effort: the session is forgotten here either way.
     if (s && cloudOf(app)) await app.fetch(`${cloudOf(app)}/api/auth/sign-out`, jsonPost({}, s.token)).catch(() => {});
   },

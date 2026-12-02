@@ -1,6 +1,6 @@
 # Desktop app (macOS)
 
-`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It shows the static web UI and supervises the loopback companion (`apps/server`). The companion stores the device’s hosted sign-in and forwards API requests to Dorks Cloud. Architecture of the server and the bridge protocol: [architecture.md](architecture.md).
+`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It shows the static web UI and supervises the loopback companion (`apps/server`). The companion stores the device’s hosted sign-in and forwards API requests to Dorks Cloud. It also keeps this computer linked to the signed-in account through the cloud relay, so cloud sessions can ask to run a command or read a file on it ([local access](local-access.md), "Cloud sessions"). Architecture of the server and the bridge protocol: [architecture.md](architecture.md).
 
 ```
 Dorks.app

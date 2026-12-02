@@ -34,6 +34,15 @@ export const localRoutes: Routes = (api, app) => {
       ),
     ),
   );
+  localAccessRoutes(api, app);
+};
+
+/**
+ * This computer's local access switches and a cloud session's requests to use it. The Mac app's companion mounts only these: its
+ * agents are cloud sessions, whose own chats keep each session's answer.
+ */
+export const localAccessRoutes: Routes = (api, app) => {
+  const on = handler(app);
   api.get(
     "/api/local-access",
     on((c) => service((a) => c.json(localAccessView(a)))),

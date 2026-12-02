@@ -4,12 +4,12 @@ import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { SIDEBAR_ROW, SIDEBAR_SECTION } from '../sidebarChrome'
 import { useRowHover } from '../useRowHover'
-import { PAGES, pageShows, useSettingsWhere, type SettingsPageDef } from './pages'
+import { PAGES, pageShows, useDesktopApp, useSettingsWhere, type SettingsPageDef } from './pages'
 
 /**
  * The sidebar while in settings, after Omni's: it takes the app sidebar's place with the same chrome (48px title bar, 30px rows under
  * one springing hover fill), Back to app at the top, then the pages under Personal and Workspace: only those that work where the app is
- * (no This computer for an org Dorks runs in the cloud, nothing that stays on another computer's server). Moving between settings
+ * (This computer only in the Mac app or on a development server, nothing that stays on another computer's server). Moving between settings
  * pages replaces the history entry, so Back to app (and the title bar's Back) returns to where the app was.
  */
 export function SettingsSidebar() {
@@ -18,7 +18,8 @@ export function SettingsSidebar() {
   const router = useRouter()
   const canGoBack = useCanGoBack()
   const where = useSettingsWhere()
-  const shown = PAGES.filter((p) => pageShows(p, where))
+  const desktop = useDesktopApp()
+  const shown = PAGES.filter((p) => pageShows(p, where, desktop))
   return (
     <Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className={isMobile ? undefined : 'h-full w-full'}>
       <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">

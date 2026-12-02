@@ -64,7 +64,7 @@ Environment (all optional except where noted); a desktop shell sets these when i
 | `DORKS_NODE_BIN` | `node` on the login PATH | The Node.js local bridges run with |
 | `DORKS_GIT_BASE_URL` | `https://github.com` | Where local dorks clone repositories from; development points it at local remotes (`file://…`) |
 | `SIM_HOST_KEY` | none | Required when `BOX_PROVIDER=sim`; guards `GET /sim/boxes` (header `x-sim-host-key`), which `infra/bridge-sim/host.mjs` polls to start and stop fake sandboxes |
-| `DORKS_DESKTOP_COMPANION` | off | Set by the desktop shell. Enables the hosted API relay and disables the local runtime. |
+| `DORKS_DESKTOP_COMPANION` | off | Set by the desktop shell. Enables the hosted API relay and disables the local runtime; keeps the relay link for cloud sessions' local access. |
 | `DORKS_PARENT_PID` | none | The supervising process (the desktop shell sets it). The server shuts down gracefully within a few seconds of that process disappearing |
 | `SIM_LATENCY_MS` | `700` | Sim only: how long a simulated sandbox takes to stop or start, so the polling host always notices |
 | `SIM_BUILD_STEP_MS` | `400` | Sim only: pause per step of the simulated base-snapshot build, so progress is visible |

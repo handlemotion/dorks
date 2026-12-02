@@ -25,10 +25,10 @@ async function keypair(kid: string) {
 
 type Sent = { t: string; status?: number; data?: string };
 
-async function setup() {
+async function setup(config: { desktopCompanion?: boolean } = {}) {
   const keys = [await keypair("k1")];
   const fetch = fakeFetch((url) => (url.pathname === "/api/auth/jwks" ? Response.json({ keys: keys.map((k) => k.jwk) }) : new Response("{}", { status: 404 })));
-  const h = harness({ fetch, config: { cloudUrl: CLOUD } });
+  const h = harness({ fetch, config: { cloudUrl: CLOUD, ...config } });
   const ui = uiApp(h.app);
   const exp = Math.floor(NOW / 1000) + 600;
   const token = (o: object = {}, k = keys[0]) => k.sign({ sub: "u_ada", name: "Ada", email: "ada@team.test", org: ORG, role: "member", plan: "collab", iss: CLOUD, aud: CLOUD, exp, ...o });
@@ -147,6 +147,24 @@ describe("team identity on the relay", () => {
     expect(run.output).toContain("from-the-mac");
     h.app.db.run("INSERT INTO meta (key, value) VALUES ('local_access', 'off') ON CONFLICT (key) DO UPDATE SET value = 'off'");
     expect((await relay("POST", "/api/local-access/remote", owner, ask)).body.error.code).toBe("forbidden");
+  });
+
+  it("in the Mac app, lets the relay reach only a cloud session's requests to use this computer", async () => {
+    const { h, token, relay, setOrg } = await setup({ desktopCompanion: true });
+    setOrg(ORG);
+    h.app.db.run("UPDATE settings SET cloud_owner = ? WHERE id = 1", JSON.stringify({ id: "u_owner", name: "Olive" }));
+    const owner = await token({ sub: "u_owner", role: "owner" });
+    for (const [m, p] of [
+      ["GET", "/api/settings"],
+      ["GET", "/api/me"],
+      ["GET", "/api/cloud/account"],
+      ["GET", "/api/phone"],
+      ["GET", "/api/local-access"],
+    ])
+      expect((await relay(m!, p!, owner)).status, `${m} ${p}`).toBe(403);
+    const started = await relay("POST", "/api/local-access/remote", owner, { kind: "run", command: "echo from-the-mac", cwd: "/", reason: "check", allowed: true });
+    expect(started.body).toMatchObject({ status: "running", via: "session" });
+    expect((await relay("POST", "/api/local-access/remote", await token({ role: "admin" }), { kind: "run", command: "true", cwd: "/", reason: "x", allowed: true })).status).toBe(403);
   });
 
   it("keeps each person's preview comments theirs to edit and delete", async () => {

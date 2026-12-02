@@ -57,6 +57,8 @@ export interface SettingsPageDef {
   body: (settings: Settings) => ReactNode
   /** Where it can work; listed everywhere when left out. */
   where?: SettingsWhere[]
+  /** Also listed in the Mac app, whatever org it shows: the page is about this computer, which the app's own server runs on. */
+  desktop?: true
 }
 
 export const PAGES: SettingsPageDef[] = [
@@ -69,14 +71,20 @@ export const PAGES: SettingsPageDef[] = [
   { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
   // What the machine every session runs on holds: shared variables and the base snapshot.
   { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },
-  // Local access and the phone are this computer's server's: an org Dorks runs in the cloud has neither.
-  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: (s) => <ComputerPage settings={s} />, where: ['home'] },
+  // Local access is this computer's server's: listed in the Mac app and on a development server, never in a browser on an org.
+  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: () => <ComputerPage />, where: ['home'], desktop: true },
   // The Verification runs on Dorks Cloud's Worker, for a team it runs.
   { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, where: ['cloud'] },
 ]
 
+/** Whether the app runs in the Mac app, whose own server is this computer. */
+export function useDesktopApp(): boolean {
+  const place = useCloudPlace()
+  return !!place && !place.development
+}
+
 /** Whether a page is listed where the app is working. */
-export const pageShows = (page: SettingsPageDef, where: SettingsWhere) => !page.where || page.where.includes(where)
+export const pageShows = (page: SettingsPageDef, where: SettingsWhere, desktop: boolean) => !page.where || page.where.includes(where) || (desktop && !!page.desktop)
 
 export const findSettingsPage = (id: SettingsPageId): SettingsPageDef => PAGES.find((p) => p.id === id) ?? PAGES[0]!
 

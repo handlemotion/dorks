@@ -146,7 +146,8 @@ function innerRequest(app: App, f: ReqFrame, url: URL, method: string, signal: A
 async function admit(app: App, f: ReqFrame, method: string, pathname: string): Promise<{ actor: Actor } | { refuse: string }> {
   const who = await relayActor(app, f);
   if ("refuse" in who) return who;
-  const allowed = allowedFor(who.actor, method, pathname) || remoteLocalAllowed(app, who.actor, method, pathname);
+  // The Mac app's companion serves no sessions of its own: a cloud session's request to use this computer is all the relay may reach.
+  const allowed = remoteLocalAllowed(app, who.actor, method, pathname) || (!app.cfg.desktopCompanion && allowedFor(who.actor, method, pathname));
   return pathname.startsWith("/api/") && allowed ? who : { refuse: "Not available from here" };
 }
 
@@ -193,6 +194,8 @@ export interface PhoneLink {
   cancelPair(): void;
   unpair(): Promise<void>;
   stop(): void;
+  /** Settles once the saved pairing (if any) was read at start, so `view().paired` is meaningful. */
+  ready: Promise<void>;
 }
 
 const links = new WeakMap<App, PhoneLink>();
@@ -374,7 +377,16 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
     if (pairing === p) p.timer = setTimeout(() => void pollPairing(p), pollMs);
   }
 
+  const ready = cloud
+    ? readPaired(app).then((p) => {
+        if (stopped || !p || paired) return;
+        paired = p;
+        connect();
+      })
+    : Promise.resolve();
+
   const link: PhoneLink = {
+    ready,
     view: () => ({
       cloudUrl: cloud,
       paired: !!paired,
@@ -440,11 +452,5 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
     },
   };
   links.set(app, link);
-  if (cloud)
-    void readPaired(app).then((p) => {
-      if (stopped || !p) return;
-      paired = p;
-      connect();
-    });
   return link;
 }
