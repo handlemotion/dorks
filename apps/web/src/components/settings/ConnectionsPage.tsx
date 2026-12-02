@@ -1,42 +1,22 @@
 import { useState } from 'react'
-import type { GithubRepos, Settings } from '@dorks/client'
-import { useDorksClient, useGithubRepos } from '@dorks/client/react'
+import type { Settings } from '@dorks/client'
+import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { saveBoat } from '../../lib/boat'
 import { openExternal } from '../../lib/desktop'
-import { GH_LOGIN_COMMAND, GH_ORG_ACCESS_URL, githubProblem, missingScopesText, scopeFixCommand } from '../../lib/github'
-import { isFree } from '../../lib/onboarding'
 import { usePending } from '../../lib/pending'
-import { AntigravitySignIn, ClaudeSignIn, CodexSignIn } from '../AntigravitySignIn'
-import { OwnerAvatar } from '../RepoAvatar'
-import {
-  SettingsButtonRow,
-  SettingsGroup,
-  SettingsGroupBody,
-  SettingsInputRow,
-  SettingsRow,
-  SettingsSection,
-  SettingsSections,
-  SettingsSkeletonGroup,
-  SETTINGS_TONE,
-  SettingsStatus,
-  useSettingsForm,
-} from './kit'
-import { useSettingsWhere } from './pages'
+import { AntigravitySignIn, CodexSignIn } from '../AntigravitySignIn'
+import { SettingsGroup, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SETTINGS_TONE, SettingsStatus, useSettingsForm } from './kit'
 
-// Settings › Connections: the accounts the workspace's agents work with. AI accounts (Dorks' sign-ins where sessions run in sandboxes;
-// on Dorks Free each agent uses its CLI's own login on this Mac, so there is nothing to set here), GitHub (the GitHub CLI's login on
-// this computer; an org Dorks runs in the cloud has the Dorks Agents app's installations on Settings › Organization), and Boat where sessions run in sandboxes (Sentry, for automations, is the Sentry plugin). Token fields are
-// write-only: the server only says whether one is stored, and the input is cleared after saving.
+// Settings › Connections: the accounts the workspace's agents work with. AI accounts (a Claude token, Codex's ChatGPT sign-in,
+// Antigravity's Google sign-in) and Boat, where sessions run (GitHub is the Dorks Agents app's installations, on Settings ›
+// Organization; Sentry, for automations, is the Sentry plugin). Token fields are write-only: the server only says whether one is
+// stored, and the input is cleared after saving.
 
 export function ConnectionsPage({ settings }: { settings: Settings }) {
-  const where = useSettingsWhere()
-  const free = isFree(settings)
   return (
     <SettingsSections>
-      {!free && <AiAccounts settings={settings} />}
-      {where === 'home' && <GithubCli settings={settings} />}
-      {!free && <Boat settings={settings} />}
+      <AiAccounts settings={settings} />
+      <Boat settings={settings} />
     </SettingsSections>
   )
 }
@@ -56,7 +36,7 @@ function AiAccounts({ settings }: { settings: Settings }) {
   return (
     <SettingsSection title="AI accounts">
       <SettingsGroup label="ai accounts">
-        <SettingsRow label="Claude Code" description={signedIn(!!settings.claudeToken)} control={<ClaudeSignIn settings={settings} />} />
+        <SettingsRow label="Claude Code" description={signedIn(!!settings.claudeToken)} />
         <SettingsRow label="Codex" description={signedIn(!!settings.codexAccount, settings.codexAccount?.email)} control={<CodexSignIn settings={settings} signOut />} />
         <SettingsRow label="Antigravity" description={signedIn(!!settings.antigravityToken)} control={<AntigravitySignIn settings={settings} signOut />} />
       </SettingsGroup>
@@ -76,77 +56,6 @@ function AiAccounts({ settings }: { settings: Settings }) {
   )
 }
 
-// ---------------------------------------------------------------- GitHub
-
-/** This computer's GitHub CLI login, its organizations, and the scopes it lacks. */
-function GithubCli({ settings }: { settings: Settings }) {
-  const { actions } = useDorksClient()
-  const github = useGithubRepos()
-  const { run, pending, error } = usePending()
-  const { configured } = settings.github
-  const problem = configured ? githubProblem(github) : null
-  const login = github?.login ?? settings.github.login
-  return (
-    <SettingsSection title="GitHub">
-      <SettingsGroup label="github">
-        <SettingsRow
-          label="GitHub CLI"
-          description={!configured ? 'Not connected' : problem ? 'Not working' : login ? `Signed in as ${login}` : 'Connected'}
-          control={
-            <>
-              {configured && (
-                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void run(actions.refreshGithub)}>
-                  Check again
-                </Button>
-              )}
-              <Button type="button" size="sm" variant={configured ? 'outline' : 'default'} disabled={pending} onClick={() => void run(() => actions.updateSettings({ githubConnected: !configured }))}>
-                {configured ? 'Disconnect' : 'Connect'}
-              </Button>
-            </>
-          }
-        />
-        {(problem || !configured) && (
-          <SettingsGroupBody>
-            <p>
-              {problem && <>{problem} </>}
-              Sign in with <code>{GH_LOGIN_COMMAND}</code> in a terminal{configured ? ', then check again' : ''}.
-            </p>
-          </SettingsGroupBody>
-        )}
-      </SettingsGroup>
-      {configured && !problem && (github ? <GithubOrganizations github={github} /> : <SettingsSkeletonGroup rows={2} />)}
-      <SettingsStatus error={error} />
-    </SettingsSection>
-  )
-}
-
-function GithubOrganizations({ github }: { github: GithubRepos }) {
-  const missing = github.auth.missingScopes
-  return (
-    <SettingsGroup label="github organizations">
-      {github.orgs.map((org) => (
-        <SettingsRow
-          key={org}
-          label={
-            <span className="flex min-w-0 items-center gap-2">
-              <OwnerAvatar owner={org} />
-              <span className="truncate">{org}</span>
-            </span>
-          }
-        />
-      ))}
-      <SettingsButtonRow label={github.orgs.length ? 'Missing an organization?' : 'No organizations'} actionLabel="Grant access" onAction={() => openExternal(GH_ORG_ACCESS_URL)} />
-      {missing.length > 0 && (
-        <SettingsGroupBody>
-          <p>
-            {missingScopesText(missing)} Run <code>{scopeFixCommand(missing)}</code>, then check again.
-          </p>
-        </SettingsGroupBody>
-      )}
-    </SettingsGroup>
-  )
-}
-
 // ---------------------------------------------------------------- Boat
 
 /**
@@ -162,7 +71,7 @@ function Boat({ settings }: { settings: Settings }) {
   const signIn = usePending()
   useSettingsForm('boat', {
     dirty: !!key.trim() || org.trim() !== storedOrg,
-    save: async () => (await saveBoat(actions, key.trim(), org.trim(), settings.boatOrg), setKey('')),
+    save: async () => (await actions.updateSettings({ ...(key.trim() ? { boatKey: key.trim() } : {}), boatOrg: org.trim() }), setKey('')),
     reset: () => (setKey(''), setOrg(storedOrg)),
   })
   const oauth = settings.boatOAuth

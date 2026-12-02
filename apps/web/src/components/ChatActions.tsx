@@ -9,11 +9,9 @@ import {
   GitBranchIcon,
   GitPullRequestIcon,
   LinkIcon,
-  MailIcon,
   MailOpenIcon,
   MessageSquareWarningIcon,
   PencilLineIcon,
-  SunIcon,
   Trash2Icon,
   UserPlusIcon,
 } from 'lucide-react'
@@ -92,9 +90,7 @@ function useChatActionSet(dork: Dork, link: () => string, at?: Point) {
           ),
       },
     ] as Action[],
-    markRead: dork.unread
-      ? ({ label: 'Mark as read', icon: MailOpenIcon, run: () => void actions.markRead(dork.id).catch(fail('mark it read')) } as Action)
-      : ({ label: 'Mark unread', icon: MailIcon, run: () => void actions.markUnread(dork.id).catch(fail('mark it unread')) } as Action),
+    markRead: dork.unread ? ({ label: 'Mark as read', icon: MailOpenIcon, run: () => void actions.markRead(dork.id).catch(fail('mark it read')) } as Action) : undefined,
     addPeople: people && at ? ({ label: 'Add people…', icon: UserPlusIcon, run: () => showPeopleMenu(at, dork) } as Action) : undefined,
     feedback: { label: 'Send feedback…', icon: MessageSquareWarningIcon, run: () => askChat('feedback', dork) } as Action,
     delete: { label: 'Delete', icon: Trash2Icon, destructive: true, run: () => askChat('delete', dork) } as Action,
@@ -103,14 +99,10 @@ function useChatActionSet(dork: Dork, link: () => string, at?: Point) {
 
 type Actions = ReturnType<typeof useDorksClient>['actions']
 
-/** Stop session while the computer is up (a local one never sleeps: its Stop only stops the turn), Wake up once it sleeps or failed. */
+/** Stop session while the agent works: it stops the turn. A message wakes a sleeping session. */
 function lifecycleAction(dork: Dork, actions: Actions): Action | undefined {
-  if (dork.archived) return undefined
-  const local = dork.location === 'local'
-  if (dork.state === 'working' || (dork.state === 'idle' && !local))
-    return { label: 'Stop session', icon: CircleXIcon, run: () => void (local ? actions.interrupt(dork.id) : actions.sleep(dork.id)).catch(fail('stop the session')) }
-  if (dork.state === 'sleeping' || dork.state === 'error') return { label: 'Wake up', icon: SunIcon, run: () => void actions.wake(dork.id).catch(fail('wake it')) }
-  return undefined
+  if (dork.archived || dork.state !== 'working') return undefined
+  return { label: 'Stop session', icon: CircleXIcon, run: () => void actions.interrupt(dork.id).catch(fail('stop the session')) }
 }
 
 const present = <T,>(xs: (T | undefined | false)[]) => xs.filter(Boolean) as T[]
@@ -140,11 +132,11 @@ export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
   )
 }
 
-/** A sidebar row's right click: the same actions, flat, plus what only the sidebar offers (Mark unread, Add people). */
+/** A sidebar row's right click: the same actions, flat, plus what only the sidebar offers (Mark as read, Add people). */
 export function ChatRowMenuItems({ dork, link, at, active }: { dork: Dork; link: () => string; at?: Point; active?: boolean }) {
   const a = useChatActionSet(dork, link, at)
-  // The open chat is read the moment it shows, so it offers no Mark unread. Its keys show only on the open chat's row: they act on the open chat.
-  return present([a.rename, (dork.unread || !active) && a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut={!active} />)
+  // Its keys show only on the open chat's row: they act on the open chat.
+  return present([a.rename, a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut={!active} />)
 }
 
 /** Grey icons beside black labels; a destructive row's stay red (the item's own destructive rule). */

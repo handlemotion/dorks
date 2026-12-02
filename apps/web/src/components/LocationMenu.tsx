@@ -6,12 +6,10 @@ import { InputGroupButton } from '@dorks/ui/input-group'
 // Where a new session runs (docs/local-dorks.md): Cloud, its own sandbox (the default), or Local, on the owner's computer with the CLIs
 // installed there. Offered only when the server says this client may (`Settings.local`): the owner, on the computer the server runs on.
 
-/** The new session's location and how to change it; the change is remembered as the owner's default. */
+/** The new session's location and how to change it. */
 export interface LocationChoice {
   value: DorkLocation
   onChange: (location: DorkLocation) => void
-  /** Cloud cannot be picked (Dorks Free runs chats on this Mac): the session is local and the menu does not show. */
-  cloudBlocked?: boolean
 }
 
 /** "this Mac" in the desktop app; the dev web app may run elsewhere. */
@@ -22,7 +20,6 @@ const NAMES: Record<DorkLocation, string> = { cloud: 'Cloud', local: 'Local' }
 const DETAILS: Record<DorkLocation, string> = { cloud: 'In its own sandbox', local: `On ${HERE}, with your CLIs` }
 
 export function LocationMenu({ choice, disabled }: { choice: LocationChoice; disabled?: boolean }) {
-  if (choice.cloudBlocked) return null
   const Icon = LOCATION_ICONS[choice.value]
   return (
     <DropdownMenu>
@@ -57,7 +54,7 @@ export function LocationMenu({ choice, disabled }: { choice: LocationChoice; dis
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         {/* Said once, where the choice is made: a local agent is not sandboxed. */}
-        <p className="px-2 py-1.5 text-xs whitespace-nowrap text-muted-foreground">Local agents run unsandboxed, as you, in a worktree of the repository.</p>
+        <p className="px-2 py-1.5 text-xs whitespace-nowrap text-muted-foreground">Local agents run unsandboxed, as you, in their own clone of the repository.</p>
       </DropdownMenuContent>
     </DropdownMenu>
   )

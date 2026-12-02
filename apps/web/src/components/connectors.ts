@@ -6,7 +6,6 @@ import {
   siClickup,
   siCloudflare,
   siDatadog,
-  siFigma,
   siGithub,
   siGitlab,
   siGrafana,
@@ -54,7 +53,7 @@ export interface KeyConnector extends Base {
   /** The server to save for a key. */
   server: (key: string) => McpServerInput
 }
-export type RemoteConnector = Base & { url: string } & ({ localOnly?: undefined; setupUrl?: undefined } | { localOnly: true; setupUrl: string })
+export type RemoteConnector = Base & { url: string }
 
 const bearer =
   (url: string, scheme = 'Bearer') =>
@@ -115,17 +114,6 @@ export const CONNECTORS: Connector[] = [
     description: 'Manage projects, services and deployments',
     icon: icon(siRailway),
     url: 'https://mcp.railway.com',
-  },
-  {
-    id: 'figma',
-    kind: 'design',
-    name: 'Figma Desktop',
-    by: 'Figma',
-    description: 'Read design context from Figma on this computer',
-    icon: icon(siFigma),
-    url: 'http://127.0.0.1:3845/mcp',
-    localOnly: true,
-    setupUrl: 'https://developers.figma.com/docs/figma-mcp-server/local-server-installation/',
   },
   {
     id: 'paper',

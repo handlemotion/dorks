@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage, useDorksClient } from '@dorks/client/react'
 import type { Block, SideChatSummary, SideChatView } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -9,7 +9,7 @@ import { ChatMessages } from '../ChatBlock'
 import { Composer } from '../ChatComposer'
 import { EmptyState } from '../EmptyState'
 
-export type SideChatParent = { id: string; awake: boolean; idle: boolean; canWake: boolean }
+export type SideChatParent = { id: string; awake: boolean; idle: boolean }
 
 export function useSideChats(parent?: SideChatParent) {
   const { actions } = useDorksClient()
@@ -38,12 +38,11 @@ export function useSideChats(parent?: SideChatParent) {
 
 export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatParent; chatId: string; draft: boolean; onSaved: (chat: SideChatSummary) => void }) {
   const { actions } = useDorksClient()
-  const { id, awake, idle, canWake } = parent
+  const { id, awake, idle } = parent
   const { chat, setChat, readError, reload } = useSideChatView(id, chatId, awake && !draft)
   const [text, setText] = useDraft(`side-chat:${id}:${chatId}`)
   const send = usePending()
   const stop = usePending()
-  const wake = usePending()
   const request = useRef<{ id: string; text: string }>(null)
   const running = Boolean(chat?.running && awake)
   const submit = () =>
@@ -57,14 +56,9 @@ export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatP
       onSaved(next)
     })
 
-  const wakeButton = canWake && (
-    <Button size="sm" variant="outline" disabled={wake.pending} onClick={() => void wake.run(() => actions.wake(id))}>
-      Wake sandbox
-    </Button>
-  )
   return (
     <>
-      <SideChatHistory chat={chat} draft={draft} awake={awake} error={readError} onRetry={reload} wakeButton={wakeButton} />
+      <SideChatHistory chat={chat} draft={draft} awake={awake} error={readError} onRetry={reload} />
       <Composer
         discussion
         text={text}
@@ -73,7 +67,7 @@ export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatP
         focusKey={chatId}
         pending={send.pending || stop.pending}
         disabled={!awake || (draft ? !idle : !chat) || running}
-        error={firstError(send.error, stop.error, wake.error, chat?.error)}
+        error={firstError(send.error, stop.error, chat?.error)}
         status={
           running && (
             <p className="text-sm text-muted-foreground" role="status">
@@ -133,13 +127,9 @@ function useSideChatView(id: string, chatId: string, enabled: boolean) {
   return { chat, setChat, readError, reload: () => setRetry((n) => n + 1) }
 }
 
-function SideChatHistory({ chat, draft, awake, error, onRetry, wakeButton }: { chat?: SideChatView; draft: boolean; awake: boolean; error: string; onRetry: () => void; wakeButton: ReactNode }) {
-  if (!awake)
-    return (
-      <EmptyState figure="query" title="Sandbox asleep">
-        {wakeButton}
-      </EmptyState>
-    )
+function SideChatHistory({ chat, draft, awake, error, onRetry }: { chat?: SideChatView; draft: boolean; awake: boolean; error: string; onRetry: () => void }) {
+  // A sleeping session wakes when its main chat gets a message.
+  if (!awake) return <EmptyState figure="query" title="Sandbox asleep" description="It wakes when the main chat gets a message." />
   if (draft) return <EmptyState figure="query" title="Start a side chat" description="Ask a follow-up that starts with the main chat’s context." />
   if (error && !chat)
     return (

@@ -37,7 +37,7 @@ export function isPreset(s: McpServerView) {
   if ('url' in c) {
     // The API redacts query strings. Match that view only for a server recognized as OAuth.
     const expectedUrl = s.oauth && c.url.includes('?') ? c.url.slice(0, c.url.indexOf('?')) + '?…' : c.url
-    return s.transport === 'http' && (s.url === c.url || s.url === expectedUrl) && s.headerNames.length === 0 && !!s.localOnly === !!c.localOnly
+    return s.transport === 'http' && (s.url === c.url || s.url === expectedUrl) && s.headerNames.length === 0 && !s.localOnly
   }
   const p = c.server('')
   if (p.transport !== s.transport) return false
@@ -145,11 +145,9 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
 export function RemoteConnectDialog({ connector: c, onClose }: { connector: RemoteConnector; onClose: () => void }) {
   const { actions } = useDorksClient()
   const { run, pending, error } = usePending()
-  const setupUrl = c.setupUrl
   const connect = () =>
     void run(async () => {
-      const input: McpServerInput = c.localOnly ? { transport: 'http', url: c.url, localOnly: true } : { transport: 'http', url: c.url, requireOAuth: true }
-      const { oauth } = await actions.putMcpServer(c.id, input)
+      const { oauth } = await actions.putMcpServer(c.id, { transport: 'http', url: c.url, requireOAuth: true })
       if (oauth === 'signed_out') await signInMcp(actions, c.id)
       onClose()
     })
@@ -158,33 +156,20 @@ export function RemoteConnectDialog({ connector: c, onClose }: { connector: Remo
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader className="gap-2">
-          <DialogTitle className="text-sm font-medium">
-            {c.localOnly ? 'Install' : 'Connect'} {c.name}
-          </DialogTitle>
-          <DialogDescription className="text-sm leading-5">
-            {c.localOnly
-              ? 'Enable the MCP server in Figma Desktop. This connection is available to agents on this computer.'
-              : "Sign in with an account you want to share with this workspace's agents."}
-          </DialogDescription>
+          <DialogTitle className="text-sm font-medium">Connect {c.name}</DialogTitle>
+          <DialogDescription className="text-sm leading-5">Sign in with an account you want to share with this workspace's agents.</DialogDescription>
         </DialogHeader>
-        {(setupUrl || error) && (
+        {error && (
           <div data-slot="dialog-body">
-            {setupUrl && (
-              <Button variant="outline" size="sm" onClick={() => openExternal(setupUrl)}>
-                Figma Setup
-              </Button>
-            )}
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            )}
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
           </div>
         )}
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
           <Button type="button" size="sm" disabled={pending} onClick={connect}>
-            {pending ? 'Connecting…' : c.localOnly ? 'Install' : 'Sign In'}
+            {pending ? 'Connecting…' : 'Sign In'}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -3,7 +3,7 @@ import { Link, useLinkProps, useLocation, useNavigate } from '@tanstack/react-ro
 import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
 import type { DorkLocation, DorkState } from '@dorks/shared'
 import type { BuildView, Usage } from '@dorks/client'
-import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings, useUsage } from '@dorks/client/react'
+import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, useUsage } from '@dorks/client/react'
 import { cn } from '@dorks/ui/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 import { Button } from '@dorks/ui/button'
@@ -13,7 +13,6 @@ import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
 import { lastUsedBuild, sessionBuilds } from '../lib/lastEnvironment'
-import { isFree } from '../lib/onboarding'
 import { AccountMenu } from './AccountMenu'
 import { PeopleMenuHost } from './ChatPeople'
 import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
@@ -42,11 +41,6 @@ function prsOf(d: { prs?: ChatPr[]; prUrl?: string; prState?: PrState }): ChatPr
 
 /** Dork states in which something is moving. Everything else (idle, sleeping, error) is shown as still. */
 const MOVING: ReadonlySet<DorkState> = new Set(['creating', 'working', 'waking'])
-
-function newRepositoryLocation(settings: ReturnType<typeof useSettings>): DorkLocation | undefined {
-  if (!settings?.local?.available) return
-  return settings.sandboxes?.available === false ? 'local' : settings.defaultLocation
-}
 
 export function AppSidebar() {
   const dorks = useDorks(false)
@@ -79,11 +73,7 @@ export function AppSidebar() {
   // Until a personal org's existing ones are deleted, the page stays so they can still be paused or deleted.
   const team = useIsTeamOrg()
   const existing = (useAutomations()?.length ?? 0) > 0
-  // Builds are cloud images, and Dorks Free runs chats on this Mac only (no sandboxes): the page shows once sandboxes are allowed,
-  // or while the workspace still has builds from before, so they can still be deleted.
-  const settings = useSettings()
   const place = useCloudPlace()
-  const buildsShown = !settings || !isFree(settings) || !!builds?.length
   const reviews = (builds ?? []).reduce((n, b) => n + b.drafts.filter((d) => d.status === 'submitted').length, 0)
   const last = lastUsedBuild(sessionBuilds(builds), dorks)
   return (
@@ -94,10 +84,8 @@ export function AppSidebar() {
         accounts={github}
         counts={{ '/builds': reviews }}
         automations={team || existing}
-        builds={buildsShown}
         sessionBuilds={builds}
         sessionGroupsKey={`dorks.session-groups.${place?.org?.id ?? 'home'}`}
-        newRepoLocation={newRepositoryLocation(settings)}
         lastBuildSearch={last ? { ...last, location: 'cloud' } : undefined}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
         switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
@@ -284,21 +272,16 @@ export function AppSidebarView({
   counts,
   switcher,
   automations = true,
-  builds = true,
   sessionBuilds = [],
   sessionGroupsKey = `${orderKey}.session-groups`,
-  newRepoLocation,
   lastBuildSearch,
 }: {
   chats: Chat[]
   chatsLoaded?: boolean
   /** Whether the nav lists Automations: only a team org runs them (a personal org has no always-on server). */
   automations?: boolean
-  /** Whether the nav lists Builds: only where sessions may run in sandboxes (Dorks Free runs them on this Mac, builds are cloud images). */
-  builds?: boolean
   sessionBuilds?: BuildView[]
   sessionGroupsKey?: string
-  newRepoLocation?: DorkLocation
   lastBuildSearch?: SessionSearch
   /** The org switcher (OrgSwitcher); a static Personal row without one (demos). */
   switcher?: ReactNode
@@ -344,7 +327,7 @@ export function AppSidebarView({
             <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
               <div className="flex min-w-0 items-center gap-0.5">{switcher ?? <StaticOrgSwitcher login={accounts?.login} />}</div>
               <NewSessionLink active={pathname === '/dorks' && !activeId} />
-              {PAGES.filter((page) => (automations || page.to !== '/automations') && (builds || page.to !== '/builds')).map(({ to, label, icon: Icon }) => (
+              {PAGES.filter((page) => automations || page.to !== '/automations').map(({ to, label, icon: Icon }) => (
                 <Link key={to} to={to} {...rowLink(pathname === to)}>
                   <Icon />
                   {label}
@@ -368,7 +351,6 @@ export function AppSidebarView({
               storageKey={sessionGroupsKey}
               builds={sessionBuilds}
               repositories={accounts?.repos}
-              newRepoLocation={newRepoLocation}
               sessions={sessions}
               focused={chats.find((c) => c.id === selected)}
               lastBuildSearch={lastBuildSearch}
@@ -412,7 +394,6 @@ function SessionsSection({
   storageKey,
   builds,
   repositories = [],
-  newRepoLocation,
   sessions,
   focused,
   lastBuildSearch,
@@ -424,7 +405,6 @@ function SessionsSection({
   storageKey: string
   builds: BuildView[]
   repositories?: string[]
-  newRepoLocation?: DorkLocation
   sessions: Chat[]
   focused?: Chat
   lastBuildSearch?: SessionSearch
@@ -450,7 +430,7 @@ function SessionsSection({
   const { groups, placed, label } = repoSections(
     unbuilt.filter((c) => !c.repo || visibleRepos.has(repoOptionId(c.repo))),
     emptyRepos,
-    newRepoLocation ?? 'cloud',
+    'cloud',
   )
   const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
   const listFor = (id: string, list: Chat[]) => <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${id}`} />

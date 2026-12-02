@@ -3,7 +3,7 @@ import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useSettings } from '@dorks/client/react'
 import { RailPage } from '../../../components/PageRail'
 import { SettingsFormsProvider, SettingsPageSkeleton } from '../../../components/settings/kit'
-import { findSettingsPage, isSettingsPage, lastSettingsPage, pageShows, rememberSettingsPage, resolveSettingsPage, useDesktopApp, useSettingsWhere } from '../../../components/settings/pages'
+import { findSettingsPage, isSettingsPage, lastSettingsPage, pageShows, rememberSettingsPage, resolveSettingsPage, useSettingsWhere } from '../../../components/settings/pages'
 
 export const Route = createFileRoute('/_conn/settings/$page')({
   beforeLoad: ({ params }) => {
@@ -24,10 +24,10 @@ function SettingsPage() {
   const settings = useSettings()
   const def = findSettingsPage(isSettingsPage(page) ? page : 'general')
   const where = useSettingsWhere()
-  const unavailable = !pageShows(def, where, useDesktopApp())
+  const unavailable = !pageShows(def, where)
   const navigate = useNavigate()
   useEffect(() => {
-    // A page that cannot work here (This computer in a browser) is not listed; one opened anyway goes to General.
+    // A page that cannot work here (Verification without a hosted organization) is not listed; one opened anyway goes to General.
     if (unavailable) void navigate({ to: '/settings/$page', params: { page: 'general' }, replace: true })
   }, [unavailable, navigate])
   return (

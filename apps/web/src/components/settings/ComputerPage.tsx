@@ -1,15 +1,13 @@
-import type { LocalSession, PhoneStatus } from '@dorks/client'
+import type { PhoneStatus } from '@dorks/client'
 import { DorksProvider, useDorksClient, useLocalAccess, usePhone, useSettings } from '@dorks/client/react'
-import { Button } from '@dorks/ui/button'
 import { Switch } from '@dorks/ui/switch'
 import { usePending } from '../../lib/pending'
 import { useCloudPlace } from '../CloudPlace'
-import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeleton, SettingsStatus, StatusDot, type Tone } from './kit'
+import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeleton, SettingsStatus, StatusDot, type Tone } from './kit'
 
 // Settings › This computer: local access (docs/local-access.md): whether agents may ask to use this computer, whether every session
-// may without asking (Always allow, also set from a chat's access card), the sessions allowed from a chat on this server (turning
-// access off ends all of it), and the computer's link to Dorks Cloud, which carries cloud sessions' requests. All of it is this
-// computer's own server's, whatever org the app shows, so the page reads the app's home server.
+// may without asking (Always allow, also set from a chat's access card), and the computer's link to Dorks Cloud, which carries cloud
+// sessions' requests. All of it is this computer's own server's, whatever org the app shows, so the page reads the app's home server.
 
 const MODES = [
   { value: 'ask', label: 'Ask once per session' },
@@ -41,8 +39,7 @@ function ComputerSettings() {
   if (!access || !settings)
     return (
       <SettingsSections>
-        <SettingsSkeleton rows={2} />
-        <SettingsSkeleton rows={1} />
+        <SettingsSkeleton rows={3} />
       </SettingsSections>
     )
   const always = access.enabled && !!settings.localAlwaysAllow
@@ -60,18 +57,6 @@ function ComputerSettings() {
         </SettingsGroup>
         <SettingsStatus error={error} />
       </SettingsSection>
-      {access.sessions.length > 0 && (
-        <SettingsSection title="Allowed sessions">
-          <SettingsGroup label="allowed sessions">
-            {access.sessions.map((s) => (
-              <SessionRow key={s.dorkId} session={s} />
-            ))}
-            {access.sessions.length > 1 && (
-              <SettingsButtonRow label="Every allowed session" actionLabel="Stop all" variant="outline" disabled={pending} onAction={() => void run(() => actions.revokeLocalSessions())} />
-            )}
-          </SettingsGroup>
-        </SettingsSection>
-      )}
     </SettingsSections>
   )
 }
@@ -89,22 +74,6 @@ function CloudLink() {
           <StatusDot tone={link.tone} />
           {link.label}
         </span>
-      }
-    />
-  )
-}
-
-function SessionRow({ session }: { session: LocalSession }) {
-  const { actions } = useDorksClient()
-  const { run, pending } = usePending()
-  return (
-    <SettingsRow
-      label={session.dorkTitle || 'A session'}
-      description={`Allowed ${new Date(session.allowedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}
-      control={
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.revokeLocalSessions(session.dorkId))}>
-          Stop
-        </Button>
       }
     />
   )
