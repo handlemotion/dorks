@@ -13,4 +13,6 @@ export const aad = {
   cloudSession: (userId: string) => `${userId}|cloud_session`,
   /** A value the owner gave one session's agent through a secure input (services/inputs.ts). */
   input: (userId: string, dorkId: string, name: string) => `${userId}|input|${dorkId}|${name}`,
+  /** The bridge secret of a local session's box in the Mac app (services/macBoxes.ts). */
+  macBox: (userId: string, sessionId: string) => `${userId}|mac_box|${sessionId}`,
 };

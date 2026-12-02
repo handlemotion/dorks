@@ -746,4 +746,13 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE mcp_servers ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0 CHECK (local_only IN (0, 1));
   `,
+  `
+  -- Local sessions in the Mac app (services/macBoxes.ts): a cloud session's box on this computer, its bridge secret sealed.
+  CREATE TABLE mac_boxes (
+    id TEXT PRIMARY KEY,
+    secret_enc TEXT NOT NULL,
+    running INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
