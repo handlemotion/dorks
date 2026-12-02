@@ -136,7 +136,7 @@ export class Bridge {
       }
     })();
     this.runAs = this.cfg.runAs ? resolveIdentity(this.cfg.runAs) : null;
-    this.github = new GithubToken(["github.com", host].filter(Boolean), this.cfg.transport === "s2" ? () => this.fetchGithubToken() : undefined);
+    this.github = new GithubToken(["github.com", host].filter(Boolean), () => this.fetchGithubToken());
     this.prs = new PrSubscriptions(this.t, this.log);
     const env = this.d.baseEnv ?? process.env;
     this.inputs = new SecretInputs(this.t, this.redactor, this.log);
@@ -325,6 +325,7 @@ export class Bridge {
   private rpcMethods(): RpcMethods {
     return {
       token: this.github.rpc,
+      "token.reject": this.github.rejectRpc,
       ...this.prs.methods,
       ...this.previewRpc,
       ...this.inputs.methods,

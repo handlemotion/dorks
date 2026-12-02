@@ -180,6 +180,40 @@ describe("bridge with a fake claude CLI", () => {
     }
   });
 
+  it("keeps a box's GitHub credential current: it re-reads the backend's token, and at once after GitHub refuses one", async () => {
+    const s = await setup();
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    const git = async (op: "fill" | "reject", extra = "") => {
+      const p = execFileP("git", ["credential", op], {
+        cwd: join(s.work, "acme/demo"),
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", GIT_CONFIG_GLOBAL: join(s.hostEnv.HOME!, ".gitconfig"), GIT_CONFIG_NOSYSTEM: "1" },
+      });
+      p.child.stdin!.end(`protocol=https\nhost=github.com\n${extra}\n`);
+      return (await p).stdout;
+    };
+    expect(await git("fill")).toContain(`password=${GH_TOKEN}`);
+    // The owner signed gh in again: GitHub refuses the old token, git erases it, and the next attempt carries the new one.
+    s.t.token = "gho_newLogin456";
+    expect(await git("fill")).toContain(`password=${GH_TOKEN}`); // still cached
+    await git("reject", `username=x-access-token\npassword=${GH_TOKEN}\n`);
+    expect(await git("fill")).toContain("password=gho_newLogin456");
+    // Without a refusal it is re-read after a few minutes; a backend that cannot be reached keeps the token it had.
+    s.t.token = "gho_later789";
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60_000);
+    try {
+      expect(await git("fill")).toContain("password=gho_later789");
+      s.t.ghToken = async () => {
+        throw new Error("backend unreachable");
+      };
+      now.mockReturnValue(Date.now() + 12 * 60_000);
+      expect(await git("fill")).toContain("password=gho_later789");
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("secrets reach only the claude child: not the bridge env, and BRIDGE_SECRET never reaches claude", async () => {
     const s = await setup();
     await s.bridge.start();

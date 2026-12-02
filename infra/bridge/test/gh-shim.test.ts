@@ -19,6 +19,8 @@ it("keeps the configured GitHub credential when an older refresh is still finish
   let resolveOld!: (token: string) => void;
   const old = new Promise<string>((resolve) => (resolveOld = resolve));
   const github = new GithubToken(["github.com"], () => old);
+  github.set("ghs_first");
+  github.reject();
   const pending = github.get();
   github.set("ghu_new");
   resolveOld("ghs_old");
