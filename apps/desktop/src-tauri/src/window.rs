@@ -221,8 +221,7 @@ mod native {
     use std::cell::RefCell;
 
     use objc2::rc::Retained;
-    use objc2::runtime::AnyClass;
-    use objc2::msg_send;
+    use objc2::MainThreadOnly;
     use objc2_app_kit::{
         NSAppearanceCustomization, NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
         NSVisualEffectView, NSWindow, NSWindowButton, NSWindowOrderingMode,
@@ -240,23 +239,6 @@ mod native {
         (!ptr.is_null()).then(|| unsafe { &*(ptr as *const NSWindow) })
     }
 
-    /// The sidebar's material. macOS 26 and later: Liquid Glass (`NSGlassEffectView`, looked up at run time so the app still runs on
-    /// older systems), with square corners because the column runs edge to edge. Before that, the classic sidebar vibrancy.
-    fn sidebar_material() -> Retained<NSView> {
-        if let Some(class) = AnyClass::get(c"NSGlassEffectView") {
-            // SAFETY: `+new` on an NSView subclass returns a retained, initialised view; `cornerRadius` is a CGFloat property.
-            let view: Retained<NSView> = unsafe { msg_send![class, new] };
-            let _: () = unsafe { msg_send![&*view, setCornerRadius: 0.0f64] };
-            return view;
-        }
-        // SAFETY: as above; NSVisualEffectView is an NSView.
-        let effect: Retained<NSVisualEffectView> = unsafe { msg_send![AnyClass::get(c"NSVisualEffectView").expect("AppKit"), new] };
-        effect.setMaterial(NSVisualEffectMaterial::Sidebar);
-        effect.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-        effect.setState(NSVisualEffectState::FollowsWindowActiveState);
-        Retained::into_super(effect)
-    }
-
     /// Puts the (hidden, zero-width) sidebar material under every other view of the window's content: the webview draws over it.
     pub fn install_sidebar_glass(window: &WebviewWindow) {
         let Some(content) = ns_window(window).and_then(|w| w.contentView()) else { return };
@@ -264,7 +246,11 @@ mod native {
             if slot.is_some() {
                 return;
             }
-            let view = sidebar_material();
+            let view = NSVisualEffectView::new(content.mtm());
+            view.setMaterial(NSVisualEffectMaterial::Sidebar);
+            // Sample the desktop and other windows, including while Dorks is unfocused.
+            view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+            view.setState(NSVisualEffectState::Active);
             let mut frame = content.bounds();
             frame.size.width = 0.0;
             view.setFrame(frame);
@@ -272,7 +258,7 @@ mod native {
             // Pinned to the left edge at full height: a window resize keeps its width and stretches its height.
             view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewHeightSizable | NSAutoresizingMaskOptions::ViewMaxXMargin);
             content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
-            *slot = Some(view);
+            *slot = Some(Retained::into_super(view));
         });
     }
 
