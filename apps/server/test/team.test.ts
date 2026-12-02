@@ -165,6 +165,12 @@ describe("team identity on the relay", () => {
     const started = await relay("POST", "/api/local-access/remote", owner, { kind: "run", command: "echo from-the-mac", cwd: "/", reason: "check", allowed: true });
     expect(started.body).toMatchObject({ status: "running", via: "session" });
     expect((await relay("POST", "/api/local-access/remote", await token({ role: "admin" }), { kind: "run", command: "true", cwd: "/", reason: "x", allowed: true })).status).toBe(403);
+    // Local sessions' boxes (services/macBoxes.ts): driven by the owner's cloud only, and only with the methods the Worker uses.
+    const box = "/api/mac-boxes/0b6c2f4e-8f43-4c5e-9d1a-2a7f3f1c9b10";
+    expect((await relay("POST", "/api/mac-boxes", await token({ role: "admin" }), { id: box.slice(-36), env: { BRIDGE_SECRET: "s" } })).status).toBe(403);
+    expect((await relay("GET", "/api/mac-boxes", owner)).status).toBe(403);
+    expect((await relay("POST", `${box}/resume`, owner)).status).toBe(404);
+    expect((await relay("DELETE", box, owner)).status).toBe(200);
   });
 
   it("keeps each person's preview comments theirs to edit and delete", async () => {

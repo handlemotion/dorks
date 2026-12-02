@@ -172,6 +172,8 @@ export function teamAllowed(role: Role, method: string, raw: string): boolean {
 
 /** A cloud session asking to use this computer (services/local.ts, "cloud sessions"): reachable over the relay by its owner only. */
 const REMOTE_LOCAL = /^\/api\/local-access\/remote(\/[^/]+)?$/;
+/** A local session's box in the Mac app (services/macBoxes.ts), driven by dorks-cloud: create, resume, pause, delete. */
+const MAC_BOX = /^\/api\/mac-boxes(\/[0-9a-f-]{36}(\/(resume|pause))?)?$/;
 
 /** Whether the actor is this computer's owner: the owner token here, or, through the relay, the account that paired it. */
 export function ownsComputer(app: App, actor: Actor): boolean {
@@ -184,8 +186,14 @@ export function ownsComputer(app: App, actor: Actor): boolean {
 /** Whether a relayed request is a cloud session's request to use this computer, from the computer's owner. */
 export function remoteLocalAllowed(app: App, actor: Actor, method: string, raw: string): boolean {
   const path = routedPath(raw);
-  if (path === null || !REMOTE_LOCAL.test(path) || actor.kind !== "member") return false;
+  if (path === null || actor.kind !== "member") return false;
   const m = method.toUpperCase();
+  if (app.cfg.desktopCompanion && MAC_BOX.test(path)) {
+    const deep = path.split("/").length;
+    const allowed = deep === 3 ? m === "POST" : deep === 4 ? m === "DELETE" : m === "POST";
+    return allowed && ownsComputer(app, actor);
+  }
+  if (!REMOTE_LOCAL.test(path)) return false;
   return (m === "POST" ? path === "/api/local-access/remote" : m === "GET" && path !== "/api/local-access/remote") && ownsComputer(app, actor);
 }
 

@@ -4,6 +4,7 @@ import { owned } from "../../services/dorks";
 import { answerInput } from "../../services/inputs";
 import { decideLocal, localAccessView, remoteLocal, revokeSessions, setLocalAccess, waitRemoteLocal } from "../../services/local";
 import { actorOf, ownsComputer } from "../../services/team";
+import { createMacBox, deleteMacBox, pauseMacBox, resumeMacBox } from "../../services/macBoxes";
 import { body, intQuery, looseBody, ok, service, serviceAsync } from "../route";
 import { drive, handler, id, Loose, type Routes } from "./shared";
 
@@ -70,6 +71,34 @@ export const localAccessRoutes: Routes = (api, app) => {
       owner(c).pipe(
         Effect.flatMap(() => looseBody(c)),
         Effect.flatMap((b) => service((a) => c.json(remoteLocal(a, b)))),
+      ),
+    ),
+  );
+  // Local sessions (services/macBoxes.ts): dorks-cloud runs a local session's box here, through the relay, as this computer's owner.
+  api.post(
+    "/api/mac-boxes",
+    on((c) =>
+      owner(c).pipe(
+        Effect.flatMap(() => looseBody(c)),
+        Effect.flatMap((b) => serviceAsync(async (a) => c.json(await createMacBox(a, b)))),
+      ),
+    ),
+  );
+  api.post(
+    "/api/mac-boxes/:boxId/:op{resume|pause}",
+    on((c) =>
+      owner(c).pipe(
+        Effect.flatMap(() => serviceAsync((a) => (c.req.param("op") === "resume" ? resumeMacBox : pauseMacBox)(a, c.req.param("boxId") as string))),
+        ok(c),
+      ),
+    ),
+  );
+  api.delete(
+    "/api/mac-boxes/:boxId",
+    on((c) =>
+      owner(c).pipe(
+        Effect.flatMap(() => serviceAsync((a) => deleteMacBox(a, c.req.param("boxId") as string))),
+        ok(c),
       ),
     ),
   );

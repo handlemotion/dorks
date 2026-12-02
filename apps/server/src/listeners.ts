@@ -4,6 +4,7 @@ import { AppEnv } from "./http/route";
 import { uiApp } from "./http/ui";
 import { cloudAccount } from "./services/cloudAccount";
 import { startPhoneLink } from "./services/phoneLink";
+import { startMacBoxes, stopMacBoxes } from "./services/macBoxes";
 
 /** How often the Mac app checks that this computer is still linked to the signed-in account. */
 const COMPUTER_LINK_MS = 5 * 60_000;
@@ -61,7 +62,15 @@ export class PhoneLinkService extends Context.Service<PhoneLinkService, { readon
           const check = () => void cloudAccount.linkComputer(app).catch((e: unknown) => console.error("computer link:", e instanceof Error ? e.message : e));
           check();
           const timer = setInterval(check, COMPUTER_LINK_MS);
-          return { stop: () => (clearInterval(timer), link.stop()) };
+          // The local sessions this Mac runs (services/macBoxes.ts) come back with the app.
+          startMacBoxes(app);
+          return {
+            stop: () => {
+              clearInterval(timer);
+              link.stop();
+              void stopMacBoxes(app);
+            },
+          };
         }),
         (link) => Effect.sync(() => link.stop()),
       );

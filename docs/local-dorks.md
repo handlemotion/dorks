@@ -4,6 +4,26 @@ A dork runs either in the **cloud** (its own Boat sandbox, the default, unchange
 agent CLIs installed there (`claude`, `codex`, …) working in a git worktree of the repository. The choice is per dork, made when it
 starts, and fixed for its life.
 
+## Local sessions of a Dorks Cloud account
+
+For an account on Dorks Cloud, the Worker runs every session and the Mac app is the machine a local one runs on
+(`apps/server/src/services/macBoxes.ts`, dorks-cloud `src/runtime/macBox.ts`).
+
+- `GET /v1/orgs/:org/api/settings` answers `local.available` for the reader: whether one of their Macs is connected now (the Mac app,
+  signed in, links itself: [local-access.md](local-access.md)). `POST /v1/orgs/:org/api/dorks` with `location: "local"` records the
+  session's `location` and that Mac (`mac_id`); with no connected Mac it answers 412.
+- The Worker drives the box like a sandbox provider, through the Mac's relay, as the Mac's owner: `POST /api/mac-boxes` (create, with
+  the session's bridge environment), `POST /api/mac-boxes/:id/resume` and `/pause`, `DELETE /api/mac-boxes/:id`. The relay admits only
+  the Mac's owner on these paths, and only in the Mac app (`services/team.ts` `remoteLocalAllowed`). A Mac that is not connected fails
+  a create or a wake with a message to open Dorks; a pause or delete then counts as done.
+- The Mac keeps only the bridge secret (sealed, in `mac_boxes`) and starts the bridge bundle it carries with `DORKS_TRANSPORT=s2`, its
+  own cloud as `DORKS_WORKER_URL` and `DORKS_LOCAL_BOX=1`, in `<data dir>/local/sessions/<session id>`. The bridge talks to s2 and the
+  Worker itself, as in a sandbox, and clones the session's repository into its `work/` folder. Boxes that should run start again with
+  the app.
+- `configure` sends a local session none of the org's agent sign-ins (the Claude token, Codex's ChatGPT access token, Antigravity's
+  token): each CLI uses its own login on the Mac, as below. The org's other shared variables still reach it. No build image, database
+  branch or Boat key is involved.
+
 ## Using it
 
 - The new-session composer has a compact **Cloud / Local** menu next to the repository picker (`apps/web/src/components/LocationMenu.tsx`).
