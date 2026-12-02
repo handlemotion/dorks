@@ -59,7 +59,8 @@ export type ChatDetailsData = {
 export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' | 'preview'
 /**
  * An open tab: a panel, a pull request (by url: a session can hold several), a file the agent linked (by its path as written), a
- * subagent's chat (by its call's id) or a New tab. `changes` is the local diff before any PR.
+ * subagent's chat (by its call's id) or a New tab. `changes` is the checkout's diff against its fork point, uncommitted edits included,
+ * with or without a PR.
  */
 export type TabKey = Panel | `pr:${string}` | `file:${string}` | `agent:${string}` | `new:${string}` | `side:${string}` | `side-draft:${string}`
 

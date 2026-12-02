@@ -82,9 +82,12 @@ export function PullRequestPanel({
   stack,
   onOpenPr,
   onAsk,
+  emptyLabel,
 }: {
   /** What the agent changed locally, shown before a pull request exists. */
   changes: FileChange[]
+  /** The bar's words when no PR is shown (default: "No pull request yet"). */
+  emptyLabel?: string
   /** The PR link alone, when the live read is not available (the design demo, older data). */
   pr?: { url: string; number?: number; state?: PrStatusState }
   pullRequest?: PullRequestPanelData
@@ -115,7 +118,7 @@ export function PullRequestPanel({
     if (loading && pr) return <PullRequestSkeleton />
     return (
       <div className="flex min-h-full flex-col text-sm">
-        <FilesBar pr={pr} loading={loading} error={pullRequest?.error} onRetry={pullRequest?.refresh} changes={changes} />
+        <FilesBar pr={pr} loading={loading} error={pullRequest?.error} onRetry={pullRequest?.refresh} changes={changes} emptyLabel={emptyLabel} />
         {/* A PR GitHub could not be read for: the error above says so, not "No changes yet". */}
         {(!pr || !pullRequest?.error || changes.length > 0) && <FileList changes={changes} />}
       </div>
@@ -163,12 +166,14 @@ function FilesBar({
   error,
   onRetry,
   changes,
+  emptyLabel = 'No pull request yet',
 }: {
   pr?: { url: string; number?: number; state?: PrStatusState }
   loading?: boolean
   error?: string
   onRetry?: () => void
   changes: FileChange[]
+  emptyLabel?: string
 }) {
   return (
     <div className="flex h-10 shrink-0 items-center gap-2 border-b px-(--details-text)">
@@ -179,7 +184,7 @@ function FilesBar({
           <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground" />
         </a>
       ) : (
-        <span className="text-muted-foreground">{loading ? 'Loading pull request' : 'No pull request yet'}</span>
+        <span className="text-muted-foreground">{loading ? 'Loading pull request' : emptyLabel}</span>
       )}
       {error && (
         <span className="min-w-0 truncate text-xs text-red-600 dark:text-red-400" title={error}>
