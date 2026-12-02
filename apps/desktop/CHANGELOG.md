@@ -1,5 +1,41 @@
 # @dorks/desktop
 
+## 0.31.0
+
+### Minor Changes
+
+- [#547](https://github.com/handlemotion/dorks/pull/547) [`189d875`](https://github.com/handlemotion/dorks/commit/189d875cc4c950c80d838a85acc6ebcf8874f40f) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents can use apps on your Mac in the background through Cua Driver, without taking your screen, under the same "Allow for this session" as other access to your computer.
+
+- [#543](https://github.com/handlemotion/dorks/pull/543) [`a3b5d84`](https://github.com/handlemotion/dorks/commit/a3b5d8426a8409072683f23d4073682e64d6e424) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The chat header's branch button is now a Properties menu: who started the chat and who is in it, the pull requests it is subscribed to and how each stands, its branch and folder, and the MCP servers its agent gets.
+
+- [#553](https://github.com/handlemotion/dorks/pull/553) [`4463e32`](https://github.com/handlemotion/dorks/commit/4463e3279b59fe06f4dd8d3f32d07ec7a51f311b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Chats can start, list and leave notes for other chats on the same build, and typing `@` in the composer mentions another chat so the agent knows which one you mean.
+
+### Patch Changes
+
+- [#550](https://github.com/handlemotion/dorks/pull/550) [`5bb11b5`](https://github.com/handlemotion/dorks/commit/5bb11b5a13b66c1202e1e1ee5d0827ed47cb6b5d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The `/` menu now offers `/btw`, and when a side chat can't start (the main chat is still working, say), a toast says why and what to do, while your question stays in the composer.
+
+- [#552](https://github.com/handlemotion/dorks/pull/552) [`691649f`](https://github.com/handlemotion/dorks/commit/691649fb5234b4b528d336bc01990cde9669048a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The Changes tab stays available once a session has pull requests and shows the checkout's live working changes, uncommitted edits included, for cloud sessions too.
+
+- [#556](https://github.com/handlemotion/dorks/pull/556) [`6a933c7`](https://github.com/handlemotion/dorks/commit/6a933c7441b9ea9436981cb5422d12451f694aaa) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The docked Sessions sidebar on macOS softly blurs the windows and desktop behind Dorks, even when Dorks is unfocused. The solid sidebar background is slightly lighter in light mode.
+
+- [#557](https://github.com/handlemotion/dorks/pull/557) [`9ce86a1`](https://github.com/handlemotion/dorks/commit/9ce86a19a7d604b84cc950a99b6df776ff608cfc) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Dorks automatically reconnects to Dorks Cloud when the Mac's connection handshake stalls.
+
+- [#551](https://github.com/handlemotion/dorks/pull/551) [`7751312`](https://github.com/handlemotion/dorks/commit/7751312289c2e9729db6ac853ba9764c2adbb825) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The New tab's index sits centred in the side panel, a little above the middle, and rises toward the top only as it grows longer.
+
+- [#542](https://github.com/handlemotion/dorks/pull/542) [`9815319`](https://github.com/handlemotion/dorks/commit/98153190866e64afb72a9fdee6db1b1aad1f6e43) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The sidebar that slides out when you hover the toggle of a collapsed sidebar is now white instead of the docked sidebar's grey.
+
+- [#555](https://github.com/handlemotion/dorks/pull/555) [`5f41c0c`](https://github.com/handlemotion/dorks/commit/5f41c0c5d8d63b648352591bbcb3bdffe5d69341) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A working agent hears about CI failures, conflicts and reviews on its pull requests right away, at its next step, instead of when its current turn ends.
+
+- [#549](https://github.com/handlemotion/dorks/pull/549) [`0eecdf4`](https://github.com/handlemotion/dorks/commit/0eecdf4d15ef3f1c08156b572701e8febaa74915) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Open pull request tabs no longer use up GitHub's rate limit: unchanged PRs are re-read with conditional requests, and while a limit holds the tab says when to try again instead of GitHub's raw message.
+
+- [#548](https://github.com/handlemotion/dorks/pull/548) [`f34c593`](https://github.com/handlemotion/dorks/commit/f34c593f014b0b2b951b2fd191554890bc42f4ba) Thanks [@handlemotion](https://github.com/handlemotion)! - Removes settings and screens left over from the retired local server.
+
+- [#558](https://github.com/handlemotion/dorks/pull/558) [`ad6cfb3`](https://github.com/handlemotion/dorks/commit/ad6cfb3a376513962adc93a15dd1e5489b2d5f87) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep cloud transcript paging consistent when reconnecting mid-event. Normalize the cloud workspace list the same way across Dorks clients.
+
+- [#560](https://github.com/handlemotion/dorks/pull/560) [`e7eacec`](https://github.com/handlemotion/dorks/commit/e7eacecb0066ae5491a545a84a678c2595df93ee) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep cloud transcripts streaming under heavy output by making the bridge write queued batches in order. Use the same event decoding for live transcripts and older pages.
+
+- [#559](https://github.com/handlemotion/dorks/pull/559) [`f11bccd`](https://github.com/handlemotion/dorks/commit/f11bccdb6908d3716b74451e780a1b64d68fb928) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Move the chat header controls closer to the details divider and style AI account sign-out buttons in red.
+
 ## 0.30.1
 
 ### Patch Changes
