@@ -95,31 +95,26 @@ function ShipPanel({ ship }: { ship: ShipView }) {
       data-testid="ship"
       data-status={ship.status}
       // pb-1.5: the last 28px row already leaves 4px under its text, so the card's text sits as far from its bottom edge as from its top.
-      className={`${CARD_BLEED} @container/thread-card my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
+      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
     >
-      <p className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground @max-md/thread-card:flex-col @max-md/thread-card:items-start @max-md/thread-card:gap-1">
-        <span className={`min-w-0 max-w-full truncate ${bad ? 'text-destructive' : ''}`}>{headline(ship)}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums @max-md/thread-card:ml-0 @max-md/thread-card:max-w-full @max-md/thread-card:flex-wrap">
-          <a href={`https://github.com/${ship.repo}/commit/${ship.sha}`} target="_blank" rel="noreferrer" className="font-mono hover:text-foreground">
+      <p className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
+        <span className={`min-w-0 max-w-[45%] shrink-0 truncate ${bad ? 'text-destructive' : ''}`}>{headline(ship)}</span>
+        <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
+          <a href={`https://github.com/${ship.repo}/commit/${ship.sha}`} target="_blank" rel="noreferrer" className="shrink-0 font-mono hover:text-foreground">
             {ship.sha.slice(0, 7)}
           </a>
           {live && (
-            <>
-              <span aria-hidden className="@max-md/thread-card:hidden">
-                ·
-              </span>
-              <a href={live} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 hover:text-foreground @max-md/thread-card:order-last @max-md/thread-card:basis-full">
-                <span className="truncate @max-md/thread-card:wrap-anywhere @max-md/thread-card:whitespace-normal">{host(live)}</span>
-                <ExternalLinkIcon aria-hidden className="size-3 shrink-0" />
-              </a>
-            </>
+            <a href={live} target="_blank" rel="noreferrer" title={host(live)} className="flex min-w-0 max-w-48 items-center gap-1 rounded-full bg-foreground/[0.05] px-2 py-0.5 hover:text-foreground">
+              <span className="truncate">{host(live)}</span>
+              <ExternalLinkIcon aria-hidden className="size-3 shrink-0" />
+            </a>
           )}
           {time && (
             <>
-              <span aria-hidden className="@max-md/thread-card:hidden">
+              <span aria-hidden className="shrink-0">
                 ·
               </span>
-              <span>{time}</span>
+              <span className="shrink-0">{time}</span>
             </>
           )}
         </span>
@@ -157,23 +152,14 @@ function StageRow({ stage, now }: { stage: ShipStage; now: number }) {
       {/* Optically placed: the circle sits 1px inside its box (so it lines up with the headline's left edge pulled back) and a 14px
           line's letters sit low in their box (so it comes down 1px to their middle). Offsets, so the name and the note keep their column. */}
       <look.icon aria-label={look.label} className={`relative top-px -left-px size-4 shrink-0 ${look.className}`} />
-      <span
-        className={`min-w-0 truncate @max-md/thread-card:wrap-anywhere @max-md/thread-card:whitespace-normal ${stage.state === 'failed' ? 'text-destructive' : stage.state === 'pending' || stage.state === 'skipped' ? 'text-muted-foreground' : 'text-foreground'}`}
-      >
+      <span className={`min-w-0 truncate ${stage.state === 'failed' ? 'text-destructive' : stage.state === 'pending' || stage.state === 'skipped' ? 'text-muted-foreground' : 'text-foreground'}`}>
         {stage.name}
       </span>
-      {stage.detail && (
-        <span className="min-w-0 shrink truncate text-muted-foreground @max-md/thread-card:col-span-2 @max-md/thread-card:col-start-2 @max-md/thread-card:row-start-2 @max-md/thread-card:text-xs @max-md/thread-card:wrap-anywhere @max-md/thread-card:whitespace-normal">
-          {stage.detail}
-        </span>
-      )}
-      {elapsed && (
-        <span className="ml-auto shrink-0 pl-3 text-xs text-muted-foreground tabular-nums @max-md/thread-card:col-start-3 @max-md/thread-card:row-start-1 @max-md/thread-card:pl-0">{elapsed}</span>
-      )}
+      {stage.detail && <span className="min-w-0 shrink truncate text-muted-foreground">{stage.detail}</span>}
+      {elapsed && <span className="ml-auto shrink-0 pl-3 text-xs text-muted-foreground tabular-nums">{elapsed}</span>}
     </>
   )
-  const cls =
-    'flex h-7 min-w-0 items-center gap-2 text-sm @max-md/thread-card:grid @max-md/thread-card:h-auto @max-md/thread-card:min-h-7 @max-md/thread-card:grid-cols-[auto_minmax(0,1fr)_auto] @max-md/thread-card:gap-y-0.5 @max-md/thread-card:py-1'
+  const cls = 'flex h-7 min-w-0 items-center gap-2 text-sm'
   return stage.url ? (
     <a href={stage.url} target="_blank" rel="noreferrer" data-stage={stage.state} className={`${cls} hover:[&>span:first-of-type]:underline`}>
       {content}

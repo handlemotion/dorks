@@ -86,6 +86,7 @@ No drop shadows (dropdown menus excepted), minimal borders, a flat off-white app
 - **User message bubbles** are the composer's light grey in light and white in dark; assistant messages are unbubbled.
 - **Buttons and inputs are 6px** (`--control-radius`), not pills. Only onboarding's step buttons are pills.
 - Verify UI headless (Playwright, headless Chromium); never launch a headed browser or take over the screen.
+- Frame UI screenshots with the surrounding page visible. For a changed chat card, include the thread gutters and nearby conversation or app controls with space around the card.
 - Use the shadcn preset tokens and components (`@dorks/ui`), not bespoke CSS. The preset code and how to change it are in `packages/ui/README.md`.
 - **Settings pages are built from the settings kit only** ([its README](apps/web/src/components/settings/README.md): parts, rules, enforcement). Typed values save from the app's own toast (Sonner, bottom right) via `useSettingsForm`; a section's title row holds only words and its actions are rows; inputs and selects are 224px (`SETTINGS_CONTROL_WIDTH`); buttons are outlined, never text-only, red only for sign out, leave or delete; no section for one row. Pages never restyle a `@dorks/ui` control (shadcn lint) and `pnpm test` runs `apps/web/scripts/check-settings-kit.mjs`. A new pattern goes into the kit and its README, not into one page.
 - **Empty states** all use `EmptyState` (`apps/web/src/components/EmptyState.tsx`, on shadcn's `Empty`), top to bottom:

@@ -47,16 +47,18 @@ export function VerificationRail({ run, action, framed }: { run: VerificationRun
   return (
     <div
       className={cn(
-        'flex h-9 min-w-0 shrink-0 items-center gap-1.5 text-sm tabular-nums @max-md/thread-card:grid @max-md/thread-card:h-auto @max-md/thread-card:grid-cols-[minmax(0,1fr)_auto] @max-md/thread-card:gap-y-0.5 @max-md/thread-card:py-2',
+        'flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1 text-sm tabular-nums',
         framed ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'border-b border-surface-line last:border-b-0 dark:border-foreground/10 px-[calc(var(--card-bleed,15px)-1px)]',
       )}
     >
-      <span className={cn(s.className, '@max-md/thread-card:col-start-1 @max-md/thread-card:row-start-1')}>{s.label}</span>
-      <span className="min-w-0 truncate text-muted-foreground @max-md/thread-card:col-start-1 @max-md/thread-card:row-start-2 @max-md/thread-card:whitespace-normal @max-md/thread-card:text-xs">
-        {short(run.baseSha)} → {run.draft ? 'uncommitted' : short(run.headSha)}
-        {took ? ' · ' + took : ''}
-      </span>
-      {action && <span className="ml-auto flex shrink-0 items-center @max-md/thread-card:col-start-2 @max-md/thread-card:row-span-2 @max-md/thread-card:row-start-1">{action}</span>}
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <span className={s.className}>{s.label}</span>
+        <span className="text-muted-foreground">
+          {short(run.baseSha)} → {run.draft ? 'uncommitted' : short(run.headSha)}
+          {took ? ' · ' + took : ''}
+        </span>
+      </div>
+      {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
     </div>
   )
 }
@@ -92,7 +94,7 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
             <div className="flex items-center justify-center border-b border-surface-line p-3 @md/thread-card:border-r @md/thread-card:border-b-0 dark:border-foreground/10">
               <VerificationScene run={run} className="h-36 w-auto max-w-full @md/thread-card:h-[220px]" />
             </div>
-            <VerificationSteps run={run} link={run.checkUrl} className="self-center" />
+            <VerificationSteps run={run} link={run.checkUrl} className="self-start" />
           </div>
         </>
       ) : (

@@ -54,16 +54,16 @@ function MergePrompt({ block }: { block: MergeBlock }) {
       aria-label={`${agent} wants to merge ${label(block)}`}
       data-testid="merge-request"
       data-status="pending"
-      className={`${CARD_BLEED} @container/thread-card my-1.5 flex min-w-0 flex-col rounded-[6px] border border-surface-line bg-surface py-1.5`}
+      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col rounded-[6px] border border-surface-line bg-surface py-1.5`}
     >
-      <div className="flex min-w-0 items-center gap-2 text-sm @max-md/thread-card:grid @max-md/thread-card:grid-cols-[auto_auto_minmax(0,1fr)]" title={tip}>
+      <div className="flex min-w-0 items-center gap-2 text-sm" title={tip}>
         <GitMergeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <a href={block.url} target="_blank" rel="noreferrer" className="shrink-0 tabular-nums underline-offset-2 hover:underline">
           #{block.number}
         </a>
-        <span className="min-w-0 truncate text-muted-foreground @max-md/thread-card:wrap-anywhere @max-md/thread-card:whitespace-normal">{block.title}</span>
+        <span className="min-w-0 truncate text-muted-foreground">{block.title}</span>
         {ctx && (
-          <span className="ml-auto flex shrink-0 gap-1 pl-3 @max-md/thread-card:col-span-3 @max-md/thread-card:pl-0">
+          <span className="ml-auto flex shrink-0 gap-1 pl-3">
             <Button size="sm" variant="ghost" disabled={pending} onClick={() => answer(false)}>
               Not now
             </Button>

@@ -20,17 +20,15 @@ type DraftBlock = Extract<Block, { kind: 'build' }>
 type RunBlock = Extract<Block, { kind: 'buildRun' }>
 
 // my-1.5: a card sits 18px from the text around it in a turn (12px gap plus 6px), so it never reads as part of a paragraph.
-const CARD = `${CARD_BLEED} @container/thread-card my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5`
+const CARD = `${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5`
 
 /** The card's first line: what it is, then its state on the right. */
 function Header({ icon: Icon, title, children }: { icon: typeof BoxIcon; title: string; children?: ReactNode }) {
   return (
-    <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground @max-md/thread-card:grid @max-md/thread-card:grid-cols-[auto_minmax(0,1fr)]">
+    <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <Icon aria-hidden className="size-3.5 shrink-0" />
-      <span className="min-w-0 truncate @max-md/thread-card:wrap-anywhere @max-md/thread-card:whitespace-normal">{title}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-3 tabular-nums @max-md/thread-card:col-start-2 @max-md/thread-card:ml-0 @max-md/thread-card:flex-wrap @max-md/thread-card:pl-0">
-        {children}
-      </span>
+      <span className="min-w-0 truncate">{title}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-3 tabular-nums">{children}</span>
     </p>
   )
 }
