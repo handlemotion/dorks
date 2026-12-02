@@ -1,208 +1,194 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Settings } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { openExternal } from '../../lib/desktop'
+import { Dialog, DialogContent } from '@dorks/ui/dialog'
+import { Field, FieldLabel } from '@dorks/ui/field'
+import { Input } from '@dorks/ui/input'
+import { LOGOS, Logo } from '@dorks/ui/logo'
+import { AntigravitySignIn, CliSignIn, CodexSignIn } from '../AntigravitySignIn'
 import { usePending } from '../../lib/pending'
-import { AntigravitySignIn, CodexSignIn } from '../AntigravitySignIn'
-import { SettingsGroup, SettingsGroupBody, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SETTINGS_TONE, SettingsStatus, useSettingsForm } from './kit'
-
-// Settings › Connections: the accounts the workspace's agents work with. AI accounts (a Claude token, Codex's ChatGPT sign-in,
-// Antigravity's Google sign-in) and Boat, where sessions run (GitHub is the Dorks Agents app's installations, on Settings ›
-// Organization; Sentry, for automations, is the Sentry plugin). Token fields are write-only: the server only says whether one is
-// stored, and the input is cleared after saving.
+import { SettingsGroup, SettingsRow, SettingsSections, SettingsStatus } from './kit'
+import { SettingsDialogHeader } from './kit/dialog'
 
 export function ConnectionsPage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
-      <AiAccounts settings={settings} />
-      <Boat settings={settings} />
+      <SettingsGroup label="Provider connections">
+        <Account name="Claude Code" provider="claude" connected={settings.claudeToken}>
+          <ClaudeToken connected={settings.claudeToken} />
+        </Account>
+        <Account name="Codex" provider="codex" connected={!!settings.codexAccount} email={settings.codexAccount?.email}>
+          <CodexSignIn settings={settings} signOut />
+        </Account>
+        <Account name="Antigravity" provider="antigravity" connected={!!settings.antigravityToken}>
+          <AntigravitySignIn settings={settings} signOut />
+        </Account>
+        {settings.devinAvailable && (
+          <Account name="Devin" provider="devin" connected={!!settings.devinReady}>
+            <DevinSignIn connected={!!settings.devinReady} />
+          </Account>
+        )}
+      </SettingsGroup>
     </SettingsSections>
   )
 }
 
-// ---------------------------------------------------------------- AI accounts
+type Provider = 'claude' | 'codex' | 'antigravity' | 'devin'
 
-const signedIn = (yes: boolean, as?: string | null) => <span className={yes ? SETTINGS_TONE.default : SETTINGS_TONE.muted}>{yes ? `Signed in${as ? ` as ${as}` : ''}` : 'Not signed in'}</span>
-
-function AiAccounts({ settings }: { settings: Settings }) {
-  const { actions } = useDorksClient()
-  const [token, setToken] = useState('')
-  useSettingsForm('claude-token', {
-    dirty: !!token.trim(),
-    save: async () => (await actions.updateSettings({ claudeToken: token.trim() }), setToken('')),
-    reset: () => setToken(''),
-  })
-  return (
-    <SettingsSection title="AI accounts">
-      <SettingsGroup label="ai accounts">
-        <SettingsRow label="Claude Code" description={signedIn(!!settings.claudeToken)} />
-        <SettingsRow label="Codex" description={signedIn(!!settings.codexAccount, settings.codexAccount?.email)} control={<CodexSignIn settings={settings} signOut />} />
-        <SettingsRow label="Antigravity" description={signedIn(!!settings.antigravityToken)} control={<AntigravitySignIn settings={settings} signOut />} />
-      </SettingsGroup>
-      {settings.devinAvailable && <DevinAccount connected={!!settings.devinReady} />}
-      <SettingsGroup label="claude token">
-        <SettingsInputRow
-          id="claude-token"
-          label="Claude token"
-          aria-label="claude token"
-          type="password"
-          autoComplete="off"
-          placeholder={settings.claudeToken ? 'Replace the token' : 'sk-ant-oat01-…'}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-        />
-      </SettingsGroup>
-    </SettingsSection>
+function Account({ name, provider, connected, email, children }: { name: string; provider: Provider; connected: boolean; email?: string | null; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const Mark = ({ className }: { className?: string }) => (
+    <span className={provider === 'devin' ? `${className ?? ''} dark:invert` : className}>
+      <Logo {...LOGOS[provider]} />
+    </span>
   )
-}
-
-function DevinAccount({ connected }: { connected: boolean }) {
-  const { actions } = useDorksClient()
-  const [file, setFile] = useState<File>()
-  const [inputKey, setInputKey] = useState(0)
-  const signOut = usePending()
-  const reset = () => {
-    setFile(undefined)
-    setInputKey((key) => key + 1)
-  }
-  useSettingsForm('devin-credentials', {
-    dirty: !!file,
-    save: async () => {
-      if (!file) return
-      if (file.size > 16 * 1024) throw new Error('Choose a Devin credentials.toml file under 16 KB.')
-      const credentials = (await file.text()).trim()
-      if (!credentials) throw new Error('The Devin credentials file is empty.')
-      await actions.updateSettings({ devinCredentials: credentials })
-      reset()
-    },
-    reset,
-  })
+  const status = connected ? (email ? `Signed in as ${email}` : 'Signed in') : 'Not signed in'
   return (
-    <SettingsGroup label="Devin account">
+    <>
       <SettingsRow
-        label="Devin"
-        description={connected ? 'CLI credentials saved' : 'Not connected'}
+        icon={Mark}
+        label={name}
+        description={status}
         control={
-          connected && (
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={signOut.pending}
-              onClick={() =>
-                void signOut.run(async () => {
-                  await actions.updateSettings({ devinCredentials: '' })
-                  reset()
-                })
-              }
-            >
-              Sign out
-            </Button>
-          )
+          <Button size="sm" variant="outline" aria-label={connected ? `Manage ${name}` : `Connect ${name}`} onClick={() => setOpen(true)}>
+            {connected ? 'Manage' : 'Connect'}
+          </Button>
         }
       />
-      <SettingsInputRow key={inputKey} id="devin-credentials" label="Devin Credentials" type="file" accept=".toml" onChange={(e) => setFile(e.target.files?.[0])} />
-      <SettingsGroupBody>
-        <p>
-          Run <code>devin auth login</code> and choose <code>credentials.toml</code> from <code>~/.local/share/devin</code> for cloud sessions. Local sessions use your CLI sign-in directly.
-        </p>
-      </SettingsGroupBody>
-      <SettingsStatus error={signOut.error} />
-    </SettingsGroup>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <SettingsDialogHeader title={name} description={status} />
+          {open && <div data-slot="dialog-body">{children}</div>}
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
-// ---------------------------------------------------------------- Boat
-
-/**
- * The Boat account sessions run in. A Dorks Teams org signs in with Boat (Boat's OAuth, through the Worker: Connect opens Boat's consent
- * page, the callback updates the settings live; Disconnect revokes the grant); an API key works everywhere, as the fallback.
- */
-function Boat({ settings }: { settings: Settings }) {
+function ClaudeToken({ connected }: { connected: boolean }) {
   const { actions } = useDorksClient()
-  const [key, setKey] = useState('')
-  const storedOrg = settings.boatOrg ?? ''
-  const [org, setOrg] = useState(storedOrg)
-  const [waiting, setWaiting] = useState(false)
-  const signIn = usePending()
-  useSettingsForm('boat', {
-    dirty: !!key.trim() || org.trim() !== storedOrg,
-    save: async () => (await actions.updateSettings({ ...(key.trim() ? { boatKey: key.trim() } : {}), boatOrg: org.trim() }), setKey('')),
-    reset: () => (setKey(''), setOrg(storedOrg)),
-  })
-  const oauth = settings.boatOAuth
-  const keySaved = oauth ? (oauth.keySaved ?? (settings.boatKey && !oauth.connected)) : settings.boatKey
+  const [token, setToken] = useState('')
+  const { run, pending, error } = usePending()
+  const save = (value: string) =>
+    void run(async () => {
+      await actions.updateSettings({ claudeToken: value })
+      setToken('')
+    })
   return (
-    <SettingsSection title="Boat">
-      {oauth && (
-        <SettingsGroup label="sign in with boat">
-          <SettingsRow
-            label="Boat account"
-            description={
-              oauth.connected ? (
-                <span className={SETTINGS_TONE.success}>Connected</span>
-              ) : waiting ? (
-                'Finish signing in in your browser'
-              ) : oauth.available ? (
-                'Not connected'
-              ) : (
-                'Sign-in not available here yet'
-              )
-            }
-            control={
-              oauth.connected ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={signIn.pending}
-                  onClick={() =>
-                    void signIn.run(async () => {
-                      setWaiting(false)
-                      await actions.signOutBoat()
-                    })
-                  }
-                >
-                  Disconnect
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={signIn.pending || !oauth.available}
-                  onClick={() =>
-                    void signIn.run(async () => {
-                      const state = await actions.signInBoat()
-                      if (state?.url) {
-                        openExternal(state.url)
-                        setWaiting(true)
-                      }
-                    })
-                  }
-                >
-                  {signIn.pending ? 'Opening…' : waiting ? 'Open again' : 'Sign in with Boat'}
-                </Button>
-              )
-            }
-          />
-        </SettingsGroup>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (token.trim()) save(token.trim())
+      }}
+    >
+      <p className="text-sm text-muted-foreground">
+        Run <code>claude setup-token</code> to connect your Claude subscription.
+      </p>
+      <Field>
+        <FieldLabel htmlFor="claude-token">Claude Token</FieldLabel>
+        <Input id="claude-token" type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        {connected && (
+          <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => save('')}>
+            Sign out
+          </Button>
+        )}
+        <Button type="submit" size="sm" variant="outline" disabled={!token.trim() || pending}>
+          Save token
+        </Button>
+      </div>
+      <SettingsStatus error={error} />
+    </form>
+  )
+}
+
+function DevinSignIn({ connected }: { connected: boolean }) {
+  const { actions } = useDorksClient()
+  const [view, setView] = useState<Awaited<ReturnType<typeof actions.signInDevin>>>()
+  const [fallback, setFallback] = useState(false)
+  const restart = usePending()
+  const signOut = async () => {
+    await actions.updateSettings({ devinCredentials: '' })
+    setView(undefined)
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <CliSignIn
+        signedIn={connected}
+        view={view}
+        label="Sign in with Devin"
+        start={async () => {
+          const started = await actions.signInDevin()
+          setView(started)
+          return started
+        }}
+        finish={async (url) => {
+          await actions.finishDevinSignIn(url)
+          setView(undefined)
+        }}
+        pastePlaceholder="http://127.0.0.1:…/callback?code=…"
+        onSignOut={signOut}
+      />
+      {!connected && view && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="self-start"
+          disabled={restart.pending}
+          onClick={() =>
+            void restart.run(async () => {
+              await actions.cancelDevinSignIn()
+              setView(undefined)
+            })
+          }
+        >
+          Start over
+        </Button>
       )}
-      <SettingsStatus error={signIn.error} />
-      <SettingsGroup label="boat account">
-        <SettingsInputRow
-          id="boat-key"
-          label="API key"
-          description={keySaved ? 'Saved' : 'Not set'}
-          aria-label="boat api key"
-          type="password"
-          autoComplete="off"
-          placeholder={keySaved ? 'Replace the key' : 'boat_…'}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-        />
-        <SettingsInputRow id="boat-org" label="Organization" aria-label="boat organization" autoComplete="off" placeholder="Personal wallet" value={org} onChange={(e) => setOrg(e.target.value)} />
-      </SettingsGroup>
-    </SettingsSection>
+      <SettingsStatus error={restart.error} />
+      {!connected && !view && !fallback && (
+        <Button type="button" size="sm" variant="outline" className="self-start" onClick={() => setFallback(true)}>
+          Use credentials file
+        </Button>
+      )}
+      {!connected && !view && fallback && <DevinCredentials />}
+    </div>
+  )
+}
+
+function DevinCredentials() {
+  const { actions } = useDorksClient()
+  const [file, setFile] = useState<File>()
+  const { run, pending, error } = usePending()
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!file) return
+        void run(async () => {
+          if (file.size > 16 * 1024) throw new Error('Choose a Devin credentials.toml file under 16 KB.')
+          const credentials = (await file.text()).trim()
+          if (!credentials) throw new Error('The Devin credentials file is empty.')
+          await actions.updateSettings({ devinCredentials: credentials })
+        })
+      }}
+    >
+      <p className="text-sm text-muted-foreground">
+        Run <code>devin auth login</code> and choose <code>credentials.toml</code> from <code>~/.local/share/devin</code>.
+      </p>
+      <Field>
+        <FieldLabel htmlFor="devin-credentials">Devin Credentials</FieldLabel>
+        <Input id="devin-credentials" type="file" accept=".toml" onChange={(event) => setFile(event.target.files?.[0])} />
+      </Field>
+      <Button type="submit" size="sm" variant="outline" className="self-end" disabled={!file || pending}>
+        Save credentials
+      </Button>
+      <SettingsStatus error={error} />
+    </form>
   )
 }

@@ -259,12 +259,12 @@ function AgentNotice({ provider }: { provider: AgentProvider }) {
   return (
     <p className="mx-5 mb-2 text-sm text-destructive" role="status">
       {provider === 'devin' ? (
-        <Link to="/settings/$page" params={{ page: 'connections' }} hash="ai-accounts" className="font-medium underline underline-offset-4">
+        <Link to="/settings/$page" params={{ page: 'connections' }} className="font-medium underline underline-offset-4">
           Connect Devin in Settings
         </Link>
       ) : provider === 'antigravity' ? (
         <>
-          <Link to="/settings/$page" params={{ page: 'connections' }} hash="ai-accounts" className="font-medium underline underline-offset-4">
+          <Link to="/settings/$page" params={{ page: 'connections' }} className="font-medium underline underline-offset-4">
             Sign in with Google in settings
           </Link>{' '}
           to use Antigravity.

@@ -950,6 +950,12 @@ export class DorksClient {
     /** A cloud org: GitHub's page to install the Dorks Agents app (or add repositories to it); its round trip ends at `returnTo`. */
     githubInstallUrl: async (returnTo: string) => (await this.api.githubInstallUrl(returnTo)).url,
     githubAuthorizeUrl: async (returnTo: string) => (await this.api.githubAuthorizeUrl(returnTo)).url,
+    cancelDevinSignIn: () => this.api.cancelDevinSignIn(),
+    signInDevin: async () => ({ state: "signing_in" as const, remote: true, ...(await this.api.signInDevin()) }),
+    finishDevinSignIn: async (url: string) => {
+      await this.api.finishDevinSignIn(url);
+      this.invalidate("settings");
+    },
     /** Starts Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts); resolves with its state, including Google's link. */
     signInAntigravity: async () => {
       try {

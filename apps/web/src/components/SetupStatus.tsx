@@ -25,7 +25,7 @@ interface Step {
 /**
  * "Set up Dorks", under the new-session composer: the whole first run. Every step between the owner and a working session, one
  * line each (a dot, the title, at most one button on the far right), checked off as it lands, with the Boat snapshot build shown in
- * its row. Agent sign-ins and a Boat key are on Settings › Connections; GitHub is the Dorks Agents app, installed from here. It also appears, with everything else checked, while a newer app
+ * its row. Agent sign-ins are in Connections and Boat is in Machine; GitHub is the Dorks Agents app, installed from here. It also appears, with everything else checked, while a newer app
  * rebuilds an existing snapshot. Renders nothing once every step is done and no build is running.
  */
 export function SetupStatus({ settings }: { settings: Settings }) {
@@ -113,11 +113,7 @@ function useSteps(settings: Settings, snap: SnapshotStatus | undefined): Step[] 
         id: 'agents',
         title: 'Connect an agent',
         state: 'todo',
-        trailing: (
-          <SettingsLink page="connections" hash="ai-accounts">
-            Connect
-          </SettingsLink>
-        ),
+        trailing: <SettingsLink page="connections">Connect</SettingsLink>,
       }
   const github: Step = d.github ? { id: 'github', title: 'Connect GitHub', state: 'done' } : cloudGithub ? cloudGithubStep(cloudGithub) : { id: 'github', title: 'Connect GitHub', state: 'todo' }
   return [d.boat ? { id: 'boat', title: 'Connect Boat', state: 'done' } : boatStep(settings.boatSignIn), agents, github, snapshot]
@@ -140,11 +136,7 @@ function boatStep(signIn: BoatSignIn | null | undefined): Step {
       return {
         ...step,
         state: 'todo',
-        trailing: (
-          <SettingsLink page="connections" hash="boat">
-            Add key
-          </SettingsLink>
-        ),
+        trailing: <SettingsLink page="machine">Connect</SettingsLink>,
       }
   }
 }

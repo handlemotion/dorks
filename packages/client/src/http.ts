@@ -287,6 +287,9 @@ export function createApi(config: ApiConfig) {
     signInBoat: () => request<{ boatSignIn: BoatSignIn | null }>("POST", "/api/boat/sign-in", {}),
     /** A Dorks Teams org: disconnects Sign in with Boat (revokes Dorks' grant at Boat); a pasted key stays. */
     signOutBoat: () => request<object>("DELETE", "/api/boat/sign-in"),
+    cancelDevinSignIn: () => request<object>("DELETE", "/api/devin/sign-in"),
+    signInDevin: () => request<{ url: string }>("POST", "/api/devin/sign-in", {}),
+    finishDevinSignIn: (url: string) => request<object>("POST", "/api/devin/sign-in/finish", { url }),
     signInAntigravity: () => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in", {}),
     finishAntigravitySignIn: (url: string) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in/finish", { url }),
     signInCodex: (opts: { device?: boolean } = {}) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", opts),
