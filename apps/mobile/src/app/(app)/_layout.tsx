@@ -1,7 +1,5 @@
 import { Stack } from "expo-router";
 import { View } from "react-native";
-import { Shell } from "@/components/Shell";
-import { Sidebar } from "@/components/Sidebar";
 import { authClient } from "@/lib/auth";
 import { CurrentChatProvider } from "@/lib/chat";
 import { WorkspaceClientProvider, WorkspacesProvider, useWorkspace } from "@/lib/workspaces";
@@ -16,12 +14,14 @@ function AppStack() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!!target}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="pr" options={{ presentation: "formSheet", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+        <Stack.Screen name="index" />
+        <Stack.Screen name="customize" />
+        <Stack.Screen name="automations" />
       </Stack.Protected>
       <Stack.Protected guard={!target}>
         <Stack.Screen name="welcome" />
       </Stack.Protected>
+      <Stack.Screen name="chats" options={{ headerShown: true, title: "Chats" }} />
       <Stack.Screen name="settings" options={{ headerShown: true, title: "Settings", headerLargeTitle: true, headerTransparent: true }} />
       <Stack.Screen name="invite/index" options={{ headerShown: true, title: "Invitations" }} />
       <Stack.Screen name="invite/[code]" options={{ headerShown: true, title: "Invitation" }} />
@@ -37,9 +37,7 @@ export default function AppLayout() {
     <WorkspacesProvider key={data.user.id} token={data.session.token} user={data.user}>
       <WorkspaceClientProvider>
         <CurrentChatProvider>
-          <Shell sidebar={<Sidebar />}>
-            <AppStack />
-          </Shell>
+          <AppStack />
         </CurrentChatProvider>
       </WorkspaceClientProvider>
     </WorkspacesProvider>

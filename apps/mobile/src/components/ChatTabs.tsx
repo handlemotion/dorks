@@ -1,0 +1,263 @@
+import type { Dork } from "@dorks/client";
+import { useSubscriptions } from "@dorks/client/react";
+import { useRouter } from "expo-router";
+import { SymbolView, type SFSymbol } from "expo-symbols";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PullRequestPage } from "@/components/PullRequestPage";
+import { prColor, radius, type as size, useColors } from "@/lib/theme";
+
+type PullRequest = { url: string; number?: number; title?: string; state?: Dork["prState"]; draft?: boolean; sha?: string };
+type Tab = { key: string; label: string; icon: SFSymbol; pr?: PullRequest };
+type OpenPullRequest = (url: string, sha?: string) => void;
+
+const OpenPullRequestContext = createContext<OpenPullRequest>(() => {});
+export const useOpenPullRequest = () => useContext(OpenPullRequestContext);
+
+const THREAD: Tab = { key: "thread", label: "Thread", icon: "bubble.left" };
+const prKey = (url: string) => `pr:${url}`;
+const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined;
+const prLabel = (pr: PullRequest) => (pr.number ? `#${pr.number}` : "Pull request");
+
+export function SessionTabs({ dorkId, dork, children }: { dorkId: string; dork?: Dork | null; children: ReactNode }) {
+  const subscriptions = useSubscriptions(dorkId);
+  const prs = new Map<string, PullRequest>();
+  for (const pr of dork?.prs ?? []) prs.set(pr.url, pr);
+  if (dork?.prUrl && !prs.has(dork.prUrl)) prs.set(dork.prUrl, { url: dork.prUrl, number: prNumber(dork.prUrl), state: dork.prState });
+  for (const pr of subscriptions ?? []) {
+    const known = prs.get(pr.url);
+    prs.set(pr.url, { ...known, ...pr, title: pr.title ?? known?.title });
+  }
+  return (
+    <ChatTabs dorkId={dorkId} prs={[...prs.values()]}>
+      {children}
+    </ChatTabs>
+  );
+}
+
+/** The thread stays mounted while a details tab is in front, preserving the draft and transcript position. */
+export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; dorkId?: string; prs?: PullRequest[] }) {
+  const c = useColors();
+  const router = useRouter();
+  const { top } = useSafeAreaInsets();
+  const [selected, setSelected] = useState(THREAD.key);
+  const [pickers, setPickers] = useState<string[]>([]);
+  const [closed, setClosed] = useState<string[]>([]);
+  const [opened, setOpened] = useState<PullRequest[]>([]);
+  const nextPicker = useRef(0);
+
+  const select = useCallback((key: string) => {
+    if (key !== THREAD.key) Keyboard.dismiss();
+    setSelected(key);
+  }, []);
+
+  const open = useCallback<OpenPullRequest>(
+    (url, sha) => {
+      setOpened((current) => [...current.filter((pr) => pr.url !== url), { url, number: prNumber(url), sha }]);
+      setClosed((current) => current.filter((key) => key !== prKey(url)));
+      select(prKey(url));
+    },
+    [select],
+  );
+
+  const known = new Map(prs.map((pr) => [pr.url, pr]));
+  for (const pr of opened) known.set(pr.url, { ...pr, ...known.get(pr.url), sha: pr.sha });
+  const prTabs: Tab[] = [...known.values()].map((pr) => ({ key: prKey(pr.url), label: prLabel(pr), icon: "arrow.triangle.branch", pr }));
+  const tabs: Tab[] = [THREAD, ...prTabs.filter((tab) => !closed.includes(tab.key)), ...pickers.map((key): Tab => ({ key, label: "New tab", icon: "magnifyingglass" }))];
+  const active = tabs.find((tab) => tab.key === selected) ?? THREAD;
+  const showingThread = active.key === THREAD.key;
+
+  function add() {
+    const key = `new:${nextPicker.current++}`;
+    setPickers((current) => [...current, key]);
+    select(key);
+  }
+
+  function close(key: string) {
+    if (key.startsWith("new:")) setPickers((current) => current.filter((id) => id !== key));
+    else setClosed((current) => [...current, key]);
+    if (key === active.key) {
+      const index = tabs.findIndex((tab) => tab.key === key);
+      select((tabs[index + 1] ?? tabs[index - 1]).key);
+    }
+  }
+
+  return (
+    <View style={[s.screen, { backgroundColor: c.background, paddingTop: top }]}>
+      <View style={[s.bar, { borderBottomColor: c.hairline }]}>
+        <BarButton
+          icon="line.3.horizontal"
+          label="Chats"
+          onPress={() => {
+            Keyboard.dismiss();
+            router.navigate("/chats");
+          }}
+        />
+        <TabStrip tabs={tabs} selected={active.key} select={select} close={close} />
+        <BarButton icon="plus" label="New tab" onPress={add} />
+      </View>
+      <View style={s.screen}>
+        <View style={s.screen} pointerEvents={showingThread ? "auto" : "none"} accessibilityElementsHidden={!showingThread}>
+          <OpenPullRequestContext.Provider value={open}>{children}</OpenPullRequestContext.Provider>
+        </View>
+        {!showingThread && (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+            {active.pr && dorkId ? (
+              <PullRequestPage key={active.key} dorkId={dorkId} url={active.pr.url} sha={active.pr.sha} />
+            ) : (
+              <NewTab
+                prs={prTabs}
+                onOpen={(url) => {
+                  setPickers((current) => current.filter((key) => key !== active.key));
+                  setClosed((current) => current.filter((key) => key !== prKey(url)));
+                  select(prKey(url));
+                }}
+              />
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function BarButton({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <View style={[s.fixed, { backgroundColor: c.background }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.control, { backgroundColor: pressed ? c.fill : "transparent" }]}>
+        <SymbolView name={icon} size={16} tintColor={c.text} />
+      </Pressable>
+    </View>
+  );
+}
+
+function TabStrip({ tabs, selected, select, close }: { tabs: Tab[]; selected: string; select: (key: string) => void; close: (key: string) => void }) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const bounds = useRef(new Map<string, { x: number; width: number }>());
+  const offset = useRef(0);
+  const width = useRef(0);
+  const reveal = useCallback(() => {
+    const tab = bounds.current.get(selected);
+    if (!tab || !width.current) return;
+    const start = offset.current;
+    const x = Math.max(0, Math.min(tab.x, Math.max(start, tab.x + tab.width - width.current)));
+    if (x !== start) scroll.current?.scrollTo({ x, animated: false });
+  }, [selected]);
+  useEffect(reveal, [reveal]);
+  return (
+    <ScrollView
+      ref={scroll}
+      horizontal
+      accessibilityRole="tablist"
+      showsHorizontalScrollIndicator={false}
+      style={s.strip}
+      contentContainerStyle={s.tabs}
+      onScroll={(event) => {
+        offset.current = event.nativeEvent.contentOffset.x;
+      }}
+      scrollEventThrottle={16}
+      onLayout={(event) => {
+        width.current = event.nativeEvent.layout.width;
+        reveal();
+      }}
+      onContentSizeChange={reveal}
+    >
+      {tabs.map((tab) => (
+        <View
+          key={tab.key}
+          style={s.tab}
+          onLayout={(event) => {
+            bounds.current.set(tab.key, event.nativeEvent.layout);
+            if (tab.key === selected) reveal();
+          }}
+        >
+          <TabButton tab={tab} selected={tab.key === selected} select={select} close={close} />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function TabButton({ tab, selected, select, close }: { tab: Tab; selected: boolean; select: (key: string) => void; close: (key: string) => void }) {
+  const c = useColors();
+  const color = selected ? c.text : c.muted;
+  const closable = tab.key !== THREAD.key;
+  const name = tab.pr?.number ? `Pull request #${tab.pr.number}` : tab.label;
+  return (
+    <>
+      <View style={[s.tabFill, selected && { backgroundColor: c.selected }]}>
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityLabel={name}
+          accessibilityState={{ selected }}
+          accessibilityActions={closable ? [{ name: "close", label: "Close tab" }] : undefined}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === "close") close(tab.key);
+          }}
+          onPress={() => select(tab.key)}
+          style={({ pressed }) => [s.tabButton, pressed && { backgroundColor: c.fill }]}
+        >
+          <SymbolView name={tab.icon} size={14} tintColor={tab.pr ? prColor(c, tab.pr.state, tab.pr.draft) : color} />
+          <Text numberOfLines={1} style={[s.label, { color }]}>
+            {tab.label}
+          </Text>
+        </Pressable>
+        {closable && (
+          <View style={s.close}>
+            {selected && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} hitSlop={8} onPress={() => close(tab.key)}>
+                <SymbolView name="xmark" size={11} tintColor={c.muted} />
+              </Pressable>
+            )}
+          </View>
+        )}
+      </View>
+      {selected && <View style={[s.indicator, { backgroundColor: c.text }]} />}
+    </>
+  );
+}
+
+function NewTab({ prs, onOpen }: { prs: Tab[]; onOpen: (url: string) => void }) {
+  const c = useColors();
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <ScrollView contentContainerStyle={[s.index, { paddingBottom: bottom + 20 }]}>
+      <Text accessibilityRole="header" style={[s.label, { color: c.muted }]}>
+        Pull requests
+      </Text>
+      {prs.length === 0 && <Text style={{ color: c.muted }}>No pull requests in this chat yet.</Text>}
+      {prs.map(
+        ({ key, label, pr }) =>
+          pr && (
+            <Pressable key={key} accessibilityRole="button" onPress={() => onOpen(pr.url)} style={({ pressed }) => [s.indexRow, pressed && { backgroundColor: c.fill }]}>
+              <SymbolView name="arrow.triangle.branch" size={14} tintColor={prColor(c, pr.state, pr.draft)} />
+              <Text numberOfLines={1} style={[s.indexTitle, { color: c.text }]}>
+                {pr.title ?? label}
+              </Text>
+              {pr.title && <Text style={[s.label, { color: c.muted }]}>{label}</Text>}
+            </Pressable>
+          ),
+      )}
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+  bar: { height: 48, flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
+  fixed: { width: 48, alignItems: "center", justifyContent: "center" },
+  control: { width: 38, height: 38, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
+  strip: { flex: 1 },
+  tabs: { gap: 2 },
+  tab: { justifyContent: "center" },
+  tabFill: { flexDirection: "row", alignItems: "center", borderRadius: radius.control },
+  tabButton: { height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
+  label: { fontSize: size.small },
+  close: { width: 20, alignItems: "flex-start", justifyContent: "center" },
+  indicator: { height: 1, position: "absolute", bottom: 0, left: 8, right: 8 },
+  index: { padding: 20, gap: 8 },
+  indexRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.control, paddingHorizontal: 8 },
+  indexTitle: { flex: 1, fontSize: size.ui },
+});

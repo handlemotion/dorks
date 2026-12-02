@@ -1,6 +1,6 @@
 # Dorks for iPhone
 
-An Expo app (SDK 58, Expo Router) for Dorks Cloud workspaces. Sign in and switch organizations from the top bar. It uses
+An Expo app (SDK 58, Expo Router) for Dorks Cloud workspaces. Sign in and switch organizations from the Chats page. It uses
 `@dorks/client` with `expo/fetch` for cloud REST and s2 streams.
 See [the mobile contract](../../docs/mobile.md).
 
@@ -9,9 +9,10 @@ src/app/_layout.tsx            sign-in gate, theme, EAS Update on launch, holds 
 src/app/sign-in.tsx            Wok's sign-in, ported: Google, Apple (native) or email (src/lib/signIn.ts)
 src/app/sign-in-email.tsx      email page, pushed; sends the code
 src/app/sign-in-code.tsx       6-digit code page (six boxes, autofill, Resend after 30 s)
-src/app/(app)/_layout.tsx      workspace discovery, the selected workspace’s client, the sliding sidebar shell
-src/app/(app)/(tabs)/          native tabs: Chat (index), Customize and Automations
-src/app/(app)/pr.tsx           a pull request as a form sheet, with Slide to merge
+src/app/(app)/_layout.tsx      workspace discovery, the selected workspace’s client, native navigation
+src/app/(app)/index.tsx        the chat, composer and top tabs
+src/app/(app)/chats.tsx        workspace switcher, chat list and workspace pages
+src/components/PullRequestPage.tsx  full-page pull request tab with Slide to merge
 src/app/(app)/settings.tsx     workspace, invitations, sign out
 ```
 
