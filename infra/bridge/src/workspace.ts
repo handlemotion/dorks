@@ -10,12 +10,17 @@ import {
   type OpenedFile,
   MAX_FILE_WRITE_BYTES,
   MAX_TREE_PATHS,
+  MAX_CHANGED_FILES,
+  MAX_CHANGES_PATCH_BYTES,
+  MAX_FILE_PATCH_BYTES,
   validRootId,
   validWorkspacePath,
   type WorkspaceFile,
   type WorkspaceGitStatus,
   type WorkspaceRoot,
   type WorkspaceTree,
+  type WorkingChange,
+  type WorkingChanges,
 } from "@dorks/shared";
 import { BoxGit, boxRepos } from "./box-git";
 import type { Identity } from "./runas";
@@ -69,6 +74,43 @@ export function parseStatus(stdout: string): WorkspaceTree["status"] {
     out.push({ path, status });
   }
   return out;
+}
+
+/** `git diff --numstat -z`: each file's path (a rename's new one) and its line counts; a binary file counts 0. */
+export function parseNumstat(stdout: string): WorkingChange[] {
+  const out: WorkingChange[] = [];
+  const parts = stdout.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    const m = /^(-|\d+)\t(-|\d+)\t([\s\S]*)$/.exec(parts[i]);
+    if (!m) continue;
+    let path = m[3];
+    if (path === "") {
+      path = parts[i + 2] ?? ""; // a rename: the old path, then the new one
+      i += 2;
+    }
+    if (path) out.push({ path, additions: m[1] === "-" ? 0 : Number(m[1]), deletions: m[2] === "-" ? 0 : Number(m[2]) });
+  }
+  return out;
+}
+
+/** A `git diff` cut into one patch per file, in its order; a binary file's patch has no hunks and is left out (undefined). */
+export function splitPatch(stdout: string): (string | undefined)[] {
+  return stdout
+    .split(/^(?=diff --git )/m)
+    .filter((p) => p.startsWith("diff --git "))
+    .map((p) => (/^@@ /m.test(p) ? p : undefined));
+}
+
+/** Drops the patches of files over `MAX_FILE_PATCH_BYTES`, and every patch past `MAX_CHANGES_PATCH_BYTES` in all; their stats stay. */
+function capPatches(files: WorkingChange[]): WorkingChange[] {
+  let budget = MAX_CHANGES_PATCH_BYTES;
+  return files.map((f) => {
+    if (f.patch === undefined) return f;
+    const size = Buffer.byteLength(f.patch, "utf8");
+    if (size > MAX_FILE_PATCH_BYTES || size > budget) return { path: f.path, additions: f.additions, deletions: f.deletions };
+    budget -= size;
+    return f;
+  });
 }
 
 /** Files a link never opens, wherever they are: env files (not their examples), keys, credentials, and what holds them. */
@@ -208,6 +250,59 @@ export class Workspace {
     return { path: shown, kind: "text", contents, size: buf.length };
   }
 
+  /**
+   * The Changes tab before a pull request: the session's checkout against where its branch left the default branch (`origin/HEAD`,
+   * else HEAD), committed or not, untracked files included. Read-only, without optional locks, so it never gets in the agent's way.
+   */
+  async changes(): Promise<WorkingChanges> {
+    const { dir, root } = this.primaryDir();
+    const git = (args: string[]) => this.git.read(["-c", "core.quotePath=false", ...args], dir, GIT_TIMEOUT_MS);
+    const head = (await git(["rev-parse", "--verify", "-q", "HEAD"]))?.trim();
+    const fork = head ? (await git(["merge-base", "HEAD", "refs/remotes/origin/HEAD"]))?.trim() || head : null;
+    const files = fork ? await this.tracked(git, fork) : [];
+    const untracked = (await git(["ls-files", "-z", "--others", "--exclude-standard"]))?.split("\0").filter(Boolean) ?? [];
+    for (const path of untracked.slice(0, MAX_CHANGED_FILES)) files.push(this.newFile(dir, path));
+    files.sort((a, b) => a.path.localeCompare(b.path));
+    const listed = capPatches(files.slice(0, MAX_CHANGED_FILES));
+    return { root, files: listed, truncated: files.length > listed.length || untracked.length > MAX_CHANGED_FILES };
+  }
+
+  /** The session's own checkout (the agent's working directory), inside the work directory. */
+  private primaryDir(): { dir: string; root: string } {
+    const primary = this.o.primary();
+    const work = real(this.o.workDir);
+    const dir = primary ? real(primary) : null;
+    if (!work || !dir || !isRepo(dir) || (dir !== work && !dir.startsWith(work + sep))) throw new WorkspaceError("not_found", "The session has no repository yet.");
+    return { dir, root: relative(work, dir) || "." };
+  }
+
+  /** Tracked files that differ from `fork`. Two reads with the same options list them in the same order: stats from --numstat, patches from the diff. */
+  private async tracked(git: (args: string[]) => Promise<string | null>, fork: string): Promise<WorkingChange[]> {
+    const opts = ["diff", "--no-color", "--no-ext-diff", "-M", fork];
+    const [numstat, patch] = await Promise.all([git([...opts, "--numstat", "-z", "--"]), git([...opts, "--"])]);
+    if (numstat === null) throw new WorkspaceError("not_found", "Could not read that repository's changes.");
+    const stats = parseNumstat(numstat);
+    const patches = patch === null ? [] : splitPatch(patch);
+    return stats.map((s, i) => (patches.length === stats.length && patches[i] !== undefined ? { ...s, patch: patches[i] } : s));
+  }
+
+  /** An untracked file as a new file's diff: every line added; a binary, unreadable or oversized one with its stats only. */
+  private newFile(dir: string, path: string): WorkingChange {
+    const p = real(join(dir, path));
+    let buf: Buffer | null = null;
+    try {
+      if (p && p.startsWith(dir + sep) && statSync(p).isFile() && statSync(p).size <= MAX_FILE_PATCH_BYTES) buf = readFileSync(p);
+    } catch {
+      buf = null;
+    }
+    if (!buf || buf.subarray(0, 8000).includes(0)) return { path, additions: 0, deletions: 0 };
+    const text = buf.toString("utf8");
+    const lines = text.length === 0 ? [] : text.replace(/\n$/, "").split("\n");
+    const tail = text.length > 0 && !text.endsWith("\n") ? "\n\\ No newline at end of file" : "";
+    const body = lines.length ? `@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => "+" + l).join("\n")}${tail}\n` : "";
+    return { path, additions: lines.length, deletions: 0, patch: `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n${body}` };
+  }
+
   /** One `call` from the server. */
   async call(op: string, args: Record<string, unknown>): Promise<unknown> {
     switch (op) {
@@ -221,6 +316,8 @@ export class Workspace {
         return this.write(args.root, args.path, args.contents, args.sha);
       case "fs.open":
         return this.open(args.path);
+      case "fs.changes":
+        return this.changes();
       default:
         throw new WorkspaceError("invalid", `unknown call: ${op}`);
     }

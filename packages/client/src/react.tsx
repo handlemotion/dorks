@@ -1,5 +1,16 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
-import { toAppError, type McpServerView, type LocalSkill, type SkillView, type PullRequestView, type SubscriptionView, type CommentView, type WorkspaceRoot, type WorkspaceTree } from "@dorks/shared";
+import {
+  toAppError,
+  type McpServerView,
+  type LocalSkill,
+  type SkillView,
+  type PullRequestView,
+  type SubscriptionView,
+  type CommentView,
+  type WorkspaceRoot,
+  type WorkspaceTree,
+  type WorkingChanges,
+} from "@dorks/shared";
 import type { DorksClient, ConnectionState } from "./client.ts";
 import type { EventsState } from "./events.ts";
 import type { QueryState, Store } from "./store.ts";
@@ -216,6 +227,11 @@ export function useWorkspaceRoots(dorkId: string): QueryState<{ roots: Workspace
 /** One checkout's files and their git status. */
 export function useWorkspaceTree(dorkId: string, root: string): QueryState<WorkspaceTree> {
   return useStore(useDorksClient().workspaceTree(dorkId, root));
+}
+
+/** The session's checkout against its fork point, uncommitted edits included (the Changes tab before a pull request). */
+export function useWorkingChanges(dorkId: string): QueryState<WorkingChanges> {
+  return useStore(useDorksClient().workingChanges(dorkId));
 }
 
 export function useSubscriptions(dorkId: string): SubscriptionView[] | undefined {

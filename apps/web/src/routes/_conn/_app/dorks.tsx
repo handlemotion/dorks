@@ -1,6 +1,6 @@
 import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { ImageCommentsProvider } from '../../../components/ImageComments'
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore } from 'react'
 import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode, type SideChatSummary } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
@@ -444,6 +444,30 @@ function useSessionPullRequest(dorkId: string, url: string): PullRequestPanelDat
   }
 }
 
+/** While the agent works, its checkout is read this often for the Changes tab. */
+const CHANGES_POLL_MS = 4000
+
+/**
+ * The Changes tab before a pull request: the session's checkout against its fork point, uncommitted edits included, read only while
+ * Chat details shows and again every few seconds while the agent works (and once more when it stops, for its last edits).
+ */
+function useLiveChanges(dorkId: string, enabled: boolean, working: boolean) {
+  const client = useDorksClient()
+  const query = client.workingChanges(dorkId)
+  const subscribe = useCallback((listener: () => void) => (enabled ? query.subscribe(listener) : () => {}), [query, enabled])
+  const state = useSyncExternalStore(subscribe, query.getSnapshot)
+  const { actions } = client
+  useEffect(() => {
+    if (!enabled || !working) return
+    const timer = setInterval(() => actions.refreshWorkingChanges(dorkId), CHANGES_POLL_MS)
+    return () => {
+      clearInterval(timer)
+      actions.refreshWorkingChanges(dorkId)
+    }
+  }, [actions, dorkId, enabled, working])
+  return enabled ? state.data?.files : undefined
+}
+
 /** The Files tab's reads and saves for this session, through the client (the server asks the sandbox's bridge). */
 function useWorkspace(dorkId: string): WorkspaceSource {
   const { actions } = useDorksClient()
@@ -593,6 +617,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     },
     [showsWork, view.blocks, actions],
   )
+  const changes = useLiveChanges(dorkId, showsWork, dork?.state === 'working')
   const fetchDesktopUrl = useCallback((opts: DesktopOptions) => actions.desktopUrl(dorkId, opts), [actions, dorkId])
   const interruptAgent = useCallback(() => actions.interrupt(dorkId), [actions, dorkId])
   const subscriptions = useSubscriptions(dorkId)
@@ -636,6 +661,7 @@ function Thread({ dorkId }: { dorkId: string }) {
         onSideChatOpened={sideChatCommand.clear}
         data={{
           ...detailsData(dork, work!, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
+          changes,
           subscriptions,
           transcriptLoading: loading,
           artifacts,

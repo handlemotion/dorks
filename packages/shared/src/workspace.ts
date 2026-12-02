@@ -31,6 +31,19 @@ export type WorkspaceTree = {
  */
 export type WorkspaceFile = { root: string; path: string; kind: "text"; contents: string; sha: string; size: number } | { root: string; path: string; kind: "binary" | "too_large"; size: number };
 
+/**
+ * The Changes tab before a pull request exists: what the session's checkout changes against where its branch left the default branch
+ * (`git merge-base HEAD origin/HEAD`, else HEAD), committed or not, untracked files included, read live while the agent works.
+ * `patch` is the file's unified diff when it fits; a binary file, or one over the limits, comes with its stats only.
+ */
+export type WorkingChange = { path: string; additions: number; deletions: number; patch?: string };
+export type WorkingChanges = { root: string; files: WorkingChange[]; truncated: boolean };
+/** At most this many files are listed, and patches stop past this many bytes in all (a cloud box's answer fits one 1 MiB record). */
+export const MAX_CHANGED_FILES = 300;
+export const MAX_CHANGES_PATCH_BYTES = 600 * 1024;
+/** One file's patch over this is left out (its stats stay). */
+export const MAX_FILE_PATCH_BYTES = 128 * 1024;
+
 export const MAX_TREE_PATHS = 20_000;
 /** What the editor opens: bigger files show their size only. */
 export const MAX_FILE_READ_BYTES = 1024 * 1024;
