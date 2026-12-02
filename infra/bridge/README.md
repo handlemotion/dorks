@@ -289,11 +289,10 @@ with the code it is given). The `dorks` and shim tests run the **built bundle** 
 in-process stand-in for the bridge's RPC socket; the bridge-level tests use the fake transport (`subscribePr`, `unsubscribePr`, a settable
 a settable subscriptions list), so none of this needs a server.
 
-### End-to-end through the server
+### End to end
 
-The unit and fake-transport tests above are the acceptance bar today. The end-to-end rig is `infra/bridge-sim/host.mjs` with `BRIDGE_IMPL=real`
-(one real bridge per simulated sandbox, a local bare git remote, a fake Claude CLI) against `apps/server` with `BOX_PROVIDER=sim`:
-`pnpm e2e` runs it, and `BRIDGE_IMPL=real pnpm dev` gives you the same rig interactively (create a dork in the UI and watch the transcript).
+The unit and fake-transport tests above are the acceptance bar today. `test/s2-live.test.ts` runs the built bridge on a real s2 basin
+with real Claude; sessions through the Worker end to end are tested in dorks-cloud.
 
 ### Trying it with a real Claude token locally
 

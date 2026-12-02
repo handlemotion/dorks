@@ -2,15 +2,12 @@ import type { Context } from "hono";
 import { planOf, type PlanId } from "@dorks/shared";
 import type { App } from "../app";
 
-// Who is asking (docs/cloud.md, "This server"). The local owner holds the owner token on loopback and may do anything. Everyone else
-// is a member of the server's dorks-cloud organization, reaching it through the relay, and proves it with a short-lived JWT the
-// cloud signed, in the `x-dorks-actor` header of each relayed request. The server checks the signature against
-// the cloud's JWKS itself (lib/jwt.ts), so the relay is trusted with nothing; it then lets the request through only when the
-// member's role allows it (`teamAllowed`). A relayed request without a token is the single-owner phone of docs/mobile.md, allowed only
-// while this server has no organization yet, and only what the phone allowlist allows.
+// Who is asking (docs/cloud.md, "This server"). The local owner holds the owner token on loopback and may do anything here. Through
+// the relay, a request proves who sent it with a short-lived JWT the cloud signed, in the `x-dorks-actor` header. The server checks
+// the signature against the cloud's JWKS itself (lib/jwt.ts), so the relay is trusted with nothing; it then lets the request through
+// only when it is this computer's owner's cloud asking to use it (`remoteLocalAllowed`).
 
 export type Role = "owner" | "admin" | "member";
-export type Plan = PlanId;
 const ROLES: readonly Role[] = ["owner", "admin", "member"];
 
 /** A person in the organization, as their token names them. */
@@ -20,23 +17,17 @@ export interface Member {
   email: string;
   org: string;
   role: Role;
-  plan: Plan;
+  plan: PlanId;
 }
 
 export type Actor =
   /** The owner token on loopback: this computer's owner. */
-  | { kind: "local" }
-  /** A relayed request without an identity token: the paired owner's phone (docs/mobile.md), on the phone allowlist. */
-  | { kind: "phone" }
-  | { kind: "member"; member: Member };
+  { kind: "local" } | { kind: "member"; member: Member };
 
 export const LOCAL: Actor = { kind: "local" };
 
-/** Who did something, as stored with it (a message, a dork, an automation run). Absent for the local owner. */
+/** Who someone is, as the cloud names them. */
 export type By = { id: string; name: string; email?: string };
-
-export const byOf = (app: App, actor: Actor): By | undefined =>
-  actor.kind === "member" ? { id: actor.member.id, name: actor.member.name || actor.member.email || "Someone", ...(actor.member.email ? { email: actor.member.email } : {}) } : localOwner(app);
 
 /**
  * The local owner as the cloud knows them: who paired this server (`pairedBy` from `PATCH /v1/mac`), so teammates see their name
@@ -66,14 +57,10 @@ export function runAs(actor: Actor, req: Request): Request {
 
 export const actorOf = (c: Context): Actor => actors.get(c.req.raw) ?? LOCAL;
 
-/** The actor's attribution, for a route. */
-export const byOfRequest = (c: Context, app: App): By | undefined => byOf(app, actorOf(c));
-
 // ---- the server's organization
 
-/** The dorks-cloud organization this server belongs to: `DORKS_ORG_ID`, else what the cloud said when it paired or last connected. */
+/** The dorks-cloud organization this computer is linked in (the account's personal one): what the cloud said when it paired or last connected. */
 export function serverOrg(app: App): string | null {
-  if (app.cfg.orgId) return app.cfg.orgId;
   return app.db.get<{ cloud_org_id: string | null }>("SELECT cloud_org_id FROM settings WHERE id = 1")?.cloud_org_id ?? null;
 }
 
@@ -113,12 +100,8 @@ export const FAILURE_MESSAGE: Record<ActorFailure, string> = {
   no_org: "This server is not part of a team yet.",
 };
 
-// ---- what each role may do (docs/cloud.md, "Roles"). Paths are pathnames alone; encoded slashes and dots are refused outright.
+// ---- what the relay may reach. Paths are pathnames alone; encoded slashes and dots are refused outright.
 
-type Rule = [method: string, path: RegExp];
-
-/** Under /api/dorks: commands on this computer, secret values and the live view of a box stay with the local owner. */
-const NEVER = /^\/api\/dorks\/[^/]+\/(local|inputs|desktop)(\/|$)/;
 const SNEAKY = /%2f|%2e|%5c|\/\/|\/\.\.?(\/|$)/i;
 
 /**
@@ -134,40 +117,6 @@ export function routedPath(path: string): string | null {
     return null;
   }
   return SNEAKY.test(decoded) ? null : decoded;
-}
-
-/** A member: use dorks (create, chat, merge their PRs), and view everything the app shows. */
-const MEMBER: Rule[] = [
-  ["GET", /^\/api\/(live|me|settings|usage|github\/repos|builds|skills|mcp-servers|automations)$/],
-  ["GET", /^\/api\/builds\/[^/]+(\/runs)?$/],
-  ["GET", /^\/api\/automations\/[^/]+(\/runs)?$/],
-  ["POST", /^\/api\/images$/],
-  ["GET", /^\/api\/images\/[^/]+$/],
-  ["POST", /^\/api\/presence$/],
-  ["*", /^\/api\/dorks(\/.*)?$/],
-];
-
-/** An admin (and the organization's owner): also settings, secret names, automations, builds and skills. */
-const ADMIN: Rule[] = [
-  ...MEMBER,
-  ["PUT", /^\/api\/settings$/],
-  ["GET", /^\/api\/secrets$/],
-  ["PUT", /^\/api\/secrets\/[^/]+$/],
-  ["DELETE", /^\/api\/secrets\/[^/]+$/],
-  ["*", /^\/api\/automations(\/.*)?$/],
-  ["GET", /^\/api\/sentry\/projects$/],
-  ["*", /^\/api\/builds(\/.*)?$/],
-  ["POST", /^\/api\/skills(\/resolve)?$/],
-  ["POST", /^\/api\/skills\/[^/]+\/update$/],
-  ["DELETE", /^\/api\/skills\/[^/]+$/],
-];
-
-/** Whether a member with `role` may make this request. Never: local access, secret values, MCP server definitions, sign-ins, pairing. */
-export function teamAllowed(role: Role, method: string, raw: string): boolean {
-  const path = routedPath(raw);
-  if (path === null || NEVER.test(path)) return false;
-  const m = method.toUpperCase();
-  return (role === "member" ? MEMBER : ADMIN).some(([rm, re]) => (rm === "*" || rm === m) && re.test(path));
 }
 
 /** A cloud session asking to use this computer (services/local.ts, "cloud sessions"): reachable over the relay by its owner only. */
@@ -188,52 +137,11 @@ export function remoteLocalAllowed(app: App, actor: Actor, method: string, raw: 
   const path = routedPath(raw);
   if (path === null || actor.kind !== "member") return false;
   const m = method.toUpperCase();
-  if (app.cfg.desktopCompanion && MAC_BOX.test(path)) {
+  if (MAC_BOX.test(path)) {
     const deep = path.split("/").length;
     const allowed = deep === 3 ? m === "POST" : deep === 4 ? m === "DELETE" : m === "POST";
     return allowed && ownsComputer(app, actor);
   }
   if (!REMOTE_LOCAL.test(path)) return false;
   return (m === "POST" ? path === "/api/local-access/remote" : m === "GET" && path !== "/api/local-access/remote") && ownsComputer(app, actor);
-}
-
-/** Whether an actor moderates the team's content (deletes others' comments): the local owner, and a team's admins and owner. */
-export const moderates = (actor: Actor): boolean => actor.kind !== "member" || actor.member.role !== "member";
-
-/** The answer to `GET /api/me`: who this request is, for the UI. */
-export function meView(app: App, actor: Actor) {
-  if (actor.kind === "member") {
-    const { id, name, email, role, org, plan } = actor.member;
-    return { kind: "member" as const, id, name, email, role, org, plan };
-  }
-  const owner = localOwner(app);
-  return { kind: actor.kind, id: owner?.id ?? null, name: owner?.name ?? null, email: owner?.email ?? null, role: "owner" as const, org: null, plan: null };
-}
-
-/** Whether a chat has a message from someone other than `id`: then it is shared, and the agent hears who writes. */
-function sharedChat(app: App, dorkId: string, id: string): boolean {
-  return !!app.db.get(
-    "SELECT 1 AS one FROM events WHERE dork_id = ? AND json_extract(body, '$.type') = 'user_message' AND json_extract(body, '$.by.id') IS NOT NULL AND json_extract(body, '$.by.id') != ? LIMIT 1",
-    dorkId,
-    id,
-  );
-}
-
-/**
- * Whom the agent is told wrote a message: a teammate always; the local owner only in a chat someone else has written in (a solo
- * owner's agent hears nothing new).
- */
-export function speakerFor(app: App, dorkId: string, by?: By): By | undefined {
-  if (!by) return undefined;
-  return by.id !== localOwner(app)?.id || sharedChat(app, dorkId, by.id) ? by : undefined;
-}
-
-/**
- * What the agent reads for a teammate's message: who sent it, then the message, so in a shared chat it can address them and knows who
- * asked for what. The transcript keeps the message as written, with `by` beside it.
- */
-export function forAgent(text: string, by?: By & { email?: string }): string {
-  if (!by) return text;
-  const who = by.email && by.email !== by.name ? `${by.name} (${by.email})` : by.name;
-  return `[Message from ${who.replace(/[[\]\n]/g, " ")}]\n\n${text}`;
 }

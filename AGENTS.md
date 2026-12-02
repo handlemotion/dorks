@@ -1,6 +1,6 @@
 # Contributor and agent notes
 
-Start with [docs/development.md](docs/development.md) (layout, dev loop, tests) and [docs/architecture.md](docs/architecture.md) (the contract between server, web, bridge and desktop shell). For any UI work, read [DESIGN.md](DESIGN.md) first: the layout, spacing, components and checks the app's design follows.
+Start with [docs/development.md](docs/development.md) (layout, dev loop, tests) and [docs/architecture.md](docs/architecture.md) (the contract between the dorks-cloud Worker, web, bridge, the Mac app's companion and desktop shell). For any UI work, read [DESIGN.md](DESIGN.md) first: the layout, spacing, components and checks the app's design follows.
 
 ## Keep the conversation out of the repo
 
@@ -23,12 +23,12 @@ A PR that changes what users get in the app adds a changeset (`pnpm changeset`, 
 
 ## Running things
 
-Test changes against running servers, not only unit tests.
+Test changes against running servers, not only unit tests. Sessions run on the dorks-cloud Worker (`handlemotion/dorks-cloud`); `apps/server` is only the Mac app's companion (Dorks Cloud sign-in, the relay link, local access, local sessions' boxes).
 
-- Whole stack: `pnpm dev` runs the real server with simulated sandboxes plus the web app (data in `.dev-data`, delete it for a clean start). It prints the URL to open, with the dev owner token in it. `pnpm dev:server` runs only the server and the sandbox simulator.
+- `pnpm dev` runs the companion plus the web app against a local Worker (`http://localhost:8787`, `pnpm dev` in dorks-cloud; `DORKS_CLOUD_URL` picks another). Data in `.dev-data`, delete it for a clean start. It prints the URL to open, with the dev owner token in it.
 - Web against an in-memory mock server: `pnpm dev:mock`. Desktop shell: `pnpm dev:desktop`.
-- For a throwaway instance that cannot collide with another one, set `DORKS_DATA_DIR=<temp dir>` and `DORKS_UI_PORT=0`; the server prints one JSON `ready` line with the UI URL.
-- `pnpm check` checks formatting and lints the workspace (Vite+, `vp check`; `pnpm fmt` fixes formatting), including [`@shadcn/lint`](https://github.com/shadcn-ui/lint)'s design-system rules registered in `vite.config.ts` (after UI changes, fix every `shadcn(...)` error it reports); `pnpm test` runs every package; `pnpm e2e` builds the compiled server and runs the server e2e (sim and real bridge, with a secret scan).
+- For a throwaway companion that cannot collide with another one, set `DORKS_DATA_DIR=<temp dir>` and `DORKS_UI_PORT=0`; it prints one JSON `ready` line with the UI URL.
+- `pnpm check` checks formatting and lints the workspace (Vite+, `vp check`; `pnpm fmt` fixes formatting), including [`@shadcn/lint`](https://github.com/shadcn-ui/lint)'s design-system rules registered in `vite.config.ts` (after UI changes, fix every `shadcn(...)` error it reports); `pnpm test` runs every package.
 
 ## Known bugs in pinned dependencies
 
@@ -39,30 +39,13 @@ Test changes against running servers, not only unit tests.
 Live credentials are in Doppler, project `dorks`, config `dev_live`: `CLAUDE_CODE_OAUTH_TOKEN`, `GITHUB_TOKEN`, `BOAT_API_KEY`, `BOAT_ORG`. Cloud sessions have `DOPPLER_TOKEN` set and the `doppler` CLI installed. Pipe values straight where they go, never into the transcript:
 
 ```sh
-doppler secrets download --no-file --format json -p dorks -c dev_live \
-  | jq -c '{claudeToken: .CLAUDE_CODE_OAUTH_TOKEN}' \
-  | curl -sS -X PUT "$UI/api/settings" -H "Authorization: Bearer dev-owner-token" -H "Content-Type: application/json" --data-binary @-
+# an org secret on a local Worker, as an org owner signed in to it ($SESSION)
+doppler secrets get CLAUDE_CODE_OAUTH_TOKEN --plain -p dorks -c dev_live \
+  | jq -Rc '{value: .}' \
+  | curl -sS -X PUT "http://localhost:8787/v1/orgs/$ORG/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN" -H "Authorization: Bearer $SESSION" -H "Content-Type: application/json" --data-binary @-
 ```
 
 For a single value in an env var, use `doppler secrets get NAME --plain -p dorks -c dev_live`, e.g. `GH_TOKEN=$(doppler secrets get GITHUB_TOKEN --plain -p dorks -c dev_live)`.
-
-Real Claude through the whole stack in a cloud container (verified): the container runs as root, so add an unprivileged user (`useradd -m dorkrun`), drop the session's own Claude variables from the server's env (`ANTHROPIC_BASE_URL`, `SESSION_INGRESS_URL`, every `CLAUDE_CODE_*`) so the bridge's child CLI only sees the token you saved, then:
-
-```sh
-BRIDGE_IMPL=real DORKS_SANDBOXES_WITHOUT_PLAN=1 CLAUDE_BIN="$(command -v claude)" CLAUDE_RUN_AS=dorkrun DORKS_E2E_ROOT=/tmp/de \
-  DORKS_DATA_DIR=<temp dir> DORKS_UI_PORT=0 node scripts/dev.mjs --only server
-```
-
-Save the token as above, then drive it with `POST /api/dorks` and `GET /api/dorks/:id/events` ([docs/architecture.md](docs/architecture.md)).
-
-Real Boat sandboxes from a cloud session: the server dials out to each box's bridge through Boat's hosted port, so nothing needs a tunnel or an inbound port; an outbound WebSocket through the proxy is enough ([docs/architecture.md](docs/architecture.md), "Bridge protocol").
-
-```sh
-GH_TOKEN=$(doppler secrets get GITHUB_TOKEN --plain -p dorks -c dev_live) DORKS_SANDBOXES_WITHOUT_PLAN=1 \
-  DORKS_UI_PORT=0 DORKS_OWNER_TOKEN=dev-owner-token DORKS_DATA_DIR=<temp dir> bun run apps/server/src/main.ts
-```
-
-Start the server with `GH_TOKEN` set to Doppler's `GITHUB_TOKEN` (GitHub is the GitHub CLI's login, and the server resolves it like `gh` does: `GH_TOKEN` first), then `PUT /api/settings` with `boatKey`, `boatOrg` and `claudeToken` from Doppler plus `githubConnected: true`, one piped body as above with `jq -c '{claudeToken: .CLAUDE_CODE_OAUTH_TOKEN, boatKey: .BOAT_API_KEY, boatOrg: .BOAT_ORG, githubConnected: true}'`. Saving the Boat key builds the base snapshot on Boat (about a minute); poll `GET /api/snapshot` until `ready`, then create a dork on a real repo. This spends Boat credit: `DELETE /api/dorks/:id` when done (it destroys the box).
 
 ## Testing
 
@@ -70,9 +53,9 @@ The product intentionally has few tests. Do not add or run tests by reflex.
 
 - **Claude and Codex (GPT models) are the providers we run for real.** Codex has the same autonomy as Claude: steering, the queue, the done gates (verify and ship, judged by Codex's lightest model), PR notifications, ship checks, skills, the owner's MCP servers, images and model switching ([architecture](docs/architecture.md), "Agents"). Validate live behaviour with Claude (the `CLAUDE_CODE_OAUTH_TOKEN` in Doppler, `dorks` / `dev_live`) and with Codex through Dorks' Sign in with ChatGPT ([boat](docs/boat.md)). The fake Codex (`infra/bridge/test/fixtures/fake-codex.mjs`) follows the real app-server protocol; `codex app-server generate-ts --out <dir>` prints its types for the pinned CLI.
 
-- **Only real tests on real business logic**: the lifecycle state machine and timers, the Boat driver, the PR poller, crypto, the bridge protocol, the server e2e. Each must be light, high value and able to catch a real bug.
+- **Only real tests on real business logic**: the bridge and its protocol, crypto and the shared core, the companion's relay admission and local access. Each must be light, high value and able to catch a real bug.
 - **No low-signal tests**: no UI snapshot or screenshot tests, no tests that restate the implementation, no mocks of the thing under test, no tests for markup, styling or copy that will change within a day.
-- **No unnecessary runs.** Do not run the full suite or `pnpm e2e` to confirm a UI tweak; typecheck and a look in a headless browser are enough. Run the tests that cover the logic you changed.
+- **No unnecessary runs.** Do not run the full suite to confirm a UI tweak; typecheck and a look in a headless browser are enough. Run the tests that cover the logic you changed.
 - **Never launch the desktop app or a headed browser to check a change** unless the change is native window behaviour, and then only unfocused. Do not take over the user's screen.
 - When a test is flaky, slow or has not caught a bug, delete it instead of maintaining it.
 

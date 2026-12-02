@@ -27,7 +27,7 @@ Defined in one file, `crates/shell-core/src/contract.rs`. The server gets this e
 | `DORKS_DATA_DIR` | `<app dir>/server` |
 | `DORKS_OWNER_TOKEN` | the owner token |
 | `DORKS_UI_PORT` | the loopback UI port |
-| `DORKS_DESKTOP_COMPANION` | `1`, enables hosted companion mode |
+| `DORKS_DESKTOP_COMPANION` | `1`. The server is always the companion now and does not read it |
 | `DORKS_PARENT_PID` | the shell's pid. The server should exit if it disappears (optional; the shell also reaps orphans) |
 
 ## What the UI gets
