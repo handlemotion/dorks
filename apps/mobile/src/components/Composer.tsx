@@ -11,13 +11,11 @@ import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { useWorkspace } from "@/lib/workspaces";
 import { useDictation } from "@/lib/dictation";
-import { radius, type as size, useColors } from "@/lib/theme";
+import { composerControl, radius, type as size, useColors } from "@/lib/theme";
 
 type Attachment = { key: string; uri: string; name: string; id?: string; failed?: boolean };
 
-const ACTION_SIZE = 28;
-const SEND_WIDTH = 36;
-const ACTION_TARGET = 44;
+const { height: ACTION_SIZE, sendWidth: SEND_WIDTH, target: ACTION_TARGET } = composerControl;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: Attachment[]) =>
@@ -120,29 +118,31 @@ export function Composer({
         )}
         <TextInput value={text} onChangeText={setText} placeholder="Ask anything" placeholderTextColor={c.muted} accessibilityLabel="Message" multiline style={[s.input, { color: c.text }]} />
         <View style={s.actions}>
-          <Host matchContents>
-            <Menu
-              modifiers={[accessibilityLabel("Composer options")]}
-              label={
-                <UIImage
-                  systemName="plus"
-                  size={18}
-                  color={c.text}
-                  modifiers={[
-                    frame({ width: ACTION_SIZE, height: ACTION_SIZE }),
-                    background(c.fill, shapes.circle()),
-                    frame({ width: ACTION_TARGET, height: ACTION_TARGET }),
-                    contentShape(shapes.rectangle()),
-                  ]}
-                />
-              }
-            >
-              <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
-              {menu}
-            </Menu>
-          </Host>
-          <View style={s.trailing}>
+          <View style={s.controlGroup}>
+            <Host matchContents>
+              <Menu
+                modifiers={[accessibilityLabel("Composer options")]}
+                label={
+                  <UIImage
+                    systemName="plus"
+                    size={18}
+                    color={c.text}
+                    modifiers={[
+                      frame({ width: ACTION_SIZE, height: ACTION_SIZE }),
+                      background(c.fill, shapes.circle()),
+                      frame({ width: ACTION_TARGET, height: ACTION_TARGET }),
+                      contentShape(shapes.rectangle()),
+                    ]}
+                  />
+                }
+              >
+                <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
+                {menu}
+              </Menu>
+            </Host>
             <Host matchContents>{modelMenu}</Host>
+          </View>
+          <View style={s.controlGroup}>
             <Pressable
               onPress={() => {
                 if (dictating) stopDictation();
@@ -157,7 +157,7 @@ export function Composer({
               accessibilityState={{ selected: dictating, disabled: sending }}
               style={s.actionTarget}
             >
-              <View style={[s.action, { backgroundColor: dictating ? c.selected : c.fill }]}>
+              <View style={[s.action, s.outline, { borderColor: dictating ? c.muted : c.border }]}>
                 <SymbolView name={dictating ? "mic.fill" : "mic"} size={15} tintColor={dictating ? c.text : c.muted} />
               </View>
             </Pressable>
@@ -197,9 +197,10 @@ const s = StyleSheet.create({
   composer: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 7, paddingTop: 6, paddingBottom: 3 },
   input: { fontSize: size.message, lineHeight: 22, minHeight: 40, maxHeight: 160, paddingHorizontal: 8, paddingVertical: 9, textAlign: "left" },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  trailing: { flexDirection: "row", alignItems: "center" },
+  controlGroup: { flexDirection: "row", alignItems: "center" },
   actionTarget: { width: ACTION_TARGET, height: ACTION_TARGET, alignItems: "center", justifyContent: "center" },
   action: { width: ACTION_SIZE, height: ACTION_SIZE, borderRadius: ACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
+  outline: { borderWidth: 1 },
   send: { width: SEND_WIDTH },
   disabledIcon: { opacity: 0.7 },
   images: { flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 6 },

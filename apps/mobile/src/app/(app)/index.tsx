@@ -1,7 +1,8 @@
 import type { Dork, Settings } from "@dorks/client";
 import { useBuilds, useConnection, useDork, useDorks, useDorksClient, useGithubRepos, useSettingsState } from "@dorks/client/react";
 import { useState, type ReactNode } from "react";
-import { Button as NativeButton, Menu } from "@expo/ui/swift-ui";
+import { Picker, Section, Text as UIText } from "@expo/ui/swift-ui";
+import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { GlassView } from "expo-glass-effect";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -94,8 +95,8 @@ function useNewChatOptions(settings?: Settings) {
       effort={model.effort ?? undefined}
       onChange={(m, e) => setModel({ model: m, effort: e })}
       agent={AGENTS[provider]}
-      agentMenu={
-        <AgentMenu
+      agentPicker={
+        <AgentPicker
           provider={provider}
           onChange={(choice) => {
             setProvider(choice);
@@ -108,13 +109,17 @@ function useNewChatOptions(settings?: Settings) {
   return { provider, chosenRepo, chosenBuild, model, menu, modelMenu };
 }
 
-function AgentMenu({ provider, onChange }: { provider: Agent; onChange: (choice: Agent) => void }) {
+function AgentPicker({ provider, onChange }: { provider: Agent; onChange: (choice: Agent) => void }) {
   return (
-    <Menu label="Agent" systemImage="cpu">
-      {(Object.keys(AGENTS) as Agent[]).map((choice) => (
-        <NativeButton key={choice} label={AGENTS[choice]} systemImage={provider === choice ? "checkmark" : undefined} onPress={() => onChange(choice)} />
-      ))}
-    </Menu>
+    <Section title="Agent">
+      <Picker modifiers={[pickerStyle("inline")]} selection={provider} onSelectionChange={onChange}>
+        {(Object.keys(AGENTS) as Agent[]).map((choice) => (
+          <UIText key={choice} modifiers={[tag(choice)]}>
+            {AGENTS[choice]}
+          </UIText>
+        ))}
+      </Picker>
+    </Section>
   );
 }
 
