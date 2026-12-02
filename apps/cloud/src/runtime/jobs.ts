@@ -5,8 +5,7 @@
 import { deleteSessionFiles } from "./files";
 import { clearOtherPreviews, deleteSessionPreviews } from "./previews";
 import { deleteSessionShips } from "./ships";
-import { creditCredentials, CreditError, hasCloudCredit, recordCloudSandboxes } from "../cloud-credit/accounts";
-import { grantSandbox } from "../cloud-credit/credit";
+import { creditCredentials, CreditError, hasCloudCredit } from "../cloud-credit/accounts";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { inEnvironment } from "./boatEnv";
 import { boatBox, bridgeSecret, isBoxNotFound, type BoatOptions, type BoxProvider } from "./core";
@@ -129,7 +128,7 @@ export async function runJob(env: RuntimeEnv, { jobId }: BoxJob, lastAttempt: bo
     if (!(e instanceof JobRefused) && !(e instanceof MacOffline) && !lastAttempt) throw e;
     console.error(`runtime job ${job.kind} ${job.session_id.slice(0, 8)} failed: ${message.slice(0, 200)}`);
     await finish(env, job.id, message.slice(0, 500));
-    await dispatch(env, job.session_id, { t: "op_failed" }, { error: message.slice(0, 500) });
+    await dispatch(env, job.session_id, { t: "op_failed" }, { error: message.slice(0, 500) }, job.gen);
   }
 }
 
@@ -139,76 +138,93 @@ async function perform(env: RuntimeEnv, job: JobRow, orgId: string) {
   const made = ((await getSession(env, id)) as { box_provider?: Provider | null } | null)?.box_provider ?? undefined;
   if (job.kind === "destroy") return destroy(env, job, orgId, made);
   if (job.kind === "pause") return pause(env, job, orgId, made);
-  if (job.kind === "resume" && job.box_id && made === "cloud") {
-    // A legacy box on Dorks’ retired Boat credit is replaced by one on the org’s own account.
-    await (await boatForExisting(env, orgId, made)).delete(job.box_id);
-    console.log(`runtime ${id.slice(0, 8)}: box ${job.box_id} was made under ${made}; deleted there, starting over on a fresh box`);
-    await dispatch(env, id, { t: "wake_failed" });
+  if (job.kind === "resume") return resume(env, job, orgId, made);
+  const target = await boxFor(env, orgId, id);
+  if (job.kind === "replace" && job.box_id) {
+    const oldBox = made && made !== target.provider ? await boatForExisting(env, orgId, made) : target.box;
+    await oldBox.delete(job.box_id);
+  }
+  return createBox(env, job, orgId, target);
+}
+
+async function createBox(env: RuntimeEnv, job: JobRow, orgId: string, { box, snapshot, provider }: Awaited<ReturnType<typeof boxFor>>) {
+  const id = job.session_id;
+  const onMac = provider === "mac";
+  if (!env.BRIDGE_SECRET_KEY) throw new JobRefused("BRIDGE_SECRET_KEY is not set");
+  // The bridge reaches s2 and this Worker itself (DORKS_TRANSPORT=s2): nothing dials a cloud org's box.
+  let env_: Record<string, string>;
+  try {
+    env_ = boxEnv({ sessionId: id, bridgeSecret: await bridgeSecret(env.BRIDGE_SECRET_KEY, id), workerUrl: env.BETTER_AUTH_URL });
+  } catch (e) {
+    throw new JobRefused(e instanceof Error ? e.message : String(e));
+  }
+  // A Mac box has no image, build or database branch: it is the owner's own machine.
+  const image = onMac ? null : await buildImage(env, id, orgId, provider);
+  // Prod-like testing (src/prodlike): the session's database branch is made while Boat makes the box, so it is ready by the
+  // bridge's configure. No data source: nothing. A replacement keeps the session's branch (same name: adopted, not made again).
+  const branching = onMac ? Promise.resolve() : ensureBranch(env, orgId, id).catch((e) => console.error(`prodlike ${id.slice(0, 8)}: ${e instanceof Error ? e.message : e}`));
+  const onAllocated = (boxId: string) => attachBox(env, job, orgId, box, provider, boxId);
+  try {
+    if (onMac) {
+      await env.DB.prepare("update runtime_sessions set bridge_connected_at = null where id = ? and op_gen = ? and box_id is null").bind(id, job.gen).run();
+    }
+    const { id: boxId } = await box.createFromSnapshot(image?.snapshot ?? snapshot, {
+      name: id,
+      initCommand: "dorks-bridge",
+      env: env_,
+      generation: job.gen,
+      ...(image?.machineType ? { machineType: image.machineType } : {}),
+      ...(onMac ? {} : { onAllocated }),
+    });
+    if (onMac) await onAllocated(boxId);
+  } finally {
+    // On failure the database branch still finishes and is recorded, so destroy can drop it.
+    await branching;
+  }
+}
+
+/** Record Boat's allocation before startup. A concurrent delivery of the same job can reuse the recorded box. */
+async function attachBox(env: RuntimeEnv, job: JobRow, orgId: string, box: BoxProvider, provider: Provider, boxId: string) {
+  const id = job.session_id;
+  const onBoat = provider !== "mac";
+  const { meta } = await env.DB.prepare(
+    `update runtime_sessions set box_id = ?, box_provider = ?,
+     bridge_connected_at = case when ? then null else bridge_connected_at end,
+     bridge_seen_at = case when ? then null else bridge_seen_at end, version = version + 1
+     where id = ? and op_gen = ? and deleting = 0 and box_id is null and (? = 0 or state = 'creating')`,
+  )
+    .bind(boxId, provider, onBoat ? 1 : 0, onBoat ? 1 : 0, id, job.gen, onBoat ? 1 : 0)
+    .run();
+  if (meta.changes === 1) {
+    await clearOtherPreviews(env, id, boxId).run();
+    await publishChange(env, orgId, id);
+    console.log(`runtime ${id.slice(0, 8)}: box ${boxId} allocated`);
+    return true;
+  }
+  const current = await getSession(env, id);
+  if (current?.box_id === boxId) return !current.deleting && current.op_gen === job.gen;
+  await box.delete(boxId);
+  console.log(`runtime ${id.slice(0, 8)}: box ${boxId} allocated for a superseded operation; deleted`);
+  return false;
+}
+
+async function resume(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provider) {
+  const id = job.session_id;
+  const boxId = job.box_id;
+  if (!boxId) throw new JobRefused("no box to resume");
+  const box = await boatForExisting(env, orgId, made ?? (boxId.startsWith("mac:") ? "mac" : undefined));
+  if (made === "cloud") {
+    // Migrate a box on Dorks’ retired Boat credit to the org’s own account.
+    await box.delete(boxId);
+    await dispatch(env, id, { t: "wake_failed" }, {}, job.gen);
     return;
   }
-  const { box, snapshot, provider } = await boxFor(env, orgId, id);
-  const onMac = provider === "mac";
-  switch (job.kind) {
-    case "replace":
-      if (job.box_id) await (made && made !== provider ? await boatForExisting(env, orgId, made) : box).delete(job.box_id); // the old box, on its own account
-    // falls through: a fresh box
-    case "create": {
-      if (!env.BRIDGE_SECRET_KEY) throw new JobRefused("BRIDGE_SECRET_KEY is not set");
-      // The bridge reaches s2 and this Worker itself (DORKS_TRANSPORT=s2): nothing dials a cloud org's box.
-      let env_: Record<string, string>;
-      try {
-        env_ = boxEnv({ sessionId: id, bridgeSecret: await bridgeSecret(env.BRIDGE_SECRET_KEY, id), workerUrl: env.BETTER_AUTH_URL });
-      } catch (e) {
-        throw new JobRefused(e instanceof Error ? e.message : String(e));
-      }
-      // A Mac box has no image, build or database branch: it is the owner's own machine.
-      const image = onMac ? null : await buildImage(env, id, orgId, provider);
-      // Prod-like testing (src/prodlike): the session's database branch is made while Boat makes the box, so it is ready by the
-      // bridge's configure. No data source: nothing. A replacement keeps the session's branch (same name: adopted, not made again).
-      const branching = onMac ? Promise.resolve() : ensureBranch(env, orgId, id).catch((e) => console.error(`prodlike ${id.slice(0, 8)}: ${e instanceof Error ? e.message : e}`));
-      // A new box's bridge has not connected yet: forget the last box's contact now, before this one's bridge can start and connect
-      // (it may call in before the box is recorded below). Only for this operation's generation (stall.ts reads it).
-      await env.DB.prepare("update runtime_sessions set bridge_connected_at = null where id = ? and op_gen = ?").bind(id, job.gen).run();
-      // A box that cannot be made still lets the branch finish (recorded, so the destroy job can delete it) before the job is retried.
-      const { id: boxId } = await box
-        .createFromSnapshot(image?.snapshot ?? snapshot, {
-          name: id,
-          initCommand: "dorks-bridge",
-          env: env_,
-          generation: job.gen,
-          ...(image?.machineType ? { machineType: image.machineType } : {}),
-        })
-        .catch(async (e: unknown) => {
-          await branching;
-          throw e;
-        });
-      // On the metering ledger at once (a superseded box too, until the sweep sees it gone): the key that made it may be replaced.
-      if (provider === "cloud") await recordCloudSandboxes(env, orgId, [boxId]);
-      await branching;
-      // Recorded only if the session is still on this operation; otherwise the box belongs to nobody: delete it.
-      const { meta } = await env.DB.prepare("update runtime_sessions set box_id = ?, box_provider = ?, version = version + 1 where id = ? and op_gen = ? and deleting = 0")
-        .bind(boxId, provider, id, job.gen)
-        .run();
-      if (meta.changes !== 1) await box.delete(boxId);
-      else {
-        await clearOtherPreviews(env, id, boxId).run(); // the old box's hosted ports end with it
-        await publishChange(env, orgId, id);
-      }
-      console.log(
-        `runtime ${id.slice(0, 8)}: box ${boxId} ${meta.changes === 1 ? "created" : "created for a superseded operation; deleted"}${image?.snapshot ? ` from build image ${image.snapshot}` : ""}`,
-      );
-      return;
-    }
-    case "resume":
-      if (!job.box_id) throw new JobRefused("no box to resume");
-      try {
-        await box.resume(job.box_id);
-        console.log(`runtime ${id.slice(0, 8)}: box ${job.box_id} resumed`);
-      } catch (e) {
-        if (!isBoxNotFound(e)) throw e;
-        await dispatch(env, id, { t: "wake_failed" }); // gone at Boat: the machine starts over on a fresh box
-      }
-      return;
+  try {
+    await box.resume(boxId);
+    console.log(`runtime ${id.slice(0, 8)}: box ${boxId} resumed`);
+  } catch (e) {
+    if (!isBoxNotFound(e)) throw e;
+    await dispatch(env, id, { t: "wake_failed" }, {}, job.gen);
   }
 }
 
@@ -219,12 +235,18 @@ async function perform(env: RuntimeEnv, job: JobRow, orgId: string) {
 async function pause(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provider) {
   const id = job.session_id;
   const box = await boatForExisting(env, orgId, made);
-  if (job.box_id) await box.pause(job.box_id);
-  const now = await getSession(env, id);
-  if (now && !now.deleting && now.op_gen === job.gen) {
+  if (job.box_id) {
+    await box.pause(job.box_id, async () => {
+      const current = await env.DB.prepare("select id from runtime_sessions where id = ? and op_gen = ? and deleting = 0").bind(id, job.gen).first();
+      return current !== null;
+    });
+  }
+  if (await dispatch(env, id, { t: "paused" }, {}, job.gen)) {
     console.log(`runtime ${id.slice(0, 8)}: box ${job.box_id} paused`);
-    await dispatch(env, id, { t: "paused" });
-  } else if (now && !now.deleting && job.box_id && now.box_id === job.box_id) {
+    return;
+  }
+  const now = await getSession(env, id);
+  if (now && !now.deleting && !now.archived && (now.state === "working" || now.state === "idle") && job.box_id && now.box_id === job.box_id) {
     await box.resume(job.box_id);
     console.log(`runtime ${id.slice(0, 8)}: box ${job.box_id} paused, but the session moved on: resumed`);
   }

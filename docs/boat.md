@@ -1,14 +1,14 @@
 # Boat sandboxes
 
-[Boat](https://boat.dev) is the sandbox provider for cloud sessions. The dorks-cloud Worker runs every session
+[Boat](https://boat.dev) is the sandbox provider for cloud sessions. The Dorks Cloud Worker runs every session
 ([architecture](architecture.md)); for a cloud session it creates one Boat sandbox and the bridge in it talks to s2 and the Worker
 over HTTPS. A local session's box is on the owner's Mac instead ([local sessions](local-dorks.md)) and involves no Boat account. The Boat
-driver is `packages/core/src/boat.ts`, which the Worker imports (dorks-cloud `src/runtime/core.ts`, `src/runtime/jobs.ts`).
+driver is `packages/core/src/boat.ts`, which `apps/cloud` imports from the workspace.
 
 ## Whose Boat account
 
 Cloud sessions use the workspace's own Boat account. An owner or admin connects it with **Sign in with Boat** (Boat OAuth,
-dorks-cloud `src/runtime/boatAuth.ts`), or pastes a [Boat API key](https://docs.boat.dev/api-keys/scopes) and can select
+`apps/cloud/src/runtime/boatAuth.ts`), or pastes a [Boat API key](https://docs.boat.dev/api-keys/scopes) and can select
 an organization wallet. The Worker refreshes the OAuth token once per org at a time and uses a pasted key as a fallback.
 Disconnecting revokes the OAuth grant at Boat. The retired Dorks Cloud credit account is used for cleanup of its existing boxes.
 
@@ -22,9 +22,9 @@ free trial cannot save snapshots. Prices and limits change: [Boat pricing](https
 ## Base snapshot
 
 Every sandbox starts from a base snapshot that holds the bridge and the agent CLIs and **no credentials**
-([infra/snapshot/README.md](../infra/snapshot/README.md)). A team never builds one (dorks-cloud `src/runtime/baseSnapshot.ts`):
-Dorks builds it on its own Boat account from a pinned commit of this repository (`infra/bridge` and `infra/snapshot/boat-install.sh`,
-by dorks-cloud `scripts/cloud-snapshot.mjs`) and publishes it through a Boat [share code](https://docs.boat.dev/snapshots/templates).
+([infra/snapshot/README.md](../infra/snapshot/README.md)). A team never builds one (`apps/cloud/src/runtime/baseSnapshot.ts`):
+Dorks builds it on its Boat account from a pinned commit of this repository using `infra/snapshot/boat-install.sh`
+and publishes it through a Boat [share code](https://docs.boat.dev/snapshots/templates).
 A team's sandboxes are created `from` that code in the team's own account, so the account holds no base snapshot, and the app's
 "Prepare Boat" row is done once Boat is connected (`GET /api/snapshot` answers `ready`, `managed`). A snapshot saved as
 `baseSnapshotId` (a name or a `bsh_` code) overrides it; how to build one by hand is in the
@@ -43,18 +43,18 @@ start from its image at its size.
 
 Boat boxes use `noEnv: true` to withhold account secrets. Each agent's sign-in is an org secret the Worker hands only to the
 session's bridge, in `configure`
-(dorks-cloud `src/runtime/bridge.ts`); a local session gets none of them and uses the Mac's own CLI logins.
+(`apps/cloud/src/runtime/bridge.ts`); a local session gets none of them and uses the Mac's own CLI logins.
 
 - **Claude**: a token from `claude setup-token`, saved as `claudeToken` (the org secret `CLAUDE_CODE_OAUTH_TOKEN`). The bridge passes it
   to Claude Code as `CLAUDE_CODE_OAUTH_TOKEN` without writing it to disk.
 - **Codex (ChatGPT)**: **Sign in with ChatGPT** runs Codex's own sign-in (`codex app-server`, `account/login/start`) in a short-lived
-  sandbox from the base snapshot (dorks-cloud `src/runtime/codex.ts`). Codex's redirect goes to `127.0.0.1:1455` inside that sandbox,
+  sandbox from the base snapshot (`apps/cloud/src/runtime/codex.ts`). Codex's redirect goes to `127.0.0.1:1455` inside that sandbox,
   so the person pastes the address their browser ended on and the Worker relays it. The Worker keeps the saved sign-in (`CODEX_AUTH_JSON`)
   and lists the plan's models. A session never gets the refresh token: `configure` carries a current access token (`codexAuth`), which
   the bridge gives Codex with `chatgptAuthTokens`, in memory only; when Codex reports it refused, the bridge's `codex_token` op gets a
   fresh one, refreshed by the Worker one org at a time.
 - **Antigravity (Gemini)**: **Sign in with Google** runs agy's own sign-in (`agy acp`'s `authenticate`) the same way, in a sandbox, with a
-  pasted address (dorks-cloud `src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A `GEMINI_API_KEY`
+  pasted address (`apps/cloud/src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A `GEMINI_API_KEY`
   secret works instead. The bridge drives `agy` in its streaming headless mode ([infra/bridge/src/antigravity.ts](../infra/bridge/src/antigravity.ts)).
 
 *Why not Boat's own AI sign-ins?* Boat can pass Claude, ChatGPT and other subscriptions to sandboxes through a credential profile
@@ -64,11 +64,11 @@ sandbox would hold the refresh token.
 
 ## Lifecycle
 
-The Worker's lifecycle (dorks-cloud `src/runtime/lifecycle.ts`, on the reducer in `packages/core/src/machine.ts`) queues box jobs that a
-Queue consumer runs with the driver (`src/runtime/jobs.ts`):
+The Worker's lifecycle (`apps/cloud/src/runtime/lifecycle.ts`, on the reducer in `packages/core/src/machine.ts`) queues box jobs that a
+Queue consumer runs with the driver (`apps/cloud/src/runtime/jobs.ts`):
 
 - **Create** uses the build image or base snapshot as `from`, the build's machine type, and the bridge's environment
-  (dorks-cloud `src/runtime/boxEnv.ts`). An idempotency key and a label scoped to the org, session, and operation generation let a
+  (`apps/cloud/src/runtime/boxEnv.ts`). An idempotency key and a label scoped to the org, session, and operation generation let a
   retried job find the same sandbox. The Worker records its ID as soon as Boat allocates it, before starting the bridge.
 - **Pause** uses Boat's normal stop so the disk is saved. **Resume** uses the same sandbox ID and needs no base image. A wake can
   supersede an in-flight stop so Boat can hand the machine back without a cold start. The driver honors Boat's retry delay and
@@ -89,7 +89,7 @@ Boat API reference: [create](https://docs.boat.dev/api/reference/sandboxes/creat
 
 When its dev server is up, the agent calls the `preview_show` MCP tool (`infra/bridge/src/mcp.ts`). The bridge sends `show_preview`, and
 the Worker hosts the port with Boat's `POST /sandboxes/{id}/host` (`public: true`) and keeps the URL for the session's current box
-(dorks-cloud `src/runtime/previews.ts`). Boat answers `https://<sandbox subdomain>-<port>.on.boat.dev`; Chat details' Artifacts shows it
+(`apps/cloud/src/runtime/previews.ts`). Boat answers `https://<sandbox subdomain>-<port>.on.boat.dev`; Chat details' Artifacts shows it
 as a running preview. See [hosting](https://docs.boat.dev/hosting).
 
 - **Why public.** A protected URL sets a `_port_auth` cookie, which is third-party inside a preview's iframe; the desktop shell's
