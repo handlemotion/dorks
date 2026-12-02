@@ -38,7 +38,7 @@ export function PluginsNav({
 
   return (
     <aside aria-label="Plugins navigation" style={{ width: SIDEBAR_WIDTH }} className="hidden h-full shrink-0 flex-col border-r border-border bg-background md:flex">
-      <div data-tauri-drag-region className="flex h-12 shrink-0 items-center pr-3 pl-3.5" style={!open || isMobile ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}>
+      <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 items-center pr-3 pl-3.5" style={!open || isMobile ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}>
         <span className="truncate text-sm font-normal text-foreground">Plugins</span>
       </div>
       <div ref={hover.containerRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-1.5 pb-2">

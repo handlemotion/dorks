@@ -2,7 +2,7 @@ import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import type { DesktopOptions } from '@dorks/client'
-import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode, type SideChatSummary } from '@dorks/shared'
+import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import {
@@ -37,7 +37,8 @@ import { ThreadLayout, ShowDetailsButton, useThreadDetails } from '../../../comp
 import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
-import { latestTasks, progressStore, progressTurns } from '../../../lib/progress'
+import { latestTasks, progressStore, progressTurns, type ProgressTask } from '../../../lib/progress'
+import { ChatHeaderMeta } from '../../../components/ChatHeaderMeta'
 import { useMarkRead } from '../../../lib/markRead'
 import type { Environment } from '../../../components/EnvironmentPicker'
 import { initialEnvironment, rememberEnvironment, sessionBuilds } from '../../../lib/lastEnvironment'
@@ -546,10 +547,6 @@ function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null 
   return { send, clear, opened: result?.parentId === dork?.id ? result?.chat : undefined }
 }
 
-function hasChatMaterial(dork: DorkView, loading: boolean) {
-  return !loading && !dork.codexModelChoices?.some((choice) => choice.efforts.length)
-}
-
 function Thread({ dorkId }: { dorkId: string }) {
   const client = useDorksClient()
   const { actions } = client
@@ -583,15 +580,16 @@ function Thread({ dorkId }: { dorkId: string }) {
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const verificationRun = usePanelVerificationRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
+  const tasks = useMemo(() => latestTasks(view.blocks), [view.blocks])
   const showsWork = hasDetails && detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
   const work = useMemo(
     // Shared screenshots resolve to their URLs here as they do in the thread, so a progress message still shows its images.
     () => {
       if (!showsWork) return undefined
       const transcript = resolveSharedImages(view.blocks, actions.imageUrl).blocks
-      return { progress: progressTurns(transcript), tasks: latestTasks(view.blocks), transcript }
+      return { progress: progressTurns(transcript), tasks, transcript }
     },
-    [showsWork, view.blocks, actions],
+    [showsWork, view.blocks, tasks, actions],
   )
   const fetchDesktopUrl = useCallback((opts: DesktopOptions) => actions.desktopUrl(dorkId, opts), [actions, dorkId])
   const interruptAgent = useCallback(() => actions.interrupt(dorkId), [actions, dorkId])
@@ -615,7 +613,6 @@ function Thread({ dorkId }: { dorkId: string }) {
       </p>
     )
   const crew = dork.mode === 'nerd'
-  const chatMaterial = !phone && hasChatMaterial(dork, loading)
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>
     hasDetails && !crew
@@ -657,7 +654,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
         <ThreadLayout phone={phone} details={details} open={detailsOpen} onOpen={setDetailsOpen}>
           <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-            {!phone && <ThreadHeader dork={dork} chatMaterial={chatMaterial} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />}
+            {!phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />}
             <CodexModelForm dork={dork} />
             {loading ? (
               <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
@@ -667,7 +664,6 @@ function Thread({ dorkId }: { dorkId: string }) {
               <SessionChat
                 dork={dork}
                 compact={phone}
-                underHeader={chatMaterial}
                 onSendSideChat={sideChatCommand.send}
                 // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
                 onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
@@ -682,15 +678,27 @@ function Thread({ dorkId }: { dorkId: string }) {
   )
 }
 
-function ThreadHeader({ dork, chatMaterial, detailsOpen, onShowDetails }: { dork: DorkView; chatMaterial: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
+function ThreadHeader({
+  dork,
+  tasks,
+  subscriptions,
+  detailsOpen,
+  onShowDetails,
+}: {
+  dork: DorkView
+  tasks: readonly ProgressTask[]
+  subscriptions?: readonly SubscriptionView[]
+  detailsOpen: boolean
+  onShowDetails: () => void
+}) {
   return (
     <PageHeader
       leading={<ChatMenu dork={dork} />}
-      chatMaterial={chatMaterial}
       parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
       title={dork.mode === 'nerd' && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
       actions={
         <>
+          {dork.mode !== 'nerd' && <ChatHeaderMeta dork={dork} tasks={tasks} subscriptions={subscriptions} />}
           <ChatPeople chat={dork} />
           {!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />}
         </>

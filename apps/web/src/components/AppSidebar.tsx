@@ -303,7 +303,7 @@ export function AppSidebarView({
     <Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className={isMobile ? undefined : 'h-full w-full'}>
       <div data-app-sidebar className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">
         {/* The title bar: the traffic lights and the floating toggle (AppFrame) sit over its start, back and forward at its end. */}
-        <div data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-0.5 pr-1.5" style={{ paddingLeft: isMobile ? 6 : TITLEBAR_AFTER_TOGGLE }}>
+        <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 items-center gap-0.5 pr-1.5" style={{ paddingLeft: isMobile ? 6 : TITLEBAR_AFTER_TOGGLE }}>
           <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
           {!isMobile && <HistoryButtons />}
         </div>

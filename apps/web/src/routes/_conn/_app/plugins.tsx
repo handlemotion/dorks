@@ -37,7 +37,7 @@ function MobileHeader({ tab, selectedItem, onSelectTab }: { tab: PluginsTab; sel
 
   return (
     <header
-      data-tauri-drag-region
+      data-tauri-drag-region="deep"
       className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border pr-3 pl-5 md:hidden"
       style={isMobile ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}
     >

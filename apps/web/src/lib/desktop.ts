@@ -14,6 +14,20 @@ function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
   void call(command, args).catch((e: unknown) => console.error(`desktop: ${command} failed`, e))
 }
 
+let sidebarGlass = -1
+
+/**
+ * Sizes the Liquid Glass the macOS shell keeps behind the docked Sessions sidebar to its column (0 hides it). Only where the shell
+ * provides it (`data-native-sidebar` on <html>). Rounded up, so the glass never stops short of the page's opaque edge.
+ */
+export function setSidebarGlass(width: number) {
+  if (!document.documentElement.hasAttribute('data-native-sidebar')) return
+  const px = Math.max(0, Math.ceil(width))
+  if (px === sidebarGlass) return
+  sidebarGlass = px
+  send('set_sidebar_width', { width: px })
+}
+
 /** Opens a web page in the default browser: through the shell in the desktop app, where WKWebView can drop `window.open`. */
 export function openExternal(url: string) {
   if (isDesktop()) send('open_url', { url })

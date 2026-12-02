@@ -6,8 +6,8 @@ import { TITLEBAR_CONTROLS_END } from './WindowControls'
 
 /**
  * The toolbar of a page in the app frame, one line (48px): the title (after its `parent` crumb on a nested page), then the page's actions,
- * with a bottom hairline or a material over a scrolling conversation. The sidebar toggle shows here only while the sidebar is hidden;
- * otherwise it lives in the sidebar's own header. `titleActions` sit right after the title.
+ * on a solid fill with a bottom hairline. The sidebar toggle shows here only while the sidebar is hidden; otherwise it lives in the
+ * sidebar's own header. `titleActions` sit right after the title. The whole bar moves the window in the desktop app, except its controls.
  */
 type HeaderProps = {
   title: ReactNode
@@ -15,7 +15,6 @@ type HeaderProps = {
   parent?: ReactNode
   titleActions?: ReactNode
   actions?: ReactNode
-  chatMaterial?: boolean
 }
 
 export function PageHeader(props: HeaderProps) {
@@ -28,12 +27,12 @@ function DesktopHeader(props: HeaderProps) {
   return <Header {...props} roomForSidebar={!open || isMobile} />
 }
 
-function Header({ title, leading, parent, titleActions, actions, chatMaterial, roomForSidebar }: HeaderProps & { roomForSidebar?: boolean }) {
+function Header({ title, leading, parent, titleActions, actions, roomForSidebar }: HeaderProps & { roomForSidebar?: boolean }) {
   return (
     // While the sidebar is hidden, the floating title bar controls (AppFrame) sit over the header's start, so the title begins after them.
     <header
-      data-tauri-drag-region
-      className={`flex h-12 shrink-0 items-center gap-0.5 pr-3 ${leading ? 'pl-2' : 'pl-5'} ${chatMaterial ? 'chat-header-material' : 'border-b border-border'}`}
+      data-tauri-drag-region="deep"
+      className={`flex h-12 shrink-0 items-center gap-0.5 border-b border-border bg-background pr-3 ${leading ? 'pl-2' : 'pl-5'}`}
       style={roomForSidebar ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}
     >
       {leading && <div className="mr-1 flex shrink-0 items-center">{leading}</div>}

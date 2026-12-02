@@ -7,6 +7,7 @@ import { AppSidebar } from './AppSidebar'
 import { SIDEBAR_WIDTH } from './sidebarChrome'
 import { TITLEBAR_START, WindowControls } from './WindowControls'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
+import { setSidebarGlass } from '../lib/desktop'
 
 /**
  * The sidebar and the page are split by a full-height divider that is also the resize handle (react-resizable-panels, through
@@ -93,6 +94,13 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
   const { isMobile, open, setOpen } = useSidebar()
   const panel = usePanelRef()
   const layout = useDefaultLayout({ id: 'dorks.frame.v3', storage: localStorage })
+  const [sidebarPx, setSidebarPx] = useState(0)
+  // The Mac app's sidebar glass follows the docked Sessions sidebar (not Settings', which is opaque) and goes when the frame does.
+  useEffect(() => {
+    const sessions = !!document.querySelector('[data-sidebar-panel] [data-app-sidebar]')
+    setSidebarGlass(!isMobile && open && sessions ? sidebarPx : 0)
+  }, [isMobile, open, sidebarPx])
+  useEffect(() => () => setSidebarGlass(0), [])
   // The sidebar's open state drives the panel; the panel reports back when it is dragged shut or open.
   useEffect(() => {
     const p = panel.current
@@ -125,6 +133,7 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
         collapsible
         collapsedSize={0}
         onResize={(size) => {
+          setSidebarPx(size.inPixels)
           const shown = size.inPixels > 0
           if (shown !== open) setOpen(shown)
         }}

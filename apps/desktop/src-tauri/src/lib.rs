@@ -50,6 +50,7 @@ pub fn run() {
             commands::copy_text,
             commands::set_window_mode,
             commands::set_window_theme,
+            commands::set_sidebar_width,
             commands::update_status,
             commands::install_update,
             commands::take_open_route,

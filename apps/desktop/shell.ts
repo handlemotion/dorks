@@ -60,6 +60,8 @@ export interface Commands {
   /** Whether dorks are working, and whether an active automation has a schedule (left out until the automations are known). Resolves to whether the Mac is held awake. */
   set_window_mode: { args: { mode: WindowMode }; result: void };
   set_window_theme: { args: { theme: WindowTheme }; result: void };
+  /** The docked Sessions sidebar's width in px, 0 while none shows: the shell puts its Liquid Glass behind that column. */
+  set_sidebar_width: { args: { width: number }; result: void };
   /** The route of a link that arrived while nothing listened, once. */
   take_open_route: { args: undefined; result: DeepLinkRoute | null };
   update_status: { args: undefined; result: UpdateStatus };
