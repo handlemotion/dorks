@@ -17,6 +17,7 @@ export const useOpenPullRequest = () => useContext(OpenPullRequestContext);
 
 const THREAD_KEY = "thread";
 const EDGE_WIDTH = 48;
+const TAB_HEIGHT = 32;
 const prKey = (url: string) => `pr:${url}`;
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined;
 const prLabel = (pr: PullRequest) => (pr.number ? `#${pr.number}` : "Pull request");
@@ -131,14 +132,18 @@ function BarButton({ edge, label, onPress }: { edge: "left" | "right"; label: st
   return (
     <View pointerEvents="box-none" style={[s.fixed, menu ? s.left : s.right]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: `linear-gradient(to ${menu ? "right" : "left"}, ${c.background} 65%, transparent)` }]} />
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.control, { backgroundColor: pressed ? c.fill : "transparent" }]}>
-        {menu ? (
-          <View style={s.menuIcon}>
-            <View style={[s.menuLine, { backgroundColor: c.text }]} />
-            <View style={[s.menuLine, { backgroundColor: c.text }]} />
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.controlTarget}>
+        {({ pressed }) => (
+          <View style={[s.control, { borderColor: c.border }, pressed && s.pressed]}>
+            {menu ? (
+              <View style={s.menuIcon}>
+                <View style={[s.menuLine, { backgroundColor: c.text }]} />
+                <View style={[s.menuLine, { backgroundColor: c.text }]} />
+              </View>
+            ) : (
+              <SymbolView name="plus" size={14} tintColor={c.text} />
+            )}
           </View>
-        ) : (
-          <SymbolView name="plus" size={16} tintColor={c.text} />
         )}
       </Pressable>
     </View>
@@ -198,6 +203,8 @@ function TabButton({ tab, selected, select, close }: { tab: Tab; selected: boole
   const c = useColors();
   const color = selected ? c.text : c.muted;
   const closable = tab.key !== THREAD_KEY;
+  const showClose = closable && selected;
+  const iconColor = tab.pr ? prColor(c, tab.pr.state, tab.pr.draft) : color;
   const name = tab.pr?.number ? `Pull request #${tab.pr.number}` : tab.label;
   return (
     <View style={[s.tabFill, selected && { backgroundColor: c.activeTab }]}>
@@ -212,19 +219,15 @@ function TabButton({ tab, selected, select, close }: { tab: Tab; selected: boole
         onPress={() => select(tab.key)}
         style={({ pressed }) => [s.tabButton, pressed && { backgroundColor: c.fill }]}
       >
-        <SymbolView name={tab.icon} size={14} tintColor={tab.pr ? prColor(c, tab.pr.state, tab.pr.draft) : color} />
+        <View style={s.tabIcon}>{!showClose && <SymbolView name={tab.icon} size={14} tintColor={iconColor} />}</View>
         <Text numberOfLines={1} style={[s.label, s.tabLabel, { color }]}>
           {tab.label}
         </Text>
       </Pressable>
-      {closable && (
-        <View style={s.close}>
-          {selected && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} hitSlop={8} onPress={() => close(tab.key)}>
-              <SymbolView name="xmark" size={11} tintColor={c.muted} />
-            </Pressable>
-          )}
-        </View>
+      {showClose && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} style={s.close} onPress={() => close(tab.key)}>
+          <SymbolView name="xmark" size={11} tintColor={iconColor} />
+        </Pressable>
       )}
     </View>
   );
@@ -235,22 +238,24 @@ function NewTab({ prs, onOpen }: { prs: Tab[]; onOpen: (url: string) => void }) 
   const { bottom } = useSafeAreaInsets();
   return (
     <ScrollView contentContainerStyle={[s.index, { paddingBottom: bottom + 20 }]}>
-      <Text accessibilityRole="header" style={[s.label, { color: c.muted }]}>
+      <Text accessibilityRole="header" style={[s.label, s.indexHeading, { color: c.muted }]}>
         Pull requests
       </Text>
-      {prs.length === 0 && <Text style={{ color: c.muted }}>No pull requests in this chat yet.</Text>}
-      {prs.map(
-        ({ key, label, pr }) =>
-          pr && (
-            <Pressable key={key} accessibilityRole="button" onPress={() => onOpen(pr.url)} style={({ pressed }) => [s.indexRow, pressed && { backgroundColor: c.fill }]}>
-              <SymbolView name="arrow.triangle.branch" size={14} tintColor={prColor(c, pr.state, pr.draft)} />
-              <Text numberOfLines={1} style={[s.indexTitle, { color: c.text }]}>
-                {pr.title ?? label}
-              </Text>
-              {pr.title && <Text style={[s.label, { color: c.muted }]}>{label}</Text>}
-            </Pressable>
-          ),
-      )}
+      <View>
+        {prs.length === 0 && <Text style={[s.label, s.indexHeading, { color: c.muted }]}>No pull requests in this chat yet.</Text>}
+        {prs.map(
+          ({ key, label, pr }) =>
+            pr && (
+              <Pressable key={key} accessibilityRole="button" onPress={() => onOpen(pr.url)} style={({ pressed }) => [s.indexRow, pressed && { backgroundColor: c.fill }]}>
+                <SymbolView name="arrow.triangle.branch" size={14} tintColor={prColor(c, pr.state, pr.draft)} />
+                <Text numberOfLines={1} style={[s.indexTitle, { color: c.text }]}>
+                  {pr.title ?? label}
+                </Text>
+                {pr.title && <Text style={[s.label, { color: c.muted }]}>{label}</Text>}
+              </Pressable>
+            ),
+        )}
+      </View>
     </ScrollView>
   );
 }
@@ -264,16 +269,20 @@ const s = StyleSheet.create({
   right: { right: 0 },
   menuIcon: { gap: 4 },
   menuLine: { width: 14, height: 1 },
-  control: { width: 38, height: 38, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
+  controlTarget: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
+  control: { width: TAB_HEIGHT, height: TAB_HEIGHT, borderWidth: StyleSheet.hairlineWidth, borderRadius: TAB_HEIGHT / 2, alignItems: "center", justifyContent: "center" },
+  pressed: { opacity: 0.7 },
   strip: { flex: 1 },
   tabs: { gap: 2, paddingHorizontal: EDGE_WIDTH },
   tab: { justifyContent: "center" },
   tabFill: { flexDirection: "row", alignItems: "center", borderRadius: radius.control },
-  tabButton: { height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
+  tabButton: { height: TAB_HEIGHT, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
   label: { fontSize: size.small },
-  tabLabel: { maxWidth: 168 },
-  close: { width: 20, alignItems: "flex-start", justifyContent: "center" },
+  tabLabel: { maxWidth: 144 },
+  tabIcon: { width: 14, alignItems: "center" },
+  close: { position: "absolute", left: 3, top: 0, bottom: 0, width: 24, alignItems: "center", justifyContent: "center" },
   index: { padding: 20, gap: 8 },
-  indexRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.control, paddingHorizontal: 8 },
-  indexTitle: { flex: 1, fontSize: size.ui },
+  indexHeading: { paddingHorizontal: 8 },
+  indexRow: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.control, paddingHorizontal: 8 },
+  indexTitle: { flex: 1, fontSize: size.small },
 });
