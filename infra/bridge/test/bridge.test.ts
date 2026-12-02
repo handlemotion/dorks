@@ -653,6 +653,21 @@ describe("autonomy: notify frames", () => {
     expect(line).toContain("acme/demo#12");
     expect(s.logs.join("\n")).not.toContain("please-do-not-log-this-body");
   });
+
+  it("goes into a running turn at once, behind a lead that says so, instead of waiting for the turn to end", async () => {
+    const s = await setup({ deltas: 200 }); // ~2 s of text: the turn is still running when the notify lands
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    s.t.emit([msg("m1", "a long task")]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "m1"), "message acked");
+    s.t.emit([msg("m1", "a long task"), notify("n1")]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "n1"), "notify acked mid-turn");
+    expect(rawTypes(s.t)).not.toContain("result"); // the first turn has not ended
+    expect(s.logs.some((l) => l.includes("notify steered: ci_failed,comment acme/demo#12"))).toBe(true);
+    await waitFor(() => s.t.events().filter((e) => (e.raw as any).type === "result").length >= 2, "both turns");
+    expect(lastResult(s.t)).toMatch(/^Done: This PR event arrived while you were working\.[^]*\n\n<dorks-event /);
+  });
 });
 
 describe("autonomy: local RPC", () => {

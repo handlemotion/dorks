@@ -67,16 +67,15 @@ Lifecycle machine (`packages/core/src/machine.ts`, driven by dorks-cloud `src/ru
 |---|---|
 | `sleeping` / `error` | wake, the same as `user_message` |
 | `idle` | deliver |
-| `working` | hold, never delivered mid-turn |
+| `working` | the command goes out at once; the bridge writes it into the running turn (see below) |
 | `creating` / `waking` | deliver on ready |
 
 Other rules:
 
-- `turn_idle` with a held notify delivers it. The dork stays `working`: the notify starts the next turn.
-- `turn_started` (the CLI's `session_state_changed: running`) moves an `idle` dork to `working`. Claude Code starts turns on its own when a background task or subagent finishes; without it those turns would run while the dork reads `idle`, notifications would be released into them (the CLI folds a message that lands mid-turn in as a side note the agent may skip) and the sleep timer could pause the box under them. As a backstop the bridge itself never writes a notify while its agent is mid-turn: it leaves it unacked and walks the commands again at the next idle.
+- `turn_started` (the CLI's `session_state_changed: running`) moves an `idle` dork to `working`. Claude Code starts turns on its own when a background task or subagent finishes; without it those turns would run while the dork reads `idle` and the sleep timer could pause the box under them.
 - Pending user messages are always delivered before notifications.
 - An unacked notify counts as `queued`, so the dork neither idles nor sleeps under it, and a pause that lands wakes it again.
-- A notify command is `released` or held. It is held if the dork is `working` or a user message is unacked when it is queued; sending a user message holds a released one again. The bridge sees a notify only if it is released (or the dork is idle), no user message is unacked, and the sandbox is deliverable (working or idle, no pause in flight). A turn boundary with no user message ahead releases the held ones.
+- The Worker appends a notify command to the session's command stream as soon as it is persisted, in any awake state (a sleeping box is woken first). When it reaches the agent is the bridge's call ("Bridge" below): into the running turn for an agent that steers, at the next idle otherwise.
 
 ### The Worker (dorks-cloud)
 
@@ -119,7 +118,7 @@ The notification text: one `<dorks-event>` envelope per notification, one sectio
 
 ### Bridge (`infra/bridge`)
 
-- **`notify` frames** are written to stdin like `user_message`, and deduped and journaled the same way.
+- **`notify` frames** are written to stdin like `user_message`, and deduped and journaled the same way. A notify reaches a busy agent at once, since a CI failure or conflict found only when a long turn ends is minutes of work on a broken branch: for an agent that steers (Claude reads it at its next tool call, Codex through `turn/steer`) it goes into the running turn behind a lead saying it arrived mid-turn and should be handled now. It joins the verify judge's requests but does not change what decides that turn's Stop (a `ready` notify folded into a turn does not lift the ship gate). An agent that cannot steer (OpenCode, Antigravity) gets it at the next idle: the bridge leaves it unacked and walks the commands again then.
 - **Local RPC**: the credential socket is a small JSON-lines RPC (`<sock dir>/cred/cred.sock` when Claude runs as a separate user, else `<sock dir>/cred.sock`). The sock dir is `$XDG_RUNTIME_DIR/dorks-bridge-<dork id>` (under `/run` as root, `/tmp` without a runtime dir), never under the home directory: Boat restores a snapshot's `/home/user` lazily and swaps the real directory in about a minute after boot, which leaves a socket bound before the swap unreachable. Methods: `token`, `pr.sub`, `pr.unsub`, `pr.list`, `hook.stop`, `hook.postToolUse`, `hook.sessionStart`. `pr.*` call the Worker through the bridge's transport; `pr.list` reads the cached subscription push. The bridge sets `DORKS_SOCK` (the socket path) in Claude's environment so the CLI, the shim and the hooks find it.
 - **`dorks` CLI** (the same binary, run as `dorks`: the role is chosen by the name it is invoked as, see [infra/bridge/README.md](../infra/bridge/README.md)): `dorks pr sub <url|owner/name#n>`, `dorks pr unsub ...`, `dorks pr list [--json]`, `dorks hook <event>` (reads hook JSON on stdin, prints hook JSON on stdout).
 - **MCP tools** (`dorks mcp`, `infra/bridge/src/mcp.ts`): the same operations as typed tools. The bridge writes `<state>/claude-mcp.json` and starts Claude with `--mcp-config`; Claude Code launches `dorks mcp` as a stdio MCP server that forwards to the bridge RPC. Tools: `mcp__dorks__pr_subscribe`, `mcp__dorks__pr_unsubscribe`, `mcp__dorks__pr_list` (all `source: "agent"`).
