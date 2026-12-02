@@ -1,5 +1,5 @@
 import { SessionImage } from '../SessionImage'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { AppWindowIcon, FileIcon, MessageSquareIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import type { SideChatSummary } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -58,128 +58,138 @@ export function NewTab<P extends string>({
     .map((a) => ({ id: a.id, src: a.src!, thumb: a.thumb, alt: a.name, caption: a.name, width: a.width, height: a.height, imageId: a.imageId }))
   const showNewSideChat = sideChats !== undefined && match('New side chat')
   const shownSideChats = sideChats?.filter((chat) => match(chat.title, 'side chat')) ?? []
-  const totalRows = (sideChats ? sideChats.length + 1 : 0) + prs.length + previews.length + artifacts.filter((a) => a.src || a.href).length + panels.length
   const nothing = shownPrs.length + shownPreviews.length + shownArtifacts.length + shownPanels.length === 0 && !showNewSideChat && !shownSideChats.length
+  // The index sits centred a little above the middle (32px more room below it than above) and, as it grows, rises until it meets
+  // the top padding, then scrolls. While searching its top stays where the unfiltered index put it, so the search box holds still
+  // as rows filter out or the empty state replaces them.
+  const indexRef = useRef<HTMLDivElement>(null)
+  const [unfilteredTop, setUnfilteredTop] = useState(0)
+  const search = (value: string) => {
+    if (!q && value.trim() && indexRef.current) setUnfilteredTop(parseFloat(getComputedStyle(indexRef.current).marginTop) || 0)
+    setQuery(value)
+  }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={`mx-auto flex min-h-full w-full max-w-[420px] flex-col gap-6 px-5 ${nothing ? '' : 'pb-10'} ${totalRows > 6 ? 'pt-14' : 'pt-[18vh]'}`}>
-        <InputGroup className="h-[30px] rounded-(--control-radius) border-border bg-transparent dark:bg-transparent">
-          <InputGroupAddon className="pl-2">
-            <SearchIcon className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput
-            autoFocus
-            aria-label="Search pull requests, artifacts and tools"
-            placeholder="Search PRs, artifacts and tools"
-            value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
-            className="text-sm"
-          />
-        </InputGroup>
-        {nothing && (
-          <EmptyState figure="loupe" title="No matching tabs">
-            {q && (
-              <Button size="sm" variant="outline" onClick={() => setQuery('')}>
-                Clear search
-              </Button>
-            )}
-          </EmptyState>
-        )}
-        {(showNewSideChat || shownSideChats.length > 0) && (
-          <IndexSection title="Side chats">
-            {showNewSideChat && (
-              <li>
-                <button type="button" className={INDEX_ROW} onClick={onNewSideChat}>
-                  <PlusIcon />
-                  New side chat
-                </button>
-              </li>
-            )}
-            {shownSideChats.map((chat) => (
-              <li key={chat.id}>
-                <button type="button" className={INDEX_ROW} onClick={() => onOpenSideChat?.(chat.id)}>
-                  <MessageSquareIcon />
-                  <span className="truncate">{chat.title}</span>
-                </button>
-              </li>
-            ))}
-          </IndexSection>
-        )}
-        {shownPrs.length > 0 && (
-          <IndexSection title="Pull requests">
-            {shownPrs.map((p, i) => (
-              <li key={p.url} className="relative">
-                {!q && <TreeGuides prs={shownPrs} at={i} />}
-                <PrRow pr={p} showRepo={manyRepos} indent={!q} onOpen={() => onOpen(`pr:${p.url}`)} />
-              </li>
-            ))}
-          </IndexSection>
-        )}
-        {shownPanels.length > 0 && (
-          <IndexSection title="Tools">
-            {shownPanels.map((p) => (
-              <li key={p}>
-                <button type="button" className={INDEX_ROW} onClick={() => onOpen(p)}>
-                  {panelIcon(p)}
-                  <span className="truncate">{panelLabel(p)}</span>
-                </button>
-              </li>
-            ))}
-          </IndexSection>
-        )}
-        {shownPreviews.length + shownArtifacts.length > 0 && (
-          <ImageLightbox images={images} label="Artifacts">
-            <IndexSection title="Artifacts">
-              {shownPreviews.map((s) => (
-                <li key={s.url}>
-                  <button type="button" className={INDEX_ROW} onClick={() => onOpenPreview(s)}>
-                    <AppWindowIcon />
-                    <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                    <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-                      <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />
-                      {s.port ? `:${s.port}` : port(s.url)}
-                    </span>
+      <div className="mx-auto flex min-h-full w-full max-w-[420px] flex-col px-5 pt-14 pb-22">
+        <div ref={indexRef} className="my-auto flex flex-col gap-6" style={q ? { marginTop: unfilteredTop } : undefined}>
+          <InputGroup className="h-[30px] rounded-(--control-radius) border-border bg-transparent dark:bg-transparent">
+            <InputGroupAddon className="pl-2">
+              <SearchIcon className="size-3.5" />
+            </InputGroupAddon>
+            <InputGroupInput
+              autoFocus
+              aria-label="Search pull requests, artifacts and tools"
+              placeholder="Search PRs, artifacts and tools"
+              value={query}
+              onChange={(e) => search(e.currentTarget.value)}
+              className="text-sm"
+            />
+          </InputGroup>
+          {nothing && (
+            <EmptyState figure="loupe" title="No matching tabs">
+              {q && (
+                <Button size="sm" variant="outline" onClick={() => setQuery('')}>
+                  Clear search
+                </Button>
+              )}
+            </EmptyState>
+          )}
+          {(showNewSideChat || shownSideChats.length > 0) && (
+            <IndexSection title="Side chats">
+              {showNewSideChat && (
+                <li>
+                  <button type="button" className={INDEX_ROW} onClick={onNewSideChat}>
+                    <PlusIcon />
+                    New side chat
+                  </button>
+                </li>
+              )}
+              {shownSideChats.map((chat) => (
+                <li key={chat.id}>
+                  <button type="button" className={INDEX_ROW} onClick={() => onOpenSideChat?.(chat.id)}>
+                    <MessageSquareIcon />
+                    <span className="truncate">{chat.title}</span>
                   </button>
                 </li>
               ))}
-              {shownArtifacts.map((a) => {
-                const index = images.findIndex((i) => i.id === a.id)
-                const meta = <span className="shrink-0 text-xs text-muted-foreground">{a.type}</span>
-                return (
-                  <li key={a.id}>
-                    {index >= 0 ? (
-                      <ImageTrigger index={index} className={`${INDEX_ROW} cursor-zoom-in`} aria-label={`Open ${a.name}`}>
-                        {({ imageRef, morphRef }) => (
-                          <>
-                            <SessionImage
-                              ref={(node) => {
-                                imageRef(node)
-                                morphRef(node)
-                              }}
-                              src={a.thumb ?? a.src}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="size-3.5 shrink-0 rounded-[2px] object-cover outline-1 -outline-offset-1 outline-foreground/15"
-                            />
-                            <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                            {meta}
-                          </>
-                        )}
-                      </ImageTrigger>
-                    ) : a.href ? (
-                      <a className={INDEX_ROW} href={a.href} target="_blank" rel="noreferrer">
-                        <FileIcon />
-                        <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                        {meta}
-                      </a>
-                    ) : null}
-                  </li>
-                )
-              })}
             </IndexSection>
-          </ImageLightbox>
-        )}
+          )}
+          {shownPrs.length > 0 && (
+            <IndexSection title="Pull requests">
+              {shownPrs.map((p, i) => (
+                <li key={p.url} className="relative">
+                  {!q && <TreeGuides prs={shownPrs} at={i} />}
+                  <PrRow pr={p} showRepo={manyRepos} indent={!q} onOpen={() => onOpen(`pr:${p.url}`)} />
+                </li>
+              ))}
+            </IndexSection>
+          )}
+          {shownPanels.length > 0 && (
+            <IndexSection title="Tools">
+              {shownPanels.map((p) => (
+                <li key={p}>
+                  <button type="button" className={INDEX_ROW} onClick={() => onOpen(p)}>
+                    {panelIcon(p)}
+                    <span className="truncate">{panelLabel(p)}</span>
+                  </button>
+                </li>
+              ))}
+            </IndexSection>
+          )}
+          {shownPreviews.length + shownArtifacts.length > 0 && (
+            <ImageLightbox images={images} label="Artifacts">
+              <IndexSection title="Artifacts">
+                {shownPreviews.map((s) => (
+                  <li key={s.url}>
+                    <button type="button" className={INDEX_ROW} onClick={() => onOpenPreview(s)}>
+                      <AppWindowIcon />
+                      <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                      <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                        <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />
+                        {s.port ? `:${s.port}` : port(s.url)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {shownArtifacts.map((a) => {
+                  const index = images.findIndex((i) => i.id === a.id)
+                  const meta = <span className="shrink-0 text-xs text-muted-foreground">{a.type}</span>
+                  return (
+                    <li key={a.id}>
+                      {index >= 0 ? (
+                        <ImageTrigger index={index} className={`${INDEX_ROW} cursor-zoom-in`} aria-label={`Open ${a.name}`}>
+                          {({ imageRef, morphRef }) => (
+                            <>
+                              <SessionImage
+                                ref={(node) => {
+                                  imageRef(node)
+                                  morphRef(node)
+                                }}
+                                src={a.thumb ?? a.src}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className="size-3.5 shrink-0 rounded-[2px] object-cover outline-1 -outline-offset-1 outline-foreground/15"
+                              />
+                              <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                              {meta}
+                            </>
+                          )}
+                        </ImageTrigger>
+                      ) : a.href ? (
+                        <a className={INDEX_ROW} href={a.href} target="_blank" rel="noreferrer">
+                          <FileIcon />
+                          <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                          {meta}
+                        </a>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </IndexSection>
+            </ImageLightbox>
+          )}
+        </div>
       </div>
     </div>
   )
