@@ -272,6 +272,20 @@ export const claude: AgentProvider = {
   capabilities: { images: true, steering: true, verifyGate: true },
   create(ctx) {
     const { bridge, configure: cfg } = ctx;
+    if (ctx.sideChat) {
+      const settings = { disableAllHooks: true, ...(cfg.codeMode ? { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } } : {}) };
+      return new ClaudeAgent(
+        ctx,
+        claudeArgs({
+          permissionMode: "default",
+          resumeSessionId: ctx.resumeSessionId,
+          guidance: ctx.guidance,
+          model: cfg.model,
+          effort: cfg.effort,
+          extraArgs: ["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--settings", JSON.stringify(settings), ...(ctx.sideChat.fork ? ["--fork-session"] : [])],
+        }),
+      );
+    }
     return new ClaudeAgent(
       ctx,
       claudeArgs({

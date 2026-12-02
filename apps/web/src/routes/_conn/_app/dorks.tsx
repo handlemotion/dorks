@@ -2,7 +2,7 @@ import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import type { DesktopOptions } from '@dorks/client'
-import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode } from '@dorks/shared'
+import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode, type SideChatSummary } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import {
@@ -515,6 +515,41 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
   )
 }
 
+function sideChatParentOf(dork: Parameters<typeof ChatMenu>[0]['dork']) {
+  if (dork.provider === 'antigravity') return undefined
+  return {
+    id: dork.id,
+    awake: !dork.archived && (dork.state === 'idle' || dork.state === 'working'),
+    idle: dork.state === 'idle',
+    canWake: !dork.archived && dork.state === 'sleeping',
+  }
+}
+
+function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null | undefined, hasDetails: boolean, showDetails: (open: boolean) => void) {
+  const { actions } = useDorksClient()
+  const [result, setResult] = useState<{ parentId: string; chat: SideChatSummary }>()
+  const attempt = useRef<{ parentId: string; text: string; id: string; requestId: string }>(null)
+  const send = async (text: string) => {
+    if (dork?.provider === 'antigravity') throw new Error('Antigravity does not support side chats in headless mode.')
+    if (!dork || !hasDetails || dork.mode === 'nerd') throw new Error('Open the session with Chat details to use /btw.')
+    if (dork.state !== 'idle') throw new Error('Use /btw when the main chat is idle.')
+    const parentId = dork.id
+    const previous = attempt.current
+    const request = previous?.parentId === parentId && previous.text === text ? previous : { parentId, text, id: crypto.randomUUID(), requestId: crypto.randomUUID() }
+    attempt.current = request
+    const chat = await actions.sendSideChat(parentId, request.id, request.requestId, text)
+    attempt.current = null
+    setResult({ parentId, chat })
+    showDetails(true)
+  }
+  const clear = useCallback(() => setResult(undefined), [])
+  return { send, clear, opened: result?.parentId === dork?.id ? result?.chat : undefined }
+}
+
+function hasChatMaterial(dork: DorkView, loading: boolean) {
+  return !loading && !dork.codexModelChoices?.some((choice) => choice.efforts.length)
+}
+
 function Thread({ dorkId }: { dorkId: string }) {
   const client = useDorksClient()
   const { actions } = client
@@ -538,6 +573,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     [images, actions],
   )
   const { phone, hasDetails, detailsOpen, setDetailsOpen } = useThreadDetails()
+  const sideChatCommand = useSideChatCommand(dork, hasDetails, setDetailsOpen)
   // One draft for the composer and everything on the page that writes into it (Ask for…, picked elements).
   const setText = useDraftSetter(dorkId)
   // Each chat's Progress starts on its newest step.
@@ -579,6 +615,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       </p>
     )
   const crew = dork.mode === 'nerd'
+  const chatMaterial = !phone && hasChatMaterial(dork, loading)
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>
     hasDetails && !crew
@@ -594,6 +631,9 @@ function Thread({ dorkId }: { dorkId: string }) {
     ) : (
       <ChatDetails
         sessionId={dorkId}
+        sideChatParent={sideChatParentOf(dork)}
+        openedSideChat={sideChatCommand.opened}
+        onSideChatOpened={sideChatCommand.clear}
         data={{
           ...detailsData(dork, work!, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
           subscriptions,
@@ -617,17 +657,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
         <ThreadLayout phone={phone} details={details} open={detailsOpen} onOpen={setDetailsOpen}>
           <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-            <PageHeader
-              parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
-              title={crew && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
-              actions={
-                <>
-                  <ChatPeople chat={dork} />
-                  <ChatMenu dork={dork} detailsOpen={detailsOpen} />
-                  {!detailsOpen && <ShowDetailsButton phone={phone} onClick={() => setDetailsOpen(true)} />}
-                </>
-              }
-            />
+            <ThreadHeader dork={dork} phone={phone} chatMaterial={chatMaterial} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />
             <CodexModelForm dork={dork} />
             {loading ? (
               <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
@@ -637,6 +667,8 @@ function Thread({ dorkId }: { dorkId: string }) {
               <SessionChat
                 dork={dork}
                 compact={phone}
+                underHeader={chatMaterial}
+                onSendSideChat={sideChatCommand.send}
                 // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
                 onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
                 onOpenAgent={inDetails(requestAgent)}
@@ -647,6 +679,24 @@ function Thread({ dorkId }: { dorkId: string }) {
         </ThreadLayout>
       </OpenFile.Provider>
     </ImageCommentsProvider>
+  )
+}
+
+function ThreadHeader({ dork, phone, chatMaterial, detailsOpen, onShowDetails }: { dork: DorkView; phone: boolean; chatMaterial: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
+  return (
+    <PageHeader
+      leading={!phone && <ChatMenu dork={dork} />}
+      chatMaterial={chatMaterial}
+      parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
+      title={dork.mode === 'nerd' && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
+      actions={
+        <>
+          <ChatPeople chat={dork} />
+          {phone && <ChatMenu dork={dork} detailsOpen={detailsOpen} />}
+          {!detailsOpen && <ShowDetailsButton phone={phone} onClick={onShowDetails} />}
+        </>
+      }
+    />
   )
 }
 

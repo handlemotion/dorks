@@ -22,7 +22,7 @@ const CHAT_TABS: TabsConfig<TabKey> = { storageKey: TABS_KEY, panels: PANELS }
 
 function parseTabs<K extends string>(raw: string | null, legacy: boolean, panels: readonly string[]): OpenTabs<K> | undefined {
   const saved = JSON.parse(raw ?? 'null') as Partial<OpenTabs<K>> | null
-  const isKey = (k: unknown): k is K => typeof k === 'string' && (panels.includes(k) || /^(pr|file|agent|new):./.test(k))
+  const isKey = (k: unknown): k is K => typeof k === 'string' && (panels.includes(k) || /^(pr|file|agent|new|side|side-draft):./.test(k))
   const keys = Array.isArray(saved?.keys) ? [...new Set(saved.keys.filter(isKey))] : []
   // Before v2, Progress alone was the default, saved by every chat that opened: read it as no choice at all.
   if (keys.length === 0 || (legacy && keys.length === 1 && keys[0] === 'progress')) return undefined

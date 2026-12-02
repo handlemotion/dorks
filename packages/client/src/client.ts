@@ -853,6 +853,10 @@ export class DorksClient {
     /** Lists the sandbox's checkouts and their files again. */
     refreshWorkspace: (id: string) => this.invalidate(`workspace:${id}`),
     readWorkspaceFile: (id: string, root: string, path: string) => this.api.readWorkspaceFile(id, root, path),
+    sideChats: (id: string) => this.api.sideChats(id),
+    sideChat: (id: string, chatId: string) => this.api.sideChat(id, chatId),
+    sendSideChat: (id: string, chatId: string, requestId: string, text: string) => this.api.sendSideChat(id, chatId, requestId, text),
+    stopSideChat: (id: string, chatId: string) => this.api.stopSideChat(id, chatId),
     openWorkspaceFile: (id: string, path: string) => this.api.openWorkspaceFile(id, path),
     writeWorkspaceFile: async (id: string, root: string, path: string, contents: string, sha?: string) => {
       try {

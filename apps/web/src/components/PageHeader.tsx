@@ -6,10 +6,17 @@ import { TITLEBAR_CONTROLS_END } from './WindowControls'
 
 /**
  * The toolbar of a page in the app frame, one line (48px): the title (after its `parent` crumb on a nested page), then the page's actions,
- * with a bottom hairline aligned with the Chat details / Crew details tab bar. The sidebar toggle shows here only while the sidebar is hidden;
+ * with a bottom hairline or a material over a scrolling conversation. The sidebar toggle shows here only while the sidebar is hidden;
  * otherwise it lives in the sidebar's own header. `titleActions` sit right after the title.
  */
-type HeaderProps = { title: ReactNode; parent?: ReactNode; titleActions?: ReactNode; actions?: ReactNode }
+type HeaderProps = {
+  title: ReactNode
+  leading?: ReactNode
+  parent?: ReactNode
+  titleActions?: ReactNode
+  actions?: ReactNode
+  chatMaterial?: boolean
+}
 
 export function PageHeader(props: HeaderProps) {
   const phone = usePhoneThread()
@@ -21,10 +28,15 @@ function DesktopHeader(props: HeaderProps) {
   return <Header {...props} roomForSidebar={!open || isMobile} />
 }
 
-function Header({ title, parent, titleActions, actions, roomForSidebar }: HeaderProps & { roomForSidebar?: boolean }) {
+function Header({ title, leading, parent, titleActions, actions, chatMaterial, roomForSidebar }: HeaderProps & { roomForSidebar?: boolean }) {
   return (
     // While the sidebar is hidden, the floating title bar controls (AppFrame) sit over the header's start, so the title begins after them.
-    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border pr-3 pl-5" style={roomForSidebar ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}>
+    <header
+      data-tauri-drag-region
+      className={`flex h-12 shrink-0 items-center gap-0.5 pr-3 ${leading ? 'pl-2' : 'pl-5'} ${chatMaterial ? 'chat-header-material' : 'border-b border-border'}`}
+      style={roomForSidebar ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}
+    >
+      {leading && <div className="mr-1 flex shrink-0 items-center">{leading}</div>}
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-sm">
           {parent && (

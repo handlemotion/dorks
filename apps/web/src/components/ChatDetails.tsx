@@ -1,5 +1,6 @@
+import type { SideChatSummary } from '@dorks/shared'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIcon, BotIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ActivityIcon, MessageSquareIcon, BotIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
@@ -18,6 +19,7 @@ import { Artifacts } from './chat-details/Artifacts'
 import { FileView } from './chat-details/FileView'
 import { useFileRequest } from './FileLink'
 import { AgentThread, agentTitle, useAgentRequest } from './chat-details/AgentThread'
+import { SideChat, useSideChats, type SideChatParent } from './chat-details/SideChat'
 import { NewTab } from './chat-details/NewTab'
 import { sessionPrs, stackOf, stackRoot } from './chat-details/prStack'
 import { PANEL_LABEL, PANELS, type ChatDetailsData, type Panel, type TabKey } from './chat-details/types'
@@ -57,6 +59,9 @@ let handledAgent = 0
 
 export function ChatDetails({
   data,
+  sideChatParent,
+  openedSideChat,
+  onSideChatOpened,
   sessionId,
   onClose,
   onGrab,
@@ -66,6 +71,9 @@ export function ChatDetails({
 }: {
   /** The session a running preview's comments and messages belong to (absent in the dev demo). */ previewSession?: PreviewSession
   data: ChatDetailsData
+  sideChatParent?: SideChatParent
+  openedSideChat?: SideChatSummary
+  onSideChatOpened?: () => void
   /** Whose open tabs to remember. Without it they last as long as the panel. */ sessionId?: string
   onClose?: () => void
   /** An element picked in a running preview, as agent context. */ onGrab?: (snippet: string) => void
@@ -73,6 +81,7 @@ export function ChatDetails({
   className?: string
 }) {
   const tabs = useOpenTabs(sessionId)
+  const sideChats = useSideChats(sideChatParent)
   const { open } = tabs
   // A turn's card in the thread asks for its work: bring Progress up (also when the card opened this panel).
   const { reveal } = useProgress()
@@ -162,9 +171,21 @@ export function ChatDetails({
     handledAgent = agentAsk.n
   }, [agentAsk, open])
 
+  const { remember } = sideChats
+  useEffect(() => {
+    if (!openedSideChat) return
+    remember(openedSideChat)
+    open(`side:${openedSideChat.id}`)
+    onSideChatOpened?.()
+  }, [open, remember, openedSideChat, onSideChatOpened])
+
   // Until the session's PRs are listed, a PR tab's state is only not known yet: no GitHub read for it.
   const prsLoaded = data.subscriptions !== undefined
   const label = (key: TabKey): { icon: ReactNode; text: ReactNode; title: string } => {
+    if (isSideChatTab(key)) {
+      const title = sideChatTitle(key, sideChats.chats)
+      return { icon: <MessageSquareIcon />, text: title, title }
+    }
     if (key.startsWith('new:')) return { icon: <SearchIcon />, text: 'New tab', title: 'New tab' }
     if (key.startsWith('file:')) {
       const path = key.slice(5)
@@ -174,27 +195,7 @@ export function ChatDetails({
       const title = agentTitle(data.transcript, key.slice(6))
       return { icon: <BotIcon />, text: title, title }
     }
-    if (key.startsWith('pr:')) {
-      const url = key.slice(3)
-      const pr = prs.find((p) => p.url === url)
-      const number = pr?.number ?? Number(/\/pull\/(\d+)/.exec(url)?.[1])
-      const text = number ? `#${number}` : 'Pull request'
-      const stack = stackOf(prs, url)
-      if (stack) {
-        const root = stack[0].number ? `#${stack[0].number}` : ''
-        const name = `Stack ${root}`.trim()
-        return {
-          icon: <TabPrIcon url={url} state={pr?.state} draft={pr?.draft} usePr={prsLoaded ? data.usePullRequest : undefined} />,
-          text: <span className="tabular-nums">{name}</span>,
-          title: `${name}: ${stack.map((p) => (p.number ? `#${p.number}` : 'PR')).join(', ')}`,
-        }
-      }
-      return {
-        icon: <TabPrIcon url={url} state={pr?.state} draft={pr?.draft} usePr={prsLoaded ? data.usePullRequest : undefined} />,
-        text: <span className="tabular-nums">{text}</span>,
-        title: pr?.title ?? text,
-      }
-    }
+    if (key.startsWith('pr:')) return prTabLabel(key.slice(3), prs, prsLoaded ? data.usePullRequest : undefined)
     const panel = key as Panel
     return { icon: PANEL_ICON[panel], text: PANEL_LABEL[panel], title: PANEL_LABEL[panel] }
   }
@@ -216,11 +217,29 @@ export function ChatDetails({
     )
   }
 
+  const sidePanel = (key: TabKey) => {
+    if (!isSideChatTab(key)) return undefined
+    if (!sideChatParent) return <EmptyState figure="query" title="Side chat unavailable" />
+    return (
+      <SideChat
+        parent={sideChatParent}
+        chatId={key.slice(key.indexOf(':') + 1)}
+        draft={key.startsWith('side-draft:')}
+        onSaved={(chat) => {
+          sideChats.remember(chat)
+          if (key.startsWith('side-draft:')) tabs.replace(key, `side:${chat.id}`)
+        }}
+      />
+    )
+  }
   const panel = (key: TabKey) => {
     if (key.startsWith('new:'))
       return (
         <NewTab
           prs={prs}
+          sideChats={sideChats.chats}
+          onNewSideChat={() => tabs.replace(key, `side-draft:${crypto.randomUUID()}`)}
+          onOpenSideChat={(id) => tabs.replace(key, `side:${id}`)}
           artifacts={data.artifacts ?? []}
           previews={data.previews ?? []}
           panels={PANELS.filter((p) => !(p === 'changes' && prs.length > 0))}
@@ -277,6 +296,7 @@ export function ChatDetails({
     }
   }
 
+  const sideChatSelected = isSideChatTab(tabs.selected)
   return (
     <>
       <aside
@@ -285,8 +305,8 @@ export function ChatDetails({
         className={['flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]', className].filter(Boolean).join(' ')}
       >
         <Tabs value={tabs.selected} onValueChange={(value) => tabs.select(value as TabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
-          {/* 48px, matching PageHeader: labels sit on the chat title's 24px line and the bottom hairline meets the chat header's. */}
-          <div data-tauri-drag-region className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-(--details-edge)">
+          {/* 48px, matching PageHeader: labels sit on the chat title's 24px line and the conversation scrolls behind the side-chat tab bar. */}
+          <div data-tauri-drag-region className={`flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge) ${sideChatSelected ? 'chat-header-material' : 'border-b border-border'}`}>
             <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
               {tabs.keys.map((key) => {
                 const { icon, text, title } = label(key)
@@ -321,7 +341,7 @@ export function ChatDetails({
                     {waitingForMessages ? 'Loading messages…' : 'Loading artifacts…'}
                   </p>
                 ) : (
-                  panel(key)
+                  (sidePanel(key) ?? panel(key))
                 )}
               </TabsContent>
             )
@@ -330,6 +350,35 @@ export function ChatDetails({
       </aside>
     </>
   )
+}
+
+function sideChatTitle(key: TabKey, chats?: SideChatSummary[]) {
+  return chats?.find((chat) => key === `side:${chat.id}`)?.title ?? 'Side chat'
+}
+
+function isSideChatTab(key: TabKey) {
+  return key.startsWith('side:') || key.startsWith('side-draft:')
+}
+
+function prTabLabel(url: string, prs: ReturnType<typeof sessionPrs>, usePr: ChatDetailsData['usePullRequest']) {
+  const pr = prs.find((p) => p.url === url)
+  const number = pr?.number ?? Number(/\/pull\/(\d+)/.exec(url)?.[1])
+  const text = number ? `#${number}` : 'Pull request'
+  const stack = stackOf(prs, url)
+  if (stack) {
+    const root = stack[0].number ? `#${stack[0].number}` : ''
+    const name = `Stack ${root}`.trim()
+    return {
+      icon: <TabPrIcon url={url} state={pr?.state} draft={pr?.draft} usePr={usePr} />,
+      text: <span className="tabular-nums">{name}</span>,
+      title: `${name}: ${stack.map((p) => (p.number ? `#${p.number}` : 'PR')).join(', ')}`,
+    }
+  }
+  return {
+    icon: <TabPrIcon url={url} state={pr?.state} draft={pr?.draft} usePr={usePr} />,
+    text: <span className="tabular-nums">{text}</span>,
+    title: pr?.title ?? text,
+  }
 }
 
 /**

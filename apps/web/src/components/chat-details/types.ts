@@ -61,7 +61,7 @@ export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' 
  * An open tab: a panel, a pull request (by url: a session can hold several), a file the agent linked (by its path as written), a
  * subagent's chat (by its call's id) or a New tab. `changes` is the local diff before any PR.
  */
-export type TabKey = Panel | `pr:${string}` | `file:${string}` | `agent:${string}` | `new:${string}`
+export type TabKey = Panel | `pr:${string}` | `file:${string}` | `agent:${string}` | `new:${string}` | `side:${string}` | `side-draft:${string}`
 
 export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer', 'preview']
 export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer', preview: 'Verifications' }

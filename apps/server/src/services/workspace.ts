@@ -24,9 +24,9 @@ export function registerBridgeCaller(app: App, dorkId: string, caller: BridgeCal
 const READ_MS = 20_000;
 const WRITE_MS = 30_000;
 
-async function call(app: App, dorkId: string, op: string, args: Record<string, unknown>, timeoutMs = READ_MS): Promise<unknown> {
+export async function callBridge(app: App, dorkId: string, op: string, args: Record<string, unknown>, timeoutMs = READ_MS): Promise<unknown> {
   const dork = owned(app, dorkId);
-  if (dork.state !== "working" && dork.state !== "idle") return fail("sleeping", "The sandbox is asleep. Its files show while it is awake.");
+  if (dork.archived || (dork.state !== "working" && dork.state !== "idle")) return fail("sleeping", "The sandbox is asleep.");
   const caller = callers.get(app)?.get(dorkId);
   if (!caller) return fail("sleeping", "The sandbox is not connected yet.");
   return caller(op, args, timeoutMs);
@@ -37,7 +37,7 @@ const badAnswer = (): never => fail("failed", "The sandbox sent an answer this a
 
 /** `GET /api/dorks/:id/workspace`: the git checkouts in the box's work directory, the session's own first. */
 export async function workspaceRoots(app: App, dorkId: string): Promise<{ roots: WorkspaceRoot[] }> {
-  const r = obj(await call(app, dorkId, "fs.roots", {}));
+  const r = obj(await callBridge(app, dorkId, "fs.roots", {}));
   if (!Array.isArray(r.roots)) return badAnswer();
   const roots = r.roots.map(obj).filter((x) => validRootId(x.id) && typeof x.name === "string");
   return {
@@ -53,7 +53,7 @@ export async function workspaceRoots(app: App, dorkId: string): Promise<{ roots:
 /** `GET /api/dorks/:id/workspace/tree?root=`: a checkout's files (tracked and untracked, not ignored) and their git status. */
 export async function workspaceTree(app: App, dorkId: string, root: unknown): Promise<WorkspaceTree> {
   if (!validRootId(root)) return fail("invalid", "root must name a repository in the sandbox");
-  const r = obj(await call(app, dorkId, "fs.tree", { root }));
+  const r = obj(await callBridge(app, dorkId, "fs.tree", { root }));
   if (!Array.isArray(r.paths) || !Array.isArray(r.status)) return badAnswer();
   return {
     root,
@@ -67,7 +67,7 @@ export async function workspaceTree(app: App, dorkId: string, root: unknown): Pr
 export async function readWorkspaceFile(app: App, dorkId: string, root: unknown, path: unknown): Promise<WorkspaceFile> {
   if (!validRootId(root)) return fail("invalid", "root must name a repository in the sandbox");
   if (!validWorkspacePath(path)) return fail("invalid", "path must be a file in the repository");
-  const r = obj(await call(app, dorkId, "fs.read", { root, path }));
+  const r = obj(await callBridge(app, dorkId, "fs.read", { root, path }));
   const size = typeof r.size === "number" ? r.size : 0;
   if (r.kind === "binary" || r.kind === "too_large") return { root, path, kind: r.kind, size };
   if (r.kind !== "text" || typeof r.contents !== "string" || typeof r.sha !== "string") return badAnswer();
@@ -80,7 +80,7 @@ export async function readWorkspaceFile(app: App, dorkId: string, root: unknown,
  */
 export async function openWorkspaceFile(app: App, dorkId: string, path: unknown): Promise<OpenedFile> {
   if (!validOpenPath(path)) return fail("invalid", "path must be a file in the sandbox");
-  const r = obj(await call(app, dorkId, "fs.open", { path }));
+  const r = obj(await callBridge(app, dorkId, "fs.open", { path }));
   const size = typeof r.size === "number" ? r.size : 0;
   const shown = typeof r.path === "string" && r.path ? r.path.slice(0, 1024) : path;
   if (r.kind === "binary" || r.kind === "too_large") return { path: shown, kind: r.kind, size };
@@ -101,7 +101,7 @@ export async function writeWorkspaceFile(app: App, dorkId: string, root: unknown
   if (typeof contents !== "string") return fail("invalid", "contents must be text");
   if (Buffer.byteLength(contents, "utf8") > MAX_FILE_WRITE_BYTES) return fail("invalid", "That file is too large to save from here.");
   if (sha !== undefined && sha !== null && (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha))) return fail("invalid", "sha must be a SHA-256");
-  const r = obj(await call(app, dorkId, "fs.write", { root, path, contents, ...(sha ? { sha } : {}) }, WRITE_MS));
+  const r = obj(await callBridge(app, dorkId, "fs.write", { root, path, contents, ...(sha ? { sha } : {}) }, WRITE_MS));
   if (typeof r.sha !== "string") return badAnswer();
   return { sha: r.sha, size: typeof r.size === "number" ? r.size : 0 };
 }

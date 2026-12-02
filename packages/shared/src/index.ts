@@ -23,3 +23,4 @@ export * from "./workspace.ts";
 export * from "./plans.ts";
 export * from "./cloudExport.ts";
 export * from "./feedback.ts";
+export * from "./sideChats.ts";

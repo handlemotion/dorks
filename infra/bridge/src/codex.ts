@@ -196,13 +196,15 @@ export class CodexAgent extends TurnRunner {
     delete env.CODEX_API_KEY;
     delete env.OPENAI_BASE_URL;
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
-    const config = [
-      `mcp_servers.dorks.command=${JSON.stringify(ctx.self[0])}`,
-      `mcp_servers.dorks.args=${JSON.stringify([ctx.self[1], "dorks", "mcp"])}`,
-      `mcp_servers.dorks.env.DORKS_SOCK=${JSON.stringify(ctx.sock)}`,
-      // Showing a preview hosts a port, so Codex's default MCP approval mode blocks it under approvalPolicy: "never".
-      'mcp_servers.dorks.tools.preview_show.approval_mode="approve"',
-    ];
+    const config = ctx.sideChat
+      ? ["features.plugins=false", "features.apps=false", "features.skill_mcp_dependency_install=false", "features.hooks=false", "features.shell_tool=false", 'web_search="disabled"']
+      : [
+          `mcp_servers.dorks.command=${JSON.stringify(ctx.self[0])}`,
+          `mcp_servers.dorks.args=${JSON.stringify([ctx.self[1], "dorks", "mcp"])}`,
+          `mcp_servers.dorks.env.DORKS_SOCK=${JSON.stringify(ctx.sock)}`,
+          // Showing a preview hosts a port, so Codex's default MCP approval mode blocks it under approvalPolicy: "never".
+          'mcp_servers.dorks.tools.preview_show.approval_mode="approve"',
+        ];
     this.proc = new AgentProcess({
       name: "Codex",
       bin: "codex",
@@ -359,6 +361,20 @@ export class CodexAgent extends TurnRunner {
   private async startThread(model: string): Promise<Json> {
     const { cwd, resumeSessionId } = this.ctx;
     const start = () => this.request("thread/start", { model, cwd, approvalPolicy: "never", ...this.threadParams() });
+    if (this.ctx.sideChat) {
+      const config = obj((await this.request("config/read", { cwd })).config);
+      const servers = Object.keys(obj(config.mcp_servers));
+      return this.request(this.ctx.sideChat.fork ? "thread/fork" : "thread/resume", {
+        threadId: resumeSessionId,
+        model,
+        cwd,
+        approvalPolicy: "never",
+        sandbox: "read-only",
+        excludeTurns: true,
+        developerInstructions: this.ctx.guidance.join("\n\n"),
+        config: { mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])) },
+      });
+    }
     if (!resumeSessionId) return start();
     try {
       return await this.request("thread/resume", { threadId: resumeSessionId, model, cwd, approvalPolicy: "never", excludeTurns: true, ...this.threadParams() });
@@ -550,7 +566,7 @@ export class CodexAgent extends TurnRunner {
         model: this.model.model,
         effort: this.model.effort,
         approvalPolicy: "never",
-        sandboxPolicy: { type: "externalSandbox", networkAccess: "enabled" },
+        sandboxPolicy: this.ctx.sideChat ? { type: "readOnly" } : { type: "externalSandbox", networkAccess: "enabled" },
       });
       if (this.current !== null) this.turnId = text(obj(r.turn).id) || this.turnId;
     } catch {

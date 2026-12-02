@@ -21,6 +21,8 @@ import {
   type WorkspaceFile,
   type WorkspaceRoot,
   type WorkspaceTree,
+  type SideChatSummary,
+  type SideChatView,
 } from "@dorks/shared";
 import type {
   BoatCheck,
@@ -219,6 +221,10 @@ export function createApi(config: ApiConfig) {
     resumeSubscription: (id: string, pr: PrRefInput) => request<object>("POST", `${dork(id)}/subscriptions/resume`, pr),
     /** The session's files that match `q`, best first, for the composer's `@` menu; `listed` is false until its box has listed them. */
     /** The Files tab: the git checkouts in the session's sandbox (409 `sleeping` while it is asleep). */
+    sideChats: (id: string) => request<SideChatSummary[]>("GET", `${dork(id)}/side-chats`),
+    sideChat: (id: string, chatId: string) => request<SideChatView>("GET", `${dork(id)}/side-chats/${enc(chatId)}`),
+    sendSideChat: (id: string, chatId: string, requestId: string, text: string) => request<SideChatView>("POST", `${dork(id)}/side-chats/${enc(chatId)}`, { requestId, text }),
+    stopSideChat: (id: string, chatId: string) => request<Record<string, never>>("POST", `${dork(id)}/side-chats/${enc(chatId)}/stop`, {}),
     workspaceRoots: (id: string) => request<{ roots: WorkspaceRoot[] }>("GET", `${dork(id)}/workspace`),
     workspaceTree: (id: string, root: string) => request<WorkspaceTree>("GET", `${dork(id)}/workspace/tree`, undefined, { root }),
     readWorkspaceFile: (id: string, root: string, path: string) => request<WorkspaceFile>("GET", `${dork(id)}/workspace/file`, undefined, { root, path }),

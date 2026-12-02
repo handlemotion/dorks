@@ -302,6 +302,11 @@ function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Compos
   return <Composer {...props} draftKey={draftKey} text={text} setText={setText} />
 }
 
+function sideChatPrompt(text: string): string | undefined {
+  const match = /^\s*\/btw(?:\s+|$)/.exec(text)
+  return match ? text.slice(match[0].length).trim() : undefined
+}
+
 /**
  * A session's conversation: its transcript (the thread, light as everywhere: bubbles, then each turn's messages with its tool calls between them) and
  * the composer under it, with Stop, replies and the model menu. The page's chat and a dork's worker panel (CrewDetails) both use it;
@@ -310,13 +315,17 @@ function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Compos
 export function SessionChat({
   dork,
   compact,
+  underHeader,
   error: extraError,
   onOpenSteps,
   onOpenAgent,
   onOpenPreview,
+  onSendSideChat,
 }: {
   dork: DorkView
+  onSendSideChat?: (text: string) => Promise<void>
   compact?: boolean
+  underHeader?: boolean
   /** Another action's failure to show over the composer (archive, the page's own controls). */
   error?: string
   /**
@@ -353,7 +362,15 @@ export function SessionChat({
       setText('')
       setReply(undefined)
       try {
-        await deliver(withReply(quoted, withImages(sent, images)))
+        const prompt = sideChatPrompt(sent)
+        if (prompt === undefined) {
+          await deliver(withReply(quoted, withImages(sent, images)))
+        } else {
+          if (!prompt) throw new Error('Add a question after /btw.')
+          if (!onSendSideChat) throw new Error('Side chats are unavailable here.')
+          if (images.length || quoted) throw new Error('Send /btw with text only.')
+          await onSendSideChat(prompt)
+        }
       } catch (e) {
         setText(sent)
         setReply(quoted)
@@ -409,7 +426,11 @@ export function SessionChat({
             aria-label="Session transcript"
             className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
           >
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`} data-testid="transcript">
+            <MessageScrollerContent
+              data-under-header={underHeader}
+              className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 data-[under-header=true]:pt-18 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`}
+              data-testid="transcript"
+            >
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>
