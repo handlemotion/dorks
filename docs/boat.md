@@ -7,12 +7,10 @@ driver is `packages/core/src/boat.ts`, which the Worker imports (dorks-cloud `sr
 
 ## Whose Boat account
 
-- **Dorks Teams**: the org's own Boat account. An owner or admin connects it with **Sign in with Boat** (Boat's OAuth, dorks-cloud
-  `src/runtime/boatAuth.ts`), or pastes a [Boat API key](https://docs.boat.dev/api-keys/scopes) as `boatKey` (with `boatOrg` to bill an
-  organization). Every Boat call takes a current token from the sign-in, refreshed by one Worker at a time; a pasted key is the
-  fallback. Disconnecting revokes the grant at Boat.
-- **Dorks Cloud**: Dorks' Boat account, on cloud credit: one Boat environment and one scoped key per org, metered against the plan's
-  hours (dorks-cloud `docs/cloud-credit.md`).
+Cloud sessions use the workspace's own Boat account. An owner or admin connects it with **Sign in with Boat** (Boat OAuth,
+dorks-cloud `src/runtime/boatAuth.ts`), or pastes a [Boat API key](https://docs.boat.dev/api-keys/scopes) and can select
+an organization wallet. The Worker refreshes the OAuth token once per org at a time and uses a pasted key as a fallback.
+Disconnecting revokes the OAuth grant at Boat. The retired Dorks Cloud credit account is used for cleanup of its existing boxes.
 
 ## Cost
 
@@ -43,8 +41,8 @@ start from its image at its size.
 
 ## Signing in an agent
 
-Boat injects nothing into a sandbox: Teams boxes are created with `noEnv: true`, and Dorks Cloud boxes in the org's own Boat environment
-with every pass-through off. Each agent's sign-in is an org secret the Worker hands only to the session's bridge, in `configure`
+Boat boxes use `noEnv: true` to withhold account secrets. Each agent's sign-in is an org secret the Worker hands only to the
+session's bridge, in `configure`
 (dorks-cloud `src/runtime/bridge.ts`); a local session gets none of them and uses the Mac's own CLI logins.
 
 - **Claude**: a token from `claude setup-token`, saved as `claudeToken` (the org secret `CLAUDE_CODE_OAUTH_TOKEN`). The bridge passes it
