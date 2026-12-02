@@ -1,0 +1,585 @@
+// The session API for cloud orgs (docs/org-runtime.md, phase 5): apps/server's UI API paths under the org, so @dorks/client's
+// REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
+// interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
+// feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
+import { Hono, type Context } from "hono";
+import { createMiddleware } from "hono/factory";
+import { realtimeFromEnv } from "../realtime/index.ts";
+import { session, type AppEnv } from "../session";
+import { workspaceRole } from "../teams";
+import { fail } from "../util";
+import { AGY_SLUG, antigravityModels } from "./antigravity";
+import { codexModels } from "./codex";
+import { codexChoice, CodexError } from "./codexAuth.ts";
+
+/** What the bridge runs when no Codex model is named (handlemotion/dorks services/models.ts CODEX_DEFAULT_MODEL). */
+const CODEX_DEFAULT_MODEL = "gpt-6-sol";
+import { runtimeEngine, SessionRefused } from "./engine";
+import type { RuntimeEnv } from "./env";
+import { deleteSession, dispatch, getSession, messageCommand, publishChange, sendCommands, type SessionRow } from "./lifecycle";
+import { ChoiceError, claudeChoice, type AgentModelChoice } from "./sessionChoices";
+import { EVENTS_READ_TIMEOUT_MS, listEvents } from "./events";
+import { addComment, changeComment, CommentError, deleteComment, listComments, replyComment } from "./comments";
+import { bridgeCall, FilesError, readWorkspaceFile, searchFiles, workingChanges, workspaceRoots, workspaceTree, writeWorkspaceFile } from "./files";
+import { claimImages, ImageError, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
+import { previewsOf, type Preview } from "./previews";
+import { mintDebugId } from "./debugging";
+import { prFields, type SubRow } from "./prState";
+import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
+import { connectedMac } from "./local";
+
+type ApiEnv = AppEnv & { Variables: { role: string } };
+export const sessionApi = new Hono<ApiEnv>();
+const renv = (c: Context<ApiEnv>) => c.env as RuntimeEnv;
+
+export const MAX_MESSAGE_BYTES = 64 * 1024;
+const LIST_LIMIT = 200;
+
+type Row = SessionRow & {
+  repo: string | null;
+  branch: string | null;
+  model: string | null;
+  effort: string | null;
+  build_id: string | null;
+  mode: string;
+  provider: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  // Migrations 0008 and 0027: what the agent reported (JSON lists), Claude's fast mode.
+  agent_model?: string | null;
+  agent_effort?: string | null;
+  model_choices?: string | null;
+  codex_model_choices?: string | null;
+  agent_commands?: string | null;
+  fast?: number;
+  // Migration 0044: 'local' runs on its starter's Mac (src/runtime/macBox.ts).
+  location?: string;
+};
+
+const list = <T>(s: string | null | undefined): T[] | undefined => {
+  if (!s) return undefined;
+  try {
+    const v = JSON.parse(s);
+    return Array.isArray(v) ? (v as T[]) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+/** The agent finished a turn no member has read yet (apps/server's isUnread). */
+const isUnread = (r: Row) => r.replied_at != null && r.replied_at > (r.read_at ?? 0);
+/** States with a turn running or about to run: a queued message waits for its end (apps/server's BUSY). */
+const BUSY = new Set(["creating", "waking", "working"]);
+/** States whose box is up or coming up: a new model or mode is fetched by the bridge at once (apps/server's isAwake). */
+const AWAKE = new Set(["creating", "waking", "working", "idle"]);
+export const MAX_QUEUED_MESSAGES = 20;
+
+/**
+ * apps/server's DorkView (apps/server/src/data.ts) for what a cloud session has; the rest is empty until its phase lands. The PR
+ * fields (prUrl, prState, prs) come from the PRs the session follows (src/runtime/prState.ts), the previews from src/runtime/previews.ts,
+ * the images (shared screenshots, Chat details' Artifacts) from src/runtime/chatImages.ts: read for one session only, so the list
+ * stays one cheap query; an opened chat reads its session and gets them.
+ */
+export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], images: SharedImage[] = []) => ({
+  id: r.id,
+  title: r.title,
+  repo: r.repo,
+  branch: r.branch,
+  provider: r.provider,
+  state: r.state,
+  archived: !!r.archived,
+  preview: r.preview ?? undefined,
+  previews,
+  images,
+  ...(isUnread(r) ? { unread: true } : {}),
+  // Codex's pair is `codexModel` (apps/server's view); its model and effort columns hold it.
+  ...(r.provider === "codex" && r.model ? { codexModel: { model: r.model, effort: r.effort || "high" } } : {}),
+  codexModelChoices: list<{ model: string; efforts: string[] }>(r.codex_model_choices),
+  model: r.model ?? undefined,
+  effort: r.effort ?? undefined,
+  fast: !!r.fast,
+  agentModel: r.agent_model ?? undefined,
+  agentEffort: r.agent_effort ?? undefined,
+  modelChoices: list<AgentModelChoice>(r.model_choices),
+  buildId: r.build_id,
+  mode: r.mode,
+  location: r.location === "local" ? ("local" as const) : ("cloud" as const),
+  parentId: null,
+  ...prFields(subs),
+  ...(r.created_by ? { createdBy: { id: r.created_by, name: r.created_by_name ?? "" } } : {}),
+  ...(r.last_error && r.state === "error" ? { error: r.last_error } : {}),
+  lastActivityAt: r.last_activity_at,
+  createdAt: r.created_at,
+});
+
+const member = createMiddleware<ApiEnv>(async (c, next) => {
+  const role = await workspaceRole(c.env, c.req.param("orgId")!, c.get("userId"));
+  if (!role) return fail(404, "not_found", "No such team");
+  c.set("role", role);
+  await next();
+});
+
+/** The org's session :id, or null (another org's is the same 404 as none). */
+async function sessionOf(c: Context<ApiEnv>): Promise<Row | null> {
+  const row = (await getSession(renv(c), c.req.param("id")!)) as Row | null;
+  return row && row.org_id === c.req.param("orgId") && !row.deleting ? row : null;
+}
+const noSession = () => fail(404, "not_found", "No such session");
+
+const readJson = async <T>(c: Context<ApiEnv>): Promise<Partial<T>> => ((await c.req.json().catch(() => ({}))) ?? {}) as Partial<T>;
+const by = (c: Context<ApiEnv>) => ({ id: c.get("userId"), name: c.get("user").name, email: c.get("user").email });
+
+const api = new Hono<ApiEnv>();
+
+/** An attachment for a message a member is writing (raw bytes in the body) -> 201 {id}; the message names it as dorks-image:<id>. */
+api.post("/images", async (c) => {
+  if (Number(c.req.header("content-length") ?? 0) > MAX_UPLOAD_BYTES) return fail(413, "too_large", "Images can be at most 8 MB");
+  try {
+    return c.json(await uploadImage(renv(c), c.req.param("orgId")!, new Uint8Array(await c.req.arrayBuffer())), 201);
+  } catch (e) {
+    if (e instanceof ImageError) return fail(e.status, e.code, e.message);
+    throw e;
+  }
+});
+
+api.get("/dorks", async (c) => {
+  const archived = c.req.query("archived") === "true" ? 1 : 0;
+  const { results } = await c.env.DB.prepare("select * from runtime_sessions where org_id = ? and archived = ? and deleting = 0 order by last_activity_at desc limit ?")
+    .bind(c.req.param("orgId")!, archived, LIST_LIMIT)
+    .all<Row>();
+  const ids = results.map((r) => r.id);
+  const [subs, previews] = await Promise.all([subscriptionsBySession(renv(c), ids), previewsOf(renv(c), ids)]);
+  return c.json(results.map((r) => dorkView(r, subs.get(r.id), previews.get(r.id))));
+});
+
+api.post("/dorks", async (c) => {
+  const b = await readJson<{ repo: string; message: string; title: string; provider: string; model: string; effort: string; mode: string; buildId: string | null; setup: boolean; location: string }>(
+    c,
+  );
+  if (b.location !== undefined && b.location !== "cloud" && b.location !== "local") return fail(400, "invalid", "location must be cloud or local");
+  // Local: on the starter's own Mac, connected now (Settings' `local`); its agents use the CLI logins there.
+  const macId = b.location === "local" ? await connectedMac(renv(c), c.get("userId")) : null;
+  if (b.location === "local" && !macId) return fail(412, "onboarding_incomplete", "Open the Dorks app on your Mac, signed in, to start a local session.");
+  // Claude (the default), Antigravity or Codex; OpenCode is not in cloud sessions yet.
+  const provider = b.provider ?? "claude";
+  if (provider !== "claude" && provider !== "antigravity" && provider !== "codex")
+    return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud sessions yet" : "provider must be claude, antigravity or codex");
+  if (provider === "antigravity" && b.model != null && b.model !== "") {
+    if (typeof b.model !== "string" || !AGY_SLUG.test(b.model)) return fail(400, "invalid", "an Antigravity model is a slug from agy models");
+    const offered = await antigravityModels(renv(c), c.req.param("orgId")!);
+    if (offered.length && !offered.some((m) => m.model === b.model)) return fail(400, "invalid", `${b.model} is not offered by Antigravity`);
+  }
+  // Codex: a model the ChatGPT plan offers (any well-formed one before its list is known) and one of its efforts; none is Codex's default.
+  let codex: { model: string; effort: string } | null = null;
+  if (provider === "codex") {
+    try {
+      codex = codexChoice(await codexModels(renv(c), c.req.param("orgId")!), b.model, b.effort);
+    } catch (e) {
+      if (e instanceof CodexError) return fail(400, "invalid", e.message);
+      throw e;
+    }
+  }
+  if (b.buildId !== undefined && b.buildId !== null && typeof b.buildId !== "string") return fail(400, "invalid", "buildId must be a string");
+  if (typeof b.message !== "string" || !b.message.trim()) return fail(400, "invalid", "message is required");
+  if (new TextEncoder().encode(b.message).length > MAX_MESSAGE_BYTES) return fail(400, "invalid", "message is too long");
+  const mode = b.mode === "chat" || b.mode === "code" ? b.mode : b.repo ? "code" : "chat";
+  try {
+    const { id } = await runtimeEngine(renv(c)).startSession(c.req.param("orgId")!, {
+      mode,
+      repo: b.repo || undefined,
+      instructions: b.message,
+      title: typeof b.title === "string" ? b.title : "",
+      provider,
+      model: provider === "codex" ? (codex?.model ?? null) : b.model || null,
+      // Antigravity's effort is part of its model slug; Codex's is the one its model offers.
+      effort: provider === "antigravity" ? null : provider === "codex" ? (codex?.effort ?? null) : (b.effort ?? null),
+      // Omitted: the org's default build; null: the base machine (apps/server's POST /api/dorks).
+      buildId: b.buildId,
+      setup: b.setup === true,
+      by: by(c),
+      local: macId ? { macId } : null,
+    });
+    return c.json({ id });
+  } catch (e) {
+    if (e instanceof SessionRefused) return fail(412, "onboarding_incomplete", e.message);
+    throw e;
+  }
+});
+
+api.get("/dorks/:id", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const env = renv(c);
+  const [subs, previews, images, queue] = await Promise.all([sessionSubscriptions(env, row.id), previewsOf(env, [row.id]), sharedImages(env, row.org_id, row.id), queueOf(env, row.id)]);
+  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), queue, commands: list(row.agent_commands) ?? [] });
+});
+
+api.patch("/dorks/:id", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const { title } = await readJson<{ title: string }>(c);
+  if (typeof title !== "string" || !title.trim() || title.trim().length > 120) return fail(400, "invalid", "title must be 1 to 120 characters");
+  await c.env.DB.prepare("update runtime_sessions set title = ?, name_from = null, version = version + 1 where id = ?").bind(title.trim(), row.id).run();
+  await publishChange(renv(c), row.org_id, row.id);
+  return c.json({});
+});
+
+api.delete("/dorks/:id", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  await deleteSession(renv(c), row.id);
+  return c.json({});
+});
+
+/** A message's text, or the error response for it. */
+function checkText(text: unknown): string | Response {
+  if (typeof text !== "string" || !text.trim()) return fail(400, "invalid", "text is required");
+  if (new TextEncoder().encode(text).length > MAX_MESSAGE_BYTES) return fail(400, "invalid", "text is too long");
+  return text;
+}
+
+/**
+ * Sends a message now: to the session's command stream (the bridge takes it), and the machine wakes or steers the session. null, or
+ * the refusal. The frame carries its cid as `id` (packages/shared commandFrame): the bridge dedupes and acks by it. It is published
+ * only if the machine accepts the message, in the same batch (lifecycle.ts outbox): a session archived meanwhile gets nothing.
+ */
+async function deliverNow(env: RuntimeEnv, row: Row, text: string, who: { id: string; name: string } | null): Promise<Response | null> {
+  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (!realtimeFromEnv(env)) return fail(412, "not_configured", "Realtime is not configured");
+  // Before the command exists, so the bridge finds the attachments it names (get_image) as soon as it takes the message.
+  await claimImages(env, row.org_id, row.id, text);
+  const r = await dispatch(env, row.id, { t: "user_message" }, { queued: true, command: messageCommand(text, who), read: true });
+  if (!r || r.rejected) return fail(409, "archived", "This session is archived");
+  return null;
+}
+
+/** {text}: the message goes to the agent now (it steers a running turn). */
+api.post("/dorks/:id/messages", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const text = checkText((await readJson<{ text: string }>(c)).text);
+  if (typeof text !== "string") return text;
+  const who = by(c);
+  return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name })) ?? c.json({});
+});
+
+// The queue (apps/server services/dorks.ts queueMessage, takeQueued): messages for when the agent's current turn ends, each its own
+// turn, oldest first. The lifecycle releases one at every turn boundary (lifecycle.ts, release_queue). Every change here bumps the
+// session's version, so a transition that read the queue lands only if the queue is still as it read it.
+export type QueuedMessage = { id: string; text: string; createdAt: number; by?: { id: string; name: string } };
+async function queueOf(env: RuntimeEnv, sessionId: string): Promise<QueuedMessage[]> {
+  const { results } = await env.DB.prepare("select id, text, by_id, by_name, created_at from runtime_queued_messages where session_id = ? order by created_at, rowid")
+    .bind(sessionId)
+    .all<{ id: string; text: string; by_id: string | null; by_name: string | null; created_at: number }>();
+  return results.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at, ...(r.by_id ? { by: { id: r.by_id, name: r.by_name ?? "" } } : {}) }));
+}
+
+/** {text} -> {queued}: queued while a turn runs (or is about to); with none running it is sent now (`queued: false`). */
+api.post("/dorks/:id/queue", async (c) => {
+  let row = await sessionOf(c);
+  if (!row) return noSession();
+  const text = checkText((await readJson<{ text: string }>(c)).text);
+  if (typeof text !== "string") return text;
+  const env = renv(c);
+  const who = by(c);
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (row.archived) return fail(409, "archived", "This session is archived");
+    if (!BUSY.has(row.state)) return (await deliverNow(env, row, text, { id: who.id, name: who.name })) ?? c.json({ queued: false });
+    const n = (await env.DB.prepare("select count(*) as n from runtime_queued_messages where session_id = ?").bind(row.id).first<{ n: number }>())?.n ?? 0;
+    if (n >= MAX_QUEUED_MESSAGES) return fail(429, "limit", `at most ${MAX_QUEUED_MESSAGES} messages can wait in the queue`);
+    await claimImages(env, row.org_id, row.id, text);
+    // Only into the session as read: one that went idle meanwhile gets the message now instead (the next attempt).
+    const [ins] = await env.DB.batch([
+      env.DB.prepare(
+        "insert into runtime_queued_messages (id, session_id, org_id, text, by_id, by_name, created_at) select ?, ?, ?, ?, ?, ?, ? where (select version from runtime_sessions where id = ?) = ?",
+      ).bind(crypto.randomUUID(), row.id, row.org_id, text, who.id, who.name, Date.now(), row.id, row.version),
+      env.DB.prepare("update runtime_sessions set version = version + 1 where id = ? and version = ?").bind(row.id, row.version),
+    ]);
+    if (ins.meta.changes === 1) {
+      await publishChange(env, row.org_id, row.id);
+      return c.json({ queued: true });
+    }
+    row = await sessionOf(c);
+    if (!row) return noSession();
+  }
+  return fail(409, "conflict", "The session kept changing; try again");
+});
+
+/** Takes a message out of the queue; `send` delivers it now instead (steering a running turn). */
+async function takeQueued(c: Context<ApiEnv>, send: boolean) {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const env = renv(c);
+  const qid = c.req.param("qid") ?? "";
+  const q = await env.DB.prepare("select text, by_id, by_name from runtime_queued_messages where id = ? and session_id = ?")
+    .bind(qid, row.id)
+    .first<{ text: string; by_id: string | null; by_name: string | null }>();
+  if (!q) return fail(404, "not_found", "that message is no longer queued");
+  if (send && row.archived) return fail(409, "archived", "This session is archived");
+  const [del] = await env.DB.batch([
+    env.DB.prepare("delete from runtime_queued_messages where id = ? and session_id = ?").bind(qid, row.id),
+    env.DB.prepare("update runtime_sessions set version = version + 1 where id = ?").bind(row.id),
+  ]);
+  if (del.meta.changes !== 1) return fail(404, "not_found", "that message is no longer queued"); // released or taken meanwhile
+  if (send) {
+    const refused = await deliverNow(env, (await sessionOf(c)) ?? row, q.text, q.by_id ? { id: q.by_id, name: q.by_name ?? "" } : null);
+    if (refused) return refused;
+  } else await publishChange(env, row.org_id, row.id);
+  return c.json({});
+}
+api.delete("/dorks/:id/queue/:qid", (c) => takeQueued(c, false));
+api.post("/dorks/:id/queue/:qid/send", (c) => takeQueued(c, true));
+
+/** The member read the chat (on any device): it stops showing as unread. */
+api.post("/dorks/:id/read", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  if (isUnread(row)) {
+    await c.env.DB.prepare("update runtime_sessions set read_at = ?, version = version + 1 where id = ?").bind(Date.now(), row.id).run();
+    await publishChange(renv(c), row.org_id, row.id);
+  }
+  return c.json({});
+});
+
+/**
+ * Stores a session's agent settings and, while its box is up, asks the bridge to fetch its configuration again (a fetch_configure
+ * command, as apps/server's enqueueConfigure): it restarts the agent on the same session with them once the current turn is over.
+ * Asleep, they apply at the next wake. `agent_model`/`agent_effort` wait for the agent to confirm the new ones.
+ */
+async function reconfigure(env: RuntimeEnv, row: Row, set: Record<string, string | number | null>) {
+  const cols = Object.keys(set);
+  const stmts = [env.DB.prepare(`update runtime_sessions set ${cols.map((k) => `${k} = ?`).join(", ")}, version = version + 1 where id = ?`).bind(...cols.map((k) => set[k]), row.id)];
+  const cid = `cfg-${crypto.randomUUID().replaceAll("-", "")}`;
+  const awake = AWAKE.has(row.state) && !row.archived && !!realtimeFromEnv(env);
+  if (awake)
+    stmts.push(
+      env.DB.prepare("insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at) values (?, ?, ?, ?, 'worker', ?)").bind(
+        cid,
+        row.id,
+        row.org_id,
+        JSON.stringify({ t: "fetch_configure" }),
+        Date.now(),
+      ),
+    );
+  await env.DB.batch(stmts);
+  if (awake) await sendCommands(env, [cid]);
+  await publishChange(env, row.org_id, row.id);
+}
+
+/** {model, effort, fast}: the session's model (apps/server services/models.ts chooseModel); empty is the agent's default. */
+api.post("/dorks/:id/model", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  if (row.archived) return fail(409, "archived", "This session is archived");
+  const env = renv(c);
+  const b = await readJson<{ model: unknown; effort: unknown; fast: unknown }>(c);
+  const offered = list<AgentModelChoice>(row.model_choices) ?? [];
+  let next: { model: string | null; effort: string | null; fast: number };
+  try {
+    if (row.provider === "codex") {
+      // An effort on Codex's default model names the model that default runs (the one Codex confirmed, else its default).
+      const named = b.model || (b.effort ? (row.model ?? row.agent_model ?? CODEX_DEFAULT_MODEL) : b.model);
+      const pair = codexChoice(offered.length ? offered : await codexModels(env, row.org_id), named, b.effort);
+      next = { model: pair?.model ?? null, effort: pair?.effort ?? null, fast: 0 };
+    } else if (row.provider === "antigravity") {
+      const m = b.model;
+      if (m !== undefined && m !== null && m !== "") {
+        if (typeof m !== "string" || !AGY_SLUG.test(m)) return fail(400, "invalid", "an Antigravity model is a slug from agy models");
+        const choices = offered.length ? offered : await antigravityModels(env, row.org_id);
+        if (choices.length && !choices.some((x) => x.model === m)) return fail(400, "invalid", `${m} is not offered by Antigravity`);
+      }
+      next = { model: (m as string) || null, effort: null, fast: 0 };
+    } else {
+      const v = claudeChoice(offered, b.model, b.effort, b.fast);
+      next = { model: v.model ?? null, effort: v.effort ?? null, fast: v.fast ? 1 : 0 };
+    }
+  } catch (e) {
+    if (e instanceof CodexError || e instanceof ChoiceError) return fail(400, "invalid", e.message);
+    throw e;
+  }
+  if (next.model === row.model && next.effort === row.effort && next.fast === (row.fast ?? 0)) return c.json({});
+  await reconfigure(env, row, { ...next, agent_model: null, agent_effort: null });
+  return c.json({});
+});
+
+/**
+ * {model, effort}: a Codex session the bridge stopped on a model the ChatGPT plan lacks (codex_models) goes on with one it offers
+ * (apps/server chooseCodexModel): the session wakes with it.
+ */
+api.post("/dorks/:id/codex-model", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  if (row.archived) return fail(409, "archived", "This session is archived");
+  const b = await readJson<{ model: unknown; effort: unknown }>(c);
+  const model = typeof b.model === "string" ? b.model : "";
+  const effort = typeof b.effort === "string" ? b.effort : "";
+  const choices = list<{ model: string; efforts: string[] }>(row.codex_model_choices);
+  if (row.provider !== "codex" || row.state !== "error" || !choices?.some((x) => x.model === model && x.efforts.includes(effort)))
+    return fail(400, "invalid", "choose an available Codex model after the sandbox stops");
+  await c.env.DB.prepare("update runtime_sessions set model = ?, effort = ?, codex_model_choices = null, agent_model = null, agent_effort = null, version = version + 1 where id = ?")
+    .bind(model, effort, row.id)
+    .run();
+  const r = await dispatch(renv(c), row.id, { t: "user_message" });
+  if (!r || r.rejected) return fail(409, "archived", "This session is archived");
+  return c.json({});
+});
+
+/**
+ * {mode}: code or nerd (packages/shared modes.ts). A cloud session is a code session (its `chat` is code without a repository, as
+ * the bridge reads it); a nerd runs a crew, which cloud sessions do not have yet.
+ */
+api.post("/dorks/:id/mode", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const { mode } = await readJson<{ mode: unknown }>(c);
+  if (mode !== "code" && mode !== "nerd") return fail(400, "invalid", "mode must be code or nerd");
+  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (mode === "nerd") return fail(400, "invalid", "Nerd mode is not in cloud sessions yet");
+  return c.json({}); // already code
+});
+
+api.post("/dorks/:id/interrupt", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const cid = crypto.randomUUID().replaceAll("-", "");
+  await dispatch(renv(c), row.id, { t: "interrupt" }, realtimeFromEnv(renv(c)) ? { command: { cid, body: JSON.stringify({ t: "interrupt", id: cid }), by: c.get("userId") } } : {});
+  return c.json({});
+});
+
+/** {archived: boolean}: archiving pauses the box (and stops a running turn); unarchiving never wakes it. */
+/** A debug ID for this session (handlemotion/dorks docs/debugging.md): pasted into another session of the org, its agent may read this one, read-only, for 24 hours. */
+api.post("/dorks/:id/debug-id", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  c.header("Cache-Control", "no-store");
+  return c.json(await mintDebugId(renv(c), row, c.get("userId")));
+});
+
+api.post("/dorks/:id/archive", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const { archived } = await readJson<{ archived: boolean }>(c);
+  if (typeof archived !== "boolean") return fail(400, "invalid", "archived must be a boolean");
+  await dispatch(renv(c), row.id, { t: archived ? "archive" : "unarchive" });
+  return c.json({});
+});
+
+// Preview comments (src/runtime/comments.ts): every member comments, replies and resolves; a comment is edited by its writer and
+// deleted by them or an owner/admin (apps/server's `moderates`).
+const commentFail = (e: unknown) => {
+  if (e instanceof CommentError) return fail(e.status, e.code, e.message);
+  throw e;
+};
+const writer = (c: Context<ApiEnv>) => ({ id: c.get("userId"), name: c.get("user").name });
+api.get("/dorks/:id/comments", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return c.json(await listComments(renv(c), row.id));
+});
+api.post("/dorks/:id/comments", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const b = await readJson<{ body: unknown; anchor: unknown; port: unknown }>(c);
+  return addComment(renv(c), row, { body: b.body, anchor: b.anchor, port: b.port }, writer(c)).then((v) => c.json(v), commentFail);
+});
+api.post("/dorks/:id/comments/:cid/replies", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const b = await readJson<{ body: unknown }>(c);
+  return replyComment(renv(c), row, c.req.param("cid")!, b.body, "owner", writer(c)).then((v) => c.json(v), commentFail);
+});
+api.patch("/dorks/:id/comments/:cid", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const b = await readJson<{ body: unknown; resolved: unknown }>(c);
+  return changeComment(renv(c), row, c.req.param("cid")!, { body: b.body, resolved: b.resolved }, "owner", writer(c)).then(() => c.json({}), commentFail);
+});
+api.delete("/dorks/:id/comments/:cid", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return deleteComment(renv(c), row, c.req.param("cid")!, writer(c), c.get("role") !== "member").then(() => c.json({}), commentFail);
+});
+// The Files tab (src/runtime/files.ts): the sandbox's checkouts, read and saved through its bridge (a `call` command, its "ret" in
+// events). Never cached: the answer is the box's state now.
+const filesFail = (e: unknown) => {
+  if (e instanceof FilesError) return fail(e.status, e.code, e.message);
+  throw e;
+};
+const fresh = (c: Context<ApiEnv>, v: unknown) => {
+  c.header("Cache-Control", "no-store");
+  return c.json(v as object);
+};
+api.get("/dorks/:id/workspace", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return workspaceRoots(renv(c), row).then((v) => fresh(c, v), filesFail);
+});
+api.get("/dorks/:id/workspace/tree", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return workspaceTree(renv(c), row, c.req.query("root")).then((v) => fresh(c, v), filesFail);
+});
+api.get("/dorks/:id/workspace/changes", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return workingChanges(renv(c), row).then((v) => fresh(c, v), filesFail);
+});
+api.get("/dorks/:id/workspace/file", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return readWorkspaceFile(renv(c), row, c.req.query("root"), c.req.query("path")).then((v) => fresh(c, v), filesFail);
+});
+api.put("/dorks/:id/workspace/file", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const b = await readJson<{ root: unknown; path: unknown; contents: unknown; sha: unknown }>(c);
+  return writeWorkspaceFile(renv(c), row, b.root, b.path, b.contents, b.sha).then((v) => fresh(c, v), filesFail);
+});
+// A side chat is a provider-native branch on the session's sandbox. Membership and session ownership use the same boundary as messages.
+api.get("/dorks/:id/side-chats", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return bridgeCall(renv(c), row, "side-chat.list", {}).then((v) => fresh(c, v), filesFail);
+});
+api.get("/dorks/:id/side-chats/:chat", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return bridgeCall(renv(c), row, "side-chat.get", { id: c.req.param("chat") }).then((v) => fresh(c, v), filesFail);
+});
+api.post("/dorks/:id/side-chats/:chat", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const { requestId, text } = await readJson<{ requestId: string; text: string }>(c);
+  if (typeof requestId !== "string" || typeof text !== "string" || text.length > 4000) return fail(400, "invalid", "Invalid side chat message.");
+  return bridgeCall(renv(c), row, "side-chat.send", { id: c.req.param("chat"), requestId, text }).then((v) => fresh(c, v), filesFail);
+});
+api.post("/dorks/:id/side-chats/:chat/stop", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return bridgeCall(renv(c), row, "side-chat.stop", { id: c.req.param("chat") }).then(() => c.json({}), filesFail);
+});
+/** The composer's `@` menu: the bridge's latest listing (works while the box sleeps). */
+api.get("/dorks/:id/files", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return c.json(await searchFiles(renv(c), row.id, c.req.query("q") ?? "", Number(c.req.query("limit")) || 50));
+});
+
+/** The transcript (src/runtime/events.ts): ?before= | ?after=, &limit=; the same seq numbers the app's live s2 read assigns. */
+api.get("/dorks/:id/events", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const num = (k: string) => {
+    const v = c.req.query(k);
+    return v === undefined || v === "" || !Number.isFinite(Number(v)) ? undefined : Number(v);
+  };
+  const timeout = AbortSignal.timeout(EVENTS_READ_TIMEOUT_MS);
+  const signal = AbortSignal.any([timeout, c.req.raw.signal]);
+  try {
+    return c.json(await listEvents(renv(c), row.org_id, row.id, { before: num("before"), after: num("after"), limit: num("limit") }, signal));
+  } catch (e) {
+    if (timeout.aborted) return fail(504, "timeout", "The transcript took too long to load. Try again.");
+    throw e;
+  }
+});
+
+sessionApi.route("/v1/orgs/:orgId/api", new Hono<ApiEnv>().use("*", session, member).route("/", api));

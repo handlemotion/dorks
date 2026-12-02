@@ -1,0 +1,133 @@
+// D1 side of the PRs a cloud session follows (runtime_pr_subscriptions; the fields and their rules are in prState.ts).
+import type { NotifyKind } from "@dorks/shared";
+import { renderNotification } from "@dorks/core/notifyRender";
+import { realtimeFromEnv } from "../realtime/index.ts";
+import { sessionCard } from "./chatCards";
+import type { RuntimeEnv } from "./env";
+import { dispatch } from "./lifecycle";
+import { changed, nextState, prUrl, transitionsOf, type PrPatch, type SubRow } from "./prState";
+import { startShip } from "./ships";
+
+/**
+ * Applies a patch to the subscriptions of one PR: those of `orgId`'s sessions, or of the orgs linked to `installation` (a
+ * webhook). Each session whose view changed gets its invalidations; one that sees the PR merge for the first time gets the
+ * transcript's pr_merged card (once: the card's id is the PR's), and one whose PR started to conflict, changed base or became ready
+ * wakes its agent (transitionsOf). Returns the sessions that changed.
+ */
+export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number, patch: PrPatch, scope: { orgId: string } | { installation: number }, now = Date.now()) {
+  const { results } = await (
+    "orgId" in scope
+      ? env.DB.prepare("select * from runtime_pr_subscriptions where repo = ? and number = ? and org_id = ?").bind(repo, number, scope.orgId)
+      : env.DB.prepare(
+          "select * from runtime_pr_subscriptions where repo = ? and number = ? and org_id in (select org_id from github_installations where installation_id = ? and suspended_at is null)",
+        ).bind(repo, number, scope.installation)
+  ).all<SubRow>();
+  const touched: SubRow[] = [];
+  for (const row of results) {
+    const n = nextState(row, patch, now);
+    if (changed(row, n)) {
+      await env.DB.prepare(
+        "update runtime_pr_subscriptions set status = ?, state = ?, ci = ?, review = ?, mergeable = ?, title = ?, head_ref = ?, base_ref = ?, head_sha = ?, merged_at = ?, updated_at = ? where session_id = ? and repo = ? and number = ?",
+      )
+        .bind(n.status, n.state, n.ci, n.review, n.mergeable, n.title, n.head_ref, n.base_ref, n.head_sha, n.merged_at, now, row.session_id, repo, number)
+        .run();
+      touched.push({ ...row, ...n });
+      if (n.state === "merged" && row.state !== "merged") await sessionCard(env, row.session_id, [{ type: "pr_merged", url: prUrl(repo, number), number }], `pr_merged|${repo}#${number}`);
+      const moved = transitionsOf(row, n);
+      if (moved.length) await notifySession(env, { ...row, ...n }, moved, moved.map((t) => t.key).join(","));
+    }
+    // A REST read can supply the merge SHA even after the panel has recorded the merge. The webhook uses the same insert.
+    if ("orgId" in scope && patch.mergeSha && patch.baseRef) {
+      await startShip(env, { sessionId: row.session_id, repo, number, title: n.title, baseRef: patch.baseRef, sha: patch.mergeSha, mergedAt: patch.mergedAt });
+    }
+  }
+  await invalidate(env, touched);
+  return touched;
+}
+
+/** Refresh the panel when conversation content changes without changing a subscription's summary. */
+export async function publishPrActivity(env: RuntimeEnv, repo: string, number: number, installation: number) {
+  const { results } = await env.DB.prepare(
+    `select s.org_id, s.session_id from runtime_pr_subscriptions s join runtime_sessions r on r.id = s.session_id
+     where s.repo = ? and s.number = ? and r.deleting = 0
+       and exists (select 1 from github_installations g where g.installation_id = ? and g.org_id = s.org_id and g.suspended_at is null)`,
+  )
+    .bind(repo, number, installation)
+    .all<{ org_id: string; session_id: string }>();
+  await invalidate(env, results, false);
+}
+
+/** The org feed's invalidations for sessions whose PRs changed: their subscription list and the session (prState, prs). */
+async function invalidate(env: RuntimeEnv, rows: { org_id: string; session_id: string }[], dorkChanged = true) {
+  const rt = realtimeFromEnv(env);
+  if (!rt) return;
+  for (const key of new Set(rows.map((r) => r.org_id + "|" + r.session_id))) {
+    const [orgId, dorkId] = key.split("|") as [string, string];
+    try {
+      await rt.publishFeed(orgId, { t: "subscriptions", dorkId });
+      if (dorkChanged) await rt.publishFeed(orgId, { t: "dork", dorkId });
+    } catch (e) {
+      console.error("pr state: feed publish failed", e instanceof Error ? e.message.slice(0, 200) : e);
+    }
+  }
+}
+
+/** A session's subscriptions, oldest first (apps/server's order). */
+export async function sessionSubscriptions(env: RuntimeEnv, sessionId: string) {
+  const { results } = await env.DB.prepare("select * from runtime_pr_subscriptions where session_id = ? order by created_at").bind(sessionId).all<SubRow>();
+  return results;
+}
+
+/** Subscriptions of many sessions at once (the session list), by session. */
+export async function subscriptionsBySession(env: RuntimeEnv, sessionIds: string[]) {
+  const out = new Map<string, SubRow[]>();
+  if (!sessionIds.length) return out;
+  const { results } = await env.DB.prepare("select * from runtime_pr_subscriptions where session_id in (select value from json_each(?)) order by created_at")
+    .bind(JSON.stringify(sessionIds))
+    .all<SubRow>();
+  for (const r of results) out.set(r.session_id, [...(out.get(r.session_id) ?? []), r]);
+  return out;
+}
+
+/**
+ * Wakes a session's agent about one PR: a notify command rendered as apps/server renders it (core notifyRender: the digest, then
+ * what to do for each kind), and the notify input that wakes a sleeping box. The bridge writes it to the agent at the next turn
+ * boundary. `key` makes the command id: the same key is one notification however many reads or redeliveries saw it. An archived or
+ * deleted session hears nothing.
+ */
+export async function notifySession(env: RuntimeEnv, row: SubRow, items: { kind: NotifyKind; summary: string }[], key: string) {
+  const live = await env.DB.prepare("select 1 from runtime_sessions where id = ? and archived = 0 and deleting = 0").bind(row.session_id).first();
+  if (!live) return false;
+  const n = renderNotification([
+    {
+      repo: row.repo,
+      number: row.number,
+      url: prUrl(row.repo, row.number),
+      ...(row.title ? { title: row.title } : {}),
+      ...(row.head_ref ? { headRef: row.head_ref } : {}),
+      ...(row.base_ref ? { baseRef: row.base_ref } : {}),
+      ciFixAttempts: 0,
+      items,
+    },
+  ]);
+  const cid = "gh-" + (await digest(`${row.session_id}|${row.repo}#${row.number}|${key}`));
+  if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return false; // told already
+  try {
+    const r = await dispatch(
+      env,
+      row.session_id,
+      { t: "notify" },
+      { queued: true, command: { cid, body: JSON.stringify({ t: "notify", id: cid, text: n.text, kinds: n.kinds, prs: n.prs }), by: "github" } },
+    );
+    return !!r && !r.rejected;
+  } catch (e) {
+    console.error("pr: could not notify the agent", e instanceof Error ? e.message.slice(0, 200) : e);
+    return false;
+  }
+}
+
+const digest = async (s: string) =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))]
+    .slice(0, 24)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");

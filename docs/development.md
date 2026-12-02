@@ -2,19 +2,21 @@
 
 For working on a checkout (yours or a fork). The project does not take outside pull requests; see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-Sessions run on the dorks-cloud Worker (`handlemotion/dorks-cloud`, its own repository), in development too: run it locally there (`pnpm dev`, `http://localhost:8787`). This repository has the clients, the Mac app's companion server and the bridge. Read [docs/architecture.md](architecture.md) first: it explains the pieces and the wire protocols, and it is the contract between the Worker, the web UI, the bridge, the companion and the desktop shell.
+Sessions run on the [Dorks Cloud Worker](../apps/cloud/README.md), including in development. Read [architecture](architecture.md)
+for the contract between the Worker, web UI, bridge, companion and desktop shell.
 
 ## Layout
 
 | Path | What |
 |---|---|
+| `apps/cloud` | Cloudflare Worker for accounts, organizations, sessions, provisioning and the Mac relay. |
 | `apps/server` | The Mac app's companion: Dorks Cloud sign-in, the relay link, local access for cloud sessions and local sessions' boxes. Bun at runtime, tests run on Node. |
 | `apps/web` | The UI, a static React SPA. |
 | `apps/desktop` | Tauri 2 macOS shell that supervises the companion. `shell.ts` (`@dorks/desktop/shell`) types its contract with the page. |
 | `apps/mobile` | The iPhone app (Expo), a second UI for the hosted workspace ([mobile](mobile.md)). |
-| `apps/site` | `dorks.build`: the marketing site (Astro, static) and the edge Worker `dorks-site` that serves it and `/docs` ([site notes](../apps/site/AGENTS.md)). The relay is `dorks-cloud` on `api.dorks.build`, in its own repository. |
+| `apps/site` | `dorks.build`: the marketing site (Astro, static) and the edge Worker `dorks-site` that serves it and `/docs` ([site notes](../apps/site/AGENTS.md)). |
 | `apps/docs` | The public docs (Mintlify) at `dorks.build/docs`, deployed from `main` by `.github/workflows/mintlify.yml`. This `docs/` folder stays the internal contract. |
-| `packages/core` | What the bridge and the Dorks Cloud Worker run (the Worker vendors it with `packages/shared`): lifecycle reducer, Boat sandbox and snapshot drivers, secret envelopes, bridge auth, schedules, stream normalizer, notification renderer, skill sources and tarballs, the Sentry watcher, the GitHub client. No root entry: import a module (`@dorks/core/boat`). WebCrypto and `fetch` only; its `test` runs every module in workerd. |
+| `packages/core` | What the bridge and the Dorks Cloud Worker run: lifecycle reducer, Boat sandbox and snapshot drivers, secret envelopes, bridge auth, schedules, stream normalizer, notification renderer, skill sources and tarballs, the Sentry watcher, the GitHub client. No root entry: import a module (`@dorks/core/boat`). WebCrypto and `fetch` only; its `test` runs every module in workerd. |
 | `packages/client` | Typed client, live stream and React hooks for the UI API, plus an in-memory mock server. |
 | `packages/shared` | Wire types shared by the Worker, bridge, companion and clients (zod), published as `@dorks/shared`. |
 | `packages/ui` | shadcn-style components used by the web app. |
@@ -34,6 +36,7 @@ pnpm install
 ## Dev loop
 
 ```sh
+pnpm dev:cloud           # local Worker (http://localhost:8787), after the cloud setup
 pnpm dev                 # the companion server + web with HMR, against a local Worker (http://localhost:8787); prints the URL to open
 pnpm dev:web             # only the web app (http://localhost:3000)
 pnpm dev:mock            # web plus an in-memory mock server, no Worker needed
@@ -61,7 +64,7 @@ The JS toolchain is [Vite+](https://viteplus.dev) (`vite-plus`, the `vp` CLI): `
 
 Prefer tests that run the real code path over mocks: the companion's tests run its real API on an in-memory database.
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and tests; `desktop.yml` builds the macOS app. It needs no repository secrets, so it runs on forks. Sessions end to end are tested in dorks-cloud (its e2e scripts start this repository's companion as the Mac).
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and tests; `desktop.yml` builds the macOS app. It needs no repository secrets, so it runs on forks. The Worker checks also apply the D1 migrations and run HTTP smoke tests against a local Worker.
 
 ## Companion code: Effect on Hono
 

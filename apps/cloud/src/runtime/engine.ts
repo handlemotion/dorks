@@ -1,0 +1,114 @@
+// How the rest of the Worker starts and reads sessions (automations, the session API): one interface over src/runtime. A refusal
+// the org can act on (no Claude token, no Boat key, the wrong plan, a build) is a SessionRefused with a message for a person; an
+// automation records its run as failed with it, a route answers 412.
+import type { RuntimeEnv } from "./env";
+import { startSession, type StartInput } from "./lifecycle";
+import { getSecret } from "./secrets";
+import { boatConnected } from "./boatAuth";
+import { antigravityReady } from "./antigravity";
+import { codexReady } from "./codex";
+import { defaultBuildId, getBuild } from "./builds";
+import { currentBase } from "./buildRuns";
+import { NO_BASE, teamBase } from "./baseSnapshot";
+import { memberLogin, personalOwner } from "../github/member";
+
+export class SessionRefused extends Error {}
+
+export type SessionSummary = { title: string; state: string; archived: boolean; branch: string | null };
+
+export interface SessionEngine {
+  startSession(
+    org: string,
+    req: {
+      mode: "code" | "chat";
+      repo?: string;
+      branch?: string;
+      instructions: string;
+      title: string;
+      /** claude (default), antigravity or codex. */
+      provider?: "claude" | "antigravity" | "codex";
+      model?: string | null;
+      effort?: string | null;
+      /** A build (its image); omitted: the org's default build when it has an image; null: the base machine. */
+      buildId?: string | null;
+      /** A machine-setup session (docs/builds.md): may start on a build with no image yet, from the base. */
+      setup?: boolean;
+      by?: { id: string; name: string; email?: string };
+      /** On the starter's Mac (src/runtime/macBox.ts), with their own CLI logins; default: the org's Boat. */
+      local?: { macId: string } | null;
+    },
+  ): Promise<{ id: string }>;
+  /** The org's sessions among `ids` (others, and deleted ones, are absent). */
+  sessions(org: string, ids: string[]): Promise<Map<string, SessionSummary>>;
+}
+
+/**
+ * The build a session starts from (handlemotion/dorks services/dorks.ts checkBuild), or null for the base machine: an explicit null is
+ * the base, an omitted one the org's default build once it has an image. A working session needs the build's image; a setup session
+ * may start before it (from the base). An image made under the other plan (another Boat account) is no image.
+ */
+async function resolveBuild(env: RuntimeEnv, orgId: string, input: string | null | undefined, setup: boolean): Promise<string | null> {
+  if (setup && typeof input !== "string") throw new SessionRefused("A setup session needs the build it sets up.");
+  const buildId = typeof input === "string" ? input : input === null ? null : await defaultBuildId(env, orgId);
+  if (!buildId) return null;
+  const b = await getBuild(env, orgId, buildId);
+  if (!b) {
+    if (input === undefined) return null; // a default that went away: the base machine
+    throw new SessionRefused("This build no longer exists.");
+  }
+  const base = await currentBase(env, orgId);
+  const usable = !!b.image && (!b.imageProvider || !base || b.imageProvider === base.provider);
+  if (!usable && !setup) {
+    if (input === undefined) return null;
+    throw new SessionRefused(b.image ? "This build's image was made under another plan: build it again." : "This build has not been built yet. Build it first, or start a setup session on it.");
+  }
+  return buildId;
+}
+
+/** What the org must have before a session can start; checked up front so the refusal names it. */
+async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "buildId" | "provider" | "local">) {
+  // A local session's agent signs in with the starter's own CLI login on their Mac, and needs no Boat.
+  if (req.local) return;
+  // The agent's sign-in: Claude's token, Antigravity's Google sign-in (or a Gemini API key), or Codex's ChatGPT sign-in.
+  if (req.provider === "antigravity") {
+    if (!(await antigravityReady(env, orgId))) throw new SessionRefused("Connect Antigravity first: sign in with Google in Settings › AI accounts.");
+  } else if (req.provider === "codex") {
+    if (!(await codexReady(env, orgId))) throw new SessionRefused("Connect Codex first: sign in with ChatGPT in Settings › AI accounts.");
+  } else if (!(await getSecret(env, orgId, "CLAUDE_CODE_OAUTH_TOKEN"))) throw new SessionRefused("The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN).");
+  if (!(await boatConnected(env, orgId))) throw new SessionRefused("The team has not connected Boat: an owner or admin connects it in Settings.");
+  // Dorks' published base snapshot once Boat is connected (src/runtime/baseSnapshot.ts): nothing to build or wait for.
+  if (!(await teamBase(env, orgId))) throw new SessionRefused(NO_BASE);
+}
+
+export function runtimeEngine(env: RuntimeEnv): SessionEngine {
+  return {
+    async startSession(org, req) {
+      if (req.repo) {
+        const owner = await personalOwner(env, org);
+        if (owner && !(await memberLogin(env, org, owner))) throw new SessionRefused("Authorize your GitHub account in Settings › Organization before starting a repository session.");
+      }
+      await preflight(env, org, req);
+      const { setup, ...rest } = req;
+      // A local session runs on the Mac itself: no build image.
+      const buildId = req.local ? null : await resolveBuild(env, org, req.buildId, !!setup);
+      try {
+        return await startSession(env, org, { ...rest, buildId });
+      } catch (e) {
+        if (e instanceof RangeError) throw new SessionRefused(e.message);
+        throw e;
+      }
+    },
+    async sessions(org, ids) {
+      const out = new Map<string, SessionSummary>();
+      const unique = [...new Set(ids)];
+      for (let i = 0; i < unique.length; i += 90) {
+        const chunk = unique.slice(i, i + 90);
+        const { results } = await env.DB.prepare(`select id, title, state, archived, branch from runtime_sessions where org_id = ? and deleting = 0 and id in (${chunk.map(() => "?").join(", ")})`)
+          .bind(org, ...chunk)
+          .all<{ id: string; title: string; state: string; archived: number; branch: string | null }>();
+        for (const r of results) out.set(r.id, { title: r.title, state: r.state, archived: !!r.archived, branch: r.branch });
+      }
+      return out;
+    },
+  };
+}

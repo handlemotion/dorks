@@ -1,6 +1,6 @@
 # Dorks Cloud: plans, teams and identity
 
-Dorks Cloud (`handlemotion/dorks-cloud`, private) holds accounts, organizations and their sessions: its Worker runs every session
+Dorks Cloud ([`apps/cloud`](../apps/cloud/README.md)) holds accounts, organizations and their sessions: its Worker runs every session
 ([architecture](architecture.md)). This page covers plans, roles and the identity tokens the Mac app's companion checks. The relay
 protocol is in [mobile](mobile.md).
 
@@ -24,7 +24,7 @@ A downgrade keeps the owner’s hosted workspace and BYOB sandboxes, and suspend
 [docs.boat.dev/oauth-apps](https://docs.boat.dev/oauth-apps)), from the site's onboarding (Connect Boat) or the app's setup checklist
 (Sign in), both through the Worker's `POST /v1/orgs/:orgId/api/boat/sign-in`. The Worker keeps the tokens (the org secret
 `BOAT_OAUTH`), refreshes them one at a time per org, and revokes them on disconnect; a pasted API key (`BOAT_API_KEY`) still works
-as the fallback. Each organization authorizes separately, and the same Boat account can be used across organizations. The details live in dorks-cloud's `docs/org-runtime.md` ("Connect Boat").
+as the fallback. Each organization authorizes separately, and the same Boat account can be used across organizations. The Worker implements it in `apps/cloud/src/runtime/boatAuth.ts`.
 
 **Pricing** (the numbers live in one `PLAN_CONFIG` in dorks-cloud's `src/entitlements.ts`; `GET /v1/billing/plans` serves them):
 

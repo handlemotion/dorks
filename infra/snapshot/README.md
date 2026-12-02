@@ -36,7 +36,7 @@ are rebuilt.
 
 ## Building one by hand
 
-A team can use its own snapshot instead of Dorks' by saving its name (or a `bsh_` share code) as `baseSnapshotId`. It works if it
+A team can use its own snapshot instead of Dorks' by setting the org's `BOAT_SNAPSHOT` to its name or a share code. It works if it
 matches the table above. From a checkout with the [Boat CLI](https://docs.boat.dev) logged in:
 
 ```sh

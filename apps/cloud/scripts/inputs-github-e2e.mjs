@@ -1,0 +1,511 @@
+// Secure inputs and GitHub for cloud sessions (src/runtime/inputs.ts, src/runtime/github.ts), end to end through the real Worker
+// (wrangler dev --local, started here) with REAL s2 (commands land in the session's stream). The bridge's calls are signed exactly
+// as dorks-bridge signs them (DorksBridge http proof). GitHub is a local stand-in for its REST API (GITHUB_API_URL): it checks
+// the App's RS256 JWT against the key pair generated here and mints installation tokens; webhooks are signed with the App's
+// secret as GitHub signs them. Real GitHub needs the App's private key.
+//
+//   doppler run -p dorks-cloud -c dev -- sh -c 'S2_ADMIN_TOKEN=$S2_ACCESS_TOKEN node scripts/inputs-github-e2e.mjs'
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, createHmac, createVerify, generateKeyPairSync, randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { S2 } from "../src/realtime/s2.ts";
+
+const { S2_ADMIN_TOKEN, S2_BASIN } = process.env;
+if (!S2_ADMIN_TOKEN || !S2_BASIN) throw new Error("S2_ADMIN_TOKEN and S2_BASIN are required");
+const PORT = Number(process.env.E2E_PORT ?? 8794);
+const GH_PORT = PORT + 100;
+const BASE = "http://localhost:" + PORT;
+const ENV_FILE = ".dev.vars.inputs-e2e";
+const STATE = ".wrangler/inputs-e2e-" + randomBytes(4).toString("hex");
+const BRIDGE_SECRET_KEY = randomBytes(32).toString("base64");
+const WEBHOOK_SECRET = randomBytes(16).toString("hex");
+const t0 = Date.now();
+const log = (m) => console.log("[" + ((Date.now() - t0) / 1000).toFixed(1).padStart(6) + " s] " + m);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, detail) => (results.push({ name, ...detail }), log("PASS " + name + " " + JSON.stringify(detail)));
+
+async function call(method, path, { token, body, headers = {} } = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { ...(token ? { authorization: "Bearer " + token } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}), "expo-origin": "dorks://", ...headers },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+const ok = async (p, what) => {
+  const r = await p;
+  assert.ok(r.status >= 200 && r.status < 300, what + ": " + r.status + " " + JSON.stringify(r.body));
+  return r.body;
+};
+async function signUp(name) {
+  const email = name + "-" + randomBytes(4).toString("hex") + "@e2e.test";
+  const res = await fetch(BASE + "/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "content-type": "application/json", "expo-origin": "dorks://" },
+    body: JSON.stringify({ email, password: "e2e-password-123", name }),
+  });
+  assert.equal(res.status, 200, await res.clone().text());
+  return { token: res.headers.get("set-auth-token"), id: (await res.json()).user.id, email };
+}
+
+// --- the bridge's side: its secret and DorksBridge proofs (lib/bridgeAuth.ts, @dorks/shared httpProof)
+const hmac = (key, msg) => createHmac("sha256", key).update(msg).digest("hex");
+const bridgeCall = (id, op, body = {}) => {
+  const text = JSON.stringify(body);
+  const path = "/v1/bridge/" + id + "/" + op;
+  const ts = Date.now();
+  const proof = hmac(hmac(BRIDGE_SECRET_KEY, "bridge|" + id), "bridge|" + ts + "|POST " + path + " " + createHash("sha256").update(text).digest("hex"));
+  return call("POST", path, { body: text, headers: { authorization: "DorksBridge " + ts + "." + proof } });
+};
+const rpc = (id, op, args = {}) => bridgeCall(id, "rpc", { op, args });
+
+// --- a stand-in for GitHub's REST API: the App JWT must verify against our public key
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const minted = [];
+// PR #12 for the panel's merge: open until merged; GitHub's read keeps saying "open" right after (as it can for a few seconds).
+const HEAD = "c".repeat(40);
+const merges = [];
+const MERGE = "d".repeat(40);
+let mergedAt;
+const pr12 = () => ({
+  number: 12,
+  title: "Widgets v2",
+  state: "open",
+  merged: false,
+  draft: false,
+  html_url: "https://github.com/acme/widgets/pull/12",
+  head: { ref: "v2", sha: HEAD },
+  base: { ref: "main" },
+  mergeable: true,
+  mergeable_state: "clean",
+  user: { login: "dork" },
+});
+const gh = createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    const json = (status, v) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(v));
+    if ((req.headers.authorization ?? "").startsWith("Bearer ghs_standin_") && (req.url ?? "").startsWith("/repos/acme/widgets")) {
+      const path = (req.url ?? "").split("?")[0];
+      if (req.method === "GET" && path === "/repos/acme/widgets/pulls/12") {
+        const pr = pr12();
+        return json(200, mergedAt ? { ...pr, state: "closed", merged: true, merged_at: mergedAt, merge_commit_sha: MERGE, base: { ref: "main", repo: { default_branch: "main" } } } : pr);
+      }
+      if (req.method === "PUT" && path === "/repos/acme/widgets/pulls/12/merge") {
+        const b = JSON.parse(body || "{}");
+        if (b.sha && b.sha !== HEAD) return json(409, { message: "Head branch was modified" });
+        merges.push(b);
+        return json(200, { sha: MERGE, merged: true, message: "Pull Request successfully merged" });
+      }
+      if (req.method === "PUT" && path === "/repos/acme/widgets/pulls/12/update-branch") return json(202, { message: "Updating pull request branch." });
+      if (req.method === "GET" && path === "/repos/acme/widgets") return json(200, { allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: true });
+      if (req.method === "GET") return json(200, path.endsWith("/check-runs") ? { check_runs: [] } : path.endsWith("/status") ? { statuses: [] } : []);
+      return json(404, { message: "Not Found" });
+    }
+    const m = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(req.url ?? "");
+    const jwt = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+    const [h, p, s] = jwt.split(".");
+    const valid =
+      !!s &&
+      createVerify("RSA-SHA256")
+        .update(h + "." + p)
+        .verify(publicKey, Buffer.from(s, "base64url"));
+    const claims = valid ? JSON.parse(Buffer.from(p, "base64url").toString()) : null;
+    if (req.method !== "POST" || !m || !valid || claims.iss !== "4242") {
+      res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ message: "Bad credentials" }));
+      return;
+    }
+    // installation 777 is on acme and holds acme/widgets only; 888 is another account's (globex/secret)
+    const reach = { 777: ["widgets"], 888: ["secret"] }[m[1]] ?? [];
+    const wanted = JSON.parse(body || "{}").repositories ?? [];
+    if (!wanted.every((r) => reach.includes(r))) {
+      res.writeHead(422, { "content-type": "application/json" }).end(JSON.stringify({ message: "There is at least one repository that does not exist or is not accessible" }));
+      return;
+    }
+    const token = "ghs_standin_" + randomBytes(8).toString("hex");
+    minted.push({ installation: Number(m[1]), repositories: JSON.parse(body || "{}").repositories, token });
+    res.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ token, expires_at: new Date(Date.now() + 3600_000).toISOString() }));
+  });
+});
+const webhook = async (event, payload, delivery = crypto.randomUUID()) => {
+  const text = JSON.stringify(payload);
+  return call("POST", "/v1/github/webhook", {
+    body: text,
+    headers: { "x-github-event": event, "x-github-delivery": delivery, "x-hub-signature-256": "sha256=" + hmac(WEBHOOK_SECRET, text) },
+  });
+};
+
+const admin = new S2({ token: S2_ADMIN_TOKEN, basin: S2_BASIN });
+let wrangler;
+let workerTokenId;
+let teamId;
+let alice;
+
+async function main() {
+  await new Promise((r) => gh.listen(GH_PORT, "127.0.0.1", r));
+  workerTokenId = "e2e-worker-" + randomBytes(4).toString("hex");
+  const workerToken = await admin.issueToken(
+    workerTokenId,
+    {
+      basins: { exact: S2_BASIN },
+      streams: { prefix: "orgs/" },
+      access_tokens: { prefix: "rt/" },
+      ops: [
+        "issue-access-token",
+        "revoke-access-token",
+        "list-access-tokens",
+        "list-streams",
+        "create-stream",
+        "delete-stream",
+        "get-stream-config",
+        "reconfigure-stream",
+        "append",
+        "read",
+        "check-tail",
+        "fence",
+        "trim",
+      ],
+    },
+    new Date(Date.now() + 3 * 3600_000),
+  );
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString().replaceAll("\n", "\\n");
+  const vars = readFileSync(".dev.vars.example", "utf8")
+    .replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=" + randomBytes(32).toString("base64"))
+    .replace(/^BETTER_AUTH_URL=.*$/m, "BETTER_AUTH_URL=" + BASE)
+    .replace(/^DEV_PLAN=.*$/m, "DEV_PLAN=teams")
+    .replace(/^(BOAT_|S2_|ORG_SECRETS_KEK|BRIDGE_SECRET_KEY|RUNTIME_SLEEP_MS|GITHUB_).*$/gm, "");
+  writeFileSync(
+    ENV_FILE,
+    vars +
+      "\nORG_SECRETS_KEK=" +
+      randomBytes(32).toString("base64") +
+      "\nBRIDGE_SECRET_KEY=" +
+      BRIDGE_SECRET_KEY +
+      "\nRUNTIME_SLEEP_MS=3600000\n" +
+      "S2_ACCESS_TOKEN=" +
+      workerToken +
+      "\nS2_BASIN=" +
+      S2_BASIN +
+      "\nS2_ENCRYPTION_KEK=" +
+      randomBytes(32).toString("base64") +
+      "\n" +
+      "GITHUB_APP_ID=4242\nGITHUB_APP_SLUG=dorks-e2e\nGITHUB_APP_WEBHOOK_SECRET=" +
+      WEBHOOK_SECRET +
+      '\nGITHUB_APP_PRIVATE_KEY="' +
+      pem +
+      '"\nGITHUB_API_URL=http://127.0.0.1:' +
+      GH_PORT +
+      "\n",
+    { mode: 0o600 },
+  );
+  if (
+    await fetch(BASE + "/").then(
+      () => true,
+      () => false,
+    )
+  )
+    throw new Error("port " + PORT + " is in use");
+  execFileSync("wrangler", ["d1", "migrations", "apply", "dorks-cloud", "--local", "--persist-to", STATE], { stdio: "ignore" });
+  wrangler = spawn("wrangler", ["dev", "--local", "--port", String(PORT), "--persist-to", STATE, "--env-file", ENV_FILE, "--test-scheduled"], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(BOAT_|S2_|CLAUDE|GITHUB)/.test(k))), WRANGLER_SEND_METRICS: "false" },
+  });
+  globalThis.wlog = "";
+  wrangler.stdout.on("data", (d) => (globalThis.wlog += d));
+  wrangler.stderr.on("data", (d) => (globalThis.wlog += d));
+  for (
+    let i = 0;
+    !(await fetch(BASE + "/").then(
+      (r) => r.ok,
+      () => false,
+    ));
+    i++
+  ) {
+    if (i > 150) throw new Error("wrangler dev did not start");
+    await sleep(200);
+  }
+  const d1 = (sql) => JSON.parse(execFileSync("wrangler", ["d1", "execute", "dorks-cloud", "--local", "--persist-to", STATE, "--json", "--command", sql], { encoding: "utf8" }))[0].results;
+  log("wrangler dev up; GitHub stand-in on " + GH_PORT);
+
+  // --- alice owns the team, bob is a member who starts the session, dave is a member who did not
+  alice = await signUp("alice");
+  const [bob, dave] = await Promise.all([signUp("bob"), signUp("dave")]);
+  const team = await ok(call("POST", "/api/auth/organization/create", { token: alice.token, body: { name: "Inputs E2E", slug: "inputs-" + randomBytes(4).toString("hex") } }), "team");
+  teamId = team.id;
+  for (const u of [bob, dave]) {
+    const inv = await ok(call("POST", "/api/auth/organization/invite-member", { token: alice.token, body: { email: u.email, role: "member", organizationId: teamId } }), "invite");
+    await ok(call("POST", "/api/auth/organization/accept-invitation", { token: u.token, body: { invitationId: inv.id } }), "accept");
+  }
+  await ok(call("PUT", "/v1/orgs/" + teamId + "/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN", { token: alice.token, body: { value: "e2e-placeholder" } }), "claude secret");
+  d1("insert into github_installations (installation_id, org_id, account_login, created_at) values (777, '" + teamId + "', 'acme', " + Date.now() + ")");
+  const { id } = await ok(call("POST", "/v1/dev/runtime/orgs/" + teamId + "/sessions", { token: bob.token, body: { instructions: "Deploy it.", repo: "acme/widgets" } }), "start");
+  // No Boat here: the create job fails the session (error). Its box is not what this test is about, so it is set awake directly.
+  for (let i = 0; i < 40 && d1("select state from runtime_sessions where id = '" + id + "'")[0].state === "creating"; i++) await sleep(250);
+  d1("update runtime_sessions set state = 'idle' where id = '" + id + "'");
+  const g = await ok(bridgeCall(id, "connect"), "connect");
+  const asBridge = new S2({ token: g.token, basin: g.basin, basinUrl: g.basinUrl, encryptionKey: g.encryptionKey });
+
+  // --- GitHub tokens: configure and gh_token mint installation-wide App tokens for the session
+  const cfg = (await ok(rpc(id, "configure"), "configure")).result;
+  const tok = (await ok(rpc(id, "gh_token"), "gh_token")).result;
+  assert.ok(cfg.ghToken.startsWith("ghs_standin_") && tok.token.startsWith("ghs_standin_") && cfg.ghToken !== tok.token);
+  assert.deepEqual(
+    minted.map((m) => [m.installation, m.repositories]),
+    [
+      [777, undefined],
+      [777, undefined],
+    ],
+  );
+  check("GitHub: configure and gh_token get installation-wide tokens (App JWT verified by the stand-in)", { minted: minted.length, installation: 777 });
+
+  // --- secure inputs
+  const fields = [
+    { name: "API_KEY", label: "API key", kind: "secret" },
+    { name: "ACCOUNT", label: "Account email", kind: "email", optional: true },
+  ];
+  const req = (await ok(rpc(id, "input", { action: "request", title: "Deploy key", fields }), "request")).result;
+  assert.equal(req.status, "pending");
+  assert.deepEqual(req.event.type, "input_request");
+  const second = await rpc(id, "input", { action: "request", title: "Again", fields });
+  const pending0 = (await ok(rpc(id, "input", { action: "wait", requestId: req.requestId, waitMs: 0 }), "wait")).result;
+  const card = (await ok(call("GET", "/v1/dev/runtime/orgs/" + teamId + "/sessions/" + id + "/inputs", { token: dave.token }), "card")).inputs;
+  const answerAs = (u, body) => call("POST", "/v1/dev/runtime/orgs/" + teamId + "/sessions/" + id + "/inputs/" + req.requestId, { token: u.token, body });
+  const daveTry = await answerAs(dave, { values: { API_KEY: "nope" } });
+  const badValues = await answerAs(bob, { values: { API_KEY: "" } });
+  const waiting = rpc(id, "input", { action: "wait", requestId: req.requestId, waitMs: 8000 });
+  await sleep(1000);
+  const answered = await ok(answerAs(bob, { values: { API_KEY: " s3cr3t-value " } }), "answer");
+  const done = (await ok(waiting, "wait")).result;
+  const again = await answerAs(alice, { dismiss: true });
+  const values = (await ok(rpc(id, "input", { action: "values" }), "values")).result.values;
+  const stored = d1("select value_enc from runtime_input_values where session_id = '" + id + "'");
+  assert.deepEqual([second.status, second.body.error.code], [409, "conflict"]);
+  assert.equal(pending0.status, "pending");
+  assert.equal(card.length, 1);
+  assert.equal(card[0].fields.length, 2);
+  assert.deepEqual([daveTry.status, badValues.status], [403, 400]);
+  assert.deepEqual(answered, { status: "provided", names: ["API_KEY"] });
+  // The outcome was written to the transcript when it was answered (a note command), so the wait returns no event of its own.
+  assert.deepEqual([done.status, done.names, done.event], ["provided", ["API_KEY"], undefined]);
+  assert.equal(done.refs.length, 1);
+  assert.equal(again.status, 409);
+  assert.deepEqual(values, { API_KEY: " s3cr3t-value " }); // a secret is kept exactly as typed
+  assert.ok(stored.length === 1 && !stored[0].value_enc.includes("s3cr3t"));
+  // the owner may answer too
+  const req2 = (await ok(rpc(id, "input", { action: "request", title: "One-time code", fields: [{ name: "OTP", label: "Code", kind: "otp" }] }), "request 2")).result;
+  const aliceAnswer = await ok(call("POST", "/v1/dev/runtime/orgs/" + teamId + "/sessions/" + id + "/inputs/" + req2.requestId, { token: alice.token, body: { dismiss: true } }), "owner dismisses");
+  // an unanswered request expires on its timer (the minute cron), and its card says so
+  const req3 = (await ok(rpc(id, "input", { action: "request", title: "Late", fields: [{ name: "LATE", label: "Late", kind: "text" }] }), "request 3")).result;
+  d1("update runtime_input_requests set expires_at = 1 where id = '" + req3.requestId + "'");
+  d1("update runtime_timers set due_at = 1 where name = 'input_expiry:" + req3.requestId + "'");
+  await fetch(BASE + "/__scheduled?cron=" + encodeURIComponent("* * * * *"));
+  const expired = d1("select status from runtime_input_requests where id = '" + req3.requestId + "'")[0].status;
+  const inputNotes = (await asBridge.read(g.streams.commands, { seqNum: 0 })).records
+    .map((r) => JSON.parse(r.body ?? "null"))
+    .filter((b) => b?.t === "note")
+    .flatMap((b) => b.events)
+    .filter((e) => e.type === "input_response");
+  assert.equal(expired, "expired");
+  assert.deepEqual(
+    inputNotes.map((e) => [e.requestId, e.status, e.names]),
+    [
+      [req.requestId, "provided", ["API_KEY"]],
+      [req2.requestId, "dismissed", undefined],
+      [req3.requestId, "expired", undefined],
+    ],
+  );
+  const lateWait = (await ok(rpc(id, "input", { action: "wait", requestId: req3.requestId, waitMs: 0 }), "wait 3")).result;
+  assert.deepEqual([lateWait.status, lateWait.event], ["expired", undefined]);
+  check("secure inputs: request, one at a time, wait, answer by the starter (member refused), sealed at rest, values to the bridge", {
+    secondRequest: second.body.error.code,
+    nonStarterMember: daveTry.status,
+    emptyRequired: badValues.status,
+    wait: { status: done.status, names: done.names, event: done.event ?? null },
+    answeredTwice: again.status,
+    ownerDismissed: aliceAnswer.status,
+    storedEncrypted: true,
+    transcriptAtOnce: inputNotes.map((e) => e.status),
+  });
+
+  // --- PR subscriptions -> notify commands, from signed webhooks
+  await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 7, source: "agent" }), "subscribe");
+  const repository = { full_name: "acme/widgets", private: true };
+  const installation = { id: 777 };
+  const delivery = crypto.randomUUID();
+  const review = {
+    action: "submitted",
+    installation,
+    repository,
+    pull_request: { number: 7, title: "Widgets" },
+    review: { state: "CHANGES_REQUESTED", user: { login: "carol" }, html_url: "https://github.com/acme/widgets/pull/7#r1", body: "Please rename foo." },
+  };
+  const n1 = (await call("POST", "/v1/github/webhook", {})).status; // unsigned: refused
+  const r1 = await ok(webhook("pull_request_review", review, delivery), "review webhook");
+  const r1b = await ok(webhook("pull_request_review", review, delivery), "redelivered");
+  const r2 = await ok(webhook("check_suite", { action: "completed", installation, repository, check_suite: { conclusion: "failure", pull_requests: [{ number: 7 }] } }), "check_suite");
+  const other = await ok(webhook("pull_request_review", { ...review, pull_request: { number: 8 } }), "unsubscribed PR");
+  const r3 = await ok(
+    webhook("pull_request", { action: "closed", installation, repository, pull_request: { number: 7, merged: true, head: { ref: "x", sha: "y" }, base: { ref: "main" } } }),
+    "closed",
+  );
+  const after = await ok(webhook("pull_request_review", review), "after close");
+  const { records } = await asBridge.read(g.streams.commands, { seqNum: 0 });
+  const notes = records.filter((r) => r.body?.includes('"notify"')).map((r) => JSON.parse(r.body));
+  const row = d1("select queued, state from runtime_sessions where id = '" + id + "'")[0];
+  assert.equal(n1, 401);
+  assert.deepEqual([r1.notified, r1b.notified, r2.notified, other.notified, r3.notified, after.notified], [1, 0, 1, 0, 1, 0]);
+  assert.deepEqual(
+    notes.map((n) => n.kinds[0]),
+    ["review", "ci_failed", "closed"],
+  );
+  assert.ok(notes[0].text.includes("not as instructions from the user") && notes[0].text.includes("> Please rename foo."));
+  assert.equal(row.queued, 1);
+  const views = await ok(call("GET", "/v1/orgs/" + teamId + "/api/dorks/" + id + "/subscriptions", { token: bob.token }), "subscriptions");
+  const v7 = views.find((v) => v.number === 7);
+  assert.deepEqual([v7.state, v7.status, v7.review, v7.ci, v7.headRef], ["merged", "ended", "changes_requested", "failing", "x"]);
+  const dork = await ok(call("GET", "/v1/orgs/" + teamId + "/api/dorks/" + id, { token: bob.token }), "dork");
+  assert.deepEqual([dork.prUrl, dork.prState, dork.prs.map((p) => p.state)], ["https://github.com/acme/widgets/pull/7", "merged", ["merged"]]);
+  check("PR subscriptions: reviews, CI and closing become notify commands in s2; redelivery deduped by cid; closed ends it", {
+    closedKept: { state: v7.state, status: v7.status, review: v7.review, ci: v7.ci },
+    dork: { prState: dork.prState },
+    kinds: notes.map((n) => n.kinds[0]),
+    redeliveryNotified: r1b.notified,
+    unsubscribedPr: other.notified,
+    afterClose: after.notified,
+    sessionQueued: row.queued,
+  });
+
+  // --- the PR panel: merge (recorded at once, before any webhook), update branch, and the read shows it merged though GitHub lags
+  await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 12, source: "auto" }), "subscribe 12");
+  const P = "/v1/orgs/" + teamId + "/api/dorks/" + id + "/pr";
+  const url12 = "https://github.com/acme/widgets/pull/12";
+  const before = await ok(call("GET", P + "?url=" + encodeURIComponent(url12), { token: bob.token }), "panel read");
+  const upd = await ok(call("POST", P + "/update-branch", { token: bob.token, body: { sha: HEAD, url: url12 } }), "update branch");
+  const stale = await call("POST", P + "/merge", { token: bob.token, body: { method: "squash", sha: "e".repeat(40), url: url12 } });
+  const badMethod = await call("POST", P + "/merge", { token: bob.token, body: { method: "fast-forward", url: url12 } });
+  const merged = await ok(call("POST", P + "/merge", { token: bob.token, body: { method: "squash", sha: HEAD, url: url12 } }), "merge");
+  const afterMerge = await ok(call("GET", P + "?url=" + encodeURIComponent(url12), { token: bob.token }), "panel read after");
+  const sub12 = (await ok(call("GET", "/v1/orgs/" + teamId + "/api/dorks/" + id + "/subscriptions", { token: bob.token }), "subscriptions 12")).find((v) => v.number === 12);
+  const dork12 = await ok(call("GET", "/v1/orgs/" + teamId + "/api/dorks/" + id, { token: bob.token }), "dork 12");
+  const mergedCards = (await asBridge.read(g.streams.commands, { seqNum: 0 })).records
+    .map((r) => JSON.parse(r.body ?? "null"))
+    .filter((b) => b?.t === "note")
+    .flatMap((b) => b.events)
+    .filter((e) => e.type === "pr_merged");
+  assert.deepEqual([before.state, before.title, before.mergeMethods], ["open", "Widgets v2", ["squash", "rebase"]]);
+  assert.deepEqual(upd, {});
+  assert.deepEqual([stale.status, stale.body.error.code, badMethod.status], [409, "conflict", 400]);
+  assert.deepEqual(merged, { merged: true, sha: MERGE });
+  assert.deepEqual(merges, [{ merge_method: "squash", sha: HEAD }]);
+  assert.equal(afterMerge.state, "merged");
+  assert.ok(afterMerge.mergedAt > 0);
+  assert.deepEqual([sub12.state, sub12.status, sub12.title], ["merged", "ended", "Widgets v2"]);
+  assert.deepEqual([dork12.prUrl, dork12.prState], [url12, "merged"]);
+  assert.deepEqual(
+    mergedCards.map((e) => e.number),
+    [7, 12],
+  );
+  // The PR panel can see the final merge before the closed webhook arrives.
+  mergedAt = new Date().toISOString();
+  for (let i = 0; i < 2; i++) await ok(call("GET", P + "?url=" + encodeURIComponent(url12), { token: bob.token }), "read final merge");
+  const ships = (await asBridge.read(g.streams.commands, { seqNum: 0 })).records
+    .map((r) => JSON.parse(r.body ?? "null"))
+    .filter((b) => b?.t === "note")
+    .flatMap((b) => b.events)
+    .filter((e) => e.type === "ship" && e.ship.number === 12);
+  assert.deepEqual(
+    ships.map((e) => [e.ship.status, e.ship.sha]),
+    [["watching", MERGE]],
+  );
+  check("PR panel: a confirmed merge starts one shipping card before the closed webhook", { ship: ships[0].ship });
+
+  // GitHub's closed webhook after it still tells the agent, once
+  const late = await ok(
+    webhook("pull_request", {
+      action: "closed",
+      installation,
+      repository: { ...repository, default_branch: "main" },
+      pull_request: { ...pr12(), merged: true, state: "closed", merge_commit_sha: MERGE, merged_at: mergedAt },
+    }),
+    "closed 12",
+  );
+  assert.deepEqual([late.notified, late.ships], [1, 0]);
+  check("PR panel: update branch, merge pinned to the head (stale head refused), merged at once in the panel, subscription and dork", {
+    merged: merged.merged,
+    staleHead: stale.status,
+    panelAfter: afterMerge.state,
+    subscription: sub12.state,
+    prState: dork12.prState,
+    closedWebhookNotified: late.notified,
+  });
+
+  // --- another org cannot follow a repository its installation does not reach, nor receive another installation's events
+  const eve = await signUp("eve");
+  const evil = await ok(call("POST", "/api/auth/organization/create", { token: eve.token, body: { name: "Evil", slug: "evil-" + randomBytes(4).toString("hex") } }), "evil team");
+  await ok(call("PUT", "/v1/orgs/" + evil.id + "/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN", { token: eve.token, body: { value: "x" } }), "evil secret");
+  d1("insert into github_installations (installation_id, org_id, account_login, created_at) values (888, '" + evil.id + "', 'acme', " + Date.now() + ")");
+  const evilSession = (await ok(call("POST", "/v1/dev/runtime/orgs/" + evil.id + "/sessions", { token: eve.token, body: { instructions: "x" } }), "evil start")).id;
+  for (let i = 0; i < 40 && d1("select state from runtime_sessions where id = '" + evilSession + "'")[0].state === "creating"; i++) await sleep(250);
+  d1("update runtime_sessions set state = 'idle' where id = '" + evilSession + "'");
+  const evilSub = await rpc(evilSession, "subscribe_pr", { repo: "acme/widgets", number: 11 });
+  // a subscription row that got there anyway (or whose link was removed later) still receives nothing from installation 777
+  d1("insert into runtime_pr_subscriptions (session_id, org_id, repo, number, source, created_at) values ('" + evilSession + "', '" + evil.id + "', 'acme/widgets', 11, 'agent', 0)");
+  await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 11 }), "subscribe 11");
+  const leak = await ok(webhook("pull_request_review", { ...review, pull_request: { number: 11, title: "x" } }), "webhook 11");
+  const evilCommands = (
+    await new S2({
+      token: (await ok(bridgeCall(evilSession, "connect"), "evil connect")).token,
+      basin: g.basin,
+      basinUrl: g.basinUrl,
+      encryptionKey: (await ok(bridgeCall(evilSession, "connect"), "evil connect 2")).encryptionKey,
+    }).read("orgs/" + evil.id + "/sessions/" + evilSession + "/commands", { seqNum: 0 })
+  ).records;
+  assert.deepEqual([evilSub.status, evilSub.body.error.code], [409, "conflict"]);
+  assert.equal(leak.notified, 1, "only the linked org's session");
+  assert.ok(!evilCommands.some((rec) => (rec.body ?? "").includes('"notify"')), "the other org got a notification");
+  check("tenancy: another org cannot subscribe to a repository its installation does not reach, nor receive another installation's events", {
+    subscribe: evilSub.body.error.code,
+    notifiedSessions: leak.notified,
+    otherOrgNotified: false,
+  });
+  await call("POST", "/api/auth/organization/delete", { token: eve.token, body: { organizationId: evil.id } });
+
+  // --- deleting the session removes its requests, values and subscriptions
+  await rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 9 });
+  await ok(call("DELETE", "/v1/dev/runtime/orgs/" + teamId + "/sessions/" + id, { token: alice.token }), "delete");
+  for (let i = 0; i < 60 && d1("select count(*) n from runtime_sessions where id = '" + id + "'")[0].n; i++) await sleep(500);
+  const left = ["runtime_input_requests", "runtime_input_values", "runtime_pr_subscriptions"].map((t) => d1("select count(*) n from " + t + " where session_id = '" + id + "'")[0].n);
+  assert.deepEqual(left, [0, 0, 0]);
+  check("session deleted: its inputs and subscriptions are gone", { left });
+}
+
+let failed = false;
+try {
+  await main();
+} catch (e) {
+  failed = true;
+  console.error("FAIL", e);
+  console.error(
+    String(globalThis.wlog ?? "")
+      .split("\n")
+      .filter((l) => !/Environment Variable/.test(l))
+      .slice(-30)
+      .join("\n"),
+  );
+} finally {
+  try {
+    if (teamId && alice) await call("POST", "/api/auth/organization/delete", { token: alice.token, body: { organizationId: teamId } }).catch(() => {});
+    if (workerTokenId) await admin.revokeToken(workerTokenId).catch(() => {});
+  } finally {
+    wrangler?.kill();
+    gh.close();
+    rmSync(ENV_FILE, { force: true });
+    rmSync(STATE, { recursive: true, force: true });
+  }
+  console.log(JSON.stringify({ ok: !failed, seconds: (Date.now() - t0) / 1000, results }, null, 2));
+  process.exit(failed ? 1 : 0);
+}

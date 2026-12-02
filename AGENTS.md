@@ -1,6 +1,6 @@
 # Contributor and agent notes
 
-Start with [docs/development.md](docs/development.md) (layout, dev loop, tests) and [docs/architecture.md](docs/architecture.md) (the contract between the dorks-cloud Worker, web, bridge, the Mac app's companion and desktop shell). For any UI work, read [DESIGN.md](DESIGN.md) first: the layout, spacing, components and checks the app's design follows.
+Start with [docs/development.md](docs/development.md) (layout, dev loop, tests) and [docs/architecture.md](docs/architecture.md) (the contract between the Worker, web, bridge, the Mac app's companion and desktop shell). For any UI work, read [DESIGN.md](DESIGN.md) first: the layout, spacing, components and checks the app's design follows.
 
 ## Keep the conversation out of the repo
 
@@ -23,9 +23,9 @@ A PR that changes what users get in the app adds a changeset (`pnpm changeset`, 
 
 ## Running things
 
-Test changes against running servers, not only unit tests. Sessions run on the dorks-cloud Worker (`handlemotion/dorks-cloud`); `apps/server` is only the Mac app's companion (Dorks Cloud sign-in, the relay link, local access, local sessions' boxes).
+Test changes against running servers, not only unit tests. Sessions run on the Worker in `apps/cloud`. For Worker bindings, local setup and HTTP checks, read [apps/cloud/README.md](apps/cloud/README.md).
 
-- `pnpm dev` runs the companion plus the web app against a local Worker (`http://localhost:8787`, `pnpm dev` in dorks-cloud; `DORKS_CLOUD_URL` picks another). Data in `.dev-data`, delete it for a clean start. It prints the URL to open, with the dev owner token in it.
+- `pnpm dev:cloud` runs the local Worker on port 8787 after setup. `pnpm dev` runs the companion and web app against it (`DORKS_CLOUD_URL` picks another Worker). Data in `.dev-data`, delete it for a clean start. It prints the URL to open, with the dev owner token in it.
 - Web against an in-memory mock server: `pnpm dev:mock`. Desktop shell: `pnpm dev:desktop`.
 - For a throwaway companion that cannot collide with another one, set `DORKS_DATA_DIR=<temp dir>` and `DORKS_UI_PORT=0`; it prints one JSON `ready` line with the UI URL.
 - `pnpm check` checks formatting and lints the workspace (Vite+, `vp check`; `pnpm fmt` fixes formatting), including [`@shadcn/lint`](https://github.com/shadcn-ui/lint)'s design-system rules registered in `vite.config.ts` (after UI changes, fix every `shadcn(...)` error it reports); `pnpm test` runs every package.

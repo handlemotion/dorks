@@ -10,7 +10,7 @@ Run coding agents in your own [Boat](https://boat.dev) sandboxes. Dorks hosts yo
 
 ## How it works
 
-The Dorks Cloud Worker runs each organization’s workspace and starts sessions in that organization’s Boat account. The bridge inside each sandbox drives the agent and streams its transcript back to the workspace. The Mac app uses a loopback companion for its hosted account and API connection. The iPhone app connects to Dorks Cloud directly.
+The [Dorks Cloud Worker](apps/cloud/README.md) runs each organization’s workspace and starts sessions in that organization’s Boat account. The bridge inside each sandbox drives the agent and streams its transcript back to the workspace. The Mac app uses a loopback companion for its hosted account and API connection. The iPhone app connects to Dorks Cloud directly.
 
 Read [docs/architecture.md](docs/architecture.md) for the wire protocols and [SECURITY.md](SECURITY.md) for vulnerability reporting.
 

@@ -1,0 +1,246 @@
+// What a cloud session knows about the PRs it follows (runtime_pr_subscriptions): the last state the GitHub App's webhooks and the
+// PR panel's reads showed, kept after the PR merges or closes (status ended) so the panel, the subscription list and the sidebar
+// show how it ended. This file is the pure part (tested in test/runtime/pr-state.test.ts); prStore.ts reads and writes D1. apps/server's poller keeps the same fields (pr_subscriptions); here they come from events, not polling.
+import type { SessionPr, SubscriptionView } from "@dorks/shared";
+
+export type PrStateName = "open" | "closed" | "merged";
+export type CiState = "unknown" | "pending" | "passing" | "failing";
+export type ReviewState = "none" | "commented" | "changes_requested" | "approved";
+
+export type SubRow = {
+  session_id: string;
+  org_id: string;
+  repo: string;
+  number: number;
+  source: string;
+  status: string;
+  state: PrStateName;
+  ci: CiState;
+  review: ReviewState;
+  mergeable: number | null;
+  title: string | null;
+  head_ref: string | null;
+  base_ref: string | null;
+  head_sha: string | null;
+  merged_at: number | null;
+  created_at: number;
+};
+
+/**
+ * What one event says about a PR. `ciHard`: the CI state replaces a failure on the same head (a full read, a re-run); without it
+ * a passing or pending report does not hide a failure another check reported. `reviewSoft`: a comment-only review does not
+ * replace an approval or a change request.
+ */
+export type PrPatch = {
+  title?: string;
+  headRef?: string;
+  baseRef?: string;
+  headSha?: string;
+  mergeable?: boolean | null;
+  state?: PrStateName;
+  mergedAt?: number;
+  /** Confirmed merge commit, only when the PR targets the repository's default branch. */
+  mergeSha?: string;
+  ci?: CiState;
+  ciHard?: boolean;
+  review?: ReviewState;
+  reviewSoft?: boolean;
+};
+
+type Fields = Pick<SubRow, "status" | "state" | "ci" | "review" | "mergeable" | "title" | "head_ref" | "base_ref" | "head_sha" | "merged_at">;
+const FIELDS: (keyof Fields)[] = ["status", "state", "ci", "review", "mergeable", "title", "head_ref", "base_ref", "head_sha", "merged_at"];
+
+/** A subscription's fields after a patch. A merge is final: a late or stale "open" never undoes it. */
+export function nextState(row: Fields, p: PrPatch, now = Date.now()): Fields {
+  const n: Fields = { ...row };
+  if (p.headSha && p.headSha !== row.head_sha) {
+    // A new head: CI and mergeability were about the old one.
+    if (row.head_sha) ((n.ci = "unknown"), (n.mergeable = null));
+    n.head_sha = p.headSha;
+  }
+  if (p.title) n.title = p.title.slice(0, 300);
+  if (p.headRef) n.head_ref = p.headRef;
+  if (p.baseRef) n.base_ref = p.baseRef;
+  if (p.mergeable !== undefined) n.mergeable = p.mergeable === null ? null : p.mergeable ? 1 : 0;
+  if (p.state && !(n.state === "merged" && p.state !== "merged")) {
+    n.state = p.state;
+    if (p.state === "merged") n.merged_at = row.merged_at ?? p.mergedAt ?? now;
+    n.status = p.state === "open" ? (row.status === "ended" ? "active" : row.status) : "ended";
+  }
+  if (p.ci && (p.ciHard || p.ci === "failing" || n.ci !== "failing")) n.ci = p.ci;
+  if (p.review && !(p.reviewSoft && n.review !== "none")) n.review = p.review;
+  return n;
+}
+
+type User = { login?: string } | null | undefined;
+type Pr = {
+  number: number;
+  title?: string;
+  state?: string;
+  merged?: boolean;
+  merged_at?: string | null;
+  merge_commit_sha?: string | null;
+  mergeable?: boolean | null;
+  head?: { ref?: string; sha?: string };
+  base?: { ref?: string; repo?: { default_branch?: string } };
+};
+export type PrPayload = {
+  action?: string;
+  repository?: { full_name?: string };
+  pull_request?: Pr;
+  review?: { state?: string; user?: User };
+  check_suite?: { conclusion?: string | null; head_sha?: string; pull_requests?: { number: number }[] };
+  check_run?: { conclusion?: string | null; head_sha?: string; pull_requests?: { number: number }[] };
+};
+
+const PASSED = ["success", "neutral", "skipped"];
+const ms = (v: unknown) => {
+  const t = typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isNaN(t) ? undefined : t;
+};
+
+/** A pull_request object (a webhook's, or the REST read's) as a patch. */
+export function patchOfPr(pr: Pr): PrPatch {
+  const merged = pr.merged === true || !!pr.merged_at;
+  const baseRef = pr.base?.ref;
+  const mergeSha = merged && baseRef && baseRef === pr.base?.repo?.default_branch ? pr.merge_commit_sha || undefined : undefined;
+  return {
+    title: pr.title || undefined,
+    headRef: pr.head?.ref || undefined,
+    baseRef: baseRef || undefined,
+    headSha: pr.head?.sha || undefined,
+    ...(typeof pr.mergeable === "boolean" ? { mergeable: pr.mergeable } : {}),
+    state: merged ? "merged" : pr.state === "closed" ? "closed" : "open",
+    ...(merged ? { mergedAt: ms(pr.merged_at) } : {}),
+    ...(mergeSha ? { mergeSha } : {}),
+  };
+}
+
+/** What a webhook says about the state of PRs: which ones, and the patch. Null for events that change none of it. */
+export function prPatchOf(name: string, p: PrPayload): { repo: string; numbers: number[]; patch: PrPatch } | null {
+  const repo = p.repository?.full_name?.toLowerCase();
+  if (!repo) return null;
+  if (name === "pull_request" && p.pull_request) return { repo, numbers: [p.pull_request.number], patch: patchOfPr(p.pull_request) };
+  if (name === "pull_request_review" && p.pull_request && p.review) {
+    const st = (p.review.state ?? "").toLowerCase();
+    if (p.action === "dismissed") return { repo, numbers: [p.pull_request.number], patch: { review: "none" } };
+    if (p.action !== "submitted") return null;
+    const review: ReviewState | null = st === "approved" ? "approved" : st === "changes_requested" ? "changes_requested" : st === "commented" ? "commented" : null;
+    return review ? { repo, numbers: [p.pull_request.number], patch: { review, reviewSoft: review === "commented" } } : null;
+  }
+  const check = name === "check_suite" ? p.check_suite : name === "check_run" ? p.check_run : undefined;
+  if (check?.pull_requests?.length) {
+    const numbers = check.pull_requests.map((x) => x.number);
+    const headSha = check.head_sha || undefined;
+    if (p.action === "completed") {
+      // One run or suite passing says nothing about the others: CI passes on a full read of the head's checks (refreshPr, which
+      // a completed suite asks for: refreshOf), so a `ready` never goes out while another suite still runs.
+      if (PASSED.includes(check.conclusion ?? "")) return null;
+      return { repo, numbers, patch: { headSha, ci: "failing" } };
+    }
+    if (p.action === "requested" || p.action === "rerequested" || p.action === "created")
+      return { repo, numbers, patch: { headSha, ci: "pending", ciHard: name === "check_suite" || p.action === "rerequested" } };
+  }
+  return null;
+}
+
+/**
+ * Which followed PRs a webhook asks the Worker to read again from GitHub (refreshPr), because what it says is not in its payload:
+ * - a PR's own push, reopen or base edit: its mergeability (GitHub computes it after the event, so the payload has none yet);
+ * - a merge into a branch, or a push to it: every open PR on that base, which may conflict now (`base`; `except` is the PR that merged);
+ * - a completed check suite or workflow run: the head's whole CI, which decides passing and `ready`.
+ * `settle`: GitHub still answers the old mergeability for a moment after the base moved, so the first read waits.
+ */
+export type Refresh = { repo: string; numbers?: number[]; base?: string; except?: number; checks?: boolean; settle?: boolean };
+type RefreshPayload = PrPayload & {
+  ref?: string;
+  deleted?: boolean;
+  pull_request?: Pr & { base?: { ref?: string } };
+  workflow_run?: { pull_requests?: { number: number }[] };
+};
+
+export function refreshOf(name: string, p: RefreshPayload): Refresh | null {
+  const repo = p.repository?.full_name?.toLowerCase();
+  if (!repo) return null;
+  const pr = p.pull_request;
+  if (name === "pull_request" && pr) {
+    if (p.action === "closed") return pr.merged || pr.merged_at ? (pr.base?.ref ? { repo, base: pr.base.ref, except: pr.number, settle: true } : null) : null;
+    if (["opened", "reopened", "synchronize", "edited", "ready_for_review"].includes(p.action ?? "")) return { repo, numbers: [pr.number] };
+    return null;
+  }
+  if (name === "push" && p.ref?.startsWith("refs/heads/") && !p.deleted) return { repo, base: p.ref.slice("refs/heads/".length), settle: true };
+  const done = name === "check_suite" ? p.check_suite : name === "workflow_run" ? p.workflow_run : undefined;
+  if (done?.pull_requests?.length && p.action === "completed") return { repo, numbers: done.pull_requests.map((x) => x.number), checks: true };
+  return null;
+}
+
+export type Transition = { kind: "conflict" | "base_changed" | "ready"; summary: string; key: string };
+const isReady = (r: Fields) => r.ci === "passing" && r.review === "approved" && !!r.head_sha;
+
+/**
+ * What the agent hears about when a followed PR's state moves (apps/server's githubIngest): it stopped merging cleanly into its base
+ * (`conflict`, once per head: a push that does not resolve it is told again), its base branch changed (`base_changed`, a stack
+ * parent merged), or CI is green and it is approved (`ready`, once per head). Only for an open PR the session still follows. `key`
+ * makes the command id, so two reads that saw the same move are one notification.
+ */
+export function transitionsOf(row: Fields, n: Fields): Transition[] {
+  if (n.state !== "open" || n.status !== "active") return [];
+  const out: Transition[] = [];
+  const head = n.head_sha?.slice(0, 12) ?? "";
+  if (row.base_ref && n.base_ref && row.base_ref !== n.base_ref)
+    out.push({ kind: "base_changed", summary: `The base branch changed from ${row.base_ref} to ${n.base_ref}.`, key: `base:${n.base_ref}:${head}` });
+  if (n.mergeable === 0 && row.mergeable !== 0)
+    out.push({ kind: "conflict", summary: `The PR no longer merges cleanly into ${n.base_ref ?? "its base"}${head ? ` (head ${head.slice(0, 7)})` : ""}.`, key: `conflict:${head}` });
+  if (isReady(n) && !(isReady(row) && row.head_sha === n.head_sha)) out.push({ kind: "ready", summary: `CI passed on ${head.slice(0, 7)} and the PR is approved.`, key: `ready:${head}` });
+  return out;
+}
+
+export const prUrl = (repo: string, number: number) => `https://github.com/${repo}/pull/${number}`;
+export const changed = (a: Fields, b: Fields) => FIELDS.some((k) => a[k] !== b[k]);
+
+/** The review state a PR's reviews add up to: each reviewer's latest decision (apps/server's ReviewState). */
+export function reviewOf(reviews: { login: string; state: string; at: number }[]): ReviewState {
+  const latest = new Map<string, string>();
+  for (const r of [...reviews].sort((a, b) => a.at - b.at))
+    if (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED" || !latest.has(r.login)) latest.set(r.login, r.state);
+  const states = [...latest.values()];
+  if (states.includes("CHANGES_REQUESTED")) return "changes_requested";
+  if (states.includes("APPROVED")) return "approved";
+  return states.includes("COMMENTED") ? "commented" : "none";
+}
+
+/** apps/server's SubscriptionView for a row. */
+export const subscriptionView = (r: SubRow): SubscriptionView => ({
+  repo: r.repo,
+  number: r.number,
+  url: prUrl(r.repo, r.number),
+  ...(r.title ? { title: r.title } : {}),
+  ...(r.head_ref ? { headRef: r.head_ref } : {}),
+  ...(r.base_ref ? { baseRef: r.base_ref } : {}),
+  ...(r.head_sha ? { headSha: r.head_sha } : {}),
+  source: r.source === "agent" || r.source === "user" ? r.source : "auto",
+  status: r.status === "ended" ? "ended" : r.status === "stalled" ? "stalled" : "active",
+  ci: r.ci,
+  review: r.review,
+  mergeable: r.mergeable === null ? null : r.mergeable === 1,
+  ciFixAttempts: 0,
+  state: r.state,
+});
+
+/** The session's headline PR: the latest it opened itself, else the latest it follows (the PR panel's default, pullRequest.ts). */
+export const headline = (rows: SubRow[]) => [...rows].sort((a, b) => Number(a.source !== "auto") - Number(b.source !== "auto") || b.created_at - a.created_at)[0];
+
+/** The dork view's PR fields (apps/server's dorkView: prUrl, prState, prs). */
+export function prFields(rows: SubRow[]): { prUrl?: string; prState?: PrStateName; prs?: SessionPr[] } {
+  if (!rows.length) return {};
+  const head = headline(rows)!;
+  const prs: SessionPr[] = rows.map((r) => ({
+    repo: r.repo,
+    number: r.number,
+    url: prUrl(r.repo, r.number),
+    ...(r.title ? { title: r.title } : {}),
+    state: r.state,
+    ...(r.state === "open" && r.mergeable === 0 ? { conflict: true as const } : {}),
+  }));
+  return { prUrl: prUrl(head.repo, head.number), prState: head.state, prs };
+}

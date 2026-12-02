@@ -1,0 +1,60 @@
+# Copy to .dev.vars for "wrangler dev". Generate the secret with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=http://localhost:8787
+# Only for Apple's web redirect flow; the app's native ID-token sign-in does not use it.
+APPLE_CLIENT_SECRET=
+# Allow exp:// origins (Expo Go / dev client)
+DEV=1
+# Browser origin allowed to sign in and request a desktop handoff.
+DORKS_WEB_ORIGIN=http://localhost:4321
+# Google OAuth client. Redirect URI: <BETTER_AUTH_URL>/api/auth/callback/google.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Stripe TEST mode (billing). Unset: billing routes answer 503 and every org is on Dorks Local (or DEV_PLAN).
+# Then run: node --env-file=.dev.vars scripts/stripe-setup.mjs (creates the Teams product and its monthly and yearly prices).
+STRIPE_SECRET_KEY=
+# The signing secret "stripe listen --forward-to localhost:8787/api/auth/stripe/webhook" prints (whsec_...).
+STRIPE_WEBHOOK_SECRET=
+# Email + password sign-in, for the simulator and scripts/smoke.mjs. Never set in production.
+DEV_PASSWORD_SIGNIN=1
+# Local only (needs DEV=1 and no STRIPE_SECRET_KEY): every org without a subscription is on this plan: local or teams.
+# teams lets scripts/smoke.mjs exercise the team checks.
+DEV_PLAN=teams
+# Use only for a local Boat stand-in (scripts/smoke.mjs starts one on this port).
+BOAT_API_URL=http://127.0.0.1:8789/api/v1
+BOAT_API_KEY=boat_fake_local
+BOAT_ORG=
+# Optional Boat OAuth app. Redirect URI: <BETTER_AUTH_URL>/v1/boat/callback.
+BOAT_OAUTH_CLIENT_ID=
+BOAT_OAUTH_CLIENT_SECRET=
+# Realtime (src/realtime, docs/realtime.md): s2.dev. Unset: the realtime routes answer 412 not_configured.
+S2_ACCESS_TOKEN=
+S2_BASIN=
+S2_ACCOUNT_URL=
+S2_BASIN_URL=
+# Optional server-wide base snapshot. Each org can also set its own BOAT_SNAPSHOT.
+CLOUD_BOAT_SNAPSHOT=
+BOAT_BASE_SHARE=
+# Only for a basin with stream_cipher (aegis-256): per-session keys are derived from it. openssl rand -base64 32
+S2_ENCRYPTION_KEK=
+# Transcript retention in days, or "infinite" (the default; needs a paid s2 account).
+S2_EVENTS_RETENTION_DAYS=
+# ORG_SECRETS_KEK: each org's secrets key is derived from it; losing it loses every org's secrets.
+ORG_SECRETS_KEK=
+# BRIDGE_SECRET_KEY: HMAC key for per-session bridge secrets.
+BRIDGE_SECRET_KEY=
+# Idle time before a session's box is paused, in ms (default 5 minutes). Development only.
+RUNTIME_SLEEP_MS=
+# Optional GitHub App. For automations-smoke, only the local webhook secret is required.
+GITHUB_APP_ID=
+GITHUB_APP_CLIENT_ID=
+GITHUB_APP_SLUG=dorks-dev
+GITHUB_APP_PRIVATE_KEY=
+GITHUB_APP_WEBHOOK_SECRET=local-webhook-secret
+GITHUB_APP_CLIENT_SECRET=
+
+# The Twin Engine's traces (src/prodlike/traces.ts): Dorks' own Sentry project for boxes. Unset: configure adds no Sentry variables and
+# PRODLIKE_SENTRY_TOKEN=
+# PRODLIKE_SENTRY_PROJECT=dorks-boxes
+# PRODLIKE_SENTRY_DSN=
+# PRODLIKE_SENTRY_API=https://us.sentry.io

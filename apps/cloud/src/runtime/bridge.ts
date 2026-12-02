@@ -1,0 +1,412 @@
+// The bridge's endpoints (docs/org-runtime.md phase 4; the contract is handlemotion/dorks docs/architecture.md, "Cloud sessions"):
+// a cloud session's bridge (S2Transport) appends its transcript to s2 and tails its commands there, and calls this Worker over
+// HTTPS for the rest. The Worker holds no socket.
+//
+//   POST /v1/bridge/:id/connect  {}        -> fence + s2 grant, and a fetch_configure command (as apps/server's connect queues one)
+//   POST /v1/bridge/:id/token    {}        -> {token, expiresAt}
+//   POST /v1/bridge/:id/state    {frames}  -> {}: lifecycle frames into D1 through dispatch; {frames: []} is the heartbeat
+//   POST /v1/bridge/:id/rpc      {op,args} -> {result}
+//
+// Auth: `authorization: DorksBridge <ts>.<proof>`, the per-session secret (bridgeSecret(BRIDGE_SECRET_KEY, id), handed to the box
+// at create) over the method, path and body (packages/shared/src/bridgeProof.ts). Refusals are AppError bodies: `forbidden` stops the bridge (bad proof,
+// session gone), `sleeping` makes it exit (the session sleeps or is archived: its box is about to pause).
+import { Hono, type Context } from "hono";
+import { createMiddleware } from "hono/factory";
+import { realtimeFromEnv, S2Error } from "../realtime/index.ts";
+import { fail } from "../util";
+import { bridgeSecret, type Input } from "./core";
+import type { RuntimeEnv } from "./env";
+import { checkHttpProof } from "@dorks/shared";
+import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
+import { getSecret, secretNames } from "./secrets";
+import { ANTIGRAVITY_SECRETS, antigravityReady, rememberModels } from "./antigravity";
+import { CODEX_AUTH, codexAuth, CodexError, rememberCodexModels } from "./codex";
+import { mcpServerConfigs } from "./mcp";
+import { CommentError, commentOp } from "./comments";
+import { mcpAccessToken } from "./mcpOAuth";
+import { OAuthError } from "./mcpOAuthFlow";
+import { storeFiles } from "./files";
+import { cleanAgentCommands, cleanAgentModels } from "./sessionChoices";
+import { cleanModels as cleanCodexModels } from "./codexAuth.ts";
+import { InputError, inputOp } from "./inputs";
+import { LocalError, localOp } from "./local";
+import { GithubOpError, sessionGithub, subscribePr, unsubscribePr } from "./github";
+import { GithubAppError } from "../github/app";
+import { buildOp } from "./buildAgent";
+import { buildVarValues, getBuild } from "./builds";
+import { BuildError } from "./buildSpec";
+import { branchEnv } from "../prodlike/store";
+import { telemetryOp, TelemetryError, tracesEnv } from "../prodlike/traces";
+import { GateError, prodlikeOp } from "../prodlike/gate";
+import { getImage, ImageError, shareImage } from "./chatImages";
+import { PreviewError, showPreview } from "./previews";
+import { skillBundle, SkillError, skillRefs } from "./skills";
+import { ShipError, shipOp } from "./ships";
+import { DebugError, debugOp } from "./debugging";
+import { FeedbackError, feedbackOp } from "./feedback";
+import { CrewError, crewOp } from "./crew";
+
+type BridgeEnv = { Bindings: Env; Variables: { session: SessionRow; body: string } };
+export const bridgeRoutes = new Hono<BridgeEnv>();
+const renv = (c: Context<BridgeEnv>) => c.env as RuntimeEnv;
+
+/** The session named by :id, if the request proves its bridge secret. Unknown, deleted and unproven are all `forbidden`. */
+const bridgeAuth = createMiddleware<BridgeEnv>(async (c, next) => {
+  const env = renv(c);
+  const id = c.req.param("id")!;
+  const forbidden = () => fail(403, "forbidden", "Not this session's bridge");
+  if (!env.BRIDGE_SECRET_KEY) return fail(503, "not_configured", "BRIDGE_SECRET_KEY is not set");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return forbidden();
+  const body = await c.req.text();
+  const path = new URL(c.req.url).pathname;
+  if (!(await checkHttpProof(await bridgeSecret(env.BRIDGE_SECRET_KEY, id), c.req.header("authorization") ?? null, { method: c.req.method, path, body }))) return forbidden();
+  const s = await getSession(env, id);
+  if (!s || s.deleting) return forbidden();
+  // A deleted org's sessions may outlive it until the runtime's cleanup runs: their bridges get nothing (no configure secrets,
+  // no s2 grant that would recreate the org's deleted streams).
+  const org = await env.DB.prepare('select 1 as ok from "organization" where id = ?').bind(s.org_id).first<{ ok: number }>();
+  if (!org) return forbidden();
+  c.set("session", s);
+  c.set("body", body);
+  // Liveness for the cron's lost-bridge check (timers.ts): at most one write per 20 s per session, heartbeats included.
+  const now = Date.now();
+  if (!s.bridge_seen_at || now - s.bridge_seen_at > 20_000)
+    await env.DB.prepare("update runtime_sessions set bridge_seen_at = ? where id = ?")
+      .bind(now, id)
+      .run()
+      .catch(() => {});
+  await next();
+});
+
+// Plain UPDATEs below (title, preview, the agent's session id) are not machine state; each bumps `version` so a concurrent
+// dispatch (compare-and-set on version) reads the row again instead of overwriting them.
+
+const json = <T>(c: Context<BridgeEnv>): T | null => {
+  try {
+    return JSON.parse(c.get("body") || "{}") as T;
+  } catch {
+    return null;
+  }
+};
+
+const s2Fail = (e: unknown) => {
+  if (e instanceof S2Error) {
+    console.error("bridge: s2", e.message);
+    return fail(502, "unavailable", `s2 refused: ${e.code}`);
+  }
+  throw e;
+};
+
+/** A sleeping or archived session's bridge exits instead of reconnecting (its box is being paused). */
+const asleep = (s: SessionRow) => s.state === "sleeping" || !!s.archived;
+
+/**
+ * A (re)starting bridge: fences `events` with a fresh token (the previous bridge's appends then get 412), issues its s2 token
+ * (append, read, check-tail on the session's prefix, 1 h) and appends a fetch_configure command.
+ */
+bridgeRoutes.post("/v1/bridge/:id/connect", bridgeAuth, async (c) => {
+  const rt = realtimeFromEnv(renv(c));
+  if (!rt) return fail(503, "not_configured", "Realtime (s2) is not configured");
+  const s = c.get("session");
+  if (asleep(s)) return fail(409, "sleeping", "This session is asleep");
+  try {
+    const grant = await rt.bridgeConnect(s.org_id, s.id);
+    await rt.sendCommand(s.org_id, s.id, { cid: `cfg-${crypto.randomUUID().replaceAll("-", "")}`, body: JSON.stringify({ t: "fetch_configure" }), by: "worker" });
+    // The box's first contact (stall.ts tells "never reached us" from "connected, never ready" with it); a reconnect keeps the first.
+    await renv(c).DB.prepare("update runtime_sessions set bridge_connected_at = coalesce(bridge_connected_at, ?) where id = ?").bind(Date.now(), s.id).run();
+    console.log(`bridge ${s.id.slice(0, 8)}: connected (${s.state}), fenced, fetch_configure queued`);
+    return c.json(grant);
+  } catch (e) {
+    return s2Fail(e);
+  }
+});
+
+/** A fresh s2 token for the same streams, without re-fencing. */
+bridgeRoutes.post("/v1/bridge/:id/token", bridgeAuth, async (c) => {
+  const rt = realtimeFromEnv(renv(c));
+  if (!rt) return fail(503, "not_configured", "Realtime (s2) is not configured");
+  const s = c.get("session");
+  try {
+    return c.json(await rt.bridgeToken(s.org_id, s.id));
+  } catch (e) {
+    return s2Fail(e);
+  }
+});
+
+type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown };
+
+/** Frames that are machine inputs. */
+const INPUTS: Record<string, Input["t"]> = { ready: "agent_ready", turn_started: "turn_started", turn_idle: "turn_idle", agent_exited: "agent_exited" };
+/** Command ids the Worker itself queues (not messages): acking them consumes no user message. */
+const isWorkerCommand = (id: string) => id.startsWith("cfg-");
+
+/**
+ * {frames}: the bridge's push frames other than events, plus what it derives from the stream (session, turn_started, turn_idle,
+ * preview), in order, sent after the events before them are durable. Inputs go through dispatch (the lifecycle's compare-and-set);
+ * an ack of a message clears `queued` on the next one; the latest preview rides on turn_idle; the agent's session id and model are
+ * kept for configure's resume. Unknown frames are ignored (newer bridges). dispatch invalidates the org feed after each
+ * transition; the plain updates here (title, preview) send one invalidation of their own.
+ */
+bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
+  const env = renv(c);
+  const s = c.get("session");
+  const body = json<{ frames?: unknown }>(c);
+  if (!body || !Array.isArray(body.frames)) return fail(400, "invalid", "Expected {frames: [...]}");
+  const frames = body.frames as Frame[];
+  let changed = false;
+  let consumedMessage = false;
+  let preview: string | undefined;
+  for (const f of frames) {
+    if (f.t === "ack" && typeof f.id === "string" && !isWorkerCommand(f.id)) consumedMessage = true;
+    else if (f.t === "preview" && typeof f.text === "string") preview = f.text.slice(0, 280);
+    else if (f.t === "session" && typeof f.sessionId === "string") {
+      await env.DB.prepare("update runtime_sessions set agent_session_id = ?, agent_model = coalesce(?, agent_model), version = version + 1 where id = ?")
+        .bind(f.sessionId.slice(0, 200), typeof f.model === "string" ? f.model.slice(0, 100) : null, s.id)
+        .run();
+    } else if (f.t === "agent_models") {
+      // The session's model menu (apps/server keeps them as the dork's modelChoices) and the effort the agent started with.
+      const m = f as { models?: unknown; effort?: unknown };
+      await env.DB.prepare("update runtime_sessions set model_choices = ?, agent_effort = ?, version = version + 1 where id = ?")
+        .bind(JSON.stringify(cleanAgentModels(m.models)), typeof m.effort === "string" ? m.effort.slice(0, 20) : null, s.id)
+        .run();
+      changed = true;
+      // What agy lists for the org's account, for the next session's menu (Claude's list is not kept per org).
+      const p = await env.DB.prepare("select provider from runtime_sessions where id = ?").bind(s.id).first<{ provider: string }>();
+      if (p?.provider === "antigravity") await rememberModels(env, s.org_id, (f as { models?: unknown }).models);
+      // Codex: the ChatGPT plan's models (`model/list`), as the Mac keeps them for new sessions (services/models.ts).
+      else if (p?.provider === "codex") await rememberCodexModels(env, s.org_id, (f as { models?: unknown }).models);
+    } else if (f.t === "agent_commands") {
+      // The slash commands and skills the agent offers, for the composer's `/` menu (GET /dorks/:id `commands`).
+      await env.DB.prepare("update runtime_sessions set agent_commands = ?, version = version + 1 where id = ?")
+        .bind(JSON.stringify(cleanAgentCommands((f as { commands?: unknown }).commands)), s.id)
+        .run();
+      changed = true;
+    } else if (f.t === "codex_models") {
+      // Codex stopped on a model the ChatGPT plan lacks: the ones it offers, for POST /dorks/:id/codex-model.
+      if (s.provider === "codex") {
+        const models = cleanCodexModels((f as { models?: unknown }).models).map((m) => ({ model: m.model, efforts: m.efforts }));
+        await env.DB.prepare("update runtime_sessions set codex_model_choices = ?, version = version + 1 where id = ?").bind(JSON.stringify(models), s.id).run();
+        changed = true;
+      }
+    } else if (f.t === "flushed" || f.t === "codex_issue") {
+      // flushed answers a flush command, which this Worker's pause does not send (src/runtime/jobs.ts pauses the box directly).
+      // codex_issue's error event is already in the transcript: the bridge writes it to `events` (s2 normalize.ts noteFor).
+    } else if (f.t === "files") {
+      await storeFiles(env, s.id, f); // the `@` menu's listing (src/runtime/files.ts); clients search it on demand
+    } else if (f.t === "title" && typeof f.text === "string" && f.text.trim()) {
+      // @dorks/shared's {t: "title", text}. Only replaces the first-message placeholder: a name the user typed always wins.
+      const r = await env.DB.prepare("update runtime_sessions set title = ?, name_from = null, version = version + 1 where id = ? and name_from is not null")
+        .bind(f.text.replace(/\s+/g, " ").trim().slice(0, 120), s.id)
+        .run();
+      if (r.meta.changes) changed = true;
+    } else if (typeof f.t === "string" && INPUTS[f.t]) {
+      // A fresh Codex agent runs a model the plan has: the choices of a stop on one it lacked are done (apps/server's ready).
+      if (f.t === "ready" && s.provider === "codex")
+        await env.DB.prepare("update runtime_sessions set codex_model_choices = null, version = version + 1 where id = ? and codex_model_choices is not null").bind(s.id).run();
+      const patch: Patch = {};
+      if (consumedMessage) ((patch.queued = false), (consumedMessage = false));
+      if (f.t === "turn_idle" && preview !== undefined) ((patch.preview = preview), (preview = undefined));
+      const r = await dispatch(env, s.id, { t: INPUTS[f.t] } as Input, patch);
+      if (!r) return fail(403, "forbidden", "This session was deleted"); // dispatch publishes its own feed invalidation
+    }
+  }
+  // The latest preview with no turn_idle after it in this batch (the bridge sends a turn's frames as they come): kept as is.
+  if (preview !== undefined) {
+    await env.DB.prepare("update runtime_sessions set preview = ?, version = version + 1 where id = ? and deleting = 0").bind(preview, s.id).run();
+    changed = true;
+  }
+  // A message was taken and no frame after it carried that: the agent has it, so a turn is starting.
+  if (consumedMessage) {
+    await dispatch(env, s.id, { t: "turn_started" }, { queued: false });
+  }
+  if (changed) await publish(env, s);
+  return c.json({});
+});
+
+/** Tells members' clients the session changed (the org feed). Best effort: a lost invalidation only delays a refetch. */
+async function publish(env: RuntimeEnv, s: SessionRow) {
+  try {
+    await realtimeFromEnv(env)?.publishFeed(s.org_id, { t: "dork", dorkId: s.id });
+  } catch (e) {
+    console.error("bridge: feed publish failed", e instanceof Error ? e.message : e);
+  }
+}
+
+/** Org secrets that are the runtime's own, never handed to the agent's environment (Codex's saved sign-in holds its refresh token). */
+const NOT_AGENT_ENV = new Set(["BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT", "GITHUB_TOKEN", CODEX_AUTH]);
+/** The org's agent sign-ins, which a local session (on its starter's Mac, with their own logins) never gets. */
+const AGENT_LOGINS = new Set<string>(["CLAUDE_CODE_OAUTH_TOKEN", ...ANTIGRAVITY_SECRETS]);
+/** States in which a bridge may be configured: its box exists and is (coming) up. */
+const CONFIGURABLE = new Set(["creating", "waking", "working", "idle"]);
+
+/** {op, args} -> {result}: the bridge's request/response ops. Secrets exist only in these responses: never in s2, never in a command. */
+bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
+  const env = renv(c);
+  const s = c.get("session");
+  const op = json<{ op?: unknown }>(c)?.op;
+  if (op === "configure") {
+    if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
+    const row = await env.DB.prepare("select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location from runtime_sessions where id = ?")
+      .bind(s.id)
+      .first<{
+        provider: string;
+        mode: string;
+        repo: string | null;
+        branch: string | null;
+        model: string | null;
+        effort: string | null;
+        fast: number | null;
+        code_mode: number | null;
+        agent_session_id: string | null;
+        name_from: string | null;
+        build_id: string | null;
+        location: string | null;
+      }>();
+    const provider = row?.provider ?? "claude";
+    // A local session (src/runtime/macBox.ts) runs on its starter's Mac: the agent uses the CLI login there, never the org's.
+    const local = row?.location === "local";
+    // The agent's sign-in: Claude's token, or for Antigravity the org's Google sign-in (agy's token file) or a Gemini API key,
+    // which reach the bridge with the other org secrets below (handlemotion/dorks infra/bridge/src/antigravity.ts).
+    // Codex signs in with a current access token from the org's ChatGPT sign-in (src/runtime/codex.ts), never its refresh token.
+    const claude = local ? undefined : await getSecret(env, s.org_id, "CLAUDE_CODE_OAUTH_TOKEN");
+    let codex: Awaited<ReturnType<typeof codexAuth>> = null;
+    if (local) {
+      // nothing to check: a CLI that is signed out on the Mac says so in the chat
+    } else if (provider === "antigravity") {
+      if (!(await antigravityReady(env, s.org_id))) return fail(412, "onboarding_incomplete", "The team has not connected Antigravity (sign in with Google in Settings)");
+    } else if (provider === "codex") {
+      try {
+        codex = await codexAuth(env, s.org_id);
+      } catch (e) {
+        if (e instanceof CodexError) return fail(e.status, e.code, e.message);
+        throw e;
+      }
+      if (!codex) return fail(412, "onboarding_incomplete", "The team has not connected Codex (sign in with ChatGPT in Settings)");
+    } else if (!claude) return fail(412, "onboarding_incomplete", "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)");
+    // The agent's environment: the Claude token plus the org's other secrets (CLI tokens and the like), never the runtime's own.
+    const agentEnv: Record<string, string> = claude ? { CLAUDE_CODE_OAUTH_TOKEN: claude } : {};
+    for (const { name } of await secretNames(env, s.org_id)) {
+      if (NOT_AGENT_ENV.has(name) || name in agentEnv || (local && AGENT_LOGINS.has(name))) continue;
+      const value = await getSecret(env, s.org_id, name);
+      if (value !== undefined) agentEnv[name] = value;
+    }
+    // The session's build (docs/builds.md): its variables over the org's (the Claude token still wins), and its services.
+    const build = row?.build_id ? await getBuild(env, s.org_id, row.build_id) : undefined;
+    if (build) for (const [name, value] of Object.entries(await buildVarValues(env, s.org_id, build.id))) if (name !== "CLAUDE_CODE_OAUTH_TOKEN") agentEnv[name] = value;
+    // Prod-like testing (src/prodlike): the session's own database branch under the data source's variable (DATABASE_URL), over any
+    // org or build value of that name. Never the data source's credential: only this branch's URL.
+    Object.assign(agentEnv, await branchEnv(env, s.org_id, s.id));
+    // Prod-like traces (src/prodlike/traces.ts): the box reports to Dorks' Sentry project under its own environment. Nothing to set up.
+    if (!local) Object.assign(agentEnv, await tracesEnv(env, s.org_id, s.id).catch((e) => (console.error("bridge: no traces env", e instanceof Error ? e.message : e), {})));
+    const mcpServers = await mcpServerConfigs(env, s.org_id);
+    // The org's skills (Customize, src/runtime/skills.ts) by name and digest; the bridge fetches the files it lacks with the skill op.
+    const skills = await skillRefs(env, s.org_id);
+    let github: Awaited<ReturnType<typeof sessionGithub>>;
+    try {
+      github = await sessionGithub(env, { ...s, repo: row?.repo ?? null }, { configure: true });
+    } catch (e) {
+      if (e instanceof GithubAppError) return fail(412, "onboarding_incomplete", e.message);
+      if (!(e instanceof GithubOpError)) throw e;
+      github = { token: "" };
+    }
+    return c.json({
+      result: {
+        t: "configure",
+        provider,
+        mode: row?.mode ?? "chat",
+        // @dorks/shared configure: the repository to clone and the session's own branch in it, or null (a chat session)
+        repo: row?.repo ? { fullName: row.repo, branch: row.branch || `agent/${s.id.slice(0, 8)}` } : null,
+        // Codex's pair (absent: Codex's default), as the Mac sends it (services/bridge.ts modelFields); the others' model and effort.
+        ...(provider === "codex"
+          ? row?.model
+            ? { codexModel: { model: row.model, effort: row.effort || "high" } }
+            : {}
+          : {
+              ...(row?.model ? { model: row.model } : {}),
+              ...(row?.effort ? { effort: row.effort } : {}),
+              ...(provider === "claude" && row?.fast ? { fast: true } : {}),
+              // Claude Code's experimental Code Mode, as the org had it when the session started (apps/server services/bridge.ts).
+              ...(provider === "claude" && row?.code_mode ? { codeMode: true } : {}),
+            }),
+        env: { ...agentEnv, ...github.commitEnv },
+        ...(codex ? { codexAuth: codex } : {}),
+        // The org's MCP servers (Customize, src/runtime/mcp.ts), values opened; absent when there are none.
+        ...(mcpServers.length ? { mcpServers } : {}),
+        ...(skills.length ? { skills } : {}),
+        ...(build?.services.length ? { services: build.services } : {}),
+        // The build's Verification (src/prodlike/previewEnvSpec.ts): what verification_run starts and replays without a .dorks/preview-env.json.
+        ...(build?.previewEnv ? { previewEnv: build.previewEnv } : {}),
+        ghToken: github.token,
+        resumeSessionId: row?.agent_session_id ?? null,
+        // Still titled after its first message: the bridge asks a small model for a short name and sends it back as `title`.
+        ...(row?.name_from ? { nameFrom: row.name_from } : {}),
+        // A cloud session is a thread (src/runtime/crew.ts): its dorks MCP server lists the dork_* tools for the threads on its build.
+        ...(local ? {} : { threads: true }),
+      },
+    });
+  }
+  if (op === "heartbeat") return c.json({ result: {} });
+  const args = (json<{ args?: unknown }>(c)?.args ?? {}) as Record<string, unknown>;
+  try {
+    if (op === "input") return c.json({ result: await inputOp(env, s, args) });
+    // The agent's local_run / local_read: the session starter's own computer, through its relay (src/runtime/local.ts).
+    if (op === "local") return c.json({ result: await localOp(env, s, args) });
+    if (op === "gh_token") {
+      if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
+      return c.json({ result: { token: (await sessionGithub(env, s, { authorEmail: args.authorEmail })).token } });
+    }
+    if (op === "subscribe_pr") return c.json({ result: await subscribePr(env, s, args) });
+    if (op === "unsubscribe_pr") return c.json({ result: await unsubscribePr(env, s, args) });
+    if (op === "comment") return c.json({ result: await commentOp(env, s, args) });
+    // The agent's machine_* tools (src/runtime/buildAgent.ts): its own session's build only.
+    if (op === "build") return c.json({ result: await buildOp(env, s, args) });
+    // A current access token for one of the org's OAuth MCP servers, for the bridge's proxy (src/runtime/mcpOAuth.ts); the
+    // refresh token stays here. A refusal's message says to sign in again, which the proxy shows the agent.
+    if (op === "mcp_token") return c.json({ result: await mcpAccessToken(env, s.org_id, args.name, args.stale) });
+    // A fresh ChatGPT access token for a Codex session whose token was refused (handlemotion/dorks services/bridge.ts codexToken).
+    if (op === "codex_token") return c.json({ result: await codexTokenOp(env, s) });
+    // Prod-like testing: the agent's telemetry_query, always under this box's environment, and the A/B run (src/prodlike/gate.ts).
+    if (op === "telemetry") return c.json({ result: await telemetryOp(env, s, args) });
+    // `prodlike`: bridges from before the rename to the Verification.
+    if (op === "preview_env" || op === "prodlike") return c.json({ result: await prodlikeOp(env, s, args, (task) => c.executionCtx.waitUntil(task)) });
+    // Chat images (src/runtime/chatImages.ts): an attachment of this session for the agent's turn, and the agent's screenshot_share.
+    if (op === "get_image") return c.json({ result: await getImage(env, s.org_id, s.id, args.id) });
+    if (op === "share_image") return c.json({ result: await shareImage(env, s.org_id, s.id, args.data, args.caption) });
+    // The agent's preview_show: Boat hosts the port (src/runtime/previews.ts); the dork view lists it under `previews`.
+    if (op === "show_preview") return c.json({ result: await showPreview(env, s, args) });
+    // One of the org's skills, for a bridge that lacks it (configure lists them by digest).
+    if (op === "skill") return c.json({ result: await skillBundle(env, s.org_id, args.name) });
+    // The agent's ship_verify (src/runtime/ships.ts).
+    if (op === "ship") return c.json({ result: await shipOp(env, s, args) });
+    // The agent's debug_inspect, debug_logs and debug_transcript (src/runtime/debugging.ts): this session, or one a debug ID names.
+    if (op === "debug") return c.json({ result: await debugOp(env, s, args) });
+    // The agent's feedback_send (src/runtime/feedback.ts): an issue in the Dorks repository, filed as the Dorks GitHub App.
+    if (op === "feedback") return c.json({ result: await feedbackOp(env, s, args) });
+    // The agent's dork_* tools (src/runtime/crew.ts): the other threads on its build.
+    if (op === "crew") return c.json({ result: await crewOp(env, s, args) });
+  } catch (e) {
+    if (e instanceof CodexError) return fail(e.status, e.code, e.message);
+    if (e instanceof BuildError) return fail(e.status, e.code, e.message);
+    if (e instanceof OAuthError) return fail({ not_found: 404, invalid: 400, failed: 502, not_configured: 409 }[e.code], e.code, e.message);
+    if (e instanceof InputError || e instanceof LocalError) return fail(e.status, e.code, e.message);
+    if (e instanceof GithubOpError) return fail(409, "conflict", e.message);
+    if (e instanceof GithubAppError) return fail(412, "onboarding_incomplete", e.message);
+    if (e instanceof CommentError) return fail(e.status, e.code, e.message);
+    if (e instanceof TelemetryError || e instanceof GateError) return fail(e.status, e.code, e.message);
+    if (e instanceof ImageError) return fail(e.status, e.code, e.message);
+    if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)
+      return fail(e.status, e.code, e.message);
+    throw e;
+  }
+  return fail(400, "invalid", `unknown op ${String(op)}`);
+});
+
+/** `codex_token`: only a Codex session's bridge, while it may be configured; refreshed unless another box just did. */
+async function codexTokenOp(env: RuntimeEnv, s: SessionRow) {
+  const row = await env.DB.prepare("select provider from runtime_sessions where id = ?").bind(s.id).first<{ provider: string }>();
+  if (row?.provider !== "codex") throw new CodexError(403, "forbidden", "Not a Codex session");
+  if (!CONFIGURABLE.has(s.state) || s.archived) throw new CodexError(409, "sleeping", "This session is asleep");
+  const auth = await codexAuth(env, s.org_id, { force: true });
+  if (!auth) throw new CodexError(409, "not_configured", "The team has not connected Codex (sign in with ChatGPT in Settings)");
+  return auth;
+}
