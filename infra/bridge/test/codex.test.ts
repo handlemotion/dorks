@@ -237,13 +237,13 @@ describe("Codex with a ChatGPT sign-in in its home", () => {
   });
 
   it("shows edits and the plan as Claude's tools, declines approvals, and sends an untested change back once", async () => {
-    const s = await setup(undefined, undefined, null, { FAKE_CODEX_EDIT: "1", FAKE_CODEX_VERDICT: "needs_live_test" });
+    const s = await setup(undefined, undefined, null, { FAKE_CODEX_EDIT: "1", FAKE_CODEX_TIER: "local" });
     await waitFor(() => s.transport.of("ready")[0], "ready");
     s.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "fix the bug" } }]);
     await waitFor(() => sent(s.report).filter((e) => e.method === "turn/start").length === 2, "the gate's continuation");
     await waitFor(() => s.transport.events().filter((e) => (e.raw as { type?: string }).type === "result").length === 2, "both turns end");
     const [, again] = sent(s.report).filter((e) => e.method === "turn/start");
-    expect(inputText(again!)).toContain("Before you stop: test this change against the real running software");
+    expect(inputText(again!)).toContain("Before you stop: this change has not run.");
     expect(inputText(again!)).toContain("curl /health");
     // The continuation is not judged again (Claude Code's stop_hook_active): one judge, two turns.
     expect(sent(s.report).filter((e) => e.method === "side" && e.judging)).toHaveLength(1);

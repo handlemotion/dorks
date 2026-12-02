@@ -6,6 +6,7 @@ import { noteShared } from "../src/fresh-shots";
 import { HookService, writeClaudeSettings, type HookDeps } from "../src/hooks";
 import { prLookup } from "../src/pr-lookup";
 import { findRepos } from "../src/box-git";
+import { LiveChecks, treeState } from "../src/verify";
 import type { BranchPrStatus } from "../src/work-scan";
 import { fakeView, makeRemote, tmp } from "./helpers";
 
@@ -536,32 +537,92 @@ describe("push guard", () => {
   });
 });
 
-describe("verify gate", () => {
-  const edit = { type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: "/w/acme/shop/src/cart.ts" } }] } };
-  const bash = (command: string) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command } }] } });
+describe("live-test gate", () => {
   const web = [{ name: "web", port: 5173, preview: true, state: "stopped" }];
-
-  it("sends a turn that changed code back once when the judge finds it was not exercised live, naming the services", async () => {
+  /** A checkout, its record and the gate, the record's starting trees taken as at the start of a session. */
+  async function gated(o: { judge?: (p: string) => Promise<string | null>; file?: string; prStatus?: HookDeps["prStatus"] } = {}) {
+    const c = checkout();
+    c.git("checkout", "-q", "-b", "dork/x");
     const prompts: string[] = [];
-    const judge = async (p: string) => (prompts.push(p), '{"verdict": "needs_live_test", "what": "Start web and add an item on /cart."}');
-    const h = service(tmp("empty-"), { judge, services: () => web });
-    h.svc.turnBoundary();
-    h.svc.noteTurn([], "Fix the cart total");
-    h.svc.activity.ingest(edit);
-    h.svc.activity.ingest(bash("pnpm vitest run cart"));
+    const judge = o.judge ?? (async () => '{"tier": "local", "what": "Start web and add an item on /cart."}');
+    const file = o.file ?? join(tmp("live-"), "live.json");
+    const live = new LiveChecks({ workDir: c.work, env: process.env, runAs: null, file, judge: (p) => (prompts.push(p), judge(p)), log: () => {} });
+    await live.start();
+    const h = service(c.work, { live, services: () => web, ...(o.prStatus ? { prStatus: o.prStatus } : {}) });
+    const pre = async (command: string) =>
+      ((await h.svc.methods["hook.preToolUse"]!({ tool_name: "Bash", tool_input: { command }, cwd: c.dir })) as any)?.hookSpecificOutput?.permissionDecisionReason ?? null;
+    return { c, live, h, prompts, file, pre };
+  }
+  const verifyPart = (r: any) => (r?.reason ?? "").split("\n\n")[0] as string;
 
-    const r = await h.stop({ last_assistant_message: "Fixed, tests pass." });
+  it("sends a change that never ran back once, judged on its diff alone; a recorded request against those exact trees lets it stop", async () => {
+    const g = await gated();
+    // Written by a script, not an edit tool: the gate reads git, so it makes no difference.
+    writeFileSync(join(g.c.dir, "cart.ts"), "export const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);\n");
+    const r = await g.h.stop({ last_assistant_message: "Fixed, tests pass." });
     expect(r.decision).toBe("block");
-    expect(r.reason).toContain("Start web and add an item on /cart.");
+    expect(verifyPart(r)).toMatch(/^Before you stop: this change has not run\. Test it against the real running software \(acme\/demo\)\. Start web and add an item on \/cart\./);
     expect(r.reason).toContain("`web` (port 5173, opens as a preview)");
-    expect(prompts[0]).toContain("Fix the cart total");
-    expect(prompts[0]).toContain("1. Edit: /w/acme/shop/src/cart.ts\n2. Bash: pnpm vitest run cart");
-    expect(prompts[0]).toContain("Fixed, tests pass.");
+    expect(g.prompts).toHaveLength(1);
+    expect(g.prompts[0]).toContain("cart.ts");
+    expect(g.prompts[0]).toContain("+export const total");
+    expect(g.prompts[0]).not.toContain("tests pass"); // never what the agent said
 
-    // The continuation is never blocked again, and the next turn starts from nothing: no edit, no judge.
-    expect(await h.stop({ stop_hook_active: true })).toBeNull();
-    expect(await h.stop()).toBeNull();
-    expect(prompts).toHaveLength(1);
+    // The same trees are not sent back twice, nor judged twice; the continuation is never blocked.
+    expect(verifyPart(await g.h.stop({ session_id: "s2" }))).not.toContain("has not run");
+    expect(await g.h.stop({ stop_hook_active: true })).toBeNull();
+    expect(g.prompts).toHaveLength(1);
+
+    // A health check is not a test; a request is. Then a new edit needs a new run, judged on the diff since the run only.
+    await g.live.exercised({ path: "/healthz" });
+    writeFileSync(join(g.c.dir, "cart.ts"), "export const total = 0;\n");
+    expect(verifyPart(await g.h.stop({ session_id: "s3" }))).toContain("has not run");
+    await g.live.exercised({ path: "/cart" });
+    expect(verifyPart(await g.h.stop({ session_id: "s4" }))).not.toContain("has not run");
+    writeFileSync(join(g.c.dir, "cart.ts"), "export const total = 1;\n");
+    expect(verifyPart(await g.h.stop({ session_id: "s5" }))).toContain("has not run");
+    expect(g.prompts.at(-1)).toContain("-export const total = 0;");
+    expect(g.prompts.at(-1)).not.toContain("reduce");
+
+    // The record outlives the bridge: a restart knows those trees ran.
+    await g.live.exercised({ path: "/cart" });
+    const again = new LiveChecks({ workDir: g.c.work, env: process.env, runAs: null, file: g.file, judge: async () => null, log: () => {} });
+    expect(await again.check(await treeState({ workDir: g.c.work, env: process.env, runAs: null }), { prodLike: false })).toEqual({ ok: true });
+  });
+
+  it("lets a change that needs nothing stop, needs local when the judge has no answer, and says when there is no production-like environment", async () => {
+    const none = await gated({ judge: async () => '{"tier": "none", "what": ""}' });
+    writeFileSync(join(none.c.dir, "README.md"), "# Demo\n");
+    expect(verifyPart(await none.h.stop())).not.toContain("has not run");
+
+    const silent = await gated({ judge: async () => "I am not sure." });
+    writeFileSync(join(silent.c.dir, "api.ts"), "export {};\n");
+    expect(verifyPart(await silent.h.stop())).toContain("has not run");
+
+    const prod = await gated({ judge: async () => '{"tier": "prod_like", "what": "Run the migration and GET /items."}' });
+    writeFileSync(join(prod.c.dir, "001_items.sql"), "alter table items add column price int;\n");
+    const r = await prod.h.stop();
+    expect(r.reason).toContain("none is set up for this session, so the local test is the strongest one here");
+    await prod.live.exercised({ path: "/items" });
+    expect(verifyPart(await prod.h.stop({ session_id: "s2" }))).not.toContain("has not run");
+  });
+
+  it("holds a PR, and a push to an open PR, whose tree never ran: once per state, after the fact for agents without a pre-run hook", async () => {
+    const g = await gated({ prStatus: async () => ({ state: "open" as const }) });
+    expect(await g.pre("gh pr create --fill")).toBeNull(); // nothing changed
+    g.c.commit("a.txt");
+    expect(await g.pre("pnpm test")).toBeNull();
+    expect(await g.pre("gh pr create --fill")).toMatch(/^Before you open this PR: this change has not run\./);
+    expect(await g.pre("gh pr create --fill")).toBeNull(); // once: the PR's own check still sees it
+    await g.live.exercised({ path: "/" });
+    expect(await g.pre("gh stack submit --auto")).toBeNull();
+
+    g.c.commit("b.txt");
+    expect(await g.pre("git push origin dork/x")).toMatch(/^Before you push to this open PR: this change has not run\./);
+    expect(await g.pre("git push origin dork/x")).toBeNull();
+    await g.live.exercised({ path: "/" });
+    g.c.commit("c.txt");
+    expect(await g.h.svc.afterShell("git push origin dork/x", g.c.dir)).toMatch(/^Dorks: your push moved an open PR to a change that has not run\./);
   });
 
   it("sends an answer back once when it shows a screenshot shared before the turn's last change", async () => {
@@ -583,66 +644,5 @@ describe("verify gate", () => {
     noteShared("shot-newest", Date.now() + 1_000);
     const ok = await fresh.stop({ session_id: "s3", last_assistant_message: "![Now](dorks-image:shot-newest) ![Elsewhere](dorks-image:not-ours)" });
     expect(ok?.reason ?? "").not.toContain("screenshot");
-  });
-
-  it("lets it stop when the judge says verified, and falls back to a live-looking step after the last edit without a judge", async () => {
-    const ok = service(tmp("empty-"), { judge: async () => '{"verdict": "verified", "what": ""}' });
-    ok.svc.turnBoundary();
-    ok.svc.activity.ingest(edit);
-    expect(await ok.stop()).toBeNull();
-
-    const fallback = service(tmp("empty-"), { judge: async () => null });
-    fallback.svc.turnBoundary();
-    fallback.svc.activity.ingest(bash("curl -s localhost:5173/cart"));
-    fallback.svc.activity.ingest(edit);
-    expect((await fallback.stop()).decision).toBe("block"); // the request came before the edit
-    fallback.svc.activity.ingest(edit);
-    fallback.svc.activity.ingest(bash("curl -s localhost:5173/cart"));
-    expect(await fallback.stop({ stop_hook_active: false, session_id: "s2" })).toBeNull();
-  });
-});
-
-describe("PR gate", () => {
-  it("at gh pr create: tested first, then a verification_run on the commit, each asked once per commit", async () => {
-    const w = checkout();
-    w.commit("a.txt");
-    const verified = new Set<string>();
-    let engine: { data: string | null; traces: boolean } | null = { data: "DATABASE_URL", traces: true };
-    let verdict = '{"verdict": "needs_live_test", "what": "Start api and GET /items."}';
-    const h = service(w.work, { verification: () => engine, verifiedHeads: () => verified, judge: async () => verdict });
-    const pre = (command: string) => h.svc.methods["hook.preToolUse"]!({ tool_name: "Bash", tool_input: { command }, cwd: w.dir }) as Promise<any>;
-    const reason = async (command: string) => (await pre(command))?.hookSpecificOutput?.permissionDecisionReason ?? null;
-
-    h.svc.activity.tool("Edit", { file_path: "a.txt" });
-    expect(await pre("pnpm test")).toBeNull();
-    expect(await reason("gh pr create --fill")).toMatch(/^Before you open this PR: test this change against the real running software/); // walk
-    expect(await reason("gh pr create --fill")).toContain("verification_run"); // then run
-    expect(await reason("gh pr create --fill")).toBeNull(); // each asked once: the agent may judge there is nothing to do
-
-    w.commit("b.txt");
-    verdict = '{"verdict": "verified", "what": ""}';
-    verified.add(w.git("rev-parse", "HEAD"));
-    expect(await pre("gh stack submit --auto")).toBeNull(); // tested, and a run started on this commit
-
-    w.commit("c.txt");
-    engine = null;
-    expect(await pre("gh pr create --fill")).toBeNull(); // tested; no engine on this box, so no run is asked for
-  });
-
-  it("at a push to an open PR's branch: a commit no run reported on is asked for one, once", async () => {
-    const w = checkout();
-    w.git("checkout", "-q", "-b", "dork/x");
-    w.commit("a.txt");
-    const verified = new Set<string>();
-    const h = service(w.work, { verification: () => ({ data: null, traces: true }), verifiedHeads: () => verified, prStatus: async () => ({ state: "open" as const }) });
-    const pre = (command: string) => h.svc.methods["hook.preToolUse"]!({ tool_name: "Bash", tool_input: { command }, cwd: w.dir }) as Promise<any>;
-    const reason = async (command: string) => (await pre(command))?.hookSpecificOutput?.permissionDecisionReason ?? null;
-    expect(await reason("git push origin dork/x")).toMatch(/^Before you push to this open PR: .*verification_run/);
-    expect(await reason("git push origin dork/x")).toBeNull(); // once per commit
-    w.commit("b.txt");
-    verified.add(w.git("rev-parse", "HEAD"));
-    expect(await reason("git push origin dork/x")).toBeNull(); // a run reported on it
-    w.commit("c.txt");
-    expect(await h.svc.afterShell("git push origin dork/x", w.dir)).toMatch(/^Dorks: your push moved an open PR/); // Codex: after the fact
   });
 });

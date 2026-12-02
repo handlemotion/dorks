@@ -74,7 +74,7 @@ class ToolError extends Error {}
 
 type ServiceLine = ServiceStatus;
 const serviceLine = (s: ServiceLine) =>
-  `- ${s.name}: ${s.state}${s.port ? `, port ${s.port}` : ""}${s.preview ? " (UI, opens as a preview)" : ""}${s.source === "adhoc" ? " (started ad hoc)" : ""}. ` +
+  `- ${s.name}: ${s.state}${s.port ? `, port ${s.port}` : ""}${s.recordedPort ? ` (test through port ${s.recordedPort}, which records requests)` : ""}${s.preview ? " (UI, opens as a preview)" : ""}${s.source === "adhoc" ? " (started ad hoc)" : ""}. ` +
   `\`${s.command}\` in ${s.cwd}, log ${s.log}${s.url ? `, preview ${s.url}` : ""}`;
 
 function prArg(args: Record<string, unknown>): PrRef {
@@ -238,7 +238,8 @@ const TOOLS: Tool[] = [
       "Start one of this machine's services by name (see service_list) and wait until it listens on its port, so you can test your change against it at once. " +
       "A service marked as a UI opens in the user's Artifacts as a running preview. Already running: returns at once (pass `restart: true` after a change it does not hot-reload). " +
       "To run any other server the same way, give a new `name` with its `command`, `port` and `cwd` (under ~/work): it runs in the background as you, in its own process group, " +
-      "with your environment, its output in a log file. Then exercise what you changed against it for real: curl the endpoints, open the page and screenshot it.",
+      "with your environment, its output in a log file. Then exercise what you changed against it for real: curl the endpoints, open the page and screenshot it. " +
+      "Requests through the service's port are recorded, and that record is what shows your change ran (a server started by hand is not); a command without a port counts when it runs.",
     inputSchema: {
       type: "object",
       properties: {
@@ -261,7 +262,8 @@ const TOOLS: Tool[] = [
       const r = await rpcCall<ServiceLine & { already: boolean; tail: string }>(sock, "service", { action: "start", ...args }, (waitS + 30) * 1000);
       const head =
         r.state === "running"
-          ? `${r.name} is ${r.already ? "already running" : `up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s`}${r.port ? ` on port ${r.port}` : ""}.${r.url ? ` Showing it in the user's Artifacts at ${r.url}.` : ""}`
+          ? `${r.name} is ${r.already ? "already running" : `up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s`}${r.port ? ` on port ${r.port}` : ""}.${r.url ? ` Showing it in the user's Artifacts at ${r.url}.` : ""}` +
+            (r.recordedPort ? ` It ignored PORT and listens on ${r.port} itself, so requests there are not recorded: test it through port ${r.recordedPort}, which records them.` : "")
           : r.state === "starting"
             ? `${r.name} is still starting: nothing listens on port ${r.port} yet. Check service_logs, then call service_start again to keep waiting.`
             : `${r.name} exited${r.exitCode !== null ? ` with code ${r.exitCode}` : ""} before it was ready.`;

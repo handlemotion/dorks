@@ -40,6 +40,7 @@ import { PrSubscriptions } from "./prs";
 import { errTag, type Log, type Redactor } from "./redact";
 import { RpcError, RpcServer, type RpcMethods } from "./rpc";
 import { Services } from "./services";
+import { LiveChecks } from "./verify";
 import { cleanTitle, titlePrompt } from "./title";
 import { syncSkills } from "./skills";
 import { FileWatcher } from "./files";
@@ -86,8 +87,8 @@ export class Bridge {
   private services: Services;
   /** The build's Verification from configure (docs/services.md): what `verification_run` runs when the repository has no plan of its own. */
   private verification: BuildVerification | null = null;
-  /** The commits a `verification_run` reported on in this session (the PR gate in hooks.ts asks for one before a PR opens). */
-  private readonly verifiedHeads = new Set<string>();
+  /** The live-test record (verify.ts): what changed in the box's checkouts and what of it ran. */
+  private live: LiveChecks;
   private previewRpc: RpcMethods;
   /** Secure inputs (docs/secure-inputs.md): the owner's values, in memory only. */
   private inputs: SecretInputs;
@@ -157,6 +158,14 @@ export class Bridge {
     this.prs = new PrSubscriptions(this.t, this.log);
     const env = this.d.baseEnv ?? process.env;
     this.inputs = new SecretInputs(this.t, this.redactor, this.log);
+    this.live = new LiveChecks({
+      workDir: this.cfg.workDir,
+      env,
+      runAs: this.runAs,
+      file: join(this.cfg.stateDir, "live-checks.json"),
+      judge: (prompt) => this.judge(prompt),
+      log: this.log,
+    });
     this.hooks = new HookService({
       inputs: this.inputs,
       workDir: this.cfg.workDir,
@@ -167,30 +176,20 @@ export class Bridge {
       prStatus: prLookup(env, this.self[1], () => this.github.get()),
       services: () => this.services.summary(),
       verification: () => this.verificationSummary(),
-      verifiedHeads: () => this.verifiedHeads,
-      judge: (prompt) => this.judge(prompt),
+      live: this.live,
       // A crew coordinator writes no code.
       skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
       brevity: () => this.role === "coordinator",
       log: this.log,
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews);
-    // The commits a Verification run reported on, for the PR gate (hooks.ts): the run's own calls pass through here. A run that only
-    // started (and then failed on the box) verified nothing, and a draft's head is HEAD without the uncommitted change it tested.
-    const verify = this.previewRpc.verification_ab!;
-    this.previewRpc.verification_ab = async (p) => {
-      const out = await verify(p);
-      const a = (p ?? {}) as { action?: unknown; draft?: unknown; head?: { sha?: unknown } };
-      if (a.action === "report" && a.draft !== true && typeof a.head?.sha === "string") this.verifiedHeads.add(a.head.sha);
-      return out;
-    };
     this.services = new Services({
       workDir: this.cfg.workDir,
       logDir: "/tmp/dorks-services",
       runAs: this.runAs,
       env: () => this.agentCtx?.env ?? null,
       showPreview: async (port, title) => obj(await this.previewRpc["preview.show"]({ port, title })).url as string | undefined,
-      onStart: (name) => this.hooks.activity.service(name),
+      onExercise: (e) => void this.live.exercised(e),
       log: this.log,
     });
     // With privilege separation the socket lives in a directory only the Claude user can enter (the state dir itself stays root-only,
@@ -406,9 +405,8 @@ export class Bridge {
       }
       this.written.add(id);
       this.persistWritten(id);
-      // Folded into the running turn, it is one more request for the verify judge; what the turn was started for still decides its Stop.
-      if (midTurn) this.hooks.activity.request(text);
-      else this.hooks.noteTurn(notify?.kinds ?? [], text);
+      // Folded into the running turn, what the turn was started for still decides its Stop.
+      if (!midTurn) this.hooks.noteTurn(notify?.kinds ?? []);
       if (notify) this.log(midTurn ? "notify steered:" : "notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
     }
     this.acked.add(id);
@@ -543,6 +541,8 @@ export class Bridge {
     this.github.set(cfg.ghToken);
     const dir = await this.prepareDir(cid, cfg.repo);
     if (dir === null) return;
+    // What the session's changes are measured from (kept across restarts): taken before the agent can change anything.
+    await this.live.start().catch((e) => this.log("live check: no starting trees:", errTag(e)));
 
     env.DORKS_SOCK = this.rpc.sockPath; // how `dorks`, the gh shim and hooks (children of the CLI) find this process
     // The owner's MCP servers (Customize): the config file names them with `${DORKS_MCP_…}` references the CLI expands from this env.
@@ -625,7 +625,6 @@ export class Bridge {
       onRaw: (raw) => {
         const sid = agent.sessionId;
         if (sid) this.lastSessionId = sid;
-        this.hooks.activity.ingest(raw); // the turn's tool calls, for the verify gate
         this.pipeline.ingest(this.inputs.scrubDeep(raw)); // a secure input never reaches the transcript
         // A turn boundary: a notify held back while the agent was busy (see deliver) can go out now.
         if (isIdle(raw) && this.agent === agent) this.process();

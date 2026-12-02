@@ -4,6 +4,7 @@ import { closeSync, constants, fstatSync, openSync, readSync, statSync } from "n
 import { connect } from "node:net";
 import { join, relative, resolve } from "node:path";
 import { groupAlive, signalGroup, stopGroup } from "./process-group";
+import { freePort, startRecorder, type Recorder, type SeenRequest } from "./record-proxy";
 import type { Log } from "./redact";
 import { RpcError, type RpcMethods } from "./rpc";
 import { asIdentity, type Identity } from "./runas";
@@ -12,6 +13,9 @@ import { asIdentity, type Identity } from "./runas";
 // (`service_start`), never at boot. The build checked and warmed each one at image time, so a start here is a warm start. A service runs
 // as the agent's user with the agent's environment, in its own process group (so a stop takes its children with it), its output in a
 // log file the agent can read. Ad hoc services (a command the agent names itself) get the same handling for this box's lifetime.
+// A service with a port is started on an internal port (PORT) behind a recording proxy (record-proxy.ts) that owns its own port: every
+// request to it is noted for the live-test gate (verify.ts). One that ignores PORT and takes its own port gets the proxy on another
+// port instead (`recordedPort`), which the agent is told to use.
 
 const DEFAULT_WAIT_S = 120;
 const MAX_WAIT_S = 600;
@@ -37,6 +41,8 @@ export interface ServiceStatus {
   log: string;
   /** The preview URL, when it was shown. */
   url?: string;
+  /** Where requests are recorded, when not on `port` itself (the service ignored PORT and listens on its own port). */
+  recordedPort?: number;
 }
 
 interface Running {
@@ -46,6 +52,9 @@ interface Running {
   exitCode: number | null;
   exited: boolean;
   url?: string;
+  /** The port the service was told to listen on (PORT), behind the recorder. */
+  internal: number | null;
+  recorder?: Recorder;
 }
 
 export interface ServiceDeps {
@@ -57,8 +66,8 @@ export interface ServiceDeps {
   env: () => NodeJS.ProcessEnv | null;
   /** Shows a port in the user's Artifacts (preview.show); resolves the URL. */
   showPreview: (port: number, title: string) => Promise<string | undefined>;
-  /** Told about every start, for the verify gate (hooks.ts). */
-  onStart?: (name: string) => void;
+  /** A request reached a service through its recorder, or a service without a port started (it ran the program): the live-test gate. */
+  onExercise?: (e: { service: string } & Partial<SeenRequest>) => void;
   log: Log;
 }
 
@@ -100,6 +109,7 @@ export class Services {
       readyMs: p?.readyMs ?? null,
       log: this.logPath(name),
       ...(p?.url ? { url: p.url } : {}),
+      ...(p?.recorder && p.recorder.port !== def.port ? { recordedPort: p.recorder.port } : {}),
     };
   }
 
@@ -151,21 +161,12 @@ export class Services {
     if (!env) throw new RpcError("unavailable", "The agent is not configured yet: try again in a moment.");
     const waitS = typeof args.waitSeconds === "number" && args.waitSeconds > 0 ? Math.min(args.waitSeconds, MAX_WAIT_S) : DEFAULT_WAIT_S;
     if (args.restart === true) await this.stop(def.name);
-    this.d.onStart?.(def.name);
     let p = this.procs.get(def.name);
     const already = !!p && !p.exited;
-    if (!p || p.exited) {
-      // Something else holds the port: readiness would pass on it and the agent would test the wrong program.
-      if (def.port && (await listening(def.port)))
-        throw new RpcError(
-          "denied",
-          `Port ${def.port} is already in use by another process, so ${def.name} cannot listen on it. Find it with \`ss -ltnp 'sport = :${def.port}'\` and stop it, or start this service on another port.`,
-        );
-      p = this.spawn(def, env);
-    }
+    if (!p || p.exited) p = await this.launch(def, env, p);
     if (p.readyMs === null) await this.waitReady(def, p, waitS * 1000);
     if (p.readyMs !== null && def.preview && def.port && !p.url) {
-      p.url = await this.d.showPreview(def.port, def.name).catch((e) => {
+      p.url = await this.d.showPreview(p.recorder?.port ?? def.port, def.name).catch((e) => {
         this.d.log("service preview failed:", def.name, String(e?.message ?? e));
         return undefined;
       });
@@ -173,7 +174,21 @@ export class Services {
     return { ...this.status(def.name)!, already, tail: this.tail(def.name, LOG_TAIL_LINES) };
   }
 
-  private spawn(def: BuildService, env: NodeJS.ProcessEnv): Running {
+  /** A new run of a service that is not running (`last`: its previous run, whose recorder still holds the port). */
+  private async launch(def: BuildService, env: NodeJS.ProcessEnv, last: Running | undefined): Promise<Running> {
+    last?.recorder?.close();
+    // Something else holds the port: readiness would pass on it and the agent would test the wrong program.
+    if (def.port && (await listening(def.port)))
+      throw new RpcError(
+        "denied",
+        `Port ${def.port} is already in use by another process, so ${def.name} cannot listen on it. Find it with \`ss -ltnp 'sport = :${def.port}'\` and stop it, or start this service on another port.`,
+      );
+    const p = this.spawn(def, env, def.port ? await freePort() : null);
+    if (!def.port) this.d.onExercise?.({ service: def.name }); // a program without a port (a CLI, a worker): starting it runs it
+    return p;
+  }
+
+  private spawn(def: BuildService, env: NodeJS.ProcessEnv, internal: number | null): Running {
     const dir = this.dirOf(def);
     try {
       if (!statSync(dir).isDirectory()) throw new Error();
@@ -183,13 +198,14 @@ export class Services {
     // The shell opens its own log as the agent's user: the bridge (root under privilege separation) never writes where the agent can
     // plant a symlink. Not a login shell, so the service sees the same environment as the agent's own commands.
     const wrapper = 'mkdir -p -- "$1" && exec >"$1/$2.log" 2>&1 </dev/null && exec bash -c "$3"';
-    const [bin, argv] = asIdentity(this.d.runAs, "bash", ["-c", wrapper, "dorks-service", this.d.logDir, def.name, def.command]);
+    const command = internal && def.port ? withPort(def.command, def.port, internal) : def.command;
+    const [bin, argv] = asIdentity(this.d.runAs, "bash", ["-c", wrapper, "dorks-service", this.d.logDir, def.name, command]);
     // detached: its own process group, so a stop signals the dev server's children too (pnpm -> vite -> esbuild).
-    // A service with a port gets it as PORT (most servers read it), unless the agent's environment already names one: the same as the
-    // Verification's A/B run (verification.ts), so a server started either way listens where readiness waits.
-    const child = spawn(bin, argv, { cwd: dir, env: def.port && !env.PORT ? { ...env, PORT: String(def.port) } : env, detached: true, stdio: "ignore" });
+    // A service with a port gets the internal one as PORT (most servers read it), and in place of its own port where its command names
+    // it (`--port 3000`, `APP_PORT=3000`); the recorder takes its own port once it listens.
+    const child = spawn(bin, argv, { cwd: dir, env: internal ? { ...env, PORT: String(internal) } : env, detached: true, stdio: "ignore" });
     child.unref();
-    const p: Running = { child, startedAt: Date.now(), readyMs: null, exitCode: null, exited: false };
+    const p: Running = { child, startedAt: Date.now(), readyMs: null, exitCode: null, exited: false, internal };
     child.on("exit", (code, signal) => {
       p.exited = true;
       p.exitCode = code ?? (signal ? 128 : null);
@@ -210,7 +226,10 @@ export class Services {
       return;
     }
     while (Date.now() < deadline) {
-      if (await listening(def.port)) {
+      // Its internal port (it read PORT): the recorder takes the service's own. Its own port (it did not): the recorder goes elsewhere.
+      const inside = p.internal !== null && (await listening(p.internal));
+      if (inside || (await listening(def.port))) {
+        await this.record(def, p, inside);
         p.readyMs = Date.now() - p.startedAt;
         return;
       }
@@ -220,14 +239,26 @@ export class Services {
     }
   }
 
+  /** Puts the recorder in front of a service that listens. Without one (no port could be bound) it runs unrecorded, and says so in the log. */
+  private async record(def: BuildService, p: Running, inside: boolean) {
+    const onRequest = (r: SeenRequest) => this.d.onExercise?.({ service: def.name, ...r });
+    try {
+      p.recorder = await startRecorder({ port: inside ? def.port! : 0, target: inside ? p.internal! : def.port!, onRequest, log: this.d.log });
+    } catch (e) {
+      this.d.log("service recorder failed:", def.name, String((e as Error)?.message ?? e));
+    }
+  }
+
   async stop(name: unknown): Promise<ServiceStatus> {
     const def = typeof name === "string" ? this.defs.get(name) : undefined;
     if (!def) throw new RpcError("invalid", `No service named "${String(name)}".`);
-    const pid = this.procs.get(def.name)?.child.pid;
+    const p = this.procs.get(def.name);
+    const pid = p?.child.pid;
     if (pid && groupAlive(pid)) {
       await stopGroup(pid);
       this.d.log("service stopped:", def.name);
     }
+    p?.recorder?.close();
     this.procs.delete(def.name);
     return this.status(def.name)!;
   }
@@ -264,7 +295,10 @@ export class Services {
 
   /** On bridge shutdown: the box is pausing, nothing would survive it anyway. */
   stopAll() {
-    for (const p of this.procs.values()) if (p.child.pid && groupAlive(p.child.pid)) signalGroup(p.child.pid, "SIGTERM");
+    for (const p of this.procs.values()) {
+      p.recorder?.close();
+      if (p.child.pid && groupAlive(p.child.pid)) signalGroup(p.child.pid, "SIGTERM");
+    }
   }
 
   readonly methods: RpcMethods = {
@@ -284,6 +318,14 @@ export class Services {
       }
     },
   };
+}
+
+/**
+ * The command with its own port, where it names it as a number of its own (`--port 3000`, `--port=3000`, `PORT=3000`, `:3000`), moved
+ * to the internal one. Not inside a longer number or a version (`13000`, `3000.1`).
+ */
+export function withPort(command: string, port: number, internal: number): string {
+  return command.replace(new RegExp(`(?<![\\w.])${port}(?![\\w.])`, "g"), String(internal));
 }
 
 /** Something accepts connections on the port, over IPv4 or IPv6 loopback (Vite on `localhost` may bind ::1 only). */

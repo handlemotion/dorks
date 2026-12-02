@@ -1,7 +1,7 @@
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { listening, Services } from "../src/services";
+import { listening, Services, withPort } from "../src/services";
 import { tmp } from "./helpers";
 
 // Services (docs/services.md) with real processes: a start waits until the port listens and shows a UI as a preview, a second start
@@ -18,34 +18,44 @@ const freePort = () =>
 function services() {
   const work = tmp("work-");
   const shown: number[] = [];
-  const started: string[] = [];
+  const seen: string[] = [];
   const svc = new Services({
     workDir: work,
     logDir: join(tmp("logs-"), "services"),
     runAs: null,
     env: () => process.env,
     showPreview: async (port) => (shown.push(port), `https://preview.test/${port}`),
-    onStart: (name) => void started.push(name),
+    onExercise: (e) => void seen.push(`${e.service}${e.method ? ` ${e.method} ${e.path}` : ""}`),
     log: () => {},
   });
-  return { svc, shown, started };
+  return { svc, shown, seen };
 }
 
 describe("services", () => {
-  it("start a build's service, wait for its port, show it, find it running again, and stop its whole process group", async () => {
+  it("move a service's own port to the internal one where its command names it, and nothing that only looks like it", () => {
+    expect(withPort("vite --host 0.0.0.0 --port 3000 --strictPort", 3000, 41000)).toBe("vite --host 0.0.0.0 --port 41000 --strictPort");
+    expect(withPort("APP_PORT=4750 API=http://localhost:8787 node s.js", 4750, 41000)).toBe("APP_PORT=41000 API=http://localhost:8787 node s.js");
+    expect(withPort("serve --port=3000 13000 3000.1 v3000 localhost:3000/x", 3000, 41000)).toBe("serve --port=41000 13000 3000.1 v3000 localhost:41000/x");
+  });
+
+  it("start a build's service behind its recorder, wait for its port, show it, find it running again, and stop its whole process group", async () => {
     const port = await freePort();
-    const { svc, shown, started } = services();
-    // A wrapper shell whose child listens late, like pnpm -> vite: the stop has to reach the child too.
-    const server = `node -e "setTimeout(() => require('http').createServer((q, s) => s.end('hello')).listen(${port}), 400)"`;
+    const { svc, shown, seen } = services();
+    // A wrapper shell whose child listens late, like pnpm -> vite, on the PORT it is given: the stop has to reach the child too.
+    const server = `node -e "setTimeout(() => require('http').createServer((q, s) => s.end('hello ' + q.url)).listen(process.env.PORT), 400)"`;
     svc.set([{ name: "web", command: `echo starting; ${server}`, port, preview: true }]);
 
     const r = await svc.start({ name: "web", waitSeconds: 20 });
     expect(r).toMatchObject({ name: "web", state: "running", already: false, url: `https://preview.test/${port}` });
     expect(r.readyMs).toBeGreaterThan(300);
     expect(r.tail).toContain("starting");
-    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe("hello");
+    expect(r.recordedPort).toBeUndefined();
+    // Through the service's own port, over IPv4 and IPv6, two requests on one connection: each is noted, method and path.
+    expect(await (await fetch(`http://127.0.0.1:${port}/cart?id=7`)).text()).toBe("hello /cart?id=7");
+    expect(await (await fetch(`http://[::1]:${port}/a`, { method: "POST", body: "GET /fake HTTP/1.1" })).text()).toBe("hello /a");
+    expect(await (await fetch(`http://[::1]:${port}/b`)).text()).toBe("hello /b");
+    expect(seen).toEqual(["web GET /cart?id=7", "web POST /a", "web GET /b"]);
     expect(shown).toEqual([port]);
-    expect(started).toEqual(["web"]);
 
     expect(await svc.start({ name: "web" })).toMatchObject({ state: "running", already: true });
     expect(shown).toEqual([port]);
@@ -53,12 +63,23 @@ describe("services", () => {
     expect(await svc.stop("web")).toMatchObject({ state: "stopped" });
     expect(await listening(port)).toBe(false);
 
-    // The shell exits on SIGTERM, its child ignores it and keeps the port: the stop still takes the group down.
-    const stubborn = `node -e "process.on('SIGTERM', () => {}); require('http').createServer((q, s) => s.end('x')).listen(${port})" & wait`;
-    await svc.start({ name: "stubborn", command: stubborn, port, waitSeconds: 20 });
-    expect(await listening(port)).toBe(true);
+    // It ignores PORT and takes its own port: the recorder goes on another one, which is what it reports and shows. The shell exits on
+    // SIGTERM, its child ignores it and keeps the port: the stop still takes the group down.
+    const stubborn = `node -e "process.on('SIGTERM', () => {}); require('http').createServer((q, s) => s.end('x')).listen(${port - 1} + 1)" & wait`; // not named as such, so not rewritten
+    const own = await svc.start({ name: "stubborn", command: stubborn, port, preview: true, waitSeconds: 20 });
+    expect(own.recordedPort).toBeGreaterThan(0);
+    expect(shown).toEqual([port, own.recordedPort]);
+    seen.length = 0;
+    await (await fetch(`http://127.0.0.1:${port}/direct`)).text();
+    await (await fetch(`http://127.0.0.1:${own.recordedPort}/recorded`)).text();
+    expect(seen).toEqual(["stubborn GET /recorded"]);
     await svc.stop("stubborn");
     expect(await listening(port)).toBe(false);
+    expect(await listening(own.recordedPort!)).toBe(false);
+
+    // A program without a port runs when it starts: that is its exercise.
+    await svc.start({ name: "cli", command: "echo ran" });
+    expect(seen).toContain("cli");
   }, 30_000);
 
   it("report a service that exits before it listens, with its output; refuse a build service's name with another command", async () => {
