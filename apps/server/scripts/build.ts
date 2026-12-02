@@ -16,8 +16,8 @@ const root = join(import.meta.dir, "..");
 const out = join(root, "dist");
 mkdirSync(out, { recursive: true });
 
-// The bridge bundle and the snapshot installer are embedded in the executable (src/snapshot/embedded.bun.ts): the app builds the
-// user's Boat base snapshot from them. Build the bundle first; the compile fails loudly if it is missing.
+// The bridge bundle is embedded in the executable (src/snapshot/embedded.bun.ts): local sessions' boxes run it
+// (src/services/macBoxes.ts). Build the bundle first; the compile fails loudly if it is missing.
 const bridgeBuild = Bun.spawnSync(["node", join(root, "../../infra/bridge/scripts/build.mjs")], { stdout: "inherit", stderr: "inherit" });
 if (bridgeBuild.exitCode !== 0) process.exit(bridgeBuild.exitCode ?? 1);
 

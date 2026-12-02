@@ -13,9 +13,9 @@ import { SessionsPage } from './OrganizationPages'
 import { MachinePage } from './MachinePage'
 
 // Every settings page, by the group it sits in in the settings sidebar. Personal: how the app looks and your Dorks Cloud account.
-// Workspace: the organization you work in now, what it connects to, how its sessions run, and (on this computer only) local access
-// and the phone. A page is several titled sections, listed in its table of contents; a section a workspace has no use for is left out
-// (Boat and the base snapshot without sandboxes, the GitHub app's installations outside the cloud), and a page that cannot work there is not listed at all.
+// Workspace: the organization you work in now, what it connects to, how its sessions run, and this computer's local access. A page
+// is several titled sections, listed in its table of contents; a section a workspace has no use for is left out, and a page that
+// cannot work there is not listed at all.
 
 export const SETTINGS_PAGES = ['general', 'account', 'organization', 'billing', 'connections', 'sessions', 'machine', 'computer', 'verification'] as const
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number]
@@ -41,7 +41,7 @@ export const isSettingsPage = (page: string): page is SettingsPageId => (SETTING
 /** A page id, or the page an old id moved to; null for neither. */
 export const resolveSettingsPage = (page: string): SettingsPageId | null => (isSettingsPage(page) ? page : (MOVED[page] ?? null))
 
-/** Where the app is working: the development server or a hosted organization. */
+/** Where the app is working: a hosted organization, or only the companion (signed out, or no workspace to open). */
 export type SettingsWhere = 'home' | 'cloud'
 
 export function useSettingsWhere(): SettingsWhere {
@@ -57,8 +57,6 @@ export interface SettingsPageDef {
   body: (settings: Settings) => ReactNode
   /** Where it can work; listed everywhere when left out. */
   where?: SettingsWhere[]
-  /** Also listed in the Mac app, whatever org it shows: the page is about this computer, which the app's own server runs on. */
-  desktop?: true
 }
 
 export const PAGES: SettingsPageDef[] = [
@@ -71,20 +69,14 @@ export const PAGES: SettingsPageDef[] = [
   { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
   // What the machine every session runs on holds: shared variables and the base snapshot.
   { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },
-  // Local access is this computer's server's: listed in the Mac app and on a development server, never in a browser on an org.
-  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: () => <ComputerPage />, where: ['home'], desktop: true },
+  // Local access is this computer's: the companion the app runs with answers it, whatever org the app shows.
+  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: () => <ComputerPage /> },
   // The Verification runs on Dorks Cloud's Worker, for a team it runs.
   { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, where: ['cloud'] },
 ]
 
-/** Whether the app runs in the Mac app, whose own server is this computer. */
-export function useDesktopApp(): boolean {
-  const place = useCloudPlace()
-  return !!place && !place.development
-}
-
 /** Whether a page is listed where the app is working. */
-export const pageShows = (page: SettingsPageDef, where: SettingsWhere, desktop: boolean) => !page.where || page.where.includes(where) || (desktop && !!page.desktop)
+export const pageShows = (page: SettingsPageDef, where: SettingsWhere) => !page.where || page.where.includes(where)
 
 export const findSettingsPage = (id: SettingsPageId): SettingsPageDef => PAGES.find((p) => p.id === id) ?? PAGES[0]!
 

@@ -32,7 +32,7 @@ async function setup(env: Record<string, string> = {}) {
     PATH: `${bin}:${process.env.PATH}`,
     HOME: home,
     DORK_ID: "agy_dork",
-    BRIDGE_PORT: "4749",
+    DORKS_WORKER_URL: "https://worker.example.com",
     BRIDGE_SECRET: "c".repeat(64),
     DORKS_STATE_DIR: tmp("agy-state-"),
     DORKS_SOCK_DIR: tmp("agy-sock-"),

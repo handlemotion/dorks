@@ -6,30 +6,19 @@ import { remoteJwks, type JwksVerifier } from "./lib/jwt";
 import { loadConfig } from "./config";
 import { Db } from "./db";
 import { AppEnv } from "./http/route";
-import { getBox, getSnapshotDriver } from "./lib/box";
-import { makeAgyCli } from "./lib/agyCli";
-import { makeCodexCli } from "./lib/codexCli";
-import { findBoat, makeBoatCli } from "./lib/boatCli";
-import { readGhLogin } from "./lib/ghCli";
-import { loadAssets, makeAssets, type SnapshotAssets } from "./snapshot/assets";
+import { loadAssets, type SnapshotAssets } from "./snapshot/assets";
 
 export interface Overrides {
   db?: Db;
   hub?: Hub;
   now?: () => number;
   fetch?: typeof fetch;
-  ghLogin?: App["ghLogin"];
-  boatCli?: App["boatCli"];
-  agyCli?: App["agyCli"];
-  codexCli?: App["codexCli"];
-  getBox?: App["getBox"];
-  getSnapshotDriver?: App["getSnapshotDriver"];
   snapshotAssets?: App["snapshotAssets"];
   sleep?: App["sleep"];
   jwks?: App["jwks"];
 }
 
-/** Wires the pieces. Everything a test needs to control (clock, network, sandbox provider, database) is an override. */
+/** Wires the pieces. Everything a test needs to control (clock, network, database) is an override. */
 export function createApp(cfg: Config, o: Overrides = {}): App {
   let assets: Promise<SnapshotAssets> | undefined;
   let jwks: JwksVerifier | null | undefined;
@@ -43,18 +32,11 @@ export function createApp(cfg: Config, o: Overrides = {}): App {
     now: o.now ?? Date.now,
     uuid: () => randomUUID(),
     fetch: o.fetch ?? fetch,
-    ghLogin: o.ghLogin ?? (() => readGhLogin(cfg.githubEnvToken)),
-    boatCli: o.boatCli ?? makeBoatCli(findBoat(process.env.PATH, cfg.boatBin)),
-    agyCli: o.agyCli ?? makeAgyCli({ configured: cfg.agyBin, dataDir: cfg.dataDir }),
-    codexCli: o.codexCli ?? makeCodexCli({ configured: cfg.codexBin, dataDir: cfg.dataDir }),
-    getBox: (location) => (o.getBox ?? ((l) => getBox(app, l)))(location),
-    getSnapshotDriver: () => (o.getSnapshotDriver ?? (() => getSnapshotDriver(app)))(),
-    // Read once per process (about 1 MB). The simulator may run without the bridge bundle built, so it falls back to stand-ins.
+    // Read once per process (about 1 MB); a failed read is tried again on the next request, once the bundle exists.
     snapshotAssets: () =>
       o.snapshotAssets?.() ??
       (assets ??= loadAssets().catch((e) => {
-        if (cfg.boxProvider === "sim") return makeAssets(new TextEncoder().encode("sim-bridge"), "sim-installer");
-        assets = undefined; // let a later request retry once the bundle exists
+        assets = undefined;
         throw e;
       })),
     sleep: o.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms))),
@@ -64,7 +46,7 @@ export function createApp(cfg: Config, o: Overrides = {}): App {
 }
 
 // The app as Layers (main.ts). Acquired in dependency order and released in reverse, so whatever is built on the database (the
-// listeners, the scheduler) is gone before the database closes.
+// listeners) is gone before the database closes.
 
 export class ServerConfig extends Context.Service<ServerConfig, Config>()("dorks/server/ServerConfig") {
   static readonly layer = Layer.sync(ServerConfig, loadConfig);

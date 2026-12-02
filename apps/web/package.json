@@ -21,7 +21,6 @@
     "@dnd-kit/react": "^0.5.0",
     "@dorks/client": "workspace:*",
     "@dorks/desktop": "workspace:*",
-    "@dorks/onboarding": "workspace:*",
     "@dorks/release": "workspace:*",
     "@dorks/shared": "workspace:*",
     "@dorks/ui": "workspace:*",
@@ -46,8 +45,7 @@
     "react-resizable-panels": "^4.21.0",
     "simple-icons": "16.38.0",
     "sonner": "^2.0.8",
-    "tailwindcss": "^4.1.18",
-    "uqr": "0.1.3"
+    "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
     "@tanstack/router-cli": "^1.132.0",

@@ -14,7 +14,6 @@ import {
   type McpServerView,
   type MergeMethod,
   type PullRequestView,
-  type LocalSkill,
   type SkillResolution,
   type SkillView,
   type SubscriptionView,
@@ -27,9 +26,7 @@ import {
   type SideChatView,
 } from "@dorks/shared";
 import type {
-  BoatCheck,
   AntigravitySignIn,
-  ClaudeSignIn,
   CodexSignIn,
   BoatSignIn,
   BuildInput,
@@ -46,8 +43,6 @@ import type {
   Settings,
   LocalAccess,
   LocalDecision,
-  MergeAnswer,
-  PhonePairing,
   PhoneStatus,
   CloudOrg,
   CloudOrgAction,
@@ -55,11 +50,11 @@ import type {
   CloudInvitation,
   CloudPlaces,
   CloudEntitlements,
-  CloudMoveStatus,
   CloudStatus,
   CloudAccount,
   CloudUser,
   InputAnswer,
+  MergeAnswer,
   SettingsPatch,
   SnapshotStatus,
   Usage,
@@ -192,12 +187,9 @@ export function createApi(config: ApiConfig) {
     sendMessage: (id: string, text: string) => request<object>("POST", `${dork(id)}/messages`, { text }),
     /** Queues a message for when the current turn ends; sent at once (`queued: false`) when no turn is running. */
     queueMessage: (id: string, text: string) => request<{ queued: boolean }>("POST", `${dork(id)}/queue`, { text }),
-    reorderQueue: (id: string, ids: string[]) => request<object>("PUT", `${dork(id)}/queue`, { ids }),
     removeQueued: (id: string, queuedId: string) => request<object>("DELETE", `${dork(id)}/queue/${enc(queuedId)}`),
     sendQueued: (id: string, queuedId: string) => request<object>("POST", `${dork(id)}/queue/${enc(queuedId)}/send`),
     interrupt: (id: string) => request<object>("POST", `${dork(id)}/interrupt`),
-    wake: (id: string) => request<object>("POST", `${dork(id)}/wake`),
-    sleep: (id: string) => request<object>("POST", `${dork(id)}/sleep`),
     /** A fresh live-view URL of the dork's computer; a bearer credential, so never cache or log it. */
     /** Uploads an image to attach to a message; the message names it as `![name](dorks-image:<id>)`. */
     uploadImage: (image: Blob) => request<{ id: string }>("POST", "/api/images", image),
@@ -205,11 +197,8 @@ export function createApi(config: ApiConfig) {
     /** The owner read the chat: it stops showing as unread on every device. */
     markRead: (id: string) => request<object>("POST", `${dork(id)}/read`),
     debugId: (id: string) => request<{ debugId: string; expiresAt: number }>("POST", `${dork(id)}/debug-id`),
-    markUnread: (id: string) => request<object>("POST", `${dork(id)}/unread`),
     /** Who this client is to the server (docs/cloud.md). */
     me: () => request<Me>("GET", "/api/me"),
-    /** This client (a tab or a phone, `client` its id) now shows `dorkId`; null: no dork. */
-    setPresence: (client: string, dorkId: string | null) => request<object>("POST", "/api/presence", { client, dorkId }),
     setArchived: (id: string, archived: boolean) => request<object>("POST", `${dork(id)}/archive`, { archived }),
     /** Claude: `model` null for the agent's default, `effort` null for the model's default, `fast` for fast mode. */
     setMode: (id: string, mode: DorkMode) => request<object>("POST", `${dork(id)}/mode`, { mode }),
@@ -240,8 +229,6 @@ export function createApi(config: ApiConfig) {
     writeWorkspaceFile: (id: string, root: string, path: string, contents: string, sha?: string) =>
       request<{ sha: string; size: number }>("PUT", `${dork(id)}/workspace/file`, { root, path, contents, sha }),
     searchFiles: (id: string, q: string, limit = 50) => request<{ files: string[]; listed: boolean; truncated: boolean }>("GET", `${dork(id)}/files`, undefined, { q, limit }),
-    /** A repository's files before a session in it exists (the new-session composer's `@` menu). */
-    searchRepoFiles: (repo: string, q: string, limit = 50) => request<{ files: string[]; listed: boolean; truncated: boolean }>("GET", "/api/repo-files", undefined, { repo, q, limit }),
     listComments: (id: string) => request<CommentView[]>("GET", `${dork(id)}/comments`),
     addComment: (id: string, input: NewComment) => request<{ id: string }>("POST", `${dork(id)}/comments`, input),
     replyComment: (id: string, commentId: string, body: string) => request<{ id: string }>("POST", `${dork(id)}/comments/${encodeURIComponent(commentId)}/replies`, { body }),
@@ -266,10 +253,6 @@ export function createApi(config: ApiConfig) {
     answerInput: (id: string, requestId: string, a: InputAnswer) => request<object>("POST", `${dork(id)}/inputs/${enc(requestId)}`, a),
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
     phone: () => request<PhoneStatus>("GET", "/api/phone"),
-    /** Starts pairing with the iPhone app: a code and a QR link, valid for 10 minutes. */
-    pairPhone: (name?: string) => request<PhonePairing>("POST", "/api/phone/pair", name ? { name } : {}),
-    cancelPhonePair: () => request<object>("DELETE", "/api/phone/pair"),
-    unpairPhone: () => request<object>("DELETE", "/api/phone"),
     /** The Dorks Cloud account this server is signed in to (docs/mobile.md, "Desktop: Dorks Cloud"). */
     cloud: () => request<CloudStatus>("GET", "/api/cloud"),
     /** Starts the browser sign-in: the site's URL (with a one-time state) to open; a `dorks://auth` link brings back the code. */
@@ -292,10 +275,6 @@ export function createApi(config: ApiConfig) {
     cloudBillingPortal: (orgId: string) => request<{ url: string }>("POST", `/api/cloud/orgs/${encodeURIComponent(orgId)}/billing/portal`, {}),
     cloudCheckout: (orgId: string, opts: { annual?: boolean } = {}) =>
       request<{ url: string }>("POST", `/api/cloud/orgs/${encodeURIComponent(orgId)}/billing/checkout`, { plan: "teams", ...(opts.annual ? { annual: true } : {}) }),
-    /** Move to cloud (docs/move-to-cloud.md): where it stands, and starting it for this Mac's team org. */
-    cloudMove: () => request<CloudMoveStatus>("GET", "/api/cloud/move"),
-    cloudStartMove: (orgId: string) => request<CloudMoveStatus>("POST", "/api/cloud/move", { orgId }),
-    cloudPairMac: (orgId: string) => request<unknown>("POST", "/api/cloud/pair-mac", { orgId }),
     cloudCreateOrg: (name: string) => request<CloudOrg>("POST", "/api/cloud/orgs", { name }),
     /** Team management, Better Auth's organization endpoints through this server (docs/mobile.md, "Desktop: Dorks Cloud"). */
     cloudOrgDetail: (organizationId: string) => request<CloudOrgDetail>("GET", "/api/cloud/auth/organization/get-full-organization", undefined, { organizationId }),
@@ -303,16 +282,11 @@ export function createApi(config: ApiConfig) {
     cloudInvitation: (id: string) => request<CloudInvitation>("GET", "/api/cloud/auth/organization/get-invitation", undefined, { id }),
     cloudOrgAction: (action: CloudOrgAction, body: Record<string, unknown>) => request<unknown>("POST", `/api/cloud/auth/organization/${action}`, body),
     setLocalAccess: (enabled: boolean) => request<object>("PUT", "/api/local-access", { enabled }),
-    revokeLocalSessions: (dorkId?: string) => request<object>("DELETE", dorkId ? `/api/local-access/sessions?dork=${enc(dorkId)}` : "/api/local-access/sessions"),
     updateSettings: (patch: SettingsPatch) => request<object>("PUT", "/api/settings", patch),
-    /** Checks the given key (or the saved one) against Boat without saving it. */
-    checkBoat: (input: { boatKey?: string; boatOrg?: string }) => request<BoatCheck>("POST", "/api/boat/check", input),
     /** Connects Boat with the Boat CLI: at once when it is signed in, else returns the browser sign-in link to open. */
     signInBoat: () => request<{ boatSignIn: BoatSignIn | null }>("POST", "/api/boat/sign-in", {}),
     /** A Dorks Teams org: disconnects Sign in with Boat (revokes Dorks' grant at Boat); a pasted key stays. */
     signOutBoat: () => request<object>("DELETE", "/api/boat/sign-in"),
-    signInClaude: () => request<{ claudeSignIn: ClaudeSignIn | null }>("POST", "/api/claude/sign-in", {}),
-    finishClaudeSignIn: (input: string) => request<{ claudeSignIn: ClaudeSignIn | null }>("POST", "/api/claude/sign-in/finish", { url: input }),
     signInAntigravity: () => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in", {}),
     finishAntigravitySignIn: (url: string) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in/finish", { url }),
     signInCodex: (opts: { device?: boolean } = {}) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", opts),
@@ -338,11 +312,8 @@ export function createApi(config: ApiConfig) {
     listSkills: () => request<SkillView[]>("GET", "/api/skills"),
     resolveSkills: (source: string) => request<SkillResolution>("POST", "/api/skills/resolve", { source }),
     installSkills: (source: string, skills: string[]) => request<{ installed: string[] }>("POST", "/api/skills", { source, skills }),
-    listLocalSkills: () => request<LocalSkill[]>("GET", "/api/skills/local"),
-    addLocalSkills: (skills: string[]) => request<{ installed: string[] }>("POST", "/api/skills/local", { skills }),
     updateSkill: (name: string) => request<{ updated: boolean }>("POST", `/api/skills/${enc(name)}/update`),
     deleteSkill: (name: string) => request<object>("DELETE", `/api/skills/${enc(name)}`),
-    removeSkillFromComputer: (name: string) => request<object>("DELETE", `/api/skills/${enc(name)}/computer`),
     /** A sign-in page for an OAuth server; the browser comes back to this server, so it sends the URL it reaches it at. */
     mcpSignIn: (name: string) => request<{ url: string }>("POST", `/api/mcp-servers/${enc(name)}/oauth`, { base: new URL(base || "/", globalThis.location?.href).origin }),
     mcpSignOut: (name: string) => request<object>("DELETE", `/api/mcp-servers/${enc(name)}/oauth`),

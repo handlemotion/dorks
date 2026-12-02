@@ -96,8 +96,7 @@ function Dorks() {
   const navigate = Route.useNavigate()
   const setSelected = (id: string) => void navigate({ search: { dork: id } })
   const settings = useSettings()
-  // First run happens here: the setup checklist under the composer (SetupStatus). The full-page /onboarding flow is kept but no
-  // longer opened.
+  // First run happens here: the setup checklist under the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
   if (phone && !selected) return null
@@ -315,7 +314,7 @@ function NewDork({
   const agent = local ? { missing: false, notice: false } : agentGate(provider, claudeReady, codexReady, antigravityReady)
   const mode = newSessionMode(initialRepo, initialMode)
   // Only a code session starts in its repository, so only its `@` menu has files to offer.
-  const mentions = useMentions(provider, { repo: mode === 'code' ? repo || undefined : undefined })
+  const mentions = useMentions(provider)
   const picker = newSessionPicker(provider, settings, choice, (next) => setProvider(provider, next))
   return (
     <div className="[&>div]:max-w-none">
@@ -368,24 +367,14 @@ function NewDork({
 }
 
 /**
- * The new session's Cloud / Local choice (docs/local-dorks.md), only when this client may start local sessions: the owner's remembered
- * default (or the location a repository group's + preset) until they pick, and a pick becomes the new default.
+ * The new session's Cloud / Local choice (docs/local-dorks.md), only when this client may start local sessions: the location a
+ * repository group's + preset, else Cloud, until the owner picks.
  */
 function useNewSessionLocation(preset?: DorkLocation) {
   const settings = useSettings()
-  const { actions } = useDorksClient()
   const [picked, setPicked] = useState<DorkLocation>()
   if (!settings?.local?.available) return undefined
-  // Dorks Free runs chats on this Mac only (docs/cloud.md): there is nothing to choose, so no menu shows and the chat is local.
-  const cloudBlocked = settings.sandboxes?.available === false
-  return {
-    cloudBlocked,
-    value: cloudBlocked ? 'local' : (picked ?? preset ?? settings.defaultLocation ?? 'cloud'),
-    onChange: (l: DorkLocation) => {
-      setPicked(l)
-      void actions.updateSettings({ defaultLocation: l }).catch(() => {})
-    },
-  }
+  return { value: picked ?? preset ?? 'cloud', onChange: setPicked }
 }
 
 /** The new session's mode (docs/modes.md), with no menu of its own: a nerd from the Nerds group's +, else a code session. */
@@ -546,7 +535,6 @@ function sideChatParentOf(dork: Parameters<typeof ChatMenu>[0]['dork']) {
     id: dork.id,
     awake: !dork.archived && (dork.state === 'idle' || dork.state === 'working'),
     idle: dork.state === 'idle',
-    canWake: !dork.archived && dork.state === 'sleeping',
   }
 }
 

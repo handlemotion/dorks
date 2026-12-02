@@ -157,7 +157,7 @@ export class Bridge {
       brevity: () => this.role === "coordinator",
       log: this.log,
     });
-    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, this.cfg.bridgePort);
+    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews);
     // The commits a Verification run reported on, for the PR gate (hooks.ts): the run's own calls pass through here. A run that only
     // started (and then failed on the box) verified nothing, and a draft's head is HEAD without the uncommitted change it tested.
     const verify = this.previewRpc.verification_ab!;

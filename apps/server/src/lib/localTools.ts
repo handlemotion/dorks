@@ -3,7 +3,7 @@ import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
-// What a local dork runs with (docs/local-dorks.md): the owner's own Node.js (the bridge is a Node script) and agent CLIs. A Finder-launched
+// What a local session's box runs with (docs/local-dorks.md): the owner's own Node.js (the bridge is a Node script) and agent CLIs. A Finder-launched
 // app gets a minimal PATH, so the owner's login shell is asked for theirs once, and the usual install directories are added after it.
 
 const LOGIN_PATH_MS = 5_000;
@@ -50,10 +50,6 @@ export function findOn(path: string, name: string): string | null {
   return null;
 }
 
-/** The CLI each agent is run as, on the owner's computer. */
-export const AGENT_BINS: Record<string, string> = { claude: "claude", codex: "codex", opencode: "opencode", antigravity: "agy" };
-export const AGENT_NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" };
-
 export interface LocalTools {
   path: string;
   /** `DORKS_NODE_BIN`, else `node` on the local PATH. */
@@ -64,14 +60,4 @@ export interface LocalTools {
 export async function localTools(nodeBin?: string): Promise<LocalTools> {
   const path = await localPath();
   return { path, node: nodeBin || findOn(path, "node"), gh: findOn(path, "gh") };
-}
-
-/** Node's major version, or null when it cannot be run. */
-export function nodeMajor(node: string): Promise<number | null> {
-  return new Promise((resolve) => {
-    execFile(node, ["--version"], { timeout: LOGIN_PATH_MS }, (err, out) => {
-      const m = /^v(\d+)\./.exec(String(out ?? "").trim());
-      resolve(err || !m ? null : Number(m[1]));
-    });
-  });
 }

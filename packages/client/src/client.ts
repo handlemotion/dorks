@@ -8,7 +8,6 @@ import type {
   McpServerInput,
   McpServerView,
   MergeMethod,
-  LocalSkill,
   PullRequestView,
   SkillView,
   SubscriptionView,
@@ -43,17 +42,16 @@ import type {
   SentryProjects,
   LocalAccess,
   LocalDecision,
-  MergeAnswer,
   PhoneStatus,
   CloudPlaces,
   CloudEntitlements,
-  CloudMoveStatus,
   CloudStatus,
   CloudAccount,
   CloudOrgAction,
   CloudOrgDetail,
   CloudInvitation,
   InputAnswer,
+  MergeAnswer,
 } from "./types.ts";
 
 export interface ClientConfig extends ApiConfig {
@@ -371,7 +369,7 @@ export class DorksClient {
 
   private onHello() {
     if (!this.cfg.cloud) this.setPresence(new Map()); // a cloud team's presence has its own stream, which keeps it current
-    void this.sendViewing();
+    this.sendViewing();
     // Everything is read again, except, for a cloud org, at the first hello of the first connection, what was read since the
     // stream opened: the org feed reads from the time `start()` made its reader, so it has every change after those reads
     // began, and reading them twice on startup only queues the next screen's reads behind them (a browser opens 6
@@ -418,11 +416,9 @@ export class DorksClient {
         this.invalidate("secrets");
         this.invalidate("mcp-servers");
         this.invalidate("skills");
-        this.invalidate("local-skills");
         this.invalidate("local-access");
         this.invalidate("phone");
         this.invalidate("cloud");
-        this.invalidate("cloud-move");
         break;
       case "snapshot":
         this.invalidate("snapshot");
@@ -477,20 +473,16 @@ export class DorksClient {
     for (const l of [...this.presenceListeners]) l();
   }
 
-  private async sendViewing() {
-    if (this.cfg.cloud) return this.beat?.();
-    try {
-      await this.api.setPresence(this.clientId, this.viewingDorkId);
-    } catch {
-      /* an older server, or the dork just went away: presence is best effort */
-    }
+  /** A cloud team's presence heartbeat says what this client shows (cloud-live.ts); nothing else keeps presence. */
+  private sendViewing() {
+    this.beat?.();
   }
 
   /** This client now shows `dorkId` (null: none). Teammates see it in the chat's header. */
   viewing(dorkId: string | null) {
     if (dorkId === this.viewingDorkId) return;
     this.viewingDorkId = dorkId;
-    void this.sendViewing();
+    this.sendViewing();
   }
 
   /** Who looks at a dork now (this client's own person included). */
@@ -618,13 +610,6 @@ export class DorksClient {
   cloudInvitations() {
     return this.query<CloudInvitation[]>("cloud:invitations", () => this.api.cloudMyInvitations());
   }
-  /** This Mac's move of its team org to the cloud; the Organization page polls it while one runs. */
-  cloudMove() {
-    return this.query<CloudMoveStatus>("cloud-move", () => this.api.cloudMove());
-  }
-  refreshCloudMove() {
-    this.invalidate("cloud-move");
-  }
   /** Reads the account's places again (a Mac came online, a teammate added a server). */
   refreshCloudPlaces() {
     this.invalidate("cloud:places");
@@ -643,11 +628,6 @@ export class DorksClient {
   skills() {
     return this.query<SkillView[]>("skills", () => this.api.listSkills());
   }
-  /** The skills on the server's computer (~/.agents/skills, ~/.claude/skills) that sessions do not have; the local owner only. */
-  localSkills() {
-    return this.query<LocalSkill[]>("local-skills", () => this.api.listLocalSkills());
-  }
-
   /** The Files tab: the checkouts in the session's sandbox, and one checkout's files. Read again by `actions.refreshWorkspace`. */
   workspaceRoots(dorkId: string) {
     return this.query<{ roots: WorkspaceRoot[] }>(`workspace:${dorkId}`, () => this.api.workspaceRoots(dorkId));
@@ -802,13 +782,6 @@ export class DorksClient {
         () => this.api.markRead(id),
       );
     },
-    /** Shows the chat as unread again, on every device, until it is opened or written in. */
-    markUnread: async (id: string) => {
-      await this.optimistic(
-        this.dorkEdits(id, (d) => ({ ...d, unread: true })),
-        () => this.api.markUnread(id),
-      );
-    },
     archiveDork: async (id: string, archived: boolean) => {
       const row = this.cachedDork(id);
       const moved = row && { ...row, archived };
@@ -827,18 +800,6 @@ export class DorksClient {
     interrupt: async (id: string) => {
       await this.api.interrupt(id);
       this.invalidate(`dork:${id}`);
-    },
-    /** Wakes a sleeping (or failed) session without a message: it comes up and waits, idle. */
-    wake: async (id: string) => {
-      await this.api.wake(id);
-      this.invalidate(`dork:${id}`);
-      this.invalidate("dorks");
-    },
-    /** Puts an idle session to sleep now instead of when its sleep timer fires. */
-    sleep: async (id: string) => {
-      await this.api.sleep(id);
-      this.invalidate(`dork:${id}`);
-      this.invalidate("dorks");
     },
     /** Switches the session's mode (docs/modes.md); an awake agent restarts with it once its turn ends. */
     setMode: async (id: string, mode: DorkMode) => {
@@ -878,8 +839,6 @@ export class DorksClient {
       }
     },
     searchFiles: async (id: string, q: string) => (await this.api.searchFiles(id, q)).files,
-    /** A repository's files matching `q`, for a session not started yet. */
-    searchRepoFiles: async (repo: string, q: string) => (await this.api.searchRepoFiles(repo, q)).files,
     /** Where a shared screenshot (`dorks-image:<id>` in a message) loads from. The id is the capability: no token in the URL. */
     /** `width`: a smaller copy for showing it small (the server snaps it to a size it keeps; an older server sends the original). */
     imageUrl: (imageId: string, width?: number) => `${(this.cfg.imageBaseUrl ?? this.cfg.baseUrl).replace(/\/+$/, "")}/images/${encodeURIComponent(imageId)}${width ? `?w=${width}` : ""}`,
@@ -901,11 +860,6 @@ export class DorksClient {
       await (send ? this.api.sendQueued(id, queuedId) : this.api.removeQueued(id, queuedId));
       this.invalidate(`dork:${id}`);
       if (send) this.events(id).requestTail();
-    },
-    /** Puts the queue in this order (the composer's drag handle). */
-    reorderQueue: async (id: string, ids: string[]) => {
-      await this.api.reorderQueue(id, ids);
-      this.invalidate(`dork:${id}`);
     },
     addComment: async (id: string, input: NewComment) => {
       const r = await this.api.addComment(id, input);
@@ -984,7 +938,6 @@ export class DorksClient {
     updateSettings: async (patch: SettingsPatch) => {
       await this.api.updateSettings(patch);
       this.invalidate("settings");
-      if ("githubConnected" in patch) this.invalidate("github-repos");
     },
     /** Reads the GitHub CLI and GitHub again (after `gh auth refresh`, or granting it an organization) and refreshes `githubRepos()`. */
     refreshGithub: async () => {
@@ -997,24 +950,7 @@ export class DorksClient {
     /** A cloud org: GitHub's page to install the Dorks Agents app (or add repositories to it); its round trip ends at `returnTo`. */
     githubInstallUrl: async (returnTo: string) => (await this.api.githubInstallUrl(returnTo)).url,
     githubAuthorizeUrl: async (returnTo: string) => (await this.api.githubAuthorizeUrl(returnTo)).url,
-    checkBoat: (input: { boatKey?: string; boatOrg?: string }) => this.api.checkBoat(input),
-    /** Starts Claude Code's sign-in (services/claudeSignIn.ts); resolves with its state, including claude.ai's link. */
-    signInClaude: async () => {
-      try {
-        return (await this.api.signInClaude()).claudeSignIn;
-      } finally {
-        this.invalidate("settings");
-      }
-    },
-    /** For a browser on another computer: the address the Claude sign-in ended on, or the code claude.ai showed. */
-    finishClaudeSignIn: async (input: string) => {
-      try {
-        return (await this.api.finishClaudeSignIn(input)).claudeSignIn;
-      } finally {
-        this.invalidate("settings");
-      }
-    },
-    /** Starts Antigravity's Google sign-in (services/antigravitySignIn.ts); resolves with its state, including Google's link. */
+    /** Starts Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts); resolves with its state, including Google's link. */
     signInAntigravity: async () => {
       try {
         return (await this.api.signInAntigravity()).antigravitySignIn;
@@ -1031,7 +967,7 @@ export class DorksClient {
       }
     },
     /**
-     * Starts Codex's ChatGPT sign-in (services/codexSignIn.ts); resolves with its state, including OpenAI's link. `device`: a link and
+     * Starts Codex's ChatGPT sign-in (dorks-cloud src/runtime/codex.ts); resolves with its state, including OpenAI's link. `device`: a link and
      * a one-time code, for a browser that is not on the server's computer.
      */
     signInCodex: async (opts: { device?: boolean } = {}) => {
@@ -1057,7 +993,7 @@ export class DorksClient {
         this.invalidate("settings");
       }
     },
-    /** Starts the Boat sign-in (services/boatSignIn.ts); resolves with its state, including the browser link to open. */
+    /** Starts Sign in with Boat (dorks-cloud src/runtime/boatAuth.ts); resolves with its state, including the browser link to open. */
     signInBoat: async () => {
       try {
         return (await this.api.signInBoat()).boatSignIn;
@@ -1117,26 +1053,12 @@ export class DorksClient {
       this.invalidate("local-access");
       this.invalidate("settings"); // turning it off also turns Always allow off
     },
-    pairPhone: async (name?: string) => {
-      const p = await this.api.pairPhone(name);
-      this.invalidate("phone");
-      return p;
-    },
-    cancelPhonePair: async () => {
-      await this.api.cancelPhonePair();
-      this.invalidate("phone");
-    },
     cloudStartSignIn: () => this.api.cloudStartSignIn(),
     /** The `dorks://auth` link's code and state: signs this server in, then everything cloud is read again. */
     cloudFinishSignIn: async (code: string, state: string) => {
       const s = await this.api.cloudFinishSignIn(code, state);
       this.invalidate("cloud");
       return s;
-    },
-    cloudPairMac: async (orgId: string) => {
-      await this.api.cloudPairMac(orgId);
-      this.invalidate("phone");
-      this.invalidate("cloud:places");
     },
     /** A new team owned by the account; resolves with it once the places list has it. */
     cloudCreateOrg: async (name: string) => {
@@ -1153,14 +1075,6 @@ export class DorksClient {
       }
     },
     cloudInvitation: (id: string) => this.api.cloudInvitation(id),
-    /** Starts moving this Mac's team org to the cloud; follow it with `cloudMove()`. */
-    cloudStartMove: async (orgId: string) => {
-      try {
-        return await this.api.cloudStartMove(orgId);
-      } finally {
-        this.invalidate("cloud-move");
-      }
-    },
     cloudSignOut: async () => {
       await this.api.cloudSignOut();
       this.invalidate("cloud");
@@ -1172,15 +1086,6 @@ export class DorksClient {
     cloudSignOutSession: (id: string) => this.cloudThen(() => this.api.cloudSignOutSession(id)),
     cloudSignOutOthers: () => this.cloudThen(() => this.api.cloudSignOutOthers()),
     cloudSetOrgLogo: (orgId: string, image: Blob | null) => this.cloudThen(() => this.api.cloudSetOrgLogo(orgId, image)),
-    unpairPhone: async () => {
-      await this.api.unpairPhone();
-      this.invalidate("phone");
-    },
-    /** Ends one session's permission to use this computer, or every session's. */
-    revokeLocalSessions: async (dorkId?: string) => {
-      await this.api.revokeLocalSessions(dorkId);
-      this.invalidate("local-access");
-    },
     deleteMcpServer: async (name: string) => {
       await this.api.deleteMcpServer(name);
       this.invalidate("mcp-servers");
@@ -1191,12 +1096,6 @@ export class DorksClient {
       this.invalidate("skills");
       return r;
     },
-    addLocalSkills: async (skills: string[]) => {
-      const r = await this.api.addLocalSkills(skills);
-      this.invalidate("skills");
-      this.invalidate("local-skills");
-      return r;
-    },
     updateSkill: async (name: string) => {
       const r = await this.api.updateSkill(name);
       this.invalidate("skills");
@@ -1205,13 +1104,6 @@ export class DorksClient {
     deleteSkill: async (name: string) => {
       await this.api.deleteSkill(name);
       this.invalidate("skills");
-      this.invalidate("local-skills");
-    },
-    /** A skill from this computer: deletes its folder and every agent's link to it, not only Dorks' copy. */
-    removeSkillFromComputer: async (name: string) => {
-      await this.api.removeSkillFromComputer(name);
-      this.invalidate("skills");
-      this.invalidate("local-skills");
     },
     createBuild: async (input: BuildInput & { name: string }) => {
       const r = await this.api.createBuild(input);

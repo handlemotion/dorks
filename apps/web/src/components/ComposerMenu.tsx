@@ -59,20 +59,17 @@ export interface Mentions {
 
 /**
  * What a Claude or Codex session's composer offers: the commands (Codex: skills) its agent reported, else the owner's installed skills
- * until it has, and its repository's files. Other agents get the files only. A new session (`repo`, no `dorkId`) searches the
- * repository it will start in.
+ * until it has, and its session's files. Other agents get the files only. A new session has no files to search yet.
  */
-export function useMentions(provider: string, where: { dorkId: string } | { repo?: string }, commands?: AgentCommand[]): Mentions {
+export function useMentions(provider: string, dorkId?: string, commands?: AgentCommand[]): Mentions {
   const { actions } = useDorksClient()
   const installed = useSkills()
-  const dorkId = 'dorkId' in where ? where.dorkId : undefined
-  const repo = 'repo' in where ? where.repo : undefined
-  const searchFiles = useCallback((q: string) => (dorkId ? actions.searchFiles(dorkId, q) : actions.searchRepoFiles(repo!, q)), [actions, dorkId, repo])
+  const searchFiles = useCallback((q: string) => actions.searchFiles(dorkId!, q), [actions, dorkId])
   return useMemo(() => {
     const skills = (installed ?? []).map((s) => s.name)
     const offered = commands?.length ? commands : (installed ?? []).map((s) => ({ name: s.name, description: s.description }))
-    return { ...(provider === 'claude' || provider === 'codex' ? { commands: offered, skills } : {}), ...(dorkId || repo ? { searchFiles } : {}) }
-  }, [provider, dorkId, repo, commands, installed, searchFiles])
+    return { ...(provider === 'claude' || provider === 'codex' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}) }
+  }, [provider, dorkId, commands, installed, searchFiles])
 }
 
 /** `inline`: a `/` after the first word, where only skills apply (a command runs only as the message's first word). */
