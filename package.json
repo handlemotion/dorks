@@ -3,7 +3,6 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:server": "node scripts/dev.mjs --only server",
     "dev:web": "pnpm --filter @dorks/web dev",
     "dev:mock": "pnpm --filter @dorks/web dev:mock",
     "dev:desktop": "pnpm --filter @dorks/desktop dev",
@@ -12,7 +11,6 @@
     "check": "vp check",
     "lint": "vp lint",
     "fmt": "vp fmt",
-    "e2e": "node scripts/e2e.mjs",
     "changeset": "changeset",
     "release:version": "changeset version && node apps/desktop/scripts/sync-version.mjs",
     "publish:packages": "pnpm -r --filter ./packages/core --filter ./packages/shared publish --access public"
@@ -22,8 +20,7 @@
     "@changesets/cli": "3.0.3",
     "@shadcn/lint": "0.2.5",
     "landmines": "0.2.2",
-    "vite-plus": "catalog:",
-    "ws": "^8.22.2"
+    "vite-plus": "catalog:"
   },
   "packageManager": "pnpm@12.4.2"
 }
