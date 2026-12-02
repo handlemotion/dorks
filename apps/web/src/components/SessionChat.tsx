@@ -63,7 +63,7 @@ const RESTORED_IMAGE = /!\[([^\]]*)\]\(\s*dorks-image:([0-9a-f]{32})\s*\)/g
 const IMAGE_REF = /^dorks-image:([0-9a-f]{32})$/
 
 /** Keys that scroll a focused transcript. */
-const SCROLL_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' '])
+const SCROLL_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 
 /**
  * The top of a transcript with older messages: they come in on their own once the reader scrolls within a couple of screens of it, so
@@ -88,16 +88,17 @@ function LoadOlder({
     load.current = onLoad
   })
   // When the reader last scrolled by hand; kept across steps, which each observe the sentinel afresh.
-  const intent = useRef(0)
+  const intent = useRef(-Infinity)
   useEffect(() => {
     const node = ref.current
     const viewport = node?.closest<HTMLElement>('[data-slot="message-scroller-viewport"]')
-    if (loading || paused || !node || !viewport) return
+    if (paused || !node || !viewport) return
     let near = false
     const reading = () => viewport.scrollHeight <= viewport.clientHeight || performance.now() - intent.current < 1500
     const maybeLoad = () => near && reading() && load.current()
     const onIntent = (e: Event) => {
-      if (e instanceof KeyboardEvent && !SCROLL_KEYS.has(e.key)) return
+      if (e instanceof WheelEvent && e.deltaY >= 0) return
+      if (e instanceof KeyboardEvent && !SCROLL_KEYS.has(e.key) && !(e.key === ' ' && e.shiftKey)) return
       intent.current = performance.now()
       maybeLoad()
     }
@@ -115,7 +116,7 @@ function LoadOlder({
       observer.disconnect()
       for (const name of events) viewport.removeEventListener(name, onIntent)
     }
-  }, [loading, paused, shown])
+  }, [paused, shown])
   return (
     <div ref={ref} className="text-center">
       <Button variant="outline" size="sm" onClick={onLoad} disabled={loading}>
@@ -150,7 +151,7 @@ export function claudePicker(dork: DorkView, fallback: AgentModelChoice[] | unde
 
 /** Blocks drawn when a chat opens (cut at a user message when one is near), and how many more each step up adds. */
 const WINDOW = 60
-const WINDOW_STEP = 120
+const WINDOW_STEP = 30
 
 /** Where a window of at least `size` blocks ending at `end` starts: at the user message that opens its oldest turn, if one comes within another `size`. */
 function windowStart(blocks: Block[], end: number, size: number): number {
@@ -167,8 +168,9 @@ function windowStart(blocks: Block[], end: number, size: number): number {
  * up rarely waits on it. The window is pinned by its first block, so new messages at the end never push the oldest drawn one out from
  * under the reader.
  */
-function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadMore: () => void) {
+function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore: boolean, failed: boolean, loadMore: () => void, viewport: RefObject<HTMLDivElement | null>) {
   const [first, setFirst] = useState<string>()
+  const requested = useRef(false)
   const load = useRef(loadMore)
   useEffect(() => {
     load.current = loadMore
@@ -176,23 +178,34 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadMore: ()
   const pinned = first === undefined ? -1 : blocks.findIndex((b) => b.id === first)
   const from = pinned >= 0 ? pinned : windowStart(blocks, blocks.length, WINDOW)
   const startId = blocks[from]?.id
+  const keepPlace = useKeepPlace(viewport, startId)
   useEffect(() => {
     if (pinned < 0 && startId && !startId.startsWith('pending-')) setFirst(startId)
   }, [pinned, startId])
-  // Nothing older in memory: fetch the next page once the chat is idle, so the first step up is drawn at once.
+  // Keep the next page in flight while there is still a batch left to draw.
+  const shouldPrefetch = from <= WINDOW_STEP && canLoadMore && !failed
   useEffect(() => {
-    if (from > 0 || !canLoadMore) return
+    if (!shouldPrefetch) return
     const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 300))
     const cancel = window.cancelIdleCallback ?? window.clearTimeout
-    const handle = idle(() => load.current())
+    const handle = idle(() => load.current(), { timeout: 300 })
     return () => cancel(handle)
-  }, [from, canLoadMore])
-  const showOlder = () => {
-    if (from === 0) return loadMore()
+  }, [shouldPrefetch])
+  const prepend = () => {
+    keepPlace()
     const next = windowStart(blocks, from, WINDOW_STEP)
     setFirst(blocks[next].id)
-    // The last step from memory: fetch the next page now, so it is there when the reader gets to it.
-    if (next === 0 && canLoadMore) loadMore()
+  }
+  useLayoutEffect(() => {
+    if (!requested.current || loadingMore) return
+    requested.current = false
+    if (from > 0) prepend()
+  })
+  const showOlder = () => {
+    if (from > 0) return prepend()
+    // A click at the end of the cache also reveals the incoming page. Capture its anchor when it arrives.
+    requested.current = true
+    loadMore()
   }
   /** Draws the transcript down from a little above block `index`, so it can be scrolled to. */
   const reveal = (index: number) => {
@@ -202,28 +215,71 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadMore: ()
 }
 
 /**
- * Keeps the reader's place while older blocks are drawn above it: the message at the top of the view stays where it was. The browser's
- * own scroll anchoring does this, except at the very top of the scroller (scrollTop 0), which is where a fast scroll up lands; there
- * every step up would leave the view at the top of what was just drawn, and the next step at the top of that, all the way up.
+ * Restores the visible message's offset in the same commit that prepends history. An agent entry can grow above the reader
+ * within a turn, so prefer an individual message inside it when one is visible.
  */
-function useKeepPlace(viewport: RefObject<HTMLDivElement | null>, from: number) {
-  const place = useRef<{ id: string; top: number }>(undefined)
+function useKeepPlace(viewport: RefObject<HTMLDivElement | null>, startId: string | undefined) {
+  const place = useRef<{ row: HTMLElement; id: string; top: number; text?: { id: string; top: number } }>(undefined)
   useLayoutEffect(() => {
     const kept = place.current
     place.current = undefined
     const el = viewport.current
     if (!kept || !el) return
-    const item = el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(kept.id)}"]`)
-    if (item) el.scrollTop += item.getBoundingClientRect().top - kept.top
-  }, [viewport, from])
+    const text = kept.text && el.querySelector<HTMLElement>(`[data-transcript-anchor="${CSS.escape(kept.text.id)}"]`)
+    const row = kept.row.isConnected ? kept.row : el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(kept.id)}"]`)
+    const anchor = text || row
+    const content = el.firstElementChild
+    if (!anchor || !content) return
+
+    // Code highlighting, images and offscreen rows can all change height after the first layout.
+    // Hold the same offset through those resizes until the reader scrolls again.
+    const top = text && kept.text ? kept.text.top : kept.top
+    let restored = el.scrollTop
+    const restore = (): void => {
+      if (!anchor.isConnected) return release()
+      const shift = anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - top
+      if (Math.abs(shift) > 0.5) el.scrollTop += shift
+      restored = el.scrollTop
+    }
+    const onScroll = () => {
+      if (Math.abs(el.scrollTop - restored) > 1) release()
+    }
+    const observer = new ResizeObserver(restore)
+    const inputs = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+    const release = () => {
+      observer.disconnect()
+      el.removeAttribute('data-preserving-history')
+      el.removeEventListener('scroll', onScroll)
+      for (const input of inputs) el.removeEventListener(input, release)
+    }
+    el.setAttribute('data-preserving-history', '')
+    restore()
+    observer.observe(content)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    for (const input of inputs) el.addEventListener(input, release, { passive: true })
+    return release
+  }, [viewport, startId])
   /** Notes the message at the top of the view, before a step up draws more above it. */
   return () => {
     const el = viewport.current
     if (!el) return
     const edge = el.getBoundingClientRect().top
-    for (const item of el.querySelectorAll<HTMLElement>('[data-message-id]')) {
-      const box = item.getBoundingClientRect()
-      if (box.bottom > edge && item.dataset.messageId) return void (place.current = { id: item.dataset.messageId, top: box.top })
+    const rows = el.querySelectorAll<HTMLElement>('[data-message-id]')
+    let lo = 0
+    let hi = rows.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (rows[mid].getBoundingClientRect().bottom > edge) hi = mid
+      else lo = mid + 1
+    }
+    const row = rows[lo]
+    if (!row?.dataset.messageId) return
+    const text = [...row.querySelectorAll<HTMLElement>('[data-transcript-anchor]')].find((item) => item.getBoundingClientRect().bottom > edge)
+    place.current = {
+      row,
+      id: row.dataset.messageId,
+      top: row.getBoundingClientRect().top - edge,
+      text: text?.dataset.transcriptAnchor ? { id: text.dataset.transcriptAnchor, top: text.getBoundingClientRect().top - edge } : undefined,
     }
   }
 }
@@ -327,12 +383,11 @@ export function SessionChat({
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
   const { blocks, problem } = splitProblem(view.blocks, dork.state)
-  const transcript = useTranscriptWindow(blocks, canLoadMore, loadMore)
+  const viewport = useRef<HTMLDivElement>(null)
+  const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport)
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
-  const viewport = useRef<HTMLDivElement>(null)
   const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
-  const keepPlace = useKeepPlace(viewport, transcript.from)
   const previews = useMemo(
     () => ({
       servers: (dork.previews ?? []).map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })),
@@ -341,19 +396,19 @@ export function SessionChat({
     }),
     [agent, dork.id, dork.previews, dork.provider, onOpenPreview],
   )
-  const showOlder = () => {
-    // A step from memory draws above at once; a fetch only adds to memory, drawing nothing.
-    if (transcript.from > 0) keepPlace()
-    transcript.showOlder()
-  }
   return (
     <>
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
         <MessageScroller>
           {/* No fade at the bottom edge: the published viewport masks it with scroll-fade-b; the last line stays fully drawn above the composer. */}
-          <MessageScrollerViewport ref={viewport} aria-label="Session transcript" className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
+          <MessageScrollerViewport
+            ref={viewport}
+            preserveScrollOnPrepend={false}
+            aria-label="Session transcript"
+            className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
+          >
             <MessageScrollerContent className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`} data-testid="transcript">
-              {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={showOlder} />}
+              {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>
                   <ChatMessages

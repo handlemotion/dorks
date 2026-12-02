@@ -187,12 +187,8 @@ export function AgentMarkdown({ children, className, streaming, fileLinks }: { c
   )
 }
 
-/**
- * The transcript as user messages and the agent's work between them. A drawn window (`blocks`, the newest part of `all`) can start
- * part way through a turn: that turn is keyed by its first block in `all`, so drawing more of it later does not redraw it from scratch
- * (nor lose the reader's place).
- */
-function entries(blocks: Block[], all: Block[]): Entry[] {
+/** User messages and the shown part of the agent's work between them. */
+function entries(blocks: Block[]): Entry[] {
   const result: Entry[] = []
   for (const block of blocks) {
     if (block.kind === 'user') {
@@ -202,12 +198,6 @@ function entries(blocks: Block[], all: Block[]): Entry[] {
       if (last?.kind === 'agent') last.blocks.push(block)
       else result.push({ kind: 'agent', id: block.id, blocks: [block] })
     }
-  }
-  const head = result[0]
-  if (head?.kind === 'agent' && all.length > blocks.length) {
-    let i = all.findIndex((b) => b.id === head.id)
-    while (i > 0 && all[i - 1].kind !== 'user') i--
-    if (i >= 0) head.id = all[i].id
   }
   return result
 }
@@ -357,16 +347,23 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
       {block.text}
     </AgentMarkdown>
   )
-  if (block.streaming) return <div className="min-w-0">{markdown}</div>
+  if (block.streaming)
+    return (
+      <div data-transcript-anchor={block.id} className="min-w-0">
+        {markdown}
+      </div>
+    )
   return (
-    <HoverActions
-      text={block.text}
-      sentAt={block.at ? new Date(block.at) : undefined}
-      rate={block.final}
-      onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(block.text.replace(IMAGE, '')) }))}
-    >
-      {markdown}
-    </HoverActions>
+    <div data-transcript-anchor={block.id} className="min-w-0">
+      <HoverActions
+        text={block.text}
+        sentAt={block.at ? new Date(block.at) : undefined}
+        rate={block.final}
+        onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(block.text.replace(IMAGE, '')) }))}
+      >
+        {markdown}
+      </HoverActions>
+    </div>
   )
 }
 
@@ -589,14 +586,16 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
  */
 const AgentEntry = memo(
   function AgentEntry({ id, blocks, onOpenSteps }: { id: string; blocks: AgentBlock[]; onOpenSteps?: (keys: string[]) => void }) {
+    const visibleTurns = turns(blocks)
+    if (!visibleTurns.length) return null // A page can start with just the end marker of an older turn.
     return (
       // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on both sides for cards that bleed past the column
       // (`CARD_BLEED`), without moving the layout.
       <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
         <Message {...{ [REPLY_SOURCE]: '' }}>
           <MessageContent className="gap-3">
-            {turns(blocks).map((turn, i) => (
-              <TurnContent key={`${id}:${i}`} blocks={turn.blocks} end={turn.end} onOpenSteps={onOpenSteps} />
+            {visibleTurns.map((turn, i) => (
+              <TurnContent key={i} blocks={turn.blocks} end={turn.end} onOpenSteps={onOpenSteps} />
             ))}
           </MessageContent>
         </Message>
@@ -649,23 +648,19 @@ export function ChatMessages({
   const reply = useMemo<ReplyHandlers>(() => ({ onReply, onSend: onReplySend, agent, refOf: (src) => refs.get(src) }), [onReply, onReplySend, agent, refs])
   const keys = useRef(new Map<string, string>())
   const messages = useMemo(() => {
-    const list = entries(blocks, all)
+    const list = entries(blocks)
     const keyOf = entryKeys(list, keys.current)
     return list.map((entry, i) =>
       entry.kind === 'user' ? <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} /> : <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} onOpenSteps={onOpenSteps} />,
     )
-  }, [blocks, all, imageUrl, onOpenSteps])
+  }, [blocks, imageUrl, onOpenSteps])
   return (
     <ReplyContext.Provider value={reply}>
       <SendQuestionReply.Provider value={onQuestionReply}>
         <TaskSnapshots.Provider value={snapshots}>
-          {images.length > 0 ? (
-            <ImageLightbox images={images} label="Images in this chat">
-              {messages}
-            </ImageLightbox>
-          ) : (
-            messages
-          )}
+          <ImageLightbox images={images} label="Images in this chat">
+            {messages}
+          </ImageLightbox>
         </TaskSnapshots.Provider>
       </SendQuestionReply.Provider>
       <SelectionReply />

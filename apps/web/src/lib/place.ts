@@ -93,8 +93,9 @@ export function cloudOrgClientConfig(home: { serverUrl: string; token: string },
     // Shared images load in plain <img> tags (no owner token): through the home server's public `/cloud/orgs/:id/images/:image`.
     imageBaseUrl: `${home.serverUrl}/cloud/orgs/${encodeURIComponent(org.id)}`,
     cloud: { realtimeUrl: `${base}/realtime`, presence: !org.personal && org.plan === 'teams' },
-    // The Worker reads a page from s2 in one round trip whatever its size (up to 500), and that round trip is most of the wait:
-    // scrolling back through a long chat takes a third as many.
+    // Cloud stores streaming deltas as separate events. A deeper first page gives the thread enough messages
+    // to open in one read while the render window still caps how many blocks mount.
+    pageSize: 160,
     olderPageSize: 400,
   }
 }
