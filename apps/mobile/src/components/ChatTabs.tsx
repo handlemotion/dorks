@@ -17,6 +17,7 @@ export const useOpenPullRequest = () => useContext(OpenPullRequestContext);
 
 const THREAD_KEY = "thread";
 const EDGE_WIDTH = 48;
+const TAB_HEIGHT = 32;
 const prKey = (url: string) => `pr:${url}`;
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined;
 const prLabel = (pr: PullRequest) => (pr.number ? `#${pr.number}` : "Pull request");
@@ -131,19 +132,18 @@ function BarButton({ edge, label, onPress }: { edge: "left" | "right"; label: st
   return (
     <View pointerEvents="box-none" style={[s.fixed, menu ? s.left : s.right]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: `linear-gradient(to ${menu ? "right" : "left"}, ${c.background} 65%, transparent)` }]} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={onPress}
-        style={({ pressed }) => [s.control, { borderColor: c.border, backgroundColor: pressed ? c.activeTab : c.surface }]}
-      >
-        {menu ? (
-          <View style={s.menuIcon}>
-            <View style={[s.menuLine, { backgroundColor: c.text }]} />
-            <View style={[s.menuLine, { backgroundColor: c.text }]} />
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.controlTarget}>
+        {({ pressed }) => (
+          <View style={[s.control, { borderColor: c.border }, pressed && s.pressed]}>
+            {menu ? (
+              <View style={s.menuIcon}>
+                <View style={[s.menuLine, { backgroundColor: c.text }]} />
+                <View style={[s.menuLine, { backgroundColor: c.text }]} />
+              </View>
+            ) : (
+              <SymbolView name="plus" size={14} tintColor={c.text} />
+            )}
           </View>
-        ) : (
-          <SymbolView name="plus" size={16} tintColor={c.text} />
         )}
       </Pressable>
     </View>
@@ -269,12 +269,14 @@ const s = StyleSheet.create({
   right: { right: 0 },
   menuIcon: { gap: 4 },
   menuLine: { width: 14, height: 1 },
-  control: { width: 38, height: 38, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
+  controlTarget: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
+  control: { width: TAB_HEIGHT, height: TAB_HEIGHT, borderWidth: StyleSheet.hairlineWidth, borderRadius: TAB_HEIGHT / 2, alignItems: "center", justifyContent: "center" },
+  pressed: { opacity: 0.7 },
   strip: { flex: 1 },
   tabs: { gap: 2, paddingHorizontal: EDGE_WIDTH },
   tab: { justifyContent: "center" },
   tabFill: { flexDirection: "row", alignItems: "center", borderRadius: radius.control },
-  tabButton: { height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
+  tabButton: { height: TAB_HEIGHT, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
   label: { fontSize: size.small },
   tabLabel: { maxWidth: 144 },
   tabIcon: { width: 14, alignItems: "center" },
