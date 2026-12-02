@@ -51,12 +51,12 @@ function sideTurn(m, reply) {
   const id = `turn_${++turnId}`;
   const p = { threadId: m.params.threadId, turnId: id };
   const prompt = m.params.input?.[0]?.text || "";
-  const judging = prompt.includes('"verdict"');
+  const judging = prompt.includes('"tier"');
   note({ method: "side", judging, model: m.params.model });
   if (process.env.FAKE_CODEX_REPORT && !judging)
     writeFileSync(`${process.env.FAKE_CODEX_REPORT}.side`, JSON.stringify({ model: m.params.model, effort: m.params.effort, sandboxPolicy: m.params.sandboxPolicy }));
   reply({ turn: { id, status: "inProgress" } });
-  const answer = judging ? JSON.stringify({ verdict: process.env.FAKE_CODEX_VERDICT || "verified", what: "Start the server and curl /health." }) : '"Fix the flaky login tests."';
+  const answer = judging ? JSON.stringify({ tier: process.env.FAKE_CODEX_TIER || "none", what: "Start the server and curl /health." }) : '"Fix the flaky login tests."';
   send({ method: "item/completed", params: { ...p, item: { type: "agentMessage", id: `msg_${id}`, text: answer } } });
   send({ method: "turn/completed", params: { ...p, turn: { id, status: "completed" } } });
 }
@@ -93,6 +93,9 @@ function finishTurn(id, prompt) {
       },
     });
     const change = { path: "src/app.ts", kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-old\n+new" };
+    // A real change in the checkout: the gate reads git, not these events.
+    mkdirSync("src", { recursive: true });
+    writeFileSync("src/app.ts", `new ${id}\n`);
     send({ method: "item/started", params: { threadId: "thr_fake", item: { type: "fileChange", id: `fc_${id}`, changes: [change], status: "inProgress" } } });
     send({ method: "item/completed", params: { threadId: "thr_fake", item: { type: "fileChange", id: `fc_${id}`, changes: [change], status: "completed" } } });
     // An approval request Codex should never send with approvals off: answered, and never confused with the bridge's own ids.

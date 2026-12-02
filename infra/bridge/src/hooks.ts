@@ -11,15 +11,16 @@ import { brevityReason } from "./guidance";
 import { errTag, type Log } from "./redact";
 import type { RpcMethods } from "./rpc";
 import type { Identity } from "./runas";
-import { changedFiles, judgePrompt, parseVerdict, TurnActivity, verifyReason, workState, type ServiceSummary, type WorkState } from "./verify";
+import { commitTree, liveTestReason, treeFiles, treeState, type LiveChecks, type ServiceSummary, type Trees } from "./verify";
 import { scanWork, type BranchPrStatus, type Finding } from "./work-scan";
 import { PushGuard } from "./push-guard";
 import type { SecretInputs } from "./inputs";
 
 // The bridge's side of the Claude Code hooks (docs/autonomy.md). Claude runs `dorks hook <event>` (hook-cli.ts), which forwards the hook's
 // JSON input to the `hook.*` methods below and prints what they return:
-//   Stop          the "done" gates: a code change not tested against running software (verify.ts, judged by a small model), and
-//                 uncommitted or unpushed work, or a pushed branch without a PR; each blocks the stop once
+//   Stop          the "done" gates: a change that never ran against the running software (verify.ts: recorded traffic against the
+//                 exact working tree; a small model sets only how much testing it needs), and uncommitted or unpushed work, or a
+//                 pushed branch without a PR; each blocks the stop once
 //   PreToolUse    fills in secure inputs: a `{{secret:NAME}}` in a tool's input becomes the owner's value (inputs.ts)
 //                 (for Bash, also blocks a `git push` to the branch of a PR that already merged or closed: push-guard.ts)
 //   PostToolUse   redacts secure inputs from every tool's output (inputs.ts); for Bash, also backs up the gh shim: subscribes to PRs
@@ -136,13 +137,13 @@ export interface HookDeps {
   prStatus: (repo: string, branch: string, timeoutMs?: number) => Promise<BranchPrStatus | null>;
   /** The build's services and their state (services.ts), for the SessionStart context and the verify gate. */
   services?: () => ServiceSummary[];
-  /** The Verification on this box (dorks-cloud sessions on Teams), for the SessionStart context and the verify gate; null: none. */
+  /** The Verification on this box (dorks-cloud sessions on Teams), for the SessionStart context; null: none. */
   verification?: () => VerificationSummary | null;
-  /** The commits a Verification run started on in this session (`verification_run`), for the PR gate. */
-  verifiedHeads?: () => ReadonlySet<string>;
-  /** One answer from a small model (Haiku for Claude), for the verify gate; null or a rejection when none can be had. */
-  judge?: (prompt: string) => Promise<string | null>;
-  /** No verify gate for this session (a crew coordinator, which writes no code). */
+  /** The live-test record (verify.ts): what changed, what ran. Without it the gate is off. */
+  live?: LiveChecks;
+  /** This session has a production-like environment to test in. */
+  prodLike?: () => boolean;
+  /** No live-test gate for this session (a crew coordinator, which writes no code). */
   skipVerify?: () => boolean;
   /** Secure inputs (docs/secure-inputs.md): filled into tool inputs, redacted from tool outputs. */
   inputs?: Pick<SecretInputs, "preToolUse" | "postToolUse">;
@@ -171,18 +172,10 @@ export class HookService {
   private turnKinds: string[] = [];
   /** PRs the agent was already reminded it could follow (`followHint`): once each per session. */
   private hinted = new Set<string>();
-  /** What the agent did since the last turn that ended without being sent back (verify.ts). */
-  readonly activity = new TurnActivity();
-  /** The working trees when that turn ended: what tells this turn's changes apart. Null until taken, or when it could not be. */
-  private baseline: Promise<WorkState | null> | null = null;
+  /** The working trees when the last turn ended: what tells this turn's changes apart (fresh screenshots). Null until taken. */
+  private baseline: Promise<Trees | null> | null = null;
 
   private pushGuard: PushGuard;
-  /** Commits the PR gate already sent back, per check: it asks once per commit for each, then lets the PR open. */
-  private remindedHeads = { tested: new Set<string>(), verified: new Set<string>() };
-  /** The edits there were when a PR got through the gate this turn (its testing check stood in for the Stop gate's); null: none. */
-  private gatedAtEdits: number | null = null;
-  /** Commits that got through the gate: asked again (Claude's PreToolUse, then the gh shim), they pass at once. */
-  private passedHeads = new Set<string>();
 
   constructor(private d: HookDeps) {
     this.pushGuard = new PushGuard({ env: d.env, runAs: d.runAs, prStatus: d.prStatus, log: d.log });
@@ -190,8 +183,7 @@ export class HookService {
 
   /** A turn ended and stays ended (or the agent just started): what comes next is judged against the trees as they are now. */
   turnBoundary(): Promise<unknown> {
-    this.activity.reset();
-    this.baseline = workState({ workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs }).catch(() => null);
+    this.baseline = treeState(this.git()).catch(() => null);
     return this.baseline; // tests wait for it before changing the trees; the bridge does not need to
   }
 
@@ -204,10 +196,13 @@ export class HookService {
     "hook.prGate": (p) => this.run("pre-tool-use", async () => ({ reason: await this.prGateAt(text(asInput(p).cwd) || this.d.workDir) })),
   };
 
-  /** What the agent was last asked to do: the kinds of the `notify` turn just written to it (none for a user message), and its text. */
-  noteTurn(kinds: string[], text?: string) {
+  /** What the agent was last asked to do: the kinds of the `notify` turn just written to it (none for a user message). */
+  noteTurn(kinds: string[]) {
     this.turnKinds = kinds;
-    if (text) this.activity.request(text);
+  }
+
+  private git() {
+    return { workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs };
   }
 
   private async run(event: HookEvent, handler: () => Promise<HookOutput>): Promise<HookOutput> {
@@ -229,14 +224,16 @@ export class HookService {
     if (this.turnKinds.includes("ready")) return tooLong ? this.block("brevity", tooLong) : this.allow();
 
     const finalMessage = text(input.last_assistant_message);
-    const changed = this.changedThisTurn();
-    const stale = changed.then((files) => staleImages(finalMessage, newestChange(this.d.workDir, files))).catch(() => [] as string[]);
-    // A PR that got through the gate this turn was tested there; edits since then are judged here again.
-    const gated = this.gatedAtEdits !== null && this.gatedAtEdits === this.activity.edits;
-    const verifying = (gated ? Promise.resolve(null) : this.verify(finalMessage, changed)).catch((e) => {
-      this.d.log("hook stop: verify gate failed:", errTag(e));
-      return null;
-    });
+    const trees = treeState(this.git()).catch(() => null);
+    const stale = this.changedThisTurn(trees)
+      .then((files) => staleImages(finalMessage, newestChange(this.d.workDir, files)))
+      .catch(() => [] as string[]);
+    const verifying = trees
+      .then((t) => (t ? this.liveTest("stop", t) : null))
+      .catch((e) => {
+        this.d.log("hook stop: live-test gate failed:", errTag(e));
+        return null;
+      });
 
     const subs = (await this.d.prs.list()) ?? [];
     const prStatus = async (repo: string, branch: string): Promise<BranchPrStatus | null> => {
@@ -269,40 +266,38 @@ export class HookService {
     return { decision: "block", reason };
   }
 
-  /** The stop goes through: the next turn is judged on its own. */
+  /** The stop goes through: the next turn's changes are told apart from the trees as they are now. */
   private allow(): null {
-    this.gatedAtEdits = null;
     void this.turnBoundary();
     return null;
   }
 
   /**
-   * The verify gate (verify.ts): did a turn that changed code test it against the running software? Null to let it stop, else the
-   * reason to send it back with. A small model judges from the turn's tool calls; without one, a live-looking step after the last
-   * edit is enough.
+   * The live-test gate (verify.ts) for the trees given: null when the change ran (or needs no run), else what to tell the agent. Once
+   * per state of the trees: the same unchanged trees are not sent back twice. `only`: the checkouts to look at (a PR's, a push's).
    */
-  private async verify(finalMessage: string, changed: Promise<string[]>): Promise<string | null> {
-    if (!this.d.judge || this.d.skipVerify?.()) return null; // no judge configured: the gate is off (the bridge always has one)
-    const files = await changed;
-    // Nothing on disk changed this turn and no edit tool ran (a question, a review): nothing to test.
-    if (!files.length && !this.activity.edited) return null;
-    const services = this.d.services?.() ?? [];
-    const prompt = judgePrompt({ ...this.activity.snapshot(), files, services, finalMessage });
-    const raw = this.d.judge ? await this.d.judge(prompt).catch(() => null) : null;
-    const verdict = raw ? parseVerdict(raw) : null;
-    if (verdict) {
-      this.d.log("hook stop: verify verdict", verdict.verdict);
-      return verdict.verdict === "needs_live_test" ? verifyReason(verdict.what, services, !!this.d.verification?.()) : null;
-    }
-    this.d.log("hook stop: verify judge gave no verdict, using the fallback");
-    return this.activity.liveAfterEdit ? null : verifyReason("", services, !!this.d.verification?.());
+  private async liveTest(at: "stop" | "pr" | "push" | "pushed", trees: Trees, only?: string[]): Promise<string | null> {
+    const live = this.d.live;
+    if (!live || this.d.skipVerify?.()) return null;
+    const prodLike = this.d.prodLike?.() ?? false;
+    const out = await live.check(trees, { only, prodLike });
+    if (out.ok || out.asked) return null;
+    this.d.log(`hook ${at}: live test needed (${out.tier})`);
+    return liveTestReason(at, out, this.d.services?.() ?? [], prodLike);
   }
 
-  /** The files this turn changed (committed or in the tree), relative to the work directory; none when the baseline is missing. */
-  private async changedThisTurn(): Promise<string[]> {
-    const ctx = { workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs };
-    const [before, after] = await Promise.all([this.baseline ?? Promise.resolve(null), workState(ctx).catch(() => null)]);
-    return before && after ? changedFiles(ctx, before, after) : [];
+  /** The files this turn changed, relative to the work directory; none when the turn's starting trees are missing. */
+  private async changedThisTurn(now: Promise<Trees | null>): Promise<string[]> {
+    const [before, after] = await Promise.all([this.baseline ?? Promise.resolve(null), now]);
+    if (!before || !after) return [];
+    const out: string[] = [];
+    for (const [dir, to] of after) {
+      const from = before.get(dir);
+      if (!from || from === to) continue;
+      const rel = dir.startsWith(this.d.workDir) ? dir.slice(this.d.workDir.length).replace(/^\/+/, "") : dir;
+      for (const f of await treeFiles(this.git(), dir, from, to)) out.push(rel ? `${rel}/${f}` : f);
+    }
+    return out;
   }
 
   private raisedFile() {
@@ -330,33 +325,25 @@ export class HookService {
 
   // ------------------------------------------------------------------ PreToolUse
   /**
-   * The PR gate: opening a PR (`gh pr create`, `gh stack submit`) is where a change is checked, walk before run. First, was it tested
-   * against the running software (the Stop gate's judge, on the turn so far)? Then, on a box with the Verification engine, did a
-   * `verification_run` start on this commit? Each check sends the PR back once per commit with what to do; the next try goes through,
-   * since the agent may judge there is nothing to test or verify. Null: let it open.
+   * The PR gate: opening a PR (`gh pr create`, `gh stack submit`) is where a change is checked. A repository whose working tree never
+   * ran is sent back once per state of its tree with what to test; the next try goes through (the PR's server-side check still sees it).
+   * Null: let it open.
    */
   private async prGate(command: string, cwd: string): Promise<string | null> {
     return command && CREATES_PRS.test(command) ? this.prGateAt(cwd) : null;
   }
 
+  /** The repository at `cwd`, or null outside one. */
+  private async repoAt(cwd: string): Promise<string | null> {
+    return (await new BoxGit(this.d.env, this.d.runAs).read(["rev-parse", "--show-toplevel"], cwd))?.trim() || null;
+  }
+
   /** The PR gate for the repository at `cwd` (also the gh shim's `hook.prGate`, for agents without a PreToolUse hook: Codex). */
   private async prGateAt(cwd: string): Promise<string | null> {
-    const head = await new BoxGit(this.d.env, this.d.runAs).head(cwd);
-    if (!head || this.passedHeads.has(head)) return null;
-    if (!this.remindedHeads.tested.has(head)) {
-      const untested = await this.verify("", this.changedThisTurn());
-      if (untested) {
-        this.remindedHeads.tested.add(head);
-        return untested.replace(/^Before you stop:/, "Before you open this PR:");
-      }
-    }
-    if (this.d.verification?.() && !this.d.verifiedHeads?.().has(head) && !this.remindedHeads.verified.has(head)) {
-      this.remindedHeads.verified.add(head);
-      return verificationReminder();
-    }
-    this.passedHeads.add(head);
-    this.gatedAtEdits = this.activity.edits;
-    return null;
+    const dir = await this.repoAt(cwd);
+    if (!dir) return null;
+    const trees = await treeState(this.git());
+    return trees.has(dir) ? this.liveTest("pr", trees, [dir]) : null;
   }
 
   private async preToolUse(input: HookInput): Promise<HookOutput> {
@@ -377,11 +364,11 @@ export class HookService {
       push?.action === "block"
         ? null
         : await this.prGate(command, cwd).catch((e) => {
-            this.d.log("hook pre-tool-use: verification gate failed:", errTag(e));
+            this.d.log("hook pre-tool-use: PR gate failed:", errTag(e));
             return null;
           });
     if (remind) return pre({ permissionDecision: "deny", permissionDecisionReason: remind });
-    const unverified = push && push.action !== "block" ? await this.pushVerification(command, cwd, false) : null;
+    const unverified = push && push.action !== "block" ? await this.pushLiveTest(command, cwd, false) : null;
     if (unverified) return pre({ permissionDecision: "deny", permissionDecisionReason: unverified });
     if (push?.action === "block") return pre({ permissionDecision: "deny", permissionDecisionReason: push.reason });
     if (push?.action === "warn") {
@@ -401,24 +388,27 @@ export class HookService {
       this.d.log("push guard (after push) failed:", errTag(e));
       return null;
     });
-    return ended ?? this.pushVerification(command, cwd, true);
+    return ended ?? this.pushLiveTest(command, cwd, true);
   }
 
   /**
-   * A push to an open PR's branch moves its head past the commit its Dorks / Verification check is on. On a box with the Verification,
-   * the first push of a commit no run reported on is asked for one, once per commit (the PR gate's set: a commit asked about at
-   * `gh pr create` is not asked again); `ran`: the push already happened (agents without a pre-run hook). Never throws.
+   * A push to an open PR's branch moves it to another commit: one whose tree never ran is sent back once per state, like the PR gate.
+   * `ran`: the push already happened (agents without a pre-run hook). Never throws.
    */
-  private async pushVerification(command: string, cwd: string, ran: boolean): Promise<string | null> {
-    if (!command || !this.d.verification?.()) return null;
-    const open = await this.pushGuard.openPrPushes(command, cwd, ran).catch((e) => {
-      this.d.log("hook: verification ask on push failed:", errTag(e));
-      return [];
-    });
-    const sha = open.map((t) => t.sha!).find((s) => !this.d.verifiedHeads?.().has(s) && !this.remindedHeads.verified.has(s));
-    if (!sha) return null;
-    this.remindedHeads.verified.add(sha);
-    return verificationReminder(ran ? "pushed" : "push");
+  private async pushLiveTest(command: string, cwd: string, ran: boolean): Promise<string | null> {
+    if (!command || !this.d.live || this.d.skipVerify?.()) return null;
+    try {
+      const open = await this.pushGuard.openPrPushes(command, cwd, ran);
+      const dir = open.length ? await this.repoAt(cwd) : null;
+      for (const t of dir ? open : []) {
+        const tree = t.sha ? await commitTree(this.git(), dir!, t.sha) : null;
+        const reason = tree ? await this.liveTest(ran ? "pushed" : "push", new Map([[dir!, tree]]), [dir!]) : null;
+        if (reason) return reason;
+      }
+    } catch (e) {
+      this.d.log("hook: live test on push failed:", errTag(e));
+    }
+    return null;
   }
 
   // ------------------------------------------------------------------ PostToolUse
@@ -555,7 +545,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     "- Several chats may follow one PR, but only the one responsible for it is woken about it; the others watch (`pr_list` marks them WATCHING). Leave a watched PR to its chat: don't push to it or answer its reviews unless the user asks. When the user wants this chat to take it over, call `pr_subscribe` with `lead: true`.",
     "- When the user asks for a preview or you start a web server they should see, open it in Artifacts with `preview_show` once the port answers. If `service_start` already returned an Artifacts URL, use that. Share the returned URL after it opens. If opening it fails, report the error and say the preview is unavailable.",
     "- After one of your PRs merges, the server follows it to production. A `deployed` event asks you to check the change on the live URL and report with the `ship_verify` tool; a `ship_failed` event asks for a fix-forward or revert PR. Never deploy or roll back yourself.",
-    "- Test every change against the real running software before you finish: start the server or app, exercise what changed (real requests to the endpoints, the page in a browser with a screenshot, the CLI on real input) and say what you saw. Unit tests, mocks and a typecheck alone do not count; a turn that skips this is sent back once.",
+    "- Test every change against the real running software before you finish: start the server or app with `service_start`, exercise what changed through its port (real requests to the endpoints, the page in a browser with a screenshot; a CLI as a `service_start` command without a port) and say what you saw. Requests through `service_start`'s ports are recorded against your exact working tree, and that record is the check: a server started by hand, unit tests, mocks and a typecheck do not count. A change that never ran is sent back, at stop and before its PR.",
     ...(services.length
       ? [
           `- This box has prebuilt services, installed and warmed but not running: ${services.map((s) => `${s.name}${s.port ? ` (port ${s.port}${s.preview ? ", UI" : ""})` : ""}`).join(", ")}. Start one with the dorks \`service_start\` tool when you need it; it waits until it listens and shows a UI as a preview. \`service_logs\` and \`service_stop\` do the rest.`,
@@ -566,23 +556,5 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     "- Otherwise, when a PR you need merged to continue or finish your work is ready (CI green, review comments addressed, approved if the repo needs a review), ask the user to merge it with the `pr_merge_request` tool: they get a Merge / Not now card, and their Merge merges it (the server merges it then; you never merge it after a Merge). The outcome arrives as your next turn, so you can carry on. Never merge a PR the user has not told you to merge.",
     "- Every change you make ships as a pull request: when the work is done, validate it, commit, push and open a PR (or push to the PR it belongs to) without asking the user first. The user has authorized commits, pushes and PRs in this box.",
     "- Stopping with uncommitted changes, unpushed commits or a pushed branch without a PR is blocked: you will be told to finish shipping it.",
-  ].join("\n");
-}
-
-/**
- * Why the PR gate held a PR back, or a push to an open PR (`push`; `pushed`: it already went out), what to run first, and when the
- * agent may go ahead anyway.
- */
-export function verificationReminder(at: "pr" | "push" | "pushed" = "pr"): string {
-  const run =
-    'Run `verification_run` with the paths the change touches (e.g. {"paths": ["/api/items", "/api/items/7"]}; `check: true` first when you are unsure ' +
-    "of them): it runs the base and your commit on fresh copies of production data and compares errors, queries per request and p95.";
-  if (at === "pushed")
-    return `Dorks: your push moved an open PR to a commit no Verification run has checked, so its Dorks / Verification check is out of date. ${run} Fix what it finds and push again. If the change touches no route, query or migration (docs, styling, tests), carry on.`;
-  return [
-    at === "push"
-      ? `Before you push to this open PR: verify the commit on this box's Verification engine, so the PR's Dorks / Verification check covers it. ${run} Fix what it finds, then push.`
-      : `Before you open this PR: it was tested; now verify it on this box's Verification engine. ${run} Fix what it finds, then open the PR; the Dorks / Verification check lands on it.`,
-    "If the change touches no route, query or migration (docs, styling, tests), run the same command again: it goes through this time.",
   ].join("\n");
 }

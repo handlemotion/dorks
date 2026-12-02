@@ -1,108 +1,30 @@
-import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { BoxGit, findRepos } from "./box-git";
-import type { Identity } from "./runas";
-import { toolUses } from "./transcript";
+import { gitEnv } from "./git";
+import { asIdentity, type Identity } from "./runas";
 
-// The "test it for real" gate (docs/autonomy.md, "Live verification"): before an agent ends a turn that changed code, a small model
-// judges from what the agent did whether it exercised the change against the real running software (a started server hit with real
-// requests, the page opened in a browser, the CLI run), not only unit tests, mocks or a typecheck. If not, the Stop hook sends it back
-// once with what to start and what to exercise. The bridge sees every tool call on the agent's event stream, so the judge gets the
-// whole turn, which a Stop hook's own input (the final message alone) does not carry.
+// The live-test gate (docs/autonomy.md, "Live verification"; docs/services.md). Nothing is judged from what the agent did or said:
+//   - What changed is read from git. Each checkout's working tree (tracked and untracked files, never ignored ones) is hashed into a
+//     git tree id through a scratch index, so an edit made any way (an edit tool, a script, a rebase, Codex) shows the same.
+//   - What was exercised is recorded. A request through a service's recording proxy (services.ts, record-proxy.ts), or a start of a
+//     service without a port, stamps the trees as they are then: those exact trees ran.
+//   - How much testing a change needs is the one thing a small model decides: it reads the diff from the last tree that passed and
+//     answers none, local or prod_like. It never decides whether testing happened. When it cannot answer, the change needs local.
+// The Stop hook, the PR gate (Claude's PreToolUse, the gh shim for agents without one) and a push to an open PR all ask the same question.
 
-const MAX_STEPS = 80;
-const MAX_STEP_CHARS = 240;
-const MAX_REQUEST_CHARS = 2000;
-const MAX_FILES = 40;
 const GIT_TIMEOUT_MS = 10_000;
+const TREE_TIMEOUT_MS = 30_000;
+const MAX_STAT_CHARS = 4_000;
+const MAX_DIFF_CHARS = 24_000;
+/** The empty tree: what a repository first seen with no commit and nothing recorded is compared against. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/** Requests to these paths are a health check, not a test. */
+const READINESS = /^\/(?:_?health(?:z|check)?|readyz?|livez?|ping|__dorks\/)(?:[/?]|$)/i;
 
-const EDIT_TOOLS = /^(Edit|Write|MultiEdit|NotebookEdit|apply_patch|str_replace_based_edit_tool)$/;
-/** Tools that drive a real browser or show a running server. */
-const LIVE_TOOLS = /^mcp__dorks__(service_start|preview_show|screenshot_share)$|playwright|puppeteer|chrome|browser|computer/i;
-/** A command that talks to something running in the box. */
-const LIVE_COMMAND = /\b(curl|wget|xh|httpie|websocat|grpcurl|playwright|puppeteer|chromium|google-chrome|psql|redis-cli|mysql)\b/;
-const LOCAL_TARGET = /(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|:\d{2,5}\b)/;
-
-export type Verdict = "verified" | "needs_live_test" | "not_applicable";
-
-/** What the agent did since the last turn that ended without being sent back. */
-export class TurnActivity {
-  private requests: string[] = [];
-  private steps: { text: string; edit: boolean; live: boolean }[] = [];
-  private dropped = 0;
-
-  /** A user message or notification the agent got. */
-  request(text: string) {
-    this.requests.push(text.slice(0, MAX_REQUEST_CHARS));
-    if (this.requests.length > 3) this.requests.shift();
-  }
-
-  /** One line of the agent's transcript (transcript.ts): its tool calls. Anything else is ignored. */
-  ingest(raw: unknown) {
-    for (const b of toolUses(raw)) this.tool(b.name, b.input);
-  }
-
-  tool(name: string, input: unknown) {
-    const detail = describeInput(input);
-    const edit = EDIT_TOOLS.test(name);
-    const live = LIVE_TOOLS.test(name) || (LIVE_COMMAND.test(detail) && LOCAL_TARGET.test(detail));
-    this.push({ text: `${name}${detail ? `: ${detail}` : ""}`, edit, live });
-  }
-
-  /** A service the agent started through the bridge (services.ts). */
-  service(name: string) {
-    this.push({ text: `service_start: ${name}`, edit: false, live: true });
-  }
-
-  private push(step: { text: string; edit: boolean; live: boolean }) {
-    this.steps.push({ ...step, text: step.text.replace(/\s+/g, " ").slice(0, MAX_STEP_CHARS) });
-    if (this.steps.length > MAX_STEPS) {
-      this.steps.shift();
-      this.dropped++;
-    }
-  }
-
-  get edited() {
-    return this.steps.some((s) => s.edit);
-  }
-
-  /** How many edits the turn made so far (the PR gate notes it: edits after a gated PR are judged again at Stop). */
-  get edits() {
-    return this.steps.filter((s) => s.edit).length;
-  }
-
-  /** Something that looks like a live check came after the last edit (the fallback when the judge cannot answer). */
-  get liveAfterEdit() {
-    const last = this.steps.map((s) => s.edit).lastIndexOf(true);
-    return this.steps.slice(last + 1).some((s) => s.live);
-  }
-
-  snapshot() {
-    return { requests: [...this.requests], steps: this.steps.map((s) => s.text), dropped: this.dropped };
-  }
-
-  reset() {
-    this.requests = [];
-    this.steps = [];
-    this.dropped = 0;
-  }
-}
-
-function describeInput(input: unknown): string {
-  if (typeof input === "string") return input;
-  if (!input || typeof input !== "object") return "";
-  const o = input as Record<string, unknown>;
-  for (const k of ["command", "file_path", "notebook_path", "url", "code", "pattern", "name", "path", "query"]) if (typeof o[k] === "string" && o[k]) return String(o[k]);
-  if (typeof o.port === "number") return `port ${o.port}`;
-  try {
-    return JSON.stringify(o);
-  } catch {
-    return "";
-  }
-}
-
-// ---------------------------------------------------------------- what changed on disk
-/** repo dir -> HEAD and a hash of its status and diff: enough to tell whether a turn changed a working tree. */
-export type WorkState = Map<string, { head: string; hash: string }>;
+export type Tier = "none" | "local" | "prod_like";
+/** A checkout's directory -> the tree id of its working tree. */
+export type Trees = Map<string, string>;
 
 export interface GitCtx {
   workDir: string;
@@ -110,40 +32,257 @@ export interface GitCtx {
   runAs: Identity | null;
 }
 
-/** Read beside the agent (the baseline is taken in the background when a turn ends): BoxGit.read takes no lock. */
-export async function workState(o: GitCtx): Promise<WorkState> {
-  const repos: WorkState = new Map();
-  const box = new BoxGit(o.env, o.runAs);
-  await Promise.all(
-    findRepos(o.workDir).map(async (dir) => {
-      const git = async (args: string[]) => (await box.read(args, dir, GIT_TIMEOUT_MS)) ?? "";
-      const [head, status, diff] = await Promise.all([git(["rev-parse", "HEAD"]), git(["status", "--porcelain=v1", "--untracked-files=all"]), git(["diff", "HEAD"])]);
-      repos.set(dir, { head: head.trim(), hash: createHash("sha256").update(status).update("\0").update(diff).digest("hex") });
+// ---------------------------------------------------------------- the trees
+/**
+ * The working tree of the checkout at `dir` as a tree id, or null when git cannot say. A copy of the index (for its stat cache) takes
+ * every file `git add -A` would; the real index and its lock are never touched, so the agent's own git commands never trip on it.
+ */
+export function workingTree(o: GitCtx, dir: string): Promise<string | null> {
+  const script = [
+    "set -e",
+    "idx=$(git rev-parse --git-path index)",
+    'tmp=$(mktemp "${TMPDIR:-/tmp}/dorks-tree.XXXXXX")',
+    'trap \'rm -f "$tmp" "$tmp.lock"\' EXIT',
+    'cp "$idx" "$tmp" 2>/dev/null || rm -f "$tmp"',
+    'GIT_INDEX_FILE="$tmp" git --no-optional-locks add -A',
+    'GIT_INDEX_FILE="$tmp" git --no-optional-locks write-tree',
+  ].join("\n");
+  const [bin, argv] = asIdentity(o.runAs, "sh", ["-c", script]);
+  return new Promise((resolve) =>
+    execFile(bin, argv, { cwd: dir, env: gitEnv(o.env, o.runAs), timeout: TREE_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      const tree = String(stdout ?? "").trim();
+      resolve(!err && /^[0-9a-f]{40,64}$/.test(tree) ? tree : null);
     }),
   );
-  return repos;
 }
 
-/** Files that differ between two states (committed during the turn, or changed in the tree), relative to the work directory. */
-export async function changedFiles(o: GitCtx, before: WorkState, after: WorkState): Promise<string[]> {
-  const out: string[] = [];
-  const box = new BoxGit(o.env, o.runAs);
-  for (const [dir, now] of after) {
-    const was = before.get(dir);
-    if (was && was.head === now.head && was.hash === now.hash) continue;
-    const git = async (args: string[]) => (await box.read(args, dir, GIT_TIMEOUT_MS)) ?? "";
-    const committed = was?.head && was.head !== now.head ? await git(["diff", "--name-only", was.head, "HEAD"]) : "";
-    const tree = (await git(["status", "--porcelain=v1", "--untracked-files=all"]))
-      .split("\n")
-      .map((l) => l.slice(3).trim())
-      .join("\n");
-    const rel = dir.startsWith(o.workDir) ? dir.slice(o.workDir.length).replace(/^\/+/, "") : dir;
-    for (const f of new Set(`${committed}\n${tree}`.split("\n").filter(Boolean))) out.push(rel ? `${rel}/${f}` : f);
-  }
-  return out.slice(0, MAX_FILES + 1);
+/** Every checkout's working tree (box-git.ts `findRepos`); one git cannot read is left out. */
+export async function treeState(o: GitCtx): Promise<Trees> {
+  const trees: Trees = new Map();
+  await Promise.all(
+    findRepos(o.workDir).map(async (dir) => {
+      const t = await workingTree(o, dir);
+      if (t) trees.set(dir, t);
+    }),
+  );
+  return trees;
 }
+
+/** The tree a commit holds, or null. */
+export async function commitTree(o: GitCtx, dir: string, sha: string): Promise<string | null> {
+  return (await new BoxGit(o.env, o.runAs).read(["rev-parse", "--verify", "--quiet", `${sha}^{tree}`], dir, GIT_TIMEOUT_MS))?.trim() || null;
+}
+
+/** What a checkout is compared against when nothing passed in it yet: the commit it shares with its default branch, else its HEAD. */
+async function startingTree(o: GitCtx, dir: string): Promise<string> {
+  const box = new BoxGit(o.env, o.runAs);
+  const base = (await box.read(["merge-base", "HEAD", "origin/HEAD"], dir, GIT_TIMEOUT_MS))?.trim();
+  return (await commitTree(o, dir, base || "HEAD")) ?? EMPTY_TREE;
+}
+
+/** The paths that differ between two trees of one checkout. */
+export async function treeFiles(o: GitCtx, dir: string, from: string, to: string): Promise<string[]> {
+  const out = await new BoxGit(o.env, o.runAs).read(["diff", "--name-only", "--no-renames", from, to], dir, GIT_TIMEOUT_MS);
+  return (out ?? "").split("\n").filter(Boolean);
+}
+
+/** The change between two trees as the judge reads it: the stat, then the patch, cut to fit. */
+async function treeDiff(o: GitCtx, dir: string, from: string, to: string): Promise<{ stat: string; patch: string }> {
+  const box = new BoxGit(o.env, o.runAs);
+  const [stat, patch] = await Promise.all([
+    box.read(["diff", "--stat=160,120", "--find-renames", from, to], dir, GIT_TIMEOUT_MS),
+    box.read(["diff", "--find-renames", "--unified=2", "--no-color", "--no-ext-diff", from, to], dir, GIT_TIMEOUT_MS),
+  ]);
+  return { stat: cut(stat ?? "", MAX_STAT_CHARS), patch: patch ?? "" };
+}
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n…(cut)` : s);
 
 // ---------------------------------------------------------------- the judge
+export function tierPrompt(repos: { name: string; stat: string; patch: string }[]): string {
+  let left = MAX_DIFF_CHARS;
+  const parts = repos.map((r) => {
+    const patch = cut(r.patch, Math.max(2_000, left));
+    left -= patch.length;
+    return [`<repository name="${r.name}">`, "<stat>", r.stat.trim() || "(empty)", "</stat>", "<diff>", patch.trim() || "(empty)", "</diff>", "</repository>"].join("\n");
+  });
+  return [
+    "You decide how much live testing a code change needs before it ships. You see only the change (a diff of the working trees), never what the agent did or said.",
+    "",
+    "Answer with the lowest tier that is still safe:",
+    '- "none": nothing that runs changed: documentation and markdown, code comments, test files and fixtures only, CI workflows, lint or editor configuration, changesets.',
+    '- "local": anything that changes what the software does when it runs (code, UI, styles, user-facing copy, runtime configuration, dependencies, build scripts). It is tested by running the app in its sandbox and exercising what changed.',
+    '- "prod_like": a change whose risk only shows with production\'s runtime, data or infrastructure: database migrations, queries or backfills over real data, deploy or infrastructure configuration, platform bindings, caching, authentication with real providers, performance-sensitive paths.',
+    "",
+    ...parts,
+    "",
+    'Reply with one line of JSON and nothing else: {"tier": "...", "what": "..."}. For local and prod_like, "what" is one sentence naming what to start and exactly what to exercise for THIS change (which page, endpoint or command); for none, an empty string.',
+  ].join("\n");
+}
+
+/** The judge's reply, or null when it is unusable. */
+export function parseTier(raw: string): { tier: Tier; what: string } | null {
+  const m = /\{[\s\S]*\}/.exec(raw);
+  if (!m) return null;
+  try {
+    const o = JSON.parse(m[0]) as { tier?: unknown; what?: unknown };
+    if (o.tier !== "none" && o.tier !== "local" && o.tier !== "prod_like") return null;
+    return { tier: o.tier, what: typeof o.what === "string" ? o.what.replace(/\s+/g, " ").trim().slice(0, 500) : "" };
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- the record
+type Saved = { passed: [string, string][]; ran: [string, Tier][]; asked: string[] };
+
+export interface LiveCheckDeps extends GitCtx {
+  /** Where what passed and what ran is kept: the bridge restarts whenever the box wakes from a pause. */
+  file: string;
+  /** One answer from a small model (Haiku for Claude), or null. */
+  judge: (prompt: string) => Promise<string | null>;
+  log: (...a: unknown[]) => void;
+}
+
+/** What the gate found for the trees as they are now. */
+export type Outcome =
+  | { ok: true }
+  | {
+      ok: false;
+      /** Set once per state of the trees: the agent was already sent back for exactly these. */
+      asked: boolean;
+      tier: Exclude<Tier, "none">;
+      what: string;
+      /** The repositories whose change was not exercised, relative to the work directory. */
+      repos: string[];
+    };
+
+const key = (dir: string, tree: string) => `${dir}\0${tree}`;
+const MAX_KEPT = 500;
+
+/**
+ * The record behind the gate: per checkout, the tree that last passed (exercised, or judged to need nothing); every tree that ran (a
+ * recorded request or a run while it was checked out); the verdicts already given; the states the agent was already sent back for.
+ */
+export class LiveChecks {
+  private passed = new Map<string, string>();
+  private ran = new Map<string, Tier>();
+  private asked = new Set<string>();
+  private verdicts = new Map<string, Promise<{ tier: Tier; what: string }>>();
+  private stamping: Promise<void> | null = null;
+  private again = false;
+
+  constructor(private d: LiveCheckDeps) {
+    try {
+      const s = JSON.parse(readFileSync(d.file, "utf8")) as Partial<Saved>;
+      for (const [dir, tree] of s.passed ?? []) this.passed.set(dir, tree);
+      for (const [k, tier] of s.ran ?? []) this.ran.set(k, tier);
+      for (const k of s.asked ?? []) this.asked.add(k);
+    } catch {
+      // none yet, or unreadable: nothing passed, nothing ran
+    }
+  }
+
+  /**
+   * The running software was exercised (services.ts): the trees as they are now ran. A burst of requests is one stamp; one that
+   * arrives while a stamp is being taken gets another after it. Resolves when the stamp is taken (tests wait on it).
+   */
+  exercised(e: { path?: string }, tier: Exclude<Tier, "none"> = "local"): Promise<void> {
+    if (e.path !== undefined && READINESS.test(e.path)) return Promise.resolve();
+    if (this.stamping) {
+      this.again = true;
+      return this.stamping;
+    }
+    this.stamping = (async () => {
+      do {
+        this.again = false;
+        const trees = await treeState(this.d).catch(() => new Map() as Trees);
+        for (const [dir, tree] of trees) {
+          if (this.ran.get(key(dir, tree)) !== "prod_like") this.ran.set(key(dir, tree), tier);
+          this.passed.set(dir, tree);
+        }
+        this.save();
+      } while (this.again);
+    })().finally(() => (this.stamping = null));
+    return this.stamping;
+  }
+
+  /** The trees at the start of a session: what its changes are measured from, unless an earlier run of the bridge recorded more. */
+  async start(): Promise<void> {
+    const trees = await treeState(this.d).catch(() => new Map() as Trees);
+    for (const [dir, tree] of trees) if (!this.passed.has(dir)) this.passed.set(dir, tree);
+    this.save();
+  }
+
+  /**
+   * Does the change in these trees (all checkouts, or the ones in `only`) need a live test it did not get? `prodLike`: this session has
+   * a production-like environment to test in; without one, a prod_like change needs the local test, the strongest there is here.
+   */
+  async check(trees: Trees, o: { only?: string[]; prodLike: boolean }): Promise<Outcome> {
+    const changed: { dir: string; from: string; to: string }[] = [];
+    for (const [dir, to] of trees) {
+      if (o.only && !o.only.includes(dir)) continue;
+      const from = this.passed.get(dir) ?? (await startingTree(this.d, dir));
+      if (from === to) continue;
+      const level = this.ran.get(key(dir, to));
+      if (level === "prod_like" || (level === "local" && !o.prodLike)) continue;
+      changed.push({ dir, from, to });
+    }
+    if (!changed.length) return { ok: true };
+    const state = changed.map((c) => key(c.dir, c.to)).join("\n");
+    const verdict = await this.verdict(state, changed);
+    // Every change that ran counts for local; a prod_like one ran locally still needs the environment, when there is one.
+    const need: Tier = verdict.tier === "prod_like" && !o.prodLike ? "local" : verdict.tier;
+    const open = changed.filter((c) => {
+      const level = this.ran.get(key(c.dir, c.to));
+      return need === "local" ? !level : need === "prod_like" ? level !== "prod_like" : false;
+    });
+    if (!open.length) {
+      for (const c of changed) this.passed.set(c.dir, c.to);
+      this.save();
+      return { ok: true };
+    }
+    const asked = this.asked.has(state);
+    if (!asked) {
+      this.asked.add(state);
+      this.save();
+    }
+    return { ok: false, asked, tier: verdict.tier === "none" ? "local" : verdict.tier, what: verdict.what, repos: open.map((c) => this.rel(c.dir)) };
+  }
+
+  /** The judge's tier for one state of the trees, asked once. No usable answer: local. */
+  private verdict(state: string, changed: { dir: string; from: string; to: string }[]) {
+    let v = this.verdicts.get(state);
+    if (!v) {
+      v = (async () => {
+        const repos = await Promise.all(changed.map(async (c) => ({ name: this.rel(c.dir) || ".", ...(await treeDiff(this.d, c.dir, c.from, c.to)) })));
+        const raw = await this.d.judge(tierPrompt(repos)).catch(() => null);
+        const parsed = raw ? parseTier(raw) : null;
+        this.d.log(parsed ? `live check: tier ${parsed.tier}` : "live check: the judge gave no tier, using local");
+        return parsed ?? { tier: "local" as const, what: "" };
+      })();
+      this.verdicts.set(state, v);
+      if (this.verdicts.size > 50) this.verdicts.delete(this.verdicts.keys().next().value!);
+    }
+    return v;
+  }
+
+  private rel(dir: string) {
+    return dir.startsWith(this.d.workDir) ? dir.slice(this.d.workDir.length).replace(/^\/+/, "") : dir;
+  }
+
+  private save() {
+    const tail = <T>(xs: T[]) => xs.slice(-MAX_KEPT);
+    try {
+      const s: Saved = { passed: [...this.passed], ran: tail([...this.ran]), asked: tail([...this.asked]) };
+      writeFileSync(this.d.file, JSON.stringify(s), { mode: 0o600 });
+    } catch {
+      this.d.log("live check: could not save the record");
+    }
+  }
+}
+
+// ---------------------------------------------------------------- what the agent is told
 export interface ServiceSummary {
   name: string;
   port: number | null;
@@ -151,63 +290,24 @@ export interface ServiceSummary {
   state: string;
 }
 
-export function judgePrompt(o: { requests: string[]; steps: string[]; dropped: number; files: string[]; services: ServiceSummary[]; finalMessage: string }): string {
-  const files = o.files.length > MAX_FILES ? [...o.files.slice(0, MAX_FILES), "…and more"] : o.files;
-  return [
-    "You check one thing about a coding agent's work in a cloud sandbox: did it test its change against the real, running software before finishing?",
-    "Below is what it was asked, every tool call it made in order (oldest first), the files that changed, the services this box can start, and its final message.",
-    "",
-    "Answer with exactly one of these verdicts:",
-    '- "not_applicable": nothing here can be exercised by running it: docs, comments, markdown copy, CI or build configuration only, test files only, type-only changes, a dependency bump, or a turn that changed no code (a question, a review, research, a plan).',
-    '- "verified": after its LAST edit to code, the agent ran the real program and exercised what changed: it started the dev server, app or service and sent real requests to the changed endpoints or pages (curl and the like), opened the page in a real browser or screenshotted it (preview_show, screenshot_share, Playwright against the running server), or ran the real CLI or script on real input. A final message that states a concrete reason it cannot run here (a missing credential or external service) also counts.',
-    '- "needs_live_test": anything else. A change to behaviour (UI, server, API, worker, CLI, database) that was only unit-tested, typechecked, linted, built, mocked, or tested with jsdom, Vitest or Jest, or was exercised only before its last edit, needs a live test.',
-    "",
-    "<request>",
-    o.requests.join("\n---\n") || "(none)",
-    "</request>",
-    "<tool_calls>",
-    ...(o.dropped ? [`(${o.dropped} earlier calls not shown)`] : []),
-    ...o.steps.map((s, i) => `${i + 1}. ${s}`),
-    "</tool_calls>",
-    "<changed_files>",
-    files.join("\n") || "(none detected)",
-    "</changed_files>",
-    "<services>",
-    o.services.map((s) => `${s.name}${s.port ? ` port ${s.port}` : ""}${s.preview ? " (UI)" : ""}: ${s.state}`).join("\n") || "(none defined)",
-    "</services>",
-    "<final_message>",
-    o.finalMessage.slice(0, 3000) || "(none)",
-    "</final_message>",
-    "",
-    'Reply with one line of JSON and nothing else: {"verdict": "...", "what": "..."}. For needs_live_test, "what" is one sentence naming what to start and exactly what to exercise for THIS change (which page, endpoint or command); otherwise an empty string.',
-  ].join("\n");
-}
-
-/** The judge's reply, or null when it is unusable. */
-export function parseVerdict(raw: string): { verdict: Verdict; what: string } | null {
-  const m = /\{[\s\S]*\}/.exec(raw);
-  if (!m) return null;
-  try {
-    const o = JSON.parse(m[0]) as { verdict?: unknown; what?: unknown };
-    if (o.verdict !== "verified" && o.verdict !== "needs_live_test" && o.verdict !== "not_applicable") return null;
-    return { verdict: o.verdict, what: typeof o.what === "string" ? o.what.replace(/\s+/g, " ").trim().slice(0, 500) : "" };
-  } catch {
-    return null;
-  }
-}
-
-/** What the Stop hook tells the agent when its change was not exercised live. */
-export function verifyReason(what: string, services: ServiceSummary[], verification = false): string {
+/** Why the change goes back: what to test, where, and that only recorded traffic counts. */
+export function liveTestReason(at: "stop" | "pr" | "push" | "pushed", out: Extract<Outcome, { ok: false }>, services: ServiceSummary[], prodLike: boolean): string {
+  const lead = {
+    stop: "Before you stop: this change has not run.",
+    pr: "Before you open this PR: this change has not run.",
+    push: "Before you push to this open PR: this change has not run.",
+    pushed: "Dorks: your push moved an open PR to a change that has not run.",
+  }[at];
+  const where = out.repos.filter(Boolean).length ? ` (${out.repos.filter(Boolean).join(", ")})` : "";
   const listed = services.map((s) => `\`${s.name}\`${s.port ? ` (port ${s.port}${s.preview ? ", opens as a preview" : ""})` : ""}`).join(", ");
   return [
-    "Before you stop: test this change against the real running software, not only with unit tests or a typecheck." + (what ? ` ${what}` : ""),
+    `${lead} Test it against the real running software${where}.${out.what ? ` ${out.what}` : ""}`,
+    ...(out.tier === "prod_like" && !prodLike ? ["- It would be checked in a production-like environment; none is set up for this session, so the local test is the strongest one here."] : []),
     services.length
-      ? `- Start what it needs. This box has prebuilt services, installed and warmed: start them with the dorks \`service_start\` tool (${listed}); \`service_logs\` shows their output. Otherwise start the server yourself in the background (on 0.0.0.0) and wait until it answers.`
-      : "- Start what it needs, in the background (on 0.0.0.0), and wait until it answers. The dorks `service_start` tool does that for you (give it a name, the command and the port) and keeps its log.",
-    "- Exercise the changed behaviour for real. For UI: show it with `preview_show` and look at it with `screenshot_share` (or Playwright against the running server), going through what changed. For a backend: send real requests (curl) to the changed endpoints and check the responses, the server's log and the data.",
-    ...(verification ? ["- A change to a route, a query or a migration: also run `verification_run` with the paths it touches, which compares it with the PR's base on production-like data."] : []),
-    "- Unit tests, typecheck, lint, builds, mocks, jsdom and Vitest or Jest runs do not count as this check.",
-    "- If it truly cannot run in this box (a credential or an external service it lacks), say exactly what is missing in your final answer instead.",
+      ? `- Start what it needs with the dorks \`service_start\` tool: this box has ${listed}. A server it does not define starts the same way (a name, its command and port).`
+      : "- Start what it needs with the dorks `service_start` tool (a name, the command and the port): it waits until the server answers and keeps its log.",
+    "- Then exercise what changed through the service's port: curl the changed endpoints, or open the page (`preview_show`, Playwright) and go through what changed. A program without a port (a CLI, a script) counts when you run it with `service_start` and no port.",
+    "- Only what goes through `service_start` is recorded: a server started by hand (`pnpm dev &`), unit tests, typecheck, lint, builds and mocks do not count. Any later edit needs a new run.",
     "Then report what you ran and what you saw.",
   ].join("\n");
 }

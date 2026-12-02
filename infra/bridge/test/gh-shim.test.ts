@@ -1,8 +1,9 @@
-import { readFileSync, symlinkSync } from "node:fs";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
 import { HookService } from "../src/hooks";
+import { LiveChecks } from "../src/verify";
 import { GithubToken } from "../src/credentials";
 import { RpcError, RpcServer } from "../src/rpc";
 import { builtCli, closeBridges, FAKE_GH, fakeBridge, runAs, tmp } from "./helpers";
@@ -179,12 +180,18 @@ describe("gh shim", () => {
 });
 
 describe("gh shim and the PR gate, end to end", () => {
-  it("a Codex-style gh pr create meets the bridge's gate: tested and not verified is held once, then opens", async () => {
+  it("a Codex-style gh pr create meets the bridge's gate: a change that never ran is held once, then opens", async () => {
     const repo = tmp("gate-repo-");
     const git = (...a: string[]) =>
       execFileSync("git", a, { cwd: repo, stdio: "pipe", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
     git("init", "-q");
-    git("commit", "-q", "--allow-empty", "-m", "change");
+    git("commit", "-q", "--allow-empty", "-m", "start");
+    const ctx = { workDir: repo, env: process.env, runAs: null };
+    const live = new LiveChecks({ ...ctx, file: join(tmp("gate-live-"), "live.json"), judge: async () => '{"tier": "local", "what": ""}', log: () => {} });
+    await live.start();
+    writeFileSync(join(repo, "app.ts"), "export const x = 1;\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "change");
     const hooks = new HookService({
       workDir: repo,
       stateDir: tmp("gate-state-"),
@@ -192,9 +199,7 @@ describe("gh shim and the PR gate, end to end", () => {
       runAs: null,
       prs: { list: async () => [], subscribe: async () => ({}) as never, unsubscribe: async () => ({}) as never },
       prStatus: async () => null,
-      verification: () => ({ data: "DATABASE_URL", traces: true }),
-      verifiedHeads: () => new Set(),
-      judge: async () => '{"verdict": "verified", "what": ""}',
+      live,
       log: () => {},
     });
     const server = new RpcServer(join(tmp("gate-bridge-"), "cred.sock"), { token: () => ({ token: TOKEN }), "pr.sub": () => null, ...hooks.methods });
@@ -204,7 +209,7 @@ describe("gh shim and the PR gate, end to end", () => {
       const held = await gh(["pr", "create", "--fill"], env, { cwd: repo });
       expect(held.code).toBe(1);
       expect(held.seen).toBeNull();
-      expect(held.stderr).toContain("verification_run");
+      expect(held.stderr).toContain("Before you open this PR: this change has not run.");
       const opened = await gh(["pr", "create", "--fill"], env, { cwd: repo });
       expect(opened).toMatchObject({ code: 0, stdout: `${PR}\n` });
     } finally {

@@ -10,8 +10,8 @@ mocks. Two things make that fast and expected:
 1. **Services**: a build names its dev servers and backing services. The build starts each once, checks it and warms its caches, so the
    image holds everything a start needs. Nothing starts at boot; the agent starts one with `service_start` when it needs it, and it is up in
    seconds.
-2. **Live verification**: a Stop-hook gate. When a turn changed code, a small model judges from the turn's tool calls whether the agent
-   exercised the change against running software. If not, the agent is sent back once with what to start and what to exercise.
+2. **Live verification**: the Stop and PR gates. A change counts as tested when requests through a service's recording proxy reached
+   that exact working tree; a small model reads only the diff and sets how much testing it needs. A change that never ran is sent back.
 
 ## What Boat offers (researched 2026-11)
 
@@ -61,30 +61,40 @@ next `service_start` starts them again from the warm disk.
 
 The SessionStart context lists the build's services ("installed and warmed but not running") and asks for a live test of every change.
 
-## Live verification (the verify gate)
+## Live verification (the live-test gate)
 
-Part of the Stop hook ([autonomy](autonomy.md)). Claude and Codex sessions; not for a crew coordinator.
+Part of the Stop hook and the PR gate ([autonomy](autonomy.md)). Claude and Codex sessions; not for a crew coordinator. Nothing in it
+is judged from what the agent did or said.
 
-- **What it sees.** The bridge reads every tool call on Claude's stream (`TurnActivity`, `verify.ts`) and the services it started,
-  plus the turn's request. A Stop hook's own input carries only the final message, which is why the bridge collects this itself.
-- **When it runs.** At Stop, if the turn changed code: a working tree differs from when the last turn ended (HEAD, status and diff
-  hashed per repo), or an edit tool ran. A question, a review or a plan changes nothing and costs nothing.
-- **The judge.** A small model beside the agent and outside its session (Claude: `claude -p --model haiku`, no tools, settings, MCP or
-  transcript; Codex: the lightest model the ChatGPT plan lists, on an ephemeral thread; as the title is made), gets the request, the numbered tool calls, the changed files, the services and the final message, and answers
-  `not_applicable` (docs, config, tests, types, no code change), `verified` (after the last edit the agent ran the program and exercised
-  the change: requests to the endpoints, the page in a browser or a screenshot, the CLI on real input; or it states a concrete reason it
-  cannot run here), or `needs_live_test` with one sentence of what to start and exercise. Unit tests, typecheck, mocks, jsdom and Vitest
-  or Jest runs alone are not verification. Typical answer: 2 to 4 s; capped at 40 s inside the hook's 60 s.
-- **The block.** `needs_live_test` blocks the stop with that sentence and how to do it here (`service_start` for this build's services,
-  `preview_show` and `screenshot_share` for UI, curl for a backend, say what is missing if it cannot run). Together with the ship
-  gate's reason when both apply: test first, then ship. Once per turn: the continuation (`stop_hook_active`) is never blocked again.
-- **Fallback.** No usable answer from the judge: a live-looking step after the last edit (a `service_*`/preview/screenshot/browser tool,
-  or curl and the like against localhost) lets it stop, otherwise it blocks once.
+- **What changed** is read from git (`verify.ts`). Each checkout's working tree, tracked and untracked files but never ignored ones, is
+  hashed into a git tree id through a copy of its index (`git add -A` and `git write-tree` under `GIT_INDEX_FILE`; the real index and
+  its lock are never touched). An edit tool, a script, a rebase or Codex all show up the same way. The change is the diff from the
+  last tree that passed in that checkout, else from the tree the session started on (`live-checks.json` in the state dir keeps both
+  across a pause).
+- **What ran** is recorded. A service with a port starts on an internal port behind a recording proxy that owns its own port
+  (`record-proxy.ts`). The internal port goes in as `PORT` and in place of the service's own port where its command names it
+  (`--port 3000`, `DORKS_UI_PORT=4750`). The proxy bytes pass both ways untouched, so any protocol works, and each HTTP/1 request line a client sends is noted
+  (method and path, never headers or bodies). A service that ignores `PORT` and takes its own port gets the proxy on another port,
+  which `service_start` reports and tells the agent to test through (this repository's `server`, whose port comes from
+  `scripts/dev.mjs`, is one). A service without a port (a CLI, a script) counts when it
+  starts. Each note stamps the working trees as they are then: those exact trees ran. Health checks (`/health`, `/healthz`,
+  `/ready`, `/livez`, `/ping`) do not count. A server started by hand is not recorded, which is why the agent is told to use
+  `service_start`.
+- **How much testing** is the one thing a small model decides. Beside the agent and outside its session (Claude: `claude -p --model
+  haiku`; Codex: the lightest model the ChatGPT plan lists), it reads the diff stat and a trimmed diff and answers `none` (docs,
+  comments, tests only, CI and lint configuration), `local` (anything that changes what runs) or `prod_like` (migrations and queries
+  over real data, infrastructure and deploy configuration, bindings, caching, real auth providers, hot paths), with one sentence of
+  what to exercise. No usable answer means `local`. A session with no production-like environment tests a `prod_like` change
+  locally, and the agent is told that is the strongest test available. Verdicts are cached per state of the trees.
+- **The block.** At Stop, a changed tree that did not run is sent back with the judge's sentence and how to test here, once per state
+  of the trees (and never the continuation, `stop_hook_active`). Together with the ship gate's reason when both apply: test first,
+  then ship. `gh pr create` and `gh stack submit`, and a push to an open PR's branch (its commit's tree), ask the same question
+  about that one repository, once per state.
 
-Measured with the real Claude CLI and Haiku: a unit-test-only fix, a UI screenshotted before its last edit, a curl-verified API fix and
-a README edit were judged `needs_live_test`, `needs_live_test`, `verified` and `not_applicable`. In whole-stack sessions (real bridge, real
-Claude) the SessionStart line alone already had agents start the build's service or the server and curl the changed endpoint before
-stopping; the gate is the backstop.
+Measured with the real Claude CLI and Haiku (2 to 5 s each): a README typo was judged `none`, a button's `disabled` state and the
+bridge's own gate change `local`, and a migration with a backfill `prod_like`. Against this repository's build services, `web`
+(Vite, `--port 3000` rewritten) ran behind the proxy on 3000 and `server` fell back to a side port; a `/healthz` left the change
+untested and one page load through 3000 passed it.
 
 ## Verification: A/B on the box (Dorks Teams)
 
