@@ -1,6 +1,6 @@
+import { Assembler } from "@dorks/shared/s2Records";
 import { describe, expect, it } from "vite-plus/test";
 import { messageEvents, sessionEvents } from "./cloud-live.ts";
-import { Assembler } from "./s2.ts";
 
 describe("cloud transcript rows", () => {
   it("numbers each event of a record after its seq_num, ts from the record", () => {
@@ -74,6 +74,6 @@ describe("Assembler and note records", () => {
     });
     expect([ev[0]?.kind, note[0]?.kind, cmd[0]?.kind, next[0]?.kind]).toEqual(["event", "note", "command", "event"]);
     expect(cmd[0]).toMatchObject({ by: "worker" });
-    expect(a.lastBseq).toBe(2);
+    expect(a.resume.bseq).toBe(2);
   });
 });

@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { S2, S2Error } from "../src/s2/s2";
-import { header } from "../src/s2/records";
+import { header } from "@dorks/shared/s2Records";
 import { StandInWorker } from "./fixtures/s2-worker";
 import { builtCli, FAKE_CLAUDE, sleep, tmp, waitFor } from "./helpers";
 

@@ -2,7 +2,7 @@ import { appError, commandFrame, httpProof, skillBundle, type AppErrorCode, type
 import type { CallHandler, CommandEntry, PushResult, Transport } from "../transport";
 import { errTag, type Log } from "../redact";
 import { SessionNormalizer, type StateFrame } from "./normalize";
-import type { Command } from "./records";
+import type { Command } from "@dorks/shared/s2Records";
 import { S2 } from "./s2";
 import { BridgeWriter, FencedError } from "./writer";
 

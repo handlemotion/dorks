@@ -2,6 +2,8 @@
 // A small s2.dev REST client (https://s2.dev/docs/api/protocol): fetch only, so it runs in the Worker, in Node (the bridge, the
 // e2e script) and in clients. Record headers and bodies are UTF-8 strings (`s2-format: raw`); everything we write is JSON text.
 
+import type { AppendRecord, SequencedRecord } from "@dorks/shared/s2Records";
+
 export type S2Config = {
   token: string;
   basin: string;
@@ -15,8 +17,6 @@ export type S2Config = {
 };
 
 export type Position = { seq_num: number; timestamp: number };
-export type AppendRecord = { headers?: [string, string][]; body?: string; timestamp?: number };
-export type SequencedRecord = { seq_num: number; timestamp: number; headers?: [string, string][]; body?: string };
 export type AppendAck = { start: Position; end: Position; tail: Position };
 export type ReadBatch = { records: SequencedRecord[]; tail?: Position | null };
 
@@ -254,6 +254,3 @@ export class S2 {
     return this.append(stream, [{ headers: [["", "fence"]], body: token }], cond);
   }
 }
-
-/** A command record (fence, trim) is one header with an empty name: https://s2.dev/docs/concepts/command-records */
-export const isCommandRecord = (r: { headers?: [string, string][] }) => r.headers?.length === 1 && r.headers[0][0] === "";

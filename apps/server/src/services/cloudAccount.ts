@@ -1,4 +1,4 @@
-import { planOf, type PlanId } from "@dorks/shared";
+import { decodeCloudOrg, decodeCloudOrgs, decodeCloudServer, type CloudAccount, type CloudOrg, type CloudPlaces, type CloudSession, type CloudStatus, type CloudUser } from "@dorks/shared";
 import { phoneLink } from "./phoneLink";
 import { localOwner } from "./team";
 import { fail, OWNER, touch, type App } from "../app";
@@ -13,66 +13,6 @@ import { randomBytes } from "node:crypto";
 // The session token is kept encrypted in settings (`cloud_session_enc`) and never leaves this server: the UI reads the account's
 // places (its organizations and the computers linked to them) through `GET /api/cloud/places` (`/v1/orgs`), and talks to an org the
 // Worker runs through `/api/cloud/orgs/:id/*`, which this server forwards with the session. The Worker decides what that may do.
-
-export interface CloudUser {
-  id: string;
-  name: string;
-  email: string;
-  image: string | null;
-}
-
-export interface CloudView {
-  /** The relay's origin; null when `DORKS_CLOUD_URL` is empty (the cloud is off). */
-  cloudUrl: string | null;
-  /** The signed-in account; null when signed out. */
-  user: CloudUser | null;
-}
-
-/** A server an organization owns (`GET /v1/orgs`): a member's Mac (`mac`) or the organization's always-on server (`hosted`). */
-export interface CloudServer {
-  id: string;
-  name: string;
-  kind: "mac" | "hosted";
-  online: boolean;
-  lastSeenAt: number | null;
-}
-
-/**
- * A Dorks Cloud organization (Better Auth's organization plugin, `GET /v1/orgs`). Every account has one `personal` org; teams are
- * the others. `plan` is its plan (`local`, `teams`, `cloud`; the cloud's older `free` and `collab` read as `local` and `teams`), `role` the account's role in it, `servers` what it can work on.
- */
-export interface CloudOrg {
-  id: string;
-  name: string;
-  slug: string | null;
-  logo: string | null;
-  personal: boolean;
-  plan: PlanId | null;
-  role: string | null;
-  active: boolean;
-  servers: CloudServer[];
-}
-
-export interface CloudPlaces {
-  orgs: CloudOrg[];
-}
-
-/** One signed-in session of the account (`GET /v1/me/sessions`, never its token); `current` is this server's own. */
-export interface CloudSession {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
-  expiresAt: string;
-  ipAddress: string | null;
-  userAgent: string | null;
-  current: boolean;
-}
-
-/** Settings › Account: the account, read fresh from the relay, and where it is signed in. */
-export interface CloudAccountView {
-  user: CloudUser;
-  sessions: CloudSession[];
-}
 
 /** Profile pictures and org logos: what the relay accepts (it checks again, and crops them to a square). */
 export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
@@ -156,39 +96,11 @@ function userOf(v: unknown): CloudUser | null {
   return { id, email, name: str(u?.name) || email, image: str(u?.image) };
 }
 
-function serverOf(v: unknown): CloudServer | null {
-  const m = v as Record<string, unknown> | null;
-  const id = str(m?.macId) ?? str(m?.id);
-  if (!id) return null;
-  const seen = m?.lastSeenAt;
-  const lastSeenAt = typeof seen === "number" ? seen : typeof seen === "string" ? Date.parse(seen) || null : null;
-  return { id, name: str(m?.name) || "Mac", kind: m?.kind === "hosted" ? "hosted" : "mac", online: m?.online === true, lastSeenAt };
-}
-
-function orgOf(v: unknown): CloudOrg | null {
-  const o = v as Record<string, unknown> | null;
-  const id = str(o?.id);
-  if (!id) return null;
-  return {
-    id,
-    name: str(o?.name) || "Organization",
-    slug: str(o?.slug),
-    logo: str(o?.logo),
-    personal: o?.personal === true,
-    plan: planOf(o?.plan),
-    role: str(o?.role),
-    active: o?.active === true,
-    servers: list(o?.servers, serverOf),
-    ...(typeof o?.cloudAvailable === "boolean" ? { cloudAvailable: o.cloudAvailable } : {}),
-    ...(o?.runtime === "cloud" || o?.runtime === "mac" ? { runtime: o.runtime } : {}),
-  };
-}
-
 /** A relay without `/v1/orgs` yet: its Macs, grouped by the org each names, else all in one personal org. */
 function orgsFromMacs(macs: unknown): CloudOrg[] {
   const orgs = new Map<string, CloudOrg>();
   for (const m of Array.isArray(macs) ? macs : []) {
-    const server = serverOf(m);
+    const server = decodeCloudServer(m);
     if (!server) continue;
     const org = (m as { org?: Record<string, unknown> }).org;
     const id = str(org?.id) ?? "personal";
@@ -291,7 +203,7 @@ export const cloudAccount = {
     });
   },
 
-  async view(app: App): Promise<CloudView> {
+  async view(app: App): Promise<CloudStatus> {
     const cloudUrl = cloudOf(app);
     return { cloudUrl, user: cloudUrl ? ((await readSession(app))?.user ?? null) : null };
   },
@@ -317,7 +229,7 @@ export const cloudAccount = {
    * Finishes it with the `dorks://auth` link's `code` and `state`: the state must be one this server opened (used once), and the
    * relay trades the code for a Better Auth session token (`POST /v1/app-handoff/redeem`), kept encrypted like before.
    */
-  async finishSignIn(app: App, code: string, state: string): Promise<CloudView> {
+  async finishSignIn(app: App, code: string, state: string): Promise<CloudStatus> {
     needCloud(app);
     const open = openHandoffs(app);
     if (!open.delete(state)) fail("invalid", "This sign-in link is not from this app, or it expired. Press Sign in again.");
@@ -352,7 +264,7 @@ export const cloudAccount = {
     const fromMacs = res.status === 404;
     if (fromMacs) res = await call(app, "/v1/macs", auth);
     if (!res.ok) await refused(res, "Dorks Cloud could not list your organizations");
-    const orgs = fromMacs ? orgsFromMacs(await readJson(res)) : list(await readJson(res), orgOf);
+    const orgs = fromMacs ? orgsFromMacs(await readJson(res)) : decodeCloudOrgs(await readJson(res));
     return { orgs: orgs.toSorted((a, b) => Number(b.personal) - Number(a.personal)) };
   },
 
@@ -369,7 +281,7 @@ export const cloudAccount = {
     const res = await call(app, "/api/auth/organization/create", jsonPost({ name, slug }, s.token));
     if (res.status === 401) await expired(app);
     if (!res.ok) await refused(res, "Dorks Cloud could not create the organization");
-    const org = orgOf({ ...((await readJson(res)) as object), role: "owner", active: true });
+    const org = decodeCloudOrg({ ...((await readJson(res)) as object), role: "owner", active: true });
     if (!org) fail("failed", "Dorks Cloud answered without an organization");
     return org;
   },
@@ -459,7 +371,7 @@ function sessionOf(v: unknown): CloudSession | null {
  * square and serves them; sessions are listed and signed out by id (`/v1/me/sessions`), the tokens never leaving the relay.
  */
 export const cloudProfile = {
-  async view(app: App): Promise<CloudAccountView> {
+  async view(app: App): Promise<CloudAccount> {
     const user = await refreshUser(app);
     const sessions = list(await accountCall(app, "/v1/me/sessions", {}, "Dorks Cloud could not list your sessions"), sessionOf);
     return { user, sessions };

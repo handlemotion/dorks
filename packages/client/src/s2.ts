@@ -1,15 +1,9 @@
-// Reading a Dorks Cloud org's streams straight from s2.dev (docs/architecture.md, "Live updates for cloud orgs"). Ported from
-// handlemotion/dorks-cloud `src/realtime/reader.ts` and `records.ts` (the reference for this adapter; keep the record layout in step):
-// SSE from `seq_num = last seen + 1` with a short-lived read-only token, reconnecting after any drop, before the token expires and at
-// least every `maxConnectionMs` with a fresh grant, so nothing is lost or repeated. Runtime-neutral: fetch + ReadableStream only.
-//
-// Records of a session's `events` stream carry headers `k` ("ev" one agent line's client events, "part" a slice of a big one, "note"
-// client events the bridge adds itself (secure-input and build cards), "cmd" a command echo, "ret" a Files-tab call's answer),
-// `b` (the bridge's sequence number, its dedupe key), `c` (its command cursor) and, for parts, `p` = "<i>/<n>". Bodies are UTF-8
-// JSON. Records s2 writes itself (fence, trim) are command records: one header with an empty name.
+// Read an org's streams straight from s2.dev over SSE with short-lived grants. Reconnect from the last
+// record after a failure or before a grant expires. See docs/architecture.md, "Live updates for cloud orgs".
+import { Assembler, isCommandRecord, type SequencedRecord, type SessionItem } from "@dorks/shared/s2Records";
 
-export type SequencedRecord = { seq_num: number; timestamp: number; headers?: [string, string][]; body?: string };
 type ReadBatch = { records: SequencedRecord[] };
+type TranscriptItem = Exclude<SessionItem, { kind: "ret" }>;
 
 /** A non-2xx answer from s2. */
 export class S2Error extends Error {
@@ -30,66 +24,8 @@ export class S2Error extends Error {
   }
 }
 
-const isCommandRecord = (r: SequencedRecord) => r.headers?.length === 1 && r.headers[0]![0] === "";
-const header = (r: SequencedRecord, name: string) => r.headers?.find(([k]) => k === name)?.[1];
-
-export type SessionItem =
-  | { kind: "event"; seq: number; bseq: number; body: string; timestamp: number }
-  /** Events the bridge adds itself (secure-input and build cards): not agent lines, so outside the bseq dedupe. */
-  | { kind: "note"; seq: number; body: string; timestamp: number }
-  /** `by`: who sent it (a member's id, "worker" for the Worker's own messages to the agent, "automation", ...). */
-  | { kind: "command"; seq: number; cid: string; by?: string; body: string; timestamp: number };
-
 /** A record of an org live stream (the feed), as `raw` readers yield it. */
 export type RawItem = { kind: "record"; seq: number; timestamp: number; body: string };
-
-/**
- * Turns records (in stream order, possibly re-read after a reconnect) into whole events and command echoes, exactly once each:
- * records at or below the last seq_num are ignored, events at or below the last bseq are ignored (a bridge that resent after a
- * crash), parts are joined, and a part sequence restarted from 0 replaces the partial one.
- */
-export class Assembler {
-  lastSeq = -1;
-  lastBseq = 0;
-  private parts: { bseq: number; n: number; got: string[]; seq: number } | null = null;
-
-  /** The last seq_num a new reader may resume after without losing anything: before an event whose parts are still arriving. */
-  get safeSeq() {
-    return this.parts ? this.parts.seq - 1 : this.lastSeq;
-  }
-
-  push(r: SequencedRecord): SessionItem[] {
-    if (r.seq_num <= this.lastSeq) return [];
-    this.lastSeq = r.seq_num;
-    if (isCommandRecord(r)) return [];
-    const k = header(r, "k");
-    const b = Number(header(r, "b") ?? NaN);
-    if (k === "cmd") return [{ kind: "command", seq: r.seq_num, cid: header(r, "id") ?? "", by: header(r, "by"), body: r.body ?? "", timestamp: r.timestamp }];
-    if (k === "note") return [{ kind: "note", seq: r.seq_num, body: r.body ?? "", timestamp: r.timestamp }];
-    if (!Number.isFinite(b) || b <= this.lastBseq) return [];
-    if (k === "ev") {
-      this.parts = null;
-      return [this.event(r, b, r.body ?? "")];
-    }
-    return k === "part" ? this.part(r, b) : [];
-  }
-
-  private event(r: SequencedRecord, bseq: number, body: string): SessionItem {
-    this.lastBseq = bseq;
-    return { kind: "event", seq: r.seq_num, bseq, body, timestamp: r.timestamp };
-  }
-
-  private part(r: SequencedRecord, b: number): SessionItem[] {
-    const [i, n] = (header(r, "p") ?? "").split("/").map(Number) as [number, number];
-    if (i === 0 || !this.parts || this.parts.bseq !== b) this.parts = i === 0 ? { bseq: b, n, got: [], seq: r.seq_num } : null;
-    if (!this.parts || this.parts.got.length !== i) return []; // a gap: wait for the resend from part 0
-    this.parts.got.push(r.body ?? "");
-    if (this.parts.got.length < n) return [];
-    const body = this.parts.got.join("");
-    this.parts = null;
-    return [this.event(r, b, body)];
-  }
-}
 
 /** What the Worker's token routes return: a read-only token for one stream, its records URL, and the stream's aegis-256 key. */
 export type ReadGrant = { token: string; url: string; expiresAt: number; encryptionKey?: string | null };
@@ -178,18 +114,23 @@ export function reconnectAll() {
 /** Follows one stream over SSE (`items()`), resuming from the last seq_num after any disconnect. */
 export class StreamReader {
   private readonly opts: ReaderOptions;
-  readonly assembler = new Assembler();
+  private readonly assembler: Assembler;
+  private rawSeq: number;
   private conn: AbortController | null = null;
   stats = { connections: 0, grants: 0, refused: 0 };
 
   constructor(opts: ReaderOptions) {
     this.opts = opts;
-    this.assembler.lastSeq = opts.afterSeq ?? -1;
-    this.assembler.lastBseq = opts.afterBseq ?? 0;
+    this.assembler = new Assembler({ seq: opts.afterSeq, bseq: opts.afterBseq });
+    this.rawSeq = opts.afterSeq ?? -1;
   }
 
   get lastSeq() {
-    return this.assembler.lastSeq;
+    return this.opts.raw ? this.rawSeq : this.assembler.lastSeq;
+  }
+
+  get resume() {
+    return this.assembler.resume;
   }
 
   /** Drops the current connection as a network failure would; `items()` reconnects from the last seq_num. */
@@ -198,13 +139,13 @@ export class StreamReader {
   }
 
   private raw(r: SequencedRecord): RawItem | null {
-    if (r.seq_num <= this.assembler.lastSeq) return null;
-    this.assembler.lastSeq = r.seq_num;
+    if (r.seq_num <= this.rawSeq) return null;
+    this.rawSeq = r.seq_num;
     if (isCommandRecord(r)) return null;
     return { kind: "record", seq: r.seq_num, timestamp: r.timestamp, body: r.body ?? "" };
   }
 
-  async *items(signal?: AbortSignal): AsyncGenerator<SessionItem | RawItem> {
+  async *items(signal?: AbortSignal): AsyncGenerator<TranscriptItem | RawItem> {
     const f = this.opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
     const refreshBefore = this.opts.refreshBeforeMs ?? 30_000;
     const maxConn = this.opts.maxConnectionMs ?? 10 * 60_000;
@@ -217,7 +158,7 @@ export class StreamReader {
     }
   }
 
-  private async *loop(f: typeof fetch, refreshBefore: number, maxConn: number, grant: ReadGrant | null, signal?: AbortSignal): AsyncGenerator<SessionItem | RawItem> {
+  private async *loop(f: typeof fetch, refreshBefore: number, maxConn: number, grant: ReadGrant | null, signal?: AbortSignal): AsyncGenerator<TranscriptItem | RawItem> {
     while (!signal?.aborted) {
       if (!grant || grant.expiresAt - Date.now() < refreshBefore) {
         grant = await this.opts.grant();
@@ -252,9 +193,9 @@ export class StreamReader {
   private failures = 0;
 
   /** One SSE read from the last seq_num, until s2 ends it or it is aborted (dropped, refreshing, closed). */
-  private async *read(f: typeof fetch, grant: ReadGrant, conn: AbortController): AsyncGenerator<SessionItem | RawItem> {
+  private async *read(f: typeof fetch, grant: ReadGrant, conn: AbortController): AsyncGenerator<TranscriptItem | RawItem> {
     const { signal } = conn;
-    const start = this.assembler.lastSeq < 0 && this.opts.fromTimestamp !== undefined ? `timestamp=${this.opts.fromTimestamp}` : `seq_num=${this.assembler.lastSeq + 1}`;
+    const start = this.lastSeq < 0 && this.opts.fromTimestamp !== undefined ? `timestamp=${this.opts.fromTimestamp}` : `seq_num=${this.lastSeq + 1}`;
     const dial = setTimeout(() => conn.abort(new Error("s2 connection timed out")), this.opts.connectTimeoutMs ?? 15_000);
     const res = await f(`${grant.url}?${start}&clamp=true`, {
       headers: { ...authHeaders(grant), accept: "text/event-stream", "s2-format": "raw" },
@@ -283,12 +224,13 @@ export class StreamReader {
     }
   }
 
-  private *records(records: SequencedRecord[]): Generator<SessionItem | RawItem> {
+  private *records(records: SequencedRecord[]): Generator<TranscriptItem | RawItem> {
     for (const r of records) {
-      if (!this.opts.raw) yield* this.assembler.push(r);
-      else {
+      if (this.opts.raw) {
         const item = this.raw(r);
         if (item) yield item;
+      } else {
+        for (const item of this.assembler.push(r)) if (item.kind !== "ret") yield item;
       }
     }
   }

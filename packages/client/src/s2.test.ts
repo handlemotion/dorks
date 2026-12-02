@@ -1,5 +1,6 @@
+import { Assembler, type SequencedRecord } from "@dorks/shared/s2Records";
 import { expect, it } from "vite-plus/test";
-import { Assembler, StreamReader, type SequencedRecord } from "./s2.ts";
+import { StreamReader } from "./s2.ts";
 
 // The cloud transcript's one guarantee: whatever drops, the app sees every event once, in order, big ones whole.
 it("reads a session's events across dropped connections: each once, in order, resends skipped, parts joined", async () => {
@@ -27,7 +28,14 @@ it("reads a session's events across dropped connections: each once, in order, re
   add([["", "fence"]], "f"); // written by s2 itself: skipped
   for (let b = 1; b <= 20; b++) ev(b);
   ev(19); // a restarted bridge resending what was already written
-  ev(20);
+  add(
+    [
+      ["k", "ret"],
+      ["b", "20"],
+      ["id", "call"],
+    ],
+    "{}",
+  ); // a file call's answer is not a transcript item
   part(21, 0, "A"); // the bridge crashed after the first part, then resent the event whole
   part(21, 0, "A");
   part(21, 1, "B");
@@ -126,7 +134,7 @@ it("never lets a reader resume past an event whose parts are still arriving", ()
     ],
     body: "A",
   });
-  expect(a.safeSeq).toBe(0);
+  expect(a.resume).toEqual({ seq: 0, bseq: 1 });
   a.push({
     seq_num: 2,
     timestamp: 0,
@@ -138,7 +146,7 @@ it("never lets a reader resume past an event whose parts are still arriving", ()
     ],
     body: "B",
   });
-  expect(a.safeSeq).toBe(2);
+  expect(a.resume).toEqual({ seq: 2, bseq: 2 });
 });
 
 it("retries a connection that hangs before headers without skipping the first record", async () => {

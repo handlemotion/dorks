@@ -14,8 +14,23 @@
 // Worker may append the same cid twice (a retried client or fetch): the tail skips a cid delivered in this process, acked past
 // the cursor, or seen in the last COMMAND_DEDUPE_WINDOW command records before it.
 
-import { encodeCommandEcho, encodeEvent, encodeNote, header, MAX_ACKED_AHEAD, meteredBytes, packBatches, resumeFrom, type BridgeEvent, type Command, type Cursor } from "./records";
-import { isCommandRecord, S2, S2Error, type AppendRecord, type SequencedRecord } from "./s2";
+import {
+  encodeCommandEcho,
+  encodeEvent,
+  encodeNote,
+  header,
+  isCommandRecord,
+  MAX_ACKED_AHEAD,
+  meteredBytes,
+  packBatches,
+  resumeFrom,
+  type AppendRecord,
+  type BridgeEvent,
+  type Command,
+  type Cursor,
+  type SequencedRecord,
+} from "@dorks/shared/s2Records";
+import { S2, S2Error } from "./s2";
 
 export const COMMAND_DEDUPE_WINDOW = 256;
 

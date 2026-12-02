@@ -6,6 +6,7 @@
 // The desktop shell's CSP must allow these reads (`connect-src https://*.s2.dev` in apps/desktop/src-tauri/tauri.conf.json): without
 // it WebKit refuses every s2 fetch and a cloud workspace sits on "Reconnecting to the server…".
 import type { ClientEvent } from "@dorks/shared";
+import type { SessionCursor } from "@dorks/shared/s2Records";
 import { checkTail, StreamReader, timeoutSignal, waitForRetry, type ReadGrant } from "./s2.ts";
 import type { LiveStatus } from "./live.ts";
 import type { LiveMessage, Person } from "./types.ts";
@@ -231,11 +232,7 @@ function followPresence(o: Common & { onMessage: (m: LiveMessage) => void; clien
   };
 }
 
-/** Where a session's read stands, kept across follows: the next one resumes after it. */
-export interface SessionCursor {
-  seq: number;
-  bseq: number;
-}
+export type { SessionCursor } from "@dorks/shared/s2Records";
 
 /** Events per record in a session's numbering: the Worker's REST page (dorks-cloud src/runtime/events.ts) numbers them the same. */
 export const SEQ_PER_RECORD = 1000;
@@ -331,8 +328,7 @@ export function followSession(
         flush = undefined;
         const events = batch;
         batch = [];
-        // Never past an event still being assembled: a new reader starts with no parts, so it must re-read them all.
-        cursor = { seq: reader.assembler.safeSeq, bseq: reader.assembler.lastBseq };
+        cursor = reader.resume;
         o.onEvents(events, cursor);
       };
       try {
