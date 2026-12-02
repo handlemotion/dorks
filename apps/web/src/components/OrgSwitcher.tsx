@@ -21,7 +21,7 @@ import { startCloudSignIn } from '../lib/cloudSignIn'
 import { usePending } from '../lib/pending'
 import { UserAvatar } from './AccountMenu'
 import { OwnerAvatar } from './RepoAvatar'
-import { orgName, useCloudPlace, useCloudInvitations, useHomeGithubLogin } from './CloudPlace'
+import { orgName, useCloudPlace, useCloudInvitations } from './CloudPlace'
 import { cn } from '@dorks/ui/cn'
 import { SIDEBAR_ROW } from './sidebarChrome'
 
@@ -74,10 +74,8 @@ export function StaticOrgSwitcher({ login }: { login?: string | null }) {
  * Create organization; signed out, Personal and Sign in to Dorks Cloud. Picking an org points the whole app at the server behind it
  * (CloudPlace.tsx); which server that is, is decided inside the org, never listed here.
  */
-export function OrgSwitcher({ login: shownLogin, owner }: { login?: string | null; owner?: string | null }) {
+export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: string | null }) {
   const place = useCloudPlace()
-  // The personal workspace is you: your login from this computer, not the login of the org's server that is shown.
-  const login = useHomeGithubLogin() ?? shownLogin
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const invitations = useCloudInvitations()

@@ -9,7 +9,6 @@ import { connectGithub, useCloudGithub, type CloudGithub } from '../lib/githubAp
 import { stepDone } from '../lib/onboarding'
 import { usePending } from '../lib/pending'
 import { StepProgress } from './StepProgress'
-import { ClaudeSignIn } from './AntigravitySignIn'
 
 type StepState = 'done' | 'running' | 'todo' | 'failed'
 
@@ -26,8 +25,7 @@ interface Step {
 /**
  * "Set up Dorks", under the new-session composer: the whole first run. Every step between the owner and a working session, one
  * line each (a dot, the title, at most one button on the far right), checked off as it lands, with the Boat snapshot build shown in
- * its row. Boat and GitHub connect by themselves when their CLIs are signed in (the server does it). Other ways in (a Claude token,
- * Codex, Antigravity, a Boat key) are on Settings › Connections, not here. It also appears, with everything else checked, while a newer app
+ * its row. Agent sign-ins and a Boat key are on Settings › Connections; GitHub is the Dorks Agents app, installed from here. It also appears, with everything else checked, while a newer app
  * rebuilds an existing snapshot. Renders nothing once every step is done and no build is running.
  */
 export function SetupStatus({ settings }: { settings: Settings }) {
@@ -99,9 +97,7 @@ function useSteps(settings: Settings, snap: SnapshotStatus | undefined): Step[] 
   const cloudGithub = useCloudGithub()
   const d = stepDone(settings)
   const snapBusy = snap?.state === 'building' || snap?.state === 'failed'
-  // Dorks Free runs chats on this Mac, where each agent uses its CLI's own login: only GitHub to set up.
-  const free = settings.sandboxes?.available === false
-  if (free ? d.github : d.boat && d.snapshot && !snapBusy && d.agents && d.github) return null
+  if (d.boat && d.snapshot && !snapBusy && d.agents && d.github) return null
 
   const buildButton = (label: string) => (
     <Button size="sm" variant="outline" disabled={build.pending || !snap?.canBuild} onClick={() => void build.run(async () => void (await actions.buildSnapshot()))}>
@@ -113,16 +109,21 @@ function useSteps(settings: Settings, snap: SnapshotStatus | undefined): Step[] 
 
   const agents: Step = d.agents
     ? { id: 'agents', title: 'Connect an agent', state: 'done' }
-    : { id: 'agents', title: 'Connect an agent', state: 'todo', trailing: <ClaudeSignIn settings={settings} /> }
-  const github: Step = d.github ? { id: 'github', title: 'Connect GitHub', state: 'done' } : cloudGithub ? cloudGithubStep(cloudGithub) : githubStep(settings)
-  if (free) return [github]
+    : {
+        id: 'agents',
+        title: 'Connect an agent',
+        state: 'todo',
+        trailing: (
+          <SettingsLink page="connections" hash="ai-accounts">
+            Connect
+          </SettingsLink>
+        ),
+      }
+  const github: Step = d.github ? { id: 'github', title: 'Connect GitHub', state: 'done' } : cloudGithub ? cloudGithubStep(cloudGithub) : { id: 'github', title: 'Connect GitHub', state: 'todo' }
   return [d.boat ? { id: 'boat', title: 'Connect Boat', state: 'done' } : boatStep(settings.boatSignIn), agents, github, snapshot]
 }
 
-/**
- * Boat, from the server's sign-in with the Boat CLI (services/boatSignIn.ts). With the CLI signed in it connects by itself; signed
- * out, Sign in opens Boat's browser sign-in and the row waits for it. Without the CLI (or an older server), a key in Settings.
- */
+/** Boat: Sign in opens Boat's browser sign-in and the row waits for it; without Boat's sign-in on this server, a key in Settings. */
 function boatStep(signIn: BoatSignIn | null | undefined): Step {
   const step = { id: 'boat', title: 'Connect Boat' }
   switch (signIn?.state) {
@@ -178,12 +179,6 @@ const OpenLink = ({ url }: { url: string }) => (
   </Button>
 )
 
-/** GitHub connects by itself with the GitHub CLI's login; the row says what to run when it cannot, and checks again. */
-function githubStep(settings: Settings): Step {
-  const problem = settings.github.problem
-  return { id: 'github', title: 'Connect GitHub', state: problem ? 'failed' : 'todo', detail: problem ?? undefined, trailing: <GithubCheckButton /> }
-}
-
 /**
  * A cloud org's GitHub is the Dorks Agents app: an owner or admin installs it from here (GitHub's round trip comes back to the app,
  * which reads the connection again); a member asks one of them.
@@ -207,23 +202,6 @@ function CloudGithubButton() {
       )}
       <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => connectGithub(actions, 'new'))}>
         {pending ? 'Opening…' : 'Connect'}
-      </Button>
-    </div>
-  )
-}
-
-function GithubCheckButton() {
-  const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
-  return (
-    <div className="flex shrink-0 items-center gap-2">
-      {error && (
-        <span className="max-w-60 truncate text-xs text-destructive" title={error}>
-          {error}
-        </span>
-      )}
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => actions.updateSettings({ githubConnected: true }))}>
-        {pending ? 'Checking…' : 'Connect'}
       </Button>
     </div>
   )

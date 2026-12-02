@@ -4,7 +4,7 @@ import { AppFrame } from '../../components/AppFrame'
 import { ChatDialogsHost } from '../../components/ChatActions'
 import { setWindowMode } from '../../lib/desktop'
 
-// Pathless layout for the pages that show the sidebar (/dorks, /settings); /onboarding is a focused page without it.
+// Pathless layout for the pages that show the sidebar (/dorks, /settings); the connection gate's sign-in is a focused page without it.
 export const Route = createFileRoute('/_conn/_app')({ component: AppLayout })
 
 function AppLayout() {

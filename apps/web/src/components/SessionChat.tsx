@@ -53,7 +53,6 @@ function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith,
           disabled={action.pending || !canReply}
           onSend={(id) => void action.run(() => actions.takeQueued(dork.id, id, true))}
           onRemove={(q) => void action.run(() => actions.takeQueued(dork.id, q.id, false)).then((ok) => ok && restore(q.text))}
-          onReorder={(ids) => void action.run(() => actions.reorderQueue(dork.id, ids))}
         />
       ) : undefined,
   }
@@ -341,7 +340,7 @@ export function SessionChat({
   const builds = useBuilds()
   const { live } = useConnection()
   const agent = AGENT_NAMES[dork.provider]
-  const mentions = useMentions(dork.provider, { dorkId }, dork.commands)
+  const mentions = useMentions(dork.provider, dorkId, dork.commands)
   const canReply = !dork.archived
   /** Sends the composer's text (and reply) one way or the other; puts both back if the server refuses. */
   const sendWith: SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Parameters<typeof withImages>[1]) =>

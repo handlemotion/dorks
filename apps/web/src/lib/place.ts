@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { CloudOrg } from '@dorks/client'
 
-/** The app uses the organization runtime once signed in. Home is the account companion or the development server. */
+/** The app uses the organization runtime once signed in. Home is the companion: the account, and this computer's local access. */
 export type Target = { kind: 'home' } | { kind: 'cloud'; org: CloudOrg }
 
 export interface PlaceChoice {

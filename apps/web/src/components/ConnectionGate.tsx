@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DorksProvider, errorMessage, useConnection, useDorksClient, useSettingsState } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Link, Navigate, useLocation, useRouter } from '@tanstack/react-router'
+import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import { currentConnection, type Connection } from '../lib/connection'
 import { onOpenRoute, onRuntimeConfig, setWindowMode, shellConfig } from '../lib/desktop'
 import { startCloudSignIn } from '../lib/cloudSignIn'
@@ -56,7 +56,7 @@ function Connected({ place, children }: { place: CloudPlace; children: ReactNode
         }}
       />
     )
-  if (pathname === '/onboarding' && !place.development && place.target.kind === 'cloud') return <Navigate to="/dorks" search={{}} replace />
+  // Signed out of a development launch, the mock server plays the org itself (`pnpm dev:mock`).
   if (place.target.kind === 'cloud' || (place.development && !place.cloud?.user)) return <Probe>{children}</Probe>
   if (!place.cloud?.user) return <SignIn place={place} />
   if (/^\/(settings\/(account|cloud|organization|billing)|invite\/[\w-]+)$/.test(pathname)) return children

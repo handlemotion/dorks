@@ -33,7 +33,6 @@ export type {
   McpServerInput,
   SkillView,
   SkillCandidate,
-  LocalSkill,
   SkillResolution,
 } from "@dorks/shared";
 
@@ -161,8 +160,6 @@ export interface CreateDorkInput {
 /** Plain values and booleans only: the server never returns a secret. */
 export interface Settings {
   claudeToken: boolean;
-  /** Claude Code's own sign-in (`claude setup-token` on the server's computer) while no token is saved; null once one is. */
-  claudeSignIn?: ClaudeSignIn | null;
   /** Antigravity is signed in with Google (agy's token, stored encrypted). */
   antigravityToken?: boolean;
   /** Antigravity can start: signed in with Google, or a shared secret for it. */
@@ -200,10 +197,6 @@ export interface Settings {
   boxProvider?: string;
   /** Whether this client may start sessions on the server's computer (docs/local-dorks.md); never for a relayed client. Absent on older servers. */
   local?: LocalAvailability;
-  /** Where the new-session composer starts: its Cloud / Local choice, remembered. Cloud when `local` is not available; local when `sandboxes` is not. */
-  defaultLocation?: DorkLocation;
-  /** Whether sessions may run in sandboxes: Dorks Teams; Dorks Free runs them on the Mac. Absent on older servers (allowed). */
-  sandboxes?: { available: boolean; reason?: string };
   /** This workspace's plan (`local` is Dorks Free). Absent on older servers. */
   plan?: PlanId;
   /** The models a Claude agent last reported (empty before any session started); what a new session can choose from. */
@@ -250,17 +243,11 @@ export interface SettingsPatch {
   claudeToken?: string;
   /** "" signs Antigravity out. */
   antigravityToken?: string;
-  /** true: act as the GitHub CLI's login (the server checks it with GitHub first); false: disconnect. */
-  githubConnected?: boolean;
   baseSnapshotId?: string;
-  sleepMinutes?: number;
-  commentPolicy?: CommentPolicy;
   /** New Claude sessions start in Code Mode; sessions already started keep what they had. */
   claudeCodeMode?: boolean;
   /** Every session may use this computer without asking. Off: each session asks once again; sessions already allowed stay allowed. */
   localAlwaysAllow?: boolean;
-  /** Where new sessions start by default (the owner on this computer only). */
-  defaultLocation?: DorkLocation;
 }
 
 /**
@@ -290,13 +277,6 @@ export interface AntigravitySignIn {
   remote?: boolean;
 }
 
-/** Claude Code's sign-in, `claude setup-token` run on the server's computer: `signed_out`, `signing_in` (approve at `url`), `failed`. */
-export interface ClaudeSignIn {
-  state: "signed_out" | "signing_in" | "failed";
-  url?: string;
-  error?: string;
-}
-
 /** Codex's ChatGPT sign-in, run by the Codex CLI on the server's computer: `signed_out`, `signing_in` (approve at `url`), `failed`. */
 export interface CodexSignIn {
   state: "signed_out" | "signing_in" | "failed";
@@ -304,14 +284,6 @@ export interface CodexSignIn {
   /** Device code sign-in (for a browser on another computer): the one-time code to enter at `url`. */
   userCode?: string;
   error?: string;
-}
-
-/** `POST /api/boat/check`: whether Boat accepts a key (and organization) before anything is saved. */
-/** Local access (docs/local-access.md): whether agents may ask to use this computer, and the sessions the owner allowed. */
-export interface LocalSession {
-  dorkId: string;
-  dorkTitle: string;
-  allowedAt: number;
 }
 
 /** The phone link (docs/mobile.md): this Mac paired with the iPhone app through the cloud relay. */
@@ -417,18 +389,6 @@ export interface CloudOrgDetail {
   invitations: CloudInvitation[];
 }
 
-/** `GET /api/cloud/move`: this Mac's move of its team org to the cloud (docs/move-to-cloud.md), in progress or the last one. */
-export interface CloudMoveStatus {
-  phase: "idle" | "pausing" | "uploading" | "committing" | "done" | "failed";
-  orgId: string | null;
-  importId: string | null;
-  sessions: { done: number; total: number };
-  events: { done: number; total: number };
-  error: string | null;
-  startedAt: number | null;
-  finishedAt: number | null;
-}
-
 /** The organization actions the UI posts through its server (Better Auth's `/api/auth/organization/*`). */
 export type CloudOrgAction = "invite-member" | "cancel-invitation" | "accept-invitation" | "reject-invitation" | "update-member-role" | "remove-member" | "leave" | "update" | "delete";
 
@@ -480,9 +440,9 @@ export interface PhonePairing {
   expiresAt: number;
 }
 
+/** Local access (docs/local-access.md): whether agents may ask to use this computer. */
 export interface LocalAccess {
   enabled: boolean;
-  sessions: LocalSession[];
 }
 
 /** The owner's answer to a session's first request: `session` allows this session, `always` every session (`localAlwaysAllow`). */
@@ -492,12 +452,6 @@ export type MergeAnswer = { merge: boolean };
 
 /** The owner's answer to an agent's secure-input request (docs/secure-inputs.md): the values, or a dismissal. */
 export type InputAnswer = { values: Record<string, string> } | { dismiss: true };
-
-export interface BoatCheck {
-  status: "ok" | "invalid" | "needs_org" | "credit_required" | "unreachable";
-  /** Plain words for the user. */
-  message: string;
-}
 
 /** The "Prepare Boat" build of the base snapshot (`GET /api/snapshot`, docs/architecture.md "Base snapshot"). */
 export interface SnapshotStatus {

@@ -84,7 +84,7 @@ function SignInButton({ label, disabled, onClick, error }: { label: string; disa
   )
 }
 
-/** Antigravity's Google sign-in (apps/server/src/services/antigravitySignIn.ts). */
+/** Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts). */
 export function AntigravitySignIn({ settings, signOut }: { settings: Settings; signOut?: boolean }) {
   const { actions } = useDorksClient()
   return (
@@ -101,23 +101,8 @@ export function AntigravitySignIn({ settings, signOut }: { settings: Settings; s
   )
 }
 
-/** Claude Code's sign-in: `claude setup-token` run on the server's computer, its token saved (apps/server/src/services/claudeSignIn.ts). */
-export function ClaudeSignIn({ settings }: { settings: Settings }) {
-  const { actions } = useDorksClient()
-  return (
-    <CliSignIn
-      signedIn={!!settings.claudeToken}
-      view={settings.claudeSignIn}
-      label="Sign in with Claude"
-      start={actions.signInClaude}
-      finish={actions.finishClaudeSignIn}
-      pastePlaceholder="The address the browser ended on, or the code"
-    />
-  )
-}
-
 /**
- * Codex's ChatGPT sign-in, kept by the Codex CLI on the server's computer (apps/server/src/services/codexSignIn.ts). A browser on that
+ * Codex's ChatGPT sign-in, kept by the Codex CLI on the server's computer (dorks-cloud src/runtime/codex.ts). A browser on that
  * computer gets OpenAI's page, which redirects to Codex's localhost listener and finishes by itself. Any other browser (a phone, a
  * preview, another computer) cannot load that redirect, so it gets OpenAI's device code instead: a link and a code to type there.
  */
