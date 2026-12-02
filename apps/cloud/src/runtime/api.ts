@@ -4,6 +4,7 @@
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
+import { personalOwner } from "../github/member";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { session, type AppEnv } from "../session";
 import { workspaceRole } from "../teams";
@@ -159,10 +160,19 @@ api.post("/dorks", async (c) => {
   // Local: on the starter's own Mac, connected now (Settings' `local`); its agents use the CLI logins there.
   const macId = b.location === "local" ? await connectedMac(renv(c), c.get("userId")) : null;
   if (b.location === "local" && !macId) return fail(412, "onboarding_incomplete", "Open the Dorks app on your Mac, signed in, to start a local session.");
-  // Claude (the default), Antigravity or Codex; OpenCode is not in cloud sessions yet.
+  // OpenCode is not in cloud sessions yet.
   const provider = b.provider ?? "claude";
-  if (provider !== "claude" && provider !== "antigravity" && provider !== "codex")
-    return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud sessions yet" : "provider must be claude, antigravity or codex");
+  if (provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
+    return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud sessions yet" : "provider must be claude, antigravity, codex or devin");
+  if (provider === "devin") {
+    if ((await personalOwner(renv(c), c.req.param("orgId")!)) !== c.get("userId")) return fail(403, "forbidden", "Use Devin from your personal workspace.");
+    try {
+      claudeChoice([], b.model, b.effort);
+    } catch (e) {
+      if (e instanceof ChoiceError) return fail(400, "invalid", e.message);
+      throw e;
+    }
+  }
   if (provider === "antigravity" && b.model != null && b.model !== "") {
     if (typeof b.model !== "string" || !AGY_SLUG.test(b.model)) return fail(400, "invalid", "an Antigravity model is a slug from agy models");
     const offered = await antigravityModels(renv(c), c.req.param("orgId")!);
@@ -389,7 +399,7 @@ api.post("/dorks/:id/model", async (c) => {
       }
       next = { model: (m as string) || null, effort: null, fast: 0 };
     } else {
-      const v = claudeChoice(offered, b.model, b.effort, b.fast);
+      const v = claudeChoice(offered, b.model, b.effort, row.provider === "devin" ? false : b.fast);
       next = { model: v.model ?? null, effort: v.effort ?? null, fast: v.fast ? 1 : 0 };
     }
   } catch (e) {

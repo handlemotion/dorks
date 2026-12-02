@@ -94,6 +94,13 @@ function boatSnapshotOps(opts: BoatSnapshotOptions): SnapshotOps {
 
     waitReady,
 
+    readFile: (id, path) =>
+      sandboxPath(id, `/files?${new URLSearchParams({ path })}`).pipe(
+        Effect.flatMap((p) => call("read file", "GET", p)),
+        Effect.flatMap(decodeOr(Schema.Struct({ content: Schema.String }), "boat read file: invalid response")),
+        Effect.map(({ content }) => content),
+      ),
+
     writeFile: (id, filePath, content, encoding) =>
       sandboxPath(id, "/files").pipe(
         Effect.flatMap((p) => call("write file", "PUT", p, { body: { path: filePath, content, encoding }, timeoutMs: 120_000 })),

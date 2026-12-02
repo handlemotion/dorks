@@ -28,6 +28,7 @@ export interface SnapshotDriver {
    */
   createBuildSandbox(o: { name: string; label: string; key: string; from?: string; type?: string; labelKey?: string }): Promise<{ id: string }>;
   waitReady(id: string): Promise<void>;
+  readFile(id: string, path: string): Promise<string>;
   writeFile(id: string, path: string, content: string, encoding: "utf8" | "base64"): Promise<void>;
   run(id: string, command: string, timeoutSeconds: number): Promise<CommandResult>;
   /** Starts saving the sandbox's disk under `name` (replacing a previous save of that name once the new one is ready). */
@@ -61,6 +62,7 @@ const CALLS = [
   "listBuildSandboxes",
   "createBuildSandbox",
   "waitReady",
+  "readFile",
   "writeFile",
   "run",
   "saveSnapshot",
