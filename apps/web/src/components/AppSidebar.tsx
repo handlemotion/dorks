@@ -1,4 +1,4 @@
-import { Children, useEffect, useState, type ReactNode } from 'react'
+import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLinkProps, useLocation } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, ClockFadingIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
 import type { DorkLocation, DorkState } from '@dorks/shared'
@@ -7,7 +7,7 @@ import { useAutomations, useBuilds, useDorks, useDorksClient, useGithubRepos, us
 import { cn } from '@dorks/ui/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 import { Button } from '@dorks/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
@@ -20,11 +20,12 @@ import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type Pr
 import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
 import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
 import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
-import { useIsTeamOrg } from './CloudPlace'
+import { useCloudPlace, useIsTeamOrg } from './CloudPlace'
 import { HERE, LOCATION_ICONS } from './LocationMenu'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
 import { useRowHover } from './useRowHover'
+import { groupIsVisible, SessionGroupsDialog, useSessionGroupVisibility, type GroupVisibility, type SessionGroupOption } from './SessionGroupsDialog'
 
 const PR_NUMBER = /\/pull\/(\d+)/
 
@@ -40,6 +41,11 @@ function prsOf(d: { prs?: ChatPr[]; prUrl?: string; prState?: PrState }): ChatPr
 
 /** Dork states in which something is moving. Everything else (idle, sleeping, error) is shown as still. */
 const MOVING: ReadonlySet<DorkState> = new Set(['creating', 'working', 'waking'])
+
+function newRepositoryLocation(settings: ReturnType<typeof useSettings>): DorkLocation | undefined {
+  if (!settings?.local?.available) return
+  return settings.sandboxes?.available === false ? 'local' : settings.defaultLocation
+}
 
 export function AppSidebar() {
   const dorks = useDorks(false)
@@ -75,6 +81,7 @@ export function AppSidebar() {
   // Builds are cloud images, and Dorks Free runs chats on this Mac only (no sandboxes): the page shows once sandboxes are allowed,
   // or while the workspace still has builds from before, so they can still be deleted.
   const settings = useSettings()
+  const place = useCloudPlace()
   const buildsShown = !settings || !isFree(settings) || !!builds?.length
   const reviews = (builds ?? []).reduce((n, b) => n + b.drafts.filter((d) => d.status === 'submitted').length, 0)
   const last = lastUsedBuild(sessionBuilds(builds), dorks)
@@ -88,6 +95,8 @@ export function AppSidebar() {
         automations={team || existing}
         builds={buildsShown}
         sessionBuilds={builds}
+        sessionGroupsKey={`dorks.session-groups.${place?.org?.id ?? 'home'}`}
+        newRepoLocation={newRepositoryLocation(settings)}
         lastBuildSearch={last ? { ...last, location: 'cloud' } : undefined}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
         switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
@@ -108,8 +117,12 @@ export function AppSidebar() {
  * locally (`placed`), every section says where its sessions run. A section is named by the repository alone (`dorks`), with its owner
  * only when two owners share the name.
  */
-function repoSections(sessions: Chat[]) {
+function repoSections(sessions: Chat[], emptyRepos: string[], emptyLocation: DorkLocation) {
   const sections = new Map<string, { repo: string; location: DorkLocation; list: Chat[] }>()
+  for (const repo of emptyRepos) {
+    const key = emptyLocation === 'local' ? `local:${repo}` : repo
+    sections.set(key, { repo, location: emptyLocation, list: [] })
+  }
   for (const chat of sessions) {
     const repo = chat.repo ?? ''
     const location = chat.location ?? 'cloud'
@@ -175,12 +188,14 @@ function NewSessionLink({
   active,
   icon,
   alwaysVisible,
+  secondary,
 }: {
   search?: SessionSearch
   label?: string
   active?: boolean
   icon?: boolean
   alwaysVisible?: boolean
+  secondary?: boolean
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const link = useLinkProps({
@@ -208,7 +223,7 @@ function NewSessionLink({
     )
   }
   return (
-    <a {...link} className={SIDEBAR_ROW} aria-current={active ? 'page' : undefined}>
+    <a {...link} className={cn(SIDEBAR_ROW, secondary && 'text-muted-foreground focus-visible:text-foreground')} aria-current={active ? 'page' : undefined}>
       {/* The plus is a narrow glyph: drawn at 16px in the 14px column so it reads as wide as the page icons. */}
       <PlusIcon aria-hidden className="-mx-px size-4!" />
       {label}
@@ -240,6 +255,8 @@ export function AppSidebarView({
   automations = true,
   builds = true,
   sessionBuilds = [],
+  sessionGroupsKey = `${orderKey}.session-groups`,
+  newRepoLocation,
   lastBuildSearch,
 }: {
   chats: Chat[]
@@ -249,6 +266,8 @@ export function AppSidebarView({
   /** Whether the nav lists Builds: only where sessions may run in sandboxes (Dorks Free runs them on this Mac, builds are cloud images). */
   builds?: boolean
   sessionBuilds?: BuildView[]
+  sessionGroupsKey?: string
+  newRepoLocation?: DorkLocation
   lastBuildSearch?: SessionSearch
   /** The org switcher (OrgSwitcher); a static Personal row without one (demos). */
   switcher?: ReactNode
@@ -312,13 +331,17 @@ export function AppSidebarView({
             {/* Always shown: its + is where a nerd starts (the composer has no mode menu). */}
             <Group id="nerds" label="Nerds" emphasized add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
               {chatsLoaded && nerds.length === 0 ? (
-                <NewSessionLink search={{ mode: 'nerd' }} />
+                <NewSessionLink search={{ mode: 'nerd' }} secondary />
               ) : (
                 <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
               )}
             </Group>
             <SessionsSection
+              key={sessionGroupsKey}
+              storageKey={sessionGroupsKey}
               builds={sessionBuilds}
+              repositories={accounts?.repos}
+              newRepoLocation={newRepoLocation}
               sessions={sessions}
               focused={chats.find((c) => c.id === selected)}
               lastBuildSearch={lastBuildSearch}
@@ -347,8 +370,22 @@ function focusedSessionSearch(chat: Chat | undefined, builds: BuildView[]): Sess
   return undefined
 }
 
+const repoOptionId = (repo: string) => `repo:${repo.toLowerCase()}`
+
+function repoOptions(repos: string[], builds: BuildView[], sessions: Chat[], unbuilt: Chat[]): SessionGroupOption[] {
+  const automatic = new Set(unbuilt.map((chat) => repoOptionId(chat.repo ?? '')))
+  const labels = new Map<string, string>()
+  for (const repo of [...sessions.map((chat) => chat.repo), ...builds.flatMap((build) => build.repos.map((r) => r.repo)), ...repos]) {
+    if (repo) labels.set(repoOptionId(repo), repo)
+  }
+  return [...labels].map(([id, label]) => ({ id, label, visibleByDefault: automatic.has(id) })).sort((a, b) => a.label.localeCompare(b.label))
+}
+
 function SessionsSection({
+  storageKey,
   builds,
+  repositories = [],
+  newRepoLocation,
   sessions,
   focused,
   lastBuildSearch,
@@ -357,7 +394,10 @@ function SessionsSection({
   toggle,
   listProps,
 }: {
+  storageKey: string
   builds: BuildView[]
+  repositories?: string[]
+  newRepoLocation?: DorkLocation
   sessions: Chat[]
   focused?: Chat
   lastBuildSearch?: SessionSearch
@@ -367,38 +407,56 @@ function SessionsSection({
   listProps: Omit<React.ComponentProps<typeof ChatList>, 'chats'>
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
+  const [visibility, saveVisibility] = useSessionGroupVisibility(storageKey)
+  const sortedBuilds = builds
+    .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .map((build) => ({ build, option: { id: `build:${build.id}`, label: build.name, visibleByDefault: true } }))
+  const visibleBuilds = sortedBuilds.filter(({ option }) => groupIsVisible(visibility, option))
   const ids = new Set(builds.map((b) => b.id))
-  const { groups, placed, label } = repoSections(sessions.filter((c) => c.location === 'local' || !c.buildId || !ids.has(c.buildId)))
+  const unbuilt = sessions.filter((c) => c.location === 'local' || !c.buildId || !ids.has(c.buildId))
+  const options = repoOptions(repositories, builds, sessions, unbuilt)
+  const visibleRepos = new Set(options.filter((option) => groupIsVisible(visibility, option)).map((option) => option.id))
+  const emptyRepos = options.filter((option) => !option.visibleByDefault && visibleRepos.has(option.id)).map((option) => option.label)
+  const { groups, placed, label } = repoSections(
+    unbuilt.filter((c) => !c.repo || visibleRepos.has(repoOptionId(c.repo))),
+    emptyRepos,
+    newRepoLocation ?? 'cloud',
+  )
   const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
   const listFor = (id: string, list: Chat[]) => <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${id}`} />
   const search = focusedSessionSearch(focused, builds) ?? lastBuildSearch ?? {}
   return (
-    <Group {...groupState('sessions')} label="Sessions" emphasized action={<SessionsMenu />} add={{ search, label: 'New session' }} contentClassName="gap-4">
-      {loaded && sessions.length === 0 && builds.length === 0 && <NewSessionLink search={search} />}
-      {builds
-        .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
-        .map((build) => {
-          const key = `build:${build.id}`
-          const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
-          const search: SessionSearch = { buildId: build.id, location: 'cloud' }
-          const add = build.image && build.repos.length > 0 ? { search, label: `New session in ${build.name}` } : undefined
-          return (
-            <Group key={key} {...groupState(key)} label={build.name} add={add}>
-              {list.length > 0 || !loaded ? (
-                listFor(key, list)
-              ) : add ? (
-                <NewSessionLink search={search} />
-              ) : (
-                <Link to="/builds" search={{ build: build.id }} className={SIDEBAR_ROW} onClick={() => isMobile && setOpenMobile(false)}>
-                  <BoxIcon aria-hidden />
-                  Set up build
-                </Link>
-              )}
-            </Group>
-          )
-        })}
+    <Group
+      {...groupState('sessions')}
+      label="Sessions"
+      emphasized
+      action={<SessionsMenu builds={sortedBuilds.map(({ option }) => option)} repos={options} visibility={visibility} onSave={saveVisibility} />}
+      add={{ search, label: 'New session' }}
+      contentClassName="gap-4"
+    >
+      {loaded && groups.length === 0 && visibleBuilds.length === 0 && <NewSessionLink search={search} secondary />}
+      {visibleBuilds.map(({ build, option: { id: key } }) => {
+        const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
+        const search: SessionSearch = { buildId: build.id, location: 'cloud' }
+        const add = build.image && build.repos.length > 0 ? { search, label: `New session in ${build.name}` } : undefined
+        return (
+          <Group key={key} {...groupState(key)} label={build.name} add={add}>
+            {list.length > 0 || !loaded ? (
+              listFor(key, list)
+            ) : add ? (
+              <NewSessionLink search={search} secondary />
+            ) : (
+              <Link to="/builds" search={{ build: build.id }} className={SIDEBAR_ROW} onClick={() => isMobile && setOpenMobile(false)}>
+                <BoxIcon aria-hidden />
+                Set up build
+              </Link>
+            )}
+          </Group>
+        )
+      })}
       {groups.map(([key, { repo, location, list }]) => {
         const where = location === 'local' ? ` on ${HERE}` : placed ? ' in the cloud' : ''
+        const search: SessionSearch = { repo, buildId: null, location }
         return (
           <Group
             key={key}
@@ -407,9 +465,9 @@ function SessionsSection({
             icon={placed ? LOCATION_ICONS[location] : undefined}
             title={repo ? `${repo}${where}` : undefined}
             navLabel={`${repo || 'Other chats'}${where}`}
-            add={repo ? { search: { repo, buildId: null, location }, label: `New session in ${repo}${where}` } : undefined}
+            add={repo ? { search, label: `New session in ${repo}${where}` } : undefined}
           >
-            {listFor(key, list)}
+            {list.length === 0 ? <NewSessionLink search={search} secondary /> : listFor(key, list)}
           </Group>
         )
       })}
@@ -417,26 +475,43 @@ function SessionsSection({
   )
 }
 
-function SessionsMenu() {
+function SessionsMenu({
+  builds,
+  repos,
+  visibility,
+  onSave,
+}: {
+  builds: SessionGroupOption[]
+  repos: SessionGroupOption[]
+  visibility: GroupVisibility
+  onSave: (visibility: GroupVisibility) => void
+}) {
   const { isMobile, setOpenMobile } = useSidebar()
+  const [customizing, setCustomizing] = useState(false)
+  const menuRef = useRef<HTMLButtonElement>(null)
   const closeSidebar = () => {
     if (isMobile) setOpenMobile(false)
   }
   const visit = () => ({ sessionsVisit: Date.now() })
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className={SIDEBAR_ICON_BUTTON} aria-label="Sessions menu" />}>
-        <EllipsisIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
-          All sessions
-        </DropdownMenuLinkItem>
-        <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="archived" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
-          Archived sessions
-        </DropdownMenuLinkItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger render={<Button ref={menuRef} variant="ghost" size="icon-sm" className={SIDEBAR_ICON_BUTTON} aria-label="Sessions menu" />}>
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
+            All sessions
+          </DropdownMenuLinkItem>
+          <DropdownMenuLinkItem closeOnClick render={<Link to="/sessions" hash="archived" activeOptions={{ exact: true, includeHash: true }} state={visit} onClick={closeSidebar} />}>
+            Archived sessions
+          </DropdownMenuLinkItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setCustomizing(true)}>Customize sidebar</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {customizing && <SessionGroupsDialog builds={builds} repos={repos} visibility={visibility} onSave={onSave} onClose={() => setCustomizing(false)} menuRef={menuRef} />}
+    </>
   )
 }
 
