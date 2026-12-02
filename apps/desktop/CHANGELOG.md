@@ -1,5 +1,11 @@
 # @dorks/desktop
 
+## 0.29.2
+
+### Patch Changes
+
+- [#514](https://github.com/handlemotion/dorks/pull/514) [`fbff97b`](https://github.com/handlemotion/dorks/commit/fbff97b5c835c1f7beab0772c732ae095e301a44) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Choose which builds and repositories appear in the sidebar from the Sessions menu. New session links inside sidebar groups are more subdued.
+
 ## 0.29.1
 
 ### Patch Changes
