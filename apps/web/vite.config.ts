@@ -1,4 +1,4 @@
-import { defineConfig, lazyPlugins } from 'vite-plus'
+import { defineConfig, lazyPlugins, type Plugin } from 'vite-plus'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -9,12 +9,17 @@ import tailwindcss from '@tailwindcss/vite'
 const mockPort = process.env.MOCK_PORT
 const mockToken = process.env.MOCK_TOKEN ?? 'mock-owner-token'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
-  build: { outDir: 'dist/client', emptyOutDir: true },
+  build: {
+    outDir: 'dist/client',
+    emptyOutDir: true,
+    // WKWebView loads one bundled local document. Keep its imports, fonts and other assets inside it.
+    ...(mode === 'phone' ? { assetsInlineLimit: Number.POSITIVE_INFINITY, cssCodeSplit: false, modulePreload: false, rolldownOptions: { output: { codeSplitting: false } } } : {}),
+  },
   resolve: { tsconfigPaths: true },
   // ES module workers can split: the diff worker (components/DiffWorkers.tsx) then loads each Shiki grammar on demand instead of inlining all of them.
-  worker: { format: 'es' },
+  worker: { format: mode === 'phone' ? 'iife' : 'es' },
   server: mockPort
     ? {
         proxy: {
@@ -30,6 +35,7 @@ export default defineConfig({
     tanstackRouter({ target: 'react', autoCodeSplitting: true }),
     tailwindcss(),
     viteReact(),
+    ...(mode === 'phone' ? [portableDiffWorker] : []),
     ...(mockPort
       ? [
           {
@@ -43,4 +49,15 @@ export default defineConfig({
         ]
       : []),
   ]),
-})
+}))
+
+// The portable worker already bundles its own highlighter. It runs from a Blob in the local document.
+const portableDiffWorker: Plugin = {
+  name: 'dorks-phone-diff-worker',
+  enforce: 'pre',
+  resolveId(id, importer) {
+    if (id === '@pierre/diffs/worker/worker.js?worker') {
+      return this.resolve('@pierre/diffs/worker/worker-portable.js?worker&inline', importer, { skipSelf: true })
+    }
+  },
+}

@@ -285,3 +285,8 @@
 [data-details-panel] *::-webkit-scrollbar {
   display: none;
 }
+
+/* iOS zooms the thread under the keyboard when a field's text is smaller than 16px. */
+[data-phone-thread] :is(input, textarea, [contenteditable='true']) {
+  font-size: max(16px, 1em);
+}

@@ -144,18 +144,19 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   Chats opens a full page with the workspace switcher, New chat, the chat list, Plugins, Automations and Settings. The thread is
   the first tab. Each pull request has its own closable tab, labeled by number. New tab lists the session’s pull requests and
   can reopen a closed tab.
-- **Chat**: the empty state greets above the composer. The app shares the sign-in canvas, with an opaque white composer in light
-  mode and a dark raised surface in dark mode. Text sits above Send and the native `+` menu for photos, repository, model,
-  effort and build. The composer follows the iOS keyboard with
-  [Keyboard Controller’s avoidance view](https://kirillzyusko.github.io/react-native-keyboard-controller/docs/1.22.0/api/components/keyboard-avoiding-view).
-  The transcript includes the same folded blocks and cards as desktop, queued messages, and the status line.
-- **Pull requests**: a tab shows the title, branches, checks, changed files with stats, and **Slide to merge** (the repository’s
-  preferred merge method, or **Merge stack** for a stacked PR). The action is pinned to the head SHA shown. Opening a pending
-  merge request from the thread checks that the head SHA still matches the requested commit.
+- **Chat**: the new-session form uses native menus and the photo library. An open session loads the same transcript, composer,
+  cards and Chat details as desktop from a bundled local document. Chat details opens full-screen at phone widths. Progress, previews,
+  Verification, files and pull request panels use the desktop controls. The phone's composer provides a button for queueing without
+  a hardware keyboard.
+- **Session transport**: the shared `@dorks/client` in the thread reads the newest history first and follows the same s2 streams.
+  A scoped bridge uses Expo fetch for workspace requests, protected images and s2 reads. It passes stream chunks as they arrive, keeps
+  account credentials native and reopens the streams when the app returns to the foreground. Previews run in sandboxed iframes.
+- **Pull requests**: a native tab shows the title, branches, checks, changed files with stats, and **Slide to merge** (the repository’s
+  preferred merge method, or **Merge stack** for a stacked PR). The action is pinned to the head SHA shown.
 - **Customize**: skills (install from a source, update, remove), MCP servers and connected apps (read only for v1).
 - **Settings**: the current organization, invitations and sign out.
 - **Native first**: menus, context menus and haptics are native components (`@expo/ui`,
-  `expo-glass-effect`, `expo-symbols`); React Native views only where no native one exists (the transcript, the composer).
+  `expo-glass-effect`, `expo-symbols`); Open sessions use the same WebView UI as desktop.
 
 ### Updates and releases
 

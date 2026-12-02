@@ -21,6 +21,7 @@ import {
 } from '@dorks/client/react'
 import { BrandCircle } from '../../../components/BrandCircle'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
+import { usePhoneThread } from '../../../phone/context'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroup, InputGroupButton } from '@dorks/ui/input-group'
@@ -32,7 +33,7 @@ import { useVerificationRunRequest } from '../../../components/VerificationCard'
 import { requestPreview } from '../../../components/PreviewCard'
 import { OpenFile, requestFile } from '../../../components/FileLink'
 import { requestAgent } from '../../../components/chat-details/AgentThread'
-import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../../../components/chat-details/layout'
+import { ThreadLayout, ShowDetailsButton, useThreadDetails } from '../../../components/chat-details/layout'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
@@ -77,6 +78,15 @@ function Notice({ children }: { children: React.ReactNode }) {
   )
 }
 
+function LoadingSession({ error }: { error?: string }) {
+  const phone = usePhoneThread()
+  return (
+    <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
+      {(phone && error) || 'Loading session…'}
+    </p>
+  )
+}
+
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
   const { dork: selected, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = Route.useSearch()
@@ -88,11 +98,13 @@ function Dorks() {
   // First run happens here: the setup checklist under the composer (SetupStatus). The full-page /onboarding flow is kept but no
   // longer opened.
   const ready = !!settings && canCreate(settings)
+  const phone = usePhoneThread()
+  if (phone && !selected) return null
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
       {!selected && <PageHeader title="New session" />}
-      {settings && ready && claudeOnlyMissing(settings) && (
+      {!phone && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
           <Link to="/settings" className="font-medium underline underline-offset-4">
@@ -506,7 +518,7 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
 function Thread({ dorkId }: { dorkId: string }) {
   const client = useDorksClient()
   const { actions } = client
-  const { data: dork, seeded } = useDorkState(dorkId)
+  const { data: dork, seeded, error: dorkError } = useDorkState(dorkId)
   const { view, loading } = useDorkEvents(dorkId)
   const images = dork?.images
   const artifacts = useMemo(
@@ -525,8 +537,7 @@ function Thread({ dorkId }: { dorkId: string }) {
         .reverse(),
     [images, actions],
   )
-  const [detailsOpen, setDetailsOpen] = useDetailsOpen()
-  const wide = useWide()
+  const { phone, hasDetails, detailsOpen, setDetailsOpen } = useThreadDetails()
   // One draft for the composer and everything on the page that writes into it (Ask for…, picked elements).
   const setText = useDraftSetter(dorkId)
   // Each chat's Progress starts on its newest step.
@@ -536,7 +547,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const verificationRun = usePanelVerificationRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
-  const showsWork = wide && detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
+  const showsWork = hasDetails && detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
   const work = useMemo(
     // Shared screenshots resolve to their URLs here as they do in the thread, so a progress message still shows its images.
     () => {
@@ -560,12 +571,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     },
     [setDetailsOpen],
   )
-  if (dork === undefined)
-    return (
-      <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
-        Loading session…
-      </p>
-    )
+  if (dork === undefined) return <LoadingSession error={dorkError?.message} />
   if (dork === null)
     return (
       <p className="mt-4 px-6 text-sm text-destructive" role="alert">
@@ -575,7 +581,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   const crew = dork.mode === 'nerd'
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>
-    wide && !crew
+    hasDetails && !crew
       ? (arg: A) => {
           ask(arg)
           setDetailsOpen(true)
@@ -583,7 +589,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       : undefined
   const previewSession = { id: dorkId, agent: AGENT_NAMES[dork.provider], provider: dork.provider }
   const details =
-    !wide || !detailsOpen ? undefined : crew ? (
+    !hasDetails || !detailsOpen ? undefined : crew ? (
       <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />
     ) : (
       <ChatDetails
@@ -608,8 +614,8 @@ function Thread({ dorkId }: { dorkId: string }) {
     )
   return (
     <ImageCommentsProvider session={previewSession}>
-      <OpenFile.Provider value={wide && !crew ? showFile : undefined}>
-        <ChatSplit details={details}>
+      <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
+        <ThreadLayout phone={phone} details={details} open={detailsOpen} onOpen={setDetailsOpen}>
           <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
             <PageHeader
               parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
@@ -618,7 +624,7 @@ function Thread({ dorkId }: { dorkId: string }) {
                 <>
                   <ChatPeople chat={dork} />
                   <ChatMenu dork={dork} detailsOpen={detailsOpen} />
-                  {!detailsOpen && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}
+                  {!detailsOpen && <ShowDetailsButton phone={phone} onClick={() => setDetailsOpen(true)} />}
                 </>
               }
             />
@@ -630,6 +636,7 @@ function Thread({ dorkId }: { dorkId: string }) {
             ) : (
               <SessionChat
                 dork={dork}
+                compact={phone}
                 // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
                 onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
                 onOpenAgent={inDetails(requestAgent)}
@@ -637,7 +644,7 @@ function Thread({ dorkId }: { dorkId: string }) {
               />
             )}
           </section>
-        </ChatSplit>
+        </ThreadLayout>
       </OpenFile.Provider>
     </ImageCommentsProvider>
   )

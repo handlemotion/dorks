@@ -1,3 +1,5 @@
+import { usePhoneThread } from '../../phone/context'
+import { SessionImage } from '../SessionImage'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '@dorks/ui/button'
 import { EmptyState } from '../EmptyState'
@@ -26,10 +28,11 @@ export function Artifacts({
   onOpenPreview: (server: PreviewServer) => void
   onAsk?: (text: string) => void
 }) {
+  const phone = usePhoneThread()
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const root = scroller.current
-    if (!root) return
+    if (!root || phone) return
     // Fetch near the panel, so a long gallery does not spend the first connection slots on distant rows.
     const observer = new IntersectionObserver(
       (entries) => {
@@ -45,7 +48,7 @@ export function Artifacts({
     )
     for (const image of root.querySelectorAll('img[data-artifact-thumb]:not([src])')) observer.observe(image)
     return () => observer.disconnect()
-  }, [artifacts])
+  }, [artifacts, phone])
 
   if (artifacts.length === 0 && changes.length === 0 && previews.length === 0)
     return (
@@ -70,7 +73,14 @@ export function Artifacts({
         href={a.href}
         thumb={(imageRef) =>
           thumbnail && index !== undefined ? (
-            <img ref={imageRef} src={index < 3 ? thumbnail : undefined} data-artifact-thumb={index >= 3 ? thumbnail : undefined} alt="" decoding="async" className="size-full object-cover" />
+            <SessionImage
+              ref={imageRef}
+              src={phone || index < 3 ? thumbnail : undefined}
+              data-artifact-thumb={!phone && index >= 3 ? thumbnail : undefined}
+              alt=""
+              decoding="async"
+              className="size-full object-cover"
+            />
           ) : null
         }
         label={a.type}

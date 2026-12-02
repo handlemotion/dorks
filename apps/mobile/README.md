@@ -2,7 +2,7 @@
 
 An Expo app (SDK 58, Expo Router) for Dorks Cloud workspaces. Sign in and switch organizations from the Chats page. It uses
 `@dorks/client` with `expo/fetch` for cloud REST and s2 streams.
-See [the mobile contract](../../docs/mobile.md).
+Active sessions use the desktop conversation in a bundled WebView. The native host opens authenticated requests and streams their responses to the thread. See [the mobile contract](../../docs/mobile.md).
 
 ```
 src/app/_layout.tsx            sign-in gate, theme, EAS Update on launch, holds the launch screen (src/lib/splash.ts)
@@ -23,15 +23,17 @@ Build and run the simulator app on a Mac with Xcode. Type checking and the iOS b
 ```sh
 pnpm install                                  # from the repository root
 cd apps/mobile
-npx expo run:ios                              # a development build on the simulator
+pnpm ios                              # a development build on the simulator
 pnpm start                                    # later: Metro for that build
 ```
+
+`pnpm prepare:thread` rebuilds the bundled thread after edits in `apps/web`. The start, export and update scripts run it before Metro. EAS Build runs it through the post-install hook.
 
 Sign in with Apple needs a device and a build signed for `build.dorks.ios`; on the simulator use Continue with email (a local
 dev relay prints the code in its log). Cloud workspaces appear after sign-in. A dev relay needs a Teams plan and configured s2 streams
 to exercise live cloud sessions.
 
-Checks: `pnpm typecheck`, `npx expo export --platform ios` (bundles without a device), `npx expo-doctor`.
+Checks: `pnpm typecheck`, `pnpm export` (bundles without a device), `npx expo-doctor`.
 
 ## Builds, TestFlight and updates
 

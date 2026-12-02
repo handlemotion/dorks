@@ -12,8 +12,6 @@ const light = {
   hairline: "rgba(0,0,0,0.06)",
   fill: "rgba(0,0,0,0.04)",
   selected: "rgba(0,0,0,0.07)",
-  userBubble: "#f2f2f2",
-  userBubbleText: "#0a0a0a",
   brand: "#3b6be8",
   onBrand: "#ffffff",
   /** The slide-to-merge knob. */
@@ -39,8 +37,6 @@ const dark: typeof light = {
   hairline: "rgba(255,255,255,0.07)",
   fill: "rgba(255,255,255,0.06)",
   selected: "rgba(255,255,255,0.1)",
-  userBubble: "#ffffff",
-  userBubbleText: "#0a0a0a",
   brand: "#3b6be8",
   onBrand: "#ffffff",
   merge: "#6670e0",
@@ -58,7 +54,7 @@ const dark: typeof light = {
 
 export type Colors = typeof light;
 
-export const radius = { control: 6, bubble: 10 };
+export const radius = { control: 6 };
 /** Inter, loaded in the root layout (sign-in uses it, as Wok's app does). */
 export const fonts = { regular: "Inter_400Regular", medium: "Inter_500Medium", semibold: "Inter_600SemiBold" };
 export const type = { message: 16, ui: 15, small: 13, mono: "Menlo" };

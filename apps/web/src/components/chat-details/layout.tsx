@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { PanelLeftIcon } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle } from '@dorks/ui/dialog'
+import { usePhoneThread } from '../../phone/context'
 import { Button } from '@dorks/ui/button'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
 import { ResizablePanel, ResizablePanelGroup } from '@dorks/ui/resizable'
@@ -36,10 +38,10 @@ export function useDetailsOpen() {
  * The chat header's button that brings Chat details back. Wide windows only, like the panel itself. It sits exactly where the hide
  * button was (9px from the window's right edge, centred on the 24px line), so the toggle does not jump.
  */
-export function ShowDetailsButton({ onClick }: { onClick: () => void }) {
+export function ShowDetailsButton({ onClick, phone }: { onClick: () => void; phone?: boolean }) {
   return (
     <Tip label="Show chat details">
-      <Button variant="ghost" size="icon-sm" className={`-mr-[3px] hidden lg:inline-flex ${ACTION}`} aria-label="Show chat details" onClick={onClick}>
+      <Button variant="ghost" size="icon-sm" className={`-mr-[3px] ${phone ? '' : 'hidden lg:inline-flex'} ${ACTION}`} aria-label="Show chat details" onClick={onClick}>
         <PanelLeftIcon className="rotate-180" />
       </Button>
     </Tip>
@@ -88,5 +90,28 @@ export function ChatSplit({ details, children }: { details?: ReactNode; children
         {details}
       </ResizablePanel>
     </ResizablePanelGroup>
+  )
+}
+
+export function useThreadDetails() {
+  const [desktopOpen, setDesktopOpen] = useDetailsOpen()
+  const [phoneOpen, setPhoneOpen] = useState(false)
+  const phone = usePhoneThread()
+  const wide = useWide()
+  return { phone, hasDetails: wide || phone, detailsOpen: phone ? phoneOpen : desktopOpen, setDetailsOpen: phone ? setPhoneOpen : setDesktopOpen }
+}
+
+export function ThreadLayout({ phone, details, open, onOpen, children }: { phone: boolean; details?: ReactNode; open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
+  if (!phone) return <ChatSplit details={details}>{children}</ChatSplit>
+  return (
+    <>
+      <ChatSplit>{children}</ChatSplit>
+      <Dialog open={open} onOpenChange={onOpen}>
+        <DialogContent showCloseButton={false} className="inset-0 flex h-full max-h-none w-full max-w-none! translate-none flex-col rounded-none! p-0!">
+          <DialogTitle className="sr-only">Chat details</DialogTitle>
+          {details}
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

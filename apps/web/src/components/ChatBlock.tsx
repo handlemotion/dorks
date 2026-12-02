@@ -1,3 +1,4 @@
+import { SessionImage } from './SessionImage'
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BoxIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
@@ -130,7 +131,7 @@ function ChatImageView({ src, alt, large }: { src?: string | Blob; alt?: string;
   if (src !== undefined && failedSrc === src) return <ImageUnavailable alt={alt} />
   // Shown from the server's smaller copy: the viewer opens the full image.
   const shown = typeof src === 'string' ? sizedImage(src, large ? INLINE_WIDTH : THUMB_WIDTH) : undefined
-  if (index < 0) return shown ? <img src={shown} alt={alt ?? ''} decoding="async" onError={() => setFailedSrc(src)} className={`block ${size} rounded-(--control-radius)`} /> : null
+  if (index < 0) return shown ? <SessionImage src={shown} alt={alt ?? ''} decoding="async" onError={() => setFailedSrc(src)} className={`block ${size} rounded-(--control-radius)`} /> : null
   return (
     <ImageTrigger
       index={index}
@@ -138,7 +139,7 @@ function ChatImageView({ src, alt, large }: { src?: string | Blob; alt?: string;
       aria-label={`Open ${alt || 'image'}`}
     >
       {({ imageRef, morphRef }) => (
-        <img
+        <SessionImage
           ref={(node) => {
             imageRef(node)
             morphRef(node)
@@ -645,7 +646,7 @@ export function ChatMessages({
   const { blocks, refs } = useMemo(() => resolveSharedImages(raw, imageUrl), [raw, imageUrl])
   const everything = useMemo(() => (all === raw ? blocks : resolveSharedImages(all, imageUrl).blocks), [all, raw, blocks, imageUrl])
   const images = useStableImages(useMemo(() => transcriptImages(everything, refs), [everything, refs]))
-  const snapshots = useMemo(() => taskSnapshots(all), [all])
+  const snapshots = useTaskSnapshots(all)
   const reply = useMemo<ReplyHandlers>(() => ({ onReply, onSend: onReplySend, agent, refOf: (src) => refs.get(src) }), [onReply, onReplySend, agent, refs])
   const keys = useRef(new Map<string, string>())
   const messages = useMemo(() => {
@@ -707,4 +708,21 @@ function CrewCard({ block }: { block: Extract<Block, { kind: 'crew' }> }) {
       </TraceCollapsible>
     </Trace>
   )
+}
+
+/** Task snapshots change only when the agent changes its list. Keep the card context stable during an unrelated streamed reply. */
+function useTaskSnapshots(blocks: Block[]) {
+  const previous = useRef<{ tools: (ToolBlock | undefined)[]; snapshots: ReturnType<typeof taskSnapshots> }>(undefined)
+  return useMemo(() => {
+    const tools: (ToolBlock | undefined)[] = []
+    for (const block of blocks) {
+      if (block.kind === 'tool' && isTodoTool(block.name)) tools.push(block)
+      else if (tools.at(-1)) tools.push(undefined)
+    }
+    const cached = previous.current
+    if (cached?.tools.length === tools.length && cached.tools.every((tool, i) => tool === tools[i])) return cached.snapshots
+    const snapshots = taskSnapshots(blocks)
+    previous.current = { tools, snapshots }
+    return snapshots
+  }, [blocks])
 }

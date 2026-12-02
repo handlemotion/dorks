@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - apps/mobile/**
+      - apps/web/**
+      - packages/ui/**
+      - packages/onboarding/**
       - packages/client/**
       - packages/shared/**
       - patches/**
@@ -58,6 +61,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           : "${EXPO_TOKEN:?Sync EXPO_TOKEN from Doppler dorks/ci}"
+          pnpm prepare:thread
           npx --yes "$EAS_CLI" update --platform ios --channel production \
             --environment production --non-interactive --message "$(git log -1 --format=%s)"
 

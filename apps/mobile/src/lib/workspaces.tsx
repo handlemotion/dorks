@@ -102,7 +102,6 @@ export function WorkspaceClientProvider({ children }: { children: ReactNode }) {
   const { org, target, token } = useWorkspace();
   const baseUrl = target?.baseUrl;
   const realtimeUrl = target?.cloud.realtimeUrl;
-  const presence = target?.cloud.presence;
   const client = useMemo(
     () =>
       baseUrl
@@ -111,10 +110,10 @@ export function WorkspaceClientProvider({ children }: { children: ReactNode }) {
             token,
             clientId: uuid.v4(),
             fetch: expoFetch as unknown as typeof fetch,
-            ...(realtimeUrl ? { cloud: { realtimeUrl, presence }, olderPageSize: 400 } : {}),
+            ...(realtimeUrl ? { cloud: { realtimeUrl } } : {}),
           })
         : null,
-    [baseUrl, realtimeUrl, presence, token],
+    [baseUrl, realtimeUrl, token],
   );
 
   useEffect(() => {
