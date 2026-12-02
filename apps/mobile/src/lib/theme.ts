@@ -12,6 +12,7 @@ const light = {
   hairline: "rgba(0,0,0,0.06)",
   fill: "rgba(0,0,0,0.04)",
   selected: "rgba(0,0,0,0.07)",
+  activeTab: "#e9e9e9",
   brand: "#3b6be8",
   onBrand: "#ffffff",
   /** The slide-to-merge knob. */
@@ -37,6 +38,7 @@ const dark: typeof light = {
   hairline: "rgba(255,255,255,0.07)",
   fill: "rgba(255,255,255,0.06)",
   selected: "rgba(255,255,255,0.1)",
+  activeTab: "#222222",
   brand: "#3b6be8",
   onBrand: "#ffffff",
   merge: "#6670e0",

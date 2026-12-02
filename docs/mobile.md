@@ -140,8 +140,8 @@ authorizes both. The selection is remembered per account, and each workspace has
 
 Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components), following the phone's light or dark setting.
 
-- **Navigation**: the top bar has a fixed Chats button and a fixed New tab button, with horizontally scrolling tabs between them.
-  Chats opens a full page with the workspace switcher, New chat, the chat list, Plugins, Automations and Settings. The thread is
+- **Navigation**: the top bar starts with Chats, followed by a horizontally scrolling tab strip and the New tab button.
+  The selected tab has a solid fill, and the bar fades into the content below. Chats opens a full page with the workspace switcher, New chat, the chat list, Plugins, Automations and Settings. The thread is
   the first tab. Each pull request has its own closable tab, labeled by number. New tab lists the session’s pull requests and
   can reopen a closed tab.
 - **Chat**: the new-session form uses native menus and the photo library. An open session loads the same transcript, composer,

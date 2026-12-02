@@ -615,7 +615,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       </p>
     )
   const crew = dork.mode === 'nerd'
-  const chatMaterial = !phone && hasChatMaterial(dork, loading)
+  const chatMaterial = hasChatMaterial(dork, loading)
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>
     hasDetails && !crew
@@ -685,14 +685,14 @@ function Thread({ dorkId }: { dorkId: string }) {
 function ThreadHeader({ dork, phone, chatMaterial, detailsOpen, onShowDetails }: { dork: DorkView; phone: boolean; chatMaterial: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
   return (
     <PageHeader
-      leading={!phone && <ChatMenu dork={dork} />}
+      leading={<ChatMenu dork={dork} />}
       chatMaterial={chatMaterial}
+      showDivider={!phone}
       parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
       title={dork.mode === 'nerd' && dork.icon ? `${dork.icon} ${dork.title}` : dork.title}
       actions={
         <>
           <ChatPeople chat={dork} />
-          {phone && <ChatMenu dork={dork} detailsOpen={detailsOpen} />}
           {!detailsOpen && <ShowDetailsButton phone={phone} onClick={onShowDetails} />}
         </>
       }

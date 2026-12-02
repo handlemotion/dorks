@@ -85,7 +85,8 @@ export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; 
 
   return (
     <View style={[s.screen, { backgroundColor: c.background, paddingTop: top }]}>
-      <View style={[s.bar, { borderBottomColor: c.hairline }]}>
+      <View style={[s.bar, { backgroundColor: c.background }]}>
+        <View pointerEvents="none" style={[s.fade, { backgroundImage: `linear-gradient(${c.background}, transparent)` }]} />
         <BarButton
           icon="line.3.horizontal"
           label="Chats"
@@ -125,7 +126,7 @@ export function ChatTabs({ children, dorkId, prs = [] }: { children: ReactNode; 
 function BarButton({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) {
   const c = useColors();
   return (
-    <View style={[s.fixed, { backgroundColor: c.background }]}>
+    <View style={s.fixed}>
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.control, { backgroundColor: pressed ? c.fill : "transparent" }]}>
         <SymbolView name={icon} size={16} tintColor={c.text} />
       </Pressable>
@@ -186,36 +187,33 @@ function TabButton({ tab, selected, select, close }: { tab: Tab; selected: boole
   const closable = tab.key !== THREAD.key;
   const name = tab.pr?.number ? `Pull request #${tab.pr.number}` : tab.label;
   return (
-    <>
-      <View style={[s.tabFill, selected && { backgroundColor: c.selected }]}>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel={name}
-          accessibilityState={{ selected }}
-          accessibilityActions={closable ? [{ name: "close", label: "Close tab" }] : undefined}
-          onAccessibilityAction={(event) => {
-            if (event.nativeEvent.actionName === "close") close(tab.key);
-          }}
-          onPress={() => select(tab.key)}
-          style={({ pressed }) => [s.tabButton, pressed && { backgroundColor: c.fill }]}
-        >
-          <SymbolView name={tab.icon} size={14} tintColor={tab.pr ? prColor(c, tab.pr.state, tab.pr.draft) : color} />
-          <Text numberOfLines={1} style={[s.label, { color }]}>
-            {tab.label}
-          </Text>
-        </Pressable>
-        {closable && (
-          <View style={s.close}>
-            {selected && (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} hitSlop={8} onPress={() => close(tab.key)}>
-                <SymbolView name="xmark" size={11} tintColor={c.muted} />
-              </Pressable>
-            )}
-          </View>
-        )}
-      </View>
-      {selected && <View style={[s.indicator, { backgroundColor: c.text }]} />}
-    </>
+    <View style={[s.tabFill, selected && { backgroundColor: c.activeTab }]}>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={name}
+        accessibilityState={{ selected }}
+        accessibilityActions={closable ? [{ name: "close", label: "Close tab" }] : undefined}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "close") close(tab.key);
+        }}
+        onPress={() => select(tab.key)}
+        style={({ pressed }) => [s.tabButton, pressed && { backgroundColor: c.fill }]}
+      >
+        <SymbolView name={tab.icon} size={14} tintColor={tab.pr ? prColor(c, tab.pr.state, tab.pr.draft) : color} />
+        <Text numberOfLines={1} style={[s.label, { color }]}>
+          {tab.label}
+        </Text>
+      </Pressable>
+      {closable && (
+        <View style={s.close}>
+          {selected && (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} hitSlop={8} onPress={() => close(tab.key)}>
+              <SymbolView name="xmark" size={11} tintColor={c.muted} />
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -246,17 +244,17 @@ function NewTab({ prs, onOpen }: { prs: Tab[]; onOpen: (url: string) => void }) 
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  bar: { height: 48, flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
+  bar: { height: 48, flexDirection: "row", zIndex: 1 },
+  fade: { position: "absolute", top: "100%", left: 0, right: 0, height: 16 },
   fixed: { width: 48, alignItems: "center", justifyContent: "center" },
   control: { width: 38, height: 38, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
-  strip: { flex: 1 },
+  strip: { flexGrow: 0, flexShrink: 1 },
   tabs: { gap: 2 },
   tab: { justifyContent: "center" },
   tabFill: { flexDirection: "row", alignItems: "center", borderRadius: radius.control },
   tabButton: { height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
   label: { fontSize: size.small },
   close: { width: 20, alignItems: "flex-start", justifyContent: "center" },
-  indicator: { height: 1, position: "absolute", bottom: 0, left: 8, right: 8 },
   index: { padding: 20, gap: 8 },
   indexRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.control, paddingHorizontal: 8 },
   indexTitle: { flex: 1, fontSize: size.ui },
