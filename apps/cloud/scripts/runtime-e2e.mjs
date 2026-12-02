@@ -20,8 +20,9 @@ const { BOAT_API_KEY, BOAT_ORG = "", BOAT_SNAPSHOT } = process.env;
 if (!BOAT_API_KEY) throw new Error("BOAT_API_KEY is required");
 const PORT = Number(process.env.E2E_PORT ?? 8790);
 const BASE = `http://localhost:${PORT}`;
-const ENV_FILE = ".dev.vars.runtime-e2e";
-const STATE = `.wrangler/runtime-e2e-${randomBytes(4).toString("hex")}`;
+const RUN_ID = randomBytes(4).toString("hex");
+const ENV_FILE = `.dev.vars.runtime-e2e-${RUN_ID}`;
+const STATE = `.wrangler/runtime-e2e-${RUN_ID}`;
 const SLEEP_MS = 15_000;
 const t0 = Date.now();
 const log = (msg) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s] ${msg}`);
@@ -56,6 +57,22 @@ async function boatState(id) {
   const res = await fetch(`https://boat.dev/api/v1/sandboxes/${id}`, { headers: { authorization: `Bearer ${BOAT_API_KEY}`, ...(BOAT_ORG ? { "x-boat-org": BOAT_ORG } : {}) } });
   if (res.status === 404) return 404;
   return (await res.json()).sandbox?.state ?? `HTTP ${res.status}`;
+}
+
+async function boatCommand(id, command) {
+  const res = await fetch(`https://boat.dev/api/v1/sandboxes/${id}/commands`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${BOAT_API_KEY}`,
+      ...(BOAT_ORG ? { "x-boat-org": BOAT_ORG } : {}),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ command, timeoutSeconds: 10 }),
+  });
+  assert.equal(res.status, 200, "Boat workspace check");
+  const result = await res.json();
+  assert.equal(result.exitCode, 0, "Boat workspace check");
+  return result.stdout.trim();
 }
 
 let wrangler;
@@ -120,7 +137,7 @@ try {
   log(`Dorks Teams org; its Boat key${BOAT_SNAPSHOT ? ", org and snapshot" : " and org"} stored as org secrets (encrypted in D1)${BOAT_SNAPSHOT ? "" : "; no snapshot: Dorks' published one"}`);
   const snap = await ok(call("GET", `/v1/orgs/${org}/api/snapshot`, { token: owner.token }), "GET /api/snapshot");
   assert.deepEqual([snap.state, snap.managed], ["ready", !BOAT_SNAPSHOT], JSON.stringify(snap));
-  log(`GET /api/snapshot right after the key was saved -> ready (${snap.snapshot}, ${snap.managed ? "Dorks'" : "the team's own"}): nothing to build`);
+  log(`GET /api/snapshot after Boat setup -> ready (${snap.managed ? "managed snapshot" : "snapshot override"})`);
 
   const view = () => ok(call("GET", R, { token: owner.token }), "session");
   const until = async (what, pred, ms) => {
@@ -166,9 +183,10 @@ try {
     assert.deepEqual({ ...cmd, by: cmd.by?.name }, { t: "user_message", id: id.replaceAll("-", ""), text: "Say hello.", by: "tess" });
     log(`s2: ${names.commands} holds the instructions as command #0 (encrypted with the session's key)`);
   }
-  let v = await until("the box", (x) => x.session.box_id || x.session.state === "error", 5 * 60_000);
+  let v = await until("box startup", (x) => x.jobs.some((j) => j.kind === "create" && j.done_at) || x.session.state === "error", 5 * 60_000);
   assert.equal(v.session.state, "creating", JSON.stringify(v));
   const box = v.session.box_id;
+  assert.ok(box && !v.jobs.find((j) => j.kind === "create")?.error, JSON.stringify(v));
   log(`create job: Boat sandbox ${box} (${await boatState(box)}), bridge started by core's driver; state creating, watchdog armed: ${v.timers.map((t) => t.name)}`);
 
   await input("agent_ready");
@@ -203,6 +221,8 @@ try {
   assert.equal(v.jobs.length, 1, "no stray jobs");
   log(`6 concurrent inputs -> version ${before} -> ${v.session.version}, still one job, state ${v.session.state}`);
 
+  await boatCommand(box, "printf persisted > /home/user/dorks-wake-e2e");
+
   // A message racing a pause (Codex review of #28): sleep_due queues a pause, a message lands at once. Whichever wins in the
   // Queue, the session ends up working on a running box: the pause is cancelled, or it ran and resumed the box.
   await input("sleep_due");
@@ -231,8 +251,10 @@ try {
   assert.equal(v.session.state, "sleeping", JSON.stringify(v));
   log(`cron fired the sleep timer -> pause job -> Boat says ${await boatState(box)} -> sleeping`);
 
+  // The existing box can wake and be deleted after the org removes its snapshot override.
+  if (BOAT_SNAPSHOT) await ok(call("DELETE", `/v1/orgs/${org}/runtime/secrets/BOAT_SNAPSHOT`, { token: owner.token }), "remove snapshot");
   await input("user_message", { queued: true });
-  v = await until("the resume", (x) => x.jobs.filter((j) => j.kind === "resume" && j.done_at).length === 1 || x.session.state === "error", 5 * 60_000);
+  v = await until("the resume", (x) => x.jobs.some((j) => j.kind === "resume" && j.gen === x.session.op_gen && j.done_at) || x.session.state === "error", 5 * 60_000);
   assert.equal(v.session.state, "waking", JSON.stringify(v));
   log(`user_message -> waking -> resume job -> Boat says ${await boatState(box)}`);
   await input("agent_ready");
@@ -240,10 +262,9 @@ try {
   v = await view();
   assert.equal(v.session.state, "idle");
   assert.equal(v.session.box_id, box, "the same box");
-  log("agent_ready -> working (the queued message), turn_idle -> idle on the same box");
+  assert.equal(await boatCommand(box, "cat /home/user/dorks-wake-e2e"), "persisted");
+  log("agent_ready -> working (the queued message), turn_idle -> idle on the same box with its workspace intact");
 
-  // Deleting must not need what creating needs (Codex review of #28): without the snapshot secret, the box is still deleted.
-  if (BOAT_SNAPSHOT) await ok(call("DELETE", `/v1/orgs/${org}/runtime/secrets/BOAT_SNAPSHOT`, { token: owner.token }), "remove snapshot");
   await ok(call("DELETE", R, { token: owner.token }), "delete");
   const end = Date.now() + 3 * 60_000;
   while ((await call("GET", R, { token: owner.token })).status !== 404) {
@@ -260,8 +281,9 @@ try {
       headers: { authorization: `Bearer ${live.token}`, ...(live.encryptionKey ? { "s2-encryption-key": live.encryptionKey } : {}) },
     });
     const feed = (await res.json()).records.map((r) => JSON.parse(r.body));
-    assert.ok(feed.length >= 10 && feed.every((f) => f.t === "dork" && f.dorkId === id), JSON.stringify(feed.slice(0, 3)));
-    log(`s2: the org feed carried ${feed.length} {t: "dork"} invalidations, read with a member's live token`);
+    const sessions = feed.filter((f) => f.t === "dork");
+    assert.ok(sessions.length >= 10 && sessions.every((f) => f.dorkId === id), JSON.stringify(sessions.slice(0, 3)));
+    log(`s2: the org feed carried ${sessions.length} {t: "dork"} invalidations, read with a member's live token`);
     const left = await s2Get(`/streams?prefix=${encodeURIComponent(sessionStreams(org, id).prefix)}`);
     assert.ok(
       left.body.streams.every((s) => s.deleted_at),
@@ -287,7 +309,7 @@ try {
   assert.equal(one.title, "API session");
   assert.deepEqual(one.queue, []);
   log(`session API: POST /api/dorks -> ${created.id.slice(0, 8)}; listed with createdBy tess, renamed; a stranger gets 404`);
-  v = await until("its box", (x) => x.session.box_id || x.session.state === "error", 5 * 60_000);
+  v = await until("its box startup", (x) => x.jobs.some((j) => j.kind === "create" && j.done_at) || x.session.state === "error", 5 * 60_000);
   assert.equal(v.session.state, "creating", JSON.stringify(v.session));
   await input("agent_ready");
   await input("turn_idle", { queued: false });

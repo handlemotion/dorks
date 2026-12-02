@@ -81,10 +81,10 @@ export function messageCommand(text: string, by: { id: string; name: string } | 
  * Applies one input to a session. Returns the machine's result, or null when the session is gone or being deleted. A refused input
  * (`rejected`, a message to an archived session) writes nothing. Box jobs are sent to the Queue once the batch has landed.
  */
-export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch: Patch = {}): Promise<Result | null> {
+export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch: Patch = {}, expectedGeneration?: number): Promise<Result | null> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const row = await getSession(env, id);
-    if (!row || row.deleting) return null;
+    if (!row || row.deleting || (expectedGeneration !== undefined && row.op_gen !== expectedGeneration)) return null;
     let queued = patch.queued ?? !!row.queued;
     // The queue (apps/server lifecycle/dispatch.ts): a waiting message the machine releases at a turn boundary, unless a Stop holds it.
     // Queueing or taking a message bumps the version, so the one read here is still there if this transition lands.
