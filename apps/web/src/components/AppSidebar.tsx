@@ -233,11 +233,11 @@ function NewSessionLink({
 
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher (where
- * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the nerds, then the code
+ * you work), the Mac the org is connected to when it has several, New session and the app's pages, then the Nerds strip, then the code
  * sessions under a Sessions label, grouped by build or, for sessions on the base machine and this computer, by repository and location.
- * Each label folds its section shut and remembers it,
+ * Each session group folds shut and remembers it,
  * each group reorderable and remembering its order; the account menu (the owner's avatar) at the foot. Rows are 30px, 2px apart, with one hover fill springing between them; groups are 16px apart. It sits
- * flat on the app fill in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
+ * in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  */
 /** The sidebar from props alone. `usage` is the slot above the account menu: the live update prompt in the app, static data (or nothing) in demos. */
 export function AppSidebarView({
@@ -301,14 +301,14 @@ export function AppSidebarView({
   return (
     // In a resizable panel on desktop (the frame sizes it), shadcn's sheet on phones.
     <Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className={isMobile ? undefined : 'h-full w-full'}>
-      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">
+      <div data-app-sidebar className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">
         {/* The title bar: the traffic lights and the floating toggle (AppFrame) sit over its start, back and forward at its end. */}
         <div data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-0.5 pr-1.5" style={{ paddingLeft: isMobile ? 6 : TITLEBAR_AFTER_TOGGLE }}>
           <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
           {!isMobile && <HistoryButtons />}
         </div>
         <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5">
-          <FluidHoverHighlight className="z-0 rounded-[6px] bg-foreground/[0.05]" rect={hover.rect} session={hover.session} />
+          <FluidHoverHighlight className="z-0 rounded-[6px] bg-(--app-sidebar-hover)" rect={hover.rect} session={hover.session} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-y-none">
             <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
               <div className="flex min-w-0 items-center gap-0.5">{switcher ?? <StaticOrgSwitcher login={accounts?.login} />}</div>
@@ -328,14 +328,17 @@ export function AppSidebarView({
                 </Link>
               ))}
             </nav>
-            {/* Always shown: its + is where a nerd starts (the composer has no mode menu). */}
-            <Group id="nerds" label="Nerds" emphasized add={{ search: { mode: 'nerd' }, label: 'New nerd' }} open={!collapsed.has('nerds')} onOpenChange={(next) => toggle('nerds', next)}>
-              {chatsLoaded && nerds.length === 0 ? (
-                <NewSessionLink search={{ mode: 'nerd' }} secondary />
-              ) : (
-                <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} onArchive={onArchive} />
+            <nav aria-label="Nerds" className="flex shrink-0 flex-col gap-0.5">
+              <div className={cn(SIDEBAR_SECTION, 'justify-between pr-1 font-medium text-foreground')}>
+                <span>Nerds</span>
+                <NewSessionLink search={{ mode: 'nerd' }} icon alwaysVisible />
+              </div>
+              {nerds.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto px-2 py-1">
+                  <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} spheres />
+                </div>
               )}
-            </Group>
+            </nav>
             <SessionsSection
               key={sessionGroupsKey}
               storageKey={sessionGroupsKey}

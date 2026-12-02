@@ -46,8 +46,7 @@ by accident, and `pnpm test` enforces the first one.
    asks 3:1 for a control's boundary) and focus rings. Measure rather than guess: `node packages/ui/scripts/contrast.mjs` prints the contrast
    between the stacked surfaces; at or above **1.15:1** fill alone is enough, below that change the fill first.
 3. **The app is opaque and flat, and follows the app theme.** One fill, `--app` (`#f2f2f2` in light), behind everything, and `--surface` (white
-   in light) for the few raised things on it. Nothing is translucent or blurred, including dialog overlays, and the desktop app's native material
-   never shows through (the page paints `--app` over it). White on
+   in light) for the few raised things on it. The docked macOS Sessions sidebar uses the system material. White on
    `#f2f2f2` is 1.12:1, under 1.15, so a raised surface carries the `--surface-line` hairline (`#e2e2e2`) in light; dark separates on fill.
    When you add a surface, give it a light and a dark value. Outline buttons are solid: `--surface` under their hairline (white in light), darkened 4% on hover, set by `data-slot` in
    `src/theme.css` like the radius, so the button file stays as published.

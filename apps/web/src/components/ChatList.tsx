@@ -4,7 +4,7 @@ import { move } from '@dnd-kit/helpers'
 import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type Ref } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
 import { useDorks } from '@dorks/client/react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
@@ -101,6 +101,7 @@ export function ChatList({
   activeId,
   onArchive,
   limit,
+  spheres = false,
 }: {
   chats: Chat[]
   orderKey: string
@@ -111,6 +112,8 @@ export function ChatList({
   onArchive?: (id: string) => void
   /** Rows shown before a Show more row (the open chat always shows). Without it, all of them. */
   limit?: number
+  /** Compact, icon-only links for the Nerds strip. */
+  spheres?: boolean
 }) {
   const [order, setOrder] = useStoredOrder(
     orderKey,
@@ -131,7 +134,7 @@ export function ChatList({
       }}
     >
       {shown.map((id) => (
-        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} />
+        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} sphere={spheres} />
       ))}
       {limit !== undefined && order.length > limit && (
         <button type="button" onClick={() => setExpanded(!expanded)} className={`${SIDEBAR_ROW} text-muted-foreground`}>
@@ -188,16 +191,10 @@ function usePrefetchIntent(id: string) {
   }
 }
 
-function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void }) {
+function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void; sphere: boolean }) {
   // `data` feeds announcements; the link is the handle so interactive-element filtering allows row drags.
   const { ref, handleRef, isDragging } = useSortable({ id: chat.id, index, data: chat })
-  const intent = usePrefetchIntent(chat.id)
   const router = useRouter()
-  const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
-  const iconLabel = DORK_ICON_LABEL[iconState]
-  const { team, isSelf } = useTeamView()
-  // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
-  const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
   const prs = chat.prs ?? []
   const shipping = prs.some((p) => p.ship?.status === 'watching')
   const conflict = prs.some((p) => p.state === 'open' && p.conflict)
@@ -215,36 +212,13 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
         onContextMenu={(e) => setAt({ x: e.clientX, y: e.clientY })}
         data-chat-id={chat.id}
         data-dragging={isDragging || undefined}
-        className="group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60"
+        className={`group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60 ${sphere ? 'shrink-0' : ''}`}
       >
-        <Link
-          ref={handleRef}
-          to={to}
-          search={{ dork: chat.id }}
-          data-active={active || undefined}
-          aria-current={active ? 'page' : undefined}
-          // Explicit, so dnd-kit's accessibility plugin does not turn the link into role="button" when the row is sortable.
-          role="link"
-          draggable={false}
-          {...intent}
-          data-working={chat.working || undefined}
-          title={starter ? `${chat.title} · started by ${starter.name}` : chat.title}
-          className={`${SIDEBAR_ROW} ${pad}`}
-        >
-          {chat.icon ? (
-            <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
-              {chat.icon}
-            </span>
-          ) : (
-            <DorkIcon size={14} state={iconState} label={iconLabel} />
-          )}
-          <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-          {starter && <PersonAvatar person={starter} size="xs" />}
-        </Link>
-        {prs.length > 0 && (
+        <ChatLink chat={chat} to={to} active={active} sphere={sphere} linkRef={handleRef} rowPadding={pad} />
+        {!sphere && prs.length > 0 && (
           <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
         )}
-        {onArchive && (
+        {!sphere && onArchive && (
           <Tip label="Mark done">
             <button type="button" aria-label={`Mark ${chat.title} done`} onClick={() => onArchive(chat.id)} className={`${ROW_BUTTON} right-1`}>
               <CheckIcon aria-hidden className="size-3.5" />
@@ -257,6 +231,45 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
       </ContextMenuContent>
     </ContextMenu>
   )
+}
+
+function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; sphere: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
+  const intent = usePrefetchIntent(chat.id)
+  const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
+  const iconLabel = DORK_ICON_LABEL[iconState]
+  const { team, isSelf } = useTeamView()
+  // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
+  const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
+  const title = starter ? `${chat.title} · started by ${starter.name}` : chat.title
+  const anchor = (
+    <Link
+      ref={linkRef}
+      to={to}
+      search={{ dork: chat.id }}
+      data-active={active || undefined}
+      aria-current={active ? 'page' : undefined}
+      // Explicit, so dnd-kit's accessibility plugin does not turn the link into role="button" when the item is sortable.
+      role="link"
+      draggable={false}
+      {...intent}
+      data-working={chat.working || undefined}
+      aria-label={sphere ? `${title} · ${iconLabel}` : undefined}
+      title={sphere ? undefined : title}
+      data-nerd-sphere={sphere || undefined}
+      className={sphere ? 'flex size-8 shrink-0 items-center justify-center rounded-full text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring' : `${SIDEBAR_ROW} ${rowPadding}`}
+    >
+      {chat.icon ? (
+        <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
+          {chat.icon}
+        </span>
+      ) : (
+        <DorkIcon size={sphere ? 15 : 14} state={iconState} label={sphere ? undefined : iconLabel} />
+      )}
+      {!sphere && <span className="min-w-0 flex-1 truncate">{chat.title}</span>}
+      {!sphere && starter && <PersonAvatar person={starter} size="xs" />}
+    </Link>
+  )
+  return sphere ? <Tip label={title}>{anchor}</Tip> : anchor
 }
 
 /** A row's hover button (Mark done): 24px, at the row's right edge, filled only on hover. */

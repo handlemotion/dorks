@@ -124,13 +124,15 @@ impl ChromeInfo {
         Self { mode, titlebar_inset_left: mode.spec().titlebar_inset_left }
     }
 
-    /// JavaScript that mirrors this onto `<html>` (`data-window-mode`, `--titlebar-inset-left`). It runs before the page's own
+    /// JavaScript that mirrors the window chrome onto `<html>`. It runs before the page's own
     /// scripts, when `<html>` may not exist yet, so it retries on `readystatechange`. Safe to run again after a mode change.
     pub fn page_script(&self) -> String {
         let json = serde_json::to_string(self).unwrap_or_else(|_| "{}".into());
+        let native_sidebar = cfg!(target_os = "macos");
         format!(
             "(function(c){{var s=function(){{var r=document.documentElement;if(!r)return false;\
-r.setAttribute('data-window-mode',c.mode);r.style.setProperty('--titlebar-inset-left',c.titlebarInsetLeft+'px');return true;}};\
+r.setAttribute('data-window-mode',c.mode);r.toggleAttribute('data-native-sidebar',{native_sidebar});\
+r.style.setProperty('--titlebar-inset-left',c.titlebarInsetLeft+'px');return true;}};\
 if(!s())document.addEventListener('readystatechange',s);}})({json});"
         )
     }
