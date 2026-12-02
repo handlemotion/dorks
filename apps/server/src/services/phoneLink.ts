@@ -3,11 +3,12 @@ import { fail, OWNER, touch, type App } from "../app";
 import { aad } from "../lib/aad";
 import { decrypt, encrypt } from "@dorks/core/crypto";
 import { update } from "../db";
-import { FAILURE_MESSAGE, memberFromToken, remoteLocalAllowed, routedPath, runAs, serverOrg, teamAllowed, type Actor } from "./team";
+import { FAILURE_MESSAGE, memberFromToken, remoteLocalAllowed, runAs, serverOrg, type Actor } from "./team";
 
-// The phone link (docs/mobile.md): the iPhone app reaches this server through the cloud relay. The server dials out to the relay
-// (like the bridge links, it opens no port), and runs each relayed request against its own UI API with the owner token, but only
-// when the relay allowlist below lets it through: the relay forwards, this server decides.
+// The relay link (docs/local-access.md, "Cloud sessions"): this computer is paired with Dorks Cloud's relay and dials out to it (it
+// opens no port). Dorks Cloud reaches it through the link: a cloud session's request to use this computer, or a local session's box.
+// The server runs each relayed request against its own UI API with the owner token, but only when `remoteLocalAllowed`
+// (services/team.ts) lets it through: the relay forwards, this server decides.
 
 const PAIR_POLL_MS = 2_000;
 const PING_MS = 25_000;
@@ -16,11 +17,11 @@ const BACKOFF_START_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
 const MAX_IN_FLIGHT = 64;
 /**
- * What the cloud says of this server (docs/mobile.md, `PATCH /v1/mac`): the organization that owns it, and who paired it (the local
- * owner's name and id for attribution, services/team.ts). A field the cloud does not send is kept as it was.
+ * What the cloud says of this computer (`PATCH /v1/mac`): the organization it is linked in, and who paired it (services/team.ts
+ * localOwner). A field the cloud does not send is kept as it was.
  *
- * The answer is unsigned, and these two decide who counts as this computer's owner (services/localDorks.ts), so the relay may only
- * fill them in: an organization or owner already known is never replaced (pairing again, which clears them, is how they change).
+ * The answer is unsigned, and these two decide who counts as this computer's owner (services/team.ts ownsComputer), so the relay may
+ * only fill them in: an organization or owner already known is never replaced (pairing again, which clears them, is how they change).
  */
 function saveMac(app: App, r: { orgId?: unknown; pairedBy?: unknown }) {
   const patch: Record<string, unknown> = {};
@@ -64,32 +65,6 @@ export interface PhoneView {
   pairing: Pairing | null;
 }
 
-// ---- the allowlist (docs/mobile.md, "Relay allowlist")
-
-const ALLOWED: [method: string, path: RegExp][] = [
-  ["GET", /^\/api\/(live|settings|usage|github\/repos|builds|skills|mcp-servers)$/],
-  ["GET", /^\/api\/builds\/[^/]+$/],
-  ["POST", /^\/api\/images$/],
-  ["GET", /^\/api\/images\/[^/]+$/],
-  ["POST", /^\/api\/skills(\/resolve)?$/],
-  ["POST", /^\/api\/skills\/[^/]+\/update$/],
-  ["DELETE", /^\/api\/skills\/[^/]+$/],
-  ["*", /^\/api\/dorks(\/.*)?$/],
-  // Automations: list them and their runs, switch one on or off, run one now.
-  ["GET", /^\/api\/automations(\/[^/]+(\/runs)?)?$/],
-  ["PATCH", /^\/api\/automations\/[^/]+$/],
-  ["POST", /^\/api\/automations\/[^/]+\/runs$/],
-];
-/** Under /api/dorks: running commands on this computer, secret values, and the live view of a box stay on the Mac. */
-const DENIED = /^\/api\/dorks\/[^/]+\/(local|inputs|desktop)(\/|$)/;
-
-/** Whether a relayed request may run. `path` is the pathname alone; encoded slashes and dots are refused outright. */
-export function relayAllowed(method: string, raw: string): boolean {
-  const path = routedPath(raw);
-  if (path === null || DENIED.test(path)) return false;
-  return ALLOWED.some(([m, re]) => (m === "*" || m === method) && re.test(path));
-}
-
 // ---- frames (docs/mobile.md, "Link protocol")
 
 type ReqFrame = { t: "req"; id: number | string; method: string; path: string; headers?: Record<string, string>; body?: string };
@@ -110,25 +85,14 @@ const defaultDial: Dial = (url, headers) => new WebSocket(url, { headers } as un
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const refusal = (message: string) => JSON.stringify({ error: { code: "forbidden", message } });
 
-/**
- * Who a relayed request is (services/team.ts): the member its `x-dorks-actor` token names, checked against the cloud's keys and this
- * server's organization; with no token, the single owner's phone of docs/mobile.md, only while this server has no organization.
- */
+/** Who a relayed request is (services/team.ts): the member its `x-dorks-actor` token names, checked against the cloud's keys. */
 async function relayActor(app: App, f: ReqFrame): Promise<{ actor: Actor } | { refuse: string }> {
   const token = f.headers?.["x-dorks-actor"];
-  if (typeof token === "string" && token) {
-    const r = await memberFromToken(app, token);
-    return r.ok ? { actor: r.actor } : { refuse: FAILURE_MESSAGE[r.why] };
-  }
-  if (serverOrg(app)) return { refuse: "Sign in again: this server needs to know who you are." };
-  return { actor: { kind: "phone" } };
+  if (typeof token !== "string" || !token) return { refuse: "Not available from here" };
+  const r = await memberFromToken(app, token);
+  return r.ok ? { actor: r.actor } : { refuse: FAILURE_MESSAGE[r.why] };
 }
 
-const allowedFor = (actor: Actor, method: string, path: string) => (actor.kind === "member" ? teamAllowed(actor.member.role, method, path) : relayAllowed(method, path));
-
-/**
- * Runs one relayed request against the UI API and streams the answer as frames. Exported for tests: `handle` is the UI app's fetch.
- */
 /** The request a relayed frame becomes against the UI API: the owner token, the frame's content type and accept, its body. */
 function innerRequest(app: App, f: ReqFrame, url: URL, method: string, signal: AbortSignal): Request {
   const headers: Record<string, string> = { authorization: `Bearer ${app.cfg.ownerToken}` };
@@ -137,20 +101,18 @@ function innerRequest(app: App, f: ReqFrame, url: URL, method: string, signal: A
     if (typeof v === "string") headers[k] = v;
   }
   const body = f.body && method !== "GET" && method !== "HEAD" ? Buffer.from(f.body, "base64") : undefined;
-  // Images are served outside /api (an <img> cannot send the owner token); the relay only forwards /api, so map them back.
-  const path = method === "GET" && /^\/api\/images\/[^/]+$/.test(url.pathname) ? url.pathname.slice(4) : url.pathname;
-  return new Request(`http://127.0.0.1${path}${url.search}`, { method, headers, body, signal });
+  return new Request(`http://127.0.0.1${url.pathname}${url.search}`, { method, headers, body, signal });
 }
 
 /** The actor a relayed frame may run as, or why it may not. */
 async function admit(app: App, f: ReqFrame, method: string, pathname: string): Promise<{ actor: Actor } | { refuse: string }> {
   const who = await relayActor(app, f);
   if ("refuse" in who) return who;
-  // The Mac app's companion serves no sessions of its own: a cloud session's request to use this computer is all the relay may reach.
-  const allowed = remoteLocalAllowed(app, who.actor, method, pathname) || (!app.cfg.desktopCompanion && allowedFor(who.actor, method, pathname));
-  return pathname.startsWith("/api/") && allowed ? who : { refuse: "Not available from here" };
+  // A cloud session's request to use this computer, or a local session's box, is all the relay may reach.
+  return pathname.startsWith("/api/") && remoteLocalAllowed(app, who.actor, method, pathname) ? who : { refuse: "Not available from here" };
 }
 
+/** Runs one relayed request against the UI API and streams the answer as frames. Exported for tests: `handle` is the UI app's fetch. */
 export async function serveRelayed(app: App, handle: (r: Request) => Response | Promise<Response>, f: ReqFrame, send: (o: object) => void, signal: AbortSignal) {
   const url = new URL(f.path, "http://relay.local");
   const method = f.method.toUpperCase();
