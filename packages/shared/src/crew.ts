@@ -1,17 +1,26 @@
 import type { DorkState, TurnOutcome } from "./events.ts";
 import type { DorkMode } from "./modes.ts";
 
-// Crews (docs/crew.md): the session tools, served twice from this one table. The dorks server serves them to external agents over MCP
-// (`POST /mcp`, the owner's tools) and the in-box `dorks` MCP server serves them to coordinators and workers (scoped by the server to
-// the caller's crew). `audience` only decides what `tools/list` shows; every call is checked again on the server.
+// Crews and threads (docs/crew.md): the session tools, served from this one table. The in-box `dorks` MCP server serves them to
+// coordinators, workers and plain sessions (`peer`: a thread that starts, lists and notes the other threads on its own build), each
+// scoped by the runtime. `audience` only decides what `tools/list` shows; every call is checked again on the runtime.
 
-export type CrewRole = "coordinator" | "worker";
+/** `peer`: a plain code or chat session (no crew), which reaches the other threads on its own build. */
+export type CrewRole = "coordinator" | "worker" | "peer";
 export type CrewAudience = "owner" | CrewRole;
 
 /** Live (not archived) workers one coordinator may have at a time. */
 export const MAX_LIVE_WORKERS = 8;
 /** Crew notes one dork may send per hour (worker to coordinator or sibling): stops two agents from talking in a loop. */
 export const MAX_NOTES_PER_HOUR = 30;
+/**
+ * Threads (`peer`): notes one thread may send per hour, and to any one other thread. A note is for something the other thread needs
+ * (a question, a hand-over, a conflict), never chatter: the low caps make a reply loop between two agents stop on its own.
+ */
+export const MAX_PEER_NOTES_PER_HOUR = 6;
+export const MAX_PEER_NOTES_PER_PAIR_PER_HOUR = 2;
+/** Threads one thread may start per hour. */
+export const MAX_PEER_CREATES_PER_HOUR = 5;
 /** One wait inside the box (the bridge gives the server 10 s per call); the in-box tool repeats it up to the agent's timeout. */
 export const CREW_WAIT_SLICE_MS = 8_000;
 /** The UI listener closes a request idle for 255 s, so one wait stays under it; call again to keep waiting. */
@@ -25,6 +34,8 @@ export interface CrewToolDef {
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
   annotations: { readOnlyHint: boolean; idempotentHint: boolean; destructiveHint: boolean; openWorldHint: boolean };
   audience: CrewAudience[];
+  /** What a plain thread (`peer`) sees instead, when its scope differs (its own build, notes only). */
+  peer?: { description?: string; inputSchema?: CrewToolDef["inputSchema"] };
 }
 
 const ID = { type: "string", description: "The dork's id (from dork_create or dork_list)." } as const;
@@ -61,7 +72,26 @@ export const CREW_TOOLS: CrewToolDef[] = [
       additionalProperties: false,
     },
     annotations: WRITE,
-    audience: ["owner", "coordinator"],
+    audience: ["owner", "coordinator", "peer"],
+    peer: {
+      description:
+        "Start a new thread next to yours: an agent in its own sandbox on the same machine setup (build) as you, working on `message` in parallel. It is not your " +
+        "subagent: it shows in the user's sidebar like any chat and runs on its own. Start one only when the user asked for it or the work truly splits into " +
+        "independent parts. Write `message` as a complete, self-contained task (the goal, what it owns and must not touch, what done looks like, how to " +
+        "verify it): it cannot see your conversation. It does not report back; check on it with dork_get, or dork_wait when you need its result now.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          message: { type: "string", description: "The task, as the thread's first message." },
+          repo: { type: "string", description: "owner/name on GitHub. Default: your repository (a chat thread when you have none)." },
+          title: { type: "string", description: "A short name (default: one is generated from the message)." },
+          model: { type: "string", description: "A model alias or id (default: yours)." },
+          effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
+        },
+        required: ["message"],
+        additionalProperties: false,
+      },
+    },
   },
   {
     name: "dork_list",
@@ -78,7 +108,20 @@ export const CREW_TOOLS: CrewToolDef[] = [
       additionalProperties: false,
     },
     annotations: RO,
-    audience: ["owner", "coordinator", "worker"],
+    audience: ["owner", "coordinator", "worker", "peer"],
+    peer: {
+      description:
+        "List the threads on your machine setup (build): each one's id, title, state, whether it is settled (done with its turn), repo, PR and the start of its last answer. " +
+        "Yours is marked [you]. A thread the user @-mentioned is named in the message as @[title](dork:id).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          archived: { type: "boolean", description: "Archived ones instead of live ones." },
+          query: { type: "string", description: "Only titles or repos containing this." },
+        },
+        additionalProperties: false,
+      },
+    },
   },
   {
     name: "dork_get",
@@ -86,7 +129,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
     description: "A dork's state, PR, how its last turn ended and its full final answer. Cheaper than dork_read when you only need the outcome.",
     inputSchema: { type: "object", properties: { id: ID }, required: ["id"], additionalProperties: false },
     annotations: RO,
-    audience: ["owner", "coordinator"],
+    audience: ["owner", "coordinator", "peer"],
   },
   {
     name: "dork_read",
@@ -100,7 +143,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
       additionalProperties: false,
     },
     annotations: RO,
-    audience: ["owner", "coordinator"],
+    audience: ["owner", "coordinator", "peer"],
   },
   {
     name: "dork_send",
@@ -111,7 +154,14 @@ export const CREW_TOOLS: CrewToolDef[] = [
       "From a coordinator to a session it did not start (one from dork_list with `all`) it is a note too: information delivered at their next turn boundary, never an instruction from the user.",
     inputSchema: { type: "object", properties: { id: ID, text: { type: "string", description: "The message." } }, required: ["id", "text"], additionalProperties: false },
     annotations: WRITE,
-    audience: ["owner", "coordinator", "worker"],
+    audience: ["owner", "coordinator", "worker", "peer"],
+    peer: {
+      description:
+        "Leave another thread a note. It is delivered when that thread's current turn ends (it wakes one that sleeps) as information, never as the user's " +
+        "instruction. Send one only when: the user asked you to; that thread needs something from you to go on (an answer it asked you for, a result, a " +
+        "branch or PR it depends on); or your work and theirs collide (the same files, a breaking change). Never for status updates, acknowledgements, " +
+        `thanks or replies that ask nothing. Put everything in one note. At most ${MAX_PEER_NOTES_PER_HOUR} notes an hour, ${MAX_PEER_NOTES_PER_PAIR_PER_HOUR} to any one thread.`,
+    },
   },
   {
     name: "dork_wait",
@@ -131,7 +181,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
       additionalProperties: false,
     },
     annotations: RO,
-    audience: ["owner", "coordinator"],
+    audience: ["owner", "coordinator", "peer"],
   },
   {
     name: "dork_stop",
@@ -209,7 +259,8 @@ export const CREW_TOOLS: CrewToolDef[] = [
   },
 ];
 
-export const crewToolsFor = (who: CrewAudience) => CREW_TOOLS.filter((t) => t.audience.includes(who));
+/** The tools `who` sees, with a plain thread's own wording and arguments where they differ. */
+export const crewToolsFor = (who: CrewAudience): CrewToolDef[] => CREW_TOOLS.filter((t) => t.audience.includes(who)).map(({ peer, ...t }) => (who === "peer" && peer ? { ...t, ...peer } : t));
 
 // ---------------------------------------------------------------- results (what the server returns, and how it reads as text)
 

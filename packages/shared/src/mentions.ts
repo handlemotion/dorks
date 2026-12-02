@@ -3,6 +3,26 @@ import { z } from "zod";
 // What the composer's `/` and `@` menus offer (docs/architecture.md, "Mentions"): the agent's commands and skills, and the files of
 // the session's repository. Both come from the box: the bridge relays the CLI's own command list and a `git ls-files` listing.
 
+/**
+ * Another chat named in a message: `@[title](dork:id)`. The composer inserts it from the `@` menu; the agent reads the id for its
+ * `dork_*` tools (docs/crew.md, "Threads"); a user bubble shows it as a link to that chat. Brackets in a title become parentheses.
+ */
+export const chatMention = (id: string, title: string) => `@[${title.replace(/[[\]\n]/g, (c) => (c === "[" ? "(" : c === "]" ? ")" : " ")).trim() || "chat"}](dork:${id})`;
+const CHAT_MENTION = /@\[([^\]\n]{1,200})\]\(dork:([A-Za-z0-9_-]{1,64})\)/g;
+
+/** A message's text cut at its chat mentions, in order. */
+export function splitChatMentions(text: string): ({ text: string } | { id: string; title: string })[] {
+  const out: ({ text: string } | { id: string; title: string })[] = [];
+  let at = 0;
+  for (const m of text.matchAll(CHAT_MENTION)) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    out.push({ id: m[2]!, title: m[1]! });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
+
 /** One slash command or skill the agent offers, as Claude Code's `initialize` answer lists it. */
 export const agentCommand = z.object({
   name: z.string().regex(/^[\w.:-]{1,80}$/),

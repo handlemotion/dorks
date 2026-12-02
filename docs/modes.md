@@ -11,7 +11,7 @@ as `nerd` as a code session without a repository, and refuses a switch to `nerd`
 | For | Work in a repository that ships as pull requests | Planning a goal and running other sessions to reach it ([crews](crew.md)) |
 | Repository | Optional (`owner/name`); one without is listed under Other | None |
 | Instructions (Claude) | Claude Code's prompt plus the final-answer and skills guidance | Code's, plus the coordinator guidance |
-| Autonomy hooks and `dorks` MCP tools | All | All, plus the coordinator's crew tools |
+| Autonomy hooks and `dorks` MCP tools | All, plus the thread tools on a runtime that offers them ([crews](crew.md), "Threads") | All, plus the coordinator's crew tools |
 | Shell, files, web, desktop, local access (`local_run`, `local_read`) | Yes | Yes |
 | The owner's MCP servers and skills | Yes | Yes |
 | Model | The owner's choice, as in every mode | |

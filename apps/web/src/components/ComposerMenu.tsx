@@ -20,6 +20,7 @@ import {
   ListTodoIcon,
   LockIcon,
   MessageCircleQuestionMarkIcon,
+  MessageSquareIcon,
   NotebookTextIcon,
   PaletteIcon,
   PencilIcon,
@@ -40,14 +41,15 @@ import {
   ZapIcon,
   type LucideIcon,
 } from 'lucide-react'
-import type { AgentCommand } from '@dorks/shared'
+import { chatMention, type AgentCommand } from '@dorks/shared'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { useDorksClient, useSkills } from '@dorks/client/react'
+import { useDorks, useDorksClient, useSkills } from '@dorks/client/react'
 import { Command, CommandGroup, CommandItem, CommandList } from '@dorks/ui/command'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 
 // The composer's `/` and `@` menus (docs/architecture.md, "Mentions"): typing `/` at the start of a message offers the agent's skills
-// and commands, typing `@` after a space (or at the start) offers the repository's files. The menu floats above the box, the text keeps
+// and commands, typing `@` after a space (or at the start) offers the other chats on the same build and the repository's files. A chat is
+// inserted as `@[title](dork:id)` (@dorks/shared chatMention): the agent reaches it by that id with its dork_* tools (docs/crew.md). The menu floats above the box, the text keeps
 // focus: arrows move, Enter or Tab picks, Escape closes. Picking replaces what was typed with `/name ` or `@path `.
 
 /** What the composer offers: the agent's commands (or the owner's skills before it has reported any) and a search over the repo's files. */
@@ -56,21 +58,35 @@ export interface Mentions {
   /** Names of the owner's installed skills: listed under Skills even when the agent does not say where a command comes from. */
   skills?: string[]
   searchFiles?: (query: string) => Promise<string[]>
+  /** The other live chats the agent can reach: the ones on the same build (docs/crew.md, "Threads"), newest activity first. */
+  chats?: { id: string; title: string; repo: string }[]
 }
 
 /**
  * What a Claude or Codex session's composer offers: the commands (Codex: skills) its agent reported, else the owner's installed skills
  * until it has, and its session's files. Other agents get the files only. A new session has no files to search yet.
  */
-export function useMentions(provider: string, dorkId?: string, commands?: AgentCommand[]): Mentions {
+export function useMentions(provider: string, dorkId?: string, commands?: AgentCommand[], buildId?: string | null): Mentions {
   const { actions } = useDorksClient()
   const installed = useSkills()
+  const dorks = useDorks()
   const searchFiles = useCallback((q: string) => actions.searchFiles(dorkId!, q), [actions, dorkId])
+  // Cloud chats on the same build: the ones its agent can list and note. Nothing before the build is known.
+  const chats = useMemo(
+    () =>
+      buildId === undefined
+        ? []
+        : (dorks ?? [])
+            .filter((d) => d.id !== dorkId && !d.archived && d.location !== 'local' && (d.buildId ?? null) === buildId)
+            .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
+            .map((d) => ({ id: d.id, title: d.title, repo: d.repo })),
+    [dorks, dorkId, buildId],
+  )
   return useMemo(() => {
     const skills = (installed ?? []).map((s) => s.name)
     const offered = commands?.length ? commands : (installed ?? []).map((s) => ({ name: s.name, description: s.description }))
-    return { ...(provider === 'claude' || provider === 'codex' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}) }
-  }, [provider, dorkId, commands, installed, searchFiles])
+    return { ...(provider === 'claude' || provider === 'codex' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}), ...(chats.length ? { chats } : {}) }
+  }, [provider, dorkId, commands, installed, searchFiles, chats])
 }
 
 /** `inline`: a `/` after the first word, where only skills apply (a command runs only as the message's first word). */
@@ -103,7 +119,19 @@ function matchCommands(commands: AgentCommand[], query: string) {
     .map((x) => x.c)
 }
 
-type Item = { value: string; insert: string; group: 'Skills' | 'Commands' | 'Files'; name: string; detail: string }
+type Item = { value: string; insert: string; group: 'Skills' | 'Commands' | 'Chats' | 'Files'; name: string; detail: string }
+
+/** The chats whose title (or repo) matches: a title prefix first, then a match inside; at most 6. */
+function chatItems(chats: NonNullable<Mentions['chats']>, query: string): Item[] {
+  const q = query.toLowerCase()
+  const rank = (c: { title: string; repo: string }) => (!q || c.title.toLowerCase().startsWith(q) ? 0 : c.title.toLowerCase().includes(q) ? 1 : c.repo.toLowerCase().includes(q) ? 2 : -1)
+  return chats
+    .map((c, i) => ({ c, r: rank(c), i }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .slice(0, 6)
+    .map(({ c }) => ({ value: `chat:${c.id}`, insert: chatMention(c.id, c.title), group: 'Chats', name: c.title, detail: c.repo }))
+}
 
 const fileItems = (files: string[]): Item[] =>
   files.map((p) => {
@@ -155,7 +183,7 @@ const keyOf = (t: Trigger | null) => (t ? `${t.kind}:${t.start}` : null)
 function offeredTrigger(text: string, caret: number | null, mentions?: Mentions): Trigger | null {
   const found = caret === null ? null : triggerAt(text, Math.min(caret, text.length))
   if (!found) return null
-  return (found.kind === 'file' ? !!mentions?.searchFiles : !!mentions?.commands?.length) ? found : null
+  return (found.kind === 'file' ? !!mentions?.searchFiles || !!mentions?.chats?.length : !!mentions?.commands?.length) ? found : null
 }
 
 /** The text with the typed token replaced by the picked item and one space after it, and where the caret goes. */
@@ -194,8 +222,13 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
   const skills = useMemo(() => new Set(mentions?.skills ?? []), [mentions?.skills])
 
   const items = useMemo(
-    () => (open && trigger ? (trigger.kind === 'file' ? fileItems(files) : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)) : []),
-    [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions?.commands, skills],
+    () =>
+      open && trigger
+        ? trigger.kind === 'file'
+          ? [...chatItems(mentions?.chats ?? [], trigger.query), ...fileItems(files)]
+          : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)
+        : [],
+    [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions?.chats, mentions?.commands, skills],
   )
 
   // The first row is active whenever the list changes under it.
@@ -257,7 +290,7 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
 }
 
 const ROW = 'h-8 gap-2 rounded-[6px] px-2 py-0 font-normal data-selected:bg-foreground/[0.05] transition-none [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
-/** Claude Code's built-in commands by what they do; any other command gets a terminal. Skills are all sparkles, files all files. */
+/** Claude Code's built-in commands by what they do; any other command gets a terminal. Skills are all sparkles, chats all speech bubbles, files all files. */
 const COMMAND_ICON: Record<string, LucideIcon> = {
   compact: FoldVerticalIcon,
   autocompact: FoldVerticalIcon,
@@ -303,7 +336,7 @@ const COMMAND_ICON: Record<string, LucideIcon> = {
   btw: MessageCircleQuestionMarkIcon,
 }
 function ItemIcon({ item }: { item: Item }) {
-  const Icon = item.group === 'Files' ? FileIcon : item.group === 'Skills' ? SparklesIcon : (COMMAND_ICON[item.name.slice(1)] ?? SquareTerminalIcon)
+  const Icon = item.group === 'Files' ? FileIcon : item.group === 'Chats' ? MessageSquareIcon : item.group === 'Skills' ? SparklesIcon : (COMMAND_ICON[item.name.slice(1)] ?? SquareTerminalIcon)
   return <Icon />
 }
 
@@ -326,7 +359,7 @@ function ComposerMenuList({
   setActive: (value: string) => void
   pick: (item: Item) => void
 }) {
-  const groups = (['Skills', 'Commands', 'Files'] as const).map((g) => [g, items.filter((i) => i.group === g)] as const).filter(([, list]) => list.length > 0)
+  const groups = (['Skills', 'Commands', 'Chats', 'Files'] as const).map((g) => [g, items.filter((i) => i.group === g)] as const).filter(([, list]) => list.length > 0)
   return (
     // The text keeps focus: a press on the menu must not blur it.
     <div data-testid="composer-menu" className="absolute inset-x-0 bottom-full z-50 mb-2" onMouseDown={(e) => e.preventDefault()}>

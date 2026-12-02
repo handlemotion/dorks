@@ -4,7 +4,7 @@ A **coordinator** (in the app, a **nerd**, see [modes](modes.md)) is a session t
 tasks, hands each to a **worker** session (its own box, repository, branch and PRs), follows them and reports to the owner. Together
 they are a **crew**.
 
-**Cloud sessions do not run crews yet.** The Worker starts a session asked for as a nerd as a code session without a repository,
+**Cloud sessions do not run crews yet; they do run threads (below).** The Worker starts a session asked for as a nerd as a code session without a repository,
 refuses a switch to nerd mode (`POST /api/dorks/:id/mode` in dorks-cloud `src/runtime/api.ts`) and answers the bridge's `crew` op as a later phase (`LATER_OPS` in `src/runtime/bridge.ts`). What exists is
 the shared tool table, the bridge's side and the app's views, described below. There is no MCP endpoint for the owner's other agents.
 
@@ -44,6 +44,36 @@ message. A nerd writes to the owner in at most 4 short lines plus one small list
 
 Transcript events (`packages/shared/src/events.ts`): `user_message` has an optional `from {id, title}` (sent by a coordinator);
 `crew {direction, peer, kind: "report"|"note", text}` is a report or note received or sent.
+
+## Threads
+
+A plain session (code or chat, no crew) is a **thread**. On a runtime that offers them (the dorks-cloud Worker's configure sends
+`threads: true`; the bridge then reports the role `peer`), a thread reaches the other threads on **its own build**: it can start one,
+list them, read one and leave one a note. These are parallel sessions, never subagents: a thread it starts is an ordinary session in the
+owner's sidebar, on the same build, with no parent and no reports.
+
+| Tool | Thread (`peer`) |
+|---|---|
+| `dork_create {message, repo?, title?, model?, effort?}` | a new session on the caller's build; `repo` defaults to the caller's, the model to the caller's |
+| `dork_list {archived?, query?}` | the sessions on the caller's build, the caller marked `[you]` |
+| `dork_get {id}`, `dork_read {id, after?, limit?}`, `dork_wait {ids, …}` | any session on the caller's build |
+| `dork_send {id, text}` | a note, held for the recipient's turn boundary |
+
+| Choice | Why |
+|---|---|
+| Scope is the build, not the org | Threads on one machine setup work on the same code and services; the sidebar groups sessions the same way |
+| Notes, never user messages | A thread is a peer: what it writes is information for the other agent, not the owner's instruction |
+| Notes only on conditions (the owner asked, the other thread needs something only this one has, or their work collides) | Agents left free message each other far more than helps; the guidance (`PEER_GUIDANCE`) and the tool description say when, and that a note needing nothing gets no answer |
+| `MAX_PEER_NOTES_PER_HOUR` (6) per sender, `MAX_PEER_NOTES_PER_PAIR_PER_HOUR` (2) to one thread, `MAX_PEER_CREATES_PER_HOUR` (5) | A reply loop between two agents runs out within the hour; runaway fan-out is capped |
+| No reports, no wake-ups for the starter | A thread is not a coordinator: it checks on what it started with `dork_get` (or `dork_wait` when it needs the result now) |
+| `threads` is its own configure field, not a third `role` | A bridge from before it still parses the configure (an unknown role would fail it) |
+
+A note arrives as a `<dorks-event source="thread">` turn naming the sender's title and id. Both chats get a crew card ("Note to …",
+"Note from …", with Open session), which the Worker adds to each transcript as a `note` command.
+
+**Mentions.** The composer's `@` menu offers the other live chats on the session's build above its files. Picking one inserts
+`@[title](dork:id)` (`chatMention` in `packages/shared/src/mentions.ts`): the agent reads the id for its `dork_*` tools, and the user
+bubble shows it as a link to that chat (`splitChatMentions`).
 
 ## Web
 
