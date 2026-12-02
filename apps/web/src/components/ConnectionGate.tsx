@@ -115,8 +115,15 @@ function Probe({ children }: { children: ReactNode }) {
   const settings = useSettingsState()
   const connection = useConnection()
   const client = useDorksClient()
+  const dorkId = useLocation({
+    select: ({ pathname, search }) => (pathname === '/dorks' && typeof search.dork === 'string' ? search.dork : undefined),
+  })
   // Start the sidebar's reads alongside settings, so the app is ready one round trip sooner.
   useEffect(() => client.prefetchApp(), [client])
+  // A direct link already names the transcript. Read it while the app checks workspace settings.
+  useEffect(() => {
+    if (settings.status === 'loading' && dorkId) client.prefetchDork(dorkId)
+  }, [client, dorkId, settings.status])
   if ((connection.unauthorized || settings.status === 'error') && !settings.data) {
     return <ConnectionError description={settings.error ? errorMessage(settings.error) : 'Open Dorks again to refresh your connection.'} onRetry={() => client.settings().invalidate()} />
   }
