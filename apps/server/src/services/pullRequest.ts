@@ -44,8 +44,44 @@ async function tokenOf(app: App): Promise<string> {
 
 type Json = Record<string, unknown>;
 
+/**
+ * The last answer to each GET, by token and path, with its ETag: the next read of it is conditional, and GitHub does not count a
+ * 304 against the rate limit. An open PR is read again every minute per tab, so without this a few tabs use up a login's hourly
+ * limit. Least recently used first; a read moves its entry to the end.
+ */
+const MAX_CACHED = 500;
+const answers = new WeakMap<App, Map<string, { etag: string; json: unknown }>>();
+/** When each token's rate limit lifts (epoch ms): until then reads fail at once instead of asking GitHub again. */
+const limited = new WeakMap<App, Map<string, number>>();
+
+const map = <V>(m: WeakMap<App, Map<string, V>>, app: App) => {
+  let v = m.get(app);
+  if (!v) m.set(app, (v = new Map()));
+  return v;
+};
+
+/** GitHub's rate limit on a 403/429: when it lifts (`retry-after`, else `x-ratelimit-reset`), or undefined for any other refusal. */
+function limitLifts(res: Response, now: number): number | undefined {
+  if (res.status !== 403 && res.status !== 429) return undefined;
+  const after = Number(res.headers.get("retry-after"));
+  if (after > 0) return now + after * 1000;
+  if (res.headers.get("x-ratelimit-remaining") !== "0") return res.status === 429 ? now + 60_000 : undefined;
+  const reset = Number(res.headers.get("x-ratelimit-reset"));
+  return reset > 0 ? reset * 1000 : now + 60_000;
+}
+
+function rateLimited(until: number): never {
+  const minutes = Math.max(1, Math.ceil((until - Date.now()) / 60_000));
+  return fail("rate_limited", `GitHub's rate limit was hit. Try again in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`);
+}
+
 /** One GitHub call. Fails with GitHub's own short message (never the token, never the whole body). */
 async function call(app: App, token: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+  const until = map(limited, app).get(token);
+  if (until !== undefined && until > Date.now()) return rateLimited(until);
+  const cache = method === "GET" ? map(answers, app) : undefined;
+  const key = `${token}\n${path}`;
+  const cached = cache?.get(key);
   let res: Response;
   try {
     res = await app.fetch(`${API}${path}`, {
@@ -55,6 +91,7 @@ async function call(app: App, token: string, method: string, path: string, body?
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "dorks",
+        ...(cached ? { "If-None-Match": cached.etag } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -63,7 +100,26 @@ async function call(app: App, token: string, method: string, path: string, body?
   } catch (e) {
     return fail(e instanceof Error && e.name === "TimeoutError" ? "timeout" : "github_error", "GitHub did not answer. Try again in a moment.");
   }
+  if (cache && cached && res.status === 304) {
+    cache.delete(key);
+    cache.set(key, cached);
+    return { status: 200, json: cached.json };
+  }
+  const lifts = limitLifts(res, Date.now());
+  if (lifts !== undefined) {
+    map(limited, app).set(token, lifts);
+    return rateLimited(lifts);
+  }
   const json: unknown = await res.json().catch(() => null);
+  const etag = res.headers.get("etag");
+  if (cache && res.ok && etag) {
+    cache.delete(key);
+    cache.set(key, { etag, json });
+    for (const k of cache.keys()) {
+      if (cache.size <= MAX_CACHED) break;
+      cache.delete(k);
+    }
+  }
   return { status: res.status, json };
 }
 
@@ -77,7 +133,7 @@ async function get(app: App, token: string, path: string): Promise<unknown> {
   // Not `not_found`: that means "this session has no PR", and the client would cache it as such.
   if (r.status === 404) return fail("github_error", "GitHub could not find this pull request, or the GitHub CLI's login cannot see it.");
   if (r.status === 401) return fail("github_error", "GitHub rejected the GitHub CLI's login. Run `gh auth login` again.");
-  if (r.status === 403 || r.status === 429) return fail("rate_limited", ghMessage(r.json) ?? "GitHub refused the request.");
+  if (r.status === 403 || r.status === 429) return fail("github_error", ghMessage(r.json) ?? "GitHub refused the request.");
   if (r.status >= 300) return fail("github_error", `GitHub answered ${r.status}${ghMessage(r.json) ? `: ${ghMessage(r.json)}` : ""}`);
   return r.json;
 }

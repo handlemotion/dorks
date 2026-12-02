@@ -174,7 +174,7 @@ function FilesBar({
     <div className="flex h-10 shrink-0 items-center gap-2 border-b px-(--details-text)">
       <PrIcon state={pr?.state} className="size-3.5 shrink-0" />
       {pr ? (
-        <a href={pr.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 hover:underline">
+        <a href={pr.url} target="_blank" rel="noreferrer" className={`flex items-center gap-1.5 hover:underline ${error ? 'shrink-0' : 'min-w-0'}`}>
           <span className="truncate">{pr.number ? `Pull request #${pr.number}` : 'Pull request'}</span>
           <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground" />
         </a>

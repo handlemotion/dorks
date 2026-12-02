@@ -588,6 +588,51 @@ describe("a dork's life through the API", () => {
     expect(fetched).toContain("/repos/octo/hello/pulls/9");
   });
 
+  it("a PR read reuses unchanged answers (304s) and stops asking GitHub while its rate limit holds", async () => {
+    const { a, h, id } = await dork();
+    await a.post(`/api/dorks/${id}/subscriptions`, { repo: "octo/hello", number: 9 });
+    const pr = `/api/dorks/${id}/pr?url=${encodeURIComponent("https://github.com/octo/hello/pull/9")}`;
+    let full = 0;
+    let conditional = 0;
+    let limit = false;
+    h.app.fetch = (async (u: string, init?: RequestInit) => {
+      const path = new URL(u).pathname;
+      if (limit)
+        return Response.json(
+          { message: "API rate limit exceeded for installation ID 1." },
+          { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 600) } },
+        );
+      if ((init?.headers as Record<string, string>)["If-None-Match"] === `"${path}"`) {
+        conditional++;
+        return new Response(null, { status: 304 });
+      }
+      full++;
+      const body =
+        path === "/repos/octo/hello/pulls/9"
+          ? { title: "Fix it", state: "open", head: { sha: "a".repeat(40) } }
+          : path.endsWith("/status")
+            ? {}
+            : path.endsWith("/check-runs")
+              ? { check_runs: [] }
+              : path === "/repos/octo/hello"
+                ? {}
+                : [];
+      return Response.json(body, { headers: { etag: `"${path}"` } });
+    }) as typeof fetch;
+    expect((await a.get(pr)).json.title).toBe("Fix it");
+    const first = full;
+    expect((await a.get(pr)).json.title).toBe("Fix it");
+    expect([full, conditional]).toEqual([first, first]);
+    limit = true;
+    const limited = (await a.get(pr)).json.error;
+    expect(limited.code).toBe("rate_limited");
+    expect(limited.message).toBe("GitHub's rate limit was hit. Try again in 10 minutes.");
+    limit = false;
+    const asked = full + conditional;
+    expect((await a.get(pr)).json.error.code).toBe("rate_limited");
+    expect(full + conditional).toBe(asked);
+  });
+
   it("asking to merge: Merge merges the commit the agent asked about, once, and the agent hears how it ended", async () => {
     const { a, h, id } = await dork();
     await a.post(`/api/dorks/${id}/subscriptions`, { repo: "octo/hello", number: 9 });
