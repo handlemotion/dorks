@@ -19,6 +19,7 @@ import type { AgentAdapter, AgentContext, AgentHost, AgentProvider, Provider } f
 import { antigravity } from "./antigravity";
 import { childEnv, claude, configDirOf } from "./claude";
 import { codex } from "./codex";
+import { devin } from "./devin";
 import { opencode } from "./opencode";
 import { standingGuidance } from "./guidance";
 import type { Config } from "./config";
@@ -49,7 +50,7 @@ import type { CommandEntry, Transport } from "./transport";
 
 /** The verify judge must answer inside the Stop hook's 60 s, beside the git scan. */
 const JUDGE_TIMEOUT_MS = 40_000;
-const PROVIDERS: Record<Provider, AgentProvider> = { claude, codex, opencode, antigravity };
+const PROVIDERS: Record<Provider, AgentProvider> = { claude, codex, opencode, antigravity, devin };
 
 /** Goes ahead of a PR notification written into a running turn, so the agent does not read it as a side note it can leave for later. */
 const MID_TURN_LEAD =
@@ -518,6 +519,7 @@ export class Bridge {
         JSON.stringify([
           provider,
           cfg.codexModel,
+          cfg.devinCredentials,
           cfg.model ?? null,
           cfg.effort ?? null,
           !!cfg.fast,

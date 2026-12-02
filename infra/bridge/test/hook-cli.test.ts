@@ -35,6 +35,19 @@ describe("dorks hook", () => {
     expect(b.calls[1]!.params).toEqual(post);
   });
 
+  it("blocks a Devin shell command before it runs when the bridge denies a push", async () => {
+    const b = await fakeBridge({
+      "hook.preToolUse": (p) => {
+        b.calls.push({ method: "hook.preToolUse", params: p });
+        return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "PR already merged" } };
+      },
+    });
+    const input = { tool_name: "exec", tool_input: { command: "git push" }, cwd: "/work/repo" };
+    const result = await hook(["pre-tool-use", "devin"], b.env, JSON.stringify(input));
+    expect(JSON.parse(result.stdout)).toEqual({ decision: "block", reason: "PR already merged" });
+    expect(b.calls[0]?.params).toMatchObject({ ...input, tool_name: "Bash" });
+  });
+
   it("fails open when the bridge is unreachable: exit 0, nothing on stdout or stderr", async () => {
     const gone = { DORKS_SOCK: join(tmp("gone-"), "cred.sock") };
     for (const event of ["stop", "post-tool-use", "session-start"]) expect(await hook([event], gone, JSON.stringify(STOP_INPUT)), event).toEqual({ code: 0, stdout: "", stderr: "" });

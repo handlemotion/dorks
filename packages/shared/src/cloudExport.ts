@@ -43,7 +43,7 @@ export const exportSession = z.object({
   titleSource: z.enum(["message", "auto", "user"]),
   repo: z.string().max(200),
   branch: z.string().max(300),
-  provider: z.enum(["claude", "codex", "opencode", "antigravity"]),
+  provider: z.enum(["claude", "codex", "opencode", "antigravity", "devin"]),
   /** An older Mac's retired `chat` session arrives as code. */
   mode: z.preprocess(dorkModeOf, z.enum(DORK_MODES)),
   /** As it was when exported: the Mac pauses every session first, so this is `sleeping` (or `error`, never awake). */
