@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { uiApp } from "../src/http/ui";
-import type { CloudAccountView, CloudOrg, CloudPlaces, CloudView } from "../src/services/cloudAccount";
+import type { CloudAccount, CloudOrg, CloudPlaces, CloudStatus } from "@dorks/shared";
 import { fakeFetch, harness } from "./harness";
 
 // The Dorks Cloud account (services/cloudAccount.ts): the Mac app signs in through the browser handoff, keeps the session encrypted,
@@ -65,7 +65,7 @@ describe("cloud account", () => {
     const state = opened.searchParams.get("state")!;
     expect((await call("POST", "/api/cloud/sign-in/finish", { code: "good-code-1", state: "not-our-state" })).status).toBe(400);
     expect(redeemed).toEqual([]); // a state this server never opened is not even sent
-    const signed = (await (await call("POST", "/api/cloud/sign-in/finish", { code: "good-code-1", state })).json()) as CloudView;
+    const signed = (await (await call("POST", "/api/cloud/sign-in/finish", { code: "good-code-1", state })).json()) as CloudStatus;
     expect(redeemed).toEqual([state]);
     expect((await call("POST", "/api/cloud/sign-in/finish", { code: "good-code-1", state })).status).toBe(400); // used once
     expect(signed.user).toEqual({ id: "u1", name: "Ada", email: "ada@example.com", image: null });
@@ -93,7 +93,7 @@ describe("cloud account", () => {
     // The relay ended the session: it is forgotten, and the UI is asked to sign in again.
     live = false;
     expect((await call("GET", "/api/cloud/places")).status).toBe(412);
-    expect(((await (await call("GET", "/api/cloud")).json()) as CloudView).user).toBeNull();
+    expect(((await (await call("GET", "/api/cloud")).json()) as CloudStatus).user).toBeNull();
   });
 
   it("relays hosted workspaces and account actions without exposing a local runtime", async () => {
@@ -159,7 +159,7 @@ describe("cloud account", () => {
     expect((await call("GET", "/api/cloud/servers/m1/api/dorks")).status).toBe(404);
 
     // The account and its sessions, never their tokens.
-    const view = (await (await call("GET", "/api/cloud/account")).json()) as CloudAccountView;
+    const view = (await (await call("GET", "/api/cloud/account")).json()) as CloudAccount;
     expect(view.user.name).toBe("Ada");
     expect(view.sessions.map((s) => [s.id, s.current])).toEqual([
       ["s-this", true],
@@ -169,14 +169,14 @@ describe("cloud account", () => {
 
     // Renaming updates the kept account, so the switcher and attribution read the new name at once.
     expect(((await (await call("PATCH", "/api/cloud/account", { name: "  Ada King " })).json()) as { name: string }).name).toBe("Ada King");
-    expect(((await (await call("GET", "/api/cloud")).json()) as CloudView).user?.name).toBe("Ada King");
+    expect(((await (await call("GET", "/api/cloud")).json()) as CloudStatus).user?.name).toBe("Ada King");
     expect((await call("PATCH", "/api/cloud/account", { name: "" })).status).toBe(400);
 
     // The picture: the bytes go to the relay as they are, with their type; a wrong type or a big file never leaves this server.
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     const set = (await (await call("PUT", "/api/cloud/account/avatar", png, "image/png")).json()) as { image: string };
     expect(set.image).toBe("https://relay.test/v1/images/u/u1/a.webp");
-    expect(((await (await call("GET", "/api/cloud")).json()) as CloudView).user?.image).toBe(set.image);
+    expect(((await (await call("GET", "/api/cloud")).json()) as CloudStatus).user?.image).toBe(set.image);
     expect((await call("PUT", "/api/cloud/account/avatar", png, "image/gif")).status).toBe(400);
     expect((await call("PUT", "/api/cloud/account/avatar", new Uint8Array(2 * 1024 * 1024 + 1), "image/png")).status).toBe(400);
     expect(uploads).toEqual([{ path: "/v1/me/avatar", type: "image/png", bytes: png.length }]);
@@ -184,7 +184,7 @@ describe("cloud account", () => {
 
     // Sessions: one signed out by id; ids that are not ids are refused here.
     expect((await call("DELETE", "/api/cloud/account/sessions/s-phone")).status).toBe(200);
-    expect(((await (await call("GET", "/api/cloud/account")).json()) as CloudAccountView).sessions.map((s) => s.id)).toEqual(["s-this"]);
+    expect(((await (await call("GET", "/api/cloud/account")).json()) as CloudAccount).sessions.map((s) => s.id)).toEqual(["s-this"]);
     expect((await call("DELETE", "/api/cloud/account/sessions/a%2Fb")).status).toBe(400);
     expect(await (await call("DELETE", "/api/cloud/account/sessions")).json()).toEqual({ signedOut: 0 });
 

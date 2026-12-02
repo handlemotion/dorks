@@ -1,15 +1,14 @@
-// The layout of a session's s2 records. Ported from handlemotion/dorks-cloud src/realtime @ df775f3 (records.ts), which owns the format; the
-// additions here are marked "bridge:" and are ignored by readers that predate them.
+// The layout of a session's s2 records. The bridge writes it and the clients and Cloud Worker read it.
 //
 // Every record the bridge appends to `events` carries headers:
 //   k  kind: "ev" (one agent stream line, normalized), "part" (a slice of an "ev" too big for one record), "cmd" (a command
-//      the bridge consumed, echoed so readers see input and output in the order the agent did), and, bridge:
+//      the bridge consumed, echoed so readers see input and output in the order the agent did),
 //      "note" (client events the bridge adds itself: the agent exited, a provider issue) and
 //      "ret" (the answer to a `call` command: the Files tab)
 //   b  the bridge's sequence number (bseq) of the event: strictly increasing per session, the bridge's dedupe key. For every
 //      other kind it is the last bseq written so far.
 //   c  the command cursor: the first `commands` seq_num the bridge has not acked yet. A restarted bridge reads from there.
-//   a  bridge: cids at or after the cursor that are already acked (commands can be acked out of order: a message waits for
+//   a  cids at or after the cursor that are already acked (commands can be acked out of order: a message waits for
 //      the agent while the configure after it is done), comma separated; absent when none. A restarted bridge skips them.
 //   p  for "part": "<i>/<n>" (0-based)
 //   id for "cmd" and "ret": the command id (cid)
@@ -17,7 +16,11 @@
 // none: then nothing is written for it). "cmd" bodies are the command as the Worker appended it; "ret" bodies are
 // {id, ok, result} or {id, ok: false, error}. Records written by s2 itself (fence, trim) are command records; readers skip them.
 
-import { isCommandRecord, type AppendRecord, type SequencedRecord } from "./s2";
+export type AppendRecord = { headers?: [string, string][]; body?: string; timestamp?: number };
+export type SequencedRecord = AppendRecord & { seq_num: number; timestamp: number };
+
+/** An s2 control record (fence or trim) is one header with an empty name. */
+export const isCommandRecord = (record: AppendRecord) => record.headers?.length === 1 && record.headers[0]![0] === "";
 
 /** s2's limits: a record and a batch are at most 1 MiB metered, a batch at most 1000 records (https://s2.dev/docs/platform/limits). */
 export const MAX_BATCH_BYTES = 1024 * 1024;
@@ -26,11 +29,11 @@ export const MAX_BATCH_RECORDS = 1000;
 export const PART_BYTES = 256 * 1024;
 /** Events past this are cut, with `truncated` set: a transcript is not a file store. */
 export const MAX_EVENT_BYTES = 8 * 1024 * 1024;
-/** bridge: at most this many acked-ahead cids ride on a record (`a`); older ones fall back to the bridge's own dedupe journal. */
+/** At most this many acked-ahead cids ride on a record (`a`); older ones fall back to the bridge's own dedupe journal. */
 export const MAX_ACKED_AHEAD = 200;
 
-const utf8 = new TextEncoder();
-export const byteLength = (s: string) => utf8.encode(s).length;
+let utf8: TextEncoder | undefined;
+export const byteLength = (s: string) => (utf8 ??= new TextEncoder()).encode(s).length;
 
 /** s2's metered size: 8 + 2 per header + header names and values + body (https://s2.dev/docs/platform/limits#records). */
 export function meteredBytes(r: AppendRecord) {
@@ -76,14 +79,14 @@ export function encodeEvent(ev: BridgeEvent, cursor: Cursor): AppendRecord[] {
 
 export type Command = { seq: number; cid: string; body: string; by?: string };
 
-/** The echo of a consumed command ("cmd"), or bridge: the answer to a call ("ret", body given). */
+/** The echo of a consumed command ("cmd"), or the answer to a call ("ret", body given). */
 export function encodeCommandEcho(cmd: Command, lastBseq: number, cursor: Cursor, ret?: string): AppendRecord {
   const headers: [string, string][] = [["k", ret === undefined ? "cmd" : "ret"], ["b", String(lastBseq)], ...cursorHeaders(cursor), ["id", cmd.cid]];
   if (cmd.by && ret === undefined) headers.push(["by", cmd.by]);
   return { headers, body: ret ?? cmd.body };
 }
 
-/** bridge: client events the bridge adds itself, outside the agent's numbered lines. */
+/** Client events the bridge adds itself, outside the agent's numbered lines. */
 export const encodeNote = (body: string, lastBseq: number, cursor: Cursor): AppendRecord => ({ headers: [["k", "note"], ["b", String(lastBseq)], ...cursorHeaders(cursor)], body });
 
 /** Packs records into batches within s2's batch limits, preserving order. */
@@ -128,9 +131,12 @@ export function resumeFrom(r: SequencedRecord): Resume | null {
 export type SessionItem =
   | { kind: "event"; seq: number; bseq: number; body: string; timestamp: number }
   | { kind: "command"; seq: number; cid: string; by?: string; body: string; timestamp: number }
-  /** bridge: "note" records (bseq is the last one before it) and call answers. */
+  /** Events outside the agent's numbered lines. */
   | { kind: "note"; seq: number; body: string; timestamp: number }
   | { kind: "ret"; seq: number; cid: string; body: string; timestamp: number };
+
+/** A checkpoint from which a new reader can follow a session's events. */
+export type SessionCursor = { seq: number; bseq: number };
 
 /**
  * Turns records (in stream order, possibly re-read after a reconnect) into whole events and command echoes, exactly once each:
@@ -138,13 +144,28 @@ export type SessionItem =
  * after a crash), parts are joined, and a part sequence restarted from 0 (the bridge crashed mid-event) replaces the partial one.
  */
 export class Assembler {
-  lastSeq = -1;
-  lastBseq = 0;
-  private parts: { bseq: number; n: number; got: string[]; seq: number } | null = null;
+  private seq: number;
+  private bseq: number;
+  private parts: { bseq: number; got: string[]; seq: number } | null = null;
+
+  constructor({ seq = -1, bseq = 0 }: Partial<SessionCursor> = {}) {
+    this.seq = seq;
+    this.bseq = bseq;
+  }
+
+  /** The current reader can keep its partial event when its connection drops. */
+  get lastSeq() {
+    return this.seq;
+  }
+
+  /** A new reader must start before an event whose parts are still arriving. */
+  get resume(): SessionCursor {
+    return { seq: this.parts ? this.parts.seq - 1 : this.seq, bseq: this.bseq };
+  }
 
   push(r: SequencedRecord): SessionItem[] {
-    if (r.seq_num <= this.lastSeq) return [];
-    this.lastSeq = r.seq_num;
+    if (r.seq_num <= this.seq) return [];
+    this.seq = r.seq_num;
     if (isCommandRecord(r)) return [];
     const k = header(r, "k");
     const b = Number(header(r, "b") ?? NaN);
@@ -153,24 +174,27 @@ export class Assembler {
     }
     if (k === "note") return [{ kind: "note", seq: r.seq_num, body: r.body ?? "", timestamp: r.timestamp }];
     if (k === "ret") return [{ kind: "ret", seq: r.seq_num, cid: header(r, "id") ?? "", body: r.body ?? "", timestamp: r.timestamp }];
-    if (!Number.isFinite(b) || b <= this.lastBseq) return [];
+    if (!Number.isFinite(b) || b <= this.bseq) return [];
     if (k === "ev") {
       this.parts = null;
-      this.lastBseq = b;
-      return [{ kind: "event", seq: r.seq_num, bseq: b, body: r.body ?? "", timestamp: r.timestamp }];
+      return [this.event(r, b, r.body ?? "")];
     }
     return k === "part" ? this.part(r, b) : [];
   }
 
+  private event(r: SequencedRecord, bseq: number, body: string): SessionItem {
+    this.bseq = bseq;
+    return { kind: "event", seq: r.seq_num, bseq, body, timestamp: r.timestamp };
+  }
+
   private part(r: SequencedRecord, b: number): SessionItem[] {
     const [i, n] = (header(r, "p") ?? "").split("/").map(Number);
-    if (i === 0 || !this.parts || this.parts.bseq !== b) this.parts = i === 0 ? { bseq: b, n, got: [], seq: r.seq_num } : null;
+    if (i === 0 || !this.parts || this.parts.bseq !== b) this.parts = i === 0 ? { bseq: b, got: [], seq: r.seq_num } : null;
     if (!this.parts || this.parts.got.length !== i) return []; // a gap: wait for the resend from part 0
     this.parts.got.push(r.body ?? "");
     if (this.parts.got.length < n) return [];
     const body = this.parts.got.join("");
     this.parts = null;
-    this.lastBseq = b;
-    return [{ kind: "event", seq: r.seq_num, bseq: b, body, timestamp: r.timestamp }];
+    return [this.event(r, b, body)];
   }
 }

@@ -19,6 +19,7 @@ import type {
 export type { OpenedFile, WorkingChange, WorkingChanges, WorkspaceFile, WorkspaceGitStatus, WorkspaceRoot, WorkspaceTree } from "@dorks/shared";
 export type { MergeMethod, MergeableState, PullRequestSection, PullRequestView, PullRequestFile, PullRequestComment, PullRequestChecks, PullRequestCheck, PullRequestPerson } from "@dorks/shared";
 export type { AutomationInput, AutomationRunView, AutomationTrigger, AutomationView, GithubEvent, GithubTrigger, ScheduleEvery, ScheduleTrigger, SentryEvent, SentryTrigger } from "@dorks/shared";
+export type { CloudAccount, CloudOrg, CloudPlaces, CloudServer, CloudSession, CloudStatus, CloudUser, PhonePairing, PhoneStatus } from "@dorks/shared";
 export type {
   BuildView,
   BuildVarView,
@@ -286,59 +287,6 @@ export interface CodexSignIn {
   error?: string;
 }
 
-/** The phone link (docs/mobile.md): this Mac paired with the iPhone app through the cloud relay. */
-export interface PhoneStatus {
-  cloudUrl: string | null;
-  paired: boolean;
-  macId: string | null;
-  name: string | null;
-  link: "off" | "connecting" | "online" | "offline";
-  pairing: PhonePairing | null;
-}
-
-/** The Dorks Cloud account this server is signed in to (`GET /api/cloud`, docs/mobile.md "Desktop: Dorks Cloud"). */
-export interface CloudStatus {
-  /** The relay's origin; null when the cloud is off (`DORKS_CLOUD_URL` empty). */
-  cloudUrl: string | null;
-  user: CloudUser | null;
-}
-
-export interface CloudUser {
-  id: string;
-  name: string;
-  email: string;
-  image: string | null;
-}
-
-/** A server an organization owns: a member's Mac (`mac`), or the organization's always-on server (`hosted`). */
-export interface CloudServer {
-  id: string;
-  name: string;
-  kind: "mac" | "hosted";
-  online: boolean;
-  lastSeenAt: number | null;
-}
-
-/**
- * A Dorks Cloud organization (`GET /v1/orgs` on the relay). Every account has one `personal` org (named "Personal"); teams are the
- * others. `plan`: its plan (`local` or `teams`); `role`: the account's role in it; `servers`: the servers it owns.
- */
-export interface CloudOrg {
-  id: string;
-  name: string;
-  slug: string | null;
-  logo: string | null;
-  personal: boolean;
-  plan: PlanId | null;
-  role: string | null;
-  active: boolean;
-  servers: CloudServer[];
-  /** The default workspace. An explicit workspace choice overrides it. */
-  runtime?: "cloud" | "mac";
-  /** Whether the Worker is available beside paired Macs. Older relays omit this. */
-  cloudAvailable?: boolean;
-}
-
 /** A role in a Dorks Cloud organization; Better Auth may send a comma list, whose strongest counts. */
 export type CloudRole = "owner" | "admin" | "member";
 
@@ -362,23 +310,6 @@ export interface CloudInvitation {
   expiresAt: string | number;
 }
 
-/** One signed-in session of the Dorks Cloud account (`GET /api/cloud/account`); `current` is this server's own. */
-export interface CloudSession {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
-  expiresAt: string;
-  ipAddress: string | null;
-  userAgent: string | null;
-  current: boolean;
-}
-
-/** Settings › Account: the account, read fresh, and where it is signed in (`GET /api/cloud/account`). */
-export interface CloudAccount {
-  user: CloudUser;
-  sessions: CloudSession[];
-}
-
 /** An organization with its members and invitations (`GET /api/cloud/auth/organization/get-full-organization`). */
 export interface CloudOrgDetail {
   id: string;
@@ -391,11 +322,6 @@ export interface CloudOrgDetail {
 
 /** The organization actions the UI posts through its server (Better Auth's `/api/auth/organization/*`). */
 export type CloudOrgAction = "invite-member" | "cancel-invitation" | "accept-invitation" | "reject-invitation" | "update-member-role" | "remove-member" | "leave" | "update" | "delete";
-
-/** `GET /api/cloud/places`: the account's organizations, personal first, with their servers. */
-export interface CloudPlaces {
-  orgs: CloudOrg[];
-}
 
 /** A Dorks Teams trial (dorks-cloud src/entitlements.ts): 14 days, card required, on the org's first checkout. */
 export type CloudTrial = { kind: "teams_days"; endsAt: number | null };
@@ -430,14 +356,6 @@ export interface CloudEntitlements {
   overage?: { enabled: boolean; capCents: number; spentCents: number };
   /** @deprecated Always 0. */
   maxConcurrentSandboxes?: number;
-}
-
-export interface PhonePairing {
-  /** Shown as typed on the phone, `ABCD-2345`. */
-  code: string;
-  /** What the QR code holds: `dorks://pair?code=…&cloud=…`. */
-  url: string;
-  expiresAt: number;
 }
 
 /** Local access (docs/local-access.md): whether agents may ask to use this computer. */

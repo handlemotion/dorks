@@ -1,4 +1,4 @@
-import type { CloudOrg } from "@dorks/client";
+import { decodeCloudOrgs } from "@dorks/shared";
 import { CLOUD_URL } from "./config";
 
 export class CloudError extends Error {
@@ -29,7 +29,7 @@ async function call<T>(token: string, method: string, path: string, body?: unkno
 
 /** Account routes. Workspace API and live traffic go through @dorks/client. */
 export const cloud = {
-  orgs: (token: string, signal?: AbortSignal) => call<CloudOrg[]>(token, "GET", "/v1/orgs", undefined, signal),
+  orgs: async (token: string, signal?: AbortSignal) => decodeCloudOrgs(await call<unknown>(token, "GET", "/v1/orgs", undefined, signal)),
   invitations: (token: string) => call<{ id: string; organizationName: string; status: string; expiresAt: string }[]>(token, "GET", "/api/auth/organization/list-user-invitations"),
   accept: (token: string, invitationId: string) => call<{ member: { organizationId: string } }>(token, "POST", "/api/auth/organization/accept-invitation", { invitationId }),
 };

@@ -2,6 +2,18 @@ import { hostname } from "node:os";
 import { fail, OWNER, touch, type App } from "../app";
 import { aad } from "../lib/aad";
 import { decrypt, encrypt } from "@dorks/core/crypto";
+import {
+  RELAY_ACTOR_HEADER,
+  RELAY_MAX_IN_FLIGHT,
+  RELAY_REVOKED,
+  RELAY_SILENT_MS,
+  RELAY_UNAVAILABLE,
+  type FromMacRelay,
+  type PhonePairing,
+  type PhoneStatus,
+  type RelayRequest,
+  type ToMacRelay,
+} from "@dorks/shared";
 import { update } from "../db";
 import { FAILURE_MESSAGE, memberFromToken, remoteLocalAllowed, runAs, serverOrg, type Actor } from "./team";
 
@@ -13,10 +25,8 @@ import { FAILURE_MESSAGE, memberFromToken, remoteLocalAllowed, runAs, serverOrg,
 const PAIR_POLL_MS = 2_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 const PING_MS = 25_000;
-const SILENT_MS = 70_000;
 const BACKOFF_START_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
-const MAX_IN_FLIGHT = 64;
 /**
  * What the cloud says of this computer (`PATCH /v1/mac`): the organization it is linked in, and who paired it (services/team.ts
  * localOwner). A field the cloud does not send is kept as it was.
@@ -46,30 +56,7 @@ function saveMac(app: App, r: { orgId?: unknown; pairedBy?: unknown }) {
   });
 }
 
-/** The relay closes a socket whose Mac token was revoked with this code: the pairing is over. */
-const REVOKED = 4401;
-
-export type LinkState = "off" | "connecting" | "online" | "offline";
-
-export interface Pairing {
-  code: string;
-  url: string;
-  expiresAt: number;
-}
-
-export interface PhoneView {
-  cloudUrl: string | null;
-  paired: boolean;
-  macId: string | null;
-  name: string | null;
-  link: LinkState;
-  pairing: Pairing | null;
-}
-
-// ---- frames (docs/mobile.md, "Link protocol")
-
-type ReqFrame = { t: "req"; id: number | string; method: string; path: string; headers?: Record<string, string>; body?: string };
-type InFrame = ReqFrame | { t: "cancel"; id: number | string } | { t: "ping" } | { t: "pong" };
+type LinkState = PhoneStatus["link"];
 
 type Socket = {
   send(data: string): void;
@@ -87,15 +74,15 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const refusal = (message: string) => JSON.stringify({ error: { code: "forbidden", message } });
 
 /** Who a relayed request is (services/team.ts): the member its `x-dorks-actor` token names, checked against the cloud's keys. */
-async function relayActor(app: App, f: ReqFrame): Promise<{ actor: Actor } | { refuse: string }> {
-  const token = f.headers?.["x-dorks-actor"];
-  if (typeof token !== "string" || !token) return { refuse: "Not available from here" };
+async function relayActor(app: App, f: RelayRequest): Promise<{ actor: Actor } | { refuse: string }> {
+  const token = f.headers?.[RELAY_ACTOR_HEADER];
+  if (typeof token !== "string" || !token) return { refuse: RELAY_UNAVAILABLE };
   const r = await memberFromToken(app, token);
   return r.ok ? { actor: r.actor } : { refuse: FAILURE_MESSAGE[r.why] };
 }
 
 /** The request a relayed frame becomes against the UI API: the owner token, the frame's content type and accept, its body. */
-function innerRequest(app: App, f: ReqFrame, url: URL, method: string, signal: AbortSignal): Request {
+function innerRequest(app: App, f: RelayRequest, url: URL, method: string, signal: AbortSignal): Request {
   const headers: Record<string, string> = { authorization: `Bearer ${app.cfg.ownerToken}` };
   for (const k of ["content-type", "accept"]) {
     const v = f.headers?.[k];
@@ -106,15 +93,15 @@ function innerRequest(app: App, f: ReqFrame, url: URL, method: string, signal: A
 }
 
 /** The actor a relayed frame may run as, or why it may not. */
-async function admit(app: App, f: ReqFrame, method: string, pathname: string): Promise<{ actor: Actor } | { refuse: string }> {
+async function admit(app: App, f: RelayRequest, method: string, pathname: string): Promise<{ actor: Actor } | { refuse: string }> {
   const who = await relayActor(app, f);
   if ("refuse" in who) return who;
   // A cloud session's request to use this computer, or a local session's box, is all the relay may reach.
-  return pathname.startsWith("/api/") && remoteLocalAllowed(app, who.actor, method, pathname) ? who : { refuse: "Not available from here" };
+  return pathname.startsWith("/api/") && remoteLocalAllowed(app, who.actor, method, pathname) ? who : { refuse: RELAY_UNAVAILABLE };
 }
 
 /** Runs one relayed request against the UI API and streams the answer as frames. Exported for tests: `handle` is the UI app's fetch. */
-export async function serveRelayed(app: App, handle: (r: Request) => Response | Promise<Response>, f: ReqFrame, send: (o: object) => void, signal: AbortSignal) {
+export async function serveRelayed(app: App, handle: (r: Request) => Response | Promise<Response>, f: RelayRequest, send: (o: FromMacRelay) => void, signal: AbortSignal) {
   const url = new URL(f.path, "http://relay.local");
   const method = f.method.toUpperCase();
   const who = await admit(app, f, method, url.pathname);
@@ -152,8 +139,8 @@ interface Paired {
 }
 
 export interface PhoneLink {
-  view(): PhoneView;
-  pair(name?: string, claim?: (code: string) => Promise<void>): Promise<Pairing>;
+  view(): PhoneStatus;
+  pair(name?: string, claim?: (code: string) => Promise<void>): Promise<PhonePairing>;
   cancelPair(): void;
   unpair(): Promise<void>;
   stop(): void;
@@ -200,7 +187,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
   let lastSeen = 0;
   const inFlight = new Map<string, AbortController>();
   let startingPair = false;
-  let pairing: (Pairing & { pairId: string; pollToken: string; timer?: ReturnType<typeof setTimeout> }) | null = null;
+  let pairing: (PhonePairing & { pairId: string; pollToken: string; timer?: ReturnType<typeof setTimeout> }) | null = null;
 
   const setState = (s: LinkState) => {
     if (s === state) return;
@@ -208,7 +195,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
     app.hub.emit({ t: "settings" });
   };
 
-  const send = (o: object) => {
+  const send = (o: FromMacRelay) => {
     if (ws?.readyState === 1) ws.send(JSON.stringify(o));
   };
 
@@ -236,13 +223,13 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
     retry = setTimeout(connect, Math.min(BACKOFF_MAX_MS, BACKOFF_START_MS * 2 ** failures++));
   };
 
-  const onFrame = (f: InFrame) => {
+  const onFrame = (f: ToMacRelay) => {
     lastSeen = app.now();
     if (f.t === "ping") return send({ t: "pong" });
     if (f.t === "cancel") return inFlight.get(String(f.id))?.abort();
     if (f.t !== "req") return;
     const key = String(f.id);
-    if (inFlight.size >= MAX_IN_FLIGHT) {
+    if (inFlight.size >= RELAY_MAX_IN_FLIGHT) {
       send({ t: "head", id: f.id, status: 429, headers: { "content-type": "application/json" } });
       send({ t: "chunk", id: f.id, data: b64(new TextEncoder().encode(JSON.stringify({ error: { code: "limit", message: "Too many requests" } }))) });
       return send({ t: "end", id: f.id });
@@ -296,14 +283,14 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
       lastSeen = app.now();
       setState("online");
       pinger = setInterval(() => {
-        if (app.now() - lastSeen > SILENT_MS) return connect(); // half-open: dial again
+        if (app.now() - lastSeen > RELAY_SILENT_MS) return connect(); // half-open: dial again
         send({ t: "ping" });
       }, PING_MS);
     };
     sock.onmessage = (m) => {
       if (ws !== sock) return;
       try {
-        onFrame(JSON.parse(String(m.data)) as InFrame);
+        onFrame(JSON.parse(String(m.data)) as ToMacRelay);
       } catch {
         /* a malformed frame is ignored */
       }
@@ -312,7 +299,7 @@ export function startPhoneLink(app: App, handle: (r: Request) => Response | Prom
     sock.onclose = (e) => {
       if (ws !== sock) return;
       drop();
-      if (e?.code === REVOKED) {
+      if (e?.code === RELAY_REVOKED) {
         console.error("phone link: this Mac was unpaired in the cloud");
         paired = null;
         savePaired(app, null);
