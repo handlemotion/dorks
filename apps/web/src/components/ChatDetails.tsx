@@ -94,6 +94,8 @@ export function ChatDetails({
   const headline = data.pr?.url
   // Every pull request the session has, stacked ones under the PR whose branch they build on.
   const prs = sessionPrs(data)
+  // The Changes tab beside a PR: the checkout as it is now, not "no pull request yet".
+  const changesLabel = prs.length ? 'Working changes' : undefined
   // The agent just opened a pull request: bring its tab up. A chat that opens with one already open keeps the tab the owner was on.
   const seenHeadline = useRef(headline)
   useEffect(() => {
@@ -115,11 +117,6 @@ export function ChatDetails({
     collapse((key) => (key.startsWith('pr:') ? stackRoot(prs, key.slice(3)) : undefined))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- prs is rebuilt every render; stackKey is its shape
   }, [stackKey, tabs.keys, collapse])
-  // The local diff's tab becomes the PR once there is one (tabs remembered from before PRs had their own).
-  const { keys, replace } = tabs
-  useEffect(() => {
-    if (headline && keys.includes('changes')) replace('changes', `pr:${headline}`)
-  }, [headline, keys, replace])
   // The first time the agent reaches for its computer while the chat is open, show its screen; a chat that opens on a computer
   // already used keeps the tab the owner was on.
   const used = data.computer?.used ?? false
@@ -242,7 +239,7 @@ export function ChatDetails({
           onOpenSideChat={(id) => tabs.replace(key, `side:${id}`)}
           artifacts={data.artifacts ?? []}
           previews={data.previews ?? []}
-          panels={PANELS.filter((p) => !(p === 'changes' && prs.length > 0))}
+          panels={PANELS}
           panelLabel={(p) => PANEL_LABEL[p]}
           panelIcon={(p) => PANEL_ICON[p]}
           onOpen={(target) => tabs.replace(key, target)}
@@ -263,19 +260,13 @@ export function ChatDetails({
         return openPreview ? (
           <PreviewBrowser server={openPreview} onBack={() => setPreview(undefined)} onGrab={onGrab} session={previewSession} />
         ) : (
-          <Artifacts
-            artifacts={data.artifacts ?? []}
-            changes={changes}
-            previews={data.previews ?? []}
-            onOpenChanges={() => open(headline ? `pr:${headline}` : 'changes')}
-            onOpenPreview={(s) => setPreview(s.url)}
-            onAsk={onAsk}
-          />
+          <Artifacts artifacts={data.artifacts ?? []} changes={changes} previews={data.previews ?? []} onOpenChanges={() => open('changes')} onOpenPreview={(s) => setPreview(s.url)} onAsk={onAsk} />
         )
       case 'changes':
         return (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <PullRequestPanel changes={changes} pr={data.pr} pullRequest={data.pullRequest} onAsk={onAsk} />
+            {/* The checkout as it is now, committed or not: with a PR, this is also what has not reached it yet. */}
+            <PullRequestPanel changes={changes} onAsk={onAsk} emptyLabel={changesLabel} />
           </div>
         )
       case 'files':
