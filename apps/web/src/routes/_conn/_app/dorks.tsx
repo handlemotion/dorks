@@ -711,6 +711,7 @@ function ThreadHeader({
   return (
     <PageHeader
       leading={<ChatMenu dork={dork} />}
+      className={detailsOpen ? 'lg:pr-1.5' : undefined}
       parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
       title={<ChatTitle dork={dork} />}
       actions={
