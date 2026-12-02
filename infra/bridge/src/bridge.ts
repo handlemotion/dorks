@@ -50,6 +50,10 @@ import type { CommandEntry, Transport } from "./transport";
 /** The verify judge must answer inside the Stop hook's 60 s, beside the git scan. */
 const JUDGE_TIMEOUT_MS = 40_000;
 const PROVIDERS: Record<Provider, AgentProvider> = { claude, codex, opencode, antigravity };
+
+/** Goes ahead of a PR notification written into a running turn, so the agent does not read it as a side note it can leave for later. */
+const MID_TURN_LEAD =
+  "This PR event arrived while you were working. Handle it now: if it is about the branch you are working on (a failing check, a conflict, a review), fold it into what you are doing before you push again; otherwise finish the step you are on, deal with it, then go back to your task.";
 type Configure = Extract<ToBridge, { t: "configure" }>;
 
 export interface BridgeDeps {
@@ -389,19 +393,22 @@ export class Bridge {
     if (this.acked.has(id)) return;
     if (!this.written.has(id)) {
       if (!this.agent?.alive || !this.agent.ready) return; // agent not up yet (or dead): reprocessed after configure; left unacked so the backend keeps it
-      // A notify never goes into a running turn: the CLI would fold it in as a side note the agent can skip. The backend holds them
-      // mid-turn too, but it cannot see a turn the agent starts itself (a background task finished) until that turn's first event
-      // arrives. Left unwritten and unacked; the next idle walks the commands again.
-      if (notify && !this.agent.idle) return;
+      // A notify reaches a busy agent at once: a CI failure or a conflict found only when a long turn ends is minutes of work on a
+      // broken branch. An agent that steers reads it at its next step, with a lead that says it came mid-turn; one that cannot steer
+      // gets it at the next idle (left unwritten and unacked; the next idle walks the commands again).
+      const midTurn = !!notify && !this.agent.idle;
+      if (midTurn && !PROVIDERS[this.provider].capabilities.steering) return;
       try {
-        await this.agent.sendUserMessage(text);
+        await this.agent.sendUserMessage(midTurn ? `${MID_TURN_LEAD}\n\n${text}` : text);
       } catch {
         return this.log("could not write message to the agent");
       }
       this.written.add(id);
       this.persistWritten(id);
-      this.hooks.noteTurn(notify?.kinds ?? [], text);
-      if (notify) this.log("notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
+      // Folded into the running turn, it is one more request for the verify judge; what the turn was started for still decides its Stop.
+      if (midTurn) this.hooks.activity.request(text);
+      else this.hooks.noteTurn(notify?.kinds ?? [], text);
+      if (notify) this.log(midTurn ? "notify steered:" : "notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
     }
     this.acked.add(id);
     this.pipeline.control({ t: "ack", id }, true);
