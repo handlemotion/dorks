@@ -42,7 +42,10 @@ Rules that tooling enforces live in `AGENTS.md` and `packages/ui/README.md`; thi
   leaves, a row is picked or Escape is pressed. The divider is the resize handle. Phones get shadcn's sheet instead.
   The Sessions sidebar sits on the Mac app's Liquid Glass while docked (the shell's native glass behind its column, the classic
   sidebar vibrancy before macOS 26) and a solid neutral fill in the web app, sheet, and peek.
-  In light mode the selected row is white. Nerds are a horizontal strip of circular status links with names on hover and focus.
+  In light mode the selected row is white. There are no Sessions or Nerds headers: Nerds are a horizontal strip of circular
+  status links with names on hover and focus, ending in a dashed, unfilled plus circle that starts a new one (five of them while
+  there are none); sessions follow, grouped by build and repository, and a right-click on a group header holds New session,
+  All sessions, Archived sessions and Customize sidebar.
 - **Chat:** `ChatSplit` puts the chat and Chat details side by side (chat 600px by default, details everything else, both at least 360px; on window resize the sidebar and the chat keep their widths and details absorbs the change; a click on the handle snaps the chat back to 600px). Details
   run the full height, flush to the window's right edge, with no card or outer border: one full-height hairline (`border-l`) separates
   them from the chat, and the resize handle sits on it. Details hide below `lg`.
