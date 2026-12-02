@@ -1,31 +1,11 @@
 // Read an org's streams straight from s2.dev over SSE with short-lived grants. Reconnect from the last
-// record after a failure or before a grant expires. See docs/architecture.md, "Live updates for cloud orgs".
-import { Assembler, isCommandRecord, type SequencedRecord, type SessionItem } from "@dorks/shared/s2Records";
+// record after a failure or before a grant expires. Used by Dorks clients and Cloud realtime checks.
+import { S2Error } from "./s2.ts";
+import { Assembler, isCommandRecord, type SequencedRecord, type SessionItem } from "./s2Records.ts";
 
 type ReadBatch = { records: SequencedRecord[] };
-type TranscriptItem = Exclude<SessionItem, { kind: "ret" }>;
-
-/** A non-2xx answer from s2. */
-export class S2Error extends Error {
-  readonly status: number;
-  readonly code: string;
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-  /** Worth retrying with backoff (https://s2.dev/docs/api/error-codes). */
-  get retryable() {
-    return this.status === 408 || this.status === 429 || this.status >= 500 || this.code === "transaction_conflict";
-  }
-  /** The token is unknown, expired or revoked (401), or lacks the scope (403). */
-  get unauthorized() {
-    return this.status === 401 || (this.status === 403 && this.code === "permission_denied");
-  }
-}
-
 /** A record of an org live stream (the feed), as `raw` readers yield it. */
-export type RawItem = { kind: "record"; seq: number; timestamp: number; body: string };
+export type RawItem = { kind: "record"; seq: number; timestamp: number; headers: [string, string][]; body: string };
 
 /** What the Worker's token routes return: a read-only token for one stream, its records URL, and the stream's aegis-256 key. */
 export type ReadGrant = { token: string; url: string; expiresAt: number; encryptionKey?: string | null };
@@ -62,7 +42,7 @@ const authHeaders = (g: ReadGrant): Record<string, string> => ({
 async function s2Error(res: Response, what: string) {
   const body = (await res.json().catch(() => ({}))) as { code?: string } | null;
   const code = body?.code ?? `http_${res.status}`;
-  return new S2Error(res.status, code, `s2 ${what}: ${res.status} ${code}`);
+  return new S2Error(res.status, code, `s2 ${what}: ${res.status} ${code}`, body);
 }
 
 /** A signal that aborts after `ms`, without `AbortSignal.timeout` (React Native's AbortController has none). */
@@ -130,7 +110,7 @@ export class StreamReader {
   }
 
   get resume() {
-    return this.assembler.resume;
+    return this.opts.raw ? { seq: this.rawSeq, bseq: 0 } : this.assembler.resume;
   }
 
   /** Drops the current connection as a network failure would; `items()` reconnects from the last seq_num. */
@@ -142,23 +122,23 @@ export class StreamReader {
     if (r.seq_num <= this.rawSeq) return null;
     this.rawSeq = r.seq_num;
     if (isCommandRecord(r)) return null;
-    return { kind: "record", seq: r.seq_num, timestamp: r.timestamp, body: r.body ?? "" };
+    return { kind: "record", seq: r.seq_num, timestamp: r.timestamp, headers: r.headers ?? [], body: r.body ?? "" };
   }
 
-  async *items(signal?: AbortSignal): AsyncGenerator<TranscriptItem | RawItem> {
+  async *items(signal?: AbortSignal): AsyncGenerator<SessionItem | RawItem> {
     const f = this.opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
     const refreshBefore = this.opts.refreshBeforeMs ?? 30_000;
     const maxConn = this.opts.maxConnectionMs ?? 10 * 60_000;
-    let grant: ReadGrant | null = null;
     open.add(this);
     try {
-      yield* this.loop(f, refreshBefore, maxConn, grant, signal);
+      yield* this.loop(f, refreshBefore, maxConn, signal);
     } finally {
       open.delete(this);
     }
   }
 
-  private async *loop(f: typeof fetch, refreshBefore: number, maxConn: number, grant: ReadGrant | null, signal?: AbortSignal): AsyncGenerator<TranscriptItem | RawItem> {
+  private async *loop(f: typeof fetch, refreshBefore: number, maxConn: number, signal?: AbortSignal): AsyncGenerator<SessionItem | RawItem> {
+    let grant: ReadGrant | null = null;
     while (!signal?.aborted) {
       if (!grant || grant.expiresAt - Date.now() < refreshBefore) {
         grant = await this.opts.grant();
@@ -193,7 +173,7 @@ export class StreamReader {
   private failures = 0;
 
   /** One SSE read from the last seq_num, until s2 ends it or it is aborted (dropped, refreshing, closed). */
-  private async *read(f: typeof fetch, grant: ReadGrant, conn: AbortController): AsyncGenerator<TranscriptItem | RawItem> {
+  private async *read(f: typeof fetch, grant: ReadGrant, conn: AbortController): AsyncGenerator<SessionItem | RawItem> {
     const { signal } = conn;
     const start = this.lastSeq < 0 && this.opts.fromTimestamp !== undefined ? `timestamp=${this.opts.fromTimestamp}` : `seq_num=${this.lastSeq + 1}`;
     const dial = setTimeout(() => conn.abort(new Error("s2 connection timed out")), this.opts.connectTimeoutMs ?? 15_000);
@@ -224,13 +204,13 @@ export class StreamReader {
     }
   }
 
-  private *records(records: SequencedRecord[]): Generator<TranscriptItem | RawItem> {
+  private *records(records: SequencedRecord[]): Generator<SessionItem | RawItem> {
     for (const r of records) {
       if (this.opts.raw) {
         const item = this.raw(r);
         if (item) yield item;
       } else {
-        for (const item of this.assembler.push(r)) if (item.kind !== "ret") yield item;
+        yield* this.assembler.push(r);
       }
     }
   }

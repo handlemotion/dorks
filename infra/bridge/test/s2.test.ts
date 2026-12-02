@@ -1,7 +1,8 @@
 import type { CommandEntry } from "../src/transport";
 import type { FromBridge } from "@dorks/shared";
+import { S2 } from "@dorks/shared/s2";
+import { BridgeWriter } from "@dorks/shared/s2Writer";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { S2 } from "../src/s2/s2";
 import { S2Transport } from "../src/s2/transport";
 import { FakeS2, ACCOUNT_URL, BASIN_URL, ROOT } from "./fixtures/fake-s2";
 import { StandInWorker } from "./fixtures/s2-worker";
@@ -44,6 +45,46 @@ function setup() {
 const ack = (id: string): FromBridge => ({ t: "ack", id });
 const ev = (bseq: number, raw: unknown): FromBridge => ({ t: "event", bseq, raw });
 const echoes = (items: { kind: string }[]) => items.filter((i): i is { kind: "command"; cid: string } & typeof i => i.kind === "command").map((i) => (i as unknown as { cid: string }).cid);
+
+it("keeps appends in order when producers wait for an in-flight batch to free queue capacity", async () => {
+  const fake = new FakeS2();
+  let markStarted!: () => void;
+  let unblock!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const release = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
+  let firstAppend = true;
+  const s2 = new S2({
+    token: ROOT,
+    basin: "basin",
+    basinUrl: BASIN_URL,
+    fetch: async (url, init) => {
+      if (init?.method === "POST" && firstAppend) {
+        firstAppend = false;
+        markStarted();
+        await release;
+      }
+      return fake.fetch(url, init);
+    },
+  });
+  await s2.ensureStream("events", {});
+  const writer = await BridgeWriter.open({ s2, streams: { events: "events", commands: "commands" }, fence: "", maxQueueBytes: 16 });
+  const append = (bseq: number) => writer.append([{ bseq, body: `event ${bseq}` }]);
+
+  const first = append(1);
+  await started;
+  const second = append(2);
+  const third = append(3);
+  const fourth = first.then(() => append(4));
+  unblock();
+  await Promise.all([first, second, third, fourth, writer.flush()]);
+
+  const { records } = await s2.read("events", { seqNum: 0 });
+  expect(records.map((record) => record.body)).toEqual(["event 1", "event 2", "event 3", "event 4"]);
+});
 
 describe("S2Transport", () => {
   it("acks out of order, survives a crash with nothing lost or echoed twice, and fences the old bridge out", async () => {

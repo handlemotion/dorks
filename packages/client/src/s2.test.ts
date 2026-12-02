@@ -1,6 +1,6 @@
 import { Assembler, type SequencedRecord } from "@dorks/shared/s2Records";
 import { expect, it } from "vite-plus/test";
-import { StreamReader } from "./s2.ts";
+import { StreamReader } from "@dorks/shared/s2Reader";
 
 // The cloud transcript's one guarantee: whatever drops, the app sees every event once, in order, big ones whole.
 it("reads a session's events across dropped connections: each once, in order, resends skipped, parts joined", async () => {
@@ -35,7 +35,7 @@ it("reads a session's events across dropped connections: each once, in order, re
       ["id", "call"],
     ],
     "{}",
-  ); // a file call's answer is not a transcript item
+  ); // a file call's answer is yielded as its own record
   part(21, 0, "A"); // the bridge crashed after the first part, then resent the event whole
   part(21, 0, "A");
   part(21, 1, "B");
@@ -62,10 +62,10 @@ it("reads a session's events across dropped connections: each once, in order, re
   const reader = new StreamReader({ fetch: fake, grant: async () => ({ token: "t", url: "https://b.s2.dev/v1/streams/s/records", expiresAt: Date.now() + 600_000 }) });
   const got: string[] = [];
   for await (const item of reader.items()) {
-    got.push(item.body);
-    if (got.length === 22) break;
+    got.push(item.kind === "ret" ? item.cid : item.body);
+    if (got.length === 23) break;
   }
-  expect(got).toEqual([...Array.from({ length: 20 }, (_, i) => `e${i + 1}`), "ABC", "e22"]);
+  expect(got).toEqual([...Array.from({ length: 20 }, (_, i) => `e${i + 1}`), "call", "ABC", "e22"]);
   expect(starts).toEqual([0, 4, 8, 12, 16, 20, 24]); // each reconnect resumes right after the last record read
 });
 

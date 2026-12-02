@@ -1,10 +1,10 @@
 import { appError, commandFrame, httpProof, skillBundle, type AppErrorCode, type FromBridge, type PrRef, type ToBridge } from "@dorks/shared";
+import { S2 } from "@dorks/shared/s2";
+import type { Command } from "@dorks/shared/s2Records";
+import { BridgeWriter, FencedError } from "@dorks/shared/s2Writer";
 import type { CallHandler, CommandEntry, PushResult, Transport } from "../transport";
 import { errTag, type Log } from "../redact";
 import { SessionNormalizer, type StateFrame } from "./normalize";
-import type { Command } from "@dorks/shared/s2Records";
-import { S2 } from "./s2";
-import { BridgeWriter, FencedError } from "./writer";
 
 // The bridge's backend for a cloud org (Teams, Cloud): no server dials this box. The bridge appends the session's transcript to s2
 // itself, tails its commands from s2, and calls the stateless Worker over HTTPS for everything else (docs/architecture.md, "Cloud
@@ -12,7 +12,7 @@ import { BridgeWriter, FencedError } from "./writer";
 //
 //   connect            POST /v1/bridge/:id/connect -> a grant: s2 token (1 h), fencing token, streams, encryption key. Every
 //                      connect fences out the previous bridge of this session; afterBridgeSeq is the last bseq in the stream.
-//   push (events)      normalized here into client events and appended to `events`, fenced and exactly once (writer.ts)
+//   push (events)      normalized here into client events and appended to `events`, fenced and exactly once (@dorks/shared/s2Writer)
 //   push (the rest)    POST /v1/bridge/:id/state {frames}: ready, ack, agent_exited, flushed, title, models, ... plus the
 //                      session id, turn boundaries and preview derived from the stream (normalize.ts). Acks also append the
 //                      command's echo to `events`: the commit point.
@@ -26,6 +26,8 @@ import { BridgeWriter, FencedError } from "./writer";
 // leaves the box. A refusal is an AppError body ({code, message}): `forbidden` stops the bridge, `sleeping` exits it.
 
 const RPC_TIMEOUT_MS = 60_000;
+/** Let an s2 call run this long beyond its own long-poll wait. */
+const S2_TIMEOUT_MS = 30_000;
 // Leave time to reply inside the local credential socket’s 15 s deadline.
 const GH_TOKEN_TIMEOUT_MS = 10_000;
 /** Renew the s2 token this long before it expires. */
@@ -130,7 +132,7 @@ export class S2Transport implements Transport {
   connect = async () => {
     const g = await this.worker<BridgeGrant>("connect");
     this.stopTail();
-    const s2 = new S2({ token: g.token, basin: g.basin, basinUrl: g.basinUrl, encryptionKey: g.encryptionKey ?? undefined, fetch: this.o.s2Fetch });
+    const s2 = new S2({ token: g.token, basin: g.basin, basinUrl: g.basinUrl, encryptionKey: g.encryptionKey ?? undefined, fetch: this.o.s2Fetch, requestTimeoutMs: S2_TIMEOUT_MS });
     const w = await BridgeWriter.open({ s2, streams: g.streams, fence: g.fence, refreshToken: () => this.renew() });
     this.writer = w;
     this.reconnecting = false;

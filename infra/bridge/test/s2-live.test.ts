@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
-import { S2, S2Error } from "../src/s2/s2";
+import { S2, S2Error } from "@dorks/shared/s2";
 import { header } from "@dorks/shared/s2Records";
 import { StandInWorker } from "./fixtures/s2-worker";
 import { builtCli, FAKE_CLAUDE, sleep, tmp, waitFor } from "./helpers";
@@ -21,7 +21,7 @@ const SECRET = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.t
 
 describe.skipIf(!token || !basin)("a real bridge on real s2", () => {
   const session = `sess-${Date.now().toString(36)}`;
-  const admin = new S2({ token: token!, basin: basin! });
+  const admin = new S2({ token: token!, basin: basin!, requestTimeoutMs: 30_000 });
   // A throwaway KEK: the dev basin is aegis-256, so every append and read needs the session's key.
   const worker = new StandInWorker({ admin, org: "e2e-bridge", session, secret: SECRET, kek: SECRET.slice(0, 32), tokenTtlMs: 120_000, configureOnConnect: true });
   const children: ChildProcess[] = [];

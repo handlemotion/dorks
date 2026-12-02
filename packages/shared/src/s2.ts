@@ -1,8 +1,6 @@
-// Ported from handlemotion/dorks-cloud src/realtime @ df775f3 (s2.ts), unchanged apart from this line: keep the two in step.
-// A small s2.dev REST client (https://s2.dev/docs/api/protocol): fetch only, so it runs in the Worker, in Node (the bridge, the
-// e2e script) and in clients. Record headers and bodies are UTF-8 strings (`s2-format: raw`); everything we write is JSON text.
+// The s2.dev REST client used by the Worker and bridge. Record headers and bodies are UTF-8 strings (`s2-format: raw`).
 
-import type { AppendRecord, SequencedRecord } from "@dorks/shared/s2Records";
+import { byteLength, type AppendRecord, type SequencedRecord } from "./s2Records.ts";
 
 export type S2Config = {
   token: string;
@@ -12,6 +10,8 @@ export type S2Config = {
   /** Default https://{basin}.b.s2.dev/v1; "{basin}" is replaced. */
   basinUrl?: string;
   fetch?: typeof fetch;
+  /** Optional request deadline in milliseconds, in addition to the server's wait on long polls. */
+  requestTimeoutMs?: number;
   /** Base64 32-byte key for streams created under a basin with a `stream_cipher` (sent as s2-encryption-key on appends and reads). */
   encryptionKey?: string;
 };
@@ -77,9 +77,6 @@ export class S2Error extends Error {
 
 const enc = encodeURIComponent;
 
-/** How long one s2 call may take, beyond a long poll's `wait`. */
-const REQUEST_TIMEOUT_MS = 30_000;
-
 export class S2 {
   readonly cfg: S2Config;
   constructor(cfg: S2Config) {
@@ -108,19 +105,23 @@ export class S2 {
 
   async request<T>(url: string, init: RequestInit = {}): Promise<T> {
     const f = this.cfg.fetch ?? fetch;
-    // A half-open connection must not hold an append or the command tail for minutes: every call gets a deadline (a long poll's
-    // own `wait` plus margin, passed in by the caller), on top of the caller's stop signal.
-    const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS + (Number(new URL(url).searchParams.get("wait")) || 0) * 1000);
+    let signal = init.signal;
+    if (this.cfg.requestTimeoutMs !== undefined) {
+      const waitMs = (Number(new URL(url).searchParams.get("wait")) || 0) * 1000;
+      const deadline = AbortSignal.timeout(this.cfg.requestTimeoutMs + waitMs);
+      signal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    }
+    const headers = new Headers({
+      authorization: `Bearer ${this.cfg.token}`,
+      "content-type": "application/json",
+      "s2-format": "raw",
+      ...(this.cfg.encryptionKey && url.startsWith(this.basinUrl) ? { "s2-encryption-key": this.cfg.encryptionKey } : {}),
+    });
+    new Headers(init.headers).forEach((value, name) => headers.set(name, value));
     const res = await f(url, {
       ...init,
-      signal: init.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
-      headers: {
-        authorization: `Bearer ${this.cfg.token}`,
-        "content-type": "application/json",
-        "s2-format": "raw",
-        ...(this.cfg.encryptionKey && url.startsWith(this.basinUrl) ? { "s2-encryption-key": this.cfg.encryptionKey } : {}),
-        ...init.headers,
-      },
+      signal,
+      headers,
     });
     const text = await res.text();
     let body: any = undefined;
@@ -244,13 +245,13 @@ export class S2 {
     }
   }
 
-  async checkTail(stream: string): Promise<Position> {
-    return (await this.request<{ tail: Position }>(`${this.recordsUrl(stream)}/tail`)).tail;
+  async checkTail(stream: string, signal?: AbortSignal): Promise<Position> {
+    return (await this.request<{ tail: Position }>(`${this.recordsUrl(stream)}/tail`, { signal })).tail;
   }
 
   /** Sets the stream's fencing token (a `fence` command record; needs the `fence` op). Later appends carrying another token get 412. */
   fence(stream: string, token: string, cond: { fencingToken?: string } = {}) {
-    if (new TextEncoder().encode(token).length > 36) throw new Error("s2 fencing tokens are at most 36 bytes");
+    if (byteLength(token) > 36) throw new Error("s2 fencing tokens are at most 36 bytes");
     return this.append(stream, [{ headers: [["", "fence"]], body: token }], cond);
   }
 }

@@ -1,7 +1,7 @@
 import { checkHttpProof, type ToBridge } from "@dorks/shared";
+import { S2 } from "@dorks/shared/s2";
 import { createServer, type Server } from "node:http";
 import { Assembler, type SessionItem } from "@dorks/shared/s2Records";
-import { S2 } from "../../src/s2/s2";
 
 // A stand-in for the cloud Worker's bridge endpoints (connect, token, state, rpc; handlemotion/dorks-cloud builds the real ones),
 // doing on s2 exactly what its src/realtime does: ensure the session's streams, fence events with a fresh UUID on every connect,
