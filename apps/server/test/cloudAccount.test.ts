@@ -159,7 +159,10 @@ describe("cloud account", () => {
     expect(await (await call("GET", "/api/cloud/orgs/o1/api/dorks")).json()).toEqual([{ id: "hosted-session" }]);
     expect((await call("GET", "/api/dorks")).status).toBe(404);
     expect((await call("POST", "/api/dorks", {})).status).toBe(404);
-    expect((await call("PUT", "/api/settings", {})).status).toBe(404);
+    expect((await call("PUT", "/api/settings", { localAlwaysAllow: true })).status).toBe(200);
+    expect(await (await call("GET", "/api/settings")).json()).toMatchObject({ localAlwaysAllow: true });
+    expect((await call("PUT", "/api/settings", { localAlwaysAllow: false, sleepMinutes: 30 })).status).toBe(400);
+    expect(await (await call("GET", "/api/settings")).json()).toMatchObject({ localAlwaysAllow: true });
     expect((await call("POST", "/api/cloud/pair-mac", { orgId: "o1" })).status).toBe(404);
     expect((await call("GET", "/api/cloud/servers/m1/api/dorks")).status).toBe(404);
 
