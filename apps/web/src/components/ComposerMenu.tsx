@@ -85,7 +85,7 @@ export function useMentions(provider: string, dorkId?: string, commands?: AgentC
   return useMemo(() => {
     const skills = (installed ?? []).map((s) => s.name)
     const offered = commands?.length ? commands : (installed ?? []).map((s) => ({ name: s.name, description: s.description }))
-    return { ...(provider === 'claude' || provider === 'codex' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}), ...(chats.length ? { chats } : {}) }
+    return { ...(provider === 'claude' || provider === 'codex' || provider === 'devin' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}), ...(chats.length ? { chats } : {}) }
   }, [provider, dorkId, commands, installed, searchFiles, chats])
 }
 

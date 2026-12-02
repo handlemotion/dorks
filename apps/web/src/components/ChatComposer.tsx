@@ -26,14 +26,15 @@ import { PHONE_COMPOSER_OUTLINE, PhoneComposerActions } from './PhoneComposerAct
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@dorks/ui/sheet'
 import { rememberEffort, startingEffort } from '../lib/effort'
 
-export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity'
+export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin'
 
-const AGENT_NAMES: Record<AgentProvider, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' }
+const AGENT_NAMES: Record<AgentProvider, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin' }
 
 export function ProviderIcon({ provider }: { provider: AgentProvider }) {
   // Each agent's own mark (svgl): Claude, Codex, OpenCode and Antigravity.
   if (provider === 'opencode') return <Logo {...LOGOS.opencode} className="size-3.5 rounded-[2px]" />
   if (provider === 'antigravity') return <Logo {...LOGOS.antigravity} className="size-3.5" />
+  if (provider === 'devin') return <Logo {...LOGOS.devin} className="size-3.5 dark:invert" />
   if (provider === 'codex') return <Logo {...LOGOS.codex} className="size-3.5" />
   return <Logo {...LOGOS.claude} className="size-3.5" />
 }
@@ -44,6 +45,7 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
  * OpenCode's logo is a frame on a tile, so only the frame is kept.
  */
 function MutedMark({ provider, model }: { provider: AgentProvider; model?: string }) {
+  if (provider === 'devin') return <Logo {...LOGOS.devin} className="me-0.5 size-3.5 shrink-0 opacity-60 dark:invert" />
   const gpt = provider === 'codex' && !!model
   const Mark = provider === 'codex' ? (gpt ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
   return (
@@ -496,6 +498,7 @@ const CURATED: ModelEntry[] = [
   // Antigravity's effort is part of the slug: these name the family, and `curated` fills in the effort it starts at.
   { key: 'antigravity:gemini-4-carbon', provider: 'antigravity', model: 'gemini-4-carbon', name: 'Gemini Carbon' },
   { key: 'antigravity:gemini-4-neon', provider: 'antigravity', model: 'gemini-4-neon', name: 'Gemini Neon' },
+  { key: 'devin:default', provider: 'devin', name: 'Devin' },
   { key: 'claude:sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet 5.5' },
   { key: 'codex:gpt-6.2-astra', provider: 'codex', model: 'gpt-6.2-astra', name: 'GPT Astra 6.2' },
 ]
@@ -605,7 +608,7 @@ function ownModels(provider: AgentProvider, choices: AgentModelChoice[], short: 
   const all = { ...catalog, [provider]: choices }
   const entries = reported.map((c): ModelEntry => {
     const base: ModelEntry = { key: `${provider}:${c.model}`, provider, model: c.model, ...(provider === 'claude' ? { name: modelLabel(c) } : splitDetail(c.name || c.model)) }
-    if (provider === 'antigravity' || provider === 'opencode') return base
+    if (provider === 'antigravity' || provider === 'opencode' || provider === 'devin') return base
     const effort = provider === 'codex' ? startingEffort('codex', c.model, c.efforts.length ? [...c.efforts] : CODEX_EFFORTS) : effortFor(base, all)
     return effort ? { ...base, detail: effortName(effort) } : base
   })
@@ -696,14 +699,15 @@ function effortChoice(
       },
     }
   }
-  const efforts: string[] = [...(choices.find((c) => c.model === (models.model ?? DEFAULT))?.efforts ?? [])]
+  const efforts: string[] = [...(choices.find((c) => c.model === (models.model ?? (provider === 'devin' ? models.active?.model : DEFAULT)))?.efforts ?? [])]
   if (!efforts.length) return undefined
   return {
     efforts,
     effort: models.effort ?? active?.effort,
     set: (e: string) => {
-      rememberEffort('claude', models.model ?? DEFAULT, e)
-      models.onChange(models.model, e, !!models.fast)
+      const model = models.model ?? (provider === 'devin' ? models.active?.model : undefined)
+      rememberEffort(provider, model ?? DEFAULT, e)
+      models.onChange(model, e, !!models.fast)
     },
   }
 }
@@ -851,6 +855,7 @@ function ModelControls({
   codexEnabled,
   openCodeEnabled,
   antigravityEnabled,
+  devinEnabled,
   picker,
   agentLabel,
   isNewSession,
@@ -863,6 +868,7 @@ function ModelControls({
   codexEnabled?: boolean
   openCodeEnabled?: boolean
   antigravityEnabled?: boolean
+  devinEnabled?: boolean
   picker?: ModelPicker
   agentLabel?: string
   isNewSession: boolean
@@ -873,13 +879,13 @@ function ModelControls({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { models, choices, active, label, fastOffered, fast } = modelMenuState(provider, picker, agentLabel)
-  const enabled: Record<AgentProvider, boolean> = { claude: true, codex: !!codexEnabled, opencode: openCodeEnabled !== false, antigravity: antigravityEnabled !== false }
+  const enabled: Record<AgentProvider, boolean> = { claude: true, codex: !!codexEnabled, opencode: openCodeEnabled !== false, antigravity: antigravityEnabled !== false, devin: !!devinEnabled }
   const isCurrent = modelSelection(provider, models, choices, active)
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
   const thinking = phoneThinking(phone, effortNow)
-  const short = curated(geminiKnown(provider, choices, catalog))
+  const short = curated(geminiKnown(provider, choices, catalog)).filter((entry) => entry.provider !== 'devin' || devinEnabled || provider === 'devin')
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
   const q = query.trim().toLowerCase()
@@ -1039,6 +1045,7 @@ export function Composer({
   codexEnabled,
   openCodeEnabled,
   antigravityEnabled,
+  devinEnabled,
   onStop,
   onQueue,
   queued,
@@ -1090,6 +1097,7 @@ export function Composer({
   openCodeEnabled?: boolean
   /** Antigravity signs in with the shared secret `ANTIGRAVITY_OAUTH_TOKEN` (or `GEMINI_API_KEY`); a missing one shows up in the thread. */
   antigravityEnabled?: boolean
+  devinEnabled?: boolean
   /** Set while the agent is working: the main button becomes Stop (or Steer now, with something to send). */
   onStop?: () => void
   /** ⌘ Enter (Ctrl Enter): queue the message for when the agent's turn ends, like `onSubmit` otherwise. Without it ⌘ Enter sends. */
@@ -1156,6 +1164,7 @@ export function Composer({
       codexEnabled={codexEnabled}
       openCodeEnabled={openCodeEnabled}
       antigravityEnabled={antigravityEnabled}
+      devinEnabled={devinEnabled}
       picker={picker}
       agentLabel={agentLabel}
       isNewSession={isNewSession}

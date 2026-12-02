@@ -5,7 +5,7 @@ import { Button } from '@dorks/ui/button'
 import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 import { AntigravitySignIn, CodexSignIn } from '../AntigravitySignIn'
-import { SettingsGroup, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SETTINGS_TONE, SettingsStatus, useSettingsForm } from './kit'
+import { SettingsGroup, SettingsGroupBody, SettingsInputRow, SettingsRow, SettingsSection, SettingsSections, SETTINGS_TONE, SettingsStatus, useSettingsForm } from './kit'
 
 // Settings › Connections: the accounts the workspace's agents work with. AI accounts (a Claude token, Codex's ChatGPT sign-in,
 // Antigravity's Google sign-in) and Boat, where sessions run (GitHub is the Dorks Agents app's installations, on Settings ›
@@ -40,6 +40,7 @@ function AiAccounts({ settings }: { settings: Settings }) {
         <SettingsRow label="Codex" description={signedIn(!!settings.codexAccount, settings.codexAccount?.email)} control={<CodexSignIn settings={settings} signOut />} />
         <SettingsRow label="Antigravity" description={signedIn(!!settings.antigravityToken)} control={<AntigravitySignIn settings={settings} signOut />} />
       </SettingsGroup>
+      {settings.devinAvailable && <DevinAccount connected={!!settings.devinReady} />}
       <SettingsGroup label="claude token">
         <SettingsInputRow
           id="claude-token"
@@ -53,6 +54,62 @@ function AiAccounts({ settings }: { settings: Settings }) {
         />
       </SettingsGroup>
     </SettingsSection>
+  )
+}
+
+function DevinAccount({ connected }: { connected: boolean }) {
+  const { actions } = useDorksClient()
+  const [file, setFile] = useState<File>()
+  const [inputKey, setInputKey] = useState(0)
+  const signOut = usePending()
+  const reset = () => {
+    setFile(undefined)
+    setInputKey((key) => key + 1)
+  }
+  useSettingsForm('devin-credentials', {
+    dirty: !!file,
+    save: async () => {
+      if (!file) return
+      if (file.size > 16 * 1024) throw new Error('Choose a Devin credentials.toml file under 16 KB.')
+      const credentials = (await file.text()).trim()
+      if (!credentials) throw new Error('The Devin credentials file is empty.')
+      await actions.updateSettings({ devinCredentials: credentials })
+      reset()
+    },
+    reset,
+  })
+  return (
+    <SettingsGroup label="Devin account">
+      <SettingsRow
+        label="Devin"
+        description={connected ? 'CLI credentials saved' : 'Not connected'}
+        control={
+          connected && (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={signOut.pending}
+              onClick={() =>
+                void signOut.run(async () => {
+                  await actions.updateSettings({ devinCredentials: '' })
+                  reset()
+                })
+              }
+            >
+              Sign out
+            </Button>
+          )
+        }
+      />
+      <SettingsInputRow key={inputKey} id="devin-credentials" label="Devin Credentials" type="file" accept=".toml" onChange={(e) => setFile(e.target.files?.[0])} />
+      <SettingsGroupBody>
+        <p>
+          Run <code>devin auth login</code> and choose <code>credentials.toml</code> from <code>~/.local/share/devin</code> for cloud sessions. Local sessions use your CLI sign-in directly.
+        </p>
+      </SettingsGroupBody>
+      <SettingsStatus error={signOut.error} />
+    </SettingsGroup>
   )
 }
 

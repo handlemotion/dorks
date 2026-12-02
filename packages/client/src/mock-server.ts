@@ -373,6 +373,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const settings: Settings = {
     claudeToken: !!opts.configured,
     antigravityToken: false,
+    devinAvailable: true,
+    devinReady: false,
     antigravityReady: false,
     // What `agy models` lists for a Google AI plan (apps/server's refreshAntigravityModels), shown once signed in.
     antigravityModels: [],
@@ -813,6 +815,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /** Why a new session cannot start yet, or null when it can. */
   const cannotCreate = (provider: Dork["provider"]): string | null => {
+    if (provider === "devin" && !settings.devinReady) return "Connect Devin in Settings › Connections.";
     if (!settings.boatKey || !settings.baseSnapshotId || !settings.github.configured) return "Finish setup (Boat, base snapshot, GitHub) before creating a session.";
     if (provider === "claude" && !settings.claudeToken) return "Add a Claude token first.";
     if (provider === "antigravity" && !settings.antigravityReady) return "Connect Antigravity first: sign in with Google in Settings.";
@@ -827,7 +830,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const message = str(body.message)?.trim();
     if (!(mode !== "code" && !repo) && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail(res, "invalid", "repo must look like owner/name");
     if (!message) return fail(res, "invalid", "message is required");
-    const provider = body.provider === "codex" || body.provider === "opencode" || body.provider === "antigravity" ? body.provider : "claude";
+    const provider = body.provider === "codex" || body.provider === "opencode" || body.provider === "antigravity" || body.provider === "devin" ? body.provider : "claude";
     const blocked = cannotCreate(provider);
     if (blocked) return fail(res, "onboarding_incomplete", blocked);
     const id = addDork({ ...body, repo, message, provider });
@@ -1377,6 +1380,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /** Applies a settings PUT; returns an error message when the body is rejected. */
   const saveSettings = (body: Record<string, unknown>): string | null => {
+    if (typeof body.devinCredentials === "string") settings.devinReady = !!body.devinCredentials.trim();
     if (typeof body.antigravityToken === "string") {
       settings.antigravityToken = settings.antigravityReady = body.antigravityToken !== "";
       settings.antigravitySignIn = settings.antigravityToken ? null : { state: "signed_out" };

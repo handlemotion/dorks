@@ -7,6 +7,8 @@ bridge bundle (`pnpm --filter @dorks/bridge build`) and `boat-install.sh` to a b
 dorks-cloud's `test/runtime/snapshot-pin.test.ts` fails when its pin of this repository moves without a new snapshot. `boat-install.sh` also
 records `DORKS_BUNDLE_ID` (when set) in `/usr/local/share/dorks-bundle-id`.
 
+Devin sessions install a checksum-verified Devin CLI into their box on first use when the image does not already have it.
+
 A box runs the bridge its image holds, so a bridge change reaches cloud sessions with the next snapshot. Sandboxes that already exist
 keep their filesystem; only new ones pick up a new snapshot. Local sessions on the Mac do not use it.
 

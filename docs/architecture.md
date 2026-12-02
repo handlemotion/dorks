@@ -269,7 +269,23 @@ Every agent speaks Claude Code's stream-json to the bridge's core; the other ada
 | Tool calls | as they are | mapped onto Claude's names (`Bash`, `Edit`/`Write` with the diff, `WebSearch`, `mcp__server__tool`, the plan as `TodoWrite`) |
 | Secure inputs | `PreToolUse` fills a secure-input reference in a tool's input ([secure inputs](secure-inputs.md)) | not available: Codex cannot rewrite a tool's input from outside |
 
-All four harnesses use the Dorks MCP `ask_user` tool for clarification. A call publishes a question card through the existing
+Devin runs Cognition's `devin acp` over ACP v1 on stdio. The bridge opens or loads a session, translates text,
+images, plans and tool updates, and publishes the session's models, thinking levels and slash commands. A user message
+or PR notification can join a running turn when the CLI advertises concurrent prompts. The bridge waits for every
+prompt response before it applies the done gates once. Cancellation uses `session/cancel`.
+
+Devin receives Dorks' MCP server and the workspace servers in `session/new` or `session/load`. Its native
+SessionStart, PreToolUse and PostToolUse hooks call the same bridge hooks as Claude Code. The bridge applies Stop
+at the ACP prompt boundary and uses a separate summarizer session for titles and verification. Standing instructions
+and synced skills use Devin's native config directory inside the session state directory. See the [Devin ACP command
+reference](https://docs.devin.ai/cli/reference/commands#devin-acp) and [hook reference](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks).
+
+A local Devin session uses the owner's existing CLI login. A personal cloud workspace stores the CLI's
+`credentials.toml` as an encrypted workspace setting, returned only in a Devin cloud bridge's `configure`.
+The bridge installs the pinned CLI in its state directory if the sandbox has no Devin CLI and writes the
+credential file with mode 0600. A new base snapshot or rebuilt custom image needs the Devin-capable bridge.
+
+All harnesses use the Dorks MCP `ask_user` tool for clarification. A call publishes a question card through the existing
 tool transcript and returns immediately. Cards contain multiple-choice questions. Agents ask open-ended questions in chat. The user can choose an option, skip a question, or reply
 directly in chat. Card submissions carry their reference and question text in an ordinary chat message. A direct reply settles
 the latest open card.

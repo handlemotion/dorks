@@ -13,7 +13,7 @@ export function WorkspaceSetup({ settings }: { settings: Settings }) {
   const { actions } = client;
   const { org } = useWorkspace();
   const canManage = org?.role?.split(",").some((role) => ["admin", "owner"].includes(role.trim()));
-  const missingAgent = !settings.claudeToken && !settings.codexAccount && !settings.antigravityReady;
+  const missingAgent = ![settings.claudeToken, settings.codexAccount, settings.antigravityReady, settings.devinReady].some(Boolean);
   const needsSetup = !settings.boatKey || missingAgent;
   const setup = useAction(async () => {
     const boat = !settings.boatKey ? await actions.signInBoat() : null;
