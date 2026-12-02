@@ -1,5 +1,33 @@
 # @dorks/desktop
 
+## 0.30.0
+
+### Minor Changes
+
+- [#528](https://github.com/handlemotion/dorks/pull/528) [`9388854`](https://github.com/handlemotion/dorks/commit/93888543f2e1655c4594cb6288515a050d8f8cf2) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Local sessions run on your Mac again: start one with Local in the new-session menu, and its agent works on this Mac with your own Claude Code, Codex or Antigravity login.
+
+- [#521](https://github.com/handlemotion/dorks/pull/521) [`569995d`](https://github.com/handlemotion/dorks/commit/569995d2ba8a5a1ded8bffa075b7624c5f6e182f) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Start a side chat from the right-hand tab picker in Claude Code, Codex, and OpenCode sessions. Side chats inherit the main chat’s context and keep their replies and follow-ups in their own tabs.
+
+  Send `/btw <question>` from the main composer to start a side chat with that question.
+
+  Conversation headers fade over scrolling messages, and the chat actions menu sits at the start of the header.
+
+### Patch Changes
+
+- [#527](https://github.com/handlemotion/dorks/pull/527) [`711cecf`](https://github.com/handlemotion/dorks/commit/711cecf304e2ac8d415be8437406f8d78dd91c7c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, the chat title lives in the tab strip. Tabs scroll under the fixed Chats and New tab buttons, and the bar fades into the conversation.
+
+- [#531](https://github.com/handlemotion/dorks/pull/531) [`b8c584d`](https://github.com/handlemotion/dorks/commit/b8c584dfa950d19eb5c46e78e141180358897b92) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - iPhone chat tabs have more even spacing, shorter titles, and circular controls. Pull request headings and rows share a left edge.
+
+- [#535](https://github.com/handlemotion/dorks/pull/535) [`b135250`](https://github.com/handlemotion/dorks/commit/b13525039cc02931da62d6f706381ff3543e2a79) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Sessions keep their GitHub login current: when your GitHub CLI signs in again, running sessions pick up the new login instead of asking you for a token.
+
+- [#532](https://github.com/handlemotion/dorks/pull/532) [`3d8b6b1`](https://github.com/handlemotion/dorks/commit/3d8b6b19eef2ed81b06d3bcd1be5efd38629d337) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Show running subagents under a single chat status row.
+
+- [#534](https://github.com/handlemotion/dorks/pull/534) [`3ca475a`](https://github.com/handlemotion/dorks/commit/3ca475a10abb0a34079c5380bd2862ba6198c4cb) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Progress uses the same to-do list styling as chat. Drag the divider above the list to resize it, and click the divider to reset its height.
+
+- [#522](https://github.com/handlemotion/dorks/pull/522) [`8336e49`](https://github.com/handlemotion/dorks/commit/8336e49e13655831ac819e29cfa32bf73ae83f0c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep to-do cards steady while an agent streams a reply.
+
+  Align Verification steps to the top, stack the graphic on narrow threads, and keep shipping metadata compact.
+
 ## 0.29.3
 
 ### Patch Changes
