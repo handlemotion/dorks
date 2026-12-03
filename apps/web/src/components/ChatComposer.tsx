@@ -352,10 +352,10 @@ function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () =>
   )
 }
 
-/** The send arrow: lucide's ArrowUp is drawn short and sits high at 14px; this one is 16px with the shaft spanning the box, centered on its middle. */
-function SendArrow() {
+/** The send arrow: lucide's ArrowUp is drawn short and sits high at 14px; this one is 16px with the shaft spanning the box, centered on its middle. Lighter on the phone, beside iOS's thin glyphs. */
+function SendArrow({ phone }: { phone: boolean }) {
   return (
-    <svg viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="size-4!">
+    <svg viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth={phone ? 1.5 : 1.75} strokeLinecap="round" strokeLinejoin="round" className="size-4!">
       <path d="M8 13.25V2.75M3.5 7.25 8 2.75l4.5 4.5" />
     </svg>
   )
@@ -392,7 +392,7 @@ function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onSt
       }
     >
       <InputGroupButton type="submit" size="icon-sm" variant="default" className={style} aria-label={label} disabled={!canSend}>
-        {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow />}
+        {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow phone={!!phone} />}
       </InputGroupButton>
     </Tip>
   )

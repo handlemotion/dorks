@@ -2,14 +2,14 @@ import type { Dork, Settings } from "@dorks/client";
 import { useBuilds, useConnection, useDorks, useDorksClient, useGithubRepos, useSettingsState } from "@dorks/client/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Picker, Section, Text as UIText } from "@expo/ui/swift-ui";
+import { HStack, Picker, Section, Text as UIText } from "@expo/ui/swift-ui";
 import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatPage } from "@/components/ChatPage";
 import { ChatTabs } from "@/components/ChatTabs";
 import { WorkspaceSetup } from "@/components/WorkspaceSetup";
 import { Composer } from "@/components/Composer";
-import { BuildMenu, ModelMenu, RepoMenu } from "@/components/ComposerMenus";
+import { BuildMenu, ModelMenu, ProviderMark, RepoMenu } from "@/components/ComposerMenus";
 import { greeting } from "@/lib/format";
 import { type as size, useColors } from "@/lib/theme";
 
@@ -70,6 +70,7 @@ function useNewChatOptions(settings?: Settings) {
       effort={model.effort ?? undefined}
       onChange={(m, e) => setModel({ model: m, effort: e })}
       agent={AGENTS[provider]}
+      provider={provider}
       agentPicker={
         <AgentPicker
           provider={provider}
@@ -92,9 +93,10 @@ function AgentPicker({ provider, devinReady, onChange }: { provider: Agent; devi
         {(Object.keys(AGENTS) as Agent[])
           .filter((choice) => choice !== "devin" || devinReady)
           .map((choice) => (
-            <UIText key={choice} modifiers={[tag(choice)]}>
-              {AGENTS[choice]}
-            </UIText>
+            <HStack key={choice} spacing={10} modifiers={[tag(choice)]}>
+              <ProviderMark provider={choice} />
+              <UIText>{AGENTS[choice]}</UIText>
+            </HStack>
           ))}
       </Picker>
     </Section>

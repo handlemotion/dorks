@@ -2,7 +2,7 @@ import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Button, Host, Image as UIImage, Menu } from "@expo/ui/swift-ui";
-import { accessibilityLabel, background, contentShape, frame, shapes } from "@expo/ui/swift-ui/modifiers";
+import { accessibilityLabel, background, contentShape, font, frame, shapes } from "@expo/ui/swift-ui/modifiers";
 import { SymbolView } from "expo-symbols";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
@@ -125,9 +125,9 @@ export function Composer({
                 label={
                   <UIImage
                     systemName="plus"
-                    size={18}
                     color={c.text}
                     modifiers={[
+                      font({ size: 17, weight: "light" }),
                       frame({ width: ACTION_SIZE, height: ACTION_SIZE }),
                       background(c.fill, shapes.circle()),
                       frame({ width: ACTION_TARGET, height: ACTION_TARGET }),
@@ -185,7 +185,13 @@ function SendButton({ disabled, sending, stopping, onPress, onLongPress }: { dis
         {sending ? (
           <ActivityIndicator size="small" color={c.muted} />
         ) : (
-          <SymbolView name={stopping ? "stop.fill" : "arrow.up"} size={stopping ? 13 : 18} weight="semibold" tintColor={disabled ? c.muted : c.surface} style={disabled ? s.disabledIcon : undefined} />
+          <SymbolView
+            name={stopping ? "stop.fill" : "arrow.up"}
+            size={stopping ? 13 : 17}
+            weight={stopping ? "semibold" : "regular"}
+            tintColor={disabled ? c.muted : c.surface}
+            style={disabled ? s.disabledIcon : undefined}
+          />
         )}
       </View>
     </Pressable>
