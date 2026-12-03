@@ -272,12 +272,13 @@ api.post("/dorks/:id/messages", async (c) => {
   return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name })) ?? c.json({});
 });
 
-// The queue (apps/server services/dorks.ts queueMessage, takeQueued): messages for when the agent's current turn ends, each its own
-// turn, oldest first. The lifecycle releases one at every turn boundary (lifecycle.ts, release_queue). Every change here bumps the
-// session's version, so a transition that read the queue lands only if the queue is still as it read it.
+// The queue (apps/server services/dorks.ts queueMessage, takeQueued, reorderQueue): messages for when the agent's current turn ends,
+// each its own turn, in the queue's order (oldest first unless reordered). The lifecycle releases the first at every turn boundary
+// (lifecycle.ts, release_queue). Every change here bumps the session's version, so a transition that read the queue lands only if
+// the queue is still as it read it.
 export type QueuedMessage = { id: string; text: string; createdAt: number; by?: { id: string; name: string } };
 async function queueOf(env: RuntimeEnv, sessionId: string): Promise<QueuedMessage[]> {
-  const { results } = await env.DB.prepare("select id, text, by_id, by_name, created_at from runtime_queued_messages where session_id = ? order by created_at, rowid")
+  const { results } = await env.DB.prepare("select id, text, by_id, by_name, created_at from runtime_queued_messages where session_id = ? order by position, created_at, rowid")
     .bind(sessionId)
     .all<{ id: string; text: string; by_id: string | null; by_name: string | null; created_at: number }>();
   return results.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at, ...(r.by_id ? { by: { id: r.by_id, name: r.by_name ?? "" } } : {}) }));
@@ -297,11 +298,13 @@ api.post("/dorks/:id/queue", async (c) => {
     const n = (await env.DB.prepare("select count(*) as n from runtime_queued_messages where session_id = ?").bind(row.id).first<{ n: number }>())?.n ?? 0;
     if (n >= MAX_QUEUED_MESSAGES) return fail(429, "limit", `at most ${MAX_QUEUED_MESSAGES} messages can wait in the queue`);
     await claimImages(env, row.org_id, row.id, text);
-    // Only into the session as read: one that went idle meanwhile gets the message now instead (the next attempt).
+    // Only into the session as read: one that went idle meanwhile gets the message now instead (the next attempt). Last in line.
     const [ins] = await env.DB.batch([
       env.DB.prepare(
-        "insert into runtime_queued_messages (id, session_id, org_id, text, by_id, by_name, created_at) select ?, ?, ?, ?, ?, ?, ? where (select version from runtime_sessions where id = ?) = ?",
-      ).bind(crypto.randomUUID(), row.id, row.org_id, text, who.id, who.name, Date.now(), row.id, row.version),
+        `insert into runtime_queued_messages (id, session_id, org_id, text, by_id, by_name, created_at, position)
+           select ?, ?, ?, ?, ?, ?, ?, (select coalesce(max(position), 0) + 1 from runtime_queued_messages where session_id = ?)
+           where (select version from runtime_sessions where id = ?) = ?`,
+      ).bind(crypto.randomUUID(), row.id, row.org_id, text, who.id, who.name, Date.now(), row.id, row.id, row.version),
       env.DB.prepare("update runtime_sessions set version = version + 1 where id = ? and version = ?").bind(row.id, row.version),
     ]);
     if (ins.meta.changes === 1) {
@@ -314,7 +317,52 @@ api.post("/dorks/:id/queue", async (c) => {
   return fail(409, "conflict", "The session kept changing; try again");
 });
 
-/** Takes a message out of the queue; `send` delivers it now instead (steering a running turn). */
+/**
+ * {ids}: puts the queue in this order (the composer's drag handle). Ids no longer queued (one just went out) are skipped, and a
+ * message `ids` leaves out (queued meanwhile) keeps its place after them, so a reorder racing the queue never loses a message.
+ */
+api.put("/dorks/:id/queue", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const { ids } = await readJson<{ ids: unknown }>(c);
+  if (!Array.isArray(ids) || ids.length > 100 || !ids.every((x): x is string => typeof x === "string")) return fail(400, "invalid", "ids must list the queued messages' ids");
+  const env = renv(c);
+  const current = (await queueOf(env, row.id)).map((q) => q.id);
+  const named = ids.filter((qid, i) => current.includes(qid) && ids.indexOf(qid) === i);
+  const order = [...named, ...current.filter((qid) => !named.includes(qid))];
+  await env.DB.batch([
+    ...order.map((qid, i) => env.DB.prepare("update runtime_queued_messages set position = ? where id = ? and session_id = ?").bind(i + 1, qid, row.id)),
+    env.DB.prepare("update runtime_sessions set version = version + 1 where id = ?").bind(row.id),
+  ]);
+  await publishChange(env, row.org_id, row.id);
+  return c.json({});
+});
+
+/**
+ * Send now while a turn runs: the message goes first in the queue and the turn stops, without the Stop's hold, so the stopped turn's
+ * end releases it as the next turn (before the rest of the queue). Steering it in instead would leave it unread until the agent's
+ * next step, which a long command can hold off for minutes. False when no turn was running to stop (it had ended meanwhile).
+ */
+async function sendFirst(c: Context<ApiEnv>, row: Row, qid: string): Promise<boolean | Response> {
+  const env = renv(c);
+  const [moved] = await env.DB.batch([
+    env.DB.prepare("update runtime_queued_messages set position = (select coalesce(min(position), 0) - 1 from runtime_queued_messages where session_id = ?) where id = ? and session_id = ?").bind(
+      row.id,
+      qid,
+      row.id,
+    ),
+    env.DB.prepare("update runtime_sessions set version = version + 1 where id = ?").bind(row.id),
+  ]);
+  if (moved.meta.changes !== 1) return fail(404, "not_found", "that message is no longer queued");
+  const cid = crypto.randomUUID().replaceAll("-", "");
+  const r = await dispatch(env, row.id, { t: "interrupt" }, { command: { cid, body: JSON.stringify({ t: "interrupt", id: cid }), by: c.get("userId") }, sendFirst: qid });
+  return !!r?.effects.includes("interrupt_agent");
+}
+
+/**
+ * Takes a message out of the queue; `send` sends it now instead: while a turn runs it stops it and goes next (sendFirst), otherwise
+ * (the agent starting up, or idle with the queue held by a Stop) it is delivered at once.
+ */
 async function takeQueued(c: Context<ApiEnv>, send: boolean) {
   const row = await sessionOf(c);
   if (!row) return noSession();
@@ -325,11 +373,16 @@ async function takeQueued(c: Context<ApiEnv>, send: boolean) {
     .first<{ text: string; by_id: string | null; by_name: string | null }>();
   if (!q) return fail(404, "not_found", "that message is no longer queued");
   if (send && row.archived) return fail(409, "archived", "This session is archived");
+  if (send && row.state === "working" && realtimeFromEnv(env)) {
+    const stopped = await sendFirst(c, row, qid);
+    if (stopped !== false) return stopped === true ? c.json({}) : stopped;
+  }
   const [del] = await env.DB.batch([
     env.DB.prepare("delete from runtime_queued_messages where id = ? and session_id = ?").bind(qid, row.id),
     env.DB.prepare("update runtime_sessions set version = version + 1 where id = ?").bind(row.id),
   ]);
-  if (del.meta.changes !== 1) return fail(404, "not_found", "that message is no longer queued"); // released or taken meanwhile
+  // Released or taken meanwhile; for a send, the turn that ended under it released it, which is what was asked.
+  if (del.meta.changes !== 1) return send && row.state === "working" ? c.json({}) : fail(404, "not_found", "that message is no longer queued");
   if (send) {
     const refused = await deliverNow(env, (await sessionOf(c)) ?? row, q.text, q.by_id ? { id: q.by_id, name: q.by_name ?? "" } : null);
     if (refused) return refused;

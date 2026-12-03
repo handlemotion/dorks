@@ -36,8 +36,9 @@ type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Att
 
 /**
  * Steering and the queue. While a turn is running (or about to), Enter sends now and steers it; ⌘ Enter (Ctrl Enter) queues the
- * message for when the turn ends. Queued messages show at the top of the composer, each with a grip to reorder it, Send now, and
- * Remove, which takes it back into the composer (`restore`) instead of dropping it.
+ * message for when the turn ends. Queued messages show at the top of the composer, each with a grip to reorder it, Send now (which
+ * stops the running turn so the message goes next), and Remove, which takes it back into the composer (`restore`) instead of
+ * dropping it.
  */
 function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith, restore: (text: string) => void) {
   const { actions } = useDorksClient()
@@ -56,6 +57,7 @@ function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith,
           disabled={action.pending || !canReply}
           onSend={(id) => void action.run(() => actions.takeQueued(dork.id, id, true))}
           onRemove={(q) => void action.run(() => actions.takeQueued(dork.id, q.id, false)).then((ok) => ok && restore(q.text))}
+          onReorder={(ids) => void action.run(() => actions.reorderQueue(dork.id, ids))}
         />
       ) : undefined,
   }

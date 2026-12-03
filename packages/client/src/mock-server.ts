@@ -626,6 +626,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     });
   };
 
+  /** Each dork's latest turn: a turn stopped for the next one (Send now on a queued message) writes nothing more. */
+  const turns = new Map<string, number>();
+
   /**
    * The fake agent: a turn of tool calls and a streamed answer, ending idle. A prompt that mentions "computer" first asks to use it;
    * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "merge" asks to merge its PR at the end.
@@ -657,7 +660,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       return;
     }
     if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
-    const alive = () => dorks.get(dorkId)?.state === "working";
+    const turn = (turns.get(dorkId) ?? 0) + 1;
+    turns.set(dorkId, turn);
+    const alive = () => dorks.get(dorkId)?.state === "working" && turns.get(dorkId) === turn;
     const tool = `tool-${randomUUID().slice(0, 8)}`;
     const msg = `msg-${randomUUID().slice(0, 8)}`;
     const answer = `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
@@ -1000,6 +1005,17 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     [
+      "PUT queue",
+      ({ body, res }, d) => {
+        const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];
+        const queue = d.queue ?? [];
+        const named = ids.flatMap((qid) => queue.filter((q) => q.id === qid));
+        d.queue = [...new Set([...named, ...queue])];
+        broadcast({ t: "dork", dorkId: d.id });
+        return json(res, 200, {});
+      },
+    ],
+    [
       "POST interrupt",
       ({ res }, d) => {
         if (d.state === "working") {
@@ -1327,7 +1343,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return found ? routeComment(c, d, list, found, replies) : fail(c.res, "not_found", "no such comment");
   };
 
-  /** `DELETE /api/dorks/:id/queue/:qid` removes a queued message; `POST …/send` sends it now. */
+  /** `DELETE /api/dorks/:id/queue/:qid` removes a queued message; `POST …/send` sends it now, stopping a running turn for it. */
   const takeQueued = ({ method, res }: Ctx, d: MockDork, qid: string, send: boolean) => {
     if (method !== (send ? "POST" : "DELETE")) return fail(res, "not_found", "Unknown route.");
     const item = d.queue?.find((q) => q.id === qid);
@@ -1335,8 +1351,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     d.queue = d.queue!.filter((q) => q !== item);
     broadcast({ t: "dork", dorkId: d.id });
     if (send) {
-      if (d.state === "working") append(d.id, { type: "user_message", text: item.text });
-      else startTurn(d.id, item.text);
+      if (d.state === "working") append(d.id, { type: "turn_complete", durationMs: 0, outcome: "stopped" });
+      startTurn(d.id, item.text);
     }
     return json(res, 200, {});
   };

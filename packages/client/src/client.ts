@@ -855,11 +855,16 @@ export class DorksClient {
       if (!r.queued) this.events(id).requestTail();
       return r.queued;
     },
-    /** Takes a message out of the queue; `send` sends it now instead, steering the running turn. */
+    /** Takes a message out of the queue; `send` sends it now instead: a running turn stops and the message goes out next. */
     takeQueued: async (id: string, queuedId: string, send: boolean) => {
       await (send ? this.api.sendQueued(id, queuedId) : this.api.removeQueued(id, queuedId));
       this.invalidate(`dork:${id}`);
       if (send) this.events(id).requestTail();
+    },
+    /** Puts the queue in this order (the composer's drag handle). */
+    reorderQueue: async (id: string, ids: string[]) => {
+      await this.api.reorderQueue(id, ids);
+      this.invalidate(`dork:${id}`);
     },
     addComment: async (id: string, input: NewComment) => {
       const r = await this.api.addComment(id, input);
