@@ -1,6 +1,6 @@
 import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { ImageCommentsProvider } from '../../../components/ImageComments'
-import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
 import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
@@ -663,26 +663,22 @@ function Thread({ dorkId }: { dorkId: string }) {
       : undefined
   const previewSession = { id: dorkId, agent: AGENT_NAMES[dork.provider], provider: dork.provider }
   const threadSection = (
-    <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-      {!phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />}
-      <CodexModelForm dork={dork} />
-      {loading ? (
-        <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
-          Loading messages…
-        </p>
-      ) : (
-        <SessionChat
-          dork={dork}
-          compact={phone}
-          onSendSideChat={sideChatCommand.send}
-          // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
-          onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
-          onOpenAgent={inDetails(requestAgent)}
-          onOpenPreview={inDetails(requestPreview)}
-        />
-      )}
-    </section>
+    <ThreadBody
+      dork={dork}
+      phone={phone}
+      loading={loading}
+      tasks={tasks}
+      subscriptions={subscriptions}
+      detailsOpen={detailsOpen}
+      onShowDetails={() => setDetailsOpen(true)}
+      onSendSideChat={sideChatCommand.send}
+      onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
+      onOpenAgent={inDetails(requestAgent)}
+      onOpenPreview={inDetails(requestPreview)}
+    />
   )
+  // The phone's tab bar is its only one: it holds the chat as its first tab and has no hide button.
+  const phoneDetails = phone ? { thread: threadSection, className: 'border-l-0' } : { onClose: () => setDetailsOpen(false) }
   const details =
     !hasDetails || !detailsOpen || (phone && crew) ? undefined : crew ? (
       <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />
@@ -705,10 +701,8 @@ function Thread({ dorkId }: { dorkId: string }) {
           openFile,
           verificationRun,
         }}
-        thread={phone ? threadSection : undefined}
-        className={phone ? 'border-l-0' : undefined}
+        {...phoneDetails}
         threadTitle={dork.title}
-        onClose={phone ? undefined : () => setDetailsOpen(false)}
         onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
         previewSession={previewSession}
         onAsk={setText}
@@ -722,6 +716,38 @@ function Thread({ dorkId }: { dorkId: string }) {
         </ThreadLayout>
       </OpenFile.Provider>
     </ImageCommentsProvider>
+  )
+}
+
+type ThreadBodyProps = {
+  dork: DorkView
+  phone: boolean
+  loading: boolean
+  tasks: readonly ProgressTask[]
+  subscriptions?: readonly SubscriptionView[]
+  detailsOpen: boolean
+  onShowDetails: () => void
+  onSendSideChat: ComponentProps<typeof SessionChat>['onSendSideChat']
+  onOpenSteps: ComponentProps<typeof SessionChat>['onOpenSteps']
+  onOpenAgent: ComponentProps<typeof SessionChat>['onOpenAgent']
+  onOpenPreview: ComponentProps<typeof SessionChat>['onOpenPreview']
+}
+
+/** The thread: its header (not on the phone, whose top rail is native), the model form and the conversation. */
+function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, onShowDetails, ...chat }: ThreadBodyProps) {
+  return (
+    <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
+      {!phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />}
+      <CodexModelForm dork={dork} />
+      {loading ? (
+        <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
+          Loading messages…
+        </p>
+      ) : (
+        // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
+        <SessionChat dork={dork} compact={phone} {...chat} />
+      )}
+    </section>
   )
 }
 
