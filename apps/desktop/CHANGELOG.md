@@ -1,5 +1,21 @@
 # @dorks/desktop
 
+## 0.35.3
+
+### Patch Changes
+
+- [#656](https://github.com/handlemotion/dorks/pull/656) [`5ff6e60`](https://github.com/handlemotion/dorks/commit/5ff6e607e2e974716c11de006ef4920237669f3a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Unread chats in the sidebar now have blue dots.
+
+- [#652](https://github.com/handlemotion/dorks/pull/652) [`1d66e78`](https://github.com/handlemotion/dorks/commit/1d66e784538ab92ceffadfd41cc6805c953df30e) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Shortened replies slide into place with a brief blue pulse. Use the icon at the end of the “Worked for” row to switch between answer lengths with the same animation, and read replies aligned with the composer text.
+
+- [#657](https://github.com/handlemotion/dorks/pull/657) [`6bad1bf`](https://github.com/handlemotion/dorks/commit/6bad1bfcc3b78dae5f7752c60769be1d0a51a0f2) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Chat details starts at 420 px, giving the conversation more room. Verification tells agents how to follow up on incomplete or failed runs, including writes blocked by team policy.
+
+- [#650](https://github.com/handlemotion/dorks/pull/650) [`ab71121`](https://github.com/handlemotion/dorks/commit/ab711214d7409b0f3191eec4bbe1e7bda5baf0d5) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Start new chats from a build group in the repository its latest chat used. The composer shows the selected repository when a build contains several.
+
+- [#649](https://github.com/handlemotion/dorks/pull/649) [`b2b9bf4`](https://github.com/handlemotion/dorks/commit/b2b9bf41d9f343469f273768ede21a00c6fbb3c6) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep the iPhone thread in place when older messages load.
+
+- [#655](https://github.com/handlemotion/dorks/pull/655) [`5743328`](https://github.com/handlemotion/dorks/commit/57433285814bd9a03aced5c6643dfa3e602a68e6) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Show shipping progress when a chat follows a pull request shortly after it merges.
+
 ## 0.35.2
 
 ### Patch Changes
