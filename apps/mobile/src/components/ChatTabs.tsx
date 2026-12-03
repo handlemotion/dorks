@@ -92,10 +92,11 @@ export function ChatTabs({ children, dorkId, title, prs = [] }: { children: Reac
         <View pointerEvents="none" style={[s.fade, { backgroundImage: `linear-gradient(${c.background}, transparent)` }]} />
         <BarButton
           edge="left"
-          label="Chats"
+          label="Back"
           onPress={() => {
             Keyboard.dismiss();
-            router.navigate("/chats");
+            if (router.canGoBack()) router.back();
+            else router.replace("/");
           }}
         />
         <TabStrip tabs={tabs} selected={active.key} select={select} close={close} />
@@ -128,21 +129,14 @@ export function ChatTabs({ children, dorkId, title, prs = [] }: { children: Reac
 
 function BarButton({ edge, label, onPress }: { edge: "left" | "right"; label: string; onPress: () => void }) {
   const c = useColors();
-  const menu = edge === "left";
+  const back = edge === "left";
   return (
-    <View pointerEvents="box-none" style={[s.fixed, menu ? s.left : s.right]}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: `linear-gradient(to ${menu ? "right" : "left"}, ${c.background} 65%, transparent)` }]} />
+    <View pointerEvents="box-none" style={[s.fixed, back ? s.left : s.right]}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: `linear-gradient(to ${back ? "right" : "left"}, ${c.background} 65%, transparent)` }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.controlTarget}>
         {({ pressed }) => (
           <View style={[s.control, { borderColor: c.border }, pressed && s.pressed]}>
-            {menu ? (
-              <View style={s.menuIcon}>
-                <View style={[s.menuLine, { backgroundColor: c.text }]} />
-                <View style={[s.menuLine, { backgroundColor: c.text }]} />
-              </View>
-            ) : (
-              <SymbolView name="plus" size={14} tintColor={c.text} />
-            )}
+            <SymbolView name={back ? "chevron.left" : "plus"} size={back ? 13 : 14} weight={back ? "semibold" : undefined} tintColor={c.text} />
           </View>
         )}
       </Pressable>
@@ -267,8 +261,6 @@ const s = StyleSheet.create({
   fixed: { position: "absolute", top: 0, bottom: 0, width: EDGE_WIDTH, zIndex: 1, alignItems: "center", justifyContent: "center" },
   left: { left: 0 },
   right: { right: 0 },
-  menuIcon: { gap: 4 },
-  menuLine: { width: 14, height: 1 },
   controlTarget: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
   control: { width: TAB_HEIGHT, height: TAB_HEIGHT, borderWidth: StyleSheet.hairlineWidth, borderRadius: TAB_HEIGHT / 2, alignItems: "center", justifyContent: "center" },
   pressed: { opacity: 0.7 },

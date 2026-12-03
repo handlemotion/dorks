@@ -11,7 +11,7 @@ import { errorText } from "./format";
 import { activeWorkspace, workspaceName, workspaceTarget } from "./workspace";
 
 type Choice = { orgId?: string };
-type User = { id: string; name: string; email: string };
+type User = { id: string; name: string; email: string; image?: string | null };
 
 interface WorkspaceState {
   token: string;

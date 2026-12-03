@@ -3,8 +3,6 @@ import { useAutomations, useDorksClient } from "@dorks/client/react";
 import { Button, Host, Menu } from "@expo/ui/swift-ui";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { Header } from "@/components/Header";
-import { useCurrentChat } from "@/lib/chat";
 import { ago, errorText } from "@/lib/format";
 import { useRouter } from "expo-router";
 import { type as size, useColors } from "@/lib/theme";
@@ -16,7 +14,6 @@ export default function AutomationsTab() {
   const [error, setError] = useState<string>();
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
-      <Header />
       <ScrollView contentContainerStyle={s.body}>
         {automations === undefined ? <ActivityIndicator color={c.muted} /> : automations.map((a) => <AutomationRow key={a.id} automation={a} onError={setError} />)}
         {error && <Text style={[s.detail, { color: c.danger }]}>{error}</Text>}
@@ -35,7 +32,6 @@ function lastRunText(a: AutomationView): string | undefined {
 function AutomationRow({ automation: a, onError }: { automation: AutomationView; onError: (e?: string) => void }) {
   const c = useColors();
   const { actions } = useDorksClient();
-  const { setDorkId } = useCurrentChat();
   const router = useRouter();
   const act = (p: Promise<unknown>) =>
     p.then(
@@ -59,16 +55,7 @@ function AutomationRow({ automation: a, onError }: { automation: AutomationView;
       <Host matchContents>
         <Menu label="" systemImage="ellipsis">
           <Button label="Run now" systemImage="play" onPress={() => void act(actions.runAutomation(a.id))} />
-          {session && (
-            <Button
-              label="Open last session"
-              systemImage="bubble.left"
-              onPress={() => {
-                setDorkId(session.id);
-                router.navigate("/");
-              }}
-            />
-          )}
+          {session && <Button label="Open last session" systemImage="bubble.left" onPress={() => router.push({ pathname: "/chat/[id]", params: { id: session.id } })} />}
         </Menu>
       </Host>
       <Switch value={a.enabled} onValueChange={(enabled) => void act(actions.updateAutomation(a.id, { enabled }))} />

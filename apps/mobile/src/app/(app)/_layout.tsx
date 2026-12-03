@@ -1,7 +1,6 @@
 import { Stack } from "expo-router";
 import { View } from "react-native";
 import { authClient } from "@/lib/auth";
-import { CurrentChatProvider } from "@/lib/chat";
 import { WorkspaceClientProvider, WorkspacesProvider, useWorkspace } from "@/lib/workspaces";
 import { useSplashDone } from "@/lib/splash";
 import { useColors } from "@/lib/theme";
@@ -12,16 +11,17 @@ function AppStack() {
   useSplashDone(orgs !== undefined || !!error);
   if (orgs === undefined && !error) return <View style={{ flex: 1, backgroundColor: c.background }} />;
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Protected guard={!!target}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="customize" />
-        <Stack.Screen name="automations" />
+        <Stack.Screen name="new" />
+        <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="customize" options={{ headerShown: true, title: "Plugins" }} />
+        <Stack.Screen name="automations" options={{ headerShown: true, title: "Automations" }} />
       </Stack.Protected>
       <Stack.Protected guard={!target}>
         <Stack.Screen name="welcome" />
       </Stack.Protected>
-      <Stack.Screen name="chats" options={{ headerShown: true, title: "Chats" }} />
       <Stack.Screen name="settings" options={{ headerShown: true, title: "Settings", headerLargeTitle: true, headerTransparent: true }} />
       <Stack.Screen name="invite/index" options={{ headerShown: true, title: "Invitations" }} />
       <Stack.Screen name="invite/[code]" options={{ headerShown: true, title: "Invitation" }} />
@@ -36,9 +36,7 @@ export default function AppLayout() {
   return (
     <WorkspacesProvider key={data.user.id} token={data.session.token} user={data.user}>
       <WorkspaceClientProvider>
-        <CurrentChatProvider>
-          <AppStack />
-        </CurrentChatProvider>
+        <AppStack />
       </WorkspaceClientProvider>
     </WorkspacesProvider>
   );

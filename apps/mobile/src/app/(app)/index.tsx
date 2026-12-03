@@ -1,211 +1,208 @@
-import type { Dork, Settings } from "@dorks/client";
-import { useBuilds, useConnection, useDork, useDorks, useDorksClient, useGithubRepos, useSettingsState } from "@dorks/client/react";
+import type { Dork } from "@dorks/client";
+import type { SessionPr } from "@dorks/shared";
+import { useAutomations, useBuilds, useDorks } from "@dorks/client/react";
+import { type Href, useRouter } from "expo-router";
+import { SymbolView, type SFSymbol } from "expo-symbols";
 import { useState, type ReactNode } from "react";
-import { Picker, Section, Text as UIText } from "@expo/ui/swift-ui";
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
-import { GlassView } from "expo-glass-effect";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ChatTabs, SessionTabs } from "@/components/ChatTabs";
-import { WorkspaceSetup } from "@/components/WorkspaceSetup";
-import { Composer } from "@/components/Composer";
-import { BuildMenu, ModelMenu, RepoMenu } from "@/components/ComposerMenus";
-import { SessionThread } from "@/components/SessionThread";
-import { useCurrentChat } from "@/lib/chat";
-import { greeting } from "@/lib/format";
-import { type as size, useColors } from "@/lib/theme";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
+import { OrgSwitcher } from "@/components/OrgSwitcher";
+import { prColor, radius, type as size, useColors } from "@/lib/theme";
+import { useWorkspace } from "@/lib/workspaces";
 
-/** Reserve the space the system keyboard occupies as it moves so the transcript ends above the composer. */
-function ChatPage({ children }: { children: ReactNode }) {
-  return (
-    <SafeAreaView edges={["bottom"]} style={s.fill}>
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={s.fill}>
-        {children}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
-}
+// The home page is the desktop sidebar on a phone (apps/web/src/components/AppSidebar.tsx): where you work, New session and the app's
+// pages, then the nerds, then the code sessions grouped by build or repository. A chat opens as its own page, pushed on top.
 
-export default function ChatScreen() {
-  const { dorkId } = useCurrentChat();
-  return dorkId ? (
-    <SessionScreen key={dorkId} dorkId={dorkId} />
-  ) : (
-    <ChatTabs>
-      <NewChat />
-    </ChatTabs>
-  );
-}
+type Section = { key: string; label: string; local?: boolean; add?: { repo?: string; buildId?: string }; chats: Dork[] };
 
-function SessionScreen({ dorkId }: { dorkId: string }) {
-  const dork = useDork(dorkId);
-  return (
-    <SessionTabs dorkId={dorkId} dork={dork}>
-      <ChatPage>
-        <SessionThread id={dorkId} />
-      </ChatPage>
-    </SessionTabs>
-  );
-}
+const nameOf = (repo: string) => repo.slice(repo.indexOf("/") + 1);
 
-const AGENTS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", devin: "Devin" } as const;
-type Agent = keyof typeof AGENTS;
-
-function modelsFor(provider: Dork["provider"], settings?: Settings) {
-  switch (provider) {
-    case "claude":
-      return settings?.claudeModels ?? [];
-    case "codex":
-      return settings?.codexModels ?? [];
-    case "antigravity":
-      return settings?.antigravityModels ?? [];
-    default:
-      return [];
+/** Builds first (by name), then repositories (by name, cloud before this Mac), Other last; the desktop's order. */
+function sections(chats: Dork[], builds: { id: string; name: string; image?: unknown; repos: unknown[] }[]): Section[] {
+  const listed = new Map(builds.map((b) => [b.id, b]));
+  const byBuild = new Map<string, Section>();
+  const byRepo = new Map<string, Section & { repo: string }>();
+  for (const chat of chats) {
+    const build = chat.location !== "local" && chat.buildId ? listed.get(chat.buildId) : undefined;
+    if (build) {
+      const section = byBuild.get(build.id) ?? { key: `build:${build.id}`, label: build.name, add: build.image && build.repos.length ? { buildId: build.id } : undefined, chats: [] };
+      section.chats.push(chat);
+      byBuild.set(build.id, section);
+      continue;
+    }
+    const local = chat.location === "local";
+    const key = `${local ? "local:" : ""}${chat.repo || "other"}`;
+    const section = byRepo.get(key) ?? { key, repo: chat.repo, label: "", local, add: chat.repo && !local ? { repo: chat.repo } : undefined, chats: [] };
+    section.chats.push(chat);
+    byRepo.set(key, section);
   }
+  const repos = [...byRepo.values()];
+  const names = repos.map((r) => nameOf(r.repo));
+  for (const r of repos) r.label = !r.repo ? "Other" : names.filter((n) => n === nameOf(r.repo)).length > 1 ? r.repo : nameOf(r.repo);
+  repos.sort((a, b) => Number(!a.repo) - Number(!b.repo) || nameOf(a.repo).localeCompare(nameOf(b.repo)) || a.repo.localeCompare(b.repo) || Number(a.local) - Number(b.local));
+  return [...[...byBuild.values()].sort((a, b) => a.label.localeCompare(b.label)), ...repos];
 }
 
-function defaultAgent(settings?: Settings): Agent {
-  if (settings?.claudeToken) return "claude";
-  if (settings?.codexAccount) return "codex";
-  if (settings?.antigravityReady) return "antigravity";
-  return settings?.devinReady ? "devin" : "claude";
-}
-
-function useNewChatOptions(settings?: Settings) {
-  const github = useGithubRepos();
-  const builds = (useBuilds() ?? []).filter((b) => b.image);
-  const recent = useDorks()?.[0]?.repo;
-  const [repo, setRepo] = useState<string>();
-  const [pickedProvider, setProvider] = useState<Agent>();
-  const provider = pickedProvider === "devin" && !settings?.devinReady ? defaultAgent(settings) : (pickedProvider ?? defaultAgent(settings));
-  const [model, setModel] = useState<{ model: string | null; effort: string | null }>({ model: null, effort: null });
-  const [buildId, setBuildId] = useState<string>();
-  const chosenRepo = repo ?? (recent && github?.repos.includes(recent) ? recent : "");
-  const chosenBuild = buildId ?? settings?.defaultBuildId ?? "";
-  const menu = (
-    <>
-      <RepoMenu repos={github?.repos ?? []} value={chosenRepo} onChange={setRepo} />
-      <BuildMenu builds={builds} value={chosenBuild} onChange={setBuildId} />
-    </>
-  );
-  const modelMenu = (
-    <ModelMenu
-      choices={modelsFor(provider, settings)}
-      model={model.model ?? undefined}
-      effort={model.effort ?? undefined}
-      onChange={(m, e) => setModel({ model: m, effort: e })}
-      agent={AGENTS[provider]}
-      agentPicker={
-        <AgentPicker
-          provider={provider}
-          devinReady={!!settings?.devinReady}
-          onChange={(choice) => {
-            setProvider(choice);
-            setModel({ model: null, effort: null });
-          }}
-        />
-      }
-    />
-  );
-  return { provider, chosenRepo, chosenBuild, model, menu, modelMenu };
-}
-
-function AgentPicker({ provider, devinReady, onChange }: { provider: Agent; devinReady: boolean; onChange: (choice: Agent) => void }) {
-  return (
-    <Section title="Agent">
-      <Picker modifiers={[pickerStyle("inline")]} selection={provider} onSelectionChange={onChange}>
-        {(Object.keys(AGENTS) as Agent[])
-          .filter((choice) => choice !== "devin" || devinReady)
-          .map((choice) => (
-            <UIText key={choice} modifiers={[tag(choice)]}>
-              {AGENTS[choice]}
-            </UIText>
-          ))}
-      </Picker>
-    </Section>
-  );
-}
-
-function NewChat() {
+export default function Home() {
   const c = useColors();
-  const { actions } = useDorksClient();
-  const { setDorkId } = useCurrentChat();
-  const { data: settings, error: settingsError } = useSettingsState();
-  const { live } = useConnection();
-  const { chosenRepo, chosenBuild, provider, model, menu, modelMenu } = useNewChatOptions(settings);
-  const error = settingsError?.message ?? (live === "offline" ? "Reconnecting to the workspace…" : undefined);
-
-  const start = async (message: string) => {
-    const { id } = await actions.createDork({
-      message,
-      provider,
-      location: "cloud",
-      ...(chosenRepo ? { repo: chosenRepo, mode: "code" as const } : { mode: "nerd" as const }),
-      model: model.model ?? undefined,
-      effort: model.effort ?? undefined,
-      buildId: chosenBuild || null,
-    });
-    setDorkId(id);
-  };
-
-  return (
-    <ChatPage>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={s.center}>
-        <View style={s.greeting}>
-          <Text style={[s.hello, { color: c.text }]}>{greeting()} 👋</Text>
-          <Text style={[s.hello, { color: c.muted }]}>What are we tackling today?</Text>
-        </View>
-        {error && (
-          <Text accessibilityRole="alert" style={[s.error, { color: c.danger }]}>
-            {error}
-          </Text>
-        )}
-        {settings && <WorkspaceSetup settings={settings} />}
-        <RecentChats onOpen={setDorkId} />
-      </ScrollView>
-      <Composer busy={false} onSend={start} menu={menu} modelMenu={modelMenu} />
-    </ChatPage>
-  );
-}
-
-/** The latest chat as a glass card, with the next one peeking out under it, like a notification stack. */
-function RecentChats({ onOpen }: { onOpen: (id: string) => void }) {
-  const c = useColors();
+  const router = useRouter();
+  const { top, bottom } = useSafeAreaInsets();
+  const { org } = useWorkspace();
   const dorks = useDorks();
-  const latest = dorks?.[0];
-  if (!latest) return null;
+  const builds = useBuilds() ?? [];
+  const automations = useAutomations();
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  // Newest first by creation, as on desktop: a row stays where it is while its chat works. Workers live inside their nerd.
+  const chats = (dorks ?? []).filter((d) => !d.parentId).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+  const nerds = chats.filter((d) => d.mode === "nerd");
+  const groups = sections(
+    chats.filter((d) => d.mode !== "nerd"),
+    builds,
+  );
+  // Automations are a team's (a personal workspace has no always-on server); a personal one keeps the page while it still has some.
+  const showAutomations = (!!org && !org.personal && org.plan === "teams") || (automations?.length ?? 0) > 0;
+  const toggle = (key: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const open = (href: Href) => router.push(href);
+
   return (
-    <Pressable onPress={() => onOpen(latest.id)} accessibilityRole="button" style={s.stack}>
-      {(dorks?.length ?? 0) > 1 && <GlassView style={[s.card, s.behind]} />}
-      <GlassView isInteractive style={[s.card, s.front]}>
-        <Text style={s.icon}>{latest.icon ?? "💬"}</Text>
-        <View style={s.cardText}>
-          <Text numberOfLines={1} style={[s.cardTitle, { color: c.text }]}>
-            {latest.title}
-          </Text>
-          {latest.preview ? (
-            <Text numberOfLines={1} style={[s.cardTitle, { color: c.muted }]}>
-              {latest.preview}
-            </Text>
-          ) : null}
+    <View style={[s.fill, { backgroundColor: c.background }]}>
+      <View style={[s.top, { paddingTop: top + 2 }]}>
+        <OrgSwitcher />
+      </View>
+      <ScrollView style={s.fill} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}>
+        <View style={s.rows}>
+          <NavRow icon="plus" label="New session" onPress={() => open("/new")} />
+          {showAutomations && <NavRow icon="clock" label="Automations" onPress={() => open("/automations")} />}
+          <NavRow icon="square.grid.2x2" label="Plugins" onPress={() => open("/customize")} />
+          <NavRow icon="gearshape" label="Settings" onPress={() => open("/settings")} />
         </View>
-      </GlassView>
+        {dorks === undefined && <ActivityIndicator style={s.loading} color={c.muted} />}
+        {nerds.length > 0 && (
+          <Group label="Nerds" open={!collapsed.has("nerds")} onToggle={() => toggle("nerds")}>
+            {nerds.map((d) => (
+              <ChatRow key={d.id} chat={d} onPress={() => open({ pathname: "/chat/[id]", params: { id: d.id } })} />
+            ))}
+          </Group>
+        )}
+        {groups.map((g) => (
+          <Group key={g.key} label={g.label} local={g.local} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onAdd={g.add ? () => open({ pathname: "/new", params: g.add }) : undefined}>
+            {g.chats.map((d) => (
+              <ChatRow key={d.id} chat={d} onPress={() => open({ pathname: "/chat/[id]", params: { id: d.id } })} />
+            ))}
+          </Group>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function NavRow({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
+      <View style={s.icon}>
+        <SymbolView name={icon} size={17} tintColor={c.text} />
+      </View>
+      <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
+        {label}
+      </Text>
     </Pressable>
+  );
+}
+
+/** A section that folds shut from its label, with a + that starts a session in it (its repository or build). */
+function Group({ label, local, open, onToggle, onAdd, children }: { label: string; local?: boolean; open: boolean; onToggle: () => void; onAdd?: () => void; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={s.group}>
+      <View style={s.groupHead}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={local ? `${label}, on your Mac` : label}
+          onPress={onToggle}
+          hitSlop={{ top: 6, bottom: 6 }}
+          style={s.groupToggle}
+        >
+          {local && <SymbolView name="laptopcomputer" size={12} tintColor={c.muted} />}
+          <Text numberOfLines={1} style={[s.groupLabel, { color: c.muted }]}>
+            {label}
+          </Text>
+          <SymbolView name="chevron.right" size={10} weight="semibold" tintColor={c.muted} style={open && s.turned} />
+        </Pressable>
+        {onAdd && (
+          <Pressable accessibilityRole="button" accessibilityLabel={`New session in ${label}`} onPress={onAdd} hitSlop={6} style={({ pressed }) => [s.add, pressed && { backgroundColor: c.selected }]}>
+            <SymbolView name="plus" size={13} tintColor={c.muted} />
+          </Pressable>
+        )}
+      </View>
+      {open && <View style={s.rows}>{children}</View>}
+    </View>
+  );
+}
+
+function ChatRow({ chat, onPress }: { chat: Dork; onPress: () => void }) {
+  const c = useColors();
+  const state = dorkIconState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
+      <View style={s.icon}>{chat.icon ? <Text style={s.emoji}>{chat.icon}</Text> : <DorkIcon state={state} size={15} />}</View>
+      <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
+        {chat.title || "New session"}
+      </Text>
+      <PrBadge chat={chat} />
+    </Pressable>
+  );
+}
+
+/** The chat's pull requests at the row's end, as on desktop: `#227` for one, a count for several, coloured by the one in flight. */
+function PrBadge({ chat }: { chat: Dork }) {
+  const c = useColors();
+  const prs: Partial<SessionPr>[] = chat.prs?.length ? chat.prs : chat.prUrl ? [{ url: chat.prUrl, number: Number(/\/pull\/(\d+)/.exec(chat.prUrl)?.[1]) || undefined, state: chat.prState }] : [];
+  if (!prs.length) return null;
+  const lead = prs.filter((p) => p.state === "open").pop() ?? prs[prs.length - 1];
+  const color = prColor(c, lead.state);
+  const conflict = prs.some((p) => p.state === "open" && p.conflict);
+  const shipping = prs.some((p) => p.ship?.status === "watching");
+  return (
+    <View style={s.badge}>
+      {conflict && <SymbolView name="arrow.triangle.swap" size={11} tintColor={c.closed} accessibilityLabel="Merge conflicts" />}
+      {prs.length === 1 && prs[0].number ? (
+        <Text style={[s.badgeText, { color }]}>#{prs[0].number}</Text>
+      ) : (
+        <>
+          <Text style={[s.badgeText, { color }]}>{prs.length}</Text>
+          <SymbolView name="arrow.triangle.branch" size={11} tintColor={color} />
+        </>
+      )}
+      {shipping && <ActivityIndicator size="small" color={c.muted} style={s.shipping} />}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  center: { flexGrow: 1, justifyContent: "center", gap: 22, paddingHorizontal: 28, paddingVertical: 12 },
-  greeting: { alignItems: "center", gap: 2 },
-  hello: { fontSize: 20, lineHeight: 26, textAlign: "center" },
-  error: { fontSize: size.small, paddingHorizontal: 10 },
-  stack: { paddingBottom: 10 },
-  card: { borderRadius: 24 },
-  front: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18, paddingVertical: 16 },
-  behind: { position: "absolute", left: 14, right: 14, top: 10, bottom: 0 },
-  icon: { fontSize: 30 },
-  cardText: { flex: 1, gap: 2 },
-  cardTitle: { fontSize: 16, lineHeight: 21 },
+  top: { paddingHorizontal: 18, paddingBottom: 4, flexDirection: "row", alignItems: "center" },
+  body: { paddingHorizontal: 8, paddingTop: 4, gap: 18 },
+  rows: { gap: 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 10, borderRadius: radius.control },
+  icon: { width: 22, alignItems: "center", justifyContent: "center" },
+  emoji: { fontSize: 15, lineHeight: 18 },
+  label: { flex: 1, fontSize: size.ui },
+  loading: { marginTop: 12 },
+  group: { gap: 2 },
+  groupHead: { flexDirection: "row", alignItems: "center", height: 30, paddingLeft: 10, paddingRight: 4 },
+  groupToggle: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5, height: "100%" },
+  groupLabel: { flexShrink: 1, fontSize: size.small },
+  turned: { transform: [{ rotate: "90deg" }] },
+  add: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: radius.control },
+  badge: { flexDirection: "row", alignItems: "center", gap: 4 },
+  badgeText: { fontSize: size.small, fontVariant: ["tabular-nums"] },
+  shipping: { transform: [{ scale: 0.7 }] },
 });

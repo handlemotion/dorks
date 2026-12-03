@@ -1,12 +1,11 @@
 import { uuid } from "expo";
 import { Asset } from "expo-asset";
 import { fetch as expoFetch } from "expo/fetch";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
-import { useCurrentChat } from "@/lib/chat";
 import { useDictation } from "@/lib/dictation";
 import { threadNetwork } from "@/lib/threadNetwork";
 import type { ThreadConfig, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
@@ -49,7 +48,7 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
   const { target, token, org, user } = useWorkspace();
   const c = useColors();
   const appearance: ThreadConfig["appearance"] = useColorScheme() === "dark" ? "dark" : "light";
-  const { setDorkId } = useCurrentChat();
+  const router = useRouter();
   const view = useRef<WebView<object>>(null);
   const loaded = useRef(false);
   const focused = useRef(false);
@@ -131,7 +130,7 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
         if (message.action === "start" && focused.current && AppState.currentState === "active") void dictation.start();
         break;
       case "session":
-        setDorkId(message.id);
+        router.push({ pathname: "/chat/[id]", params: { id: message.id } });
         break;
     }
   };

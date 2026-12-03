@@ -97,16 +97,22 @@ logged or kept.
 
 ## iPhone app (`apps/mobile`)
 
-The Chats page lists the signed-in account’s organizations from `GET /v1/orgs`. An organization running on the Worker uses
+The home page's switcher lists the signed-in account’s organizations from `GET /v1/orgs`. An organization running on the Worker uses
 `/v1/orgs/:orgId/api/*` for API calls and `/v1/realtime/orgs/:orgId/*` to obtain s2 read grants. The phone’s Better Auth session
 authorizes both. The selection is remembered per account, and each workspace has its own client and navigation state.
 
 Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components), following the phone's light or dark setting.
 
-- **Navigation**: Chats and New tab stay at opposite edges while the tab strip scrolls underneath them. The thread tab shows the
-  chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content below. Chats opens a full page
-  with the workspace switcher, New chat, the chat list, Plugins, Automations and Settings. Each pull request has its own closable
-  tab, labeled by number. New tab lists the session’s pull requests and can reopen a closed tab.
+- **Navigation**: the home page is the desktop sidebar on a phone. At the top, the workspace switcher shows the workspace's mark
+  (your picture, else your GitHub avatar, for the personal one; a team's logo, else its initial) and opens a native menu of
+  workspaces and Invitations. Under it come New session, Automations (a team's), Plugins and Settings, then the
+  nerds, then the code sessions grouped by build or repository, newest first. A group folds from its label, and its + starts a
+  session there. Each row has the dork mark in its state (flaps moving while it works or waits on you, blue when unread, an outline
+  asleep, red on error) and its pull requests. A chat, a new chat and every page open pushed on top of home, so the back chevron
+  and the edge swipe return to it. Inside a chat, Back and New tab stay at opposite edges while the tab strip scrolls underneath
+  them. The thread tab shows the chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content
+  below. Each pull request has its own closable tab, labeled by number. New tab lists the session’s pull requests and can reopen a
+  closed tab.
 - **Chat**: the new-session form uses native menus and the photo library. An open session loads the same transcript, composer,
   cards and Chat details as desktop from a bundled local document. Chat details opens full-screen at phone widths. Progress, previews,
   Verification, files and pull request panels use the desktop controls. On iPhone the + and model controls sit on the left,
