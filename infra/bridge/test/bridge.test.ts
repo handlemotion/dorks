@@ -904,6 +904,22 @@ describe("steering while a configure waits", () => {
     await waitFor(() => existsSync(s.report) && readFileSync(s.report, "utf8").includes('"haiku"'), "the restarted agent runs on the new model");
   }, 20_000);
 
+  it("a Stop ends what runs in the background too, so no turn starts when it would have finished", async () => {
+    const s = await setup({ deltas: 300, env: { FAKE_CLAUDE_TASK_MS: "1500" } });
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    s.t.emit([msg("m1", "background command")]);
+    await waitFor(() => s.t.events().some((e) => (e.raw as any).subtype === "task_started"), "the command runs in the background");
+    s.t.emit([msg("m1", "background command"), { cid: "stop1", frame: { t: "interrupt" } }]);
+    await waitFor(() => s.t.events().some((e) => (e.raw as any).type === "result"), "the stopped turn ends");
+    await sleep(2500); // past the moment the command would have finished
+    const raws = s.t.events().map((e) => e.raw as any);
+    expect(raws.find((r) => r.subtype === "task_notification")?.status).toBe("stopped");
+    const stopped = raws.findIndex((r) => r.type === "result");
+    expect(raws.slice(stopped).some((r) => r.type === "system" && r.subtype === "session_state_changed" && r.state === "running")).toBe(false);
+  });
+
   it("a Stop starts nothing after it: what the agent had not read goes with the next message", async () => {
     // A notification is read at the agent's next step (the user's own message is read at once), so the Stop can find it unread.
     const note = { cid: "n2", frame: { t: "notify" as const, id: "n2", text: "<dorks-event>CI failed</dorks-event>", kinds: ["ci_failed" as const], prs: [{ repo: "acme/demo", number: 12 }] } };
