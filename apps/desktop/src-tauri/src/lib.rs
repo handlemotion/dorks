@@ -95,6 +95,7 @@ pub fn run() {
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => window::remember_frame(window.app_handle()),
                 WindowEvent::Focused(true) => window::reassert(window.app_handle()),
+                WindowEvent::ThemeChanged(_) => window::sync_backdrop(window.app_handle()),
                 _ => {}
             }
         })
