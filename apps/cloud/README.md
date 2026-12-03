@@ -41,6 +41,8 @@ The release command finds the existing D1 database by name, applies its migratio
 its live Cloudflare variables and secrets. Run `pnpm run deploy --dry-run` to verify the generated production configuration
 and bundle without contacting the account or applying migrations.
 
+Run `pnpm run deploy --verify` to exercise the generated release bundle locally. The command bundles with the production configuration, prints the bundle's SHA-256, applies migrations to a fresh local D1 database, and starts that bundle in workerd without rebundling. Use the URL Wrangler prints to verify the behavior that changed. The service uses the example development variables and local bindings. It doesn't access the production database, queues, buckets or Cloudflare deployment. A separate production build still packages its own artifact.
+
 Doppler's GitHub integration supplies `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `DOPPLER_TOKEN_WORKER` to the
 `production` environment on this repository. Run **Sync Cloud Worker secrets** when changing Worker secrets in Doppler.
 It checks the existing names and verifies the keys used to encrypt data and sign requests before synchronizing.

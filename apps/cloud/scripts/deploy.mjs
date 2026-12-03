@@ -1,18 +1,28 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const configPath = "wrangler.production.generated.json";
 const args = process.argv.slice(2);
-if (args.length > 1 || (args.length === 1 && args[0] !== "--dry-run")) throw new Error("Usage: pnpm run deploy [--dry-run]");
-const dryRun = args[0] === "--dry-run";
+if (args.length > 1 || (args.length === 1 && !["--dry-run", "--verify"].includes(args[0]))) throw new Error("Usage: pnpm run deploy [--dry-run | --verify]");
+const verify = args[0] === "--verify";
+const dryRun = verify || args[0] === "--dry-run";
+const localEnv = Object.fromEntries(["PATH", "HOME", "USER", "TMPDIR", "LANG", "CI"].map((name) => [name, process.env[name]]));
 const { config, error } = ts.parseConfigFileTextToJson("wrangler.jsonc", readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, "\n"));
 
 function wrangler(args, capture = false) {
-  return execFileSync("pnpm", ["exec", "wrangler", ...args], { cwd, encoding: "utf8", stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit" });
+  return execFileSync("pnpm", ["exec", "wrangler", ...args], {
+    cwd,
+    ...(verify ? { env: localEnv, timeout: 120_000 } : {}),
+    encoding: "utf8",
+    stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
+  });
 }
 
 const [database] = config.d1_databases;
@@ -36,7 +46,67 @@ writeFileSync(file, JSON.stringify(config, null, 2), { mode: 0o600, flag: "wx" }
 try {
   const useConfig = ["--config", configPath];
   if (!dryRun) wrangler(["d1", "migrations", "apply", "DB", "--remote", ...useConfig]);
-  wrangler(["deploy", ...useConfig, ...(dryRun ? ["--dry-run"] : [])]);
+  if (verify) await serveReleaseBundle(useConfig);
+  else wrangler(["deploy", ...useConfig, ...(dryRun ? ["--dry-run"] : [])]);
 } finally {
   rmSync(file);
+}
+
+async function serveReleaseBundle(releaseConfig) {
+  const port = Number(process.env.PORT ?? 8787);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be a valid TCP port");
+  const scratch = mkdtempSync(join(tmpdir(), "dorks-worker-verification-"));
+  const outdir = join(scratch, "bundle");
+  try {
+    wrangler(["deploy", ...releaseConfig, "--dry-run", "--outdir", outdir]);
+    const files = readdirSync(outdir).sort();
+    const entries = files.filter((name) => /\.m?js$/.test(name));
+    if (entries.length !== 1) throw new Error("The release must produce one Worker entry point");
+    const artifact = createHash("sha256");
+    for (const name of files.filter((name) => !name.endsWith(".map") && name !== "README.md")) {
+      artifact
+        .update(name)
+        .update("\0")
+        .update(readFileSync(join(outdir, name)))
+        .update("\0");
+    }
+    const localConfig = join(scratch, "wrangler.json");
+    const { build: _build, routes: _routes, triggers: _triggers, $schema: _schema, ...bindings } = config;
+    writeFileSync(
+      localConfig,
+      JSON.stringify({
+        ...bindings,
+        main: join(outdir, entries[0]),
+        base_dir: outdir,
+        find_additional_modules: true,
+        no_bundle: true,
+        d1_databases: config.d1_databases.map((db) => ({ ...db, migrations_dir: resolve(cwd, db.migrations_dir) })),
+      }),
+    );
+    const store = ["--config", localConfig, "--local", "--persist-to", join(scratch, "state")];
+    wrangler(["d1", "migrations", "apply", "DB", ...store]);
+    console.log(`Worker release bundle sha256:${artifact.digest("hex")} · local bindings · fresh D1`);
+    await runLocalWorker(["dev", ...store, "--no-bundle", "--port", String(port), "--env-file", resolve(cwd, ".dev.vars.example")]);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+async function runLocalWorker(args) {
+  const child = spawn("pnpm", ["exec", "wrangler", ...args], { cwd, env: localEnv, stdio: "inherit" });
+  const stop = () => child.kill("SIGTERM");
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  try {
+    await new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", (code, signal) => {
+        if (code === 0 || signal === "SIGTERM") resolve();
+        else reject(new Error(`The verification Worker exited (${code ?? signal})`));
+      });
+    });
+  } finally {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+  }
 }
