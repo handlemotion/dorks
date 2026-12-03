@@ -976,7 +976,7 @@ function PrVerificationStatus({ view, runs }: { view: PullRequestView; runs?: Ve
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b py-2 pl-(--details-text) pr-(--details-edge) text-sm">
       <span className={state.className}>{state.label}</span>
-      <code className="text-xs text-muted-foreground">{previous.headSha.slice(0, 7)}</code>
+      <code className="text-xs text-muted-foreground">{view.headSha.slice(0, 7)}</code>
       {previous.checkUrl && (
         <a className="ml-auto text-xs underline underline-offset-2" href={previous.checkUrl} target="_blank" rel="noreferrer">
           {current ? 'View GitHub Check' : 'View Previous Check'}
