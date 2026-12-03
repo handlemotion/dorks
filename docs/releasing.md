@@ -24,9 +24,9 @@ Anyone can check that a download came from this workflow and commit: `gh attesta
 
 ## When something goes wrong
 
-- **The build failed.** Fix it on `main` (any push re-runs the workflow, and it rebuilds any version without a published release), or run **Desktop release** by hand on `main`. A draft a failed run left behind is deleted first.
+- **The build failed.** Fix it on `main` (any push re-runs the workflow, and it rebuilds any version without a published release), or run **Desktop: sign and publish** by hand on `main`. A draft a failed run left behind is deleted first.
 - **A bad release went out.** Ship a fix as the next patch. Editing a published release to a draft takes it off `releases/latest`, so installed apps stop being offered it, but anyone who updated keeps it.
-- **A test build without publishing:** run **Desktop release** by hand with `unsigned`; it makes a draft pre-release `desktop-test-<n>` and touches nothing users see.
+- **A test build without publishing:** run **Desktop: sign and publish** by hand with `unsigned`; it makes a draft pre-release `desktop-test-<n>` and touches nothing users see.
 
 ## Speed
 

@@ -189,9 +189,12 @@ async function observe(read: (path: string) => Promise<GateRead>, ship: Ship): P
             break;
           }
       }
-      runStages.push(runStage(r, own.id, r === own ? undefined : r.head_sha));
       const done = r.status === "completed";
       const jobs = done && old.jobsRead?.includes(r.id) ? undefined : await body<GhJobs>(base + "/actions/runs/" + r.id + "/jobs?per_page=100");
+      // Jobs read once a run finished are not read again: its row keeps the job it named then.
+      const stage = runStage(r, own.id, r === own ? undefined : r.head_sha, jobs);
+      const before = jobs ? undefined : ship.stages.find((s) => s.id === stage.id && s.state === stage.state);
+      runStages.push(before?.detail ? { ...stage, detail: before.detail } : stage);
       runStages.push(...(jobs ? migrationStages(r.id, jobs) : kept("mig:" + r.id + ":")));
       if (done && (old.jobsRead?.includes(r.id) || jobs?.jobs.every((j) => j.status === "completed"))) jobsRead.push(r.id);
     }

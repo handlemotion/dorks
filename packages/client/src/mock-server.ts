@@ -495,16 +495,16 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const steps: ((t: number) => void)[] = [
       (t) => {
         ship.stages = [
-          stage({ id: "run:1", kind: "workflow", name: "CI", state: "running", url: run(1), startedAt: t }),
+          stage({ id: "run:1", kind: "workflow", name: "Checks", state: "running", detail: "Lint, types and unit tests", url: run(1), startedAt: t }),
           stage({ id: "check:Cloudflare Pages", kind: "check", name: "Cloudflare Pages", state: "running", url: "https://dash.cloudflare.com", startedAt: t }),
         ];
       },
       (t) => {
-        Object.assign(ship.stages[0], { state: "passed", endedAt: t });
+        Object.assign(ship.stages[0], { state: "passed", endedAt: t, detail: undefined });
         ship.stages.splice(
           1,
           0,
-          stage({ id: "run:2", kind: "workflow", name: "Deploy", state: "running", url: run(2), startedAt: t }),
+          stage({ id: "run:2", kind: "workflow", name: "Cloud: deploy", state: "running", detail: "Migrate and deploy", url: run(2), startedAt: t }),
           stage({ id: "mig:2:1:3", kind: "migration", name: "Run database migrations", state: "running", url: run(2), startedAt: t }),
         );
       },
@@ -514,7 +514,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         ship.stages.push(stage({ id: "dep:production", kind: "deployment", name: "Deploy to production", state: "running", url: `https://github.com/${repo}/deployments/production`, startedAt: t }));
       },
       (t) => {
-        Object.assign(ship.stages[1], { state: "passed", endedAt: t });
+        Object.assign(ship.stages[1], { state: "passed", endedAt: t, detail: undefined });
         Object.assign(ship.stages[4], fails ? { state: "failed", endedAt: t } : { state: "passed", endedAt: t, environmentUrl: "https://demo.pages.dev" });
         if (fails) ship.status = "failed";
         // The agent is told the merge is live and checks it there (docs/shipping.md, "The agent").
