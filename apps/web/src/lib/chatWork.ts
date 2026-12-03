@@ -11,7 +11,7 @@ export function waitsOnOwner(block: Block): boolean {
 
 function finishedPart(blocks: AgentBlock[], end?: TurnEnd): WorkPart {
   const finalIndex = blocks.findIndex((block) => block.kind === 'assistant' && block.id === end?.finalId)
-  // Older, failed and interrupted turns may have no final answer. Keep their latest text without marking it as final.
+  // Older, failed, interrupted and steered turns may have no final answer. Keep their latest text without marking it as final.
   const answerIndex = finalIndex >= 0 ? finalIndex : blocks.findLastIndex((block) => block.kind === 'assistant' && Boolean(block.text.trim()))
   const part: WorkPart = { work: [], answer: [] }
   blocks.forEach((block, index) => {
@@ -48,7 +48,8 @@ export function groupWork(blocks: AgentBlock[], startAt?: number, nextMessage?: 
     const first = live.find((block) => 'at' in block && block.at !== undefined)
     const from = (previousEnd === undefined ? startAt : undefined) ?? (first && 'at' in first ? first.at : undefined) ?? previousEnd
     if (from !== undefined && nextMessage.at !== undefined) durationMs += Math.max(0, nextMessage.at - from)
-    parts.push(nextMessage.at === undefined ? finishedPart(live) : { work: live, answer: [] })
+    // A message sent mid-turn cuts the group off with no final answer: its latest text stays under the line, as the last thing said.
+    parts.push(finishedPart(live))
     live = []
   }
   return { parts, durationMs, live }
