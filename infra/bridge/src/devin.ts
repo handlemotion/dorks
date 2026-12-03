@@ -140,7 +140,7 @@ export class DevinAgent extends TurnRunner {
     this.finish(result.reason, result.error);
   }
 
-  async interrupt() {
+  protected async stopTurn() {
     if (this.current === null) return;
     this.interrupted = true;
     if (this.sent) await this.connection?.send("session/cancel", { sessionId: this.sessionId });

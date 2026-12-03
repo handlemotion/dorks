@@ -97,7 +97,11 @@ export interface AgentAdapter {
   readonly sessionId: string | null;
   /** Resolves once the agent has the message. */
   sendUserMessage(text: string): Promise<void>;
-  interrupt(): Promise<void>;
+  /**
+   * Stops the running turn. Messages the agent has not read yet would start a turn of their own right after it: they are dropped
+   * instead and their texts returned, for the bridge to send with the next message.
+   */
+  interrupt(): Promise<string[]>;
   /** Resolves when the agent is between turns, or after `ms`. Returns whether it is idle. */
   waitIdle(ms: number): Promise<boolean>;
   /** Ends the agent; does not report an exit. */
@@ -232,7 +236,7 @@ export abstract class AgentBase implements AgentAdapter {
   }
 
   abstract sendUserMessage(text: string): Promise<void>;
-  abstract interrupt(): Promise<void>;
+  abstract interrupt(): Promise<string[]>;
   abstract oneShot(prompt: string, timeoutMs?: number): Promise<string | null>;
 
   waitIdle(ms: number): Promise<boolean> {

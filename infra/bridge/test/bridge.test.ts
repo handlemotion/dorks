@@ -837,3 +837,53 @@ describe("autonomy: hooks", () => {
     expect(s.logs.join("\n")).toMatch(/hook stop: blocked for (verify,)?unpublished/);
   });
 });
+
+describe("steering while a configure waits", () => {
+  it("a message reaches a running turn even when a configure is waiting for that turn to end", async () => {
+    const s = await setup({ deltas: 300 }); // ~3 s of text: the turn is still running when the steer lands
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    s.t.emit([msg("m1", "a long task")]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "m1"), "message acked");
+    // A new model: the agent restarts on it, but never mid-turn, so this configure waits for the turn to end.
+    s.t.configureFrame = { ...s.t.configureFrame!, model: "haiku" };
+    s.t.emit([msg("m1", "a long task"), { cid: "cfg2", frame: { t: "fetch_configure" } }]);
+    await sleep(100);
+    s.t.emit([msg("m1", "a long task"), { cid: "cfg2", frame: { t: "fetch_configure" } }, msg("m2", "change of plan")]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "m2"), "steer acked mid-turn", 1500);
+    expect(rawTypes(s.t)).not.toContain("result"); // read by the running turn, not queued for after it
+    // The configure still waits for the turn: the agent restarts on the new model once it is over.
+    await waitFor(() => s.t.of("ready").length >= 2, "restarted", 20_000);
+    expect(rawTypes(s.t)).toContain("result");
+    await waitFor(() => existsSync(s.report) && readFileSync(s.report, "utf8").includes('"haiku"'), "the restarted agent runs on the new model");
+  }, 20_000);
+
+  it("a Stop starts nothing after it: what the agent had not read goes with the next message", async () => {
+    const s = await setup({ deltas: 300 });
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    s.t.emit([msg("m1", "a long task")]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "m1"), "message acked");
+    s.t.emit([msg("m1", "a long task"), msg("m2", "also do this")]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "m2"), "steer written");
+    s.t.emit([{ cid: "stop1", frame: { t: "interrupt" } }]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "stop1"), "stop acked");
+    await waitFor(() => rawTypes(s.t).includes("result"), "the stopped turn ends");
+    await sleep(500);
+    const raws = s.t.events().map((e) => e.raw as any);
+    const stopped = raws.findIndex((r) => r.type === "result");
+    expect(raws.slice(stopped).some((r) => r.type === "system" && r.subtype === "session_state_changed" && r.state === "running")).toBe(false); // no turn for the unread message
+    s.t.emit([msg("m3", "next")]);
+    await waitFor(() => s.t.events().filter((e) => (e.raw as any).type === "result").length >= 2, "the next turn");
+    expect(
+      (
+        s.t
+          .events()
+          .filter((e) => (e.raw as any).type === "result")
+          .at(-1)?.raw as any
+      )?.result,
+    ).toBe("Done: You were stopped before you read these messages the user sent while you were working:\n\nalso do this\n\nTheir new message:\n\nnext");
+  });
+});

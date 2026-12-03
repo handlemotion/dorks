@@ -310,7 +310,7 @@ export class OpenCodeAgent extends TurnRunner {
     }
     if (text(action.reason) || Number(s.attempt) >= 3) {
       this.turnError = message || "the provider refused the request";
-      void this.interrupt().catch((e) => this.ctx.log("opencode: could not stop the refused turn:", errTag(e)));
+      void this.stopTurn().catch((e) => this.ctx.log("opencode: could not stop the refused turn:", errTag(e)));
     }
   }
 
@@ -365,7 +365,7 @@ export class OpenCodeAgent extends TurnRunner {
     return reply;
   }
 
-  async interrupt() {
+  protected async stopTurn() {
     if (this.sessionId && this.current !== null) await this.api("POST", `/session/${this.sessionId}/abort`);
   }
 
