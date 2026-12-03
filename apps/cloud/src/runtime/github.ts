@@ -127,6 +127,10 @@ export async function subscribePr(env: RuntimeEnv, s: SessionRow, a: Record<stri
   await env.DB.prepare("insert into runtime_pr_subscriptions (session_id, org_id, repo, number, source, created_at) values (?, ?, ?, ?, ?, ?) on conflict do nothing")
     .bind(s.id, s.org_id, repo, number, source, Date.now())
     .run();
+  // The merge webhook may have arrived before this subscription. Read the current state without making the follow depend on GitHub's read budget.
+  await refreshPr(env, s.org_id, repo, number).catch((e) => {
+    console.error("pr subscribe: could not read " + repo + "#" + number, e instanceof Error ? e.message : e);
+  });
   return {};
 }
 

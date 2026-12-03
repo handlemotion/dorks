@@ -22,6 +22,7 @@ import {
   involveAgent,
   migrationStages,
   runStage,
+  SHIP_MAX_MS,
   shipEventOf,
   shipView,
   shownRuns,
@@ -335,14 +336,28 @@ async function subscribers(env: RuntimeEnv, repo: string, number: number, instal
 /** Starts one ship for a followed merge. A webhook and a REST read may observe the same merge concurrently. */
 export async function startShip(env: RuntimeEnv, merge: { sessionId: string; repo: string; number: number; title?: string | null; url?: string; baseRef: string; sha: string; mergedAt?: number }) {
   const { sessionId, repo, number, title, url, baseRef, sha, mergedAt } = merge;
+  const now = Date.now();
+  // A new follower can catch a live ship, but following an old merged PR should not restart its deployment watch.
+  const latestSubscription = mergedAt !== undefined && now - mergedAt >= SHIP_MAX_MS ? mergedAt : now;
   const row = await env.DB.prepare(
     "insert into runtime_ships (session_id, org_id, repo, number, url, title, base_ref, sha, status, stages, poll, started_at)" +
       " select s.session_id, s.org_id, s.repo, s.number, ?, ?, ?, ?, 'watching', '[]', ?, ?" +
       " from runtime_pr_subscriptions s join runtime_sessions r on r.id = s.session_id" +
-      " where s.session_id = ? and s.repo = ? and s.number = ? and r.deleting = 0" +
+      " where s.session_id = ? and s.repo = ? and s.number = ? and r.deleting = 0 and s.created_at <= ?" +
       " on conflict (session_id, repo, number) do nothing returning *",
   )
-    .bind(url ?? "https://github.com/" + repo + "/pull/" + number, title?.slice(0, 300) ?? null, baseRef, sha, mergedAt ? JSON.stringify({ mergedAt }) : null, Date.now(), sessionId, repo, number)
+    .bind(
+      url ?? "https://github.com/" + repo + "/pull/" + number,
+      title?.slice(0, 300) ?? null,
+      baseRef,
+      sha,
+      mergedAt ? JSON.stringify({ mergedAt }) : null,
+      mergedAt ?? now,
+      sessionId,
+      repo,
+      number,
+      latestSubscription,
+    )
     .first<Row>();
   if (row) await sendCard(env, shipOf(row));
   return row?.id;
