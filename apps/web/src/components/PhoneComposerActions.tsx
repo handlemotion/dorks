@@ -41,7 +41,7 @@ export function PhoneComposerActions({
           <PopoverTrigger
             render={
               <InputGroupButton size="icon-sm" className={`shrink-0 ${ATTACH_PILL}`} aria-label="Composer options">
-                <PlusIcon className="size-4" />
+                <PlusIcon className="size-4" strokeWidth={1.5} />
               </InputGroupButton>
             }
           />

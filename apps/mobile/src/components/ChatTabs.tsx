@@ -38,7 +38,7 @@ export function SessionTabs({ dorkId, dork, children }: { dorkId: string; dork?:
   );
 }
 
-/** The thread stays mounted while a details tab is in front, preserving the draft and transcript position. */
+/** The thread stays mounted while a details tab is in front, preserving the draft and transcript position. A new chat has nothing to open beside it, so its bar holds only the back button. */
 export function ChatTabs({ children, dorkId, title, prs = [] }: { children: ReactNode; dorkId?: string; title?: string; prs?: PullRequest[] }) {
   const c = useColors();
   const router = useRouter();
@@ -99,8 +99,12 @@ export function ChatTabs({ children, dorkId, title, prs = [] }: { children: Reac
             else router.replace("/");
           }}
         />
-        <TabStrip tabs={tabs} selected={active.key} select={select} close={close} />
-        <BarButton edge="right" label="New tab" onPress={add} />
+        {dorkId && (
+          <>
+            <TabStrip tabs={tabs} selected={active.key} select={select} close={close} />
+            <BarButton edge="right" label="New tab" onPress={add} />
+          </>
+        )}
       </View>
       <View style={s.screen}>
         <View style={s.screen} pointerEvents={showingThread ? "auto" : "none"} accessibilityElementsHidden={!showingThread}>

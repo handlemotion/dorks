@@ -12,14 +12,47 @@ import {
   padding,
   pickerStyle,
   presentationDragIndicator,
+  resizable,
   shapes,
   strokeBorder,
   tag,
 } from "@expo/ui/swift-ui/modifiers";
+import { useAssets } from "expo-asset";
 import { useState, type ReactNode } from "react";
-import { composerControl, useColors } from "@/lib/theme";
+import { composerControl, useColors, useIsDark } from "@/lib/theme";
 
 const DEFAULT = "default";
+
+export type Provider = "claude" | "codex" | "antigravity" | "devin";
+
+/** Each agent's mark in the muted grey, as the web composer draws it; Codex's GPT models show OpenAI's. Rendered from packages/ui's logos. */
+const MARKS = {
+  light: {
+    claude: require("../../assets/providers/claude-light.png") as number,
+    codex: require("../../assets/providers/codex-light.png") as number,
+    openai: require("../../assets/providers/openai-light.png") as number,
+    antigravity: require("../../assets/providers/antigravity-light.png") as number,
+    devin: require("../../assets/providers/devin-light.png") as number,
+  },
+  dark: {
+    claude: require("../../assets/providers/claude-dark.png") as number,
+    codex: require("../../assets/providers/codex-dark.png") as number,
+    openai: require("../../assets/providers/openai-dark.png") as number,
+    antigravity: require("../../assets/providers/antigravity-dark.png") as number,
+    devin: require("../../assets/providers/devin-dark.png") as number,
+  },
+};
+
+const ALL_MARKS = [...Object.values(MARKS.light), ...Object.values(MARKS.dark)];
+
+export function ProviderMark({ provider, model }: { provider: Provider; model?: string }) {
+  const tone = useIsDark() ? "dark" : "light";
+  // useAssets loads its modules once, so load every mark and pick one.
+  const [assets] = useAssets(ALL_MARKS);
+  const uri = assets?.[ALL_MARKS.indexOf(MARKS[tone][provider === "codex" && model ? "openai" : provider])]?.localUri;
+  if (!uri) return null;
+  return <Image uiImage={uri} modifiers={[resizable(), frame({ width: 14, height: 14 })]} />;
+}
 const thinkingLabel = (effort: string) => (effort === "xhigh" ? "Extra high" : effort.charAt(0).toUpperCase() + effort.slice(1));
 
 export function ModelMenu({
@@ -28,6 +61,7 @@ export function ModelMenu({
   effort,
   onChange,
   agent,
+  provider,
   agentPicker,
 }: {
   choices: AgentModelChoice[];
@@ -35,6 +69,7 @@ export function ModelMenu({
   effort: string | undefined;
   onChange: (model: string | null, effort: string | null) => void;
   agent: string;
+  provider: Provider;
   agentPicker: ReactNode;
 }) {
   const c = useColors();
@@ -50,7 +85,7 @@ export function ModelMenu({
       anchor={
         <Button onPress={() => setPresented(true)} modifiers={[buttonStyle("plain"), accessibilityLabel(`Model: ${label}${thinking ? `, thinking: ${thinking}` : ""}`)]}>
           <HStack
-            spacing={5}
+            spacing={6}
             modifiers={[
               padding({ horizontal: 9 }),
               frame({ maxWidth: 140 }),
@@ -60,6 +95,7 @@ export function ModelMenu({
               contentShape(shapes.rectangle()),
             ]}
           >
+            <ProviderMark provider={provider} model={model} />
             <UIText modifiers={[font({ size: 13, weight: "medium" }), foregroundStyle(c.text), lineLimit(1)]}>{label}</UIText>
             {thinking && <UIText modifiers={[font({ size: 12 }), foregroundStyle(c.muted), lineLimit(1)]}>{thinking}</UIText>}
             <Image systemName="chevron.down" size={9} color={c.muted} />
