@@ -107,8 +107,8 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   (your picture, else your GitHub avatar, for the personal one; a team's logo, else its initial) and opens a native menu of
   workspaces and Invitations. Under it come Automations (a team's), Plugins and Settings, then the
   nerds, then the code sessions grouped by build or repository, newest first. A composer sits at the bottom of home: sending
-  starts a new chat and opens it. A group folds from its label, and its + points the composer at its repository or build. Each row has the dork mark in its state (flaps moving while it works or waits on you, blue when unread, an outline
-  asleep, red on error) and its pull requests. A chat and every page open pushed on top of home, so the back chevron
+  starts a new chat and opens it. A group folds from its label, and its + points the composer at its repository or build. Each row has the dork mark in its state (blue with moving flaps while it works, yellow while it waits on you, its
+  flaps moving when it needs an answer, an outline asleep, red on error), a dot when a finished turn is unread, and its pull requests. A chat and every page open pushed on top of home, so the back chevron
   and the edge swipe return to it. Inside a chat, Back and New tab stay at opposite edges while the tab strip scrolls underneath
   them. The thread tab shows the chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content
   below. Each pull request has its own closable tab, labeled by number. New tab lists the session’s pull requests and can reopen a

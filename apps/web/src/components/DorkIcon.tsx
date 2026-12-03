@@ -2,23 +2,24 @@ import { useId } from 'react'
 import type { DorkState } from '@dorks/shared'
 import { DORKS_MARK_PATH } from '@dorks/ui/logo'
 
-export type DorkIconState = 'working' | 'unread' | 'awake' | 'asleep' | 'attention' | 'error'
+export type DorkIconState = 'working' | 'awake' | 'asleep' | 'attention' | 'error'
 
-export const DORK_ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', unread: 'Unread', awake: 'Awake', error: 'Error', asleep: 'Asleep' }
+export const DORK_ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', awake: 'Waiting for you', error: 'Error', asleep: 'Asleep' }
 
 /** The fill for a state, one flat colour, never a gradient. Grey is the foreground colour (`tone`) at one opacity. */
 type Fill = { color: string; opacity?: number; tone: string }
 
-/** Working and awake: a light grey, the foreground colour at one opacity. */
+/** The still mark with no status (the nerd mark in the mode menu): a light grey, the foreground colour at one opacity. */
 const GREY: Fill = { color: 'currentColor', opacity: 0.32, tone: 'text-foreground' }
-/** Unread: a finished turn the owner has not opened yet. */
-const BLUE: Fill = { color: '#0e6fff', tone: '' }
-/** Attention: the dork waits on the owner's permission or answer. */
+/** Working: blue means only this. */
+export const WORKING_COLOR = '#0e6fff'
+const BLUE: Fill = { color: WORKING_COLOR, tone: '' }
+/** Waiting on the owner: their permission or answer (attention), or their next message (awake). */
 export const ATTENTION_COLOR = '#ffb000'
 const YELLOW: Fill = { color: ATTENTION_COLOR, tone: '' }
 
 const TONE: Partial<Record<DorkIconState, string>> = { asleep: 'text-muted-foreground/70', error: 'text-destructive' }
-const FILL: Partial<Record<DorkIconState, Fill>> = { working: GREY, awake: GREY, unread: BLUE, attention: YELLOW }
+const FILL: Partial<Record<DorkIconState, Fill>> = { working: BLUE, awake: YELLOW, attention: YELLOW }
 
 function fill(state: DorkIconState): Fill {
   return FILL[state] ?? { color: 'currentColor', tone: TONE[state] ?? '' }
@@ -39,13 +40,12 @@ function DorkOutline({ id, size }: { id: string; size: number }) {
 }
 
 /**
- * Maps a dork's lifecycle state (and connection, attention and unread state when relevant) to the icon's visual state. Attention
- * comes first, then movement; an unread finished turn shows on an awake or sleeping dork alike.
+ * Maps a dork's lifecycle state (and connection and attention state when relevant) to the icon's visual state. Attention comes
+ * first, then movement. Unread is not a state of the mark: rows show it as an `UnreadDot` at their end.
  */
-export function dorkIconState(state: DorkState | undefined, opts?: { working?: boolean; live?: string; attention?: boolean; unread?: boolean }): DorkIconState {
+export function dorkIconState(state: DorkState | undefined, opts?: { working?: boolean; live?: string; attention?: boolean }): DorkIconState {
   if (opts?.attention) return 'attention'
   if (opts?.live === 'offline' || opts?.live === 'connecting') return 'working'
-  if (opts?.unread && (state === 'idle' || state === 'sleeping')) return 'unread'
   switch (state) {
     case 'creating':
     case 'waking':
@@ -64,14 +64,13 @@ export function dorkIconState(state: DorkState | undefined, opts?: { working?: b
 
 /**
  * The dork status mark: three stacked lobes, always one flat colour (no gradients).
- * - `working`: a flat light grey (the foreground colour at one strength) with animated flaps.
- * - `unread`: flat blue, still: the agent finished a turn the owner has not opened yet.
+ * - `working`: flat blue with animated flaps. Blue means only this.
  * - `attention`: flat amber with animated flaps when waiting on the owner (computer access, build approval, prompts).
- *   Yellow means only this.
- * - `awake`: the working grey, still: the turn is over and read, and the dork waits for the next message before it sleeps.
+ * - `awake`: flat amber, still: the turn is over and the dork waits for the next message before it sleeps. Yellow means the
+ *   dork waits on the owner; the flaps tell an answer it needs from a message it would take.
  * - `asleep`: the shape's outline only, in muted grey, no fill, still.
  * - `error`: the same shape in destructive red, still.
- * `still` draws the working colours without motion (the nerd mark in the mode menu).
+ * `still` draws the mark without motion and without a status colour, in light grey or `accent` (the nerd mark, a subagent).
  */
 export function DorkIcon({
   state,
@@ -82,7 +81,7 @@ export function DorkIcon({
   accent,
 }: {
   state: DorkIconState
-  /** No motion: the working colours as a still mark. */
+  /** No motion and no status colour: the plain mark (grey, or `accent`). */
   still?: boolean
   /** Identity color for a working subagent. */
   accent?: string
@@ -94,7 +93,7 @@ export function DorkIcon({
 }) {
   const uid = useId().replace(/:/g, '')
   const animated = !still && (state === 'working' || state === 'attention')
-  const { color, opacity, tone } = state === 'working' && accent ? { color: accent, opacity: undefined, tone: '' } : fill(state)
+  const { color, opacity, tone } = state === 'working' && accent ? { color: accent, opacity: undefined, tone: '' } : still && state === 'working' ? GREY : fill(state)
   const a11y = { 'data-dork-icon': state, role: label ? 'img' : undefined, 'aria-label': label, 'aria-hidden': label ? undefined : true } as const
 
   if (animated) {
@@ -115,4 +114,12 @@ export function DorkIcon({
       {state === 'asleep' ? <DorkOutline id={`dork-clip-${uid}`} size={size} /> : <path d={DORKS_MARK_PATH} fill={color} fillOpacity={opacity} />}
     </svg>
   )
+}
+
+/**
+ * A finished turn the owner has not opened yet: a small dot at the end of a chat's row, beside its pull requests. Unread is not a
+ * colour of the status mark, so a chat that waits and one that works never read alike.
+ */
+export function UnreadDot({ className }: { className?: string }) {
+  return <span role="img" aria-label="Unread" data-unread className={`size-1.5 shrink-0 rounded-full bg-foreground ${className ?? ''}`} />
 }

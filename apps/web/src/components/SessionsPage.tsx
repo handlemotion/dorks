@@ -5,7 +5,7 @@ import type { Dork } from '@dorks/client'
 import { useDorks, useGithubRepos } from '@dorks/client/react'
 import { Button, buttonVariants } from '@dorks/ui/button'
 import { ago } from '../lib/time'
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
+import { DORK_ICON_LABEL, DorkIcon, dorkIconState, UnreadDot } from './DorkIcon'
 import { EmptyState } from './EmptyState'
 import { SettingsEmptyState } from './settings/kit/empty'
 import { LOCATION_ICONS } from './LocationMenu'
@@ -125,7 +125,7 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
 }
 
 function SessionRow({ dork }: { dork: Dork }) {
-  const state = dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread })
+  const state = dorkIconState(dork.state, { attention: dork.needsAttention })
   const location = dork.location ?? 'cloud'
   const Location = LOCATION_ICONS[location]
   const activity = new Date(dork.lastActivityAt)
@@ -149,6 +149,7 @@ function SessionRow({ dork }: { dork: Dork }) {
             <span className="truncate">{dork.repo || 'No repository'}</span>
           </span>
         </span>
+        {dork.unread && <UnreadDot />}
         <time className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums" dateTime={activity.toISOString()} title={activity.toLocaleString()}>
           <span className="sr-only">Last activity: </span>
           {ago(dork.lastActivityAt)}

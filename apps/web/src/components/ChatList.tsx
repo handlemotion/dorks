@@ -12,7 +12,7 @@ import { ChatRowMenuItems } from './ChatActions'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
+import { DORK_ICON_LABEL, DorkIcon, dorkIconState, UnreadDot } from './DorkIcon'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PrIcon, prStatus } from './PrStatus'
 import { STAGE_ICON } from './ShipCard'
@@ -36,7 +36,7 @@ export type Chat = {
   location?: DorkLocation
   /** Something is moving in this chat. */
   working: boolean
-  /** Lifecycle state of the dork, used to distinguish working (animated grey), awake (still grey) and asleep (grey outline). */
+  /** Lifecycle state of the dork, used to distinguish working (animated blue), awake (still yellow) and asleep (grey outline). */
   state?: DorkState
   /** True when the dork is waiting on the owner (computer access, build approval, etc.). */
   attention?: boolean
@@ -155,9 +155,9 @@ function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
 }
 
 /**
- * A chat row. The leading DorkIcon (flat colours, no gradients) animates in grey while the chat is working, is blue while a finished turn is unread, yellow
- * while the dork waits on the owner, still grey when awake and a grey outline when asleep. The right edge shows the chat's pull
- * requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
+ * A chat row. The leading DorkIcon (flat colours, no gradients) animates in blue while the chat is working, in yellow while the dork
+ * waits on the owner's answer, is still yellow while it waits for the next message and a grey outline when asleep. The right edge
+ * shows a dot while a finished turn is unread (`UnreadDot`), the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
  * active (`data-active`, `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its edge (with
  * `onArchive`; the PRs move left of it); a right click opens the chat's menu (ChatActions' ChatRowMenuItems) in the app's own menu.
  */
@@ -235,7 +235,7 @@ function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; 
 
 function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; sphere: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
   const intent = usePrefetchIntent(chat.id)
-  const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
+  const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention })
   const iconLabel = DORK_ICON_LABEL[iconState]
   const { team, isSelf } = useTeamView()
   // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
@@ -253,7 +253,7 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
       draggable={false}
       {...intent}
       data-working={chat.working || undefined}
-      aria-label={sphere ? `${title} · ${iconLabel}` : undefined}
+      aria-label={sphere ? `${title} · ${iconLabel}${chat.unread ? ' · Unread' : ''}` : undefined}
       title={sphere ? undefined : title}
       data-nerd-sphere={sphere || undefined}
       className={sphere ? 'flex size-8 shrink-0 items-center justify-center rounded-full text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring' : `${SIDEBAR_ROW} ${rowPadding}`}
@@ -265,11 +265,21 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
       ) : (
         <DorkIcon size={sphere ? 15 : 14} state={iconState} label={sphere ? undefined : iconLabel} />
       )}
-      {!sphere && <span className="min-w-0 flex-1 truncate">{chat.title}</span>}
-      {!sphere && starter && <PersonAvatar person={starter} size="xs" />}
+      {!sphere && <RowText title={chat.title} starter={starter} unread={chat.unread} />}
     </Link>
   )
   return sphere ? <Tip label={title}>{anchor}</Tip> : anchor
+}
+
+/** A row's words after its mark: the title, the initials of a teammate who started it, and the unread dot. */
+function RowText({ title, starter, unread }: { title: string; starter?: Chat['createdBy']; unread?: boolean }) {
+  return (
+    <>
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      {starter && <PersonAvatar person={starter} size="xs" />}
+      {unread && <UnreadDot />}
+    </>
+  )
 }
 
 /** A row's hover button (Mark done): 24px, at the row's right edge, filled only on hover. */
