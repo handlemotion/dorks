@@ -169,39 +169,25 @@ jobs:
           : "${ipa:?The local build left no .ipa}"
           echo "IPA_PATH=$ipa" >> "$GITHUB_ENV"
 
-      - name: Submit the binary to TestFlight
-        working-directory: apps/mobile
+      - name: Upload the binary to App Store Connect
+        timeout-minutes: 20
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          for name in EXPO_TOKEN ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID; do
-            : "${!name:?Sync $name from Doppler dorks/ci}"
+          for name in IPA_PATH ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID; do
+            : "${!name:?Missing $name}"
           done
           umask 077
-          SIGNING_DIR="$(mktemp -d "$RUNNER_TEMP/dorks-ios-submit.XXXXXX")"
-          export SIGNING_DIR
-          trap 'git restore -- eas.json; rm -rf "$SIGNING_DIR"' EXIT
+          API_PRIVATE_KEYS_DIR="$(mktemp -d "$RUNNER_TEMP/dorks-ios-upload.XXXXXX")"
+          export API_PRIVATE_KEYS_DIR
+          trap 'rm -rf "$API_PRIVATE_KEYS_DIR"' EXIT
+          printf '%s\n' "$ASC_API_KEY_P8" > "$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8"
+          unset ASC_API_KEY_P8
 
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from "node:fs";
-          import { join } from "node:path";
-
-          const keyPath = join(process.env.SIGNING_DIR, "asc.p8");
-          writeFileSync(keyPath, process.env.ASC_API_KEY_P8);
-          const config = JSON.parse(readFileSync("eas.json", "utf8"));
-          Object.assign(config.submit.production.ios, {
-            ascApiKeyPath: keyPath,
-            ascApiKeyId: process.env.ASC_KEY_ID,
-            ascApiKeyIssuerId: process.env.ASC_ISSUER_ID,
-          });
-          writeFileSync("eas.json", JSON.stringify(config));
-          JS
-          unset ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID
-
-          npx --yes "$EAS_CLI" submit --platform ios --profile production --path "$IPA_PATH" --non-interactive --wait
+          xcrun altool --upload-app -f "$IPA_PATH" --platform ios \
+            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
 
       - name: Record the runtime as shipped
         env:
