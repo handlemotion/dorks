@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { PanelLeftIcon } from 'lucide-react'
-import { Dialog, DialogContent, DialogTitle } from '@dorks/ui/dialog'
 import { usePhoneThread } from '../../phone/context'
 import { Button } from '@dorks/ui/button'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
@@ -95,23 +94,15 @@ export function ChatSplit({ details, children }: { details?: ReactNode; children
 
 export function useThreadDetails() {
   const [desktopOpen, setDesktopOpen] = useDetailsOpen()
-  const [phoneOpen, setPhoneOpen] = useState(false)
+  // The phone has no header: Chat details' tab bar is its only tab row, always up, with the chat as its first tab.
+  const [, setPhoneOpen] = useState(false)
   const phone = usePhoneThread()
   const wide = useWide()
-  return { phone, hasDetails: wide || phone, detailsOpen: phone ? phoneOpen : desktopOpen, setDetailsOpen: phone ? setPhoneOpen : setDesktopOpen }
+  return { phone, hasDetails: wide || phone, detailsOpen: phone ? true : desktopOpen, setDetailsOpen: phone ? setPhoneOpen : setDesktopOpen }
 }
 
-export function ThreadLayout({ phone, details, open, onOpen, children }: { phone: boolean; details?: ReactNode; open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
+export function ThreadLayout({ phone, details, open, children }: { phone: boolean; details?: ReactNode; open: boolean; children: ReactNode }) {
   if (!phone) return <ChatSplit details={details}>{children}</ChatSplit>
-  return (
-    <>
-      <ChatSplit>{children}</ChatSplit>
-      <Dialog open={open} onOpenChange={onOpen}>
-        <DialogContent showCloseButton={false} className="inset-0 flex h-full max-h-none w-full max-w-none! translate-none flex-col rounded-none! p-0!">
-          <DialogTitle className="sr-only">Chat details</DialogTitle>
-          {details}
-        </DialogContent>
-      </Dialog>
-    </>
-  )
+  // Details already hold the chat as their first tab (a dork's details, and a chat still loading, have none and show the chat alone).
+  return <ChatSplit>{details && open ? details : children}</ChatSplit>
 }

@@ -63,6 +63,8 @@ export function ChatDetails({
   openedSideChat,
   onSideChatOpened,
   sessionId,
+  thread,
+  threadTitle,
   onClose,
   onGrab,
   onAsk,
@@ -75,12 +77,15 @@ export function ChatDetails({
   openedSideChat?: SideChatSummary
   onSideChatOpened?: () => void
   /** Whose open tabs to remember. Without it they last as long as the panel. */ sessionId?: string
+  /** The chat itself, on the phone, where this bar is the only tab row: a pinned first tab named `threadTitle`, selected first, kept mounted. */ thread?: ReactNode
+  threadTitle?: string
   onClose?: () => void
   /** An element picked in a running preview, as agent context. */ onGrab?: (snippet: string) => void
   /** An empty state's action: puts a ready request in the composer. */ onAsk?: (text: string) => void
   className?: string
 }) {
-  const tabs = useOpenTabs(sessionId)
+  const tabs = useOpenTabs(sessionId, undefined, thread !== undefined)
+  const onThread = thread !== undefined && (tabs.selected as string) === 'thread'
   const sideChats = useSideChats(sideChatParent)
   const { open } = tabs
   // A turn's card in the thread asks for its work: bring Progress up (also when the card opened this panel).
@@ -298,6 +303,12 @@ export function ChatDetails({
           {/* 48px, matching PageHeader: labels sit on the chat title's 24px line. The bar moves the window, except its tabs and buttons. */}
           <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-(--details-edge)">
             <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
+              {thread !== undefined && (
+                <TabsTrigger value="thread" title={threadTitle} className={`${TAB_CLASS} max-w-48`}>
+                  <MessageSquareIcon />
+                  <span className="truncate">{threadTitle || 'Chat'}</span>
+                </TabsTrigger>
+              )}
               {tabs.keys.map((key) => {
                 const { icon, text, title } = label(key)
                 const onIntent = key.startsWith('pr:') && key !== tabs.selected ? () => data.prefetchPullRequest?.(key.slice(3)) : undefined
@@ -321,6 +332,7 @@ export function ChatDetails({
               </Tip>
             )}
           </div>
+          {thread !== undefined && <div className={onThread ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}>{thread}</div>}
           {tabs.keys.map((key) => {
             const waitingForMessages = data.transcriptLoading && (key === 'preview' || key === 'progress' || key.startsWith('agent:'))
             const waitingForArtifacts = key === 'artifacts' && data.artifactsLoading && !data.artifacts?.length && !data.previews?.length && !changes.length

@@ -43,14 +43,16 @@ function loadTabs<K extends string>(config: TabsConfig<K>, sessionId?: string): 
 
 /**
  * The open tabs and the selected one, remembered per session. Opening a tab that is already open focuses it. Chat details by default;
- * a dork's details pass their own panels (`config`, stable across renders).
+ * a dork's details pass their own panels (`config`, stable across renders). With `thread` the chat itself is a pinned first tab that
+ * every session starts on: `selected` is then `'thread'` (never among `keys`) until another tab is opened.
  */
-export function useOpenTabs<K extends string = TabKey>(sessionId?: string, config: TabsConfig<K> = CHAT_TABS as unknown as TabsConfig<K>) {
-  const [state, setState] = useState(() => loadTabs(config, sessionId))
+export function useOpenTabs<K extends string = TabKey>(sessionId?: string, config: TabsConfig<K> = CHAT_TABS as unknown as TabsConfig<K>, thread = false) {
+  const load = () => (thread ? { ...loadTabs(config, sessionId), selected: 'thread' as K } : loadTabs(config, sessionId))
+  const [state, setState] = useState(load)
   const [loadedFor, setLoadedFor] = useState(sessionId)
   if (loadedFor !== sessionId) {
     setLoadedFor(sessionId)
-    setState(loadTabs(config, sessionId))
+    setState(load())
   }
   useEffect(() => {
     if (!sessionId) return
@@ -93,7 +95,7 @@ export function useOpenTabs<K extends string = TabKey>(sessionId?: string, confi
           if (!g) keys.push(k)
           else if (members.get(g)![0] === k) keys.push(keeper(members.get(g)!))
         }
-        return { ...s, keys, selected: keys.includes(s.selected) ? s.selected : keeper(members.get(groupOf(s.selected)!)!) }
+        return { ...s, keys, selected: keys.includes(s.selected) || !groupOf(s.selected) ? s.selected : keeper(members.get(groupOf(s.selected)!)!) }
       }),
     [],
   )
