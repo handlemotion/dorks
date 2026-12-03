@@ -178,6 +178,9 @@ export function SessionThread({ id }: { id: string }) {
           </View>
         )}
         automaticallyAdjustContentInsets={false}
+        // The page never scrolls (the thread's own panes do), and the host sizes it: no safe-area or keyboard inset from the scroll view.
+        contentInsetAdjustmentBehavior="never"
+        scrollEnabled={false}
         bounces={false}
         keyboardDisplayRequiresUserAction
         injectedJavaScriptBeforeContentLoaded={`window.__DORKS_PHONE__=${JSON.stringify(config)};true;`}
