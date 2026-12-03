@@ -92,10 +92,14 @@ export function resolveSharedImages(blocks: Block[], imageUrl?: (id: string) => 
     refs.set(url, `dorks-image:${id}`)
     return `(${url}`
   }
+  const resolveIn = (s: string) => s.replace(SHARED_IMAGE, resolve)
   const one = (b: Block): Block => {
-    if ((b.kind !== 'assistant' && b.kind !== 'user') || !b.text.includes('dorks-image:')) return b
+    if (b.kind !== 'assistant' && b.kind !== 'user') return b
+    // A long final answer's condensed version (yapgate) names the same screenshots, and is the one the chat shows first.
+    const condensed = b.kind === 'assistant' ? b.condensed : undefined
+    if (!b.text.includes('dorks-image:') && !condensed?.includes('dorks-image:')) return b
     let r = done.get(b)
-    if (!r) done.set(b, (r = { ...b, text: b.text.replace(SHARED_IMAGE, resolve) }))
+    if (!r) done.set(b, (r = { ...b, text: resolveIn(b.text), ...(condensed ? { condensed: resolveIn(condensed) } : {}) }))
     return r
   }
   return { blocks: blocks.map(one), refs }
