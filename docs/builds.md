@@ -33,8 +33,9 @@ types (`packages/shared/src/builds.ts`), the agent's `machine_*` tools (`infra/b
 - **Build-time values**: the values of those variables. Not in the spec hash, but tracked for staleness through a keyed digest.
 - **Run**: one execution of a spec. `image` runs save the image; `trial` runs do the same steps and save nothing.
 - **Draft**: an agent's proposed spec and variable changes for its session's build, one per (build, session).
-- **Staleness**: an image is out of date when the spec changed, the base snapshot changed under it, a build-time value changed, or the
-  org changed plans (another Boat account). Nothing rebuilds by itself: the build's page shows Rebuild with the reason.
+- **Staleness**: an image is out of date when the spec changed, the base snapshot changed under it, a build-time value changed, the
+  org changed plans (another Boat account), or its repositories' setup files changed ([drift](#drift)). The build's page shows Rebuild
+  with the reason; only drift rebuilds by itself.
 
 ## A run
 
@@ -54,6 +55,22 @@ consumer's 15 minutes are up; the minute cron re-sends a run that went quiet. On
 Deleting a build cancels its runs and deletes its saved snapshot in the background. Each build adds one saved snapshot to the Boat
 account, plus sandbox time while it runs ([Boat](boat.md#cost)).
 
+## Drift
+
+An image holds its repositories as they were cloned and set up. When the product moves on (a new dependency, a new Node version), every
+new session would install the difference before it can start anything, and verification pays the same on every run. Drift keeps the
+image in step without anyone remembering to rebuild (`apps/cloud/src/runtime/buildDrift.ts`, `refreshDriftedBuilds` in `buildRuns.ts`).
+
+| Step | What happens |
+|---|---|
+| Detect | A `pull_request` webhook, closed and merged, into a branch a build with an image clones (its `branch`, or the default branch). The Worker lists the PR's files with the installation's token and keeps the **setup files**: lockfiles (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lock`, `Cargo.lock`, `go.sum`, `uv.lock`, `poetry.lock`, `requirements*.txt`, …), toolchain pins (`.nvmrc`, `.node-version`, `.tool-versions`, `.python-version`, `rust-toolchain.toml`, `mise.toml`, …), `Dockerfile`s, compose files and `.devcontainer/`. Any found: the build records them (`builds.drift`, `drift_at` the latest merge) and its image is stale with the files named. Source, docs and tests never count. |
+| Refresh | The minute cron starts an image run (`startedBy: "auto"`) for a drifted build when **Rebuild when setup files change** is on (`autoRefresh`, the default), its spec is the approved one, no run is in progress, the latest merge is 10 minutes old (merges close together are one rebuild), and it was not refreshed or tried in the last 24 hours. |
+| Clear | An image run that started after the latest drifting merge clears the drift, whoever started it. A failed refresh keeps the last good image and the drift; the page shows the failed run, and the cron tries again a day later. |
+
+Refreshing never changes the spec, so it needs no approval (decision 6): it is the same rebuild an owner's Rebuild click makes. A change
+to the spec itself (a new tool, a new service) still goes through an agent's draft and the owner's approval. Direct pushes to the
+branch, without a pull request, are not seen.
+
 ## API
 
 Under `/v1/orgs/:org/api` on the Worker; members read, owners and admins change. Wire types: `BuildView`, `RunView`, `DraftView`
@@ -64,7 +81,7 @@ Under `/v1/orgs/:org/api` on the Worker; members read, owners and admins change.
 | `GET /builds` | | `BuildView[]` |
 | `POST /builds` | `{name, machineType?, setupScript?, repos?, services?}` | `201 {id}`, approved |
 | `GET /builds/:id` | | `BuildView` |
-| `PATCH /builds/:id` | any of `{name, machineType, setupScript, repos, services, previewEnv}` | `{}`; a spec change is approved with it |
+| `PATCH /builds/:id` | any of `{name, machineType, setupScript, repos, services, previewEnv, autoRefresh}` | `{}`; a spec change is approved with it. `autoRefresh` is outside the spec ([drift](#drift)) |
 | `DELETE /builds/:id` | | `{}` |
 | `PUT /builds/:id/default` | `{default?: false}` | `{}`: the build new sessions start on (`defaultBuildId` in settings). Needs an image |
 | `PUT /builds/:id/vars/:name` | `{value?, secret?, buildTime?}` | `{}`; `value` omitted keeps the stored one. Secret values are write-only |

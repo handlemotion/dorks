@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "vite-plus/test";
 import { appendLog, hashSpec, LOG_MAX, logFrom, redactor, setupFiles, specOf } from "../../src/runtime/buildSpec.ts";
+import { driftReason, isSetupFile } from "../../src/runtime/buildDrift.ts";
 
 const spec = specOf({ machineType: "large", setupScript: "apt-get install -y jq", repos: [{ repo: "Acme/Web", branch: "main" }], services: [{ name: "web", command: "pnpm dev", port: 3000 }] }, [
   { name: "B", buildTime: true },
@@ -50,4 +51,27 @@ test("the log keeps its last 256 KB, and reading from an offset before that wind
   assert.equal(logFrom(log, bytes, bytes), "");
   const last = `line 299 ${"é".repeat(500)}\n`;
   assert.equal(logFrom(log, bytes, bytes - Buffer.byteLength(last)), last);
+});
+
+test("drift: lockfiles, toolchain pins and container files rebuild an image; source, docs and look-alikes do not", () => {
+  for (const p of [
+    "pnpm-lock.yaml",
+    "apps/web/package-lock.json",
+    ".nvmrc",
+    "Cargo.lock",
+    "requirements-dev.txt",
+    "Dockerfile",
+    "infra/api.Dockerfile",
+    "docker-compose.yml",
+    "compose.dev.yaml",
+    ".devcontainer/devcontainer.json",
+    "rust-toolchain.toml",
+  ])
+    assert.ok(isSetupFile(p), p);
+  for (const p of ["src/index.ts", "README.md", "docs/pnpm-lock.yaml.md", "package.json", "test/compose.test.ts", ".dorks/verification.json", "lockfile.ts"]) assert.ok(!isSetupFile(p), p);
+  assert.equal(driftReason({ files: ["acme/web: pnpm-lock.yaml"], prs: ["acme/web#4"] }), "pnpm-lock.yaml changed in a merged pull request since this image was made.");
+  assert.equal(
+    driftReason({ files: ["acme/web: pnpm-lock.yaml", "acme/web: .nvmrc", "acme/api: go.sum"], prs: ["acme/web#4", "acme/api#9"] }),
+    "pnpm-lock.yaml, .nvmrc and 1 more changed in 2 merged pull requests since this image was made.",
+  );
 });

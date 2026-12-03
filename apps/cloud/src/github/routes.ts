@@ -9,6 +9,7 @@ import { createMiddleware } from "hono/factory";
 import { handleEvent, handleInstallation } from "../automations/webhook";
 import { notifyPrSubscribers, reloadGithubIdentity } from "../runtime/github";
 import { shipWebhook } from "../runtime/ships";
+import { driftWebhook } from "../runtime/buildDrift";
 import { session, type AppEnv } from "../session";
 import { can, workspaceRole } from "../teams";
 import { fail } from "../util";
@@ -83,6 +84,8 @@ githubRoutes.post("/v1/github/webhook", async (c) => {
     }
   };
   const ships = await shipWebhook(genv(c), name, payload as never, defer);
+  // A merged PR that changes a lockfile or toolchain file under a build's image (src/runtime/buildDrift.ts): read after the answer.
+  defer(driftWebhook(genv(c), name, payload as never).catch((e) => console.error("builds: drift webhook", e instanceof Error ? e.message : e)));
   // PRs that cloud sessions follow (subscribe_pr): reviews, comments, CI, conflicts, closing, as notify commands.
   const notified = await notifyPrSubscribers(genv(c), name, payload as never, c.req.header("x-github-delivery") ?? null, defer);
   return c.json({ ok: true, delivery: c.req.header("x-github-delivery") ?? null, ...result, notified, ...ships }, 202);

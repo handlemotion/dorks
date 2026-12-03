@@ -55,6 +55,6 @@ export const runStatus = (r: RunView) =>
   r.status === 'running' ? (STEP_NAMES[r.step ?? ''] ?? 'Running') : r.status === 'queued' ? 'Waiting' : r.status === 'succeeded' ? 'Succeeded' : r.status === 'cancelled' ? 'Cancelled' : 'Failed'
 export const runTone = (r: RunView): Tone => (r.status === 'running' || r.status === 'queued' ? 'running' : r.status === 'succeeded' ? 'success' : r.status === 'failed' ? 'danger' : 'idle')
 export const runTook = (r: RunView) => (r.startedAt ? duration((r.finishedAt ?? Date.now()) - r.startedAt) : '')
-export const byWhom = (r: RunView) => (r.startedBy === 'owner' ? 'by you' : 'by an agent')
+export const byWhom = (r: RunView) => (r.startedBy === 'owner' ? 'by you' : r.startedBy === 'auto' ? 'automatically' : 'by an agent')
 
 export const missingVars = (b: BuildView) => b.vars.filter((v) => v.buildTime && v.requested).map((v) => v.name)

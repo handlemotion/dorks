@@ -16,7 +16,7 @@ function Notices({ build }: { build: BuildView }) {
   if (!stale && missing.length === 0 && !failed) return null
   return (
     <SettingsGroupBody>
-      {stale && <p>{stale}.</p>}
+      {stale && <p>{stale.endsWith('.') ? stale : `${stale}.`}</p>}
       {missing.length > 0 && <p className="text-amber-700 dark:text-amber-400">Fill in {missing.join(', ')} below to build.</p>}
       {failed && (
         <pre role="alert" className="font-mono text-xs whitespace-pre-wrap text-destructive">
@@ -72,6 +72,14 @@ export function Overview({ build }: { build: BuildView }) {
           description={build.image ? undefined : 'Build it first.'}
           control={<Switch id="build-default" checked={build.isDefault} disabled={pending || !build.image} onCheckedChange={(on) => void run(() => actions.setDefaultBuild(build.id, on))} />}
         />
+        {build.autoRefresh !== undefined && (
+          <SettingsRow
+            label="Rebuild when setup files change"
+            htmlFor="build-auto-refresh"
+            description="When a merged pull request changes a lockfile or toolchain file, rebuild the image (at most once a day)."
+            control={<Switch id="build-auto-refresh" checked={build.autoRefresh} disabled={pending} onCheckedChange={(on) => void run(() => actions.updateBuild(build.id, { autoRefresh: on }))} />}
+          />
+        )}
       </SettingsGroup>
       <SettingsStatus error={error} />
     </div>
