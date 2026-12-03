@@ -152,9 +152,13 @@ jobs:
           '
 
       - name: Build, sign, notarize and upload to a draft release
+        id: build
         if: env.UNSIGNED != 'true'
+        # macOS runners sometimes hold the new disk image open while it is being made ("hdiutil: create failed - Resource
+        # busy"), which fails a build that has already been signed and notarized. One retry below, with the same inputs.
+        continue-on-error: true
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
-        env:
+        env: &build-env
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Signing and notarization: tauri-action imports the certificate into a temporary keychain.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -166,7 +170,7 @@ jobs:
           # Updater artifacts are signed with this key.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
+        with: &build-with
           projectPath: apps/desktop
           tauriScript: pnpm tauri
           tagName: ${{ steps.release.outputs.tag }}
@@ -179,6 +183,22 @@ jobs:
           # One Apple silicon build, so no arch in the name. latest.json is written from the same names.
           releaseAssetNamePattern: dorks-v[version][ext]
           args: --target aarch64-apple-darwin --config src-tauri/tauri.release.conf.json --features updater
+
+      - name: Clear what the failed build left before retrying
+        if: env.UNSIGNED != 'true' && steps.build.outcome == 'failure'
+        working-directory: apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle
+        run: |
+          for volume in /Volumes/Dorks*; do [ -e "$volume" ] && hdiutil detach -force "$volume" || true; done
+          rm -f dmg/rw.*.dmg
+          # XProtect scanning the new image is the usual holder (actions/runner-images#7522).
+          sudo pkill -9 XProtect >/dev/null 2>&1 || true
+
+      - name: Retry the build once
+        # The Rust build is still in target/, so this mostly re-signs, re-notarizes and bundles again. It reuses the draft.
+        if: env.UNSIGNED != 'true' && steps.build.outcome == 'failure'
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env: *build-env
+        with: *build-with
 
       - name: Check the signature and notarization like Gatekeeper
         # A release that fails here would reach every installed app; nothing is public yet, the release is still a draft.
