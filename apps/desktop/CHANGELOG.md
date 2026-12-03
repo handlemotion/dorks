@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.34.0
+
+### Minor Changes
+
+- [#611](https://github.com/handlemotion/dorks/pull/611) [`4b598ef`](https://github.com/handlemotion/dorks/commit/4b598efbf045227cff5bfe192aec7f0a67c8a9b1) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Teams can use shared and personal subscriptions. Settings › Connections in a team lists the team's Claude Code and Codex, your own Claude Code, Codex, Antigravity and Devin, and which one your sessions use.
+
+### Patch Changes
+
+- [#612](https://github.com/handlemotion/dorks/pull/612) [`3e7d47b`](https://github.com/handlemotion/dorks/commit/3e7d47b7218b6c583e87450577319000dc534508) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agent screenshots of a running page take a few seconds on a Mac instead of about 45, and no longer show a blank band under the page.
+
+- [#610](https://github.com/handlemotion/dorks/pull/610) [`22da5ac`](https://github.com/handlemotion/dorks/commit/22da5acda76ad3b8850a821fa71140d931070702) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Cloud sessions can ask you to merge a ready pull request with a Merge / Not now card, and merge it themselves when you tell them to in the chat.
+
+- [#618](https://github.com/handlemotion/dorks/pull/618) [`cb752bc`](https://github.com/handlemotion/dorks/commit/cb752bc486c29ba8134357b38fe5274d4780b910) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Local sessions on a Mac run CocoaPods and other Ruby tools again: the session gets a UTF-8 locale when Dorks was opened from Finder.
+
+- [#616](https://github.com/handlemotion/dorks/pull/616) [`26d9002`](https://github.com/handlemotion/dorks/commit/26d9002c92a387163bd8ef4b67e3d25ac00143f0) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Sessions answer sooner: a new chat's agent no longer waits 5 seconds before its first reply, every turn ends 5 seconds sooner, and long chats load older messages and stream faster with less memory.
+
+- [#620](https://github.com/handlemotion/dorks/pull/620) [`fd1f677`](https://github.com/handlemotion/dorks/commit/fd1f677c823454b5c915d7f345eb76f54a1186bf) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A session that is still loading shows a skeleton of its conversation instead of "Loading session…".
+
 ## 0.33.0
 
 ### Minor Changes
