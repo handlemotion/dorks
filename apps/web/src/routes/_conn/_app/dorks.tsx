@@ -470,7 +470,8 @@ function useLiveChanges(dorkId: string, enabled: boolean, working: boolean) {
   const { actions } = client
   useEffect(() => {
     if (!enabled || !working) return
-    const timer = setInterval(() => actions.refreshWorkingChanges(dorkId), CHANGES_POLL_MS)
+    // Not from a hidden window: coming back into view, the next tick catches up.
+    const timer = setInterval(() => document.visibilityState === 'visible' && actions.refreshWorkingChanges(dorkId), CHANGES_POLL_MS)
     return () => {
       clearInterval(timer)
       actions.refreshWorkingChanges(dorkId)

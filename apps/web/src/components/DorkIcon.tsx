@@ -93,40 +93,26 @@ export function DorkIcon({
   className?: string
 }) {
   const uid = useId().replace(/:/g, '')
-  const maskId = `dork-mask-${uid}`
   const animated = !still && (state === 'working' || state === 'attention')
   const { color, opacity, tone } = state === 'working' && accent ? { color: accent, opacity: undefined, tone: '' } : fill(state)
+  const a11y = { 'data-dork-icon': state, role: label ? 'img' : undefined, 'aria-label': label, 'aria-hidden': label ? undefined : true } as const
+
+  if (animated) {
+    // Four HTML ellipses moved only by transform and opacity, so the compositor runs the loop off the main thread. The same flaps
+    // drawn inside an SVG mask repaint and lay out the page on every frame (styles.css, .dork-flaps).
+    return (
+      <span {...a11y} className={`dork-flaps shrink-0 ${tone} ${className ?? ''}`} style={{ width: size, height: size, opacity, color: color === 'currentColor' ? undefined : color }}>
+        <span className="dork-flap dork-flap-1" />
+        <span className="dork-flap dork-flap-2" />
+        <span className="dork-flap dork-flap-3" />
+        <span className="dork-flap dork-flap-4" />
+      </span>
+    )
+  }
 
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      fill="none"
-      viewBox="-3.093 -3.093 206.186 206.186"
-      width={size}
-      height={size}
-      data-dork-icon={state}
-      role={label ? 'img' : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      className={`shrink-0 ${tone} ${className ?? ''}`}
-    >
-      {animated ? (
-        <>
-          <defs>
-            <mask id={maskId} width="200" height="220" x="0" y="-10" maskUnits="userSpaceOnUse" style={{ maskType: 'alpha' }}>
-              <ellipse cx="100" cy="100" rx="80" ry="40" fill="#fff" className="dork-flap dork-flap-1" />
-              <ellipse cx="100" cy="100" rx="80" ry="40" fill="#fff" className="dork-flap dork-flap-2" />
-              <ellipse cx="100" cy="100" rx="80" ry="40" fill="#fff" className="dork-flap dork-flap-3" />
-              <ellipse cx="100" cy="100" rx="80" ry="40" fill="#fff" className="dork-flap dork-flap-4" />
-            </mask>
-          </defs>
-          <rect x="0" y="-10" width="200" height="220" fill={color} fillOpacity={opacity} mask={`url(#${maskId})`} />
-        </>
-      ) : state === 'asleep' ? (
-        <DorkOutline id={`dork-clip-${uid}`} size={size} />
-      ) : (
-        <path d={DORKS_MARK_PATH} fill={color} fillOpacity={opacity} />
-      )}
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="-3.093 -3.093 206.186 206.186" width={size} height={size} {...a11y} className={`shrink-0 ${tone} ${className ?? ''}`}>
+      {state === 'asleep' ? <DorkOutline id={`dork-clip-${uid}`} size={size} /> : <path d={DORKS_MARK_PATH} fill={color} fillOpacity={opacity} />}
     </svg>
   )
 }

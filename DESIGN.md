@@ -146,7 +146,9 @@ Settings, Builds and Automations share the settings kit. Its parts, rules and wh
 ## Motion
 
 Instant for selection, short fades for hover, springs only where a library brings them (lightbox, Hairline). Respect reduced
-motion. No animation on tab switches, no layout shifts.
+motion. No animation on tab switches, no layout shifts. A looping animation (a spinner, a shimmer, the working dork) moves only
+transform and opacity where it can, so the compositor runs it, and holds still while the window is hidden or another app has focus
+(`lib/inactive.ts`; a new looping class joins the pause list in `apps/web/src/styles.css`).
 
 ## How to check your work
 
