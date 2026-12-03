@@ -255,7 +255,8 @@ export class HookService {
     this.saveRaised(session, [...raised].filter((k) => present.has(k)).concat(fresh.map(conditionKey)));
     const verify = await verifying;
     const old = await stale;
-    const shots = old.length ? staleReason(old.length) : verify ? null : await this.unshown(trees, turnFiles, changedAt, finalMessage);
+    // A live-test reason already asks for a screenshot when one is missing; the preview link it does not ask for, so that still goes along.
+    const shots = old.length ? staleReason(old.length) : await this.unshown(trees, turnFiles, changedAt, finalMessage, !!verify);
     if (!fresh.length && !verify && !shots && !tooLong) return this.allow();
 
     // Test first, then screenshots, then ship, then cut: one block carries all, since the continuation it starts is never blocked again.
@@ -268,14 +269,14 @@ export class HookService {
    * the turn's last change, or links none of the running previews this session opened: what to tell the agent. The user reviews visual
    * work by looking at it and clicking through it, so the screenshot and the preview's URL belong in the answer.
    */
-  private async unshown(trees: Promise<Trees | null>, files: Promise<string[]>, changedAt: Promise<number>, message: string): Promise<string | null> {
+  private async unshown(trees: Promise<Trees | null>, files: Promise<string[]>, changedAt: Promise<number>, message: string, linkOnly: boolean): Promise<string | null> {
     if (!this.d.live || this.d.skipVerify?.()) return null;
     try {
       const [t, f, at] = await Promise.all([trees, files, changedAt]);
       if (!t || !f.some((x) => !IMAGE_FILE.test(x)) || !this.d.live.isVisual(t)) return null;
       const image = freshImageCount(message, at) > 0;
       const previews = this.d.previews?.() ?? [];
-      if (image && (!previews.length || linkedPreviews(message, previews).length)) return null;
+      if (image ? !previews.length || linkedPreviews(message, previews).length > 0 : linkOnly) return null;
       return unshownReason({ image, previews });
     } catch {
       return null;

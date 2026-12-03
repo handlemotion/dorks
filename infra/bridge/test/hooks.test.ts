@@ -664,6 +664,13 @@ describe("live-test gate", () => {
     expect(unlinked.reason).toContain(preview);
     // Without a screenshot the one reason asks for both.
     expect((await g.h.stop({ session_id: "s2", last_assistant_message: "Done." })).reason).toMatch(/no screenshot of it.*https:\/\/sim-3000\.example/s);
+    // A change that has not run is sent back to run it, and the missing link goes along in the same block.
+    writeFileSync(join(g.c.dir, "Cart.tsx"), "export const Cart = () => <p>Sum</p>;\n");
+    noteShared("cart-shot", Date.now() + 1_000);
+    const both = await g.h.stop({ session_id: "s4", last_assistant_message: "Done.\n\n![Cart](dorks-image:cart-shot)" });
+    expect(both.reason).toMatch(/has not run[^]*does not link its running preview/);
+    await g.live.exercised({ path: "/cart" });
+    await g.live.shown();
     // The link as an answer writes it, without the trailing slash, lets it stop.
     const linked = await g.h.stop({ session_id: "s3", last_assistant_message: "Done: [preview](https://sim-3000.example/cart)\n\n![Cart](dorks-image:cart-shot)" });
     expect(linked?.reason ?? "").not.toMatch(/preview|screenshot/);
