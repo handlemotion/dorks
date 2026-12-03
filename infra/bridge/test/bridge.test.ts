@@ -899,7 +899,8 @@ describe("steering while a configure waits", () => {
     // The configure still waits for the turn: the agent restarts on the new model once it is over.
     await waitFor(() => s.t.of("ready").length >= 2, "restarted", 20_000);
     const results = s.t.events().filter((e) => (e.raw as any).type === "result");
-    expect(results.map((e) => (e.raw as any).result)).toEqual(["Done: a long task\n\nchange of plan"]); // the user's steer is read in that turn
+    // The user's steer is read in that turn, behind the lead that asks the agent to answer it first.
+    expect(results.map((e) => (e.raw as any).result)).toEqual([expect.stringMatching(/^Done: a long task\n\nThe user sent this while you were working\..*\n\nchange of plan$/s)]);
     await waitFor(() => existsSync(s.report) && readFileSync(s.report, "utf8").includes('"haiku"'), "the restarted agent runs on the new model");
   }, 20_000);
 
