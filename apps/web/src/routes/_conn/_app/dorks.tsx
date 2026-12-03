@@ -662,8 +662,29 @@ function Thread({ dorkId }: { dorkId: string }) {
         }
       : undefined
   const previewSession = { id: dorkId, agent: AGENT_NAMES[dork.provider], provider: dork.provider }
+  const threadSection = (
+    <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
+      {!phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />}
+      <CodexModelForm dork={dork} />
+      {loading ? (
+        <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
+          Loading messages…
+        </p>
+      ) : (
+        <SessionChat
+          dork={dork}
+          compact={phone}
+          onSendSideChat={sideChatCommand.send}
+          // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
+          onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
+          onOpenAgent={inDetails(requestAgent)}
+          onOpenPreview={inDetails(requestPreview)}
+        />
+      )}
+    </section>
+  )
   const details =
-    !hasDetails || !detailsOpen ? undefined : crew ? (
+    !hasDetails || !detailsOpen || (phone && crew) ? undefined : crew ? (
       <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />
     ) : (
       <ChatDetails
@@ -684,7 +705,10 @@ function Thread({ dorkId }: { dorkId: string }) {
           openFile,
           verificationRun,
         }}
-        onClose={() => setDetailsOpen(false)}
+        thread={phone ? threadSection : undefined}
+        className={phone ? 'border-l-0' : undefined}
+        threadTitle={dork.title}
+        onClose={phone ? undefined : () => setDetailsOpen(false)}
         onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
         previewSession={previewSession}
         onAsk={setText}
@@ -693,26 +717,8 @@ function Thread({ dorkId }: { dorkId: string }) {
   return (
     <ImageCommentsProvider session={previewSession}>
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
-        <ThreadLayout phone={phone} details={details} open={detailsOpen} onOpen={setDetailsOpen}>
-          <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-            {!phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />}
-            <CodexModelForm dork={dork} />
-            {loading ? (
-              <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
-                Loading messages…
-              </p>
-            ) : (
-              <SessionChat
-                dork={dork}
-                compact={phone}
-                onSendSideChat={sideChatCommand.send}
-                // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
-                onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
-                onOpenAgent={inDetails(requestAgent)}
-                onOpenPreview={inDetails(requestPreview)}
-              />
-            )}
-          </section>
+        <ThreadLayout phone={phone} details={details} open={detailsOpen}>
+          {threadSection}
         </ThreadLayout>
       </OpenFile.Provider>
     </ImageCommentsProvider>

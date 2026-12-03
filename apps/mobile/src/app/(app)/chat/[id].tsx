@@ -5,7 +5,7 @@ import { SessionThread } from "@/components/SessionThread";
 import { ChatPage } from "@/components/ChatPage";
 import { useColors } from "@/lib/theme";
 
-/** One session, pushed from the home page: its thread, then a tab for each pull request. */
+/** One session, pushed from the home page: its title, then the thread with its own tab bar. */
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const dork = useDork(id);
