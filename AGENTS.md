@@ -27,6 +27,7 @@ Test changes against running servers, not only unit tests. Sessions run on the W
 
 - `pnpm dev` starts the Worker, sign-in site, companion and web app, then prints the URL to open. `DORKS_CLOUD_URL` selects an existing Worker. `pnpm dev:cloud` starts only the Worker after setup.
 - Web against an in-memory mock server: `pnpm dev:mock`. Desktop shell: `pnpm dev:desktop`.
+- iPhone app on a simulator: `pnpm ios` in `apps/mobile` (on a Mac with Xcode), always, never `expo run:ios` or Xcode directly. It installs the build cached for the app's native fingerprint and starts Metro in about 10 s, and compiles (about 5 minutes) only after a native change. Give each session its own simulator and Metro port (`pnpm ios --device <name or UDID> --port <port>`), start it with `service_start`, and screenshot with `xcrun simctl io <device> screenshot`. [apps/mobile/README.md](apps/mobile/README.md), "Run it".
 - For a throwaway companion that cannot collide with another one, set `DORKS_DATA_DIR=<temp dir>` and `DORKS_UI_PORT=0`; it prints one JSON `ready` line with the UI URL.
 - `pnpm check` checks formatting and lints the workspace (Vite+, `vp check`; `pnpm fmt` fixes formatting), including [`@shadcn/lint`](https://github.com/shadcn-ui/lint)'s design-system rules registered in `vite.config.ts` (after UI changes, fix every `shadcn(...)` error it reports); `pnpm test` runs every package.
 
