@@ -1,5 +1,27 @@
 # @dorks/desktop
 
+## 0.32.0
+
+### Minor Changes
+
+- [#566](https://github.com/handlemotion/dorks/pull/566) [`2afa784`](https://github.com/handlemotion/dorks/commit/2afa7843c2b4a8f98e2a907a9b6f2a2bab598350) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Choose Devin for a session in your personal workspace. Local sessions use the Devin CLI login on your Mac, and cloud sessions use the Devin account you connect in Settings.
+
+### Patch Changes
+
+- [#578](https://github.com/handlemotion/dorks/pull/578) [`cfa28e8`](https://github.com/handlemotion/dorks/commit/cfa28e8f36b013613c90d8d0da41b532727182ef) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents give long or hanging commands a timeout or run them in the background, so a stuck command no longer stalls a session for minutes.
+
+- [#568](https://github.com/handlemotion/dorks/pull/568) [`470ac6f`](https://github.com/handlemotion/dorks/commit/470ac6f5795ed0b4a863f2584f2ec5eecdc0c285) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Reveal the macOS glass backdrop behind the docked Sessions sidebar so windows and wallpaper show through its blur.
+
+- [#573](https://github.com/handlemotion/dorks/pull/573) [`3c2c397`](https://github.com/handlemotion/dorks/commit/3c2c397cc5a28e2f4abb6513ff0ce9b1a5d4e0ae) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Connect AI accounts from one list of provider dialogs, including browser sign-in for Devin. Manage Boat from Machine settings.
+
+- [#561](https://github.com/handlemotion/dorks/pull/561) [`41dfe87`](https://github.com/handlemotion/dorks/commit/41dfe87a757216bed7ddb075326a84100c687176) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - An agent's change now counts as tested only when real requests reached the running app with exactly that code, recorded through the services it starts. A small model decides only how much testing a change needs.
+
+- [#562](https://github.com/handlemotion/dorks/pull/562) [`6b9859a`](https://github.com/handlemotion/dorks/commit/6b9859a4fdc781ba3d93d935fcef530a4b076265) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep cloud workspaces recoverable when startup fails and wake Boat sandboxes sooner when a message arrives during sleep.
+
+- [#569](https://github.com/handlemotion/dorks/pull/569) [`01105fa`](https://github.com/handlemotion/dorks/commit/01105fa41d798bdc1b788afb4f8da77d7cc50da4) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep Boat sandboxes recoverable during startup and resume the same workspace when a message arrives as it goes to sleep.
+
+- [#580](https://github.com/handlemotion/dorks/pull/580) [`b87b14c`](https://github.com/handlemotion/dorks/commit/b87b14c96e7c9a572c50cdeeb9f5a67b0a66e7a8) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Messages sent while the agent works reach it right away again, also while a settings change waits for the turn to end. Stop no longer starts the agent again on a message it had not read yet: that message goes with your next one.
+
 ## 0.31.0
 
 ### Minor Changes

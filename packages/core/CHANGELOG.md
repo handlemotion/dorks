@@ -1,5 +1,15 @@
 # @dorks/core
 
+## 0.2.1
+
+### Patch Changes
+
+- [#572](https://github.com/handlemotion/dorks/pull/572) [`4e36a41`](https://github.com/handlemotion/dorks/commit/4e36a41151e402fcfe7d702d34a2476abad97e47) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Allow the Boat snapshot driver to read sandbox files directly.
+
+- [#562](https://github.com/handlemotion/dorks/pull/562) [`6b9859a`](https://github.com/handlemotion/dorks/commit/6b9859a4fdc781ba3d93d935fcef530a4b076265) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Keep cloud workspaces recoverable when startup fails and wake Boat sandboxes sooner when a message arrives during sleep.
+- Updated dependencies [[`397688f`](https://github.com/handlemotion/dorks/commit/397688f18facd3e0e42849b97110b9129317ec02)]:
+  - @dorks/shared@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @dorks/shared
 
+## 0.3.0
+
+### Minor Changes
+
+- [#565](https://github.com/handlemotion/dorks/pull/565) [`397688f`](https://github.com/handlemotion/dorks/commit/397688f18facd3e0e42849b97110b9129317ec02) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Add Devin CLI to the bridge provider contract with subscription credentials scoped to its session.
+
 ## 0.2.0
 
 ### Minor Changes
