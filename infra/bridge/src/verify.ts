@@ -75,10 +75,13 @@ export async function commitTree(o: GitCtx, dir: string, sha: string): Promise<s
   return (await new BoxGit(o.env, o.runAs).read(["rev-parse", "--verify", "--quiet", `${sha}^{tree}`], dir, GIT_TIMEOUT_MS))?.trim() || null;
 }
 
-/** What a checkout is compared against when nothing passed in it yet: the commit it shares with its default branch, else its HEAD. */
-async function startingTree(o: GitCtx, dir: string): Promise<string> {
-  const box = new BoxGit(o.env, o.runAs);
-  const base = (await box.read(["merge-base", "HEAD", "origin/HEAD"], dir, GIT_TIMEOUT_MS))?.trim();
+/** The commit a checkout shares with its default branch (what its PR is measured from), or null when git cannot say. */
+async function baseCommit(o: GitCtx, dir: string): Promise<string | null> {
+  return (await new BoxGit(o.env, o.runAs).read(["merge-base", "HEAD", "origin/HEAD"], dir, GIT_TIMEOUT_MS))?.trim() || null;
+}
+
+/** What a checkout is compared against when nothing passed on its base: the tree of that base, else of its HEAD. */
+async function startingTree(o: GitCtx, dir: string, base: string | null): Promise<string> {
   return (await commitTree(o, dir, base || "HEAD")) ?? EMPTY_TREE;
 }
 
@@ -142,7 +145,7 @@ export function parseTier(raw: string): Verdict | null {
 /** The judge's answer for one state of the trees. */
 export type Verdict = { tier: Tier; visual: boolean; what: string };
 
-type Saved = { passed: [string, string][]; ran: [string, Tier][]; asked: string[]; shown?: string[]; visual?: string[] };
+type Saved = { passed: [string, string][]; bases?: [string, string][]; ran: [string, Tier][]; asked: string[]; shown?: string[]; visual?: string[] };
 
 export interface LiveCheckDeps extends GitCtx {
   /** Where what passed and what ran is kept: the bridge restarts whenever the box wakes from a pause. */
@@ -173,12 +176,17 @@ const key = (dir: string, tree: string) => `${dir}\0${tree}`;
 const MAX_KEPT = 500;
 
 /**
- * The record behind the gate: per checkout, the tree that last passed a check; every tree that ran (a recorded request or a run while
+ * The record behind the gate: per checkout, the tree that last passed a check and the base it passed on; every tree that ran (a recorded request or a run while
  * it was checked out); every tree a screenshot was shared of; the trees judged visual; the verdicts already given; the states the agent
  * was already sent back for.
  */
 export class LiveChecks {
   private passed = new Map<string, string>();
+  /**
+   * Per checkout, the commit it shared with its default branch when its tree passed. When that moves (a new branch from a newer
+   * main, a rebase, main merged in), the commits it brought are not the agent's change: the change is measured from the new base.
+   */
+  private bases = new Map<string, string>();
   private ran = new Map<string, Tier>();
   private shownAt = new Set<string>();
   private visualAt = new Set<string>();
@@ -191,6 +199,7 @@ export class LiveChecks {
     try {
       const s = JSON.parse(readFileSync(d.file, "utf8")) as Partial<Saved>;
       for (const [dir, tree] of s.passed ?? []) this.passed.set(dir, tree);
+      for (const [dir, base] of s.bases ?? []) this.bases.set(dir, base);
       for (const [k, tier] of s.ran ?? []) this.ran.set(k, tier);
       for (const k of s.asked ?? []) this.asked.add(k);
       for (const k of s.shown ?? []) this.shownAt.add(k);
@@ -251,7 +260,14 @@ export class LiveChecks {
   /** The trees at the start of a session: what its changes are measured from, unless an earlier run of the bridge recorded more. */
   async start(): Promise<void> {
     const trees = await treeState(this.d).catch(() => new Map() as Trees);
-    for (const [dir, tree] of trees) if (!this.passed.has(dir)) this.passed.set(dir, tree);
+    await Promise.all(
+      [...trees].map(async ([dir, tree]) => {
+        if (!this.passed.has(dir)) this.passed.set(dir, tree);
+        if (this.bases.has(dir)) return;
+        const base = await baseCommit(this.d, dir);
+        if (base) this.bases.set(dir, base);
+      }),
+    );
     this.save();
   }
 
@@ -261,15 +277,24 @@ export class LiveChecks {
    * is here.
    */
   async check(trees: Trees, o: { only?: string[]; prodLike: boolean }): Promise<Outcome> {
-    const changed: { dir: string; from: string; to: string }[] = [];
-    for (const [dir, to] of trees) {
-      if (o.only && !o.only.includes(dir)) continue;
-      const from = this.passed.get(dir) ?? (await startingTree(this.d, dir));
-      if (from !== to) changed.push({ dir, from, to });
-    }
+    const measured = await Promise.all(
+      [...trees]
+        .filter(([dir]) => !o.only || o.only.includes(dir))
+        .map(async ([dir, to]) => {
+          const base = await baseCommit(this.d, dir);
+          const passed = this.passed.get(dir);
+          const moved = !!base && this.bases.has(dir) && this.bases.get(dir) !== base;
+          const from = passed && !moved ? passed : await startingTree(this.d, dir, base);
+          return { dir, from, to, base };
+        }),
+    );
+    const changed = measured.filter((c) => c.from !== c.to);
+    const passBases = () => {
+      for (const c of measured) if (c.base) this.bases.set(c.dir, c.base);
+    };
     if (!changed.length) return { ok: true };
     const state = changed.map((c) => key(c.dir, c.to)).join("\n");
-    const verdict = await this.verdict(state, changed);
+    const verdict = await this.verdict(changed.map((c) => key(c.dir, `${c.from}..${c.to}`)).join("\n"), changed);
     if (verdict.visual) for (const c of changed) this.visualAt.add(key(c.dir, c.to));
     // Every change that ran counts for local; a prod_like one ran locally still needs the environment, when there is one.
     const need: Tier = verdict.tier === "prod_like" && !o.prodLike ? "local" : verdict.tier;
@@ -280,7 +305,8 @@ export class LiveChecks {
     const shownEnough = (k: string) => need === "none" || !verdict.visual || this.shownAt.has(k);
     const open = changed.filter((c) => !ranEnough(key(c.dir, c.to)) || !shownEnough(key(c.dir, c.to)));
     if (!open.length) {
-      for (const c of changed) this.passed.set(c.dir, c.to);
+      for (const c of measured) this.passed.set(c.dir, c.to);
+      passBases();
       this.save();
       return { ok: true };
     }
