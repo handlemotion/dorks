@@ -34,13 +34,34 @@ starts Metro and opens the app on it, without prebuild, CocoaPods or Xcode: abou
 change to native dependencies, config plugins or `app.config.ts` changes the fingerprint, and the next run compiles once and fills the
 cache again.
 
-`pnpm prepare:thread` rebuilds the bundled thread after edits in `apps/web`. The start, export and update scripts run it before Metro. EAS Build runs it through the post-install hook.
+`pnpm prepare:thread` builds the bundled thread before Metro, exports and updates. EAS Build runs it through the post-install hook.
+While editing the shared thread on a Mac, run `pnpm watch:thread` alongside `pnpm ios`. The watcher rebuilds the bundled HTML when
+web or shared source changes. Reload the Expo app to see the rebuilt thread.
 
 Sign in with Apple needs a device and a build signed for `build.dorks.ios`; on the simulator use Continue with email (a local
 dev relay prints the code in its log). Cloud workspaces appear after sign-in. A dev relay needs a Teams plan and configured s2 streams
 to exercise live cloud sessions.
 
 Checks: `pnpm typecheck`, `pnpm export` (bundles without a device), `npx expo-doctor`.
+
+### Preview from Linux
+
+[Expo Simulators](https://docs.expo.dev/eas/simulators/how-to/work-without-a-mac/) runs the native iOS app on an Expo-hosted Mac.
+The Expo account needs simulator access. From `apps/mobile`, sign in to Expo CLI or provide an authorized `EXPO_TOKEN`, then run:
+
+```sh
+pnpm ios:preview 8082
+```
+
+The command finds the finished `simulator` build for the current native fingerprint, starts Metro with an Expo tunnel and the thread
+watcher, then prints a private browser preview and session ID. JavaScript edits use Fast Refresh. When there is no compatible build,
+run `pnpm build:simulator` once, wait for the build to finish, then rerun the preview. Stop the preview command when done.
+
+Capture a screenshot while the session is running:
+
+```sh
+npx --yes eas-cli@27.11.0 simulator:control screenshot.capture --output /tmp/dorks-ios.png --id <session-id>
+```
 
 ## Builds, TestFlight and updates
 
