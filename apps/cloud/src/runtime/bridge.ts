@@ -46,6 +46,8 @@ import { ShipError, shipOp } from "./ships";
 import { DebugError, debugOp } from "./debugging";
 import { FeedbackError, feedbackOp } from "./feedback";
 import { CrewError, crewOp } from "./crew";
+import { MergeRequestError, mergeOp } from "./mergeRequests";
+import { PrError } from "./pullRequest";
 
 type BridgeEnv = { Bindings: Env; Variables: { session: SessionRow; body: string } };
 export const bridgeRoutes = new Hono<BridgeEnv>();
@@ -397,6 +399,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "feedback") return c.json({ result: await feedbackOp(env, s, args) });
     // The agent's dork_* tools (src/runtime/crew.ts): the other threads on its build.
     if (op === "crew") return c.json({ result: await crewOp(env, s, args) });
+    // The agent's pr_merge_request (src/runtime/mergeRequests.ts): a Merge / Not now card in the chat.
+    if (op === "merge") return c.json({ result: await mergeOp(env, s, args) });
   } catch (e) {
     if (e instanceof CodexError) return fail(e.status, e.code, e.message);
     if (e instanceof BuildError) return fail(e.status, e.code, e.message);
@@ -407,6 +411,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof CommentError) return fail(e.status, e.code, e.message);
     if (e instanceof TelemetryError || e instanceof GateError) return fail(e.status, e.code, e.message);
     if (e instanceof ImageError) return fail(e.status, e.code, e.message);
+    if (e instanceof MergeRequestError || e instanceof PrError) return fail(e.status, e.code, e.message);
     if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)
       return fail(e.status, e.code, e.message);
     throw e;

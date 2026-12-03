@@ -55,7 +55,7 @@ export const notifyKind = z.enum([
   "comment", // a PR conversation comment or an inline review comment from an allowed author
   "conflict", // the PR is no longer mergeable against its base (base moved, or a lower stack PR merged)
   "base_changed", // the PR's base branch was edited (e.g. a stack parent merged and GitHub retargeted it)
-  "ready", // CI green + approved (or no review required): the agent posts a standby note and goes idle
+  "ready", // CI green + approved (or no review required): the agent asks to merge it (pr_merge_request), or merges it when the user told it to
   "closed", // closed or merged: the subscription ended
   "deployed", // a merged PR's ship reached a live deployment: verify the change there and report with ship_verify (docs/shipping.md)
   "ship_failed", // a merged PR's ship failed (the base's build, a migration, a deploy): diagnose and open a fix-forward or revert PR

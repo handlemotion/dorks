@@ -44,7 +44,7 @@ const INSTRUCTIONS: Record<NotifyKind, string> = {
   pushed_after_merge:
     "Commits were pushed to the branch of a PR that was already merged: they are in no PR and will not reach the base branch. Create a new branch from `origin/<base>`, cherry-pick those commits onto it, validate locally, push it and open a new PR with `gh pr create`. Don't push to the merged branch again.",
   ship_failed:
-    "The merged PR failed to ship. Read the failing logs (`gh run view <id> --log-failed` for workflow runs, the linked log for a deployment), find the cause, then open a fix-forward PR, or a revert PR (`gh pr create` from a branch with `git revert` of the merge commit) when the fix is not obvious or production is broken. Never deploy, roll back or touch production data yourself, and never merge. Say in your final answer what failed and which PR fixes it.",
+    "The merged PR failed to ship. Read the failing logs (`gh run view <id> --log-failed` for workflow runs, the linked log for a deployment), find the cause, then open a fix-forward PR, or a revert PR (`gh pr create` from a branch with `git revert` of the merge commit) when the fix is not obvious or production is broken. When that PR is ready, ask the user to merge it with `pr_merge_request` (merge it yourself with `gh pr merge` only if they told you to). Never deploy, roll back or touch production data yourself. Say in your final answer what failed and which PR fixes it.",
 };
 
 const ORDER = notifyKind.options as NotifyKind[];

@@ -16,8 +16,8 @@ companion's [sign-in finish endpoint](../../docs/architecture.md#companion-api-l
 
 For sessions, set `S2_BASIN` and `S2_ACCESS_TOKEN` to your own s2 basin and a token that can manage its streams and issue scoped
 tokens. For an encrypted basin, also set a persistent random `S2_ENCRYPTION_KEK`. Set `S2_EVENTS_RETENTION_DAYS` to a retention
-period your plan supports. Then connect the org's Boat account and agent credentials. Set the org's `BOAT_SNAPSHOT` to a snapshot
-with this checkout's bridge. See [building a base snapshot](../../infra/snapshot/README.md#building-one-by-hand). To run a Boat
+period your plan supports. Then connect the org's Boat account and agent credentials. Set the org's `BOAT_SNAPSHOT` to a dorks base
+snapshot; the Worker installs its own bridge (built by `wrangler.jsonc`'s build command) over the box's before starting it. See [building a base snapshot](../../infra/snapshot/README.md#building-one-by-hand). To run a Boat
 sandbox against a local Worker, the sandbox must be able to reach it. Use a reachable HTTPS origin and set `BETTER_AUTH_URL`
 to that origin. Keep the Worker and sign-in site on the same site for browser-cookie authentication.
 
@@ -49,6 +49,8 @@ The workflow requires a successful Cloudflare build for the selected revision.
 Prepare a new Boat base from a checkout of the public revision with `pnpm --filter @dorks/cloud run snapshot:prepare <output-file>`.
 The command verifies the new snapshot and writes its name and share code to a private file outside the repository. Add those
 values to Doppler as `CLOUD_BOAT_SNAPSHOT` and `BOAT_BASE_SHARE`, then run the sync. Earlier snapshots and shares remain available.
+A box always runs the deployed Worker's bridge (`src/runtime/bridgeAsset.ts`, uploaded when the box's differs), so a new base is
+needed for new tools in the image, not for bridge changes; one with the current bridge only saves that upload.
 
 ## Checks
 

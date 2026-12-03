@@ -6,6 +6,12 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
+  // The bridge this Worker installs in every Boat box it starts (src/runtime/bridgeAsset.ts): built from the same revision, before
+  // `wrangler dev` and `wrangler deploy`, so a box never runs the guidance and protocol of an older base snapshot.
+  "build": {
+    "command": "pnpm --filter @dorks/bridge build && mkdir -p .bridge && cp ../../infra/bridge/dist/cli.mjs .bridge/dorks-bridge.bin",
+  },
+  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": false }],
   "triggers": { "crons": ["*/10 * * * *", "* * * * *"] },
   "vars": {
     "APPLE_CLIENT_ID": "build.dorks.ios",

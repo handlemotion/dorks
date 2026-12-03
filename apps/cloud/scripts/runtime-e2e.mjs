@@ -11,7 +11,7 @@
 // Env: BOAT_API_KEY, BOAT_ORG (optional), BOAT_SNAPSHOT (optional: a dorks base snapshot in that Boat account).
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { sessionKey } from "../src/realtime/index.ts";
 import { sessionStreams } from "../src/realtime/names.ts";
@@ -188,6 +188,11 @@ try {
   const box = v.session.box_id;
   assert.ok(box && !v.jobs.find((j) => j.kind === "create")?.error, JSON.stringify(v));
   log(`create job: Boat sandbox ${box} (${await boatState(box)}), bridge started by core's driver; state creating, watchdog armed: ${v.timers.map((t) => t.name)}`);
+  // The Worker's own bridge (src/runtime/bridgeAsset.ts, built by wrangler.jsonc's build command) replaced the snapshot's before it started.
+  const workerBridgeSha = createHash("sha256").update(readFileSync(".bridge/dorks-bridge.bin")).digest("hex");
+  const boxBridgeSha = (await boatCommand(box, 'sha256sum "$(command -v dorks-bridge)"')).split(/\s+/)[0];
+  assert.equal(boxBridgeSha, workerBridgeSha, "the box runs the Worker's bridge");
+  log(`the box's dorks-bridge is the Worker's (sha256 ${boxBridgeSha.slice(0, 12)}), not the snapshot's`);
 
   await input("agent_ready");
   assert.equal((await view()).session.state, "working", "the instructions are queued: the agent starts on them");

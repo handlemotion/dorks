@@ -465,6 +465,26 @@ function mergeRefused(status: number, message: string | undefined): never {
   return fail(502, "github_error", message ? `GitHub refused the merge: ${message}` : `GitHub answered ${status}.`);
 }
 
+/** The head the pr_merge_request card pins, and how the repository lets it merge (the first allowed method is the card's). */
+export type PullHead = { title: string; sha: string; merged: boolean; closed: boolean; draft: boolean; method: MergeMethod };
+
+/** A PR's head and state, and its repository's first allowed merge method, read through the installation's gate. */
+export async function pullHead(env: RuntimeEnv, orgId: string, repo: string, number: number): Promise<PullHead> {
+  const read = await gateReads(env, orgId, repo, "user");
+  const [pr, repoInfo] = await Promise.all([read(`/repos/${repo}/pulls/${number}`).then(obj), read(`/repos/${repo}`).catch(() => null)]);
+  const r = obj(repoInfo);
+  const allowed = { squash: r.allow_squash_merge, merge: r.allow_merge_commit, rebase: r.allow_rebase_merge };
+  const method = MERGE_METHODS.find((m) => repoInfo === null || allowed[m] !== false) ?? "squash";
+  return {
+    title: s(pr.title),
+    sha: s(obj(pr.head).sha),
+    merged: pr.merged === true || !!pr.merged_at,
+    closed: pr.state === "closed",
+    draft: pr.draft === true,
+    method,
+  };
+}
+
 /** POST /api/dorks/:id/pr/ready {url?}: marks a draft ready for review (GraphQL; REST cannot). Already ready answers as done. */
 export async function markPullRequestReady(env: RuntimeEnv, orgId: string, sessionId: string, userId: string, url?: unknown): Promise<void> {
   const { repo, number } = await prRef(env, sessionId, url);

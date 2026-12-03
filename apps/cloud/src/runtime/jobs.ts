@@ -10,11 +10,13 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import { inEnvironment } from "./boatEnv";
 import { boatBox, bridgeSecret, isBoxNotFound, type BoatOptions, type BoxProvider } from "./core";
 import { boxEnv } from "./boxEnv";
+import { workerBridge } from "./bridgeAsset";
 import { macBox, MacOffline } from "./macBox";
 import type { RuntimeEnv } from "./env";
 import { dispatch, getSession, publishChange, type BoxJob, type JobKind } from "./lifecycle";
 import { deleteSessionInputs } from "./inputs";
 import { deleteSessionLocal } from "./local";
+import { deleteSessionMergeRequests } from "./mergeRequests";
 import { deleteSessionSubscriptions } from "./github";
 import { deleteSessionComments } from "./comments";
 import { fireTimer } from "./timers";
@@ -61,7 +63,7 @@ export async function boatForExisting(env: RuntimeEnv, orgId: string, made: Prov
   if (made === "mac") return macBox(env);
   if (made !== "cloud" || (await hasCloudCredit(env, orgId))) return boatFor(env, orgId, made);
   if (!env.BOAT_API_KEY) throw new JobRefused("Cloud sandboxes are not configured on this relay");
-  return boatBox({ apiKey: env.BOAT_API_KEY, scope: `dorks-cloud:${orgId}`, org: env.BOAT_ORG || undefined });
+  return boatBox({ apiKey: env.BOAT_API_KEY, scope: `dorks-cloud:${orgId}`, org: env.BOAT_ORG || undefined, bridge: workerBridge });
 }
 
 /**
@@ -84,12 +86,12 @@ export async function boatOptionsFor(env: RuntimeEnv, orgId: string, provider?: 
       if (e instanceof CreditError) throw new JobRefused(e.message);
       throw e;
     }
-    return { apiKey: creds.apiKey, scope, org: env.BOAT_ORG || undefined, fetch: inEnvironment(creds.environment) };
+    return { apiKey: creds.apiKey, scope, org: env.BOAT_ORG || undefined, fetch: inEnvironment(creds.environment), bridge: workerBridge };
   }
   const apiKey = await teamBoatKey(env, orgId).catch((e) => Promise.reject(e instanceof BoatAuthError ? new JobRefused(e.message) : e));
   if (!apiKey) throw new JobRefused("The team has not connected Boat: an owner or admin connects it in Settings.");
   const org = (await getSecret(env, orgId, "BOAT_ORG")) || undefined;
-  return { apiKey, scope, org, fetch: await teamBoatFetch(env, orgId) };
+  return { apiKey, scope, org, fetch: await teamBoatFetch(env, orgId), bridge: workerBridge };
 }
 
 const finish = (env: RuntimeEnv, id: string, error: string | null = null) => env.DB.prepare("update runtime_jobs set done_at = ?, error = ? where id = ?").bind(Date.now(), error, id).run();
@@ -271,7 +273,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
   await dropBranch(env, orgId, id); // its database branch (src/prodlike); throws to retry, like a box Boat could not delete
   const rt = realtimeFromEnv(env);
   if (rt) await rt.deleteSession(orgId, id);
-  await Promise.all([deleteSessionInputs(env, id), deleteSessionLocal(env, id), deleteSessionSubscriptions(env, id)]);
+  await Promise.all([deleteSessionInputs(env, id), deleteSessionLocal(env, id), deleteSessionMergeRequests(env, id), deleteSessionSubscriptions(env, id)]);
   await env.DB.batch([
     env.DB.prepare("delete from runtime_timers where session_id = ?").bind(id),
     deleteSessionComments(env, id),
