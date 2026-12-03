@@ -99,6 +99,14 @@ export function claudeArgs(o: {
   ];
 }
 
+/**
+ * Goes on each message the user types (Agent SDK `SDKUserMessage.priority`, Claude Code 2.1.286+). Without it a message sent mid-turn
+ * is read only once the tool calls running finish, however long they take, and one sent while Claude writes its answer waits for that
+ * turn and its Stop hook to end (a blocking hook folds it into its continuation, beside the hook's reason). With it, running commands
+ * move to the background and Claude reads the message at once; an answer being written is cut short and the message is read next.
+ */
+const STEER_NOW = { priority: "now", origin: { kind: "human" } } as const;
+
 /** How long a Stop waits for the CLI's receipt (which messages it cancelled) before it counts none. */
 const INTERRUPT_RECEIPT_MS = 5_000;
 
@@ -149,7 +157,7 @@ export function claudeLoggedIn(bin: string, env: NodeJS.ProcessEnv, timeoutMs = 
 
 /**
  * Claude Code, headless and streaming (`claudeArgs`). It runs the autonomy hooks itself from the bridge's settings file (hooks.ts),
- * reads a message sent mid-turn at its next tool call, and writes the transcript the other adapters build (transcript.ts).
+ * reads the user's message sent mid-turn at once (a notification at its next tool call), and writes the transcript the other adapters build (transcript.ts).
  */
 export class ClaudeAgent extends AgentBase {
   private sawInit = false;
@@ -248,11 +256,11 @@ export class ClaudeAgent extends AgentBase {
   }
 
   /** Resolves once the line is flushed to the CLI's stdin. */
-  async sendUserMessage(text: string) {
+  async sendUserMessage(text: string, opts?: { fromUser?: boolean }) {
     const content = await userContent(text, (id) => this.ctx.backend.getImage(id));
-    // A uuid lets the interrupt's receipt name a message the CLI still holds (one sent while a tool ran is read only after it).
+    // A uuid lets the interrupt's receipt name a message the CLI still holds (a notification sent while a tool ran is read only after it).
     const uuid = randomUUID();
-    await this.proc!.write({ type: "user", uuid, message: { role: "user", content }, parent_tool_use_id: null });
+    await this.proc!.write({ type: "user", uuid, message: { role: "user", content }, parent_tool_use_id: null, ...(opts?.fromUser ? STEER_NOW : {}) });
     this.idle = false;
     this.pending.set(uuid, text);
   }

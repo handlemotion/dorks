@@ -155,7 +155,7 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `PATCH /api/dorks/:id` | `{title}` | `{}` |
 | `GET /api/dorks/:id/properties` | | `DorkProperties` (`packages/shared/src/properties.ts`): the chat header's Properties menu. Not served by the Worker yet; the menu then shows only the chat's people and subscriptions. `workDir` (the worktree on this computer for a local dork, `~/work/<owner>/<name>` in a sandbox), `build`, the MCP servers its agent gets (the built-in `dorks`, then the owner's for its location; `signedOut` ones are held back until a sign-in) |
 | `DELETE /api/dorks/:id` | | `{}` (box is destroyed in the background, then rows are purged) |
-| `POST /api/dorks/:id/messages` | `{text}` | `{}`. While the agent works the message steers the running turn (Claude reads it at its next tool call), even while the bridge waits for that turn to end to restart the agent on a new configuration; otherwise it starts a turn |
+| `POST /api/dorks/:id/messages` | `{text}` | `{}`. While the agent works the message steers the running turn (Claude reads it at once), even while the bridge waits for that turn to end to restart the agent on a new configuration; otherwise it starts a turn |
 | `POST /api/dorks/:id/queue` | `{text}` | `{queued}`. While a turn runs (`creating`, `waking`, `working`) the message waits in the dork's `queue`; each queued message goes out as its own turn when the current one ends, in the queue's order (oldest first unless reordered) (the machine's `release_queue`). A Stop holds the queue until a turn ends again. With no turn running it is sent at once (`queued: false`). At most 20 |
 | `PUT /api/dorks/:id/queue` | `{ids}` | `{}`: reorders the queue (the composer's drag handle); ids no longer queued are skipped, a message `ids` leaves out keeps its place after them |
 | `DELETE /api/dorks/:id/queue/:queuedId` | | `{}`: removes a queued message (the web app puts its text back in the composer) |
@@ -258,7 +258,7 @@ Every agent speaks Claude Code's stream-json to the bridge's core; the other ada
 
 | | Claude Code | Codex |
 |---|---|---|
-| Steering | a mid-turn message is read at the next tool call; a Stop cancels one not read yet (`cancel_queued`) | `turn/steer` into the running turn (a turn that ended as it was sent gets the message as the next turn, unless a Stop takes it back) |
+| Steering | the user's message goes in with `priority: "now"` and a human origin: read at once in the running turn (running commands move to the background, an answer being written is cut short); a PR notification is read at the next tool call; a Stop cancels one not read yet (`cancel_queued`) | `turn/steer` into the running turn (a turn that ended as it was sent gets the message as the next turn, unless a Stop takes it back) |
 | Queue, notifications | the server's queue and `notify` go out at turn boundaries | the same |
 | Done gates (verify, ship, brevity) | `Stop` hook | the bridge calls `hook.stop` on `turn/completed`; the judge is the plan's lightest model on an ephemeral thread |
 | PR follow-up | `PostToolUse` hook | every finished `commandExecution` |

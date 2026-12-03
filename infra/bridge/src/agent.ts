@@ -95,8 +95,11 @@ export interface AgentAdapter {
   /** Takes messages (some agents open their session after the process starts). */
   readonly ready: boolean;
   readonly sessionId: string | null;
-  /** Resolves once the agent has the message. */
-  sendUserMessage(text: string): Promise<void>;
+  /**
+   * Resolves once the agent has the message. `fromUser`: the user typed it, so it steers a running turn at once (Claude reads it
+   * in that turn now); anything else (a PR notification, a gate's reason) a running turn reads at its next step.
+   */
+  sendUserMessage(text: string, opts?: { fromUser?: boolean }): Promise<void>;
   /**
    * Stops the running turn. Messages the agent has not read yet would start a turn of their own right after it: they are dropped
    * instead and their texts returned, for the bridge to send with the next message.
@@ -235,7 +238,7 @@ export abstract class AgentBase implements AgentAdapter {
     return !this.exited && !this.stopping;
   }
 
-  abstract sendUserMessage(text: string): Promise<void>;
+  abstract sendUserMessage(text: string, opts?: { fromUser?: boolean }): Promise<void>;
   abstract interrupt(): Promise<string[]>;
   abstract oneShot(prompt: string, timeoutMs?: number): Promise<string | null>;
 
