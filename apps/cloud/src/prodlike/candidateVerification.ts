@@ -3,9 +3,11 @@ import { z } from "zod";
 import { pendingCheckRun, postCheckRun } from "../github/checks";
 import { sessionCard } from "../runtime/chatCards";
 import type { RuntimeEnv } from "../runtime/env";
-import { GateError } from "./gate";
+import { GateError } from "./access";
 import { candidateDatabase, dropRunBranches } from "./store";
 import { activeTelemetry, prodlikeSettings } from "./traces";
+import { prodlikeAllowance, rememberBox } from "./limits";
+import { boxEnvironment, verificationEnvironment } from "./tracesSentry";
 
 const LEASE_MS = 60 * 60_000;
 const SHA = /^[0-9a-f]{40}$/;
@@ -45,7 +47,6 @@ function view(run: Run) {
   const result = report ? outcome(report) : null;
   return {
     id: run.id,
-    baseSha: "",
     headSha: run.sha,
     draft: Boolean(run.draft),
     status: run.state === "blocked" ? "failed" : run.state === "done" ? "done" : "running",
@@ -108,16 +109,18 @@ async function begin(env: RuntimeEnv, session: Session, args: Record<string, unk
   const steps = candidateVerificationStages.map((label, i): VerificationStep => ({ label, state: i ? "pending" : "running" }));
   const inserted = await env.DB.prepare(
     `insert into candidate_verifications (id, session_id, org_id, repo, sha, draft, state, branch_name, steps, created_at, updated_at)
-       select ?, id, org_id, repo, ?, ?, 'starting', ?, ?, ?, ? from runtime_sessions where id = ? and org_id = ?
+       select ?, id, org_id, case when lower(repo) = lower(?) then repo end, ?, ?, 'starting', ?, ?, ?, ?
+       from runtime_sessions where id = ? and org_id = ? and deleting = 0 and archived = 0
        on conflict do nothing returning *`,
   )
-    .bind(id, args.sha, args.draft === true ? 1 : 0, branch, JSON.stringify(steps), now, now, session.id, session.org_id)
+    .bind(id, typeof args.repo === "string" ? args.repo : "", args.sha, args.draft === true ? 1 : 0, branch, JSON.stringify(steps), now, now, session.id, session.org_id)
     .first<Run>();
   if (!inserted) throw new GateError(409, "invalid", "Finish the active verification before starting another");
   await emit(env, inserted);
   try {
     const database = await candidateDatabase(env, session.org_id, session.id, branch);
-    const telemetry = await activeTelemetry(env, session.org_id);
+    const telemetry = (await prodlikeAllowance(env, session.org_id)).paused.traces ? null : await activeTelemetry(env, session.org_id);
+    if (telemetry) await rememberBox(env, session.org_id, boxEnvironment(session.id));
     await env.DB.prepare("update candidate_verifications set state = 'running', branch_name = ?, updated_at = ? where id = ?")
       .bind(database ? branch : null, Date.now(), id)
       .run();
@@ -125,7 +128,7 @@ async function begin(env: RuntimeEnv, session: Session, args: Record<string, unk
       runId: id,
       database,
       expiresAt: now + LEASE_MS,
-      telemetry: telemetry ? { dsn: telemetry.target.dsn, environment: `verification-${id}`, sampleRate: telemetry.settings.tracesSampleRate } : null,
+      telemetry: telemetry ? { dsn: telemetry.target.dsn, environment: verificationEnvironment(session.id, id), sampleRate: telemetry.settings.tracesSampleRate } : null,
     };
   } catch {
     const error = "Could not provision the verification environment";
@@ -153,14 +156,18 @@ export async function candidateVerificationOp(env: RuntimeEnv, session: Session,
     const error = typeof args.error === "string" ? args.error.slice(0, 1000) : "The verification stopped";
     return complete(env, run, steps.data, { error, observations: [] });
   }
-  if (args.action === "finish") {
-    if (run.state !== "running" || steps.data.slice(0, -1).some((step) => !["passed", "skipped"].includes(step.state)))
-      throw new GateError(409, "invalid", "The candidate must finish booting before reporting checks");
-    const observations = verificationObservations.safeParse(args.observations);
-    if (!observations.success) throw new GateError(400, "invalid", "Provide expected behavior, observed behavior, evidence, and an outcome for each check");
-    return complete(env, run, steps.data, { observations: observations.data });
-  }
+  if (args.action === "finish") return finish(env, run, steps.data, args);
   throw new GateError(400, "invalid", "Unknown verification action");
+}
+
+async function finish(env: RuntimeEnv, run: Run, steps: VerificationStep[], args: Record<string, unknown>) {
+  if (run.state !== "running" || steps.slice(0, -1).some((step) => !["passed", "skipped"].includes(step.state)))
+    throw new GateError(409, "invalid", "The candidate must finish booting before reporting checks");
+  const observations = verificationObservations.safeParse(args.observations);
+  if (!observations.success) throw new GateError(400, "invalid", "Provide expected behavior, observed behavior, evidence, and an outcome for each check");
+  if (observations.data.every((o) => o.outcome === "passed") && (typeof args.requests !== "number" || !Number.isSafeInteger(args.requests) || args.requests < 1))
+    throw new GateError(400, "invalid", "A passing verification needs recorded requests");
+  return complete(env, run, steps, { observations: observations.data });
 }
 
 export async function sweepCandidateVerifications(env: RuntimeEnv) {

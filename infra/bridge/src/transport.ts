@@ -48,7 +48,7 @@ export interface Transport {
   telemetry(args: Record<string, unknown>): Promise<unknown>;
   /** The debug_* MCP tools (docs/debugging.md): this dork, or the one a debug ID names, read-only; the server scrubs secrets. */
   debug(args: Record<string, unknown>): Promise<unknown>;
-  /** The prod-like A/B run (verification.ts): `action` start, report or get; the server compares and posts the PR check. */
+  /** Candidate verification lifecycle and evidence publication. */
   verification(args: Record<string, unknown>): Promise<unknown>;
   /**
    * A current access token for the owner's OAuth MCP server `name` (docs/mcp.md, "OAuth"). `stale` is a token the server just

@@ -7,7 +7,7 @@ without its **people**.
 ## First: what the box already has
 
 - **Teams box with a data source**: the app's database variable (the SessionStart line names it) is already a branch of scrubbed
-  production, yours alone, deleted with the box. Use it; do not build your own copy. Each `verification_run` half gets a fresh one.
+  production, yours alone, deleted with the box. Use it; do not build your own copy. Each candidate verification gets a fresh one.
 - **No data source**: the database is whatever the build starts. Make it realistic with one of the ways below.
 
 ## Ways in, safest first

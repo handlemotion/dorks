@@ -138,7 +138,7 @@ export async function mintForInstallation(env: GithubAppEnv, id: number, name?: 
 }
 
 // Same precedence as the bridge's readRepoPlan. The build page needs only the path, so it never reads a plan's contents.
-const VERIFICATION_PLAN_NAMES = ["verification.json", "preview-env.json", "prodlike.json"];
+const VERIFICATION_PLAN_NAMES = ["verification.json"];
 
 export async function verificationPlanPath(env: GithubAppEnv, orgId: string, repo: string, branch?: string): Promise<string | null> {
   const signal = AbortSignal.timeout(4000);

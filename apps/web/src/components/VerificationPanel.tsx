@@ -8,7 +8,7 @@ import { VerificationSteps } from './VerificationSteps'
 // the error output in the step that failed, and a link to the check.
 
 export function VerificationPanel({ run }: { run?: VerificationRun }) {
-  if (!run) return <EmptyState figure="sieve" title="No preview runs yet" description="See how the agent’s changes compare with the pull request’s base." />
+  if (!run) return <EmptyState figure="sieve" title="No Verifications Yet" description="Agent checks appear here after the candidate starts." />
   if (!run.steps.length)
     return (
       <div className="@container/thread-card flex min-h-0 flex-1 flex-col overflow-y-auto">

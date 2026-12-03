@@ -4,7 +4,5 @@
     "port": 4790,
     "ready": "/api/health"
   },
-  "setup": "export PATH=\"$HOME/.bun/bin:$PATH\" && pnpm install --frozen-lockfile && pnpm --filter @dorks/server build",
-  "load": [".dorks/load/browse.mjs"],
-  "rounds": 3
+  "setup": "export PATH=\"$HOME/.bun/bin:$PATH\" && pnpm install --frozen-lockfile && pnpm --filter @dorks/server build"
 }

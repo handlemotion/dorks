@@ -70,7 +70,7 @@ export type Block =
     }
   /** A build run of this session (docs/builds.md): kept at the place of its first event and updated in place, like a ship. */
   | { kind: "buildRun"; id: string; run: ChatRun; at: number }
-  /** A Verification A/B run (docs/services.md): kept at the place of its first event and updated in place. */
+  /** A candidate verification (docs/services.md): kept at the place of its first event and updated in place. */
   | { kind: "verificationRun"; id: string; run: VerificationRun; at: number }
   /** The agent asked the owner to merge one of its PRs (docs/autonomy.md, "Asking to merge"). `status` is `pending` until answered. */
   | {

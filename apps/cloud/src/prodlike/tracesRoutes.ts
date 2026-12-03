@@ -2,8 +2,8 @@
 // Sentry project and the check is posted with no setup; these only read the state and change the optional knobs.
 //
 //   GET /v1/orgs/:orgId/api/prodlike               members: where boxes report, whether the plan allows it, the settings
-//   PUT /v1/orgs/:orgId/api/prodlike/settings      owner/admin: {spanBudgetPerBoxHour?, tracesSampleRate?, writes?, check?}
-//   GET /v1/orgs/:orgId/api/dorks/:id/prodlike-run members: the session's latest A/B run (verdict, table, check run URL)
+//   PUT /v1/orgs/:orgId/api/prodlike/settings      owner/admin: {spanBudgetPerBoxHour?, tracesSampleRate?, check?}
+//   GET /v1/orgs/:orgId/api/dorks/:id/prodlike-run members: the session's latest candidate verification
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { session, type AppEnv } from "../session";
@@ -11,7 +11,8 @@ import { can, workspaceRole } from "../teams";
 import { fail } from "../util";
 import type { RuntimeEnv } from "../runtime/env";
 import { getSession } from "../runtime/lifecycle";
-import { prodlikeAllowed, prodlikeOp } from "./gate";
+import { prodlikeAllowed } from "./access";
+import { candidateVerificationOp } from "./candidateVerification";
 import { setProdlikeSettings, TelemetryError, telemetryView } from "./traces";
 
 type Env_ = AppEnv & { Variables: { role: string } };
@@ -45,5 +46,5 @@ tracesRoutes.get("/v1/orgs/:orgId/api/dorks/:id/prodlike-run", session, member, 
   const s = await getSession(renv(c), c.req.param("id")!);
   if (!s || s.org_id !== c.req.param("orgId") || s.deleting) return fail(404, "not_found", "No such session");
   if (!(await prodlikeAllowed(renv(c), s.org_id))) return c.json({ run: null });
-  return c.json({ run: await prodlikeOp(renv(c), s, { action: "get" }) });
+  return c.json({ run: await candidateVerificationOp(renv(c), s, { action: "get" }) });
 });

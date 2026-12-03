@@ -1,8 +1,8 @@
 import { MountedDialog } from '../MountedDialog'
 import { useState } from 'react'
-import { SettingsCodeInput, SettingsCodeTextarea } from '../settings/kit/fields'
+import { SettingsCodeInput } from '../settings/kit/fields'
 import { SettingsDialogHeader } from '../settings/kit/dialog'
-import type { BuildVerification, BuildView, VerificationRequest } from '@dorks/client'
+import type { BuildVerification, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
@@ -14,38 +14,14 @@ import { usePending } from '../../lib/pending'
 import { ProductionDatabase } from './ProductionDatabase'
 import { Services } from './Services'
 
-// Services configure live testing on every build. Servers with PR comparison also expose defaults and production data.
-
-/** One request per line: the path, then optionally the route it is counted under and its weight, e.g. "/items/7 /items/:id 3". */
-export const loadText = (load: VerificationRequest[] = []) =>
-  load.map((r) => [r.method && r.method !== 'GET' ? r.method : null, r.path, r.route ?? null, r.weight && r.weight !== 1 ? String(r.weight) : null].filter(Boolean).join(' ')).join('\n')
-
-const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
-
-export function parseLoad(text: string): { load: VerificationRequest[]; error: string | null } {
-  const load: VerificationRequest[] = []
-  for (const [i, raw] of text.split('\n').entries()) {
-    const words = raw.trim().split(/\s+/).filter(Boolean)
-    if (!words.length) continue
-    const method = METHODS.has(words[0]!.toUpperCase()) ? (words.shift()!.toUpperCase() as VerificationRequest['method']) : undefined
-    const [path, ...rest] = words
-    if (!path?.startsWith('/')) return { load, error: `Line ${i + 1}: start with the path, like /api/items` }
-    const weight = rest.length && /^\d+(\.\d+)?$/.test(rest.at(-1)!) ? Number(rest.pop()) : undefined
-    const route = rest[0]
-    if (rest.length > 1 || (route && !route.startsWith('/'))) return { load, error: `Line ${i + 1}: a path, then optionally its route (/items/:id) and a weight` }
-    load.push({ path, ...(method && method !== 'GET' ? { method } : {}), ...(route ? { route } : {}), ...(weight ? { weight } : {}) })
-  }
-  return { load, error: null }
-}
-
 export function Verification({ build }: { build: BuildView }) {
-  const comparison = build.previewEnv !== undefined
+  const canVerify = build.previewEnv !== undefined
   return (
     <SettingsSection title="Verification">
-      {comparison ? (
+      {canVerify ? (
         <SettingsGroup>
           <Services build={build} compact />
-          <ComparisonSettings build={build} />
+          <EnvironmentSettings build={build} />
           <ProductionDatabase build={build} />
         </SettingsGroup>
       ) : (
@@ -55,14 +31,14 @@ export function Verification({ build }: { build: BuildView }) {
   )
 }
 
-function ComparisonSettings({ build }: { build: BuildView }) {
+function EnvironmentSettings({ build }: { build: BuildView }) {
   const [editing, setEditing] = useState(false)
   const defaults = build.previewEnv
   const plans = build.repositoryVerification?.filter(({ path }) => path).length ?? 0
   const description = plans ? `${plans} repository ${plans === 1 ? 'plan' : 'plans'}` : defaults ? (defaults.service ?? 'Build defaults') : 'Not set up'
   return (
     <>
-      <SettingsButtonRow label="PR comparison" description={description} actionLabel="Configure" onAction={() => setEditing(true)} />
+      <SettingsButtonRow label="Candidate Environment" description={description} actionLabel="Configure" onAction={() => setEditing(true)} />
       {editing && <VerificationDialog build={build} onClose={() => setEditing(false)} />}
     </>
   )
@@ -96,10 +72,8 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
   const t = build.previewEnv ?? {}
   const [service, setService] = useState(t.service ?? runnable[0]?.name ?? '')
   const [ready, setReady] = useState(t.ready ?? '')
-  const [load, setLoad] = useState(loadText(t.load))
   const [migrations, setMigrations] = useState(t.migrations ?? '')
   const { run, pending, error } = usePending()
-  const parsed = parseLoad(load)
   const save = (next: BuildVerification | null) =>
     run(async () => {
       await actions.updateBuild(build.id, { previewEnv: next })
@@ -112,19 +86,17 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
           className="contents"
           onSubmit={(e) => {
             e.preventDefault()
-            if (parsed.error) return
-            // Fields this dialog does not show (the database variable, the ORM, the seed, rounds) keep their value.
-            const { service: _s, ready: _r, load: _l, migrations: _m, ...rest } = t
+            // Fields this dialog does not show (the database variable, the ORM, the seed) keep their value.
+            const { service: _s, ready: _r, migrations: _m, ...rest } = t
             void save({
               ...rest,
               service,
               ...(ready.trim() ? { ready: ready.trim() } : {}),
-              ...(parsed.load.length ? { load: parsed.load } : {}),
               ...(migrations.trim() ? { migrations: migrations.trim() } : {}),
             })
           }}
         >
-          <SettingsDialogHeader title="PR comparison" description="Repository plans override build defaults." />
+          <SettingsDialogHeader title="Candidate Environment" description="Repository plans override build defaults." />
           <div data-slot="dialog-body" className="grid min-h-0 auto-rows-max content-start gap-4 overflow-y-auto">
             <RepositoryPlans build={build} />
             {!runnable.length && <FieldDescription>Add a service with a port to set build defaults.</FieldDescription>}
@@ -145,18 +117,6 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
               </Field>
             </div>
             <Field>
-              <FieldLabel htmlFor="verification-load">Requests</FieldLabel>
-              <SettingsCodeTextarea
-                id="verification-load"
-                aria-label="requests"
-                rows={5}
-                placeholder={'/api/items\n/api/items/7 /api/items/:id 3'}
-                value={load}
-                onChange={(e) => setLoad(e.target.value)}
-              />
-              <FieldDescription>One per line. Start with a path, or a method and path.</FieldDescription>
-            </Field>
-            <Field>
               <FieldLabel htmlFor="verification-migrate">Migrations</FieldLabel>
               <SettingsCodeInput id="verification-migrate" aria-label="migrate command" placeholder="npx prisma migrate deploy" value={migrations} onChange={(e) => setMigrations(e.target.value)} />
             </Field>
@@ -166,9 +126,9 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
                 {t.seed && <SettingsRow label="Seed command" description={<code className="font-mono">{t.seed}</code>} />}
               </SettingsGroup>
             )}
-            {(parsed.error || error) && (
+            {error && (
               <p role="alert" className="text-xs text-destructive">
-                {parsed.error ?? error}
+                {error}
               </p>
             )}
           </div>
@@ -179,7 +139,7 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
               </Button>
             )}
             <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
-            <Button type="submit" size="sm" disabled={pending || !runnable.some((s) => s.name === service) || !!parsed.error}>
+            <Button type="submit" size="sm" disabled={pending || !runnable.some((s) => s.name === service)}>
               Save
             </Button>
           </DialogFooter>

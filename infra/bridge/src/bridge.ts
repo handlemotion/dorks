@@ -1,16 +1,4 @@
-import {
-  commandFrame,
-  crewRoleOf,
-  QUESTION_TOOL,
-  questionRequest,
-  type CrewRole,
-  type McpServerConfig,
-  type PrRef,
-  type SkillRef,
-  type BuildService,
-  type BuildVerification,
-  type ToBridge,
-} from "@dorks/shared";
+import { commandFrame, crewRoleOf, QUESTION_TOOL, questionRequest, type CrewRole, type McpServerConfig, type PrRef, type SkillRef, type BuildVerification, type ToBridge } from "@dorks/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -106,8 +94,9 @@ export class Bridge {
   private hooks: HookService;
   /** The build's services (services.ts): started on demand by the agent. */
   private services: Services;
-  /** The build's Verification from configure (docs/services.md): what `verification_run` runs when the repository has no plan of its own. */
+  /** The build's Verification from configure (docs/services.md): the defaults for booting a candidate. */
   private verification: BuildVerification | null = null;
+  private verificationSetup: { repo: string; command: string } | null = null;
   /** The live-test record (verify.ts): what changed in the box's checkouts and what of it ran. */
   private live: LiveChecks;
   private previewRpc: RpcMethods;
@@ -206,6 +195,7 @@ export class Bridge {
       prStatus: prLookup(env, this.self[1], () => this.github.get()),
       services: () => this.services.summary(),
       verification: () => this.verificationSummary(),
+      prodLike: () => Boolean(this.verificationSummary()?.data),
       live: this.live,
       previews: () => [...this.shownPreviews],
       // A crew coordinator writes no code.
@@ -213,7 +203,11 @@ export class Bridge {
       brevity: () => this.role === "coordinator",
       log: this.log,
     });
-    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, { shared: () => void this.live.shown(), shown: (p) => void this.shownPreviews.add(p.url) });
+    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, {
+      shared: () => void this.live.shown(),
+      shown: (p) => void this.shownPreviews.add(p.url),
+      verified: (repo, tree, masked) => this.live.verifiedCandidate(repo, tree, masked),
+    });
     this.services = new Services({
       workDir: this.cfg.workDir,
       logDir: "/tmp/dorks-services",
@@ -337,9 +331,10 @@ export class Bridge {
   }
 
   /** The build's services and Verification from configure (absent from an older server: none). */
-  private setBuild(cfg: { services?: BuildService[]; previewEnv?: BuildVerification | null }) {
+  private setBuild(cfg: Extract<ToBridge, { t: "configure" }>) {
     this.services.set(cfg.services ?? []);
     this.verification = cfg.previewEnv ?? null;
+    this.verificationSetup = cfg.repo && cfg.verificationSetup ? { repo: cfg.repo.fullName, command: cfg.verificationSetup } : null;
   }
 
   /** The Verification as the agent's context names it: none on a box without its variables (another plan, this Mac). */
@@ -351,9 +346,14 @@ export class Bridge {
     return traces || data ? { data, traces } : null;
   }
 
-  /** The `verification` rpc: the build's Verification and services, for the A/B run (verification.ts) in the agent's MCP server. */
+  /** The `verification` rpc: the build's Verification and services, for candidate startup in the agent's MCP server. */
   private verificationContext() {
-    return { verification: this.verification, services: this.services.list().map(({ name, command, cwd, port, state }) => ({ name, command, cwd, port, state })), workDir: this.cfg.workDir };
+    return {
+      verification: this.verification,
+      setup: this.verificationSetup,
+      services: this.services.list().map(({ name, command, cwd, port, state }) => ({ name, command, cwd, port, state })),
+      workDir: this.cfg.workDir,
+    };
   }
 
   /** Emit through the common transcript, independent of how each CLI reports MCP calls. */

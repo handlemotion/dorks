@@ -1,3 +1,4 @@
+import { verificationObservations } from "@dorks/shared";
 import {
   CREW_WAIT_SLICE_MS,
   crewToolsFor,
@@ -26,8 +27,11 @@ import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
 import { newestChange } from "./fresh-shots";
-import { importTraffic, TrafficError } from "./traffic";
-import { boxDeps, describeAb, describeTelemetry, PlanError, runAb, runCheck, type LoadEntry } from "./verification";
+import { describeTelemetry, verificationBuild } from "./verification";
+import { CandidateVerification } from "./candidate-verification";
+import { PlanError } from "./verification-service";
+
+const candidateVerification = new CandidateVerification();
 
 // `dorks mcp`: the same agent surface as `dorks pr …`, as MCP tools (Model Context Protocol) so the agent calls them as typed tools
 // instead of shelling out. It is a stdio MCP server: Claude Code starts it from the bridge-written `mcp.json` (hooks.ts `claudeMcpConfig`,
@@ -404,7 +408,7 @@ const TOOLS: Tool[] = [
       return JSON.stringify(await rpcCall(sock, "debug", { action: "transcript", ...args }, 30_000), null, 1);
     },
   },
-  // ---- the Verification, prod-like testing (cloud sessions on a Teams or Cloud plan): this box's own telemetry, and the A/B run behind the PR check.
+  // ---- the Verification, prod-like testing (cloud sessions on a Teams or Cloud plan): telemetry and candidate verification.
   {
     name: "telemetry_query",
     title: "Query this box's errors, spans and p95 (Sentry)",
@@ -413,7 +417,7 @@ const TOOLS: Tool[] = [
       "SENTRY_ENVIRONMENT (this box's own environment) in their environment; an app with any Sentry SDK reports there by itself. You " +
       "only ever see this box's events. kind errors: error groups; spans: operations (db queries, http calls) with count and p95; p95: " +
       "per route (requests, p95 ms, failure rate, queries per request); usage: spans sent this hour against the box's budget. " +
-      "`half` reads one half of your last verification_run instead (base or head).",
+      "Pass a verification run ID to read its own telemetry.",
     inputSchema: {
       type: "object",
       properties: {
@@ -421,7 +425,7 @@ const TOOLS: Tool[] = [
         route: { type: "string", description: 'Optional: one route, as Sentry names it, e.g. "GET /customers/:id".' },
         op: { type: "string", description: 'Optional, spans only: an operation, e.g. "db" or "http.client".' },
         since: { type: "string", description: "Optional: how far back, like 15m, 1h (default) or 2d." },
-        half: { type: "string", enum: ["base", "head"], description: "Optional: a half of the last verification_run." },
+        runId: { type: "string", description: "Optional verification run ID from this session." },
         limit: { type: "integer", minimum: 1, maximum: 50, description: "Rows, default 20." },
       },
       additionalProperties: false,
@@ -432,123 +436,71 @@ const TOOLS: Tool[] = [
     },
   },
   {
-    name: "verification_run",
-    title: "A/B the PR's base and head on this box (the Verification check)",
+    name: "verification_start",
+    title: "Boot a candidate for live verification",
     description:
-      "Verification: run your PR's base and your change on this box, one after the other, each on a fresh copy of scrubbed production " +
-      "data, with the same load, and compare new error groups, error rate, queries per request and p95 per route. Pass `paths`: the " +
-      "routes your change touches (GET and HEAD only unless the team allows writes). It starts the build's service itself (stopping and " +
-      "restarting yours if it holds the port); the repository's .dorks/verification.json, when there is one, says what to start and load " +
-      'instead. Committed, the result is posted as the "Dorks / Verification" check on the head commit; with uncommitted changes they ' +
-      "are tested too, but no check is posted. Without `paths` it replays .dorks/load/ (verification_traffic writes one from production's " +
-      'traffic). `profile: "stress"` doubles the concurrency each round to find what breaks under load. The tool can return preliminary ' +
-      "HTTP results while Cloud collects Sentry evidence and completes the check. Use dorks verification status with the run ID for the final verdict. " +
-      "`check: true` is the quick look first (seconds, nothing posted, no data branches): the plan it would run and where it came from, the " +
-      "service started once on this box's own data, each request sent once with its status (a 404 or 401 means the load is wrong). " +
-      "With `check`, `plan` tries a plan before you save it (same fields as .dorks/verification.json or machine_draft verification). " +
-      "The verification skill (skill://verification/SKILL.md) covers configuring, load and reading the result.",
+      "Start one snapshot of the current code on an isolated verification environment. Use the returned URL to exercise the change freely with browser or HTTP tools. The app can write to its isolated data. Report what you observed with verification_finish.",
     inputSchema: {
       type: "object",
       properties: {
-        paths: {
-          type: "array",
-          maxItems: 50,
-          description: 'Requests to send, e.g. ["/api/items", "/api/items/7"], or objects {path, route?, method?, weight?}; route names the parameterized route ("/api/items/:id").',
-          items: {
-            anyOf: [
-              { type: "string" },
-              {
-                type: "object",
-                properties: { path: { type: "string" }, route: { type: "string" }, method: { type: "string" }, weight: { type: "number" } },
-                required: ["path"],
-                additionalProperties: false,
-              },
-            ],
-          },
-        },
-        rounds: { type: "integer", minimum: 1, maximum: 10, description: "Rounds per half (default 3). p95 fails only when slower in 3 or more." },
-        profile: {
-          type: "string",
-          enum: ["steady", "stress"],
-          description: "Optional: steady (default, or the plan's) runs every round at the plan's concurrency; stress doubles it each round (4, 8, 16…, at most 64), the same for base and head.",
-        },
-        requests: { type: "integer", minimum: 10, maximum: 5000, description: "Requests per round (default 200; less when the span budget is short)." },
-        base: { type: "string", description: "Optional: the base ref (default: the merge base with origin's default branch)." },
-        dir: { type: "string", description: "Optional: the repository (default: the current directory)." },
-        check: { type: "boolean", description: "Optional: only check the plan and its requests on your change, quickly, without a run or a check." },
-        plan: {
-          type: "object",
-          description: 'Optional, with check only: a plan to try instead of the repository\'s, e.g. {"service": "api", "ready": "/health", "load": [{"path": "/api/items"}]}.',
-        },
+        service: { type: "string", description: "Select a service from this build when more than one can serve the change." },
+        dir: { type: "string", description: "Repository checkout. Defaults to the current directory." },
       },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
     async run(args, sock) {
-      try {
-        if (args.plan !== undefined && args.check !== true) throw new ToolError("`plan` goes with `check: true`: a run uses the repository's plan or the build's Verification, the ones reviewed.");
-        const deps = await boxDeps((m, p, ms) => rpcCall(sock, m, p, ms));
-        if (args.check === true)
-          return (
-            await runCheck({
-              dir: typeof args.dir === "string" ? args.dir : process.cwd(),
-              ...deps,
-              paths: Array.isArray(args.paths) ? (args.paths as LoadEntry[]) : undefined,
-              plan: args.plan as Record<string, unknown> | undefined,
-            })
-          ).text;
-        const r = await runAb({
-          dir: typeof args.dir === "string" ? args.dir : process.cwd(),
-          call: (op, a) => rpcCall(sock, op, a, 60_000),
-          ...deps,
-          paths: Array.isArray(args.paths) ? (args.paths as LoadEntry[]) : undefined,
-          baseRef: typeof args.base === "string" ? args.base : undefined,
-          rounds: typeof args.rounds === "number" ? args.rounds : undefined,
-          requests: typeof args.requests === "number" ? args.requests : undefined,
-          profile: args.profile === "stress" || args.profile === "steady" ? args.profile : undefined,
-        });
-        return describeAb(r);
-      } catch (e) {
-        if (e instanceof PlanError) throw new ToolError(e.message);
-        throw e;
-      }
+      const build = await verificationBuild((m, p, ms) => rpcCall(sock, m, p, ms));
+      const run = await candidateVerification.start(typeof args.dir === "string" ? args.dir : process.cwd(), build, typeof args.service === "string" ? args.service : undefined, (a) =>
+        rpcCall(sock, "verification_candidate", a, 120_000),
+      );
+      return JSON.stringify(run);
     },
   },
   {
-    name: "verification_traffic",
-    title: "Turn production traffic into a sanitized Verification load",
-    description:
-      "Verification: make verification_run replay what production really serves. Give it a file of production traffic in this box (a HAR, " +
-      "an nginx or Apache access log, an NDJSON request log, or a Sentry transaction or span export): it keeps the read requests, drops " +
-      "every request with an email, token or key in its path, strips sensitive query parameters, never reads headers, cookies or bodies, " +
-      "weights each route by its share of traffic and writes a load file (default .dorks/load/traffic.json) that verification_run reads " +
-      "by itself. Fail-closed: when anything personal is left, nothing is written. Commit the file with your change; never commit the raw export.",
+    name: "verification_update",
+    title: "Show the check in progress",
+    description: "Name the check you are exercising now. The verification stack shows it as the active step.",
     inputSchema: {
       type: "object",
-      properties: {
-        file: { type: "string", description: "The traffic export, a path in this box (keep it outside the repository, e.g. /tmp/access.log)." },
-        out: { type: "string", description: "Optional: where to write the load, inside the repository (default .dorks/load/traffic.json)." },
-        top: { type: "integer", minimum: 1, maximum: 200, description: "Optional: the busiest routes to keep (default 30)." },
-        samples: { type: "integer", minimum: 1, maximum: 10, description: "Optional: concrete paths per route (default 3, the most frequent)." },
-        dir: { type: "string", description: "Optional: the repository (default: the current directory)." },
-      },
-      required: ["file"],
+      properties: { runId: { type: "string" }, detail: { type: "string", minLength: 1, maxLength: 200 } },
+      required: ["runId", "detail"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(args) {
-      try {
-        return importTraffic({
-          file: String(args.file),
-          dir: typeof args.dir === "string" ? args.dir : process.cwd(),
-          out: typeof args.out === "string" ? args.out : undefined,
-          top: typeof args.top === "number" ? args.top : undefined,
-          samples: typeof args.samples === "number" ? args.samples : undefined,
-        });
-      } catch (e) {
-        if (e instanceof TrafficError || e instanceof PlanError) throw new ToolError(e.message);
-        throw e;
-      }
+      await candidateVerification.update(String(args.runId), String(args.detail));
+      return "Verification updated.";
+    },
+  },
+  {
+    name: "verification_finish",
+    title: "Record the agent's live verification evidence",
+    description:
+      "Finish a run after exercising the candidate. Describe each check and what happened. Cite a request, trace, screenshot, or log. A passed run requires traffic recorded through the verification URL.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        runId: { type: "string" },
+        observations: verificationObservations.toJSONSchema({ io: "input" }),
+      },
+      required: ["runId", "observations"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
+    async run(args) {
+      return JSON.stringify(await candidateVerification.finish(String(args.runId), args.observations));
+    },
+  },
+  {
+    name: "verification_cancel",
+    title: "Stop an unfinished verification",
+    description: "Stop the candidate and release its isolated data.",
+    inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
+    async run(args) {
+      await candidateVerification.cancel(String(args.runId));
+      return "Verification cancelled.";
     },
   },
   {
@@ -910,29 +862,17 @@ const TOOLS: Tool[] = [
         verification: {
           type: "object",
           description:
-            "Verification (Dorks Teams): set the build's default service, readiness path and requests for verification_run. This works with any " +
+            "Verification (Dorks Teams): set the build's default service and readiness path for verification_start. This works with any " +
             "database or without one. For a masked Postgres copy, also set envVar and the database details. Repository plans override the run " +
             "defaults field by field. Fields you leave out keep their value; null removes the settings. Never include a URL or password.",
           properties: {
             envVar: { type: "string", description: "The variable the app reads its database URL from, e.g. DATABASE_URL." },
             orm: { type: "string", description: "What talks to the database, e.g. prisma, drizzle, typeorm, knex, rails, django, sqlalchemy, pg." },
-            migrations: { type: "string", description: "The command that applies migrations, e.g. `npx prisma migrate deploy`. Run on each A/B half's own branch." },
+            migrations: { type: "string", description: "The command that applies migrations, e.g. `npx prisma migrate deploy`. Run on the candidate's isolated database." },
             evidence: { type: "string", description: "The files you read it from, shown to the owner, e.g. prisma/schema.prisma, .env.example." },
-            service: { type: "string", description: "The service (by name, one with a port) verification_run starts, e.g. api." },
-            ready: { type: "string", description: "A path that answers below 500 once it is up, e.g. /health. Default /." },
-            seed: { type: "string", description: "Optional: a command that adds data the branch lacks (test users), run before each half." },
-            load: {
-              type: "array",
-              maxItems: 50,
-              description: 'The requests to replay: the app\'s main read routes, e.g. [{"path": "/api/items"}, {"path": "/api/items/7", "route": "/api/items/:id", "weight": 3}].',
-              items: {
-                type: "object",
-                properties: { path: { type: "string" }, route: { type: "string" }, method: { type: "string", enum: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] }, weight: { type: "number" } },
-                required: ["path"],
-                additionalProperties: false,
-              },
-            },
-            profile: { type: "string", enum: ["steady", "stress"], description: "Optional: stress doubles the concurrency each round, for apps where load is the risk." },
+            service: { type: "string", description: "The service (by name, one with a port) verification_start boots, e.g. api." },
+            ready: { type: "string", description: "A path that answers with 2xx or 3xx once it is up, e.g. /health. Default /." },
+            seed: { type: "string", description: "Optional: a command that adds data the branch lacks (test users), run before startup." },
           },
           additionalProperties: false,
         },
@@ -1146,15 +1086,13 @@ const repoLines = (repos: MachineRepo[]) =>
 const serviceLines = (services: MachineService[] = []) =>
   services.length ? services.map((s) => `- ${s.name}: \`${s.command}\` in ~/work${s.cwd ? `/${s.cwd}` : ""}${s.port ? `, port ${s.port}` : ""}${s.preview ? " (preview)" : ""}`).join("\n") : "(none)";
 
-/** A build's Verification in one paragraph: the data variable and the A/B run's service and load. */
+/** A build's Verification in one paragraph: the data variable and the candidate service. */
 function describeVerification(t: BuildVerification): string {
   const parts = [
     t.envVar ? `database ${t.envVar}${t.orm ? ` (${t.orm})` : ""}, a branch of scrubbed production per session` : null,
     t.migrations ? `migrations \`${t.migrations}\`` : null,
-    t.service ? `verification_run starts ${t.service}${t.ready ? ` (ready at ${t.ready})` : ""}` : null,
+    t.service ? `verification_start boots ${t.service}${t.ready ? ` (ready at ${t.ready})` : ""}` : null,
     t.seed ? `seed \`${t.seed}\`` : null,
-    t.profile === "stress" ? "stress profile (concurrency doubles each round)" : null,
-    t.load?.length ? `load ${t.load.map((r) => `${r.method && r.method !== "GET" ? `${r.method} ` : ""}${r.path}${r.weight && r.weight !== 1 ? ` ×${r.weight}` : ""}`).join(", ")}` : null,
   ].filter(Boolean);
   return `Verification: ${parts.join("; ") || "(empty)"}.`;
 }
@@ -1497,7 +1435,7 @@ const INSTRUCTIONS =
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
-  "To test like production (verification_run, verification_traffic, stress, realistic data), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
+  "To test like production (verification_start and verification_finish), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
   "When Dorks itself misbehaves (the box setup, a Dorks hook or one of these tools) or works differently from what its docs or your instructions say, or the user asks you to tell the Dorks team something, report it with feedback_send and the send-feedback skill (skill://send-feedback/SKILL.md). " +
   "The dork_ tools start, list, follow and message the other threads (dorks) on this machine setup, or your crew's; notes to another thread are for what it needs, never status.";
 
@@ -1623,7 +1561,7 @@ export class McpServer {
     try {
       return result(crew ? await runCrew(sock, name as string, a) : await tool!.run(a, sock));
     } catch (e) {
-      return result(e instanceof ToolError ? e.message : describeRpcError(e), true);
+      return result(e instanceof ToolError || e instanceof PlanError ? e.message : describeRpcError(e), true);
     }
   }
 }
@@ -1640,7 +1578,7 @@ export function serveMcp(env: NodeJS.ProcessEnv, input: NodeJS.ReadableStream, w
       if (reply) write(JSON.stringify(reply) + "\n");
     });
   });
-  return new Promise((resolve) => rl.on("close", () => void chain.then(() => resolve())));
+  return new Promise((resolve) => rl.on("close", () => void chain.then(() => candidateVerification.shutdown()).finally(resolve)));
 }
 
 /** machine_draft's `verification` is the server's `previewEnv` (the builds API keeps the field's first name). */

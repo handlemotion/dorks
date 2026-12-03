@@ -4,10 +4,10 @@
 //
 // - Traces (every Teams org: boxes report to Dorks' Sentry project). Read hourly from Sentry, all boxes at once, grouped by
 //   environment (prodlikeUsageSweep, the */10 cron), attributed to orgs through prodlike_trace_boxes. Past spans or errors: configure stops
-//   handing boxes the DSN (tracesEnv) and A/B runs are refused (gate.ts). Each box also keeps its per-hour span budget (traces.ts).
+//   handing boxes the DSN (tracesEnv). Each box also keeps its per-hour span budget (traces.ts).
 // - Hosted data (only when Dorks runs the org's Neon project; the customer's own Neon is theirs and not limited). Compute from
 //   twin_usage (recorded hourly from Neon's counters, src/prodlike/setup.ts), storage from the project's latest size. Past either: new
-//   box branches are not made (store.ts ensureBranch), so boxes test without production data, and A/B runs are refused.
+//   box branches are not made (store.ts ensureBranch), so boxes test without production data,.
 import { entitlementsFor, type ProdlikeAllowance } from "../entitlements";
 import type { RuntimeEnv } from "../runtime/env";
 import { boxOf, countsByEnvironment, sentryTarget, type TracesEnv } from "./tracesSentry";
@@ -68,9 +68,9 @@ export async function prodlikeAllowance(env: RuntimeEnv, orgId: string, now = Da
     spans.limit === 0
       ? "Production-like testing comes with Dorks Teams."
       : over(spans)
-        ? `This month's ${fmt(spans.limit)} spans for production-like testing are used up, so boxes stop sending traces and A/B runs pause. ${resume}`
+        ? `This month's ${fmt(spans.limit)} spans for production-like testing are used up, so boxes stop sending traces. ${resume}`
         : over(errors)
-          ? `This month's ${fmt(errors.limit)} error events for production-like testing are used up, so boxes stop sending traces and A/B runs pause. ${resume}`
+          ? `This month's ${fmt(errors.limit)} error events for production-like testing are used up, so boxes stop sending traces. ${resume}`
           : null;
   const dataPaused = !hosted
     ? null

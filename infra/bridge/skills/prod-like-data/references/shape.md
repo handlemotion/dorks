@@ -44,7 +44,7 @@ const ordersFor = (i) => (i % 100 === 0 ? 500 + faker.number.int(1500) : faker.n
 
 ## 3. Wire it in
 
-- `seed` in `.dorks/verification.json` (or the build's Verification): `verification_run` runs it on each half's branch before the
+- `seed` in `.dorks/verification.json` (or the build's Verification): `verification_start` runs it on the candidate branch before the
   first request.
 - Put the heavy rows in the load on purpose: in the seed above, customer 1, 101 and 201 have hundreds of orders, so load
   `/customers/1/orders` beside an ordinary `/customers/7/orders`.
