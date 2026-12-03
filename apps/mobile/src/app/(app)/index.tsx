@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatRowsSkeleton } from "@/components/Bones";
 import { ChatPage } from "@/components/ChatPage";
 import { NewChatComposer, type NewChatPreset } from "@/components/NewChatComposer";
-import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
+import { DorkIcon, dorkIconState, UnreadDot } from "@/components/DorkIcon";
 import { Icon, PrIcon, type LucideIcon } from "@/components/Icon";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
 import { SwipeToArchive } from "@/components/SwipeToArchive";
@@ -179,7 +179,7 @@ function Group({ label, local, open, onToggle, onAdd }: { label: string; local?:
 const ChatRow = memo(function ChatRow({ chat, openChat }: { chat: Dork; openChat: (id: string) => void }) {
   const c = useColors();
   const { actions } = useDorksClient();
-  const state = dorkIconState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
+  const state = dorkIconState(chat.state, { attention: chat.needsAttention });
   return (
     <SwipeToArchive label={chat.title || "New session"} onArchive={() => void actions.archiveDork(chat.id, true)}>
       <Pressable accessibilityRole="button" onPress={() => openChat(chat.id)} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
@@ -187,6 +187,7 @@ const ChatRow = memo(function ChatRow({ chat, openChat }: { chat: Dork; openChat
         <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
           {chat.title || "New session"}
         </Text>
+        {chat.unread && <UnreadDot />}
         <PrBadge chat={chat} />
       </Pressable>
     </SwipeToArchive>
