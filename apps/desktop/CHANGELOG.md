@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.35.2
+
+### Patch Changes
+
+- [#644](https://github.com/handlemotion/dorks/pull/644) [`bde3bbd`](https://github.com/handlemotion/dorks/commit/bde3bbd17ec14e1ae48b7530efa311a87c64b90a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, the return key adds a new line in the chat composer, and the keyboard no longer shows the arrows-and-check bar.
+
+- [#643](https://github.com/handlemotion/dorks/pull/643) [`4378b17`](https://github.com/handlemotion/dorks/commit/4378b1757b98339314ebf62ee0df9d705149685c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, new chats start from a composer at the bottom of the chat list instead of a separate New session page.
+
+- [#639](https://github.com/handlemotion/dorks/pull/639) [`11c2932`](https://github.com/handlemotion/dorks/commit/11c29322f7d0acd6f0a47ffe9fed902e3164d67a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, a chat has one tab row: the chat, Progress, pull requests and the rest sit in the same bar, and the top rail holds only the back button and the chat's title.
+
+- [#640](https://github.com/handlemotion/dorks/pull/640) [`6c2b321`](https://github.com/handlemotion/dorks/commit/6c2b321b4d97c3620020c17fe1a6f5f8416ed2b1) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, swipe a chat left or right in the list to mark it done.
+
+- [#647](https://github.com/handlemotion/dorks/pull/647) [`873ed7f`](https://github.com/handlemotion/dorks/commit/873ed7f9b660cc40d6c6c0299dfcbcf09e6d995c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A session's mark is blue while it works and yellow while it waits on you, and an unread session shows a dot at the end of its row, on desktop and iPhone.
+
 ## 0.35.1
 
 ### Patch Changes
