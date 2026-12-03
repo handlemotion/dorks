@@ -15,6 +15,7 @@
     "@base-ui/react": "1.9.0",
     "@dorks/onboarding": "workspace:*",
     "@dorks/release": "workspace:*",
+    "@dorks/shared": "workspace:*",
     "@dorks/ui": "workspace:*",
     "@tailwindcss/vite": "^4.1.18",
     "astro": "^7.4.13",

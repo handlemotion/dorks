@@ -17,6 +17,9 @@ export function getLenis(): Lenis | null {
   instance = new Lenis({
     autoRaf: true,
     lerp: 0.1,
+    // In-page links (the header's Why and Pricing) glide to their section. Lenis stops it at html's scroll-padding-top
+    // (global.css), below the fixed header, as the browser does without Lenis.
+    anchors: true,
   });
 
   instance.on("scroll", ({ scroll }) => {

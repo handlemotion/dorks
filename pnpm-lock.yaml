@@ -424,6 +424,9 @@ importers:
       '@dorks/release':
         specifier: workspace:*
         version: link:../../packages/release
+      '@dorks/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@dorks/ui':
         specifier: workspace:*
         version: link:../../packages/ui

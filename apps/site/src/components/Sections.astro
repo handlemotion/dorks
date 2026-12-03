@@ -4,6 +4,7 @@
  * draws, rebuilt and played on Stageshow's stage (components/features).
  */
 import { FeatureShot } from "./features/FeatureShots";
+import { Pricing } from "./Pricing";
 
 const LOGO_SLOTS = 5;
 
@@ -53,7 +54,7 @@ const FEATURES = [
   </ul>
 </section>
 
-<section aria-labelledby="why-heading" class="w-full px-6 py-[120px]">
+<section id="why" aria-labelledby="why-heading" class="w-full px-6 py-[120px]">
   <div class="mx-auto flex max-w-[450px] flex-col gap-4 text-[17px] leading-[22px] text-black">
     <h2 id="why-heading" class="mb-2 text-sm text-[#afafaf]">Why we&rsquo;re here</h2>
     <p>Intelligence isn&rsquo;t the issue anymore.</p>
@@ -113,6 +114,8 @@ const FEATURES = [
     }
   </div>
 </section>
+
+<Pricing client:visible />
 
 <section class="w-full border-b border-[#eaeaea] px-6 pt-[364px] pb-[60px] max-sm:pt-[200px]">
   <p class="text-center font-serif text-[32px] leading-[1.3] text-black sm:text-[40px]">
