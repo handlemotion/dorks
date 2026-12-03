@@ -18,7 +18,7 @@ import type { RuntimeEnv } from "./env";
 import { claudeCodeMode, sleepMs } from "./lifecycle";
 import { deleteSecret, getSecret, MAX_SECRET_BYTES, secretNames, SecretsUnavailable, setSecret } from "./secrets";
 import { publishSettings } from "../realtime/index.ts";
-import { AntigravityError, ANTIGRAVITY_SECRETS, ANTIGRAVITY_TOKEN, antigravityModels, cancelSignIn, finishSignIn, signInView, signOut, startSignIn } from "./antigravity";
+import { AntigravityError, ANTIGRAVITY_TOKEN, antigravityModels, cancelSignIn, finishSignIn, GEMINI_API_KEY, signInView, signOut, startSignIn } from "./antigravity";
 import * as codex from "./codex";
 import { authorizeUrl, BOAT_OAUTH, BoatAuthError, CALLBACK_PATH, connectWithCode, disconnectBoat, oauthConfigured, safeReturnTo, takeState, type BoatAuthEnv } from "./boatAuth";
 import { connectedMac } from "./local";
@@ -49,7 +49,7 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string) {
   const hasCodex = has.has(codex.CODEX_AUTH);
   const boatConnected = has.has(BOAT_OAUTH) || has.has("BOAT_API_KEY");
   const [agySignIn, agyModels, codexSignIn, codexAccount, codexModels] = await Promise.all([
-    signInView(env, orgId, has.has(ANTIGRAVITY_TOKEN)),
+    personal ? signInView(env, orgId, has.has(ANTIGRAVITY_TOKEN)) : null,
     antigravityModels(env, orgId),
     codex.signInView(env, orgId, hasCodex),
     codex.codexAccount(env, orgId, hasCodex),
@@ -59,9 +59,10 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string) {
     claudeToken: has.has("CLAUDE_CODE_OAUTH_TOKEN"),
     devinAvailable: !!personal,
     devinReady: !!personal && has.has(DEVIN_CREDENTIALS),
-    // Antigravity: the org's Google sign-in (agy's token file), or a Gemini API key, as org secrets.
-    antigravityToken: has.has(ANTIGRAVITY_TOKEN),
-    antigravityReady: ANTIGRAVITY_SECRETS.some((n) => has.has(n)),
+    // Antigravity: the owner's Google sign-in (agy's token file) in a personal workspace only, or a Gemini API key, as org secrets.
+    antigravityAvailable: !!personal,
+    antigravityToken: !!personal && has.has(ANTIGRAVITY_TOKEN),
+    antigravityReady: has.has(GEMINI_API_KEY) || (!!personal && has.has(ANTIGRAVITY_TOKEN)),
     antigravitySignIn: agySignIn,
     antigravityModels: agyModels,
     // Codex: the org's ChatGPT sign-in (Codex's auth.json, an org secret), the sign-in to offer, and the plan's models.
@@ -123,6 +124,9 @@ settingsApi.put(P, session, member, async (c) => {
   if (!patch || typeof patch !== "object") return fail(400, "invalid", "a JSON body is required");
   if (patch.claudeCodeMode !== undefined && typeof patch.claudeCodeMode !== "boolean") return fail(400, "invalid", "claudeCodeMode must be true or false");
   if (patch.devinCredentials !== undefined && (await personalOwner(renv(c), org(c))) !== c.get("userId")) return fail(403, "forbidden", "Connect Devin in your personal workspace.");
+  // A Google sign-in is one person's: saved only in its owner's personal workspace ("" still signs any workspace out).
+  if (typeof patch.antigravityToken === "string" && patch.antigravityToken !== "" && (await personalOwner(renv(c), org(c))) !== c.get("userId"))
+    return fail(403, "forbidden", "Sign in to Antigravity from your personal workspace.");
   const writes = Object.entries(patch).filter(([k]) => k in SECRET_OF);
   for (const [k, v] of writes) {
     if (typeof v !== "string" || new TextEncoder().encode(v).length > MAX_SECRET_BYTES) return fail(400, "invalid", `${k} must be a string`);
@@ -159,20 +163,19 @@ settingsApi.put(P, session, member, async (c) => {
   return c.json({});
 });
 
-// ---- Antigravity's Google sign-in (src/runtime/antigravity.ts) and Codex's ChatGPT one (src/runtime/codex.ts): owners and admins
-// of an org, as the settings they change.
+// ---- Codex's ChatGPT sign-in (src/runtime/codex.ts): owners and admins of an org, as the settings they change. Antigravity's Google
+// sign-in (src/runtime/antigravity.ts) is the personal workspace owner's own, which startSignIn and finishSignIn check.
 const managerOf = (agent: string) =>
   createMiddleware<SEnv>(async (c, next) => {
     if (!can(c.get("role"), { server: ["manage"] })) return fail(403, "forbidden", `Only an owner or admin of this team can sign ${agent} in`);
     await next();
   });
-const manager = managerOf("Antigravity");
 const agyFail = (e: unknown) => {
   if (e instanceof AntigravityError) return fail(e.status, e.code, e.message);
   if (e instanceof SecretsUnavailable) return fail(503, "not_configured", "Org secrets are not configured on this server");
   throw e;
 };
-settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in", session, member, manager, async (c) => {
+settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in", session, member, async (c) => {
   try {
     const v = await startSignIn(renv(c), org(c), c.get("userId"));
     await publishSettings(renv(c), org(c));
@@ -181,7 +184,7 @@ settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in", session, member, man
     return agyFail(e);
   }
 });
-settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in/finish", session, member, manager, async (c) => {
+settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in/finish", session, member, async (c) => {
   const body = (await c.req.json().catch(() => null)) as { url?: unknown } | null;
   try {
     const v = await finishSignIn(renv(c), org(c), c.get("userId"), body?.url);

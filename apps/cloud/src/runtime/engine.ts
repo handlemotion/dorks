@@ -74,7 +74,8 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
   if (req.provider === "devin") {
     if (!(await devinCredentials(env, orgId))) throw new SessionRefused("Connect Devin in Settings › Connections in your personal workspace.");
   } else if (req.provider === "antigravity") {
-    if (!(await antigravityReady(env, orgId))) throw new SessionRefused("Connect Antigravity first: sign in with Google in Settings › AI accounts.");
+    if (!(await antigravityReady(env, orgId)))
+      throw new SessionRefused("Connect Antigravity first: sign in with Google in your personal workspace's Settings › AI accounts, or save a Gemini API key (GEMINI_API_KEY).");
   } else if (req.provider === "codex") {
     if (!(await codexReady(env, orgId))) throw new SessionRefused("Connect Codex first: sign in with ChatGPT in Settings › AI accounts.");
   } else if (!(await getSecret(env, orgId, "CLAUDE_CODE_OAUTH_TOKEN"))) throw new SessionRefused("The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN).");
