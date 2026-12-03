@@ -17,33 +17,6 @@ import { useWorkspace } from "@/lib/workspaces";
 const threadDocument = () => Asset.fromModule(require("../../assets/generated/thread.html") as number).downloadAsync();
 
 export function SessionThread({ id }: { id: string }) {
-  const [uri, setUri] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  const c = useColors();
-  const load = () => {
-    setFailed(false);
-    void threadDocument().then(
-      (asset) => (asset.localUri ? setUri(asset.localUri) : setFailed(true)),
-      () => setFailed(true),
-    );
-  };
-  useEffect(load, []);
-  if (!uri) {
-    return (
-      <View style={s.center}>
-        {failed && (
-          <>
-            <Text style={{ color: c.danger }}>Could not load the conversation.</Text>
-            <Button size="sm" intent="outline" label="Try again" onPress={load} />
-          </>
-        )}
-      </View>
-    );
-  }
-  return <ThreadWebView id={id} uri={uri} />;
-}
-
-function ThreadWebView({ id, uri }: { id: string; uri: string }) {
   const { target, token, org, user } = useWorkspace();
   const c = useColors();
   const appearance: ThreadConfig["appearance"] = useColorScheme() === "dark" ? "dark" : "light";
@@ -77,6 +50,18 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
   }));
   const net = useMemo(() => threadNetwork(config.baseUrl, config.realtimeUrl, token, emit, expoFetch as unknown as typeof fetch), [config, token, emit]);
   useEffect(() => net.reset, [net]);
+  useEffect(() => net.prefetch(id), [net, id]);
+  const [uri, setUri] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
+    void threadDocument().then(
+      (asset) => (asset.localUri ? setUri(asset.localUri) : setFailed(true)),
+      () => setFailed(true),
+    );
+  };
+  useEffect(load, []);
+
   useEffect(() => {
     if (loaded.current) emit({ kind: "session", id });
   }, [id, emit]);
@@ -153,6 +138,18 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
     }
   };
 
+  if (!uri) {
+    return (
+      <View style={s.center}>
+        {failed && (
+          <>
+            <Text style={{ color: c.danger }}>Could not load the conversation.</Text>
+            <Button size="sm" intent="outline" label="Try again" onPress={load} />
+          </>
+        )}
+      </View>
+    );
+  }
   return (
     <View ref={frame} style={s.fill} collapsable={false}>
       {viewer && (

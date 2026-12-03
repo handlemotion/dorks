@@ -5,7 +5,7 @@ import { getRouter } from '../router'
 import { phoneTransport } from './transport'
 import { receiveDictation } from './dictation'
 import { receiveImages } from './images'
-import type { ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
+import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
 
 export function connectPhone(config: ThreadConfig) {
   document.documentElement.dataset.phoneThread = ''
@@ -18,6 +18,7 @@ export function connectPhone(config: ThreadConfig) {
     clientId: config.channel,
     fetch: transport.fetch,
     cloud: config.realtimeUrl ? { realtimeUrl: config.realtimeUrl, presence: config.presence } : undefined,
+    pageSize: INITIAL_THREAD_PAGE_SIZE,
     olderPageSize: 400,
   })
   const history = createMemoryHistory({ initialEntries: ['/dorks?dork=' + encodeURIComponent(config.session)] })

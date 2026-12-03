@@ -1,5 +1,5 @@
 import { fromByteArray, toByteArray } from "base64-js";
-import type { ThreadRequest, ThreadResponse } from "./threadProtocol";
+import { INITIAL_THREAD_PAGE_SIZE, type ThreadRequest, type ThreadResponse } from "./threadProtocol";
 
 type FetchRequest = Extract<ThreadRequest, { kind: "fetch" }>;
 
@@ -11,6 +11,18 @@ export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, 
   const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
   const organizationDetail = api.pathname + "cloud/auth/organization/get-full-organization";
   const orgId = decodeURIComponent(new URL(baseUrl).pathname.split("/").at(-1) ?? "");
+  let firstPage: { url: string; abort: AbortController; response: Promise<Response | undefined> } | undefined;
+
+  /** Overlaps the first REST read with WKWebView startup. Only its matching request can take the response. */
+  function prefetch(session: string) {
+    const url = new URL(`dorks/${encodeURIComponent(session)}/events?limit=${INITIAL_THREAD_PAGE_SIZE}`, api).href;
+    firstPage?.abort.abort();
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 15_000);
+    abort.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
+    const response = fetch(url, { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: abort.signal }).catch(() => undefined);
+    firstPage = { url, abort, response };
+  }
 
   function cancel(id: number) {
     const request = active.get(id);
@@ -45,21 +57,33 @@ export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, 
       if (active.get(req.id) === abort) emit(res);
     };
     active.set(req.id, abort);
+    let warm: typeof firstPage;
     try {
       const { url, headers, body } = requestInit(req);
-      const response = await fetch(url.href, { method: req.method, headers, body, redirect: "error", signal: abort.signal });
+      if (req.method === "GET" && body === undefined && !headers.has("accept") && firstPage?.url === url.href) {
+        warm = firstPage;
+        firstPage = undefined;
+        abort.signal.addEventListener("abort", () => warm?.abort.abort(), { once: true });
+      }
+      const cached = warm && !warm.abort.signal.aborted ? await warm.response : undefined;
+      if (abort.signal.aborted) return;
+      const response = cached ?? (await fetch(url.href, { method: req.method, headers, body, redirect: "error", signal: abort.signal }));
       await forwardResponse(response, req.id, headers.get("accept") === "text/event-stream", send);
     } catch {
       send({ kind: "error", id: req.id });
     } finally {
+      warm?.abort.abort();
       if (active.get(req.id) === abort) active.delete(req.id);
     }
   }
 
   return {
+    prefetch,
     run,
     cancel,
     reset: () => {
+      firstPage?.abort.abort();
+      firstPage = undefined;
       for (const id of active.keys()) cancel(id);
     },
   };

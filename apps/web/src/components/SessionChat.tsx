@@ -156,6 +156,8 @@ export function claudePicker(dork: DorkView, fallback: AgentModelChoice[] | unde
 /** Blocks drawn when a chat opens (cut at a user message when one is near), and how many more each step up adds. */
 const WINDOW = 60
 const WINDOW_STEP = 30
+const PHONE_WINDOW = 24
+const PHONE_WINDOW_STEP = 12
 
 /** Where a window of at least `size` blocks ending at `end` starts: at the user message that opens its oldest turn, if one comes within another `size`. */
 function windowStart(blocks: Block[], end: number, size: number): number {
@@ -172,7 +174,9 @@ function windowStart(blocks: Block[], end: number, size: number): number {
  * up rarely waits on it. The window is pinned by its first block, so new messages at the end never push the oldest drawn one out from
  * under the reader.
  */
-function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore: boolean, failed: boolean, loadMore: () => void, viewport: RefObject<HTMLDivElement | null>) {
+function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore: boolean, failed: boolean, loadMore: () => void, viewport: RefObject<HTMLDivElement | null>, phone: boolean) {
+  const size = phone ? PHONE_WINDOW : WINDOW
+  const step = phone ? PHONE_WINDOW_STEP : WINDOW_STEP
   const [first, setFirst] = useState<string>()
   const requested = useRef(false)
   const load = useRef(loadMore)
@@ -180,14 +184,14 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore:
     load.current = loadMore
   })
   const pinned = first === undefined ? -1 : blocks.findIndex((b) => b.id === first)
-  const from = pinned >= 0 ? pinned : windowStart(blocks, blocks.length, WINDOW)
+  const from = pinned >= 0 ? pinned : windowStart(blocks, blocks.length, size)
   const startId = blocks[from]?.id
   const keepPlace = useKeepPlace(viewport, startId)
   useEffect(() => {
     if (pinned < 0 && startId && !startId.startsWith('pending-')) setFirst(startId)
   }, [pinned, startId])
   // Keep the next page in flight while there is still a batch left to draw.
-  const shouldPrefetch = from <= WINDOW_STEP && canLoadMore && !failed
+  const shouldPrefetch = from <= (phone ? 2 * step : step) && canLoadMore && !failed
   useEffect(() => {
     if (!shouldPrefetch) return
     const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 300))
@@ -197,7 +201,7 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore:
   }, [shouldPrefetch])
   const prepend = () => {
     keepPlace()
-    const next = windowStart(blocks, from, WINDOW_STEP)
+    const next = windowStart(blocks, from, step)
     setFirst(blocks[next].id)
   }
   useLayoutEffect(() => {
@@ -360,6 +364,7 @@ export function SessionChat({
   onOpenPreview?: (url: string) => void
 }) {
   const dorkId = dork.id
+  const phone = usePhoneThread()
   const { actions } = useDorksClient()
   const { view, canLoadMore, loadingMore, loadMore, error: eventsError, send } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
@@ -439,7 +444,7 @@ export function SessionChat({
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
   const { blocks, problem } = splitProblem(view.blocks, dork.state)
   const viewport = useRef<HTMLDivElement>(null)
-  const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport)
+  const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone)
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
   const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
