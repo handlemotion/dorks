@@ -103,6 +103,13 @@ export const verificationObservation = z.object({
 export type VerificationObservation = z.infer<typeof verificationObservation>;
 export const verificationObservations = z.array(verificationObservation).min(1).max(12);
 
+export const verificationChecklist = z
+  .array(z.discriminatedUnion("outcome", [verificationObservation, verificationObservation.pick({ expected: true }).extend({ outcome: z.enum(["pending", "running"]) })]))
+  .min(1)
+  .max(12)
+  .refine((items) => new Set(items.map((item) => item.expected)).size === items.length, "Each check must have a distinct expected result");
+export type VerificationCheck = z.infer<typeof verificationChecklist>[number];
+
 export const candidateVerificationStages = ["Environment", "Build", "Migrations", "Server", "Verification"] as const;
 
 /** A step of a candidate verification as the chat shows it: what it does, where it is, one short line of detail. */
@@ -112,6 +119,7 @@ export const verificationStep = z.object({
   detail: z.string().max(200).optional(),
   /** Details of a failed step from an archived result. */
   issues: z.array(z.string().max(300)).max(20).optional(),
+  checklist: verificationChecklist.optional(),
 });
 export type VerificationStep = z.infer<typeof verificationStep>;
 
@@ -124,6 +132,8 @@ export const verificationRun = z.object({
   status: z.enum(["running", "done", "failed"]),
   observations: verificationObservations.optional(),
   headSha: z.string(),
+  repo: z.string().nullable().optional(),
+  branch: z.string().nullable().optional(),
   /** An uncommitted candidate publishes evidence to chat only. */
   draft: z.boolean().optional(),
   steps: z.array(verificationStep).max(16),

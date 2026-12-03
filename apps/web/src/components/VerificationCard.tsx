@@ -1,29 +1,11 @@
-import { PanelLeftIcon } from 'lucide-react'
 import { cn } from '@dorks/ui/cn'
-import { useSyncExternalStore } from 'react'
 import type { Block, VerificationRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
 import { CARD_BLEED, useNow } from './ShipCard'
 import { VerificationScene } from './VerificationScene'
 import { VerificationSteps } from './VerificationSteps'
-import { Tip } from './Tip'
 
 type VerificationBlock = Extract<Block, { kind: 'verificationRun' }>
-
-/** The thread asked Chat details to show the Preview tab: bumped per ask, so a panel that mounts later (it was hidden) acts on it. */
-let ask: { n: number; runId: string | null } = { n: 0, runId: null }
-const listeners = new Set<() => void>()
-/** Asks for the Preview tab showing run `runId` (an older run's card shows that run, not the latest). */
-export function requestVerificationRun(runId: string) {
-  ask = { n: ask.n + 1, runId }
-  for (const l of listeners) l()
-}
-export const useVerificationRunRequest = () =>
-  useSyncExternalStore(
-    (l) => (listeners.add(l), () => void listeners.delete(l)),
-    () => ask,
-    () => ask,
-  )
 
 const short = (sha: string) => sha.slice(0, 7)
 
@@ -35,8 +17,8 @@ export function runState(run: VerificationRun) {
   return { label: 'Verification Blocked', className: 'text-muted-foreground' }
 }
 
-/** The run's rail: how it stands, how long; `action` at its right end. `framed`: inside the red error frame. */
-export function VerificationRail({ run, action, framed }: { run: VerificationRun; action?: React.ReactNode; framed?: boolean }) {
+/** The run’s status and elapsed time. The framed rail sits inside an error block. */
+function VerificationRail({ run, framed }: { run: VerificationRun; framed?: boolean }) {
   const now = useNow(run.status === 'running')
   const took = workedFor((run.finishedAt ?? now) - run.startedAt)
   const s = runState(run)
@@ -54,7 +36,6 @@ export function VerificationRail({ run, action, framed }: { run: VerificationRun
           {took ? ' · ' + took : ''}
         </span>
       </div>
-      {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
     </div>
   )
 }
@@ -62,18 +43,6 @@ export function VerificationRail({ run, action, framed }: { run: VerificationRun
 export function VerificationCard({ block }: { block: VerificationBlock }) {
   const { run } = block
   const s = runState(run)
-  const open = (
-    <Tip label="Open in the panel">
-      <button
-        type="button"
-        aria-label="Open in the panel"
-        onClick={() => requestVerificationRun(run.id)}
-        className="-mr-2 flex size-6 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground"
-      >
-        <PanelLeftIcon className="size-3.5 rotate-180" />
-      </button>
-    </Tip>
-  )
   return (
     <section
       role={run.status === 'failed' || run.verdict === 'failure' ? 'alert' : 'status'}
@@ -85,7 +54,7 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
     >
       {run.steps.length ? (
         <>
-          <VerificationRail run={run} action={open} />
+          <VerificationRail run={run} />
           <div className="grid min-w-0 grid-cols-1 @md/thread-card:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div className="flex items-center justify-center border-b border-surface-line p-3 @md/thread-card:border-r @md/thread-card:border-b-0 dark:border-foreground/10">
               <VerificationScene run={run} className="h-36 w-auto max-w-full @md/thread-card:h-[220px]" />
@@ -94,7 +63,7 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
           </div>
         </>
       ) : (
-        <VerificationStepless run={run} action={open} />
+        <VerificationStepless run={run} />
       )}
     </section>
   )
@@ -105,14 +74,14 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
  * run or a check failed sits in the red frame the step list gives the step that stopped a run, its reason under the rail in white.
  * A second line otherwise only when it says more than the label: why it was inconclusive.
  */
-export function VerificationStepless({ run, action }: { run: VerificationRun; action?: React.ReactNode }) {
+function VerificationStepless({ run }: { run: VerificationRun }) {
   const failed = run.status === 'failed'
   if (failed || (run.status === 'done' && run.verdict === 'failure')) {
     const text = failed ? (run.error ?? 'The verification stopped') : (run.title ?? 'A check failed')
     const cls = 'block px-[calc(var(--card-bleed,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white'
     return (
       <div className="bg-destructive p-1 dark:bg-red-700">
-        <VerificationRail run={run} action={action} framed />
+        <VerificationRail run={run} framed />
         {!failed && run.checkUrl ? (
           <a href={run.checkUrl} target="_blank" rel="noreferrer" className={cls + ' hover:underline'}>
             {text}
@@ -129,7 +98,7 @@ export function VerificationStepless({ run, action }: { run: VerificationRun; ac
   const cls = 'block px-[calc(var(--card-bleed,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap text-muted-foreground'
   return (
     <>
-      <VerificationRail run={run} action={action} />
+      <VerificationRail run={run} />
       {text &&
         (run.checkUrl ? (
           <a href={run.checkUrl} target="_blank" rel="noreferrer" className={cls + ' hover:bg-foreground/[0.025]'}>

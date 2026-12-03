@@ -1,7 +1,7 @@
 import { CircleXIcon } from 'lucide-react'
 import { cn } from '@dorks/ui/cn'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
-import type { VerificationRun, VerificationStep, VerificationObservation } from '@dorks/shared'
+import type { VerificationRun, VerificationStep, VerificationCheck } from '@dorks/shared'
 import { STAGE_ICON } from './ShipCard'
 
 // The Verification run's steps as rows: one per floor of the graphic, top floor first, 36px each, divided by hairlines. The step
@@ -59,14 +59,8 @@ export function VerificationSteps({ run, link, className }: { run: VerificationR
           )
         return (
           <li key={i} data-step={step.state} className="border-b border-surface-line dark:border-foreground/10 last:border-b-0">
-            {link && i === n - 1 && !run.observations && run.status === 'done' ? (
-              <a href={link} target="_blank" rel="noreferrer" className={cls + ' hover:bg-foreground/[0.025]'}>
-                {body}
-              </a>
-            ) : (
-              <div className={cls}>{body}</div>
-            )}
-            {i === n - 1 && run.observations && <Observations observations={run.observations} checkUrl={link} />}
+            <div className={cls}>{body}</div>
+            {i === n - 1 && <Observations observations={run.observations ?? step.checklist} checkUrl={link} />}
           </li>
         )
       })}
@@ -101,18 +95,19 @@ function Issues({ step, issues }: { step: VerificationStep; issues: string[] }) 
   )
 }
 
-function Observations({ observations, checkUrl }: { observations: VerificationObservation[]; checkUrl?: string | null }) {
+function Observations({ observations, checkUrl }: { observations?: VerificationCheck[]; checkUrl?: string | null }) {
+  if (!observations?.length && !checkUrl) return null
   return (
     <div className="space-y-3 px-[calc(var(--card-bleed,15px)-1px)] pb-3 text-sm break-words">
-      {observations.map((observation, i) => {
-        const { icon: Icon, className } = STAGE_ICON[observation.outcome === 'passed' ? 'passed' : 'failed']
+      {observations?.map((observation, i) => {
+        const { icon: Icon, className } = STAGE_ICON[observation.outcome === 'blocked' ? 'skipped' : observation.outcome]
         return (
           <div key={i} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2">
             <Icon className={cn('mt-0.5 size-4', className)} aria-label={observation.outcome} />
             <div className="min-w-0 space-y-0.5">
               <p>{observation.expected}</p>
-              <p className="text-muted-foreground">{observation.observed}</p>
-              <p className="text-xs text-muted-foreground">{observation.evidence}</p>
+              {'observed' in observation && <p className="text-muted-foreground">{observation.observed}</p>}
+              {'evidence' in observation && <p className="text-xs text-muted-foreground">{observation.evidence}</p>}
             </div>
           </div>
         )

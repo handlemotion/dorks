@@ -1,6 +1,6 @@
-import type { SideChatSummary } from '@dorks/shared'
+import type { SideChatSummary, VerificationRun } from '@dorks/shared'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIcon, MessageSquareIcon, BotIcon, BoxIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ActivityIcon, MessageSquareIcon, BotIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
@@ -9,8 +9,6 @@ import { Tip } from './Tip'
 import { EmptyState } from './EmptyState'
 import { HERE } from './LocationMenu'
 import { ProgressPanel } from './ProgressPanel'
-import { VerificationPanel } from './VerificationPanel'
-import { useVerificationRunRequest } from './VerificationCard'
 import { useProgress } from '../lib/progress'
 import { usePreviewRequest } from './PreviewCard'
 import { PullRequestPanel, TAB_CLASS, type PrStackEntry, type PullRequestPanelData } from './PullRequestPanel'
@@ -31,7 +29,6 @@ const PANEL_ICON: Record<Panel, ReactNode> = {
   changes: <GitPullRequestIcon />,
   files: <FolderTreeIcon />,
   computer: <MonitorIcon />,
-  preview: <BoxIcon />,
 }
 /** The Files tab (Pierre's tree and editor) loads when it is first opened. */
 const Files = lazy(() => import('./chat-details/Files'))
@@ -50,8 +47,6 @@ const Files = lazy(() => import('./chat-details/Files'))
 let handledReveal = 0
 /** The same for the thread's asks to open a preview (a preview card's open button). */
 let handledPreview = 0
-/** The same for a Verification card's "open in the panel". */
-let handledVerificationRun = 0
 /** The same for a file the agent linked in a message. */
 let handledFile = 0
 /** The same for a subagent line asking for its chat. */
@@ -138,18 +133,6 @@ export function ChatDetails({
     open('artifacts')
     setPreview(s.url)
   })
-  // A preview run card asked for the Preview tab; and a new run brings it up once.
-  const runAsk = useVerificationRunRequest()
-  useEffect(() => {
-    if (runAsk.n !== handledVerificationRun) open('preview')
-    handledVerificationRun = runAsk.n
-  }, [runAsk, open])
-  const runId = data.verificationRun?.id
-  const seenRun = useRef({ id: runId, loading: data.transcriptLoading })
-  useEffect(() => {
-    if (!seenRun.current.loading && runId && runId !== seenRun.current.id) open('preview')
-    seenRun.current = { id: runId, loading: data.transcriptLoading }
-  }, [runId, data.transcriptLoading, open])
   const previewAsk = usePreviewRequest()
   useEffect(() => {
     if (previewAsk.n !== handledPreview && previewAsk.url) {
@@ -203,17 +186,18 @@ export function ChatDetails({
   }
   const openPr = (url: string) => open(`pr:${url}`)
 
+  const verifications = data.transcript?.flatMap((block) => (block.kind === 'verificationRun' ? [block.run] : []))
   const prPanel = (url: string) => {
     const isHeadline = url === headline || view?.url === url
     const listed = prs.find((p) => p.url === url)
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
         {data.usePullRequest && !(isHeadline && data.pullRequest) ? (
-          <LivePrPanel url={url} state={listed?.state} usePr={data.usePullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
+          <LivePrPanel url={url} state={listed?.state} usePr={data.usePullRequest} stack={stackOf(prs, url)} verifications={verifications} onOpenPr={openPr} onAsk={onAsk} />
         ) : isHeadline ? (
-          <PullRequestPanel changes={changes} pr={data.pr} pullRequest={data.pullRequest} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
+          <PullRequestPanel changes={changes} pr={data.pr} pullRequest={data.pullRequest} stack={stackOf(prs, url)} verifications={verifications} onOpenPr={openPr} onAsk={onAsk} />
         ) : (
-          <PullRequestPanel changes={[]} pr={listed ?? { url }} stack={stackOf(prs, url)} onOpenPr={openPr} onAsk={onAsk} />
+          <PullRequestPanel changes={[]} pr={listed ?? { url }} stack={stackOf(prs, url)} verifications={verifications} onOpenPr={openPr} onAsk={onAsk} />
         )}
       </div>
     )
@@ -257,7 +241,6 @@ export function ChatDetails({
     if (key.startsWith('pr:')) return prPanel(key.slice(3))
     if (key.startsWith('agent:')) return <AgentThread id={key.slice(6)} blocks={data.transcript ?? []} />
     if (key.startsWith('file:')) return <FileView path={key.slice(5)} read={data.openFile} />
-    if (key === 'preview') return <VerificationPanel run={data.verificationRun} />
     switch (key as Panel) {
       case 'progress':
         return <ProgressPanel turns={data.progress ?? []} tasks={data.tasks} />
@@ -334,7 +317,7 @@ export function ChatDetails({
           </div>
           {thread !== undefined && <div className={onThread ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}>{thread}</div>}
           {tabs.keys.map((key) => {
-            const waitingForMessages = data.transcriptLoading && (key === 'preview' || key === 'progress' || key.startsWith('agent:'))
+            const waitingForMessages = data.transcriptLoading && (key === 'progress' || key.startsWith('agent:'))
             const waitingForArtifacts = key === 'artifacts' && data.artifactsLoading && !data.artifacts?.length && !data.previews?.length && !changes.length
             return (
               <TabsContent key={key} value={key} className="flex min-h-0 flex-col">
@@ -438,6 +421,7 @@ function LivePrPanel({
   state,
   usePr,
   stack,
+  verifications,
   onOpenPr,
   onAsk,
 }: {
@@ -445,12 +429,13 @@ function LivePrPanel({
   state?: PrStatusState
   usePr: (url: string) => PullRequestPanelData | undefined
   stack?: PrStackEntry[]
+  verifications?: VerificationRun[]
   onOpenPr: (url: string) => void
   onAsk?: (text: string) => void
 }) {
   const live = usePr(url)
   const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined
-  return <PullRequestPanel changes={[]} pr={{ url, number, state }} pullRequest={live} stack={stack} onOpenPr={onOpenPr} onAsk={onAsk} />
+  return <PullRequestPanel changes={[]} pr={{ url, number, state }} pullRequest={live} stack={stack} verifications={verifications} onOpenPr={onOpenPr} onAsk={onAsk} />
 }
 
 /** The hide/show buttons: 30px, like the tabs, with the tabs' hover. */
