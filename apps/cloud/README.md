@@ -34,7 +34,21 @@ Set local-only flags (`DEV`, `DEV_PASSWORD_SIGNIN`, `DEV_PLAN`) only for local d
 and credentials are for smoke tests. For hosted runs, configure a snapshot in the org or set `BOAT_BASE_SHARE` on your Worker
 to offer your own base snapshot to its orgs.
 
-Dorks' hosted service uses its private deployment configuration and workflow.
+## Production release
+
+The Cloudflare Workers Builds trigger for `api.dorks.build` runs `pnpm run deploy` from the workspace root on `main`.
+The release command finds the existing D1 database by name, applies its migrations, and uploads the Worker while preserving
+its live Cloudflare variables and secrets. Run `pnpm run deploy --dry-run` to verify the generated production configuration
+and bundle without contacting the account or applying migrations.
+
+Doppler's GitHub integration supplies `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `DOPPLER_TOKEN_WORKER` to the
+`production` environment on this repository. Run **Sync Cloud Worker secrets** when changing Worker secrets in Doppler.
+It checks the existing names and verifies the keys used to encrypt data and sign requests before synchronizing.
+The workflow requires a successful Cloudflare build for the selected revision.
+
+Prepare a new Boat base from a checkout of the public revision with `pnpm --filter @dorks/cloud run snapshot:prepare <output-file>`.
+The command verifies the new snapshot and writes its name and share code to a private file outside the repository. Add those
+values to Doppler as `CLOUD_BOAT_SNAPSHOT` and `BOAT_BASE_SHARE`, then run the sync. Earlier snapshots and shares remain available.
 
 ## Checks
 
