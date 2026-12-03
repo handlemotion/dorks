@@ -14,7 +14,8 @@
     "fmt": "vp fmt",
     "changeset": "changeset",
     "release:version": "changeset version && node apps/desktop/scripts/sync-version.mjs",
-    "publish:packages": "pnpm -r --filter ./packages/core --filter ./packages/shared publish --access public"
+    "publish:packages": "pnpm -r --filter ./packages/core --filter ./packages/shared publish --access public",
+    "deploy": "pnpm --filter @dorks/cloud run deploy"
   },
   "devDependencies": {
     "@changesets/changelog-github": "1.0.1",
