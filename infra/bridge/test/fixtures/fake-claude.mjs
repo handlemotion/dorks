@@ -15,6 +15,9 @@
 //   message text "agents"     -> start subagents whose own calls carry `parent_tool_use_id`, over ~16s, and one in the background
 //   message text "background" -> only the background one. It outlives the turn: `system/task_*` lines (shapes read from the
 //                                v2.1.332 binary) report its progress every 5s for ~30s, then it finishes and starts a turn of its own
+//   message text "background command" -> a Bash command run in the background, as v2.1.336 does: a Stop leaves it running, it
+//                                finishes after FAKE_CLAUDE_TASK_MS (default 1500) and starts a turn of its own; `stop_task` ends it
+//                                with a "stopped" notification and no turn
 //   FAKE_CLAUDE_NO_SESSION=start|message   with --resume: behave like the real CLI for an unknown session id ("No conversation found", exit 1)
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -108,6 +111,7 @@ async function runTurn(text) {
   }
   if (text === "agents") await subagents(mid);
   if (text === "background") background(mid);
+  if (text === "background command") backgroundCommand(mid);
   for (let i = 0; i < DELTAS && !aborted; i++) {
     out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: `w${i} ` } }, parent_tool_use_id: null, uuid: randomUUID() });
     await sleep(GAP);
@@ -238,6 +242,53 @@ function background(mid) {
   })();
 }
 
+const tasks = new Map(); // live background tasks: task id -> stop()
+const tasksChanged = () =>
+  out({ type: "system", subtype: "background_tasks_changed", tasks: [...tasks.keys()].map((task_id) => ({ task_id, task_type: "local_bash", description: "e2e" })), uuid: randomUUID() });
+
+/** Like the real CLI's Bash call with `run_in_background`: it outlives the turn and the Stop, and reports its end with a turn. */
+function backgroundCommand(mid) {
+  const toolId = `bash_bg_${mid}`;
+  const task = `b${mid.slice(-6)}`;
+  out({
+    type: "assistant",
+    message: {
+      id: `${mid}_bash`,
+      type: "message",
+      role: "assistant",
+      model,
+      content: [{ type: "tool_use", id: toolId, name: "Bash", input: { command: "pnpm e2e", run_in_background: true } }],
+      stop_reason: "tool_use",
+    },
+    parent_tool_use_id: null,
+    uuid: randomUUID(),
+  });
+  const base = { type: "system", task_id: task, tool_use_id: toolId, description: "e2e", uuid: randomUUID(), session_id: sessionId };
+  const end = (status) => {
+    clearTimeout(timer);
+    tasks.delete(task);
+    out({ ...base, subtype: "task_notification", status, output_file: `/tmp/tasks/${task}.output`, summary: "e2e" });
+    tasksChanged();
+  };
+  const timer = setTimeout(
+    () => {
+      end("completed");
+      queue.push({ text: "background command finished" });
+      drain();
+    },
+    Number(process.env.FAKE_CLAUDE_TASK_MS ?? 1500),
+  );
+  tasks.set(task, () => end("stopped"));
+  tasksChanged();
+  out({ ...base, subtype: "task_started", is_backgrounded: true, task_type: "local_bash" });
+  out({
+    type: "user",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: `Command running in background with ID: ${task}.` }] },
+    parent_tool_use_id: null,
+    uuid: randomUUID(),
+  });
+}
+
 function drain() {
   if (!busy && queue.length) void runTurn(queue.shift().text);
   else if (!busy && ended) process.exit(0);
@@ -273,6 +324,9 @@ process.stdin.on("data", (d) => {
       if (m.request.cancel_queued) queue.splice(0, queue.length, ...queue.filter((q) => !q.uuid));
       const receipt = m.request.cancel_queued ? { still_queued: [], cancelled: waiting } : { still_queued: waiting };
       process.stdout.write(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: receipt } })}\n`);
+    } else if (m.type === "control_request" && m.request?.subtype === "stop_task") {
+      tasks.get(m.request.task_id)?.();
+      process.stdout.write(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } })}\n`);
     } else if (m.type === "control_response") {
       pendingControl.get(m.response?.request_id)?.(m.response?.response);
     }

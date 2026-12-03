@@ -155,6 +155,12 @@ export function claudeLoggedIn(bin: string, env: NodeJS.ProcessEnv, timeoutMs = 
   });
 }
 
+/** The task ids of a `background_tasks_changed` line. */
+function taskIds(msg: unknown): string[] {
+  const tasks = (msg as { tasks?: unknown }).tasks;
+  return Array.isArray(tasks) ? tasks.map((t) => (t as { task_id?: unknown })?.task_id).filter((id): id is string => typeof id === "string") : [];
+}
+
 /**
  * Claude Code, headless and streaming (`claudeArgs`). It runs the autonomy hooks itself from the bridge's settings file (hooks.ts),
  * reads the user's message sent mid-turn at once (a notification at its next tool call), and writes the transcript the other adapters build (transcript.ts).
@@ -165,6 +171,11 @@ export class ClaudeAgent extends AgentBase {
   private held: unknown[] = []; // a resumed CLI's output until it proves the session loaded (system/init)
   /** Messages written since the last idle, by the uuid they were written with: resent to a fresh session, or dropped by a Stop. */
   private pending = new Map<string, string>();
+  /**
+   * The CLI's live background tasks (shell commands, Monitors, agents), by task id: `system/background_tasks_changed` lists them all
+   * each time the set changes, so each one replaces it.
+   */
+  private tasks: string[] = [];
   /** Our control requests that wait for their answer (the interrupt's receipt), by request id. */
   private replies = new Map<string, (response: unknown) => void>();
   private initRequest = randomUUID();
@@ -214,6 +225,7 @@ export class ClaudeAgent extends AgentBase {
         this.wakeIdle();
       }
     }
+    if (m.type === "system" && m.subtype === "background_tasks_changed") this.tasks = taskIds(msg);
     if (m.type === "control_request") return this.answerControlRequest(m);
     if (m.type === "control_response") return this.onControlResponse(msg); // receipts for our own requests
     if (m.type === "system" && m.subtype === "init") {
@@ -269,6 +281,9 @@ export class ClaudeAgent extends AgentBase {
    * The documented way to stop the current turn in streaming-input mode: a control_request, not a signal (SIGTERM would end the session).
    * Without `cancel_queued` the CLI answers a message it had not read yet with a new turn right after the Stop; with it, the receipt
    * lists those messages under `cancelled` and they are returned unread.
+   * The interrupt ends the turn but not what runs in the background: a command started with `run_in_background`, or one the user's
+   * steer moved there (STEER_NOW). When one finished, the CLI started a turn of its own to report it, minutes after the Stop. So
+   * the Stop ends each of them too (`stop_task`); the CLI reports a stopped task to the next turn and starts none for it.
    */
   async interrupt(): Promise<string[]> {
     const id = randomUUID();
@@ -279,6 +294,7 @@ export class ClaudeAgent extends AgentBase {
     });
     try {
       await this.proc!.write({ type: "control_request", request_id: id, request: { subtype: "interrupt", cancel_queued: true } });
+      for (const task_id of this.tasks) void this.proc!.write({ type: "control_request", request_id: randomUUID(), request: { subtype: "stop_task", task_id } }).catch(() => {});
       const cancelled = (await receipt) as { cancelled?: unknown } | null;
       const unread: string[] = [];
       for (const uuid of Array.isArray(cancelled?.cancelled) ? cancelled.cancelled : []) {
