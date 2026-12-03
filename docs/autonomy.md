@@ -31,7 +31,9 @@ goes out (`image.share`, from `screenshot_share`; `infra/bridge/src/fresh-shots.
 before the newest uncommitted change in the repository. At the end of a turn, the Stop hook sends the agent back once when its
 final answer shows an image (`dorks-image:<id>`) shared before the newest change made in that turn, asking for new screenshots.
 Images this bridge did not share are left alone. A turn that made a change the judge called visual and whose answer shows no image
-taken since that change is sent back once to show one: the user reviews visual work by looking at it.
+taken since that change is sent back once to show one: the user reviews visual work by looking at it. The same turn is sent back when
+its answer links none of the running previews the session opened in the user's Artifacts (`preview_show`, a UI service, or a
+`screenshot_share` page, below): the user also clicks through visual work, and the preview URL is how they reach it.
 
 ## Why the bridge is the channel
 

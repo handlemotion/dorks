@@ -349,12 +349,12 @@ export function liveTestReason(at: "stop" | "pr" | "push" | "pushed", out: Extra
           services.length
             ? `- Start what it needs with the dorks \`service_start\` tool: this box has ${listed}. A server it does not define starts the same way (a name, its command and port).`
             : "- Start what it needs with the dorks `service_start` tool (a name, the command and the port): it waits until the server answers and keeps its log.",
-          "- Then exercise what changed through the service's port: curl the changed endpoints, or open the page and go through what changed. A program without a port (a CLI, a script) counts when you run it with `service_start` and no port.",
+          "- Then exercise what changed through the service's port: curl the changed endpoints, or open the page (`preview_show` puts it in the user's Artifacts) and go through what changed. A program without a port (a CLI, a script) counts when you run it with `service_start` and no port.",
         ]
       : []),
     ...(out.show
       ? [
-          `- Screenshot the changed page with the dorks \`screenshot_share\` tool and its \`url\` (${ui ? `e.g. http://localhost:${ui.port}/…; ` : ""}a stopped build service on that port starts by itself), or share a Playwright capture by \`path\`. Look at it, fix what is wrong, and put the image line it returns in your final answer.`,
+          `- Screenshot the changed page with the dorks \`screenshot_share\` tool and its \`url\` (${ui ? `e.g. http://localhost:${ui.port}/…; ` : ""}a stopped build service on that port starts by itself, and the page opens in the user's Artifacts as a running preview), or share a Playwright capture by \`path\` and open the page with \`preview_show\`. Look at it, fix what is wrong, and put the image line and the preview URL in your final answer.`,
         ]
       : []),
     "- Only what Dorks records counts: requests through `service_start`'s ports and screenshots shared with `screenshot_share`. A server started by hand, unit tests, e2e suites, typecheck, lint and builds do not. Any later edit needs a new run.",

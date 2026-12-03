@@ -540,7 +540,7 @@ describe("push guard", () => {
 describe("live-test gate", () => {
   const web = [{ name: "web", port: 5173, preview: true, state: "stopped" }];
   /** A checkout, its record and the gate, the record's starting trees taken as at the start of a session. */
-  async function gated(o: { judge?: (p: string) => Promise<string | null>; file?: string; prStatus?: HookDeps["prStatus"] } = {}) {
+  async function gated(o: { judge?: (p: string) => Promise<string | null>; file?: string; prStatus?: HookDeps["prStatus"]; previews?: string[] } = {}) {
     const c = checkout();
     c.git("checkout", "-q", "-b", "dork/x");
     const prompts: string[] = [];
@@ -548,7 +548,7 @@ describe("live-test gate", () => {
     const file = o.file ?? join(tmp("live-"), "live.json");
     const live = new LiveChecks({ workDir: c.work, env: process.env, runAs: null, file, judge: (p) => (prompts.push(p), judge(p)), log: () => {} });
     await live.start();
-    const h = service(c.work, { live, services: () => web, ...(o.prStatus ? { prStatus: o.prStatus } : {}) });
+    const h = service(c.work, { live, services: () => web, previews: () => o.previews ?? [], ...(o.prStatus ? { prStatus: o.prStatus } : {}) });
     const pre = async (command: string) =>
       ((await h.svc.methods["hook.preToolUse"]!({ tool_name: "Bash", tool_input: { command }, cwd: c.dir })) as any)?.hookSpecificOutput?.permissionDecisionReason ?? null;
     return { c, live, h, prompts, file, pre };
@@ -649,6 +649,24 @@ describe("live-test gate", () => {
     // A new edit is a new tree: neither the old request nor the old screenshot covers it.
     writeFileSync(join(g.c.dir, "Cart.tsx"), "export const Cart = () => <p>Sum</p>;\n");
     expect(verifyPart(await g.h.stop({ session_id: "s4" }))).toMatch(/^Before you stop: this change has not run, and it changes what the user sees\./);
+  });
+
+  it("sends a visual answer back until it links a running preview the session opened", async () => {
+    const preview = "https://sim-3000.example/";
+    const g = await gated({ judge: async () => '{"tier": "local", "visual": true, "what": "Open /cart."}', previews: [preview] });
+    await g.h.svc.turnBoundary();
+    writeFileSync(join(g.c.dir, "Cart.tsx"), "export const Cart = () => <p>Total</p>;\n");
+    await g.live.exercised({ path: "/cart" });
+    await g.live.shown();
+    noteShared("cart-shot", Date.now() + 1_000);
+    const unlinked = await g.h.stop({ last_assistant_message: "Done.\n\n![Cart](dorks-image:cart-shot)" });
+    expect(unlinked.reason).toContain("your answer does not link its running preview");
+    expect(unlinked.reason).toContain(preview);
+    // Without a screenshot the one reason asks for both.
+    expect((await g.h.stop({ session_id: "s2", last_assistant_message: "Done." })).reason).toMatch(/no screenshot of it.*https:\/\/sim-3000\.example/s);
+    // The link as an answer writes it, without the trailing slash, lets it stop.
+    const linked = await g.h.stop({ session_id: "s3", last_assistant_message: "Done: [preview](https://sim-3000.example/cart)\n\n![Cart](dorks-image:cart-shot)" });
+    expect(linked?.reason ?? "").not.toMatch(/preview|screenshot/);
   });
 
   it("sends an answer back once when it shows a screenshot shared before the turn's last change", async () => {

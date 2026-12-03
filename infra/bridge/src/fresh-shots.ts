@@ -48,12 +48,30 @@ export function freshImageCount(message: string, changedAt: number): number {
   return imageIds(message).filter((id) => !changedAt || !before(id, changedAt)).length;
 }
 
-/** What the Stop hook tells an agent whose turn made a visual change (verify.ts, the judge) and whose answer shows no image of it. */
-export const UNSHOWN_REASON = [
-  "This turn changed what the user sees, and your answer shows no screenshot of it: the user reviews visual work by looking at it.",
-  "Take one now with the dorks `screenshot_share` tool (`url` on the running app's port; a stopped build service on that port starts by itself),",
-  "look at it, fix what is wrong, and put the image line it returns in your answer.",
-].join(" ");
+/** A preview URL as an answer may write it: without its trailing slash. */
+const bare = (url: string) => url.replace(/\/+$/, "");
+
+/** The running previews (preview.show's public URLs) a final message links to; none when it names none of them. */
+export function linkedPreviews(message: string, previews: string[]): string[] {
+  return previews.filter((u) => message.includes(bare(u)));
+}
+
+/**
+ * What the Stop hook tells an agent whose turn made a visual change (verify.ts, the judge) and whose answer shows no image of it, or no
+ * link to its running preview (`previews`: the URLs this session opened in the user's Artifacts). The user reviews visual work by
+ * looking at it and then by clicking through it, so both belong in the answer.
+ */
+export function unshownReason(o: { image: boolean; previews: string[] }): string {
+  const link = o.previews.length
+    ? `link the running preview so the user can click through it (${o.previews.join(", ")})`
+    : "open the running page in the user's Artifacts (`screenshot_share` with its `url` does it, or `preview_show` with its port) and link the URL it returns";
+  if (o.image) return `This turn changed what the user sees, and your answer does not link its running preview: ${link}, next to the screenshot.`;
+  return [
+    "This turn changed what the user sees, and your answer shows no screenshot of it: the user reviews visual work by looking at it.",
+    "Take one now with the dorks `screenshot_share` tool (`url` on the running app's port; a stopped build service on that port starts by itself),",
+    `look at it, fix what is wrong, put the image line it returns in your answer, and ${link}.`,
+  ].join(" ");
+}
 
 /** What the Stop hook tells an agent whose answer shows screenshots older than its last change. */
 export function staleReason(count: number): string {
