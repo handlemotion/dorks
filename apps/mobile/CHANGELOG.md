@@ -1,5 +1,11 @@
 # @dorks/mobile
 
+## 0.1.3
+
+### Patch Changes
+
+- [#628](https://github.com/handlemotion/dorks/pull/628) [`a6c8548`](https://github.com/handlemotion/dorks/commit/a6c854830c42dbaadb6f2212a1663d5c64a60c5e) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Images in iPhone chats open full screen: they grow out of the tapped thumbnail, swipe between images, pinch or double-tap to zoom, pull down to close, and share from the viewer.
+
 ## 0.1.2
 
 ### Patch Changes
