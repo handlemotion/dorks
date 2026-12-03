@@ -1,16 +1,4 @@
-import {
-  commandFrame,
-  crewRoleOf,
-  QUESTION_TOOL,
-  questionRequest,
-  type CrewRole,
-  type McpServerConfig,
-  type PrRef,
-  type SkillRef,
-  type BuildService,
-  type BuildVerification,
-  type ToBridge,
-} from "@dorks/shared";
+import { commandFrame, crewRoleOf, QUESTION_TOOL, questionRequest, type CrewRole, type McpServerConfig, type PrRef, type SkillRef, type BuildVerification, type ToBridge } from "@dorks/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -343,7 +331,7 @@ export class Bridge {
   }
 
   /** The build's services and Verification from configure (absent from an older server: none). */
-  private setBuild(cfg: { services?: BuildService[]; previewEnv?: BuildVerification | null }) {
+  private setBuild(cfg: Extract<ToBridge, { t: "configure" }>) {
     this.services.set(cfg.services ?? []);
     this.verification = cfg.previewEnv ?? null;
     this.verificationSetup = cfg.repo && cfg.verificationSetup ? { repo: cfg.repo.fullName, command: cfg.verificationSetup } : null;
