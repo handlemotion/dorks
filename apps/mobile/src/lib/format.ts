@@ -1,9 +1,3 @@
-/** "Good morning", by the phone's clock. */
-export function greeting(now = new Date()): string {
-  const h = now.getHours();
-  return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
-
 /** "just now", "5m ago", "3h ago", "2d ago". */
 export function ago(at: number | string | null | undefined, now = Date.now()): string | undefined {
   if (at === null || at === undefined) return undefined;

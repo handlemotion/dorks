@@ -14,7 +14,6 @@ function AppStack() {
     <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Protected guard={!!target}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="new" />
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="customize" options={{ headerShown: true, title: "Plugins" }} />
         <Stack.Screen name="automations" options={{ headerShown: true, title: "Automations" }} />

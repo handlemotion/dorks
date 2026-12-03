@@ -13,6 +13,8 @@ import { memo, useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, SectionList, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatRowsSkeleton } from "@/components/Bones";
+import { ChatPage } from "@/components/ChatPage";
+import { NewChatComposer, type NewChatPreset } from "@/components/NewChatComposer";
 import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
 import { Icon, PrIcon, type LucideIcon } from "@/components/Icon";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
@@ -20,8 +22,9 @@ import { SwipeToArchive } from "@/components/SwipeToArchive";
 import { prColor, radius, type as size, useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
-// The home page is the desktop sidebar on a phone (apps/web/src/components/AppSidebar.tsx): where you work, New session and the app's
-// pages, then the nerds, then the code sessions grouped by build or repository. A chat opens as its own page, pushed on top.
+// The home page is the desktop sidebar on a phone (apps/web/src/components/AppSidebar.tsx): where you work and the app's pages, then
+// the nerds, then the code sessions grouped by build or repository, with the composer that starts a new chat at the bottom. A chat
+// opens as its own page, pushed on top.
 
 type Section = { key: string; label: string; local?: boolean; add?: { repo?: string; buildId?: string }; data: Dork[] };
 
@@ -60,12 +63,13 @@ function sections(chats: Dork[], builds: { id: string; name: string; image?: unk
 export default function Home() {
   const c = useColors();
   const router = useRouter();
-  const { top, bottom } = useSafeAreaInsets();
+  const { top } = useSafeAreaInsets();
   const { org } = useWorkspace();
   const dorks = useDorks();
   const builds = useBuilds();
   const automations = useAutomations();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [preset, setPreset] = useState<NewChatPreset>();
   const groups = useMemo(() => {
     // Newest first by creation, as on desktop: a row stays where it is while its chat works. Workers live inside their nerd.
     const chats = (dorks ?? []).filter((d) => !d.parentId).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
@@ -90,13 +94,15 @@ export default function Home() {
   const openChat = useCallback((id: string) => router.push({ pathname: "/chat/[id]", params: { id } }), [router]);
 
   return (
-    <View style={[s.fill, { backgroundColor: c.background }]}>
+    <ChatPage background={c.background}>
       <View style={[s.top, { paddingTop: top + 2 }]}>
         <OrgSwitcher />
       </View>
       <SectionList<Dork, Section>
         style={s.fill}
-        contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={s.body}
         sections={visible}
         stickySectionHeadersEnabled={false}
         initialNumToRender={18}
@@ -104,14 +110,13 @@ export default function Home() {
         keyExtractor={(chat) => chat.id}
         renderItem={({ item }) => <ChatRow chat={item} openChat={openChat} />}
         renderSectionHeader={({ section: g }) => (
-          <Group label={g.label} local={g.local} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onAdd={g.add ? () => open({ pathname: "/new", params: g.add }) : undefined} />
+          <Group label={g.label} local={g.local} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onAdd={g.add ? () => setPreset({ ...g.add, at: Date.now() }) : undefined} />
         )}
         renderSectionFooter={() => <View style={s.sectionGap} />}
         ItemSeparatorComponent={RowGap}
         ListHeaderComponent={
           <View style={s.listHeader}>
             <View style={s.rows}>
-              <NavRow icon={Plus} label="New session" onPress={() => open("/new")} />
               {showAutomations && <NavRow icon={ClockFading} label="Automations" onPress={() => open("/automations")} />}
               <NavRow icon={Blocks} label="Plugins" onPress={() => open("/customize")} />
               <NavRow icon={Settings} label="Settings" onPress={() => open("/settings")} />
@@ -120,7 +125,8 @@ export default function Home() {
           </View>
         }
       />
-    </View>
+      <NewChatComposer preset={preset} />
+    </ChatPage>
   );
 }
 
