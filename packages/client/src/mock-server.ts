@@ -656,7 +656,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /**
    * The fake agent: a turn of tool calls and a streamed answer, ending idle. A prompt that mentions "computer" first asks to use it;
-   * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "merge" asks to merge its PR at the end.
+   * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "merge" asks to merge its PR at the end;
+   * one that mentions "ship" merges a PR itself mid-turn (`gh pr merge`), so its ship starts inside the turn.
    */
   const runTurn = (dorkId: string, prompt: string, localDone = false): void => {
     const d = dorks.get(dorkId);
@@ -715,6 +716,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         input: { file_path: file, old_string: "export const ready = false\n", new_string: "export const ready = true\n" },
       });
       append(dorkId, { type: "tool_result", toolId: edit, ok: true, preview: `The file ${file} has been updated.` });
+      if (/\bship\b/i.test(prompt)) {
+        const pr = { repo: "octocat/hello-world", number: 1, url: "https://github.com/octocat/hello-world/pull/1", title: "Fix the flaky login test" };
+        const merge = `${tool}-merge`;
+        append(dorkId, { type: "tool_use", toolId: merge, name: "Bash", summary: "gh pr merge 1 --squash", input: { command: "gh pr merge 1 --squash" } });
+        append(dorkId, { type: "tool_result", toolId: merge, ok: true, preview: "" });
+        simulateShip(dorkId, pr);
+        append(dorkId, { type: "pr_merged", url: pr.url, number: pr.number });
+      }
     });
     let streamSeq = 0;
     later(tick * 3, () => {

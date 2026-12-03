@@ -549,10 +549,13 @@ function foldTurn(blocks: AgentBlock[], end: TurnBlock): { work: AgentBlock[]; a
 /**
  * A finished turn, folded to its last answer so long chats read as what was asked and what came of it: "Worked for 1m 37s", a
  * hairline, then the answer. The line unfolds the work above the hairline in place (the tool lines still open Progress). Cards that
- * wait on the owner stay out while the work is folded.
+ * wait on the owner stay out while the work is folded. A ship that started in the turn (the agent merged a PR itself) is never folded:
+ * its card follows the answer, where it keeps updating after the turn.
  */
-function FoldedTurn({ work, answer, durationMs, onOpenSteps }: { work: AgentBlock[]; answer: AgentBlock[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
+function FoldedTurn({ work: all, answer, durationMs, onOpenSteps }: { work: AgentBlock[]; answer: AgentBlock[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
   const [open, setOpen] = useState(false)
+  const work = all.filter((b) => b.kind !== 'ship')
+  const ships = all.filter((b) => b.kind === 'ship')
   const waiting = work.filter(waitsOnOwner)
   return (
     <>
@@ -571,6 +574,7 @@ function FoldedTurn({ work, answer, durationMs, onOpenSteps }: { work: AgentBloc
       {!open && waiting.length > 0 && agentContent(waiting, onOpenSteps)}
       <div role="separator" className="border-t border-border" />
       {agentContent(answer, onOpenSteps)}
+      {agentContent(ships, onOpenSteps)}
     </>
   )
 }
