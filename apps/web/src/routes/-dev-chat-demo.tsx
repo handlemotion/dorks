@@ -97,6 +97,7 @@ const demoBlocks: Block[] = [
     kind: 'assistant',
     id: 'a1',
     final: true,
+    condensed: 'The reconnect now waits for the bridge handshake before it flushes the queue, and the bridge tests pass.',
     text:
       'The box resumed before the bridge was ready, so queued messages could arrive during that gap. The reconnect now waits for the bridge handshake before it flushes the queue, and the bridge tests pass.\n\n![Before the fix](' +
       demoChatShot +
@@ -106,7 +107,26 @@ const demoBlocks: Block[] = [
     streaming: false,
     at: Date.now() - 24 * 60_000,
   },
-  { kind: 'turn', id: 'tn1', outcome: 'done', finalId: 'a1', durationMs: 134_000, at: Date.now() - 3 * 60_000 },
+  { kind: 'turn', id: 'tn1', outcome: 'done', finalId: 'a1', durationMs: 134_000, at: Date.now() - 24 * 60_000 },
+  // A PR event woke the agent after its answer: a second turn in the same group, its answer under the first.
+  {
+    kind: 'notice',
+    id: 'n1',
+    level: 'info',
+    text: 'PR merged: https://github.com/acme/demo/pull/142',
+    hook: { type: 'pr_merged', url: 'https://github.com/acme/demo/pull/142', number: 142 },
+    at: Date.now() - 22 * 60_000,
+  },
+  { kind: 'tool', id: 't2d', name: 'Bash', summary: 'gh pr view 142', status: 'ok', at: Date.now() - 22 * 60_000 },
+  {
+    kind: 'assistant',
+    id: 'a1b',
+    final: true,
+    text: 'PR #142 is merged. I’ll check the live site once the deploy reaches production.',
+    streaming: false,
+    at: Date.now() - 21.9 * 60_000,
+  },
+  { kind: 'turn', id: 'tn2', outcome: 'done', finalId: 'a1b', durationMs: 4_000, at: Date.now() - 21.9 * 60_000 },
   { kind: 'user', id: 'u2', text: 'Please cover the reconnect race with a test before changing the handler.', at: Date.now() - 20 * 60_000 },
   {
     kind: 'tool',
@@ -190,6 +210,9 @@ const demoBlocks: Block[] = [
     status: 'running',
     input: { command: 'pnpm --filter @dorks/bridge test', description: 'Running the bridge tests' },
   },
+  // A message sent while the agent worked: it closes the group above it, and the turn goes on under it.
+  { kind: 'user', id: 'u3', text: 'Also check the dispatch order after a reconnect.', at: Date.now() - 10 * 60_000 },
+  { kind: 'assistant', id: 'a2a', text: 'Got it: I’ll check the dispatch order after a reconnect too, once the tests are running.', streaming: false, at: Date.now() - 9.5 * 60_000 },
   // Subagents: one done, two running (one in the background, each with a call of its own running).
   {
     kind: 'tool',

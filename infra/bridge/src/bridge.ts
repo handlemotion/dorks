@@ -61,6 +61,20 @@ const withUnread = (text: string, unread: string[]) => (unread.length ? `${UNREA
 /** Goes ahead of a PR notification written into a running turn, so the agent does not read it as a side note it can leave for later. */
 const MID_TURN_LEAD =
   "This PR event arrived while you were working. Handle it now: if it is about the branch you are working on (a failing check, a conflict, a review), fold it into what you are doing before you push again; otherwise finish the step you are on, deal with it, then go back to your task.";
+/**
+ * Goes ahead of the user's own message written into a running turn. An agent deep in a step tends to read a steer as a side note and
+ * carry on with its plan; this has it answer first, so the user sees it was read and what changes.
+ */
+const STEER_LEAD =
+  "The user sent this while you were working. Before your next step, answer it in a sentence or two: say you read it and what you will do now (stop at once if it asks you to stop), then do that.";
+/**
+ * What the agent reads for a message: a PR event or the user's steer written into a running turn (`busy`) behind its lead, a message
+ * to an idle agent with what a Stop left unread.
+ */
+function agentText(text: string, busy: boolean, notify: boolean, unread: string[]): string {
+  if (!busy) return withUnread(text, unread);
+  return `${notify ? MID_TURN_LEAD : STEER_LEAD}\n\n${withUnread(text, unread)}`;
+}
 type Configure = Extract<ToBridge, { t: "configure" }>;
 
 export interface BridgeDeps {
@@ -429,12 +443,15 @@ export class Bridge {
       // A notify reaches a busy agent at once: a CI failure or a conflict found only when a long turn ends is minutes of work on a
       // broken branch. An agent that steers reads it at its next step, with a lead that says it came mid-turn; one that cannot steer
       // gets it at the next idle (left unwritten and unacked; the next idle walks the commands again).
+      // The user's own message is steered in too, with a lead that has the agent answer it before it goes on (an agent that cannot
+      // steer reads it after the turn, so without one).
+      const steering = PROVIDERS[this.provider].capabilities.steering;
       const midTurn = !!notify && !agent.idle;
-      if (midTurn && !PROVIDERS[this.provider].capabilities.steering) return;
+      if (midTurn && !steering) return;
       const unread = notify ? [] : this.unread;
       try {
         // The user's own message steers at once; a notification is read at the agent's next step.
-        await agent.sendUserMessage(midTurn ? `${MID_TURN_LEAD}\n\n${text}` : withUnread(text, unread), { fromUser: !notify });
+        await agent.sendUserMessage(agentText(text, !agent.idle && steering, !!notify, unread), { fromUser: !notify });
       } catch {
         return this.log("could not write message to the agent");
       }

@@ -657,7 +657,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   /**
    * The fake agent: a turn of tool calls and a streamed answer, ending idle. A prompt that mentions "computer" first asks to use it;
    * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "merge" asks to merge its PR at the end;
-   * one that mentions "ship" merges a PR itself mid-turn (`gh pr merge`), so its ship starts inside the turn.
+   * one that mentions "ship" merges a PR itself mid-turn (`gh pr merge`), so its ship starts inside the turn; one that mentions
+   * "preview" shows a dev server first.
    */
   const runTurn = (dorkId: string, prompt: string, localDone = false): void => {
     const d = dorks.get(dorkId);
@@ -718,6 +719,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         input: { file_path: file, old_string: "export const ready = false\n", new_string: "export const ready = true\n" },
       });
       append(dorkId, { type: "tool_result", toolId: edit, ok: true, preview: `The file ${file} has been updated.` });
+      // "preview" shows a dev server (preview_show), whose page is a card in the turn.
+      if (/\bpreview\b/i.test(prompt)) {
+        const show = `${tool}-preview`;
+        append(dorkId, { type: "tool_use", toolId: show, name: "mcp__dorks__preview_show", summary: "5173", input: { port: 5173, title: "Web app" } });
+        append(dorkId, { type: "tool_result", toolId: show, ok: true, preview: "Showing Web app." });
+        d.previews = [{ port: 5173, url: "data:text/html,<h1 style='font:600 48px system-ui;margin:40px'>Web app</h1>", title: "Web app" }];
+        broadcast({ t: "dork", dorkId });
+      }
       if (/\bship\b/i.test(prompt)) {
         const pr = { repo: "octocat/hello-world", number: 1, url: "https://github.com/octocat/hello-world/pull/1", title: "Fix the flaky login test" };
         const merge = `${tool}-merge`;

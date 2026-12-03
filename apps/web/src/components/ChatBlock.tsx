@@ -1,6 +1,6 @@
 import { SessionImage } from './SessionImage'
-import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BoxIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
+import { createContext, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { BoxIcon, ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import { parseQuestionReply, splitChatMentions, type Block } from '@dorks/shared'
@@ -26,7 +26,7 @@ import { MergeRequestCard } from './MergeRequest'
 import { InputRequestCard } from './InputRequest'
 import { QuestionCard, SendQuestionReply } from './QuestionCard'
 import { ShipCard } from './ShipCard'
-import { isPreviewShow, PreviewCard } from './PreviewCard'
+import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
@@ -347,7 +347,9 @@ function ToolCall({ block }: { block: ToolBlock }) {
  */
 function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
   const { onReply } = useReply()
-  const [full, setFull] = useState(false)
+  const group = useContext(GroupAnswerLength)
+  const [ownFull, setFull] = useState(false)
+  const full = group ? group.full : ownFull
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
   // The conversation reads at 14px (`text-message`): the agent's replies, the user's bubbles, the tool lines and the status line under them.
@@ -367,19 +369,32 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
       <HoverActions text={text} sentAt={block.at ? new Date(block.at) : undefined} rate={block.final} onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}>
         {markdown}
       </HoverActions>
-      {condensed && (
+      {condensed && !group && (
         <Trace data-testid="answer-length" className="mt-1.5">
-          <button type="button" aria-expanded={full} onClick={() => setFull(!full)}>
-            <TraceLine className="text-(length:--text-message) select-none in-[button:hover]:text-foreground/65">
-              <TraceTitle>{full ? 'Show short answer' : 'Show full answer'}</TraceTitle>
-              <ChevronRightIcon aria-hidden className={`-ml-1 size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${full ? '-rotate-90' : 'rotate-90'}`} />
-            </TraceLine>
-          </button>
+          <AnswerLengthToggle full={full} onToggle={() => setFull(!full)} />
         </Trace>
       )}
     </div>
   )
 }
+
+/** Swaps a condensed final answer for the agent's full text and back. */
+function AnswerLengthToggle({ full, onToggle }: { full: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" aria-expanded={full} onClick={onToggle}>
+      <TraceLine className="text-(length:--text-message) select-none in-[button:hover]:text-foreground/65">
+        <TraceTitle>{full ? 'Show short answer' : 'Show full answer'}</TraceTitle>
+        <ChevronRightIcon aria-hidden className={`-ml-1 size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${full ? '-rotate-90' : 'rotate-90'}`} />
+      </TraceLine>
+    </button>
+  )
+}
+
+/**
+ * Set by a work group around its answers: whether they show the agent's full text. The group's "Worked for" line holds the one
+ * switch, so a condensed answer has no line of its own under it there.
+ */
+const GroupAnswerLength = createContext<{ full: boolean } | undefined>(undefined)
 
 /** The tool calls in a row from `start`: to-do calls with to-do calls, the rest with the rest (the agent's messages split both). */
 function toolRun(blocks: AgentBlock[], start: number): ToolBlock[] {
@@ -398,7 +413,22 @@ const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_computer|local_w
 /** Machine calls whose card says it (`BuildDraftCard`): hidden from the tool line once they worked and the card is there. */
 const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build', mcp__dorks__ask_user: 'question' }
 
-function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => void): ReactNode[] {
+/**
+ * A run of tool calls: a run of to-do calls is one card, in place, showing the list as they left it; any other run of calls is one
+ * line, without the calls that have their own row (`OWN_ROW_TOOLS`) or card (`hasCard`). A dev server the agent showed is the page
+ * itself under the line, with a button that opens it; in a folded work group (`previews` off) it is one of the group's cards instead.
+ */
+function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, onOpenSteps: ((keys: string[]) => void) | undefined, previews: boolean): ReactNode[] {
+  const first = run[0]!
+  const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t))
+  const content: ReactNode[] = []
+  if (isTodoTool(first.name)) content.push(<TodoCard key={first.id} id={first.id} />)
+  else if (tools.length) content.push(<ToolLine key={first.id} tools={tools} onOpen={onOpenSteps} />)
+  if (previews) for (const t of run) if (isPreviewShow(t.name) && t.status === 'ok') content.push(<PreviewCard key={`${t.id}:preview`} input={t.input} />)
+  return content
+}
+
+function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => void, { previews = true }: { previews?: boolean } = {}): ReactNode[] {
   const content: ReactNode[] = []
   const cards = new Set(blocks.map((b) => b.kind))
   const hasCard = (t: ToolBlock) => t.status === 'ok' && CARD_TOOLS[t.name] !== undefined && cards.has(CARD_TOOLS[t.name])
@@ -407,13 +437,7 @@ function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => vo
     if (block.kind === 'tool') {
       const run = toolRun(blocks, i)
       i += run.length - 1
-      // A run of to-do calls is one card, in place, showing the list as they left it; any other run of calls is one line, without the
-      // calls that have their own row (`OWN_ROW_TOOLS`).
-      const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t))
-      if (isTodoTool(block.name)) content.push(<TodoCard key={block.id} id={block.id} />)
-      else if (tools.length) content.push(<ToolLine key={block.id} tools={tools} onOpen={onOpenSteps} />)
-      // A dev server the agent showed: the page itself under the line, with a button that opens it.
-      for (const t of run) if (isPreviewShow(t.name) && t.status === 'ok') content.push(<PreviewCard key={`${t.id}:preview`} input={t.input} />)
+      content.push(...toolRunContent(run, hasCard, onOpenSteps, previews))
     } else if (block.kind === 'assistant') {
       // Assistant text is unbubbled markdown, as in the AI Elements chat pattern. No streaming caret: the markdown is a block, so it
       // fell on a line of its own, and the status line below already says the agent is working.
@@ -496,9 +520,11 @@ function Notice({ block, className }: { block: Extract<Block, { kind: 'notice' }
   )
 }
 
+type Turn = { blocks: AgentBlock[]; end?: TurnBlock }
+
 /** A turn's blocks, in order, with the `turn` marker that ended it (none while it is still running). */
-function turns(blocks: AgentBlock[]): { blocks: AgentBlock[]; end?: TurnBlock }[] {
-  const out: { blocks: AgentBlock[]; end?: TurnBlock }[] = [{ blocks: [] }]
+function turns(blocks: AgentBlock[]): Turn[] {
+  const out: Turn[] = [{ blocks: [] }]
   for (const block of blocks) {
     if (block.kind === 'turn') {
       out[out.length - 1].end = block
@@ -510,11 +536,10 @@ function turns(blocks: AgentBlock[]): { blocks: AgentBlock[]; end?: TurnBlock }[
 
 /**
  * One turn, in the order it happened: every message the agent wrote, the tool calls between them (a run of calls is one line that
- * opens them in Progress), notices and machine drafts. The agent's thinking never reaches the transcript.
+ * opens them in Progress), notices and machine drafts. The agent's thinking never reaches the transcript. Shown as it is while it
+ * runs, and in an entry that `workGroup` does not fold (a stopped turn's, or one stored before turns had outcomes).
  */
 function TurnContent({ blocks, end, onOpenSteps }: { blocks: AgentBlock[]; end?: TurnBlock; onOpenSteps?: (keys: string[]) => void }) {
-  const folded = end && foldTurn(blocks, end)
-  if (folded) return <FoldedTurn {...folded} durationMs={end.durationMs} onOpenSteps={onOpenSteps} />
   return (
     <>
       {agentContent(blocks, onOpenSteps)}
@@ -539,47 +564,187 @@ function waitsOnOwner(block: AgentBlock): boolean {
 }
 
 /**
- * A finished turn split at its final answer: the work before it, and the answer with whatever came after. Only a turn the server
- * stamped as done or failed with a final answer that has work before it folds; a stopped turn, an older turn without an outcome and
- * a lone answer read as they always did.
+ * What a group's work left the user to look at, as a card: what a merged PR set off, a Verification run, an image build, a machine
+ * change or merge request the owner already answered, a preview the agent showed. A folded group shows them under its answers.
  */
-function foldTurn(blocks: AgentBlock[], end: TurnBlock): { work: AgentBlock[]; answer: AgentBlock[] } | undefined {
-  if (!end.outcome || end.outcome === 'stopped' || !end.finalId) return undefined
-  const at = blocks.findIndex((b) => b.id === end.finalId)
-  if (at <= 0) return undefined
-  return { work: blocks.slice(0, at), answer: blocks.slice(at) }
+function resultCard(block: AgentBlock): string | undefined {
+  switch (block.kind) {
+    case 'ship':
+      return 'Ship'
+    case 'verificationRun':
+      return 'Verification'
+    case 'buildRun':
+      return block.run.kind === 'image' ? 'Machine build' : undefined
+    case 'build':
+      return waitsOnOwner(block) ? undefined : 'Machine change'
+    case 'merge':
+      return waitsOnOwner(block) ? undefined : 'Merge request'
+    case 'tool':
+      if (!isPreviewShow(block.name) || block.status !== 'ok') return undefined
+      return typeof block.input?.title === 'string' && block.input.title ? `Preview: ${block.input.title}` : 'Preview'
+    default:
+      return undefined
+  }
 }
 
 /**
- * A finished turn, folded to its last answer so long chats read as what was asked and what came of it: "Worked for 1m 37s", a
- * hairline, then the answer. The line unfolds the work above the hairline in place (the tool lines still open Progress). Cards that
- * wait on the owner stay out while the work is folded. A ship that started in the turn (the agent merged a PR itself) is never folded:
- * its card follows the answer, where it keeps updating after the turn.
+ * A work group's cards, one at a time, under its answers: the latest first, with the others a step away, so a turn that opened a
+ * preview, ran a verification and shipped reads as its answer and one card, not a wall of them.
  */
-function FoldedTurn({ work: all, answer, durationMs, onOpenSteps }: { work: AgentBlock[]; answer: AgentBlock[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
-  const [open, setOpen] = useState(false)
-  const work = all.filter((b) => b.kind !== 'ship')
-  const ships = all.filter((b) => b.kind === 'ship')
-  const waiting = work.filter(waitsOnOwner)
+function CardDeck({ cards: all, onOpenSteps }: { cards: AgentBlock[]; onOpenSteps?: (keys: string[]) => void }) {
+  const [chosen, setChosen] = useState<string>()
+  // A preview the session no longer lists has no card (`PreviewCard` draws nothing): no page for it either.
+  const { servers } = useContext(ShownPreviews)
+  const cards = all.filter((b) => b.kind !== 'tool' || servers.some((s) => s.port !== undefined && s.port === b.input?.port))
+  const found = cards.findIndex((b) => b.id === chosen)
+  const index = found < 0 ? cards.length - 1 : found
+  const card = cards[index]
+  if (!card) return null
+  const go = (i: number) => setChosen(cards[i]?.id)
+  const view = card.kind === 'tool' ? <PreviewCard input={card.input} /> : agentContent([card], onOpenSteps)
+  if (cards.length === 1) return <div data-testid="card-deck">{view}</div>
   return (
-    <>
+    <section data-testid="card-deck" aria-label="Cards from this work" className="flex min-w-0 flex-col gap-1">
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="min-w-0 truncate">{resultCard(card)}</span>
+        <div className="flex shrink-0 items-center">
+          <Button type="button" size="icon-xs" variant="ghost" aria-label="Previous card" disabled={index === 0} onClick={() => go(index - 1)}>
+            <ChevronLeftIcon aria-hidden />
+          </Button>
+          <span className="sr-only" aria-live="polite">
+            Card {index + 1} of {cards.length}
+          </span>
+          <span aria-hidden className="flex items-center">
+            {cards.map((b, i) => (
+              <button key={b.id} type="button" tabIndex={-1} title={resultCard(b)} className="grid size-6 cursor-pointer place-items-center" onClick={() => go(i)}>
+                <span data-current={i === index} className="size-1.5 rounded-full bg-muted-foreground/40 data-[current=true]:bg-foreground" />
+              </button>
+            ))}
+          </span>
+          <Button type="button" size="icon-xs" variant="ghost" aria-label="Next card" disabled={index === cards.length - 1} onClick={() => go(index + 1)}>
+            <ChevronRightIcon aria-hidden />
+          </Button>
+        </div>
+      </div>
+      {/* Keyed by card, so a card's own state (an open diff, a scrolled log) stays its own. */}
+      <div key={card.id} className="min-w-0">
+        {view}
+      </div>
+    </section>
+  )
+}
+
+/** One turn of a work group: its work, and its final answer with whatever came after it (none for work a user message cut into). */
+type WorkPart = { work: AgentBlock[]; answer: AgentBlock[] }
+
+/** The earliest time a block of `blocks` carries, if any does. */
+function firstAt(blocks: AgentBlock[]): number | undefined {
+  const times = blocks.flatMap((b) => ('at' in b && b.at !== undefined ? [b.at] : []))
+  return times.length ? Math.min(...times) : undefined
+}
+
+/**
+ * The agent's work between two user messages as one group: every turn it ran there (the one the message started, and those PR events
+ * started after it), each split at its final answer. `startAt` is when the user message before the entry was sent, `steeredAt` when
+ * the one after it was, if any. A user message sent while the agent works (a steer) ends the group in front of it there and then:
+ * the turn goes on after the message, in the next group. The time is the agent's working time in this group only: a turn that
+ * began before the message in front counts from the message, and the gaps between turns do not count. Work still running is `live`,
+ * shown under the group as it happens. Nothing folds in an entry with a stopped turn or one stored before turns had outcomes; nor
+ * a lone answer, which has no work to fold.
+ */
+function workGroup(list: Turn[], startAt?: number, steeredAt?: number): { parts: WorkPart[]; durationMs: number; live?: AgentBlock[] } | undefined {
+  const last = list.at(-1)
+  const tail = last && !last.end ? last.blocks : undefined
+  const ended = tail ? list.slice(0, -1) : list
+  if (ended.some((t) => !t.end?.outcome || t.end.outcome === 'stopped')) return undefined
+  const parts: WorkPart[] = []
+  let durationMs = 0
+  ended.forEach(({ blocks, end }, i) => {
+    const at = blocks.findIndex((b) => b.id === end!.finalId)
+    parts.push(at < 0 ? { work: blocks, answer: [] } : { work: blocks.slice(0, at), answer: blocks.slice(at) })
+    durationMs += i === 0 && startAt !== undefined ? Math.max(0, Math.min(end!.durationMs, end!.at - startAt)) : end!.durationMs
+  })
+  const steered = tail !== undefined && steeredAt !== undefined && tail.some((b) => b.kind === 'tool' || b.kind === 'assistant')
+  if (steered) {
+    const from = ended.length ? (firstAt(tail) ?? ended.at(-1)!.end!.at) : (startAt ?? firstAt(tail))
+    if (from !== undefined) durationMs += Math.max(0, steeredAt - from)
+    parts.push({ work: tail, answer: [] })
+  }
+  if (!parts.some((p) => p.work.length > 0)) return undefined
+  if (!steered && !parts.some((p) => p.answer.length > 0)) return undefined
+  return { parts, durationMs, live: steered ? undefined : tail }
+}
+
+/** The hairline between a group's "Worked for" line and its answers. */
+const AnswerRule = () => <div role="separator" className="border-t border-border" />
+
+/**
+ * The work between two user messages, folded to its answers so long chats read as what was asked and what came of it: "Worked for
+ * 1m 37s", a hairline, then each turn's final answer (one turn, mostly; more when PR events woke the agent after it). Work a steer cut
+ * into folds whole, with no answer under it: the user's message follows. The line unfolds the work in place, in the order it
+ * happened, the last answer staying where it is (the tool lines still open Progress). Cards that wait on the owner stay out while the
+ * work is folded. What the work left to look at (`resultCard`: a ship, a verification, a preview) is never folded: those cards follow
+ * the answers in a deck, one at a time, where a ship keeps updating after the turn.
+ */
+function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const [full, setFull] = useState(false)
+  const length = useMemo(() => ({ full }), [full])
+  const condensed = parts.some((p) => p.answer.some((b) => b.kind === 'assistant' && !b.streaming && b.condensed))
+  // The cards go to the deck under the answers, open or folded; a preview's tool line stays in the work.
+  const cards = parts.flatMap((p) => [...p.work, ...p.answer]).filter((b) => resultCard(b) !== undefined)
+  const show = (blocks: AgentBlock[]) =>
+    agentContent(
+      blocks.filter((b) => b.kind === 'tool' || resultCard(b) === undefined),
+      onOpenSteps,
+      { previews: false },
+    )
+  const earlier = parts.slice(0, -1)
+  const last = parts.at(-1)!
+  const waiting = parts.flatMap((p) => p.work).filter(waitsOnOwner)
+  const earlierAnswers = earlier.flatMap((p) => p.answer)
+  return (
+    <GroupAnswerLength.Provider value={length}>
       <Trace data-testid="turn-worked" className="mt-1.5">
         <TraceCollapsible open={open} onOpenChange={setOpen}>
-          <TraceCollapsibleTrigger>
-            {/* Dim at the messages' 14px, like a tool line; not selectable, so copying the thread picks up only what was said. */}
-            <TraceLine className="text-(length:--text-message) select-none">
-              <TraceTitle>Worked for {workedFor(durationMs)}</TraceTitle>
-            </TraceLine>
-          </TraceCollapsibleTrigger>
+          {/* A condensed answer's switch shares the line, so the answer below reads to its end with nothing under it. */}
+          <div className="flex min-w-0 items-center gap-4">
+            <TraceCollapsibleTrigger>
+              {/* Dim at the messages' 14px, like a tool line; not selectable, so copying the thread picks up only what was said. */}
+              <TraceLine className="text-(length:--text-message) select-none">
+                <TraceTitle>Worked for {workedFor(durationMs)}</TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            {condensed && (
+              <span data-testid="answer-length" className="flex">
+                <AnswerLengthToggle full={full} onToggle={() => setFull(!full)} />
+              </span>
+            )}
+          </div>
           {/* The work keeps the turn's own rhythm (MessageContent's 12px gap), full width and in the agent's colours. */}
-          <TraceCollapsibleContent className="mt-3 mb-0 ml-0 flex flex-col gap-3 border-l-0 pr-0 pl-0 leading-normal text-foreground">{agentContent(work, onOpenSteps)}</TraceCollapsibleContent>
+          <TraceCollapsibleContent className="mt-3 mb-0 ml-0 flex flex-col gap-3 border-l-0 pr-0 pl-0 leading-normal text-foreground">
+            {earlier.map((p, i) => (
+              <Fragment key={i}>
+                {show(p.work)}
+                {p.answer.length > 0 && <AnswerRule />}
+                {show(p.answer)}
+              </Fragment>
+            ))}
+            {show(last.work)}
+          </TraceCollapsibleContent>
         </TraceCollapsible>
       </Trace>
       {!open && waiting.length > 0 && agentContent(waiting, onOpenSteps)}
-      <div role="separator" className="border-t border-border" />
-      {agentContent(answer, onOpenSteps)}
-      {agentContent(ships, onOpenSteps)}
-    </>
+      {!open && earlierAnswers.length > 0 && (
+        <>
+          <AnswerRule />
+          {show(earlierAnswers)}
+        </>
+      )}
+      {last.answer.length > 0 && (open || earlierAnswers.length === 0) && <AnswerRule />}
+      {show(last.answer)}
+      {cards.length > 0 && <CardDeck cards={cards} onOpenSteps={onOpenSteps} />}
+    </GroupAnswerLength.Provider>
   )
 }
 
@@ -666,27 +831,45 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
 
 /**
  * The agent's work between two user messages. Redrawn only when one of its blocks changes: while the agent streams, only the newest
- * entry does, however long the transcript.
+ * entry does, however long the transcript. `startAt`: when the user message before it was sent; `steeredAt`: when the one after it
+ * was (see `workGroup`). Turns up to a stopped one (or one stored before turns had outcomes) read one by one, as they always did.
  */
 const AgentEntry = memo(
-  function AgentEntry({ id, blocks, onOpenSteps }: { id: string; blocks: AgentBlock[]; onOpenSteps?: (keys: string[]) => void }) {
+  function AgentEntry({ id, blocks, startAt, steeredAt, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; steeredAt?: number; onOpenSteps?: (keys: string[]) => void }) {
     const visibleTurns = turns(blocks)
     if (!visibleTurns.length) return null // A page can start with just the end marker of an older turn.
+    const cut = visibleTurns.findLastIndex((t) => t.end !== undefined && (!t.end.outcome || t.end.outcome === 'stopped')) + 1
+    const group = workGroup(visibleTurns.slice(cut), cut ? undefined : startAt, steeredAt)
     return (
       // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on both sides for cards that bleed past the column
       // (`CARD_BLEED`), without moving the layout.
       <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
         <Message {...{ [REPLY_SOURCE]: '' }}>
           <MessageContent className="gap-3">
-            {visibleTurns.map((turn, i) => (
-              <TurnContent key={i} blocks={turn.blocks} end={turn.end} onOpenSteps={onOpenSteps} />
-            ))}
+            {visibleTurns.slice(0, cut).map((turn, i) => {
+              const own = turn.end && workGroup([turn], i === 0 ? startAt : undefined)
+              return own ? <WorkGroup key={i} {...own} onOpenSteps={onOpenSteps} /> : <TurnContent key={i} blocks={turn.blocks} end={turn.end} onOpenSteps={onOpenSteps} />
+            })}
+            {group ? (
+              <>
+                <WorkGroup key="group" parts={group.parts} durationMs={group.durationMs} onOpenSteps={onOpenSteps} />
+                {group.live && <TurnContent key="live" blocks={group.live} onOpenSteps={onOpenSteps} />}
+              </>
+            ) : (
+              visibleTurns.slice(cut).map((turn, i) => <TurnContent key={cut + i} blocks={turn.blocks} end={turn.end} onOpenSteps={onOpenSteps} />)
+            )}
           </MessageContent>
         </Message>
       </MessageScrollerItem>
     )
   },
-  (a, b) => a.id === b.id && a.onOpenSteps === b.onOpenSteps && a.blocks.length === b.blocks.length && a.blocks.every((block, i) => block === b.blocks[i]),
+  (a, b) =>
+    a.id === b.id &&
+    a.startAt === b.startAt &&
+    a.steeredAt === b.steeredAt &&
+    a.onOpenSteps === b.onOpenSteps &&
+    a.blocks.length === b.blocks.length &&
+    a.blocks.every((block, i) => block === b.blocks[i]),
 )
 
 /**
@@ -734,8 +917,15 @@ export function ChatMessages({
   const messages = useMemo(() => {
     const list = entries(blocks)
     const keyOf = entryKeys(list, keys.current)
+    // When the user messages around an agent entry were sent: a work group's time runs from the one before, and the one after, sent
+    // while the agent worked, ends the group there.
+    const sentAt = (entry: Entry | undefined) => (entry?.kind === 'user' ? entry.block.at : undefined)
     return list.map((entry, i) =>
-      entry.kind === 'user' ? <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} /> : <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} onOpenSteps={onOpenSteps} />,
+      entry.kind === 'user' ? (
+        <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
+      ) : (
+        <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={sentAt(list[i - 1])} steeredAt={sentAt(list[i + 1])} onOpenSteps={onOpenSteps} />
+      ),
     )
   }, [blocks, imageUrl, onOpenSteps])
   return (
