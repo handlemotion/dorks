@@ -25,6 +25,7 @@ import { getSecret } from "./secrets";
 import { NO_BASE, teamBase } from "./baseSnapshot";
 import { BoatAuthError, boatConnected, teamBoatFetch, teamBoatKey } from "./boatAuth";
 import { sessionCard } from "./chatCards";
+import { REFRESH_EVERY_MS, SETTLE_MS } from "./buildDrift";
 
 export type BuildMessage = { buildRun: string } | { buildForget: string };
 
@@ -90,7 +91,7 @@ export async function currentBase(env: RuntimeEnv, orgId: string): Promise<{ sna
 // ---------------------------------------------------------------- starting and stopping
 export interface StartOpts {
   kind: RunKind;
-  /** `owner`, or `dork:<id>` (an agent, through its machine_* tools). */
+  /** `owner`, `dork:<id>` (an agent, through its machine_* tools), or `auto` (the refresh of a drifted build). */
   by: string;
   /** Agent trials run the session's draft when it has one. */
   draftOf?: string;
@@ -149,6 +150,37 @@ export async function startRun(env: RuntimeEnv, orgId: string, buildId: string, 
   await sendRun(env, id);
   await announceRun(env, id);
   return runViewOf((await getRun(env, id))!);
+}
+
+/**
+ * The minute cron: drifted builds whose owner left the refresh on, with an approved spec and no run in progress, once merges have
+ * settled and at most once a day each, start an image run (`started_by` "auto"). A refusal (Boat disconnected, a value missing) is
+ * logged and tried again a day later; the build's page keeps showing it out of date.
+ */
+export async function refreshDriftedBuilds(env: RuntimeEnv, now = Date.now()): Promise<number> {
+  const { results } = await env.DB.prepare(
+    `select id, org_id from builds
+       where drift is not null and auto_refresh = 1 and image is not null and approved_hash = spec_hash
+         and drift_at < ? and (refresh_at is null or refresh_at < ?)
+         and not exists (select 1 from build_runs r where r.build_id = builds.id and r.status in ('queued', 'running'))
+       limit 10`,
+  )
+    .bind(now - SETTLE_MS, now - REFRESH_EVERY_MS)
+    .all<{ id: string; org_id: string }>();
+  let started = 0;
+  for (const b of results) {
+    const { meta } = await env.DB.prepare("update builds set refresh_at = ? where id = ? and (refresh_at is null or refresh_at < ?)")
+      .bind(now, b.id, now - REFRESH_EVERY_MS)
+      .run();
+    if (meta.changes !== 1) continue;
+    try {
+      await startRun(env, b.org_id, b.id, { kind: "image", by: "auto" });
+      started++;
+    } catch (e) {
+      console.error(`builds: refresh of ${b.id.slice(0, 8)} not started: ${e instanceof Error ? e.message.slice(0, 200) : e}`);
+    }
+  }
+  return started;
 }
 
 /** Stops a queued or running run: its next message (sent now) kills the setup and deletes the sandbox. */
@@ -383,6 +415,13 @@ async function steps(c: Ctx) {
         env.DB.prepare(
           "update builds set image = ?, image_hash = ?, image_base = ?, image_vars = ?, image_at = ?, image_provider = ? where id = ? and exists (select 1 from build_runs where id = ? and status = 'running' and attempt = ?)",
         ).bind(image, run.spec_hash, boat.baseId ?? boat.base ?? "", varsAt, now, boat.provider, build.id, run.id, run.attempt),
+        // Merges before this run started are in its clones (buildDrift.ts): the image is no longer behind them.
+        env.DB.prepare("update builds set drift = null, drift_at = null where id = ? and drift_at <= ? and exists (select 1 from build_runs where id = ? and status = 'running' and attempt = ?)").bind(
+          build.id,
+          run.started_at ?? 0,
+          run.id,
+          run.attempt,
+        ),
         env.DB.prepare("update build_runs set status = 'succeeded', step = null, finished_at = ? where id = ? and status = 'running' and attempt = ?").bind(now, run.id, run.attempt),
       ];
     });

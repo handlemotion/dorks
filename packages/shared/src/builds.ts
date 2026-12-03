@@ -204,7 +204,7 @@ export interface RunView {
   kind: RunKind;
   status: RunStatus;
   step: RunStep | null;
-  /** `owner`, or `dork:<id>` for a run an agent started. */
+  /** `owner`, `dork:<id>` for a run an agent started, or `auto` for the refresh of a build whose setup files changed. */
   startedBy: string;
   /** Written for a person. */
   error: string | null;
@@ -255,6 +255,8 @@ export interface BuildView {
   previewEnv?: BuildVerification | null;
   /** Plan files found on the build's repository branches. Entries without a path could not be checked. */
   repositoryVerification?: { repo: string; branch?: string; path?: string }[];
+  /** Rebuild the image by itself when merged pull requests change its repositories' setup files (servers that do: dorks-cloud). */
+  autoRefresh?: boolean;
   vars: BuildVarView[];
   rev: number;
   specHash: string;

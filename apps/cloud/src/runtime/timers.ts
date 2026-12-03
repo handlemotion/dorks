@@ -1,7 +1,7 @@
 // The minute cron's share of the runtime: fires due timers and sends again box jobs whose Queue send failed or got lost.
 import type { RuntimeEnv } from "./env";
 import { finishOrgDeletions } from "./cleanup";
-import { resendBuildJobs } from "./buildRuns";
+import { refreshDriftedBuilds, resendBuildJobs } from "./buildRuns";
 import { dispatch, getSession, sendCommands, sendJobs } from "./lifecycle";
 import { COMMENTS_TIMER, foldComments } from "./comments";
 import { diagnoseStall } from "./stall";
@@ -57,13 +57,15 @@ export async function runtimeTick(env: RuntimeEnv, now = Date.now()) {
     );
   // Build runs whose messages went quiet, and deleted builds' images still at Boat (src/runtime/buildRuns.ts).
   const builds = await resendBuildJobs(env, now);
+  // Builds whose repositories' setup files changed since their image (src/runtime/buildDrift.ts): rebuilt once merges settle.
+  const refreshed = await refreshDriftedBuilds(env, now).catch((e) => (console.error("runtime: build refresh", e instanceof Error ? e.message : e), 0));
   const kicked = await kickLostBridges(env, now).catch((e) => (console.error("runtime: lost-bridge check failed", e instanceof Error ? e.message.slice(0, 200) : e), 0));
   const orgsDone = await finishOrgDeletions(env);
   // Open ships (src/runtime/ships.ts): what only time decides (settle, quiet, stalled, the verify deadline) and what a webhook missed.
   const ships = await shipTick(env, now).catch((e) => (console.error("runtime: ships", e instanceof Error ? e.message : e), 0));
   // Followed PRs (src/runtime/github.ts): a conflict or CI result no webhook announced.
   const prs = await prTick(env, now).catch((e) => (console.error("runtime: prs", e instanceof Error ? e.message : e), 0));
-  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, orgsDone, ships, kicked, prs };
+  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, prs };
 }
 
 /** A bridge that has not called in this long (its heartbeat is every 30 s) is taken for dead or hung. */

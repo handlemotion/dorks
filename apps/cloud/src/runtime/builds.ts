@@ -15,6 +15,7 @@ import { MAX_SECRET_BYTES, openOrg, sealOrg } from "./secrets";
 import { removeBuildProduction, twinApproved } from "../prodlike/setup";
 import { parseBuildPreviewEnv, PreviewEnvSpecError, type BuildPreviewEnv } from "../prodlike/previewEnvSpec";
 import { MAX_BUILD_NAME_CHARS } from "@dorks/shared";
+import { driftReason, parseDrift, type Drift } from "./buildDrift";
 
 export interface BuildRow {
   id: string;
@@ -35,6 +36,10 @@ export interface BuildRow {
   imageVars: string | null;
   imageAt: number | null;
   imageProvider: string | null;
+  /** Setup files merged into a cloned branch since the image (buildDrift.ts), or null. */
+  drift: Drift | null;
+  /** Rebuild the image by itself when it drifts. */
+  autoRefresh: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -72,6 +77,8 @@ const buildOf = (r: Record<string, unknown>): BuildRow => ({
   imageVars: (r.image_vars as string | null) ?? null,
   imageAt: (r.image_at as number | null) ?? null,
   imageProvider: (r.image_provider as string | null) ?? null,
+  drift: parseDrift(r.drift),
+  autoRefresh: r.auto_refresh !== 0,
   createdAt: r.created_at as number,
   updatedAt: r.updated_at as number,
 });
@@ -164,6 +171,7 @@ function previewEnvOf(raw: unknown, services: readonly BuildService[]): BuildPre
 export async function updateBuild(env: RuntimeEnv, orgId: string, buildId: string, input: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
   if (input.name !== undefined) patch.name = cleanName(input.name);
+  if (input.autoRefresh !== undefined && typeof input.autoRefresh !== "boolean") refuse("invalid", "autoRefresh must be true or false");
   const spec = parse(specInput, { machineType: input.machineType, setupScript: input.setupScript, repos: input.repos, services: input.services });
   if (spec.repos) uniqueRepos(spec.repos);
   if (spec.services) uniqueServices(spec.services);
@@ -182,6 +190,11 @@ export async function updateBuild(env: RuntimeEnv, orgId: string, buildId: strin
       );
   } else if (patch.services && current.previewEnv?.service && !(patch.services as BuildService[]).some((s) => s.name === current.previewEnv!.service && s.port))
     refuse("invalid", `The Verification runs the service "${current.previewEnv.service}": choose another one for it first.`);
+  // Outside the spec, like the Verification: turning it on or off never makes the image stale.
+  if (typeof input.autoRefresh === "boolean")
+    await env.DB.prepare("update builds set auto_refresh = ?, updated_at = ? where id = ?")
+      .bind(input.autoRefresh ? 1 : 0, Date.now(), buildId)
+      .run();
   const keys = Object.keys(patch);
   if (keys.length)
     await env.DB.prepare(`update builds set ${keys.map((k) => `${COLUMNS[k]} = ?`).join(", ")} where id = ?`)
@@ -308,6 +321,7 @@ export async function staleness(env: RuntimeEnv, b: BuildRow, base: { snapshot: 
   if (b.imageHash !== b.specHash) return "The build changed since this image was made.";
   if (base && !sameBase(b.imageBase, base)) return "The base snapshot was updated since this image was made.";
   if (b.imageVars !== (await digestVars(env, b.orgId, b.id, await buildVarValues(env, b.orgId, b.id, true)))) return "A variable used while building changed.";
+  if (b.drift) return driftReason(b.drift);
   return null;
 }
 
@@ -382,6 +396,7 @@ export async function buildView(
     repos: b.repos,
     services: b.services,
     previewEnv: b.previewEnv,
+    autoRefresh: b.autoRefresh,
     vars: vars.map((v): BuildVarView => ({ name: v.name, secret: v.secret, buildTime: v.buildTime, requested: !v.valueEnc, ...(!v.secret && v.name in plain ? { value: plain[v.name] } : {}) })),
     rev: b.rev,
     specHash: b.specHash,

@@ -249,6 +249,8 @@ export interface BuildInput {
   services?: BuildService[];
   /** The Verification (servers that have one); null removes it. */
   previewEnv?: BuildVerification | null;
+  /** Rebuild the image by itself when merged pull requests change setup files (servers that do). */
+  autoRefresh?: boolean;
 }
 
 export interface BuildVarInput {

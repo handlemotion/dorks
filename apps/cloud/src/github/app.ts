@@ -154,6 +154,22 @@ export async function verificationPlanPath(env: GithubAppEnv, orgId: string, rep
 }
 
 /**
+ * The paths a pull request changed (at most `max`), read with a token of the installation that sent its webhook, scoped to the
+ * repository. GitHub lists up to 3000 files of a pull request, 100 a page.
+ */
+export async function pullRequestFiles(env: GithubAppEnv, installationId: number, repo: string, number: number, max = 1000): Promise<string[]> {
+  const [owner, name] = repo.split("/");
+  const { token } = await mintForInstallation(env, installationId, name);
+  const out: string[] = [];
+  for (let page = 1; out.length < max; page++) {
+    const files = await gh<{ filename: string }[]>(env, "GET", `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${number}/files?per_page=100&page=${page}`, `token ${token}`);
+    out.push(...files.map((f) => f.filename));
+    if (files.length < 100) break;
+  }
+  return out.slice(0, max);
+}
+
+/**
  * A token for one repository wherever the App is installed on it, whichever org asks, narrowed to `permissions` (1 hour; never
  * stored). For writes Dorks makes on its own behalf, such as filing an agent's feedback in the Dorks repository
  * (src/runtime/feedback.ts). Throws GithubAppError 404 when the App is not installed on that repository.
