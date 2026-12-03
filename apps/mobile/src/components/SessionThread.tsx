@@ -3,7 +3,7 @@ import { Asset } from "expo-asset";
 import { fetch as expoFetch } from "expo/fetch";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
 import { useDictation } from "@/lib/dictation";
@@ -30,13 +30,11 @@ export function SessionThread({ id }: { id: string }) {
   if (!uri) {
     return (
       <View style={s.center}>
-        {failed ? (
+        {failed && (
           <>
             <Text style={{ color: c.danger }}>Could not load the conversation.</Text>
             <Button size="sm" intent="outline" label="Try again" onPress={load} />
           </>
-        ) : (
-          <ActivityIndicator color={c.muted} />
         )}
       </View>
     );
@@ -143,11 +141,8 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
       allowsLinkPreview={false}
       autoManageStatusBarEnabled={false}
       startInLoadingState
-      renderLoading={() => (
-        <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.background }]}>
-          <ActivityIndicator color={c.muted} />
-        </View>
-      )}
+      // A blank page in the thread's colour until it loads; the thread then draws its own skeleton while the session arrives.
+      renderLoading={() => <View style={[StyleSheet.absoluteFill, { backgroundColor: c.thread }]} />}
       renderError={() => (
         <View style={s.center}>
           <Text style={{ color: c.danger }}>Could not load the conversation.</Text>
