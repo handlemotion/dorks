@@ -22,6 +22,8 @@ import { Window } from "../stageshow/kit/window";
 import { Collapse } from "../stageshow/kit/motion/Collapse";
 import type { Act } from "../stageshow/kit/act";
 import { VerificationScene, type SceneStep } from "./VerificationScene";
+import boatLogo from "./logos/boat.svg?url";
+import daytonaLogo from "./logos/daytona.svg?url";
 import "./features.css";
 
 // The landing page's feature pictures (Sections.astro), each built from what the app really draws, with its copy, sizes and icons
@@ -416,38 +418,31 @@ function Composer({ hint, model }: { hint: string; model: { name: string; logo: 
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------------- */
-/* 4. Every agent: the agents' marks in rings around the Dorks mark, turning for as long as the row is on screen                   */
+/* 4. Every agent and every cloud: the agents' and sandbox providers' marks in rings around the Dorks mark, always turning         */
 
 type Ring = { r: number; seconds: number; marks: { src: string; gpt?: boolean }[] };
 const L = LOGOS;
+// The agents, and the clouds their boxes run in (Boat, Daytona), mixed on the same rings.
 const RINGS: Ring[] = [
-  { r: 150, seconds: 70, marks: [{ src: L.claude.light }, { src: L.openai.light, gpt: true }, { src: L.antigravity.light }] },
-  { r: 270, seconds: 110, marks: [{ src: L.devin.light }, { src: L.codex.light }, { src: L.claude.light }, { src: L.opencode.light }, { src: L.antigravity.light }] },
+  { r: 150, seconds: 70, marks: [{ src: L.claude.light }, { src: boatLogo }, { src: L.openai.light, gpt: true }, { src: daytonaLogo }] },
+  { r: 270, seconds: 110, marks: [{ src: L.devin.light }, { src: L.codex.light }, { src: daytonaLogo }, { src: L.antigravity.light }, { src: L.claude.light }, { src: boatLogo }] },
   {
     r: 390,
     seconds: 150,
-    marks: [
-      { src: L.openai.light, gpt: true },
-      { src: L.claude.light },
-      { src: L.devin.light },
-      { src: L.antigravity.light },
-      { src: L.codex.light },
-      { src: L.opencode.light },
-      { src: L.claude.light },
-    ],
+    marks: [{ src: L.openai.light, gpt: true }, { src: boatLogo }, { src: L.devin.light }, { src: L.antigravity.light }, { src: L.opencode.light }, { src: daytonaLogo }, { src: L.claude.light }],
   },
   {
     r: 510,
     seconds: 190,
     marks: [
       { src: L.antigravity.light },
-      { src: L.devin.light },
+      { src: daytonaLogo },
       { src: L.openai.light, gpt: true },
       { src: L.claude.light },
       { src: L.codex.light },
-      { src: L.opencode.light },
+      { src: boatLogo },
       { src: L.devin.light },
-      { src: L.claude.light },
+      { src: L.opencode.light },
     ],
   },
 ];
@@ -456,128 +451,35 @@ export function ModelShot() {
   return (
     <Stage {...WIDE} compact={COMPACT} fill className="fs">
       {(_s, _rect, layout) => (
-        <div className={"fs-orbit fs-orbit--" + layout} aria-hidden>
-          {RINGS.map((ring, i) => (
-            <div key={i} className="fs-ring" style={{ width: ring.r * 2, height: ring.r * 2, animationDuration: ring.seconds + "s", animationDirection: i % 2 ? "reverse" : "normal" }}>
-              {ring.marks.map((m, k) => {
-                const angle = (360 / ring.marks.length) * k + i * 23;
-                return (
-                  <span key={k} className="fs-ring-slot" style={{ transform: "rotate(" + angle + "deg) translateY(-" + ring.r + "px) rotate(" + -angle + "deg)" }}>
-                    <span className="fs-tile" style={{ animationDuration: ring.seconds + "s", animationDirection: i % 2 ? "normal" : "reverse" }}>
-                      <Mark src={m.src} className={m.gpt ? "fs-mark--gpt" : undefined} />
+        <div className="fs-orbit-field" aria-hidden>
+          <div className={"fs-orbit fs-orbit--" + layout}>
+            {RINGS.map((ring, i) => (
+              <div key={i} className="fs-ring" style={{ width: ring.r * 2, height: ring.r * 2, animationDuration: ring.seconds + "s", animationDirection: i % 2 ? "reverse" : "normal" }}>
+                {ring.marks.map((m, k) => {
+                  const angle = (360 / ring.marks.length) * k + i * 23;
+                  return (
+                    <span key={k} className="fs-ring-slot" style={{ transform: "rotate(" + angle + "deg) translateY(-" + ring.r + "px) rotate(" + -angle + "deg)" }}>
+                      <span className="fs-tile" style={{ animationDuration: ring.seconds + "s", animationDirection: i % 2 ? "normal" : "reverse" }}>
+                        <Mark src={m.src} className={m.gpt ? "fs-mark--gpt" : undefined} />
+                      </span>
                     </span>
-                  </span>
-                );
-              })}
-            </div>
-          ))}
-          <span className="fs-orbit-center">
-            <svg viewBox="0 0 200 200" aria-hidden>
-              <path d={DORKS_MARK_PATH} />
-            </svg>
-          </span>
+                  );
+                })}
+              </div>
+            ))}
+            <span className="fs-orbit-center">
+              <svg viewBox="0 0 200 200" aria-hidden>
+                <path d={DORKS_MARK_PATH} />
+              </svg>
+            </span>
+          </div>
         </div>
       )}
     </Stage>
   );
 }
 
-/* ---------------------------------------------------------------------------------------------------------------------------- */
-/* 5. Your own plans and your own cloud: the provider sign-ins and the sandbox provider, out of their settings pages              */
-
-function SettingsRow({ icon, label, description, action, target }: { icon?: ReactNode; label: string; description: ReactNode; action: ReactNode; target?: string }) {
-  return (
-    <div className="fs-settings-row">
-      {icon && <span className="fs-settings-icon">{icon}</span>}
-      <span className="fs-settings-text">
-        <span>{label}</span>
-        <span className="fs-settings-description">{description}</span>
-      </span>
-      <span className="fs-button" data-target={target} data-cursor={target ? "pointer" : undefined}>
-        {action}
-      </span>
-    </div>
-  );
-}
-
-type BoatState = { boat: "off" | "waiting" | "on" };
-
-async function plansScript(a: Act<BoatState>) {
-  await a.wait(700);
-  await a.move("boat-connect", { duration: 900 });
-  await a.wait(200);
-  await a.click();
-  await a.set({ boat: "waiting" });
-  await a.wait(1800);
-  await a.set({ boat: "on" });
-}
-
-const BOAT_COPY = {
-  off: { description: "Not connected", action: "Connect" },
-  waiting: { description: "Finish signing in in your browser", action: "Open sign-in again" },
-  on: { description: "Connected", action: "Disconnect" },
-};
-
-export function ConnectionsShot() {
-  return (
-    <Stage
-      {...WIDE}
-      compact={COMPACT}
-      fill
-      play="once"
-      initial={{ boat: "off" }}
-      poster={{ boat: "on" }}
-      script={plansScript}
-      cursor={{ at: { wide: { x: 700, y: 470 }, compact: { x: 300, y: 400 } }, idle: 1400 }}
-      className="fs"
-    >
-      {(s, _rect, layout) => (
-        <>
-          <div className={"fs-plans fs-plans--" + layout}>
-            <section className="fs-plans-section" aria-label="Provider connections">
-              <div className="fs-plans-label">Provider connections</div>
-              <div className="fs-settings-group">
-                <SettingsRow icon={<Mark src={LOGOS.claude.light} />} label="Claude Code" description="Signed in" action="Manage" />
-                <SettingsRow icon={<Mark src={LOGOS.codex.light} />} label="Codex" description="Signed in as sam@acme.dev" action="Manage" />
-              </div>
-            </section>
-            <section className="fs-plans-section" aria-label="Sandbox provider">
-              <div className="fs-plans-label">Sandbox provider</div>
-              <div className="fs-settings-group">
-                <SettingsRow
-                  label="Boat"
-                  description={
-                    <span key={s.boat} className={s.boat === "on" ? "fs-ok fs-fade-in" : "fs-fade-in"}>
-                      {BOAT_COPY[s.boat].description}
-                    </span>
-                  }
-                  action={<span key={s.boat}>{BOAT_COPY[s.boat].action}</span>}
-                  target="boat-connect"
-                />
-              </div>
-            </section>
-            <section className="fs-plans-section fs-plans-section--filler" aria-hidden>
-              <div className="fs-plans-label">Base snapshot</div>
-              <div className="fs-settings-group">
-                <div className="fs-settings-row">
-                  <Lines widths={[46, 30]} />
-                </div>
-                <div className="fs-settings-row">
-                  <Lines widths={[38, 24]} />
-                </div>
-                <div className="fs-settings-row">
-                  <Lines widths={[42, 28]} />
-                </div>
-              </div>
-            </section>
-          </div>
-        </>
-      )}
-    </Stage>
-  );
-}
-
-export const SHOTS = { verify: VerifyShot, events: EventsShot, team: TeamShot, model: ModelShot, connections: ConnectionsShot };
+export const SHOTS = { verify: VerifyShot, events: EventsShot, team: TeamShot, model: ModelShot };
 
 /** One feature's picture, by name, for an Astro island. */
 export function FeatureShot({ name }: { name: keyof typeof SHOTS }) {

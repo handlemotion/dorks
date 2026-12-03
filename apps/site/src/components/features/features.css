@@ -458,71 +458,6 @@
   }
 }
 
-.fs .fs-settings-group {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--fs-hairline);
-  border-radius: 6px;
-  background: #ffffff;
-}
-
-.fs .fs-settings-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 10px 12px 10px 16px;
-}
-
-.fs .fs-settings-row + .fs-settings-row {
-  border-top: 1px solid var(--fs-hairline);
-}
-
-.fs .fs-settings-icon {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin-left: -6px;
-}
-
-.fs .fs-settings-icon .fs-mark {
-  width: 16px;
-  height: 16px;
-}
-
-.fs .fs-settings-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  line-height: 16px;
-}
-
-.fs .fs-settings-description {
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--fs-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.fs .fs-button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--fs-line);
-  border-radius: 6px;
-  font-size: 13px;
-}
-
 /* A thread with no window around it (the events picture): the app's column on the page, anchored to the stage's foot so each
    arrival lifts what came before, older messages fading out at the top. */
 .fs .fs-float {
@@ -725,6 +660,15 @@
 
 /* The agents' marks in four rings around the Dorks mark, the centre low on the stage's outer side so the rings run off it. Each
    ring turns, alternating direction; each tile turns back the other way so the marks stay upright. */
+/* The rings fade out at the stage's top, where the picture meets the copy above it on narrower pages. */
+.fs .fs-orbit-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 96px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 96px);
+}
+
 .fs .fs-orbit {
   position: absolute;
   left: 250px;
@@ -794,45 +738,6 @@
   width: 30px;
   height: 30px;
   fill: #ffffff;
-}
-
-/* Plans and cloud: the settings groups lifted out of their pages, stacked at one width, the last running off the stage's foot. */
-.fs .fs-plans {
-  position: absolute;
-  left: 50%;
-  top: 48px;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  width: 560px;
-  translate: -50% 0;
-}
-
-.fs .fs-plans--compact {
-  left: 16px;
-  top: 20px;
-  width: 326px;
-  translate: none;
-}
-
-.fs .fs-plans-label {
-  padding: 0 0 8px 2px;
-  font-size: 13px;
-  line-height: 16px;
-  color: var(--fs-muted);
-}
-
-.fs .fs-plans-section--filler .fs-settings-row {
-  min-height: 60px;
-}
-
-.fs .fs-plans-section--filler .fs-lines {
-  flex: 1;
-  padding: 0;
-}
-
-.fs .fs-ok {
-  color: var(--fs-green-text);
 }
 
 @keyframes fs-fade-in {

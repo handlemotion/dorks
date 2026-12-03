@@ -28,15 +28,9 @@ const FEATURES = [
   },
   {
     shot: "model",
-    title: "Every agent, one app",
-    body: "Pick Claude, GPT, Gemini or Devin for each session. They all work in the same boxes, hear the same events and pass the same checks.",
+    title: "Every agent, your own accounts",
+    body: "Pick Claude, GPT, Gemini or Devin for each session, signed in with the AI plans you already pay for. Every box runs in your team's own cloud account.",
     side: "left",
-  },
-  {
-    shot: "connections",
-    title: "Your plans, your cloud",
-    body: "Sign in with the AI plans you already pay for, and every box runs in your team's own Boat account.",
-    side: "right",
   },
 ] as const;
 ---
@@ -87,10 +81,10 @@ const FEATURES = [
 </section>
 
 <section aria-label="What Dorks gives your agents" class="w-full border-y border-[#eaeaea] px-5 sm:px-12 xl:px-[clamp(64px,6.6vw,140px)]">
-  <div class="mx-auto w-full max-w-[1310px] border-x border-[#eaeaea]">
+  <div class="mx-auto grid w-full max-w-[1310px] auto-rows-fr border-x border-[#eaeaea]">
     {
       FEATURES.map((feature, index) => (
-        <article class="relative overflow-hidden border-[#eaeaea] not-last:border-b xl:aspect-[1310/520]">
+        <article class="relative flex flex-col overflow-hidden border-[#eaeaea] not-last:border-b xl:block xl:aspect-[1310/520]">
           <div
             class:list={[
               "relative z-10 flex max-w-[420px] flex-col gap-4 px-6 pt-10 xl:absolute xl:top-[10.8%] xl:w-[calc(32.4%-96px)] xl:p-0",
@@ -106,11 +100,13 @@ const FEATURES = [
           <div
             aria-hidden="true"
             class:list={[
-              "relative select-none max-sm:mt-8 max-sm:pl-6 xl:absolute xl:inset-y-0 xl:w-[67.6%]",
+              "@container relative mt-auto select-none max-sm:pt-8 max-sm:pl-6 xl:absolute xl:inset-y-0 xl:w-[67.6%]",
               feature.side === "right" ? "xl:right-0" : "xl:left-0",
             ]}
           >
-            <FeatureShot client:visible name={feature.shot} />
+            <div class="aspect-[886/520] overflow-hidden @max-[560px]:aspect-[358/440] xl:aspect-auto xl:h-full">
+              <FeatureShot client:visible name={feature.shot} />
+            </div>
           </div>
         </article>
       ))
