@@ -35,13 +35,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ship:
-    name: Release iOS
+  plan:
+    name: Choose EAS Update or TestFlight
     if: github.repository == 'handlemotion/dorks' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       EAS_CLI: eas-cli@27.11.0
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+      build_id: ${{ steps.plan.outputs.build_id }}
+      fingerprint: ${{ steps.plan.outputs.fingerprint }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,16 +65,36 @@ jobs:
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           FORCE_TESTFLIGHT: ${{ inputs.testflight }}
         run: |
+          plan="$(bash scripts/plan-release.sh)"
           if [ "$FORCE_TESTFLIGHT" = "true" ]; then
-            echo 'target=testflight' | tee -a "$GITHUB_OUTPUT"
-          else
-            bash scripts/plan-release.sh | tee -a "$GITHUB_OUTPUT"
+            plan="$(sed -e 's/^target=.*/target=testflight/' -e 's/^build_id=.*/build_id=/' <<< "$plan")"
           fi
+          tee -a "$GITHUB_OUTPUT" <<< "$plan"
 
-      - name: Publish to the production channel
-        if: steps.plan.outputs.target == 'update'
+  update:
+    name: Publish to the production channel
+    needs: plan
+    if: needs.plan.outputs.target == 'update'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EAS_CLI: eas-cli@27.11.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Publish the update
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -80,9 +104,34 @@ jobs:
           npx --yes "$EAS_CLI" update --platform ios --channel production \
             --environment production --non-interactive --message "$(git log -1 --format=%s)"
 
-      - name: Build the TestFlight binary
-        id: build
-        if: steps.plan.outputs.target == 'testflight' && steps.plan.outputs.build_id == ''
+  testflight:
+    name: Build and submit to TestFlight
+    needs: plan
+    if: needs.plan.outputs.target == 'testflight'
+    # The binary builds here with `eas build --local`, on GitHub's macOS runner, not on EAS's build servers (and their monthly quota).
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      EAS_CLI: eas-cli@27.11.0
+      BUILD_ID: ${{ needs.plan.outputs.build_id }}
+      FINGERPRINT: ${{ needs.plan.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the binary
+        if: env.BUILD_ID == ''
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -120,25 +169,24 @@ jobs:
           JS
           unset IOS_DISTRIBUTION_P12_BASE64 IOS_DISTRIBUTION_P12_PASSWORD IOS_PROVISIONING_PROFILE_BASE64
 
-          npx --yes "$EAS_CLI" build --platform ios --profile production --non-interactive \
-            --no-wait --json --message "TestFlight from main $(git rev-parse --short HEAD)" > "$SIGNING_DIR/build.json"
-          build_id="$(jq -er '.[0].id' "$SIGNING_DIR/build.json")"
-          echo "build_id=$build_id" >> "$GITHUB_OUTPUT"
+          export EAS_LOCAL_BUILD_ARTIFACTS_DIR="$RUNNER_TEMP/ios-artifacts"
+          mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR"
+          npx --yes "$EAS_CLI" build --local --platform ios --profile production --non-interactive
+          ipa="$(find "$EAS_LOCAL_BUILD_ARTIFACTS_DIR" -name '*.ipa' -print -quit)"
+          : "${ipa:?The local build left no .ipa}"
+          echo "IPA_PATH=$ipa" >> "$GITHUB_ENV"
 
       - name: Submit the binary to TestFlight
-        if: steps.plan.outputs.target == 'testflight'
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          BUILD_ID: ${{ steps.plan.outputs.build_id || steps.build.outputs.build_id }}
         run: |
           for name in EXPO_TOKEN ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID; do
             : "${!name:?Sync $name from Doppler dorks/ci}"
           done
-          : "${BUILD_ID:?No TestFlight build selected}"
           umask 077
           SIGNING_DIR="$(mktemp -d "$RUNNER_TEMP/dorks-ios-submit.XXXXXX")"
           export SIGNING_DIR
@@ -160,4 +208,15 @@ jobs:
           JS
           unset ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID
 
-          npx --yes "$EAS_CLI" submit --platform ios --profile production --id "$BUILD_ID" --non-interactive --wait
+          # An EAS-built binary that finished but never reached Apple is submitted by id; a local build by its file.
+          if [ -n "$BUILD_ID" ]; then source=(--id "$BUILD_ID"); else source=(--path "$IPA_PATH"); fi
+          npx --yes "$EAS_CLI" submit --platform ios --profile production "${source[@]}" --non-interactive --wait
+
+      - name: Record the runtime as shipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : "${FINGERPRINT:?No runtime fingerprint from the plan}"
+          # EAS does not list local builds, so this tag is how the next run knows Apple has a binary for this runtime.
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/ios-runtime-$FINGERPRINT" -f sha="$(git rev-parse HEAD)" \
+            || gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/ios-runtime-$FINGERPRINT" > /dev/null

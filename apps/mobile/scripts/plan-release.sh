@@ -12,7 +12,10 @@ builds="$(npx --yes "$EAS_CLI" build:list --platform ios --build-profile product
 
 target=testflight
 build_id=
-if [ "$(jq -er 'length' <<< "$builds")" -gt 0 ]; then
+# Binaries built on GitHub's runners (eas build --local) are not in EAS's build list; the iOS workflow tags their runtime once Apple has them.
+if [ -n "${GH_TOKEN:-}" ] && gh api "repos/${GITHUB_REPOSITORY:-handlemotion/dorks}/git/ref/tags/ios-runtime-$fingerprint" > /dev/null 2>&1; then
+  target=update
+elif [ "$(jq -er 'length' <<< "$builds")" -gt 0 ]; then
   submissions="$(npx --yes "$EAS_CLI" submit:list --platform ios --status finished --limit 50 --json --non-interactive)"
   # EAS can finish a build whose upload failed. Updates need a compatible binary that made it to Apple.
   build_ids="$(jq -c '[.[].id]' <<< "$builds")"

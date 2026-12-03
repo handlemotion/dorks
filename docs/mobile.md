@@ -136,7 +136,8 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
 - EAS Update: `expo-updates` with a channel per profile and `runtimeVersion: {policy: "fingerprint"}`, so JS-only changes ship as
   updates and a native change makes a new build.
 - The iPhone app has its own version. The [iOS workflow](../.github/workflows/ios.yml) runs independently on `main`. It publishes
-  an update when a compatible production build has been uploaded to Apple, or builds and submits to TestFlight when one is needed.
+  an update when a compatible production build has been uploaded to Apple, or builds on a GitHub macOS runner
+  (`eas build --local`) and submits to TestFlight when one is needed.
 
 ## Desktop: Dorks Cloud
 
