@@ -6,6 +6,7 @@ import { Bridge } from "../src/bridge";
 import { loadConfig } from "../src/config";
 import { makeLogger, Redactor } from "../src/redact";
 import { createNormalizer } from "@dorks/core/normalize";
+import { SessionNormalizer, type FinalAnswer } from "../src/s2/normalize";
 import { builtCli, FakeTransport, makeRemote, tmp, waitFor } from "./helpers";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-agy.mjs", import.meta.url));
@@ -44,7 +45,18 @@ async function setup(env: Record<string, string> = {}, resumeSessionId: string |
   };
   const redactor = new Redactor();
   redactor.add(host.BRIDGE_SECRET);
-  const transport = new FakeTransport();
+  const normalizer = new SessionNormalizer();
+  const transport = new (class extends FakeTransport {
+    onFinalAnswer(cb: (answer: FinalAnswer) => void) {
+      this.pushImpl = async (frames) => {
+        for (const frame of frames) {
+          if (frame.t !== "event") continue;
+          const { final } = normalizer.line(frame.raw);
+          if (final) cb(final);
+        }
+      };
+    }
+  })();
   transport.configureFrame = {
     t: "configure",
     provider: "antigravity",
@@ -122,6 +134,21 @@ describe("Antigravity (agy) over its ACP server", () => {
     expect(bodies.filter((b) => b.type === "tool_use").map((b) => (b as { summary: string }).summary)).toEqual(["echo hi"]);
     expect(JSON.stringify(raws)).toContain("Done: fix tests");
     expect(s.logs.join(" ")).not.toContain("agy-subscription-secret");
+  });
+
+  it("condenses a long final answer even without the verification gate", async () => {
+    const s = await setup();
+    await waitFor(() => s.transport.of("ready")[0], "ready");
+    const text = "Fix the flaky login tests. ".repeat(35).trim();
+    s.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text } }]);
+    const rewrite = await waitFor(() => s.transport.of("condensed")[0], "condensed reply");
+    expect(rewrite.text).toBe("Fix the flaky login tests");
+    const normalizer = new SessionNormalizer();
+    const final = s.transport
+      .events()
+      .map((e) => normalizer.line(e.raw).final)
+      .find(Boolean);
+    expect(final).toEqual({ messageId: rewrite.messageId, text: `Done: ${text}` });
   });
 
   it("steers a running turn, cancels one with session/cancel and goes on in the same process", async () => {
