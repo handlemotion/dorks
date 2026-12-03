@@ -19,7 +19,7 @@ export interface EnvironmentBuild {
   repos: string[]
 }
 
-/** Where a new session starts: a build and its first repository, or one repository on the base machine (`buildId: null`). */
+/** Where a new session starts: a build and one of its repositories, or a repository on the base machine (`buildId: null`). */
 export interface Environment {
   buildId: string | null
   repo: string
@@ -102,7 +102,7 @@ export function EnvironmentPicker({ choice, disabled }: { choice: EnvironmentCho
   const typed = query.trim()
   const known = (r: string) => inBuild.has(r.toLowerCase()) || repositories.some((x) => x.toLowerCase() === r.toLowerCase()) || r.toLowerCase() === value.repo.toLowerCase()
   const canUseTyped = REPO.test(typed) && !known(typed)
-  const label = build ? build.name : value.repo || 'Choose repository'
+  const label = build ? [build.name, build.repos.length > 1 && value.repo && nameOf(value.repo)].filter(Boolean).join(' · ') : value.repo || 'Choose repository'
   // A cloud org lists what its Dorks Agents installation reaches: with nothing to list yet, how to get repositories there.
   const github = useCloudGithub()
   const listed = shownBuilds.length + base.length
@@ -123,7 +123,7 @@ export function EnvironmentPicker({ choice, disabled }: { choice: EnvironmentCho
             variant="ghost"
             className="h-7 min-w-0 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
             aria-label={`Environment: ${label}`}
-            title={build ? build.repos.join(', ') : value.repo}
+            title={value.repo}
             data-testid="environment"
           />
         }
