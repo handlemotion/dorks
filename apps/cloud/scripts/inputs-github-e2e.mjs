@@ -387,7 +387,45 @@ async function main() {
   const upd = await ok(call("POST", P + "/update-branch", { token: bob.token, body: { sha: HEAD, url: url12 } }), "update branch");
   const stale = await call("POST", P + "/merge", { token: bob.token, body: { method: "squash", sha: "e".repeat(40), url: url12 } });
   const badMethod = await call("POST", P + "/merge", { token: bob.token, body: { method: "fast-forward", url: url12 } });
-  const merged = await ok(call("POST", P + "/merge", { token: bob.token, body: { method: "squash", sha: HEAD, url: url12 } }), "merge");
+  // The agent's pr_merge_request (src/runtime/mergeRequests.ts): asking again replaces the waiting card, Not now tells the agent, and
+  // Merge merges the head the agent asked about with the repository's first allowed method, through the panel's merge.
+  const M = "/v1/orgs/" + teamId + "/api/dorks/" + id + "/merge-requests/";
+  const askA = (await ok(rpc(id, "merge", { action: "request", url: url12, note: "Widgets v2 is green." }), "ask to merge")).result;
+  const askB = (await ok(rpc(id, "merge", { action: "request", url: url12, note: "Pushed again; still green." }), "ask again")).result;
+  const unfollowed = await rpc(id, "merge", { action: "request", url: "https://github.com/acme/widgets/pull/99", note: "x" });
+  const answerReplaced = await call("POST", M + askA.requestId, { token: bob.token, body: { merge: true } });
+  const declined = await ok(call("POST", M + askB.requestId, { token: bob.token, body: { merge: false } }), "not now");
+  const declinedTwice = await call("POST", M + askB.requestId, { token: bob.token, body: { merge: true } });
+  const askC = (await ok(rpc(id, "merge", { action: "request", url: url12, note: "Asked to merge after all." }), "ask a third time")).result;
+  const merged = await ok(call("POST", M + askC.requestId, { token: bob.token, body: { merge: true } }), "merge from the card");
+  const mergeRecords = (await asBridge.read(g.streams.commands, { seqNum: 0 })).records.map((r) => JSON.parse(r.body ?? "null"));
+  const mergeCards = mergeRecords
+    .filter((b) => b?.t === "note")
+    .flatMap((b) => b.events)
+    .filter((e) => e.type === "merge_request" || e.type === "merge_decision");
+  const mergeNotes = mergeRecords.filter((b) => b?.t === "notify" && b.text.includes('source="merge"'));
+  assert.deepEqual([askA.status, askB.status, askC.status], ["pending", "pending", "pending"]);
+  assert.deepEqual([unfollowed.status, answerReplaced.status, declinedTwice.status], [404, 409, 409]);
+  assert.deepEqual([declined, merged], [{ status: "declined" }, { status: "merged" }]);
+  assert.deepEqual(
+    mergeCards.map((e) => [e.type, e.requestId === askA.requestId ? "A" : e.requestId === askB.requestId ? "B" : "C", e.status ?? e.sha, e.method ?? null]),
+    [
+      ["merge_request", "A", HEAD, null],
+      ["merge_decision", "A", "replaced", null],
+      ["merge_request", "B", HEAD, null],
+      ["merge_decision", "B", "declined", null],
+      ["merge_request", "C", HEAD, null],
+      ["merge_decision", "C", "merged", "squash"],
+    ],
+  );
+  assert.deepEqual(mergeCards[0].title, "Widgets v2");
+  assert.equal(mergeNotes.length, 2);
+  assert.ok(mergeNotes[0].text.includes("chose not to merge acme/widgets#12") && mergeNotes[1].text.includes("acme/widgets#12 is merged (squash)"));
+  check("Asking to merge: the card is replaced by a new ask, Not now and Merge reach the agent, Merge merges the asked head", {
+    cards: mergeCards.map((e) => e.type + ":" + (e.status ?? "pending")),
+    notified: mergeNotes.length,
+    unfollowed: unfollowed.status,
+  });
   const afterMerge = await ok(call("GET", P + "?url=" + encodeURIComponent(url12), { token: bob.token }), "panel read after");
   const sub12 = (await ok(call("GET", "/v1/orgs/" + teamId + "/api/dorks/" + id + "/subscriptions", { token: bob.token }), "subscriptions 12")).find((v) => v.number === 12);
   const dork12 = await ok(call("GET", "/v1/orgs/" + teamId + "/api/dorks/" + id, { token: bob.token }), "dork 12");
@@ -399,7 +437,6 @@ async function main() {
   assert.deepEqual([before.state, before.title, before.mergeMethods], ["open", "Widgets v2", ["squash", "rebase"]]);
   assert.deepEqual(upd, {});
   assert.deepEqual([stale.status, stale.body.error.code, badMethod.status], [409, "conflict", 400]);
-  assert.deepEqual(merged, { merged: true, sha: MERGE });
   assert.deepEqual(merges, [{ merge_method: "squash", sha: HEAD }]);
   assert.equal(afterMerge.state, "merged");
   assert.ok(afterMerge.mergedAt > 0);

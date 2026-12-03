@@ -15,6 +15,7 @@ import type { RuntimeEnv } from "./env";
 import { dispatch, getSession, publishChange, type BoxJob, type JobKind } from "./lifecycle";
 import { deleteSessionInputs } from "./inputs";
 import { deleteSessionLocal } from "./local";
+import { deleteSessionMergeRequests } from "./mergeRequests";
 import { deleteSessionSubscriptions } from "./github";
 import { deleteSessionComments } from "./comments";
 import { fireTimer } from "./timers";
@@ -271,7 +272,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
   await dropBranch(env, orgId, id); // its database branch (src/prodlike); throws to retry, like a box Boat could not delete
   const rt = realtimeFromEnv(env);
   if (rt) await rt.deleteSession(orgId, id);
-  await Promise.all([deleteSessionInputs(env, id), deleteSessionLocal(env, id), deleteSessionSubscriptions(env, id)]);
+  await Promise.all([deleteSessionInputs(env, id), deleteSessionLocal(env, id), deleteSessionMergeRequests(env, id), deleteSessionSubscriptions(env, id)]);
   await env.DB.batch([
     env.DB.prepare("delete from runtime_timers where session_id = ?").bind(id),
     deleteSessionComments(env, id),

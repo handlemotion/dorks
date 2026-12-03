@@ -22,7 +22,7 @@ Claude Code stays stock. Autonomy is built from the bridge, plus hooks, a `gh` s
 
 ## Asking to merge
 
-`pr_merge_request { pr, note }` (MCP, `infra/bridge/src/mcp.ts`) sends the bridge op `merge`; the client has the Merge / Not now card and `POST /api/dorks/:id/merge-requests/:requestId`. The Worker has neither the op nor the route yet, so in a cloud session the tool fails and the agent says the PR is ready in its answer instead. The owner merges from the PR panel (`POST /api/dorks/:id/pr/merge`, dorks-cloud `src/runtime/pullRequest.ts`, pinned to the head commit shown). When the owner says in the chat to merge a PR, the agent merges it itself with `gh pr merge`; it never merges a PR the owner has not told it to merge.
+`pr_merge_request { pr, note }` (MCP, `infra/bridge/src/mcp.ts`) sends the bridge op `merge`; the client has the Merge / Not now card and `POST /api/dorks/:id/merge-requests/:requestId`. On the Worker, `apps/cloud/src/runtime/mergeRequests.ts` takes the op (`runtime_merge_requests`): the card is a note command, Merge goes through the PR panel's merge pinned to the head the agent asked about with the repository's first allowed method, and the answer reaches the agent as a `notify` turn. Any workspace member may answer. The owner can also merge from the PR panel (`POST /api/dorks/:id/pr/merge`, dorks-cloud `src/runtime/pullRequest.ts`, pinned to the head commit shown). When the owner says in the chat to merge a PR, the agent merges it itself with `gh pr merge`; it never merges a PR the owner has not told it to merge.
 
 ## Fresh screenshots
 

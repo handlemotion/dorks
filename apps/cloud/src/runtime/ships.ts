@@ -475,6 +475,10 @@ export async function shipOp(env: RuntimeEnv, s: SessionRow, args: Record<string
   return {
     text: ok
       ? "Recorded: #" + ship.number + " verified on " + verify.env + ". The ship card shows your note."
-      : "Recorded: #" + ship.number + " failed verification on " + verify.env + ". Open a fix-forward PR, or a revert PR when the fix is not obvious. Do not deploy, roll back or merge yourself.",
+      : "Recorded: #" +
+        ship.number +
+        " failed verification on " +
+        verify.env +
+        ". Open a fix-forward PR, or a revert PR when the fix is not obvious, and ask the user to merge it with pr_merge_request once it is ready. Do not deploy or roll back yourself.",
   };
 }

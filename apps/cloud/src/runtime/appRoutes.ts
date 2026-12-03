@@ -7,6 +7,7 @@
 //   GET/POST/DELETE /api/dorks/:id/subscriptions, POST .../resume   the PRs a session follows (src/runtime/github.ts)
 //   GET /api/dorks/:id/pr, POST .../pr/merge, .../pr/ready, .../pr/update-branch   Chat details' PR panel (src/runtime/pullRequest.ts)
 //   POST /api/dorks/:id/local/:requestId   the starter's answer to a local_run / local_read card (src/runtime/local.ts)
+//   POST /api/dorks/:id/merge-requests/:requestId   a member's Merge / Not now on a pr_merge_request card (src/runtime/mergeRequests.ts)
 //
 // Same paths and shapes as apps/server (packages/client types.ts: GithubRepos, SnapshotStatus, Usage; SubscriptionView in
 // @dorks/shared). What a cloud org has no counterpart for is answered as apps/server answers it when unset.
@@ -21,6 +22,7 @@ import type { RuntimeEnv } from "./env";
 import { GithubOpError, subscribePr, unsubscribePr } from "./github";
 import { getSession, type SessionRow } from "./lifecycle";
 import { decideLocal, LocalError } from "./local";
+import { decideMerge, MergeRequestError } from "./mergeRequests";
 import { getPullRequest, markPullRequestReady, mergePullRequest, PrError, updatePullRequestBranch } from "./pullRequest";
 import { subscriptionView } from "./prState";
 import { sessionSubscriptions } from "./prStore";
@@ -314,6 +316,20 @@ appRoutes.post(`${S}/resume`, session, member, async (c) => {
   if (!s) return fail(404, "not_found", "No such session");
   if (!(await pr(c))) return fail(400, "invalid", "repo and number are required");
   return c.json({});
+});
+
+// The card a cloud session's pr_merge_request shows (src/runtime/mergeRequests.ts): {merge: true | false}, by any member, as the PR
+// panel's Merge is. Merge merges the commit the agent asked about.
+appRoutes.post(`${A}/dorks/:id/merge-requests/:requestId`, session, member, async (c) => {
+  const s = await sessionOf(c);
+  if (!s) return fail(404, "not_found", "No such session");
+  const b = (await c.req.json().catch(() => null)) as { merge?: unknown } | null;
+  try {
+    return c.json(await decideMerge(renv(c), s, c.req.param("requestId")!, b?.merge, c.get("userId")));
+  } catch (e) {
+    if (e instanceof MergeRequestError || e instanceof PrError) return fail(e.status, e.code, e.message);
+    throw e;
+  }
 });
 
 // The card a cloud session's local_run / local_read shows (src/runtime/local.ts): {decision: deny | session | always}, by the session's
