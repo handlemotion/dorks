@@ -19,8 +19,7 @@ per session). The box is not involved: the Worker watches while the box sleeps, 
 The Dorks GitHub App's `workflow_run`, `workflow_job`, `check_run`, `check_suite`, `status`, `deployment` and `deployment_status`
 webhooks read the repository's open ships again at once (`shipWebhook`); the minute cron (`shipTick`) reads every open ship for what
 only time decides and for anything a webhook missed. Reads use an installation token and conditional requests (a 304 is free against
-the rate limit). The App needs read access to Actions, Deployments, Checks, Commit statuses and Contents (dorks-cloud
-`docs/org-runtime.md`).
+the rate limit). The App needs read access to Actions, Deployments, Checks, Commit statuses and Contents (see the [Worker’s ship tracker](../apps/cloud/src/runtime/ships.ts)).
 
 | Read | Becomes |
 |---|---|

@@ -6,7 +6,7 @@ Email the maintainers through the address on the GitHub profile of the repositor
 
 ## Threat model
 
-Dorks Cloud runs every session: its Worker (`handlemotion/dorks-cloud`, on Cloudflare) holds the organizations, their sessions and their
+Dorks Cloud runs every session: its Cloudflare Worker ([`apps/cloud`](apps/cloud/README.md)) holds the organizations, their sessions and their
 secrets, and drives each session's box. A box is a Boat sandbox on the organization's own Boat account, or, for a local session, a
 folder and a bridge process on the starter's Mac ([local sessions](docs/local-dorks.md)). The Mac app's companion (`apps/server`) serves
 the app on loopback and dials out to the cloud relay; it accepts no inbound connections.

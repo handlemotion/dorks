@@ -16,7 +16,7 @@ Anyone can check that a download came from this workflow and commit: `gh attesta
 
 ## npm packages
 
-`@dorks/core` (`packages/core`) and `@dorks/shared` (`packages/shared`) are published to npm under the `dorks` org, for the Dorks Cloud Worker (handlemotion/dorks-cloud, which pins exact versions). Everything else in the workspace is private.
+`@dorks/core` (`packages/core`) and `@dorks/shared` (`packages/shared`) are published to npm under the `dorks` org. Everything else in the workspace is private. The [Worker](../apps/cloud/package.json) depends on both via `workspace:*`, so deploying it does not require an npm publish. For the Worker release process, see [Production release](../apps/cloud/README.md#production-release).
 
 - **Versions** go through the same changesets: a PR that changes either package's API or behaviour adds a changeset for it (`pnpm changeset`, pick `@dorks/core` and/or `@dorks/shared`), and the **Release Dorks** PR bumps it with the app. No `major` before 1.0.
 - **Publishing** is by hand, from an up-to-date `main` after the release PR merged, logged in to npm as a member of the `dorks` org: `pnpm publish:packages`. Each package builds itself first (`prepack`: `vp pack` to `dist/`); pnpm swaps `workspace:*` for the real version and the source `exports` for `publishConfig.exports` (`dist/`), so publish with pnpm, never `npm publish`. Versions already on npm are skipped.

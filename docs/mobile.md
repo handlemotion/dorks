@@ -19,8 +19,8 @@ sessions' boxes ([local sessions](local-dorks.md)).
 - **The Mac decides.** The relay only forwards. The companion runs a relayed request only when its `x-dorks-actor` token (checked
   against the cloud's keys) names the computer's owner, and only on its relay paths ([cloud](cloud.md), "The companion"). A
   compromised relay can do no more than that person could.
-- **Separate private repository** for the cloud service (`handlemotion/dorks-cloud`): it holds accounts and deploy config, while
-  this repository is public. The protocol between the Mac and the relay is specified here, so either side can change against it.
+- **The relay runs in the Worker.** Its implementation is in [`apps/cloud/src/relay.ts`](../apps/cloud/src/relay.ts) in this workspace.
+  The protocol between the Mac and the relay is specified below.
 - **Sign-in on the phone** starts from Wok's (handlemotion/omni `apps/ios`), in Inter: Continue with Google, Sign in with Apple, or
   Continue with email, which pushes an email page and then a code page (six boxes, autofill, Resend after 30 s; swipe back between
   them). Apple stays native (`expo-apple-authentication`, Better Auth's `apple` provider with the ID token), which satisfies App Review
@@ -64,7 +64,7 @@ every few minutes):
 
 ## Relay (`dorks-cloud`)
 
-Hono on Cloudflare Workers, Better Auth on D1, one Durable Object per Mac (`MacRelay` in dorks-cloud `src/relay.ts`,
+Hono on Cloudflare Workers, Better Auth on D1, one Durable Object per Mac (`MacRelay` in `apps/cloud/src/relay.ts`,
 `idFromName(macId)`) that holds the Mac's socket (hibernatable WebSockets) and multiplexes requests over it.
 
 | Method and path | Auth | Result |
@@ -129,7 +129,8 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   builds to TestFlight.
 - EAS Update: `expo-updates` with a channel per profile and `runtimeVersion: {policy: "fingerprint"}`, so JS-only changes ship as
   updates and a native change makes a new build.
-- The app is not part of the desktop release (changesets); it versions on its own.
+- The iPhone app has its own version. After a successful desktop release build, the [release workflow](../.github/workflows/release.yml)
+  calls the [iOS workflow](../.github/workflows/ios.yml) to build and submit to TestFlight.
 
 ## Desktop: Dorks Cloud
 
