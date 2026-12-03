@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import type { DorkState } from '@dorks/shared'
+import { cn } from '@dorks/ui/cn'
 import { DORKS_MARK_PATH } from '@dorks/ui/logo'
 
 export type DorkIconState = 'working' | 'awake' | 'asleep' | 'attention' | 'error'
@@ -11,7 +12,7 @@ type Fill = { color: string; opacity?: number; tone: string }
 
 /** The still mark with no status (the nerd mark in the mode menu): a light grey, the foreground colour at one opacity. */
 const GREY: Fill = { color: 'currentColor', opacity: 0.32, tone: 'text-foreground' }
-/** Working: blue means only this. */
+/** The working mark uses a brighter blue. */
 export const WORKING_COLOR = '#0e6fff'
 const BLUE: Fill = { color: WORKING_COLOR, tone: '' }
 /** Waiting on the owner: their permission or answer (attention), or their next message (awake). */
@@ -121,5 +122,5 @@ export function DorkIcon({
  * colour of the status mark, so a chat that waits and one that works never read alike.
  */
 export function UnreadDot({ className }: { className?: string }) {
-  return <span role="img" aria-label="Unread" data-unread className={`size-1.5 shrink-0 rounded-full bg-foreground ${className ?? ''}`} />
+  return <span role="img" aria-label="Unread" data-unread className={cn('size-1.5 shrink-0 rounded-full bg-foreground', className)} />
 }

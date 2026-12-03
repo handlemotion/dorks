@@ -277,7 +277,7 @@ function RowText({ title, starter, unread }: { title: string; starter?: Chat['cr
     <>
       <span className="min-w-0 flex-1 truncate">{title}</span>
       {starter && <PersonAvatar person={starter} size="xs" />}
-      {unread && <UnreadDot />}
+      {unread && <UnreadDot className="bg-(--app-sidebar-unread)" />}
     </>
   )
 }

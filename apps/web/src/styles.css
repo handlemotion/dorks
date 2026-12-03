@@ -58,6 +58,7 @@
   --app-sidebar-selection: #ffffff;
   --app-sidebar-hover: rgb(255 255 255 / 54%);
   --app-sidebar-nerd-badge: #d3d3d1;
+  --app-sidebar-unread: var(--brand);
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
@@ -67,6 +68,7 @@
   --app-sidebar-selection: #414141;
   --app-sidebar-hover: rgb(255 255 255 / 8%);
   --app-sidebar-nerd-badge: #505050;
+  --app-sidebar-unread: var(--link);
   --muted-foreground: #b6b6b6;
 }
 
