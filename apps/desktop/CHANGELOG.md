@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.32.1
+
+### Patch Changes
+
+- [#587](https://github.com/handlemotion/dorks/pull/587) [`b766807`](https://github.com/handlemotion/dorks/commit/b76680721946e756464f3e012f73402c82c261e7) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Local Claude sessions work without signing in to Claude Code on your Mac: when `claude` there is signed out, they use your workspace's Claude sign-in.
+
+- [#588](https://github.com/handlemotion/dorks/pull/588) [`fbb78a5`](https://github.com/handlemotion/dorks/commit/fbb78a59b46334786e7a5dcbcd654ddc16665d80) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The docked sidebar's glass now reaches the page, so the dark line down its edge is gone, and it blurs what's behind the window a little less.
+
+- [#585](https://github.com/handlemotion/dorks/pull/585) [`1d2cad7`](https://github.com/handlemotion/dorks/commit/1d2cad7369e5d206caeed079afe466ab6c73b3e6) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents no longer say they will stop hearing about a PR once it merges: they still get its deploy and ship-failure events.
+
+- [#581](https://github.com/handlemotion/dorks/pull/581) [`ebf7dfd`](https://github.com/handlemotion/dorks/commit/ebf7dfd2a8839330c318080075b0f6b809cf5276) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Dorks uses far less CPU while chats work: the working icon animates on the GPU, and every looping animation pauses while the window is in the background.
+
+- [#586](https://github.com/handlemotion/dorks/pull/586) [`98b03f7`](https://github.com/handlemotion/dorks/commit/98b03f77a88d6ec9fc79f5b8fd3da871527334f6) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents no longer hit an invalid GitHub token mid-push: a box checks its token with GitHub before git or gh use it and swaps in a fresh one when GitHub has revoked it.
+
 ## 0.32.0
 
 ### Minor Changes
