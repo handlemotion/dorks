@@ -59,12 +59,14 @@ gets the team's again.
   to Claude Code as `CLAUDE_CODE_OAUTH_TOKEN` without writing it to disk.
 - **Codex (ChatGPT)**: **Sign in with ChatGPT** runs Codex's own sign-in (`codex app-server`, `account/login/start`) in a short-lived
   sandbox from the base snapshot (`apps/cloud/src/runtime/codex.ts`). Codex's redirect goes to `127.0.0.1:1455` inside that sandbox,
-  so the person pastes the address their browser ended on and the Worker relays it. The Worker keeps the saved sign-in (`CODEX_AUTH_JSON`)
+  which the person's browser cannot reach. In the Mac app the companion listens on that port on the Mac while the sign-in waits and hands
+  the address the browser lands on to the Worker itself (`apps/server/src/services/signInCatcher.ts`); from a browser elsewhere the person
+  pastes it. The Worker relays it to the sandbox. The Worker keeps the saved sign-in (`CODEX_AUTH_JSON`)
   and lists the plan's models. A session never gets the refresh token: `configure` carries a current access token (`codexAuth`), which
   the bridge gives Codex with `chatgptAuthTokens`, in memory only; when Codex reports it refused, the bridge's `codex_token` op gets a
   fresh one, refreshed by the Worker one org at a time.
-- **Antigravity (Gemini)**: **Sign in with Google** runs agy's own sign-in (`agy acp`'s `authenticate`) the same way, in a sandbox, with a
-  pasted address (`apps/cloud/src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A Google sign-in is one
+- **Antigravity (Gemini)**: **Sign in with Google** runs agy's own sign-in (`agy acp`'s `authenticate`) the same way, in a sandbox, with the
+  same localhost redirect (`apps/cloud/src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A Google sign-in is one
   person's entitlement, which Antigravity's terms (clause 6) do not let anyone share or pool: it is saved only in that person's personal
   workspace, reaches only the Antigravity sessions they start (in any workspace, never another agent's environment) and is read only by
   the unmodified `agy`. Dorks never calls Google with it. A team's `GEMINI_API_KEY` variable serves members without a sign-in. The bridge drives `agy` over its Agent

@@ -1507,11 +1507,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     [
-      // Like apps/server's Antigravity sign-in: Google's page "approves" a few seconds after its link is handed out.
+      // Like the Worker's Antigravity sign-in (`remote`), which the Mac app's companion finishes when Google redirects to localhost: Google's
+      // page "approves" a few seconds after its link is handed out.
       "POST /api/antigravity/sign-in",
       ({ res }) => {
         if (settings.antigravityToken) return json(res, 200, { antigravitySignIn: null });
-        settings.antigravitySignIn = { state: "signing_in", url: "https://accounts.google.com/o/oauth2/auth?mock=1" };
+        settings.antigravitySignIn = { state: "signing_in", remote: true, url: "https://accounts.google.com/o/oauth2/auth?mock=1" };
         broadcast({ t: "settings" });
         const t = setTimeout(() => {
           timers.delete(t);

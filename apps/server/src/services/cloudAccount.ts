@@ -1,5 +1,6 @@
 import { decodeCloudOrg, decodeCloudOrgs, decodeCloudServer, type CloudAccount, type CloudOrg, type CloudPlaces, type CloudSession, type CloudStatus, type CloudUser } from "@dorks/shared";
 import { phoneLink } from "./phoneLink";
+import { catchSignIn } from "./signInCatcher";
 import { localOwner } from "./team";
 import { fail, OWNER, touch, type App } from "../app";
 import { aad } from "../lib/aad";
@@ -319,7 +320,15 @@ export const cloudAccount = {
     if (/^[\w-]{1,128}$/.test(orgId) && req.method === "GET" && rest === "entitlements") return relay(app, `/v1/orgs/${id}/entitlements`, req);
     if (/^[\w-]{1,128}$/.test(orgId) && req.method === "POST" && /^billing\/(portal|checkout)$/.test(rest)) return relay(app, `/v1/billing/orgs/${id}/${rest.slice("billing/".length)}`, req);
     if (!/^[\w-]{1,128}$/.test(orgId) || !/^(api|realtime)\/[\w./-]*$/.test(rest) || /(^|\/)\.\.?(\/|$)|\/\//.test(rest)) fail("invalid", "Not an organization path");
-    return relay(app, rest.startsWith("realtime/") ? `/v1/realtime/orgs/${id}/${rest.slice("realtime/".length)}` : `/v1/orgs/${id}/${rest}`, req);
+    if (rest.startsWith("realtime/")) return relay(app, `/v1/realtime/orgs/${id}/${rest.slice("realtime/".length)}`, req);
+    const search = new URL(req.url).search;
+    const res = await relay(app, `/v1/orgs/${id}/${rest}`, req);
+    // A CLI sign-in's consent page redirects to localhost: this computer's browser lands here, not on the paste (services/signInCatcher.ts).
+    if (req.method === "POST")
+      await catchSignIn(rest, res, (url) =>
+        cloudAccount.request(app, `/v1/orgs/${id}/${rest}/finish${search}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }),
+      );
+    return res;
   },
 };
 
