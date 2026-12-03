@@ -12,7 +12,6 @@ import {
   type WorkingChanges,
 } from "@dorks/shared";
 import type { DorksClient, ConnectionState } from "./client.ts";
-import type { EventsState } from "./events.ts";
 import type { QueryState, Store } from "./store.ts";
 import type {
   AutomationRunView,
@@ -248,10 +247,10 @@ export function useComments(dorkId: string): CommentView[] | undefined {
   return useStore(useDorksClient().comments(dorkId)).data;
 }
 
-export function useDorkEvents(dorkId: string): EventsState & { loadMore: () => void; send: (text: string) => Promise<void> } {
+export function useDorkEvents(dorkId: string) {
   const feed = useDorksClient().events(dorkId);
   const state = useStore(feed);
-  return { ...state, loadMore: () => feed.loadMore(), send: (text) => feed.send(text) };
+  return { ...state, loadMore: () => feed.loadMore(), send: (text: string) => feed.send(text), answerQuestion: feed.answerQuestion.bind(feed) };
 }
 
 export const errorMessage = (e: unknown) => toAppError(e).message;

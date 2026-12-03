@@ -1,6 +1,7 @@
 import {
   appError,
   type AppError,
+  type QuestionSubmission,
   type AppErrorCode,
   type AutomationInput,
   type AutomationRunView,
@@ -187,6 +188,7 @@ export function createApi(config: ApiConfig) {
     setDorkPeople: (id: string, people: Person[]) => request<object>("PATCH", dork(id), { people }),
     deleteDork: (id: string) => request<object>("DELETE", dork(id)),
     sendMessage: (id: string, text: string) => request<object>("POST", `${dork(id)}/messages`, { text }),
+    answerQuestion: (id: string, questionResponse: QuestionSubmission) => request<object>("POST", `${dork(id)}/messages`, { questionResponse }),
     /** Queues a message for when the current turn ends; sent at once (`queued: false`) when no turn is running. */
     queueMessage: (id: string, text: string) => request<{ queued: boolean }>("POST", `${dork(id)}/queue`, { text }),
     /** Puts the queue in this order (ids of queued messages); see PUT /api/dorks/:id/queue. */

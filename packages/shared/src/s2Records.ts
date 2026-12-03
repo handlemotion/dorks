@@ -16,6 +16,7 @@
 // none: then nothing is written for it). "cmd" bodies are the command as the Worker appended it; "ret" bodies are
 // {id, ok, result} or {id, ok: false, error}. Records written by s2 itself (fence, trim) are command records; readers skip them.
 
+import { questionResponse } from "./questions.ts";
 import type { ClientEvent } from "./events.ts";
 
 export type AppendRecord = { headers?: [string, string][]; body?: string; timestamp?: number };
@@ -152,8 +153,12 @@ export function transcriptEvents(dorkId: string, item: SessionItem): ClientEvent
   const seq = item.seq * SEQ_PER_RECORD;
   const ts = item.timestamp;
   if (item.kind === "command") {
+    const frame = value as { t?: unknown; text?: unknown; response?: unknown; by?: { id?: unknown; name?: unknown } } | null;
+    if (frame?.t === "notify" && item.by === "question") {
+      const response = questionResponse.safeParse(frame.response);
+      return response.success ? [{ ...response.data, type: "question_responded", seq, dorkId, ts }] : [];
+    }
     // A person's message is the command echo. Other commands do not produce transcript rows.
-    const frame = value as { t?: unknown; text?: unknown; by?: { id?: unknown; name?: unknown } } | null;
     if (frame?.t !== "user_message" || typeof frame.text !== "string") return [];
     const by = frame.by && typeof frame.by.id === "string" ? { id: frame.by.id, name: typeof frame.by.name === "string" ? frame.by.name : "" } : undefined;
     return [{ type: "user_message", text: frame.text, ...(by ? { by } : {}), seq, dorkId, ts }];
