@@ -183,6 +183,8 @@ export function SessionThread({ id }: { id: string }) {
         scrollEnabled={false}
         bounces={false}
         keyboardDisplayRequiresUserAction
+        // No form-assist bar (arrows and check) above the keyboard: the thread has one field.
+        hideKeyboardAccessoryView
         injectedJavaScriptBeforeContentLoaded={`window.__DORKS_PHONE__=${JSON.stringify(config)};true;`}
         onMessage={onMessage}
         onShouldStartLoadWithRequest={(request) => {
