@@ -166,7 +166,7 @@ pub fn set_theme(app: &AppHandle, theme: WindowTheme) -> Result<(), String> {
     Ok(())
 }
 
-/// The `set_sidebar_width` command: the docked Sessions sidebar's width in points, 0 while none shows. The glass behind the webview
+/// The `set_sidebar_width` command: the docked sidebar's width in points, 0 while none shows. The glass behind the webview
 /// takes exactly that column, so the sidebar's clear page pixels sit on it. Main thread.
 pub fn set_sidebar_width(app: &AppHandle, width: f64) {
     if let Some(window) = app.get_webview_window("main") {

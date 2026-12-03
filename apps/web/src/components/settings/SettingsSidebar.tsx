@@ -1,51 +1,39 @@
 import { Link, useCanGoBack, useLocation, useRouter } from '@tanstack/react-router'
 import { ChevronLeftIcon } from 'lucide-react'
-import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
-import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
+import { SidebarShell } from '../SidebarShell'
 import { SIDEBAR_ROW, SIDEBAR_SECTION } from '../sidebarChrome'
-import { useRowHover } from '../useRowHover'
 import { PAGES, pageShows, useSettingsWhere, type SettingsPageDef } from './pages'
 
 /**
- * The sidebar while in settings, after Omni's: it takes the app sidebar's place with the same chrome (48px title bar, 30px rows under
- * one springing hover fill), Back to app at the top, then the pages under Personal and Workspace: only those that work where the app is.
+ * The sidebar while in settings, after Omni's: the app sidebar's shell (SidebarShell: its title bar, fill, hover and, in the Mac app, its
+ * glass) listing settings instead of sessions. Back to app at the top, then the pages under Personal and Workspace: only those that work where the app is.
  * Moving between settings pages replaces the history entry, so Back to app (and the title bar's Back) returns to where the app was.
  */
 export function SettingsSidebar() {
-  const { isMobile } = useSidebar()
-  const hover = useRowHover()
   const router = useRouter()
   const canGoBack = useCanGoBack()
   const where = useSettingsWhere()
   const shown = PAGES.filter((p) => pageShows(p, where))
   return (
-    <Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className={isMobile ? undefined : 'h-full w-full'}>
-      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">
-        <div data-tauri-drag-region className="h-12 shrink-0" />
-        <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5">
-          <FluidHoverHighlight className="z-0 rounded-md bg-foreground/5" rect={hover.rect} session={hover.session} />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-y-none">
-            <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5">
-              <Link
-                to="/dorks"
-                search={{}}
-                className={SIDEBAR_ROW}
-                onClick={(e) => {
-                  if (!canGoBack) return
-                  e.preventDefault()
-                  router.history.back()
-                }}
-              >
-                <ChevronLeftIcon />
-                Back to app
-              </Link>
-            </nav>
-            <Group label="Personal" pages={shown.filter((p) => p.group === 'personal')} />
-            <Group label="Workspace" pages={shown.filter((p) => p.group === 'workspace')} />
-          </div>
-        </div>
-      </div>
-    </Sidebar>
+    <SidebarShell>
+      <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5">
+        <Link
+          to="/dorks"
+          search={{}}
+          className={SIDEBAR_ROW}
+          onClick={(e) => {
+            if (!canGoBack) return
+            e.preventDefault()
+            router.history.back()
+          }}
+        >
+          <ChevronLeftIcon />
+          Back to app
+        </Link>
+      </nav>
+      <Group label="Personal" pages={shown.filter((p) => p.group === 'personal')} />
+      <Group label="Workspace" pages={shown.filter((p) => p.group === 'workspace')} />
+    </SidebarShell>
   )
 }
 
