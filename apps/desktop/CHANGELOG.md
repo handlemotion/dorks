@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.36.0
+
+### Minor Changes
+
+- [#669](https://github.com/handlemotion/dorks/pull/669) [`b9fb420`](https://github.com/handlemotion/dorks/commit/b9fb4208b4118f112a8dfee7d23f0119d1c636da) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Verification now boots one candidate so agents can exercise the change directly, including writes against isolated data. The verification stack shows startup progress and what the agent observed.
+
+### Patch Changes
+
+- [#661](https://github.com/handlemotion/dorks/pull/661) [`d8865a8`](https://github.com/handlemotion/dorks/commit/d8865a88a0937782ee9f85f6ac144b413ae6cc7b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Long final replies can now be shortened in OpenCode and Antigravity chats, with the full reply still available.
+
+- [#658](https://github.com/handlemotion/dorks/pull/658) [`da9ca73`](https://github.com/handlemotion/dorks/commit/da9ca731de1fca049e97e94387dc86ead195b4bb) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Stopped chats now fold earlier messages and tool activity under “Worked for,” keeping the last assistant message and stop status visible.
+
+- [#664](https://github.com/handlemotion/dorks/pull/664) [`1eecbc6`](https://github.com/handlemotion/dorks/commit/1eecbc65bf8cceca415aae78e395be5ea988084c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Question cards can accept multiple choices when the agent allows it. Card responses appear as question activity in the transcript and resume the agent through a notification.
+
+- [#662](https://github.com/handlemotion/dorks/pull/662) [`b20f958`](https://github.com/handlemotion/dorks/commit/b20f9581481dd31a2c4a3c32af1cde0ba8e557db) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Chat details opens at 584px when space allows. Drag the divider to adjust it or click it to restore the default.
+
+- [#666](https://github.com/handlemotion/dorks/pull/666) [`04aab6f`](https://github.com/handlemotion/dorks/commit/04aab6f23e0b7951fd0f0da4c0c2f1bdc79eb53a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The verification gate asks for screenshots when they can demonstrate a presentation change. Agents verify bridge and other runtime behavior by exercising it directly.
+
 ## 0.35.3
 
 ### Patch Changes
