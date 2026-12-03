@@ -64,12 +64,12 @@ export function useWide() {
  * The chat and, when given and the window is wide, Chat details beside it in a resizable split (react-resizable-panels, through
  * shadcn's Resizable). The split is remembered. The divider is Chat details' own full-height hairline; the handle sits on it.
  */
-const DETAILS_WIDTH = 420
+const DETAILS_WIDTH = 560
 
 export function ChatSplit({ details, children }: { details?: ReactNode; children: ReactNode }) {
   const wide = useWide()
-  // v6 saved the old default alongside custom widths. Start the new split from its new default.
-  const layout = useDefaultLayout({ id: 'dorks.chat-split.v7', storage: localStorage })
+  // Start from the wider default because v7 stored the narrow default alongside custom widths.
+  const layout = useDefaultLayout({ id: 'dorks.chat-split.v8', storage: localStorage })
   const panel = usePanelRef()
   if (!details || !wide) return <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
   return (

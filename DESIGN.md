@@ -47,7 +47,7 @@ Rules that tooling enforces live in `AGENTS.md` and `packages/ui/README.md`; thi
   status links with names on hover and focus, ending in a dashed, unfilled plus circle that starts a new one (five of them while
   there are none); sessions follow, grouped by build and repository, and a right-click on a group header holds New session,
   All sessions, Archived sessions and Customize sidebar.
-- **Chat:** `ChatSplit` puts the chat and Chat details side by side (details 420px by default, chat takes the remaining space, both at least 360px; on window resize the sidebar and details keep their widths where space allows, and the chat absorbs the change; a click on the handle snaps details back to 420px). Details
+- **Chat:** `ChatSplit` puts the chat and Chat details side by side (details 560px by default, chat takes the remaining space, both at least 360px; on window resize the sidebar and details keep their widths where space allows, and the chat absorbs the change; a click on the handle snaps details back to 560px). Details
   run the full height, flush to the window's right edge, with no card or outer border: one full-height hairline (`border-l`) separates
   them from the chat, and the resize handle sits on it. Details hide below `lg`.
 - **Chat details tabs** work like a browser's: an open-tabs strip (Progress, Artifacts, Changes (the local diff, before any PR),
