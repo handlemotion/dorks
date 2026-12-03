@@ -13,8 +13,8 @@ import { SettingsDialogHeader } from './kit/dialog'
 
 /**
  * A personal workspace connects its own subscriptions. A team has two kinds (dorks-cloud src/runtime/agentAccounts.ts): the team's,
- * Claude Code and Codex, which owners and admins connect for everyone; and each member's own, every agent, the same as in their
- * personal workspace. Each member picks which one their sessions use for Claude Code and Codex.
+ * Claude Code and Codex, which owners and admins connect for everyone; and each member's own Claude Code, Codex and Devin, the same as
+ * in their personal workspace. Antigravity runs a team's sessions on its Gemini API key only. Each member picks which one their sessions use for Claude Code and Codex.
  */
 export function ConnectionsPage({ settings }: { settings: Settings }) {
   if (settings.accounts) return <TeamConnections settings={settings} accounts={settings.accounts} />
@@ -69,9 +69,9 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
   )
 }
 
-/** Every agent's sign-in in one place: a personal workspace's, or a team member's own (`account="personal"`). */
+/** Every agent's sign-in in one place: a personal workspace's, or a team member's own (`account="personal"`: no Antigravity). */
 function OwnAccounts({ settings, own, account }: { settings: Settings; own: AgentAccounts['own'] | Settings; account?: AccountScope }) {
-  const view = { ...settings, ...own }
+  const view: Settings = { ...settings, ...own }
   return (
     <>
       <Account name="Claude Code" provider="claude" connected={!!own.claudeToken}>
@@ -80,9 +80,12 @@ function OwnAccounts({ settings, own, account }: { settings: Settings; own: Agen
       <Account name="Codex" provider="codex" connected={!!own.codexAccount} email={own.codexAccount?.email}>
         <CodexSignIn settings={view} signOut account={account} />
       </Account>
-      <Account name="Antigravity" provider="antigravity" connected={!!own.antigravityToken}>
-        <AntigravitySignIn settings={view} signOut account={account} />
-      </Account>
+      {/* A Google sign-in is one person's: a team runs Antigravity on its Gemini API key, so only a personal workspace offers it. */}
+      {!account && settings.antigravityAvailable !== false && (
+        <Account name="Antigravity" provider="antigravity" connected={!!view.antigravityToken}>
+          <AntigravitySignIn settings={view} signOut />
+        </Account>
+      )}
       {(account || settings.devinAvailable) && (
         <Account name="Devin" provider="devin" connected={!!own.devinReady}>
           <DevinSignIn connected={!!own.devinReady} account={account} />

@@ -1,15 +1,14 @@
 // Whose subscription signs a cloud session's agent in. A personal workspace uses its own connections. A team has two kinds:
 // - shared: Claude Code and Codex connected by an owner or admin, as the team's org secrets, for every member's sessions;
-// - personal: each member's own, which are the connections saved in that member's personal workspace (every agent).
-// For Claude Code and Codex each member picks which one their sessions use (member_agent_accounts, migration 0049). Antigravity's
-// Google sign-in and Devin's login are one person's and are never shared: a team session uses its starter's (Antigravity falls back
-// to the team's GEMINI_API_KEY). A session keeps the member it runs for in runtime_sessions.account_user_id (its starter, or the
+// - personal: each member's own Claude Code, Codex and Devin, which are the connections saved in that member's personal workspace.
+// For Claude Code and Codex each member picks which one their sessions use (member_agent_accounts, migration 0049). Devin's login is
+// one person's and never shared: a team session uses its starter's. Antigravity never runs a team session on anyone's Google sign-in
+// (src/runtime/antigravity.ts): a team runs it on its own GEMINI_API_KEY only. A session keeps the member it runs for in runtime_sessions.account_user_id (its starter, or the
 // starter of the session that started it; null for an automation's, which uses the team's), and its bridge's configure reads the
 // agent's credentials from the org credentialOrg names. A member who has left the team gets the team's again.
 import { personalOwner } from "../github/member";
 import { personalOrgId } from "../personal-org";
 import { workspaceRole } from "../teams";
-import { ANTIGRAVITY_TOKEN } from "./antigravity";
 import { CODEX_AUTH } from "./codex";
 import type { RuntimeEnv } from "./env";
 import { getSecret, secretNames, SecretsUnavailable } from "./secrets";
@@ -63,13 +62,14 @@ export async function ownSignInValues(env: RuntimeEnv, orgId: string, userId: st
   const values = await Promise.all(OWN_SIGN_INS.map((n) => getSecret(env, own, n).catch(() => undefined)));
   return values.filter((v): v is string => !!v);
 }
-const OWN_SIGN_INS = ["CLAUDE_CODE_OAUTH_TOKEN", CODEX_AUTH, ANTIGRAVITY_TOKEN, DEVIN_CREDENTIALS];
+const OWN_SIGN_INS = ["CLAUDE_CODE_OAUTH_TOKEN", CODEX_AUTH, DEVIN_CREDENTIALS];
 
 export async function credentialOrg(env: RuntimeEnv, orgId: string, userId: string | null, agent: Agent): Promise<string | null> {
   if (await personalOwner(env, orgId)) return orgId;
+  // A team's Antigravity runs on the team's Gemini API key, never a member's Google sign-in.
+  if (agent === "antigravity") return orgId;
   if (!userId || !(await workspaceRole(env, orgId, userId))) return agent === "devin" ? null : orgId;
   const own = await ownWorkspace(env, userId);
   if (agent === "devin") return own;
-  if (agent === "antigravity") return own && (await namesOf(env, own)).has(ANTIGRAVITY_TOKEN) ? own : orgId;
   return (await sourcesFor(env, orgId, userId))[agent] === "personal" ? own : orgId;
 }

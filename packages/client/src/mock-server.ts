@@ -403,7 +403,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   if (opts.me?.kind === "member" && opts.me.plan === "teams")
     settings.accounts = {
       team: { claudeToken: true, codexAccount: { email: "team@example.com", plan: "team" }, codexSignIn: null },
-      own: { claudeToken: false, codexAccount: null, codexSignIn: { state: "signed_out" }, antigravityToken: false, antigravitySignIn: { state: "signed_out" }, devinReady: false },
+      own: { claudeToken: false, codexAccount: null, codexSignIn: { state: "signed_out" }, devinReady: false },
       use: { claude: "shared", codex: "shared" },
     };
   /** The agent fields a team member's sessions use, from `accounts` (dorks-cloud src/runtime/settings.ts teamAgents). */
@@ -416,9 +416,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       codexAccount: codex.codexAccount,
       codexSignIn: codex.codexSignIn,
       devinReady: a.own.devinReady,
-      antigravityToken: a.own.antigravityToken,
-      antigravityReady: a.own.antigravityToken,
-      antigravitySignIn: a.own.antigravitySignIn,
+      // A team runs Antigravity on its Gemini API key only, never a member's Google sign-in.
+      antigravityAvailable: false,
+      antigravityToken: false,
+      antigravitySignIn: null,
     });
   };
   syncAccounts();
@@ -1432,10 +1433,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (a && account === "personal") {
       if (typeof body.claudeToken === "string") a.own.claudeToken = body.claudeToken !== "";
       if (typeof body.devinCredentials === "string") a.own.devinReady = !!body.devinCredentials.trim();
-      if (typeof body.antigravityToken === "string") {
-        a.own.antigravityToken = body.antigravityToken !== "";
-        a.own.antigravitySignIn = a.own.antigravityToken ? null : { state: "signed_out" };
-      }
       syncAccounts();
       return null;
     }

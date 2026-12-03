@@ -47,10 +47,10 @@ session's bridge, in `configure`
 
 **Team and personal subscriptions** (`apps/cloud/src/runtime/agentAccounts.ts`). A personal workspace's sign-ins are its owner's own. A
 team holds shared subscriptions for Claude Code and Codex, connected by an owner or admin as the team's org secrets. Each member also
-has their own, which are their personal workspace's sign-ins, for every agent; Settings › Connections in a team signs them in and out
-with the same routes plus `?account=personal`, and runs the sign-in's sandbox on the team's Boat. For Claude Code and Codex each member
-picks which one their sessions use (`PUT /api/agent-accounts`; unset: the team's when it has one, else their own). Antigravity's Google
-sign-in and Devin's login are always the member's own. A session keeps the member it runs for (`runtime_sessions.account_user_id`: its
+has their own Claude Code, Codex and Devin, which are their personal workspace's sign-ins; Settings › Connections in a team signs them in
+and out with the same routes plus `?account=personal`, and runs the sign-in's sandbox on the team's Boat. For Claude Code and Codex each
+member picks which one their sessions use (`PUT /api/agent-accounts`; unset: the team's when it has one, else their own). Devin's login
+is always the member's own. Antigravity never runs a team session on anyone's Google sign-in: a team runs it on its `GEMINI_API_KEY`. A session keeps the member it runs for (`runtime_sessions.account_user_id`: its
 starter, or the starter of the session that started it; none for an automation's, which uses the team's), and `configure` reads each
 sign-in from the team or from that member's personal workspace, never falling back from one to the other. A member who leaves the team
 gets the team's again.
@@ -65,9 +65,9 @@ gets the team's again.
   fresh one, refreshed by the Worker one org at a time.
 - **Antigravity (Gemini)**: **Sign in with Google** runs agy's own sign-in (`agy acp`'s `authenticate`) the same way, in a sandbox, with a
   pasted address (`apps/cloud/src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A Google sign-in is one
-  person's entitlement, which Antigravity's terms (clause 6) do not let anyone share or pool: it is saved only in that person's personal
-  workspace, reaches only the Antigravity sessions they start (in any workspace, never another agent's environment) and is read only by
-  the unmodified `agy`. Dorks never calls Google with it. A team's `GEMINI_API_KEY` variable serves members without a sign-in. The bridge drives `agy` over its Agent
+  person's entitlement, which Antigravity's terms (clause 6) do not let anyone share or pool: it is offered only in a personal workspace,
+  reaches only that person's Antigravity sessions there (never a team's session, never another agent's environment) and is read only by
+  the unmodified `agy`. Dorks never calls Google with it. A team runs Antigravity on a `GEMINI_API_KEY` variable instead. The bridge drives `agy` over its Agent
   Client Protocol server (`agy acp`, as an editor does; [infra/bridge/src/antigravity.ts](../infra/bridge/src/antigravity.ts)); the title
   uses its headless `agy -p`.
 

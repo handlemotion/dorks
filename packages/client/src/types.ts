@@ -170,8 +170,6 @@ export interface AgentAccounts {
     claudeToken: boolean;
     codexAccount: Settings["codexAccount"];
     codexSignIn: CodexSignIn | null;
-    antigravityToken: boolean;
-    antigravitySignIn: AntigravitySignIn | null;
     devinReady: boolean;
   };
   use: { claude: AgentSource; codex: AgentSource };
@@ -182,7 +180,10 @@ export interface Settings {
   claudeToken: boolean;
   /** Antigravity is signed in with Google (agy's token, stored encrypted). */
   antigravityToken?: boolean;
-  /** Antigravity's Google sign-in is offered. False only on older Workers, where a team ran Antigravity on a Gemini API key alone. Absent: offered. */
+  /**
+   * Antigravity's Google sign-in is offered: a personal workspace, since a sign-in is one person's and Antigravity's terms forbid
+   * sharing it. False in a team, which runs Antigravity on a Gemini API key. Absent: offered.
+   */
   antigravityAvailable?: boolean;
   /** Devin is offered (a cloud workspace: the reader's own login). Ready means the reader has a CLI sign-in saved. */
   devinAvailable?: boolean;
@@ -201,7 +202,7 @@ export interface Settings {
   codexModels?: AgentModelChoice[];
   /**
    * A team on the Worker. Its shared subscriptions (Claude Code and Codex, connected by an owner or admin), the reader's own (their
-   * personal workspace's connections, every agent), and which one the reader's sessions use for each shared agent. The agent fields
+   * personal workspace's Claude Code, Codex and Devin; never Antigravity, which a team runs on its Gemini API key), and which one the reader's sessions use for each shared agent. The agent fields
    * above are what the reader's sessions use. Absent in a personal workspace, which has only its own.
    */
   accounts?: AgentAccounts;

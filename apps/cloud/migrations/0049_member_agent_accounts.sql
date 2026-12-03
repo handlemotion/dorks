@@ -14,5 +14,4 @@ alter table runtime_sessions add column account_user_id text;
 -- A member's own sign-in, started from a team's Settings, runs its sandbox on that team's Boat (their personal workspace may have
 -- none) and saves into their personal workspace: the Boat each attempt's sandbox is on. Null: the sign-in's own workspace.
 alter table codex_sign_ins add column boat_org text;
-alter table antigravity_sign_ins add column boat_org text;
 alter table devin_sign_ins add column boat_org text;

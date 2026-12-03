@@ -971,17 +971,17 @@ export class DorksClient {
       this.invalidate("settings");
     },
     /** Starts Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts); resolves with its state, including Google's link. */
-    signInAntigravity: async (account?: AccountScope) => {
+    signInAntigravity: async () => {
       try {
-        return (await this.api.signInAntigravity(account)).antigravitySignIn;
+        return (await this.api.signInAntigravity()).antigravitySignIn;
       } finally {
         this.invalidate("settings");
       }
     },
     /** For a browser on another computer: the address the Google sign-in ended on, finished on the server's computer. */
-    finishAntigravitySignIn: async (url: string, account?: AccountScope) => {
+    finishAntigravitySignIn: async (url: string) => {
       try {
-        return (await this.api.finishAntigravitySignIn(url, account)).antigravitySignIn;
+        return (await this.api.finishAntigravitySignIn(url)).antigravitySignIn;
       } finally {
         this.invalidate("settings");
       }

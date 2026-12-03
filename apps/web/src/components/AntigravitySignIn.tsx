@@ -84,8 +84,8 @@ function SignInButton({ label, disabled, onClick, error }: { label: string; disa
   )
 }
 
-/** Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts); `account="personal"`: the reader's own, from a team. */
-export function AntigravitySignIn({ settings, signOut, account }: { settings: Settings; signOut?: boolean; account?: AccountScope }) {
+/** Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts). */
+export function AntigravitySignIn({ settings, signOut }: { settings: Settings; signOut?: boolean }) {
   const { actions } = useDorksClient()
   return (
     <CliSignIn
@@ -94,9 +94,9 @@ export function AntigravitySignIn({ settings, signOut, account }: { settings: Se
       label="Sign in with Google"
       installing="Getting the Antigravity CLI…"
       remoteStarting="Starting the Google sign-in…"
-      start={() => actions.signInAntigravity(account)}
-      finish={(url) => actions.finishAntigravitySignIn(url, account)}
-      onSignOut={signOut ? () => actions.updateSettings({ antigravityToken: '' }, account) : undefined}
+      start={actions.signInAntigravity}
+      finish={actions.finishAntigravitySignIn}
+      onSignOut={signOut ? () => actions.updateSettings({ antigravityToken: '' }) : undefined}
     />
   )
 }

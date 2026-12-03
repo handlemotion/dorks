@@ -98,21 +98,21 @@ async function teamAgents(env: RuntimeEnv, orgId: string, userId: string, has: S
     codexAccount: codexFrom.codexAccount,
     codexSignIn: codexFrom.codexSignIn,
     codexModels: codexFrom.codexModels,
-    // Devin and a Google sign-in for Antigravity are always the reader's own; a team's Gemini API key serves anyone without one.
+    // Devin is always the reader's own. Antigravity runs a team's sessions on its Gemini API key only: a Google sign-in is one
+    // person's and never serves a team (src/runtime/antigravity.ts).
     devinAvailable: true,
     devinReady: own.devinReady,
-    antigravityToken: own.antigravityToken,
-    antigravityReady: has.has(GEMINI_API_KEY) || own.antigravityToken,
-    antigravitySignIn: own.antigravitySignIn,
-    antigravityModels: own.antigravityToken ? own.antigravityModels : team.antigravityModels,
+    antigravityAvailable: false,
+    antigravityToken: false,
+    antigravityReady: has.has(GEMINI_API_KEY),
+    antigravitySignIn: null,
+    antigravityModels: team.antigravityModels,
     accounts: {
       team: { claudeToken: team.claudeToken, codexAccount: team.codexAccount, codexSignIn: team.codexSignIn },
       own: {
         claudeToken: own.claudeToken,
         codexAccount: own.codexAccount,
         codexSignIn: own.codexSignIn,
-        antigravityToken: own.antigravityToken,
-        antigravitySignIn: own.antigravitySignIn,
         devinReady: own.devinReady,
       },
       use,
@@ -133,7 +133,7 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
   const has = new Set(names.map((n) => n.name));
   const boatConnected = has.has(BOAT_OAUTH) || has.has("BOAT_API_KEY");
   const mine = await agentConnections(env, orgId, has, !!personal);
-  const agents = personal || !userId ? { ...mine, devinAvailable: !!personal } : await teamAgents(env, orgId, userId, has, mine);
+  const agents = personal || !userId ? { ...mine, devinAvailable: !!personal, antigravityAvailable: !!personal } : await teamAgents(env, orgId, userId, has, mine);
   return {
     ...agents,
     // Every cloud workspace connects its own Boat (Boat's sign-in, or a pasted key).
@@ -257,7 +257,7 @@ const agyFail = (e: unknown) => {
 };
 settingsApi.post("/v1/orgs/:orgId/api/antigravity/sign-in", session, member, async (c) => {
   try {
-    const v = await startSignIn(renv(c), org(c), c.get("userId"), c.req.param("orgId")!);
+    const v = await startSignIn(renv(c), org(c), c.get("userId"));
     await publish(c);
     return c.json({ antigravitySignIn: v });
   } catch (e) {

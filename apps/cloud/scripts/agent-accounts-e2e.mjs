@@ -92,9 +92,10 @@ try {
   assert.equal(s.accounts.team.claudeToken, true);
   assert.equal(s.accounts.own.claudeToken, false);
   assert.equal(s.devinAvailable, true);
-  assert.equal(s.antigravityAvailable, undefined);
+  assert.equal(s.antigravityAvailable, false);
+  assert.equal(s.accounts.own.antigravityToken, undefined);
   assert.equal(s.claudeToken, true);
-  pass("team settings: accounts with team and own, Devin and Antigravity offered", { use: s.accounts.use });
+  pass("team settings: accounts with team and own, Devin offered, Antigravity's Google sign-in not", { use: s.accounts.use });
 
   const denied = await call("PUT", api("/settings"), { token: bob.token, body: { claudeToken: BOB_CLAUDE } });
   assert.equal(denied.status, 403);
@@ -163,6 +164,17 @@ try {
   assert.ok(cfg.devinCredentials.includes("bob-devin"));
   assert.ok(!JSON.stringify(cfg.env).includes("bob-devin"));
   pass("Devin in a team: bob connects his own from the team and his session gets it; alice is not ready");
+
+  // Antigravity: bob's own Google sign-in (his personal workspace's) never serves a team session; only the team's Gemini key does.
+  await ok(call("PUT", api("/settings") + "?account=personal", { token: bob.token, body: { antigravityToken: "bob-google-token" } }), "own agy");
+  assert.equal((await start(bob, "antigravity")).status, 412);
+  await ok(call("PUT", `/v1/orgs/${team}/runtime/secrets/GEMINI_API_KEY`, { token: alice.token, body: { value: "team-gemini" } }), "gemini");
+  const ag = await ok(start(bob, "antigravity"), "antigravity session");
+  cfg = (await ok(configure(ag.id), "configure antigravity")).result;
+  assert.equal(cfg.env.ANTIGRAVITY_OAUTH_TOKEN, undefined);
+  assert.ok(!JSON.stringify(cfg).includes("bob-google-token"));
+  assert.equal(cfg.env.GEMINI_API_KEY, "team-gemini");
+  pass("Antigravity in a team: never a member's Google sign-in, only the team's Gemini key");
 
   // Codex: a member cannot sign the team's in; the own route reaches the sign-in (which needs Boat, absent here).
   const teamCodex = await call("POST", api("/codex/sign-in"), { token: bob.token, body: {} });
