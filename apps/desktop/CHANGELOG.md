@@ -1,5 +1,11 @@
 # @dorks/desktop
 
+## 0.32.2
+
+### Patch Changes
+
+- [#589](https://github.com/handlemotion/dorks/pull/589) [`f77733c`](https://github.com/handlemotion/dorks/commit/f77733ccdb5eb513d48163f94fc7838262c1d884) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The docked sidebar is frosted again: the sharp desktop no longer shows through it.
+
 ## 0.32.1
 
 ### Patch Changes
