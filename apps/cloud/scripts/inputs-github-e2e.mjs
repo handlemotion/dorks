@@ -71,6 +71,7 @@ const HEAD = "c".repeat(40);
 const merges = [];
 const MERGE = "d".repeat(40);
 let mergedAt;
+const recentMerge = new Date(Date.now() - 60_000).toISOString();
 const pr12 = () => ({
   number: 12,
   title: "Widgets v2",
@@ -94,6 +95,18 @@ const gh = createServer((req, res) => {
       if (req.method === "GET" && path === "/repos/acme/widgets/pulls/12") {
         const pr = pr12();
         return json(200, mergedAt ? { ...pr, state: "closed", merged: true, merged_at: mergedAt, merge_commit_sha: MERGE, base: { ref: "main", repo: { default_branch: "main" } } } : pr);
+      }
+      if (req.method === "GET" && ["/repos/acme/widgets/pulls/13", "/repos/acme/widgets/pulls/14"].includes(path)) {
+        const number = Number(path.split("/").at(-1));
+        return json(200, {
+          ...pr12(),
+          number,
+          state: "closed",
+          merged: true,
+          merged_at: number === 13 ? recentMerge : "2020-01-01T00:00:00Z",
+          merge_commit_sha: MERGE,
+          base: { ref: "main", repo: { default_branch: "main" } },
+        });
       }
       if (req.method === "PUT" && path === "/repos/acme/widgets/pulls/12/merge") {
         const b = JSON.parse(body || "{}");
@@ -510,6 +523,20 @@ async function main() {
     otherOrgNotified: false,
   });
   await call("POST", "/api/auth/organization/delete", { token: eve.token, body: { organizationId: evil.id } });
+
+  // A chat can start watching a merge without reading the PR panel or receiving another GitHub webhook.
+  for (let i = 0; i < 2; i++) await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 13, source: "agent" }), "late subscribe");
+  await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 14, source: "agent" }), "historical subscribe");
+  const lateShips = (await asBridge.read(g.streams.commands, { seqNum: 0 })).records
+    .map((r) => JSON.parse(r.body ?? "null"))
+    .filter((b) => b?.t === "note")
+    .flatMap((b) => b.events)
+    .filter((e) => e.type === "ship" && e.ship.number === 13);
+  assert.deepEqual(
+    lateShips.map((e) => [e.ship.status, e.ship.sha]),
+    [["watching", MERGE]],
+  );
+  check("Late PR subscription starts one shipping card", { status: lateShips[0].ship.status });
 
   // --- deleting the session removes its requests, values and subscriptions
   await rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 9 });
