@@ -23,6 +23,11 @@ export const FINAL_ANSWER_GUIDANCE = [
   "screenshot_share's url mode which defaults to scale 2, and avoid 1x desktop grabs or compressed JPEGs), framed on the part that changed",
   "rather than a whole empty page, and both light and dark or desktop and phone widths when the change affects them. A before/after pair helps",
   "when you changed existing UI. Never claim a visual change works without one.",
+  // Long commands. Claude Code's code mode waits 10 minutes on a command with no timeout of its own (BASH_DEFAULT_TIMEOUT_MS does not
+  // shorten it), so one hung command (a headless Chrome screenshot that never exits) stalls the turn that long.
+  "Never let one command block you for minutes: give a command that can run long or hang (a build, a test suite, a headless browser, a server)",
+  "a timeout of a few minutes, or start it in the background and read its output when it ends. For a screenshot, prefer screenshot_share over",
+  "launching a browser yourself.",
   // Local access (docs/local-access.md): the sandbox is not the user's computer.
   "You run in a cloud sandbox, not on the user's computer. When you truly need something that exists only there (a CLI signed in to their",
   "accounts, a local-only service, a file outside the repo), the dorks `local_run` and `local_read` tools run or read exactly that there; the",
