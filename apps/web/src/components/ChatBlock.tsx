@@ -1,3 +1,4 @@
+import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { SessionImage } from './SessionImage'
 import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BoxIcon, ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
@@ -30,6 +31,7 @@ import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
+import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>
@@ -342,12 +344,15 @@ function ToolCall({ block }: { block: ToolBlock }) {
 
 type AnswerRewriteProps = { id: string; rewritten: boolean; full?: boolean; children: ReactNode }
 
-/** Measure the original answer before React replaces its markdown. History loads and manual toggles skip this transition. */
+/** Measure the displayed answer before React replaces its markdown. Mounting history skips the transition. */
 class AnswerRewrite extends Component<AnswerRewriteProps> {
   private element = createRef<HTMLDivElement>()
+  private animations: Animation[] = []
 
   getSnapshotBeforeUpdate(previous: AnswerRewriteProps): number | null {
-    if (previous.rewritten || !this.props.rewritten || this.props.full || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+    const { rewritten, full } = this.props
+    const swapped = rewritten && (previous.rewritten ? previous.full !== full : !full)
+    if (!swapped || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return null
     const answer = this.element.current
     const viewport = answer?.closest('[data-slot="message-scroller-viewport"]')
     if (!answer || !viewport || answer.checkVisibility?.({ contentVisibilityAuto: true, visibilityProperty: true }) === false) return null
@@ -356,25 +361,42 @@ class AnswerRewrite extends Component<AnswerRewriteProps> {
     return before.bottom > Math.max(0, clip.top) && before.top < Math.min(window.innerHeight, clip.bottom) ? before.height : null
   }
 
-  componentDidUpdate(_previous: AnswerRewriteProps, _state: unknown, before: number | null) {
+  componentDidUpdate(previous: AnswerRewriteProps, _state: unknown, before: number | null) {
+    if (previous.rewritten === this.props.rewritten && previous.full === this.props.full) return
+    this.cancelAnimations()
     const answer = this.element.current
     if (before === null || !answer) return
     const after = answer.getBoundingClientRect().height
-    // Keep the new text at its natural size while the space below it closes.
-    if (before > after) {
-      answer.animate([{ minHeight: `${before}px` }, { minHeight: `${after}px` }], {
-        duration: 240,
-        easing: 'cubic-bezier(0.77, 0, 0.175, 1)',
-      })
+    if (before !== after) {
+      this.animations.push(
+        answer.animate(
+          [
+            { height: `${before}px`, overflow: 'clip' },
+            { height: `${after}px`, overflow: 'clip' },
+          ],
+          { duration: 240, easing: 'cubic-bezier(0.77, 0, 0.175, 1)' },
+        ),
+      )
     }
     const prose = answer.querySelectorAll('[data-slot="markdown"] :is(p, li, h1, h2, h3, h4, h5, h6)')
     for (const [index, line] of Array.from(prose).slice(0, 8).entries()) {
-      line.animate([{ color: 'var(--link)' }, {}], {
-        delay: index * 12,
-        duration: 200,
-        easing: 'ease',
-      })
+      this.animations.push(
+        line.animate([{ color: 'var(--link)' }, {}], {
+          delay: index * 12,
+          duration: 200,
+          easing: 'ease',
+        }),
+      )
     }
+  }
+
+  componentWillUnmount() {
+    this.cancelAnimations()
+  }
+
+  private cancelAnimations() {
+    for (const animation of this.animations) animation.cancel()
+    this.animations = []
   }
 
   render() {
@@ -737,6 +759,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
   const [full, setFull] = useState(false)
   const length = useMemo(() => ({ full }), [full])
   const condensed = parts.some((p) => p.answer.some((b) => b.kind === 'assistant' && !b.streaming && b.condensed))
+  const answerLengthLabel = full ? 'Show short answer' : 'Show full answer'
   // The cards go to the deck under the answers, open or folded; a preview's tool line stays in the work.
   const cards = parts.flatMap((p) => [...p.work, ...p.answer]).filter((b) => resultCard(b) !== undefined)
   const show = (blocks: AgentBlock[]) =>
@@ -754,7 +777,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
       <Trace data-testid="turn-worked" className="mt-1.5">
         <TraceCollapsible open={open} onOpenChange={setOpen}>
           {/* A condensed answer's switch shares the line, so the answer below reads to its end with nothing under it. */}
-          <div className="flex min-w-0 items-center gap-4">
+          <div className={`relative flex min-w-0 items-center ${condensed ? 'pr-8' : ''}`}>
             <TraceCollapsibleTrigger>
               {/* Dim at the messages' 14px, like a tool line; not selectable, so copying the thread picks up only what was said. */}
               <TraceLine className="text-(length:--text-message) select-none">
@@ -762,8 +785,12 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
               </TraceLine>
             </TraceCollapsibleTrigger>
             {condensed && (
-              <span data-testid="answer-length" className="flex">
-                <AnswerLengthToggle full={full} onToggle={() => setFull(!full)} />
+              <span data-testid="answer-length" className="absolute inset-y-0 right-0 flex items-center">
+                <Tip label={answerLengthLabel}>
+                  <Button type="button" size="icon-xs" variant="ghost" aria-label={answerLengthLabel} aria-expanded={full} onClick={() => setFull(!full)}>
+                    {full ? <FoldVerticalIcon aria-hidden /> : <UnfoldVerticalIcon aria-hidden />}
+                  </Button>
+                </Tip>
               </span>
             )}
           </div>
