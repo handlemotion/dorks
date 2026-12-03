@@ -63,11 +63,16 @@ export type Patch = {
   command?: { cid: string; body: string; by: string };
   /** A member wrote in the chat: it is read (apps/server's persistUserMessage). */
   read?: boolean;
+  /**
+   * Send now's Stop (api.ts sendFirst): applies only while this queued message is still first, since a turn end that released it
+   * meanwhile already sent it; and it holds nothing, so the stopped turn's end sends it.
+   */
+  sendFirst?: string;
 };
 
-/** The oldest message queued for the end of the current turn (runtime_queued_messages), or null. */
+/** The first message queued for the end of the current turn (runtime_queued_messages, in the queue's order), or null. */
 export const nextQueued = (env: RuntimeEnv, sessionId: string) =>
-  env.DB.prepare("select id, text, by_id, by_name from runtime_queued_messages where session_id = ? order by created_at, rowid limit 1")
+  env.DB.prepare("select id, text, by_id, by_name from runtime_queued_messages where session_id = ? order by position, created_at, rowid limit 1")
     .bind(sessionId)
     .first<{ id: string; text: string; by_id: string | null; by_name: string | null }>();
 
@@ -89,6 +94,7 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     // The queue (apps/server lifecycle/dispatch.ts): a waiting message the machine releases at a turn boundary, unless a Stop holds it.
     // Queueing or taking a message bumps the version, so the one read here is still there if this transition lands.
     const next = await nextQueued(env, id);
+    if (patch.sendFirst !== undefined && next?.id !== patch.sendFirst) return { state: row.state as never, archived: !!row.archived, effects: [] };
     const r = reduce({ state: row.state as never, archived: !!row.archived, hasBox: !!row.box_id, queued, waiting: !!next && !row.queue_hold }, input);
     if (r.rejected) return r;
     const released = r.effects.includes("release_queue") && next ? next : null;
@@ -97,8 +103,9 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
       commands.push(messageCommand(released.text, released.by_id ? { id: released.by_id, name: released.by_name ?? "" } : null));
       queued = true; // the released message is in flight until the bridge acks it
     }
-    // A Stop with messages queued holds them for the turn it stopped; that turn's end lets them go again.
-    const hold = r.effects.includes("interrupt_agent") ? (next ? 1 : 0) : input.t === "turn_idle" && row.state === "working" ? 0 : (row.queue_hold ?? 0);
+    // A Stop with messages queued holds them for the turn it stopped; that turn's end lets them go again. Send now's Stop holds
+    // nothing: the message it put first goes out as soon as the turn ends.
+    const hold = r.effects.includes("interrupt_agent") ? (next && patch.sendFirst === undefined ? 1 : 0) : input.t === "turn_idle" && row.state === "working" ? 0 : (row.queue_hold ?? 0);
     // A finished turn is unread until a member opens the chat (POST /read) or writes in it.
     const replied = input.t === "turn_idle" && row.state === "working" && r.state === "idle";
     const read = !!patch.read || !!released;

@@ -187,6 +187,8 @@ export function createApi(config: ApiConfig) {
     sendMessage: (id: string, text: string) => request<object>("POST", `${dork(id)}/messages`, { text }),
     /** Queues a message for when the current turn ends; sent at once (`queued: false`) when no turn is running. */
     queueMessage: (id: string, text: string) => request<{ queued: boolean }>("POST", `${dork(id)}/queue`, { text }),
+    /** Puts the queue in this order (ids of queued messages); see PUT /api/dorks/:id/queue. */
+    reorderQueue: (id: string, ids: string[]) => request<object>("PUT", `${dork(id)}/queue`, { ids }),
     removeQueued: (id: string, queuedId: string) => request<object>("DELETE", `${dork(id)}/queue/${enc(queuedId)}`),
     sendQueued: (id: string, queuedId: string) => request<object>("POST", `${dork(id)}/queue/${enc(queuedId)}/send`),
     interrupt: (id: string) => request<object>("POST", `${dork(id)}/interrupt`),
