@@ -97,7 +97,8 @@ authenticated session: there is no build id to forge, and no secret value crosse
 Caps: per session, 10 trial runs a day; per build, 5 agent-started image runs a day. Past them the tool tells the agent to ask.
 
 **In the chat** the Worker sends cards through the session's command stream (dorks-cloud `src/runtime/chatCards.ts`): the submitted
-draft (`build_draft`, with the agent's note and the changes; Review and Approve), the decision (`build_decision`, which also reaches the
+draft (`build_draft`, with the agent's note and a diff of what it changes, taken at submission: setup script, repositories, services,
+Verification, variables and size; Review and Approve), the decision (`build_decision`, which also reaches the
 agent as a turn), and a run of the session's build (`build_run`, updated in place at each step). An owner's own runs show on the Builds
 page only.
 
