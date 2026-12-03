@@ -1,13 +1,10 @@
 # Base snapshot
 
-Every cloud session's sandbox starts from a **base snapshot**: Boat's image plus what `boat-install.sh` adds. Dorks builds it on its own
-Boat account from a pinned commit of this repository with dorks-cloud `scripts/cloud-snapshot.mjs`, which uploads this commit's
-bridge bundle (`pnpm --filter @dorks/bridge build`) and `boat-install.sh` to a build sandbox, runs the script, saves the snapshot as
-`dorks-cloud-<commit>-<installer>` and publishes it to teams' Boat accounts through a share code ([docs/boat.md](../../docs/boat.md#base-snapshot)).
-dorks-cloud's `test/runtime/snapshot-pin.test.ts` fails when its pin of this repository moves without a new snapshot. `boat-install.sh` also
-records `DORKS_BUNDLE_ID` (when set) in `/usr/local/share/dorks-bundle-id`.
-
-Devin sessions install a checksum-verified Devin CLI into their box on first use when the image does not already have it.
+Every cloud session's sandbox starts from a **base snapshot**: Boat's image plus what `boat-install.sh` adds. The
+[Cloud release tools](../../apps/cloud/README.md#production-release) build it on Dorks' Boat account from a public workspace commit.
+They upload that commit's bridge bundle and installer to a build sandbox, run the installer, save the snapshot as
+`dorks-cloud-<commit>-<installer>`, and verify that teams can boot from its share. The installer records
+`DORKS_BUNDLE_ID` in `/usr/local/share/dorks-bundle-id` when supplied.
 
 A box runs the bridge its image holds, so a bridge change reaches cloud sessions with the next snapshot. Sandboxes that already exist
 keep their filesystem; only new ones pick up a new snapshot. Local sessions on the Mac do not use it.
@@ -56,5 +53,4 @@ the snapshot is ready so it stops billing.
 ## Bumping a pinned tool
 
 Change the version and the checksum in `boat-install.sh` (`gh` publishes `gh_<v>_checksums.txt`; `gh-stack` publishes none, so hash the
-downloaded binary). The new snapshot is built when dorks-cloud moves its pin to a commit with the change and runs
-`scripts/cloud-snapshot.mjs`, which boots a sandbox from it before it deletes older ones.
+downloaded binary). Prepare and verify a new base snapshot from the updated public commit before synchronizing its configuration.

@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { opsRoutes } from "./ops/secrets";
 import { createMiddleware } from "hono/factory";
 import { getAuth, signInMethods, webOrigins } from "./auth";
 import { cloudCredit } from "./cloud-credit/routes";
@@ -80,6 +81,7 @@ const limited = (key: string, limit: number) =>
   });
 
 app.get("/v1/sign-in-methods", (c) => c.json(signInMethods(c.env)));
+app.route("/", opsRoutes);
 app.post("/api/auth/email-otp/send-verification-otp", limited("otp-send", OTP_SEND_LIMIT), (c) => getAuth(c.env).handler(c.req.raw));
 app.on(["GET", "POST"], "/api/auth/*", async (c) => {
   const res = await getAuth(c.env).handler(c.req.raw);

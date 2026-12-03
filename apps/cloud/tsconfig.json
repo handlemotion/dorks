@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "worker-configuration.d.ts", "test"]
+  "include": ["src", "worker-configuration.d.ts", "test", "scripts/prepare-snapshot.ts"]
 }

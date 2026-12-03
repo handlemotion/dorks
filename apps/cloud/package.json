@@ -11,7 +11,9 @@
     "test": "vp test run",
     "smoke": "node scripts/smoke.mjs",
     "smoke:automations": "node scripts/automations-smoke.mjs",
-    "smoke:handoff": "node scripts/app-handoff-smoke.mjs"
+    "smoke:handoff": "node scripts/app-handoff-smoke.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "snapshot:prepare": "bun scripts/prepare-snapshot.ts"
   },
   "dependencies": {
     "@better-auth/expo": "^1.7.28",
