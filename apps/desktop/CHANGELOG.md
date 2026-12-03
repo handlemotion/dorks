@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.33.0
+
+### Minor Changes
+
+- [#608](https://github.com/handlemotion/dorks/pull/608) [`c659a8f`](https://github.com/handlemotion/dorks/commit/c659a8ffc4f2c237d3cdf2d5f4bc34e672115604) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Antigravity sessions now run over agy's Agent Client Protocol server: messages sent mid-turn steer the running turn, Stop cancels cleanly, images reach the model, and agy's slash commands show in the composer. Sign in with Google for Antigravity is now in your personal workspace only; teams use a Gemini API key.
+
+- [#607](https://github.com/handlemotion/dorks/pull/607) [`4aeb8de`](https://github.com/handlemotion/dorks/commit/4aeb8de85d0182204b0701e12d6529338c5a3c80) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A finished turn now folds to its final answer under a "Worked for 1m 37s" line; click the line to see the work again.
+
+### Patch Changes
+
+- [#602](https://github.com/handlemotion/dorks/pull/602) [`0c70db8`](https://github.com/handlemotion/dorks/commit/0c70db81a2aeb6886093e7c4276a29d8488b5d1d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Dorks uses less CPU while chats work: the shimmering status text redraws a third as often, and looping animations now also pause in the background after you last clicked into a preview or the Computer view.
+
+- [#603](https://github.com/handlemotion/dorks/pull/603) [`7b689f0`](https://github.com/handlemotion/dorks/commit/7b689f0d02cf647babb512bf594e59024e057d5c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The Mac app's window is opaque again outside the docked sidebar, so macOS no longer blends the whole window with what's behind it while chats work. The sidebar keeps its frosted glass.
+
+- [#606](https://github.com/handlemotion/dorks/pull/606) [`12e10b1`](https://github.com/handlemotion/dorks/commit/12e10b15272c56f9713f9e083ed5e509d1289b1f) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Settings now uses the app's sidebar, with its fill, hover, back and forward buttons and, on the Mac, its glass. Empty groups' New session rows are dimmer.
+
+- [#609](https://github.com/handlemotion/dorks/pull/609) [`e2477f6`](https://github.com/handlemotion/dorks/commit/e2477f65085398eaa1ef8a6d24303ebd5fc8bf55) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Long final answers from Claude and Codex now show a short version first, with the full answer a click away.
+
 ## 0.32.3
 
 ### Patch Changes
