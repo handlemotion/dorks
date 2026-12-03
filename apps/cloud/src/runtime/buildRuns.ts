@@ -532,10 +532,7 @@ async function scanForSecrets(c: Ctx, tokens: string[]) {
     const values = [...(await secretValues(c.env, c.run.org_id, c.build.id)), ...tokens].filter((v) => v.length >= 4 && !v.includes("\n"));
     if (!values.length) return;
     await driver.writeFile(sandbox, "/tmp/dorks-scan", values.join("\n") + "\n", "utf8");
-    const started = await driver.runDetached(
-      sandbox,
-      `chmod 600 /tmp/dorks-scan; hits=$(sudo grep -rlsIF -f /tmp/dorks-scan /home /root /etc /usr/local /opt /var/lib 2>/dev/null | head -5); rm -f /tmp/dorks-scan; printf '%s' "$hits"`,
-    );
+    const started = await driver.runDetached(sandbox, SCAN_COMMAND);
     await progress(c, { scan_pid: started.processId, scan_at: Date.now() });
   }
   let scan: { exitCode: number | null; stdout: string } | undefined;
@@ -559,6 +556,22 @@ async function scanForSecrets(c: Ctx, tokens: string[]) {
     );
   if (scan.exitCode !== 0 && !scan.stdout) throw new RunError("The secret check could not run. Retry the build.");
 }
+
+/**
+ * Lists the files under the scanned roots that contain a value from /tmp/dorks-scan (at most 5), then deletes the list. A mount point
+ * below a root that shows another place (its mountinfo root differs from its path) is pruned: Boat's lazy disk mounts the
+ * whole disk again under /var/lib/ascii-lazy (binds of /home/user, /usr, /etc, /root and FUSE views that fetch lazily), and a
+ * `grep -r` there read /home three times and all of /usr twice, which made the check take minutes. Those views add no file of their own.
+ */
+const SCAN_COMMAND = [
+  "chmod 600 /tmp/dorks-scan",
+  'roots="/home /root /etc /usr/local /opt /var/lib"',
+  "set --",
+  'while read -r _ _ _ root mnt _; do [ "$root" = "$mnt" ] && continue; for r in $roots; do case "$mnt" in "$r"/*) set -- "$@" -path "$mnt" -prune -o;; esac; done; done < /proc/self/mountinfo',
+  'hits=$(sudo find $roots "$@" -type f -print0 2>/dev/null | sudo xargs -0r grep -lsIF -f /tmp/dorks-scan 2>/dev/null | head -5)',
+  "rm -f /tmp/dorks-scan",
+  "printf '%s' \"$hits\"",
+].join("; ");
 
 /** Kills the setup (if it may still run) and deletes the run's sandbox. Boat's 2 h lifetime is the safety net if this fails. */
 async function cleanUp(env: RuntimeEnv, r: RunRow, boat?: Boat) {
