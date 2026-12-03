@@ -378,9 +378,9 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   display: none;
 }
 
-/* iOS zooms the thread under the keyboard when a field's text is smaller than 16px. */
+/* Fields in the phone thread are 15px. iOS would zoom the page into a field under 16px; the bundled thread's viewport caps the scale at 1 (prepare-thread), which stops that. */
 [data-phone-thread] :is(input, textarea, [contenteditable='true']) {
-  font-size: max(16px, 1em);
+  font-size: 15px;
 }
 
 /* skullet's skeleton bars (SessionSkeleton): the theme's muted fill and the 6px control radius, light and dark. */

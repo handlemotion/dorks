@@ -34,6 +34,8 @@ try {
   html = html
     .replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)
     .replace(/<link rel="icon"[^>]+>/, "")
+    // No zoom into a focused field: the thread's fields are under the 16px at which iOS stops zooming.
+    .replace('content="width=device-width, initial-scale=1"', 'content="width=device-width, initial-scale=1, maximum-scale=1"')
     .replace(scriptTag, () => `<script type="module">${javascript}</script>`)
     .replace(cssTag, () => `<style>${styles}</style>`);
   const out = new URL("../assets/generated/", import.meta.url);
