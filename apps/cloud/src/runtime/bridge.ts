@@ -40,6 +40,7 @@ import { BuildError } from "./buildSpec";
 import { branchEnv } from "../prodlike/store";
 import { telemetryOp, TelemetryError, tracesEnv } from "../prodlike/traces";
 import { GateError, prodlikeOp } from "../prodlike/gate";
+import { candidateVerificationOp } from "../prodlike/candidateVerification";
 import { getImage, ImageError, shareImage } from "./chatImages";
 import { PreviewError, showPreview } from "./previews";
 import { skillBundle, SkillError, skillRefs } from "./skills";
@@ -414,6 +415,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "telemetry") return c.json({ result: await telemetryOp(env, s, args) });
     // `prodlike`: bridges from before the rename to the Verification.
     if (op === "preview_env" || op === "prodlike") return c.json({ result: await prodlikeOp(env, s, args, (task) => c.executionCtx.waitUntil(task)) });
+    if (op === "candidate_verification") return c.json({ result: await candidateVerificationOp(env, s, args) });
     // Chat images (src/runtime/chatImages.ts): an attachment of this session for the agent's turn, and the agent's screenshot_share.
     if (op === "get_image") return c.json({ result: await getImage(env, s.org_id, s.id, args.id) });
     if (op === "share_image") return c.json({ result: await shareImage(env, s.org_id, s.id, args.data, args.caption) });

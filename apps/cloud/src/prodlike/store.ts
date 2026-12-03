@@ -279,3 +279,12 @@ export async function dropRunBranches(env: RuntimeEnv, orgId: string, sessionId:
     }),
   );
 }
+
+/** One branch from the masked parent for a candidate. The run records the name before provisioning. */
+export async function candidateDatabase(env: RuntimeEnv, orgId: string, sessionId: string, name: string) {
+  const src = await sessionSource(env, orgId, sessionId);
+  if (!src) return null;
+  if (await hostedDataPaused(env, orgId)) throw new Error("Hosted verification data is paused");
+  const db = await (await providerOf(env, orgId, src)).create(name);
+  return { envVar: src.envVar, url: db.url };
+}
