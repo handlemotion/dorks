@@ -44,8 +44,8 @@ jobs:
       EAS_CLI: eas-cli@27.11.0
     outputs:
       target: ${{ steps.plan.outputs.target }}
-      build_id: ${{ steps.plan.outputs.build_id }}
-      fingerprint: ${{ steps.plan.outputs.fingerprint }}
+      tag: ${{ steps.plan.outputs.tag }}
+      commit: ${{ steps.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,12 +67,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           FORCE_TESTFLIGHT: ${{ inputs.testflight }}
-        run: |
-          plan="$(bash scripts/plan-release.sh)"
-          if [ "$FORCE_TESTFLIGHT" = "true" ]; then
-            plan="$(sed -e 's/^target=.*/target=testflight/' -e 's/^build_id=.*/build_id=/' <<< "$plan")"
-          fi
-          tee -a "$GITHUB_OUTPUT" <<< "$plan"
+        run: bash scripts/plan-release.sh >> "$GITHUB_OUTPUT"
 
   update:
     name: Publish to the production channel
@@ -85,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -115,12 +110,11 @@ jobs:
       contents: write
     env:
       EAS_CLI: eas-cli@27.11.0
-      BUILD_ID: ${{ needs.plan.outputs.build_id }}
-      FINGERPRINT: ${{ needs.plan.outputs.fingerprint }}
+      RUNTIME_TAG: ${{ needs.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -131,7 +125,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build the binary
-        if: env.BUILD_ID == ''
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -208,15 +201,13 @@ jobs:
           JS
           unset ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID
 
-          # An EAS-built binary that finished but never reached Apple is submitted by id; a local build by its file.
-          if [ -n "$BUILD_ID" ]; then source=(--id "$BUILD_ID"); else source=(--path "$IPA_PATH"); fi
-          npx --yes "$EAS_CLI" submit --platform ios --profile production "${source[@]}" --non-interactive --wait
+          npx --yes "$EAS_CLI" submit --platform ios --profile production --path "$IPA_PATH" --non-interactive --wait
 
       - name: Record the runtime as shipped
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          : "${FINGERPRINT:?No runtime fingerprint from the plan}"
+          : "${RUNTIME_TAG:?No runtime tag from the plan}"
           # EAS does not list local builds, so this tag is how the next run knows Apple has a binary for this runtime.
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/ios-runtime-$FINGERPRINT" -f sha="$(git rev-parse HEAD)" \
-            || gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/ios-runtime-$FINGERPRINT" > /dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$RUNTIME_TAG" -f sha="$(git rev-parse HEAD)" \
+            || gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$RUNTIME_TAG" > /dev/null

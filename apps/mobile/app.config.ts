@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import { version } from "./package.json";
 
 // The EAS project (Expo account handleui): EAS Build, Submit and Update. EAS_PROJECT_ID overrides it for a fork.
 const EAS_PROJECT_ID = "cd31db4c-476f-4e2f-ba1e-27368794b2fe";
@@ -13,7 +14,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: "dorks",
     owner: "handleui",
     scheme: "dorks",
-    version: "0.1.0",
+    version,
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "automatic",
