@@ -19,6 +19,7 @@ type Run = {
   session_id: string;
   org_id: string;
   repo: string | null;
+  branch: string | null;
   sha: string;
   draft: number;
   state: "starting" | "running" | "done" | "blocked";
@@ -48,6 +49,8 @@ function view(run: Run) {
   return {
     id: run.id,
     headSha: run.sha,
+    repo: run.repo,
+    branch: run.branch,
     draft: Boolean(run.draft),
     status: run.state === "blocked" ? "failed" : run.state === "done" ? "done" : "running",
     verdict: result === "passed" ? "success" : result === "failed" ? "failure" : result === "blocked" ? "neutral" : null,
@@ -108,17 +111,33 @@ async function begin(env: RuntimeEnv, session: Session, args: Record<string, unk
   const branch = `dorks_verify_${id.replaceAll("-", "")}`;
   const steps = candidateVerificationStages.map((label, i): VerificationStep => ({ label, state: i ? "pending" : "running" }));
   const inserted = await env.DB.prepare(
-    `insert into candidate_verifications (id, session_id, org_id, repo, sha, draft, state, branch_name, steps, created_at, updated_at)
-       select ?, id, org_id, case when lower(repo) = lower(?) then repo end, ?, ?, 'starting', ?, ?, ?, ?
+    `insert into candidate_verifications (id, session_id, org_id, repo, sha, draft, state, branch_name, steps, created_at, updated_at, branch)
+       select ?, id, org_id, case when lower(repo) = lower(?) then repo end, ?, ?, 'starting', ?, ?, ?, ?, ?
        from runtime_sessions where id = ? and org_id = ? and deleting = 0 and archived = 0
        on conflict do nothing returning *`,
   )
-    .bind(id, typeof args.repo === "string" ? args.repo : "", args.sha, args.draft === true ? 1 : 0, branch, JSON.stringify(steps), now, now, session.id, session.org_id)
+    .bind(
+      id,
+      typeof args.repo === "string" ? args.repo : "",
+      args.sha,
+      args.draft === true ? 1 : 0,
+      branch,
+      JSON.stringify(steps),
+      now,
+      now,
+      typeof args.branch === "string" ? args.branch.slice(0, 255) : null,
+      session.id,
+      session.org_id,
+    )
     .first<Run>();
   if (!inserted) throw new GateError(409, "invalid", "Finish the active verification before starting another");
   await emit(env, inserted);
   try {
     const database = await candidateDatabase(env, session.org_id, session.id, branch);
+    if (!database && args.requireMaskedData === true) {
+      await env.DB.prepare("update candidate_verifications set branch_name = null where id = ?").bind(id).run();
+      throw new GateError(409, "not_configured", "This check needs a masked production database, but no source is configured.");
+    }
     const telemetry = (await prodlikeAllowance(env, session.org_id)).paused.traces ? null : await activeTelemetry(env, session.org_id);
     if (telemetry) await rememberBox(env, session.org_id, boxEnvironment(session.id));
     await env.DB.prepare("update candidate_verifications set state = 'running', branch_name = ?, updated_at = ? where id = ?")
@@ -130,10 +149,10 @@ async function begin(env: RuntimeEnv, session: Session, args: Record<string, unk
       expiresAt: now + LEASE_MS,
       telemetry: telemetry ? { dsn: telemetry.target.dsn, environment: verificationEnvironment(session.id, id), sampleRate: telemetry.settings.tracesSampleRate } : null,
     };
-  } catch {
-    const error = "Could not provision the verification environment";
+  } catch (e) {
+    const error = e instanceof GateError ? e.message : "Could not provision the verification environment";
     steps[0] = { label: steps[0]!.label, state: "failed", detail: error };
-    await complete(env, inserted, steps, { observations: [], error });
+    await complete(env, (await lookup(env, session.id, id)) ?? inserted, steps, { observations: [], error });
     throw new GateError(409, "not_configured", error);
   }
 }

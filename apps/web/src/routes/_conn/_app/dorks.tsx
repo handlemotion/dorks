@@ -2,7 +2,7 @@ import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
 import type { DesktopOptions } from '@dorks/client'
-import { claudeModelChoices, isDorkLocation, isDorkMode, type Block, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
+import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import {
@@ -30,7 +30,6 @@ import { resolveSharedImages } from '../../../components/ChatBlock'
 import { CrewDetails } from '../../../components/CrewDetails'
 import { AGENT_NAMES, SessionChat, SideChatRefusal } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
-import { useVerificationRunRequest } from '../../../components/VerificationCard'
 import { requestPreview } from '../../../components/PreviewCard'
 import { OpenFile, requestFile } from '../../../components/FileLink'
 import { requestAgent } from '../../../components/chat-details/AgentThread'
@@ -408,26 +407,6 @@ function newSessionMode(initialRepo: string | undefined, preset: DorkMode | unde
 
 type DorkView = NonNullable<ReturnType<typeof useDork>>
 
-/**
- * The Verification run Chat details shows: the one a card asked for ("open in the panel"), else the session's latest; a new run
- * takes over. A card's ask also shows Chat details (its Preview tab comes up there).
- */
-function usePanelVerificationRun(blocks: Block[], setDetailsOpen: (open: boolean) => void) {
-  const runs = useMemo(() => blocks.flatMap((b) => (b.kind === 'verificationRun' ? [b.run] : [])), [blocks])
-  const latest = runs.at(-1)
-  const [chosen, setChosen] = useState<string | null>(null)
-  const ask = useVerificationRunRequest()
-  const seen = useRef(ask.n)
-  useEffect(() => {
-    if (ask.n === seen.current) return
-    seen.current = ask.n
-    setChosen(ask.runId)
-    setDetailsOpen(true)
-  }, [ask, setDetailsOpen])
-  useEffect(() => setChosen(null), [latest?.id])
-  return runs.find((r) => r.id === chosen) ?? latest
-}
-
 /** Chat details for a session: the agent's work, its pull request, screenshots (newest first), previews and computer. */
 function detailsData(
   dork: DorkView,
@@ -617,7 +596,6 @@ function Thread({ dorkId }: { dorkId: string }) {
   useMarkRead(dorkId, dork?.unread)
   useChatShortcuts(dork)
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
-  const verificationRun = usePanelVerificationRun(view.blocks, setDetailsOpen)
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
   const tasks = useMemo(() => latestTasks(view.blocks), [view.blocks])
   const showsWork = hasDetails && detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
@@ -699,7 +677,6 @@ function Thread({ dorkId }: { dorkId: string }) {
           prefetchPullRequest: (url) => client.pullRequest(dorkId, url).prefetch(),
           workspace,
           openFile,
-          verificationRun,
         }}
         {...phoneDetails}
         threadTitle={dork.title}

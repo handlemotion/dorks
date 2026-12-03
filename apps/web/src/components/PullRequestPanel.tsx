@@ -1,3 +1,5 @@
+import type { VerificationRun } from '@dorks/shared'
+import { runState } from './VerificationCard'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeftIcon,
@@ -80,6 +82,7 @@ export function PullRequestPanel({
   pr,
   pullRequest,
   stack,
+  verifications,
   onOpenPr,
   onAsk,
   emptyLabel,
@@ -93,6 +96,7 @@ export function PullRequestPanel({
   pullRequest?: PullRequestPanelData
   /** The stack this PR is part of (PRs on each other's branches), when it is in one. */
   stack?: PrStackEntry[]
+  verifications?: VerificationRun[]
   /** Opens another of the session's PRs (a stack entry) in its tab. */
   onOpenPr?: (url: string) => void
   onAsk?: (text: string) => void
@@ -126,7 +130,7 @@ export function PullRequestPanel({
       </div>
     )
   }
-  return <PullRequestView view={view} data={pullRequest} now={now} stack={stack} onOpenPr={onOpenPr} onAsk={onAsk} />
+  return <PullRequestView view={view} data={pullRequest} now={now} stack={stack} verifications={verifications} onOpenPr={onOpenPr} onAsk={onAsk} />
 }
 
 /** The pull request page while its first read is on its way: the header, the tabs and a description, as grey bars where they will be. */
@@ -214,6 +218,7 @@ function PullRequestView({
   data,
   now,
   stack,
+  verifications,
   onOpenPr,
   onAsk,
 }: {
@@ -221,6 +226,7 @@ function PullRequestView({
   data?: PullRequestPanelData
   now: number
   stack?: PrStackEntry[]
+  verifications?: VerificationRun[]
   onOpenPr?: (url: string) => void
   onAsk?: (text: string) => void
 }) {
@@ -273,6 +279,7 @@ function PullRequestView({
           <PrActions view={view} data={data} stack={stack} onAsk={onAsk} />
         </div>
         <TabsContent value="overview">
+          <PrVerificationStatus view={view} runs={verifications} />
           <Overview view={view} />
         </TabsContent>
         <TabsContent value="files" className="flex flex-col">
@@ -957,4 +964,24 @@ function useNow() {
     return () => window.clearInterval(t)
   }, [])
   return now
+}
+
+function PrVerificationStatus({ view, runs }: { view: PullRequestView; runs?: VerificationRun[] }) {
+  // A different PR in the same repository may have its own verification in this chat.
+  const relevant = runs?.filter((run) => !run.draft && run.repo?.toLowerCase() === view.repo.toLowerCase())
+  const current = relevant?.findLast((run) => run.headSha === view.headSha)
+  const previous = current ?? relevant?.findLast((run) => run.branch === view.headRef)
+  if (!previous) return null
+  const state = current ? runState(current) : { label: 'Current Commit Needs Verification', className: 'text-muted-foreground' }
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b py-2 pl-(--details-text) pr-(--details-edge) text-sm">
+      <span className={state.className}>{state.label}</span>
+      <code className="text-xs text-muted-foreground">{previous.headSha.slice(0, 7)}</code>
+      {previous.checkUrl && (
+        <a className="ml-auto text-xs underline underline-offset-2" href={previous.checkUrl} target="_blank" rel="noreferrer">
+          {current ? 'View GitHub Check' : 'View Previous Check'}
+        </a>
+      )}
+    </div>
+  )
 }

@@ -1,4 +1,4 @@
-import { candidateVerificationStages, verificationObservations, type VerificationObservation, type VerificationRun, type VerificationStep } from "@dorks/shared";
+import { candidateVerificationStages, verificationObservations, verificationChecklist, type VerificationObservation, type VerificationRun, type VerificationStep } from "@dorks/shared";
 import type { ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,17 +24,17 @@ export class CandidateVerification {
   private run: ActiveRun | undefined;
   private busy = false;
 
-  async start(dir: string, build: BuildContext | null, service: string | undefined, call: Call) {
+  async start(dir: string, build: BuildContext | null, service: string | undefined, call: Call, requireMaskedData = false) {
     if (this.busy || this.run) throw new PlanError("Finish or cancel the current verification before starting another.");
     this.busy = true;
     try {
-      return await this.boot(dir, build, service, call);
+      return await this.boot(dir, build, service, call, requireMaskedData);
     } finally {
       this.busy = false;
     }
   }
 
-  private async boot(dir: string, build: BuildContext | null, service: string | undefined, call: Call) {
+  private async boot(dir: string, build: BuildContext | null, service: string | undefined, call: Call, requireMaskedData = false) {
     const git = new BoxGit(process.env);
     const repo = (await git.read(["rev-parse", "--show-toplevel"], dir))?.trim();
     if (!repo) throw new PlanError("Start verification from a Git checkout.");
@@ -43,7 +43,8 @@ export class CandidateVerification {
     if (!tree || !sha) throw new PlanError("Could not identify the candidate source.");
     const draft = tree !== (await git.read(["rev-parse", `${sha}^{tree}`], repo))?.trim();
     const origin = await git.origin(repo);
-    const started = (await call({ action: "start", sha, draft, repo: origin })) as Started;
+    const branch = (await git.read(["symbolic-ref", "--quiet", "--short", "HEAD"], repo))?.trim();
+    const started = (await call({ action: "start", sha, draft, repo: origin, branch, requireMaskedData })) as Started;
     const run = new ActiveRun(repo, tree, started, call);
     this.run = run;
     try {
@@ -83,8 +84,8 @@ export class CandidateVerification {
     }
   }
 
-  async update(runId: string, detail: string) {
-    await this.active(runId).update(detail);
+  async update(runId: string, detail?: string, checklist?: unknown) {
+    await this.active(runId).update(detail, checklist);
   }
 
   async shutdown() {
@@ -173,13 +174,19 @@ class ActiveRun {
     await this.call({ action: "progress", runId: this.id, steps: this.steps });
   }
 
-  async update(detail: string) {
+  async update(detail?: string, value?: unknown) {
     if (this.report) throw new PlanError("This verification has already stopped. Retry submitting its result.");
-    await this.stage(4, "running", detail.slice(0, 200));
+    const checklist = value === undefined ? this.steps[4]?.checklist : verificationChecklist.safeParse(value);
+    if (checklist && "success" in checklist && !checklist.success) throw new PlanError(checklist.error.issues[0]?.message ?? "Invalid verification checklist.");
+    this.steps[4] = { label: candidateVerificationStages[4], state: "running", detail: detail?.slice(0, 200), checklist: checklist && "success" in checklist ? checklist.data : checklist };
+    await this.call({ action: "progress", runId: this.id, steps: this.steps });
   }
 
   async finish(observations: VerificationObservation[]) {
     if (!this.report) {
+      const checklist = this.steps[4]?.checklist;
+      if (checklist?.some((check) => !observations.some((observation) => observation.expected === check.expected)))
+        throw new PlanError("Report an outcome for each checklist item, or revise the checklist before finishing.");
       const passed = observations.every((o) => o.outcome === "passed");
       if (passed && (!this.requests || this.child?.exitCode !== null || this.child.signalCode !== null))
         throw new PlanError("Exercise the running candidate through its verification URL before marking it passed.");

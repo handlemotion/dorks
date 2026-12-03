@@ -1,4 +1,4 @@
-import type { Block, VerificationRun, SubscriptionView } from '@dorks/shared'
+import type { Block, SubscriptionView } from '@dorks/shared'
 import type { ComputerSource } from '../ComputerView'
 import type { PreviewServer } from '../PreviewBrowser'
 import type { ProgressTask, ProgressTurn } from '../../lib/progress'
@@ -44,8 +44,6 @@ export type ChatDetailsData = {
   local?: boolean
   /** The pull requests the session has (it opened them, or the agent or the owner subscribed; merged and closed ones too): each gets a tab. */
   subscriptions?: SubscriptionView[]
-  /** The session's latest Verification run, shown in the Preview tab. */
-  verificationRun?: VerificationRun
   /** The repositories in the session's sandbox, browsed and edited in the Files tab. */
   workspace?: WorkspaceSource
   /** The chat's transcript as loaded, for a subagent's tab (`agent:<call id>`), which draws its chat from it. */
@@ -56,7 +54,7 @@ export type ChatDetailsData = {
 }
 
 /** A panel Chat details can show in a tab. */
-export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' | 'preview'
+export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer'
 /**
  * An open tab: a panel, a pull request (by url: a session can hold several), a file the agent linked (by its path as written), a
  * subagent's chat (by its call's id) or a New tab. `changes` is the checkout's diff against its fork point, uncommitted edits included,
@@ -64,5 +62,5 @@ export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' 
  */
 export type TabKey = Panel | `pr:${string}` | `file:${string}` | `agent:${string}` | `new:${string}` | `side:${string}` | `side-draft:${string}`
 
-export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer', 'preview']
-export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer', preview: 'Verifications' }
+export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer']
+export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer' }

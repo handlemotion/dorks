@@ -1,4 +1,4 @@
-import { verificationObservations } from "@dorks/shared";
+import { verificationObservations, verificationChecklist } from "@dorks/shared";
 import {
   CREW_WAIT_SLICE_MS,
   crewToolsFor,
@@ -445,31 +445,37 @@ const TOOLS: Tool[] = [
       properties: {
         service: { type: "string", description: "Select a service from this build when more than one can serve the change." },
         dir: { type: "string", description: "Repository checkout. Defaults to the current directory." },
+        requireMaskedData: { type: "boolean", description: "Block startup if a fresh masked database branch is unavailable." },
       },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
     async run(args, sock) {
       const build = await verificationBuild((m, p, ms) => rpcCall(sock, m, p, ms));
-      const run = await candidateVerification.start(typeof args.dir === "string" ? args.dir : process.cwd(), build, typeof args.service === "string" ? args.service : undefined, (a) =>
-        rpcCall(sock, "verification_candidate", a, 120_000),
+      const run = await candidateVerification.start(
+        typeof args.dir === "string" ? args.dir : process.cwd(),
+        build,
+        typeof args.service === "string" ? args.service : undefined,
+        (a) => rpcCall(sock, "verification_candidate", a, 120_000),
+        args.requireMaskedData === true,
       );
       return JSON.stringify(run);
     },
   },
   {
     name: "verification_update",
-    title: "Show the check in progress",
-    description: "Name the check you are exercising now. The verification stack shows it as the active step.",
+    title: "Update the live verification checklist",
+    description:
+      "Send the current checklist in the order you want it shown. Add or revise checks as you learn more. Use pending or running for work in progress, and provide observations and evidence for completed checks.",
     inputSchema: {
       type: "object",
-      properties: { runId: { type: "string" }, detail: { type: "string", minLength: 1, maxLength: 200 } },
-      required: ["runId", "detail"],
+      properties: { runId: { type: "string" }, detail: { type: "string", minLength: 1, maxLength: 200 }, checklist: verificationChecklist.toJSONSchema({ io: "input" }) },
+      required: ["runId"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(args) {
-      await candidateVerification.update(String(args.runId), String(args.detail));
+      await candidateVerification.update(String(args.runId), typeof args.detail === "string" ? args.detail : undefined, args.checklist);
       return "Verification updated.";
     },
   },
