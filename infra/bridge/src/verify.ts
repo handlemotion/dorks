@@ -11,7 +11,7 @@ import { asIdentity, type Identity } from "./runas";
 //     service without a port, stamps the trees as they are then: those exact trees ran.
 //   - What was shown is recorded too: a screenshot shared to the chat (`screenshot_share`, previews.ts) stamps the trees as shown.
 //   - How much testing a change needs is the one thing a small model decides: it reads the diff from the last tree that passed and
-//     answers none, local or prod_like, and whether the change alters what a user sees. It never decides whether testing happened.
+//     answers none, local or prod_like, and whether a screenshot can demonstrate a visual change. It never decides whether testing happened.
 //     When it cannot answer, the change needs local. A change it calls visual also needs a screenshot of those exact trees.
 // The Stop hook, the PR gate (Claude's PreToolUse, the gh shim for agents without one) and a push to an open PR all ask the same question.
 
@@ -118,9 +118,10 @@ export function tierPrompt(repos: { name: string; stat: string; patch: string }[
     "",
     ...parts,
     "",
-    '"visual" is true when the change alters what a person sees in a browser or app window: components, markup, styles, layout, icons, UI copy, charts, rendered images. It is false for none and for changes only to APIs, data, CLIs or background work.',
+    'Decide screenshot evidence separately from the live-testing tier. Set "visual" to true when a screenshot of the running app can demonstrate the changed presentation: a component, layout, style, icon, UI copy, chart, rendered image, or visible UI state. Name the page and state to capture in "what".',
+    'Set "visual" to false when the evidence is runtime behavior that a screenshot cannot establish. Examples include API responses, CLI output, background jobs, and agent bridge changes to model routing, event delivery or response processing, even when their output eventually appears in an existing UI. Exercise that behavior directly and name the endpoint, command or event to check in "what". If a diff changes both behavior and presentation, require a screenshot for the presentation. For "none", always set "visual" to false.',
     "",
-    'Reply with one line of JSON and nothing else: {"tier": "...", "visual": true|false, "what": "..."}. For local and prod_like, "what" is one sentence naming what to start and exactly what to exercise for THIS change (which page, endpoint or command); for none, an empty string.',
+    'Reply with one line of JSON and nothing else: {"tier": "...", "visual": true|false, "what": "..."}. For local and prod_like, "what" is one sentence naming what to start and exactly what to exercise for THIS change (which page, endpoint, command or event); describe a real runtime action, since running a test suite does not satisfy the live gate. For none, use an empty string.',
   ].join("\n");
 }
 
