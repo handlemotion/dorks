@@ -141,7 +141,7 @@ set up, so it can clone and push.
 
 | Method | Params → result |
 |---|---|
-| `token` | `{ host }` → `{ token }`; only for `github.com` (and the clone host). `unavailable` until the first `configure`. |
+| `token` | `{ host }` → `{ token }`; only for `github.com` (and the clone host). `unavailable` until the first `configure`. With github.com as the clone host, the token is checked against GitHub (`GET /rate_limit`, at most every 15 s) before it is handed out; a 401 swaps in the backend's current token first, so git and gh never see a revoked or expired one. |
 | `pr.sub` / `pr.unsub` | `{ repo: "owner/name", number, source?: "auto" \| "agent" }` / `{ repo, number }` → the ref. Validated here, then the `subscribe_pr` / `unsubscribe_pr` rpc; the call waits (≤ 2 s) until the cached list reflects it, so `sub` then `list` reads its own write. A backend that does not answer within 10 s gives `unavailable`. |
 | `pr.list` | → `SubscriptionView[]`: the cached copy of the last `subscriptions` command, which comes again after every (re)connect. Waits ≤ 5 s for the first copy; a malformed list is ignored and the last good one is kept. |
 

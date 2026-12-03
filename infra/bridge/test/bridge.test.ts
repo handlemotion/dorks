@@ -35,6 +35,7 @@ async function setup(
     deltas?: number;
     connectError?: unknown;
     afterBridgeSeq?: number;
+    githubAccepts?: (token: string) => Promise<boolean>;
   } = {},
 ) {
   const remote = makeRemote();
@@ -80,7 +81,16 @@ async function setup(
     repo: { fullName: "acme/demo", branch: opts.branch ?? "dork/abc" },
     resumeSessionId: opts.resume ?? null,
   };
-  const bridge = new Bridge({ cfg, transport: t, log: makeLogger("t", redactor, (l) => logs.push(l)), redactor, baseEnv: hostEnv, selfCommand: [process.execPath, cli], onSleeping: opts.onSleeping });
+  const bridge = new Bridge({
+    cfg,
+    transport: t,
+    log: makeLogger("t", redactor, (l) => logs.push(l)),
+    redactor,
+    baseEnv: hostEnv,
+    selfCommand: [process.execPath, cli],
+    onSleeping: opts.onSleeping,
+    githubAccepts: opts.githubAccepts,
+  });
   cleanup.push(() => bridge.stop(500));
   return { bridge, t, remote, work, state, report, logs, redactor, hostEnv };
 }
@@ -212,6 +222,39 @@ describe("bridge with a fake claude CLI", () => {
     } finally {
       now.mockRestore();
     }
+  });
+
+  it("never hands git a token GitHub refuses: the backend's current one replaces it before git sees it", async () => {
+    const refused = new Set<string>();
+    let checks = 0;
+    const s = await setup({ githubAccepts: async (token) => (checks++, !refused.has(token)) });
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    const fill = async () => {
+      const p = execFileP("git", ["credential", "fill"], {
+        cwd: join(s.work, "acme/demo"),
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", GIT_CONFIG_GLOBAL: join(s.hostEnv.HOME!, ".gitconfig"), GIT_CONFIG_NOSYSTEM: "1" },
+      });
+      p.child.stdin!.end("protocol=https\nhost=github.com\n\n");
+      return (await p).stdout;
+    };
+    expect(await fill()).toContain(`password=${GH_TOKEN}`);
+    // GitHub revokes the token while it is still cached (a refreshed personal grant revokes the one before it): no refusal reaches git.
+    refused.add(GH_TOKEN);
+    s.t.token = "ghs_current";
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 20_000);
+    try {
+      expect(await fill()).toContain("password=ghs_current");
+      // The replacement is checked when next handed out, then trusted for a while: not one GitHub call per git command.
+      const before = checks;
+      expect(await fill()).toContain("password=ghs_current");
+      expect(await fill()).toContain("password=ghs_current");
+      expect(checks).toBe(before + 1);
+    } finally {
+      now.mockRestore();
+    }
+    expect(s.logs.join("\n")).toContain("GitHub refused the cached token");
   });
 
   it("secrets reach only the claude child: not the bridge env, and BRIDGE_SECRET never reaches claude", async () => {

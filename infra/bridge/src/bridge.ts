@@ -23,7 +23,7 @@ import { devin } from "./devin";
 import { opencode } from "./opencode";
 import { standingGuidance } from "./guidance";
 import type { Config } from "./config";
-import { GithubToken, helperCommand } from "./credentials";
+import { GithubToken, githubAccepts, helperCommand } from "./credentials";
 import { McpOAuthProxy, type ProxyRoute } from "./mcp-proxy";
 import { SecretInputs } from "./inputs";
 import { HookService, type VerificationSummary, userMcpServers, writeClaudeMcpConfig, writeClaudeSettings } from "./hooks";
@@ -74,6 +74,8 @@ export interface BridgeDeps {
   onFatal?: () => void;
   /** Called when a reconnect is refused with `sleeping`: the box should be paused, exit 0. */
   onSleeping?: () => void;
+  /** Whether GitHub accepts a token before it is handed out. Default: githubAccepts when the clone host is github.com, else none. */
+  githubAccepts?: (token: string) => Promise<boolean>;
 }
 
 /** Thrown from start() when the backend says the box should be asleep: the process exits 0. */
@@ -164,7 +166,7 @@ export class Bridge {
       }
     })();
     this.runAs = this.cfg.runAs ? resolveIdentity(this.cfg.runAs) : null;
-    this.github = new GithubToken(["github.com", host].filter(Boolean), () => this.fetchGithubToken());
+    this.github = new GithubToken(["github.com", host].filter(Boolean), () => this.fetchGithubToken(), d.githubAccepts ?? (host === "github.com" ? githubAccepts : undefined), this.log);
     this.prs = new PrSubscriptions(this.t, this.log);
     const env = this.d.baseEnv ?? process.env;
     this.inputs = new SecretInputs(this.t, this.redactor, this.log);

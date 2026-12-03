@@ -230,7 +230,7 @@ them (handlemotion/dorks-cloud `src/runtime/bridge.ts`, which lists the ones not
 | op | args | result |
 |---|---|---|
 | `configure` | | the `configure` `ToBridge` frame (Claude token, shared and build variables, GitHub token, repo or `null` for a setup session, resume session) or `null` if refused. **The only place secrets are decrypted**; they exist only in this response, never stored in a command row |
-| `gh_token` | | `{token}` or `null`: a current GitHub token for the box. The bridge asks again every five minutes, and at once after GitHub refuses the token it holds (git's credential `erase`) |
+| `gh_token` | | `{token}` or `null`: a current GitHub token for the box. The bridge asks again every five minutes, at once after GitHub refuses the token it holds (git's credential `erase`), and before handing git or gh a token that GitHub no longer accepts (it asks GitHub at most every 15 s) |
 | `subscribe_pr` | `{repo, number, source: "auto"\|"agent"}` | `{}` (idempotent) |
 | `unsubscribe_pr` | `{repo, number}` | `{}` |
 | `build` | `{action: "get"\|"draft"\|"run"\|"logs"\|"submit", ...}` | The agent's `machine_*` MCP tools ([builds](builds.md), "Agent tooling"), scoped to this dork's build. Never returns a secret value |
