@@ -106,8 +106,9 @@ export class PrSubscriptions {
     this.stopWatching = null;
   }
 
+  /** A refusal carries the Worker's reason (no App access to the repository, GitHub not answering) so the agent can act on it. */
   private backend<T>(call: () => Promise<T>): Promise<T> {
-    return callBackend(this.t, this.log, call);
+    return callBackend(this.t, this.log, call, true);
   }
 
   /** Resolves when the cached list satisfies `ok` (so `sub` then `list` reads its own write), or after `ms`. Never rejects. */

@@ -783,11 +783,11 @@ describe("autonomy: local RPC", () => {
     expect(s.t.prCalls).toEqual([]);
   });
 
-  it("backend failures surface as coded errors without leaking details", async () => {
+  it("backend failures surface as coded errors with the backend's reason, without leaking details", async () => {
     const s = await ready();
-    s.t.prError = { data: { code: "not_found", message: "not found" }, message: "secret internal detail" };
+    s.t.prError = { data: { code: "not_found", message: "The Dorks GitHub App has no access to acme/demo" }, message: "secret internal detail" };
     const refused = (await rpcCall(sockOf(s), "pr.sub", { repo: "acme/demo", number: 1 }).catch((e) => e)) as Error;
-    expect(refused).toMatchObject({ code: "failed", message: "the backend refused the request (not_found)" });
+    expect(refused).toMatchObject({ code: "failed", message: "The Dorks GitHub App has no access to acme/demo" });
     s.t.prError = new Error("ECONNRESET with secret detail");
     const down = (await rpcCall(sockOf(s), "pr.unsub", { repo: "acme/demo", number: 1 }).catch((e) => e)) as Error;
     expect(down).toMatchObject({ code: "unavailable", message: "could not reach the backend" });
