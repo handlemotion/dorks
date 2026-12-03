@@ -17,7 +17,7 @@ Claude Code stays stock. Autonomy is built from the bridge, plus hooks, a `gh` s
 | 7 | **CI fixes:** `CI_FIX_MAX_ATTEMPTS = 2` (`packages/shared/src/autonomy.ts`) is the budget the shared types and the notification text carry. The Worker does not count attempts or stall a subscription yet: every CI failure on a followed PR is delivered. |
 | 8 | **Validate locally before pushing.** The Stop hook and every CI-failure notification tell the agent to reproduce the failure and run the repo's checks locally before it pushes. |
 | 9 | **Merge conflicts and restacks are fixed autonomously.** |
-| 10 | **Test against running software.** A change counts as tested only when it ran: a request through a service's recording proxy, or a run of a service without a port, while the working trees were exactly as they are now. A small model reads only the diff since the last tree that passed and sets how much testing it needs (`none`, `local` or `prod_like`); it never judges whether testing happened. A change that never ran is sent back once per state of the trees with what to start and exercise ([services](services.md), "Live verification"). |
+| 10 | **Test against running software.** A change counts as tested only when it ran: a request through a service's recording proxy, or a run of a service without a port, while the working trees were exactly as they are now. A small model reads only the diff since the last tree that passed and sets how much testing it needs (`none`, `local` or `prod_like`) and whether it is visual; it never judges whether testing happened. A visual change also needs a screenshot shared of those exact trees. A change that never ran is sent back once per state of the trees with what to start and exercise ([services](services.md), "Live verification"). |
 | 11 | **Tested before the PR.** `gh pr create` or `gh stack submit` (Claude's PreToolUse; the gh shim for Codex), and a `git push` to an open PR's branch (after the fact for agents without a pre-run hook), ask row 10's question about that repository's tree, or the pushed commit's. Each refuses once per state with what to test; the next try goes through. The Stop after a PR is not asked again while the tree is unchanged, since the record is per tree, not per turn ([services](services.md), "Live verification"). |
 
 ## Asking to merge
@@ -30,7 +30,8 @@ A screenshot is proof of what the work looks like now, so an old one proves noth
 goes out (`image.share`, from `screenshot_share`; `infra/bridge/src/fresh-shots.ts`). `screenshot_share` refuses a `path` captured
 before the newest uncommitted change in the repository. At the end of a turn, the Stop hook sends the agent back once when its
 final answer shows an image (`dorks-image:<id>`) shared before the newest change made in that turn, asking for new screenshots.
-Images this bridge did not share are left alone.
+Images this bridge did not share are left alone. A turn that made a change the judge called visual and whose answer shows no image
+taken since that change is sent back once to show one: the user reviews visual work by looking at it.
 
 ## Why the bridge is the channel
 

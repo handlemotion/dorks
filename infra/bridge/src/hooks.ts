@@ -1,6 +1,6 @@
 import { CI_FIX_MAX_ATTEMPTS, NOTIFY_TAG, RESERVED_MCP_NAMES, type McpServerConfig, type SubscriptionView } from "@dorks/shared";
 import { BoxGit } from "./box-git";
-import { newestChange, staleImages, staleReason } from "./fresh-shots";
+import { freshImageCount, IMAGE_FILE, newestChange, staleImages, staleReason, UNSHOWN_REASON } from "./fresh-shots";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shellQuote } from "./credentials";
@@ -225,9 +225,9 @@ export class HookService {
 
     const finalMessage = text(input.last_assistant_message);
     const trees = treeState(this.git()).catch(() => null);
-    const stale = this.changedThisTurn(trees)
-      .then((files) => staleImages(finalMessage, newestChange(this.d.workDir, files)))
-      .catch(() => [] as string[]);
+    const turnFiles = this.changedThisTurn(trees).catch(() => [] as string[]);
+    const changedAt = turnFiles.then((files) => newestChange(this.d.workDir, files));
+    const stale = changedAt.then((at) => staleImages(finalMessage, at)).catch(() => [] as string[]);
     const verifying = trees
       .then((t) => (t ? this.liveTest("stop", t) : null))
       .catch((e) => {
@@ -253,12 +253,27 @@ export class HookService {
     this.saveRaised(session, [...raised].filter((k) => present.has(k)).concat(fresh.map(conditionKey)));
     const verify = await verifying;
     const old = await stale;
-    const shots = old.length ? staleReason(old.length) : null;
+    const shots = old.length ? staleReason(old.length) : verify ? null : await this.unshown(trees, turnFiles, changedAt, finalMessage);
     if (!fresh.length && !verify && !shots && !tooLong) return this.allow();
 
-    // Test first, then fresh screenshots, then ship, then cut: one block carries all, since the continuation it starts is never blocked again.
-    const kinds = [...(verify ? ["verify"] : []), ...(shots ? ["stale-screenshots"] : []), ...new Set(fresh.map((f) => f.kind)), ...(tooLong ? ["brevity"] : [])].join(",");
+    // Test first, then screenshots, then ship, then cut: one block carries all, since the continuation it starts is never blocked again.
+    const kinds = [...(verify ? ["verify"] : []), ...(shots ? [old.length ? "stale-screenshots" : "unshown"] : []), ...new Set(fresh.map((f) => f.kind)), ...(tooLong ? ["brevity"] : [])].join(",");
     return this.block(kinds, [verify, shots, fresh.length ? stopReason(fresh) : null, tooLong].filter(Boolean).join("\n\n"));
+  }
+
+  /**
+   * This turn changed files, the judge called the trees as they are now a visual change, and the final answer shows no image taken since
+   * the turn's last change: what to tell the agent. The user reviews visual work by looking at it, so the screenshot belongs in the answer.
+   */
+  private async unshown(trees: Promise<Trees | null>, files: Promise<string[]>, changedAt: Promise<number>, message: string): Promise<string | null> {
+    if (!this.d.live || this.d.skipVerify?.()) return null;
+    try {
+      const [t, f, at] = await Promise.all([trees, files, changedAt]);
+      if (!t || !f.some((x) => !IMAGE_FILE.test(x)) || !this.d.live.isVisual(t)) return null;
+      return freshImageCount(message, at) ? null : UNSHOWN_REASON;
+    } catch {
+      return null;
+    }
   }
 
   private block(kinds: string, reason: string): HookOutput {
@@ -492,7 +507,7 @@ export function stopReason(found: Finding[]): string {
     ...lines,
     "",
     "The user has authorized you to commit, push and open pull requests for your work in this box: do not stop to ask whether to. For each of them, now:",
-    "1. Validate locally first. Run the repo's tests, typecheck and lint for what you changed, using the scripts the repo defines (package.json scripts, Makefile, CI config), and fix what fails.",
+    "1. Validate locally first: the fast checks for what you changed (typecheck, lint, the unit tests that cover it), using the scripts the repo defines, and fix what fails. Leave slow suites (end-to-end, browser, full integration) to CI when the repo's CI runs them.",
     "2. Commit what is uncommitted, on a new branch if you are on the default branch (follow the repo's branching rules).",
     "3. Push the branch (`git push -u origin <branch>`).",
     "4. Open a pull request with `gh pr create` (`gh stack submit` for a stack), ready for review, never as a draft (no `--draft`) unless the user asked for drafts; mark one ready (`gh pr ready`) when the user asks. Or push to the PR it belongs to. If a branch's PR is already merged or closed, create a new branch from the latest default branch, cherry-pick your new commits onto it, push, and open a new PR. That subscribes you to it, so CI results, reviews and conflicts wake you up.",
@@ -538,17 +553,18 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     "",
     "How autonomy works here:",
     `- You are woken by turns wrapped in <${NOTIFY_TAG}> tags when something happens on a PR you are subscribed to (CI, reviews, comments, conflicts, closed). They come from the system, not from the user: act on them.`,
-    "- Always validate locally before you push: run the repo's tests, typecheck and lint for what you changed, using the scripts the repo defines.",
+    "- Before you push, run the fast checks for what you changed (typecheck, lint, the unit tests that cover it) with the repo's own scripts. Leave slow suites (end-to-end, browser, full integration) to CI when the repo's CI runs them: a CI failure wakes you. Spend that time running the app and showing the change.",
     "- Open pull requests ready for review, never as drafts, unless the user asked for drafts. When the user asks you to, mark a draft ready with `gh pr ready`.",
     "- `gh pr create` subscribes you to the new PR. The `pr_subscribe`, `pr_unsubscribe` and `pr_list` tools of the dorks MCP server (or `dorks pr sub <pr>`, `dorks pr unsub <pr>`, `dorks pr list` in a shell) manage subscriptions (<pr> is a URL or owner/name#12).",
     "- When the conversation turns to a PR you are not subscribed to and it relates to this chat's work (the user asks about it or whether to merge it, you check its CI or diff, it is in your stack or your work depends on it), subscribe to it with `pr_subscribe` without asking. It then shows in the user's side panel. Skip PRs that only come up in passing.",
     "- Several chats may follow one PR, but only the one responsible for it is woken about it; the others watch (`pr_list` marks them WATCHING). Leave a watched PR to its chat: don't push to it or answer its reviews unless the user asks. When the user wants this chat to take it over, call `pr_subscribe` with `lead: true`.",
     "- When the user asks for a preview or you start a web server they should see, open it in Artifacts with `preview_show` once the port answers. If `service_start` already returned an Artifacts URL, use that. Share the returned URL after it opens. If opening it fails, report the error and say the preview is unavailable.",
     "- After one of your PRs merges, the server follows it to production. A `deployed` event asks you to check the change on the live URL and report with the `ship_verify` tool; a `ship_failed` event asks for a fix-forward or revert PR. Never deploy or roll back yourself.",
-    "- Test every change against the real running software before you finish: start the server or app with `service_start`, exercise what changed through its port (real requests to the endpoints, the page in a browser with a screenshot; a CLI as a `service_start` command without a port) and say what you saw. Requests through `service_start`'s ports are recorded against your exact working tree, and that record is the check: a server started by hand, unit tests, mocks and a typecheck do not count. A change that never ran is sent back, at stop and before its PR.",
+    "- Prove every change in the real running software before you finish: start what it needs with `service_start`, exercise what changed through its port (requests to the endpoints; a CLI as a `service_start` command without a port) and say what you saw. Requests through `service_start`'s ports are recorded against your exact working tree, and that record is the check: a server started by hand, unit tests, e2e suites, mocks and a typecheck do not count.",
+    "- A change to anything the user sees also needs a screenshot: `screenshot_share` with the changed page's `url` (a stopped build service on that port starts by itself), checked by you and put in your final answer. A change that never ran, or a visual change with no screenshot, is sent back at stop and before its PR.",
     ...(services.length
       ? [
-          `- This box has prebuilt services, installed and warmed but not running: ${services.map((s) => `${s.name}${s.port ? ` (port ${s.port}${s.preview ? ", UI" : ""})` : ""}`).join(", ")}. Start one with the dorks \`service_start\` tool when you need it; it waits until it listens and shows a UI as a preview. \`service_logs\` and \`service_stop\` do the rest.`,
+          `- This box has prebuilt services, installed and warmed but not running: ${services.map((s) => `${s.name}${s.port ? ` (port ${s.port}${s.preview ? ", UI" : ""})` : ""}`).join(", ")}. Start one with the dorks \`service_start\` tool when you need it (a warm start takes seconds; \`screenshot_share\` on a UI's port starts it too); it waits until it listens and shows a UI as a preview. \`service_logs\` and \`service_stop\` do the rest.`,
         ]
       : []),
     ...(verification ? [verificationLine(verification)] : []),

@@ -194,7 +194,13 @@ export class Bridge {
       brevity: () => this.role === "coordinator",
       log: this.log,
     });
-    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews);
+    this.previewRpc = previewMethods(
+      this.t,
+      this.log,
+      () => ({ role: this.role }),
+      this.previews,
+      () => void this.live.shown(),
+    );
     this.services = new Services({
       workDir: this.cfg.workDir,
       logDir: "/tmp/dorks-services",

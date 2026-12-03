@@ -60,6 +60,8 @@ file there for writing, and reads one only with `O_NOFOLLOW` when that user owns
 next `service_start` starts them again from the warm disk.
 
 The SessionStart context lists the build's services ("installed and warmed but not running") and asks for a live test of every change.
+`screenshot_share` with a `url` on the port of a stopped service starts it first and waits for it, so showing a UI change is one call
+(this repository's `web` warm-starts in about 1.3 s).
 
 ## Live verification (the live-test gate)
 
@@ -77,21 +79,26 @@ is judged from what the agent did or said.
   (method and path, never headers or bodies). A service that ignores `PORT` and takes its own port gets the proxy on another port,
   which `service_start` reports and tells the agent to test through (this repository's `server`, whose port comes from
   `scripts/dev.mjs`, is one). A service without a port (a CLI, a script) counts when it
-  starts. Each note stamps the working trees as they are then: those exact trees ran. Health checks (`/health`, `/healthz`,
+  starts. Each note stamps the working trees as they are then: those exact trees ran. A screenshot shared to the chat
+  (`screenshot_share`, by `url` or `path`) stamps them as shown. Neither moves what passed: the next check judges the whole change
+  since the last tree that passed, so a request alone never passes a visual change. Health checks (`/health`, `/healthz`,
   `/ready`, `/livez`, `/ping`) do not count. A server started by hand is not recorded, which is why the agent is told to use
   `service_start`.
 - **How much testing** is the one thing a small model decides. Beside the agent and outside its session (Claude: `claude -p --model
   haiku`; Codex: the lightest model the ChatGPT plan lists), it reads the diff stat and a trimmed diff and answers `none` (docs,
   comments, tests only, CI and lint configuration), `local` (anything that changes what runs) or `prod_like` (migrations and queries
   over real data, infrastructure and deploy configuration, bindings, caching, real auth providers, hot paths), with one sentence of
-  what to exercise. No usable answer means `local`. A session with no production-like environment tests a `prod_like` change
+  what to exercise, and `visual`: whether the change alters what a person sees in a browser or app window. A visual change also needs
+  a screenshot of those exact trees. No usable answer means `local`. A session with no production-like environment tests a `prod_like` change
   locally, and the agent is told that is the strongest test available. Verdicts are cached per state of the trees.
-- **The block.** At Stop, a changed tree that did not run is sent back with the judge's sentence and how to test here, once per state
-  of the trees (and never the continuation, `stop_hook_active`). Together with the ship gate's reason when both apply: test first,
+- **The block.** At Stop, a changed tree that did not run, or a visual one with no screenshot, is sent back with the judge's sentence
+  and what is missing, once per state of the trees and what it lacks (and never the continuation, `stop_hook_active`). A turn that
+  made a visual change and whose answer shows no image taken since its last change is sent back to put one there. Together with the ship gate's reason when both apply: test first,
   then ship. `gh pr create` and `gh stack submit`, and a push to an open PR's branch (its commit's tree), ask the same question
   about that one repository, once per state.
 
-Measured with the real Claude CLI and Haiku (2 to 5 s each): a README typo was judged `none`, a button's `disabled` state and the
+Measured with the real Claude CLI and Haiku (2 to 5 s each): a sidebar badge's class change was judged `local`, visual, and a
+query's new owner filter `prod_like`, not visual; a README typo was judged `none`, a button's `disabled` state and the
 bridge's own gate change `local`, and a migration with a backfill `prod_like`. Against this repository's build services, `web`
 (Vite, `--port 3000` rewritten) ran behind the proxy on 3000 and `server` fell back to a side port; a `/healthz` left the change
 untested and one page load through 3000 passed it.

@@ -573,7 +573,7 @@ describe("live-test gate", () => {
     expect(await g.h.stop({ stop_hook_active: true })).toBeNull();
     expect(g.prompts).toHaveLength(1);
 
-    // A health check is not a test; a request is. Then a new edit needs a new run, judged on the diff since the run only.
+    // A health check is not a test; a request is. Then a new edit needs a new run, judged on the diff since the tree that last passed.
     await g.live.exercised({ path: "/healthz" });
     writeFileSync(join(g.c.dir, "cart.ts"), "export const total = 0;\n");
     expect(verifyPart(await g.h.stop({ session_id: "s3" }))).toContain("has not run");
@@ -623,6 +623,32 @@ describe("live-test gate", () => {
     await g.live.exercised({ path: "/" });
     g.c.commit("c.txt");
     expect(await g.h.svc.afterShell("git push origin dork/x", g.c.dir)).toMatch(/^Dorks: your push moved an open PR to a change that has not run\./);
+  });
+
+  it("holds a visual change until a screenshot of those exact trees was shared, and an answer about it until it shows one", async () => {
+    const g = await gated({ judge: async () => '{"tier": "local", "visual": true, "what": "Open /cart and check the total."}' });
+    await g.h.svc.turnBoundary();
+    writeFileSync(join(g.c.dir, "Cart.tsx"), "export const Cart = () => <p>Total</p>;\n");
+    // A request alone does not pass a visual change: it needs a screenshot.
+    await g.live.exercised({ path: "/cart" });
+    const r = await g.h.stop({ last_assistant_message: "Done, the cart shows the total." });
+    expect(verifyPart(r)).toMatch(/^Before you stop: this change alters what the user sees and no screenshot shows it\. Show it \(acme\/demo\)\./);
+    expect(r.reason).toContain("`screenshot_share`");
+    expect(r.reason).not.toContain("Start what it needs");
+
+    // Shown: the gate passes, but an answer about the turn still has to carry a screenshot taken since its last change.
+    await g.live.shown();
+    noteShared("cart-old", Date.now() - 60_000);
+    const unshown = await g.h.stop({ session_id: "s2", last_assistant_message: "Done, see the cart." });
+    expect(unshown.reason).toContain("This turn changed what the user sees, and your answer shows no screenshot of it");
+    expect(unshown.reason).not.toContain("has not run");
+    noteShared("cart-new", Date.now() + 1_000);
+    const shown = await g.h.stop({ session_id: "s3", last_assistant_message: "Done.\n\n![Cart](dorks-image:cart-new)" });
+    expect(shown?.reason ?? "").not.toMatch(/screenshot|has not run/);
+
+    // A new edit is a new tree: neither the old request nor the old screenshot covers it.
+    writeFileSync(join(g.c.dir, "Cart.tsx"), "export const Cart = () => <p>Sum</p>;\n");
+    expect(verifyPart(await g.h.stop({ session_id: "s4" }))).toMatch(/^Before you stop: this change has not run, and it changes what the user sees\./);
   });
 
   it("sends an answer back once when it shows a screenshot shared before the turn's last change", async () => {

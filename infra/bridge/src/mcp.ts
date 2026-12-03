@@ -595,7 +595,8 @@ const TOOLS: Tool[] = [
       "can see (a page, component, layout, style), screenshot the result and share it. Give exactly one source: " +
       "`url` renders a page in headless Chrome (best for your dev server: crisp PNG, at `scale` 2 by default, sized by `width`/`height`); " +
       "`path` shares a PNG/JPEG/WebP you already made (e.g. a Playwright `page.screenshot` cropped to the element, or a before/after — always capture at `deviceScaleFactor: 2` and save as PNG, since Playwright defaults to 1x); " +
-      "neither captures the whole desktop the user watches in the Computer tab. Share what the work looks like now: a `path` captured before your last change is refused, and an answer that shows an image shared before your last change is sent back. You get the image back to check it: if it is blank, " +
+      "a `url` on the port of one of this machine's services that is stopped starts it first, so one call shows your change. " +
+      "Neither captures the whole desktop the user watches in the Computer tab. Share what the work looks like now: a `path` captured before your last change is refused, and an answer that shows an image shared before your last change is sent back. You get the image back to check it: if it is blank, " +
       "half-loaded, blurry, cropped wrong or shows an error, fix that and share again. The result contains a markdown line; put it in your final " +
       "answer so the user sees the image there.",
     inputSchema: {
@@ -620,6 +621,7 @@ const TOOLS: Tool[] = [
       if (typeof args.path !== "string" && typeof args.url !== "string") {
         throw new ToolError("Give `url` (renders at 2x PNG) or `path` (an image file captured at deviceScaleFactor: 2).");
       }
+      const started = typeof args.url === "string" ? await startServiceFor(args.url, sock) : null;
       const bytes = typeof args.path === "string" ? await readFreshImage(args.path) : await renderPage(args.url as string, args);
       const mime = sniff(bytes);
       if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
@@ -628,14 +630,8 @@ const TOOLS: Tool[] = [
       const shared = await rpcCall<{ id: string; width?: number; height?: number }>(sock, "image.share", { data, caption });
       const alt = caption.replace(/[[\]\n]/g, " ");
       const size = shared.width && shared.height ? ` (${shared.width}x${shared.height})` : "";
-      const notes: string[] = [];
-      if (typeof args.path === "string") {
-        if (mime === "image/jpeg") notes.push("JPEG compresses UI text; prefer lossless PNG for screenshots.");
-        if (shared.width && shared.height && shared.width < 800 && shared.height < 600) {
-          notes.push(`This image is small (${shared.width}x${shared.height}); if it was captured at 1x, re-capture at deviceScaleFactor: 2 for sharp text.`);
-        }
-      }
-      const note = notes.length ? `\n\nQuality note: ${notes.join(" ")}` : "";
+      const notes = typeof args.path === "string" ? qualityNotes(mime, shared) : [];
+      const note = (started ? `\n\n${started}` : "") + (notes.length ? `\n\nQuality note: ${notes.join(" ")}` : "");
       const content: Content[] = [{ type: "text", text: `Shared${size}. The user sees it once you put this line in your final answer:\n\n![${alt}](dorks-image:${shared.id})${note}` }];
       // Hand the image back so the agent can judge it; above this size it would cost too much context.
       if (bytes.length <= 3.5 * 1048576) content.push({ type: "image", data, mimeType: mime });
@@ -1317,6 +1313,40 @@ async function findChrome(): Promise<string> {
 const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 /** One page in a throwaway headless Chrome profile, so it never fights the desktop Chrome the user watches over its profile lock. */
+/** What to tell the agent about an image file it shared: lossy, or likely captured at 1x. */
+function qualityNotes(mime: string, shared: { width?: number; height?: number }): string[] {
+  const notes: string[] = [];
+  if (mime === "image/jpeg") notes.push("JPEG compresses UI text; prefer lossless PNG for screenshots.");
+  if (shared.width && shared.height && shared.width < 800 && shared.height < 600) {
+    notes.push(`This image is small (${shared.width}x${shared.height}); if it was captured at 1x, re-capture at deviceScaleFactor: 2 for sharp text.`);
+  }
+  return notes;
+}
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]"]);
+
+/**
+ * A page on this box whose port belongs to one of its services that is not running: start the service and wait for it, so a screenshot
+ * is one call and never a picture of a refused connection. Null when nothing needed starting; what started, for the tool's result.
+ */
+async function startServiceFor(url: string, sock: string): Promise<string | null> {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!LOOPBACK.has(u.hostname)) return null;
+  const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
+  const list = await rpcCall<{ services: ServiceLine[] }>(sock, "service", { action: "list" }).catch(() => null);
+  const s = list?.services.find((x) => x.port === port || x.recordedPort === port);
+  if (!s || s.state === "running" || s.state === "starting") return null;
+  const r = await rpcCall<ServiceLine>(sock, "service", { action: "start", name: s.name }, 150_000);
+  if (r.state !== "running")
+    throw new ToolError(`${s.name} (port ${port}) was not running and did not come up for the screenshot (${r.state}). Read service_logs for ${s.name}, fix it, and try again.`);
+  return `Started ${s.name} on port ${port} for this screenshot (up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s).${r.url ? ` It also shows in the user's Artifacts at ${r.url}.` : ""}`;
+}
+
 async function renderPage(url: string, args: Record<string, unknown>): Promise<Buffer> {
   if (!/^https?:\/\//i.test(url)) throw new ToolError("`url` must start with http:// or https://.");
   const chrome = await findChrome();
@@ -1398,7 +1428,7 @@ const INSTRUCTIONS =
   "Tools for the pull requests you work on in this box, and for showing the user your work. Open PRs ready for review, never as drafts unless the user asked for drafts (mark one ready with `gh pr ready` when the user asks). `gh pr create` subscribes you automatically; subscribed PRs wake you with <dorks-event> turns when CI, reviews, comments or conflicts need you. When a PR is ready, ask the user to merge it with pr_merge_request; merge one yourself (`gh pr merge`) only when the user told you to in the chat. " +
   "Dorks manages GitHub credentials for sandbox git and gh. On authentication failure, retry with the built-in git or gh once, then report the GitHub connection problem in chat and direct the owner to Dorks settings. Never request a GitHub token or login through input_request. For other services, ask for secrets with input_request and use them as {{secret:NAME}} without reading them. " +
   "When the user asks for a preview or you start a web server they should see, open it with preview_show once the port answers, unless service_start already returned an Artifacts URL. Share the returned URL after it opens. If opening it fails, report the error and say the preview is unavailable. " +
-  "When you change anything visual, verify it with screenshot_share and put the image it returns in your final answer: one taken after your last change, never an earlier one. " +
+  "When you change anything visual, prove it with screenshot_share (a `url` on a stopped service's port starts it) and put the image it returns in your final answer: one taken after your last change, never an earlier one. A visual change with no screenshot is sent back. " +
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
