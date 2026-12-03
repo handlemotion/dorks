@@ -619,7 +619,7 @@ export class CodexAgent extends TurnRunner {
     });
   }
 
-  async interrupt() {
+  protected async stopTurn() {
     if (this.current !== null) await this.starting;
     if (this.turnId) await this.request("turn/interrupt", { threadId: this.sessionId, turnId: this.turnId });
   }

@@ -369,9 +369,9 @@ export class AntigravityAgent extends TurnRunner {
 
   /**
    * agy's stream input has no interrupt message (a control request ends the session), so the turn is stopped the way its terminal
-   * does it, with SIGINT. If the CLI exits on it, it is started again on the same conversation with the queue intact.
+   * does it, with SIGINT. If the CLI exits on it, it is started again on the same conversation; what is sent meanwhile waits for it.
    */
-  async interrupt() {
+  protected async stopTurn() {
     const proc = this.proc;
     if (this.current === null || !this.alive || !proc) return;
     this.respawning = true;

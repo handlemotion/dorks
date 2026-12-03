@@ -99,6 +99,9 @@ export function claudeArgs(o: {
   ];
 }
 
+/** How long a Stop waits for the CLI's receipt (which messages it cancelled) before it counts none. */
+const INTERRUPT_RECEIPT_MS = 5_000;
+
 /**
  * How the CLI connects to MCP servers at start-up; the bridge's env or the owner's CLI env can override either. Measured with the
  * owner's servers from Customize, a session's first turn started about 30 s after the CLI did, the time it waited on one server:
@@ -134,7 +137,10 @@ export class ClaudeAgent extends AgentBase {
   private sawInit = false;
   private holding: boolean;
   private held: unknown[] = []; // a resumed CLI's output until it proves the session loaded (system/init)
-  private pending: string[] = [];
+  /** Messages written since the last idle, by the uuid they were written with: resent to a fresh session, or dropped by a Stop. */
+  private pending = new Map<string, string>();
+  /** Our control requests that wait for their answer (the interrupt's receipt), by request id. */
+  private replies = new Map<string, (response: unknown) => void>();
   private initRequest = randomUUID();
 
   constructor(ctx: AgentContext, args: string[]) {
@@ -162,7 +168,8 @@ export class ClaudeAgent extends AgentBase {
     const resumeMissing = !!this.ctx.resumeSessionId && !this.sawInit && /No conversation found/i.test((this.proc?.stderrTail ?? "") + JSON.stringify(this.held));
     if (resumeMissing) this.held = [];
     else this.releaseHeld();
-    this.exit({ code, resumeMissing, pending: [...this.pending] });
+    for (const reply of this.replies.values()) reply(null);
+    this.exit({ code, resumeMissing, pending: [...this.pending.values()] });
   }
 
   private line(l: string) {
@@ -177,7 +184,7 @@ export class ClaudeAgent extends AgentBase {
     if (m.type === "system" && m.subtype === "session_state_changed") {
       this.idle = m.state === "idle";
       if (this.idle) {
-        if (this.sawInit) this.pending = [];
+        if (this.sawInit) this.pending.clear();
         this.wakeIdle();
       }
     }
@@ -195,6 +202,8 @@ export class ClaudeAgent extends AgentBase {
 
   private onControlResponse(msg: unknown) {
     const r = (msg as { response?: { request_id?: string; subtype?: string; response?: { models?: unknown; commands?: unknown } } }).response;
+    const reply = r?.request_id ? this.replies.get(r.request_id) : undefined;
+    if (reply) return reply(r?.subtype === "success" ? r.response : null);
     if (r?.request_id !== this.initRequest || r.subtype !== "success") return;
     const effort = effortLevel.safeParse(this.ctx.configure.effort);
     this.ctx.host.control({ t: "agent_models", models: modelChoices(r.response?.models), effort: effort.success ? effort.data : null });
@@ -223,14 +232,40 @@ export class ClaudeAgent extends AgentBase {
   /** Resolves once the line is flushed to the CLI's stdin. */
   async sendUserMessage(text: string) {
     const content = await userContent(text, (id) => this.ctx.backend.getImage(id));
-    await this.proc!.write({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
+    // A uuid lets the interrupt's receipt name a message the CLI still holds (one sent while a tool ran is read only after it).
+    const uuid = randomUUID();
+    await this.proc!.write({ type: "user", uuid, message: { role: "user", content }, parent_tool_use_id: null });
     this.idle = false;
-    this.pending.push(text);
+    this.pending.set(uuid, text);
   }
 
-  /** The documented way to stop the current turn in streaming-input mode: a control_request, not a signal (SIGTERM would end the session). */
-  interrupt() {
-    return this.proc!.write({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
+  /**
+   * The documented way to stop the current turn in streaming-input mode: a control_request, not a signal (SIGTERM would end the session).
+   * Without `cancel_queued` the CLI answers a message it had not read yet with a new turn right after the Stop; with it, the receipt
+   * lists those messages under `cancelled` and they are returned unread.
+   */
+  async interrupt(): Promise<string[]> {
+    const id = randomUUID();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const receipt = new Promise<unknown>((resolve) => {
+      this.replies.set(id, resolve);
+      timer = setTimeout(() => resolve(null), INTERRUPT_RECEIPT_MS);
+    });
+    try {
+      await this.proc!.write({ type: "control_request", request_id: id, request: { subtype: "interrupt", cancel_queued: true } });
+      const cancelled = (await receipt) as { cancelled?: unknown } | null;
+      const unread: string[] = [];
+      for (const uuid of Array.isArray(cancelled?.cancelled) ? cancelled.cancelled : []) {
+        const text = typeof uuid === "string" ? this.pending.get(uuid) : undefined;
+        if (text === undefined) continue;
+        this.pending.delete(uuid as string);
+        unread.push(text);
+      }
+      return unread;
+    } finally {
+      clearTimeout(timer);
+      this.replies.delete(id);
+    }
   }
 
   oneShot(prompt: string, timeoutMs?: number): Promise<string | null> {

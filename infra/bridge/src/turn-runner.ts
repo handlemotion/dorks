@@ -41,6 +41,17 @@ export abstract class TurnRunner extends AgentBase {
   /** Hands a turn to the agent: the messages as one text, and the briefing for a session's first turn. */
   protected abstract startTurn(text: string, briefing: string | null): Promise<void>;
 
+  /** Stops the running turn the agent's own way; it then ends through `endTurn`. */
+  protected abstract stopTurn(): Promise<void>;
+
+  /** Stops the running turn. What waits for the next turn is taken out unread, so nothing starts after the Stop. */
+  async interrupt(): Promise<string[]> {
+    const unread = this.queue.splice(0);
+    if (unread.length && this.current === null && !this.finishing) this.goIdle();
+    await this.stopTurn();
+    return unread;
+  }
+
   /** Puts a message into the running turn; false when it cannot (it is queued for the next turn instead). Agents with `steering`. */
   protected steer(_text: string): Promise<boolean> {
     return Promise.resolve(false);

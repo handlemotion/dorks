@@ -155,12 +155,12 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `PATCH /api/dorks/:id` | `{title}` | `{}` |
 | `GET /api/dorks/:id/properties` | | `DorkProperties` (`packages/shared/src/properties.ts`): the chat header's Properties menu. Not served by the Worker yet; the menu then shows only the chat's people and subscriptions. `workDir` (the worktree on this computer for a local dork, `~/work/<owner>/<name>` in a sandbox), `build`, the MCP servers its agent gets (the built-in `dorks`, then the owner's for its location; `signedOut` ones are held back until a sign-in) |
 | `DELETE /api/dorks/:id` | | `{}` (box is destroyed in the background, then rows are purged) |
-| `POST /api/dorks/:id/messages` | `{text}` | `{}`. While the agent works the message steers the running turn (Claude reads it at its next tool call); otherwise it starts a turn |
+| `POST /api/dorks/:id/messages` | `{text}` | `{}`. While the agent works the message steers the running turn (Claude reads it at its next tool call), even while the bridge waits for that turn to end to restart the agent on a new configuration; otherwise it starts a turn |
 | `POST /api/dorks/:id/queue` | `{text}` | `{queued}`. While a turn runs (`creating`, `waking`, `working`) the message waits in the dork's `queue`; each queued message goes out as its own turn when the current one ends, in the queue's order (oldest first unless reordered) (the machine's `release_queue`). A Stop holds the queue until a turn ends again. With no turn running it is sent at once (`queued: false`). At most 20 |
 | `PUT /api/dorks/:id/queue` | `{ids}` | `{}`: reorders the queue (the composer's drag handle); ids no longer queued are skipped, a message `ids` leaves out keeps its place after them |
 | `DELETE /api/dorks/:id/queue/:queuedId` | | `{}`: removes a queued message (the web app puts its text back in the composer) |
 | `POST /api/dorks/:id/queue/:queuedId/send` | | `{}`: sends a queued message now instead, steering the running turn |
-| `POST /api/dorks/:id/interrupt` | | `{}` |
+| `POST /api/dorks/:id/interrupt` | | `{}`. Stops the running turn, and nothing starts after it: a message the agent has not read yet (Claude reads one sent during a long tool call only when the call ends) is taken back from it and sent with the next message, after a lead that says it went unread |
 | `POST /api/dorks/:id/wake` | | `{}`: Wake up, a message's wake without the message (the machine's `wake`): a `sleeping` dork resumes, one in `error` resumes or starts a fresh box, then waits `idle` until its sleep timer. A no-op while awake; error `archived` for an archived dork |
 | `POST /api/dorks/:id/sleep` | | `{}`: Stop session, the sleep timer now (the machine's `sleep`): an `idle` cloud dork with nothing in flight pauses; a `working` one is interrupted (shown as Stopped, the queue held, as with `interrupt`) and paused. A no-op otherwise and for a local dork |
 | `POST /api/dorks/:id/desktop` | `{theme?: "light"\|"dark"}` | `{url}`: a fresh live view of the dork's computer for an iframe ([computer use](computer-use.md)). Never stored or logged; minted per view because Boat's URL must be opened within 10 minutes. Error `sleeping` (409) unless the dork is `working` or `idle` (this never wakes it), `timeout` (504) while the stream is still starting. |
@@ -258,7 +258,7 @@ Every agent speaks Claude Code's stream-json to the bridge's core; the other ada
 
 | | Claude Code | Codex |
 |---|---|---|
-| Steering | a mid-turn message is read at the next tool call | `turn/steer` into the running turn (a turn that ended as it was sent gets the message as the next turn) |
+| Steering | a mid-turn message is read at the next tool call; a Stop cancels one not read yet (`cancel_queued`) | `turn/steer` into the running turn (a turn that ended as it was sent gets the message as the next turn, unless a Stop takes it back) |
 | Queue, notifications | the server's queue and `notify` go out at turn boundaries | the same |
 | Done gates (verify, ship, brevity) | `Stop` hook | the bridge calls `hook.stop` on `turn/completed`; the judge is the plan's lightest model on an ephemeral thread |
 | PR follow-up | `PostToolUse` hook | every finished `commandExecution` |

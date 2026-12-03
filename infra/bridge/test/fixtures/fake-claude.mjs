@@ -3,7 +3,8 @@
 // --verbose --include-partial-messages`). Its events mirror the shapes the real CLI emits (checked against the Agent SDK types and a
 // live unauthenticated run of v2.1.293; no paid session was recorded): per user
 // turn a state change, init (once per process), message_start, text deltas, a full assistant message with a tool_use, the
-// tool_result, a result and an idle state change. Interrupts, `--resume` and EOF behave like the real CLI.
+// tool_result, a result and an idle state change. Interrupts, `--resume` and EOF behave like the real CLI. A message written mid-turn
+// waits for the turn to end (the real CLI reads it at the next tool call), so a steer shows up as the next turn here.
 //
 // Test hooks (all via the child env, so they only exist when a test sets them):
 //   FAKE_CLAUDE_DELTAS / FAKE_CLAUDE_GAP_MS   text deltas per turn / gap between them (defaults 40 / 40)
@@ -228,13 +229,13 @@ function background(mid) {
       usage: { total_tokens: 6000, tool_uses: tools.length, duration_ms: Date.now() - started },
     });
     // The CLI hears the agent finished as a message of its own and starts a turn on it.
-    queue.push("background agent finished");
+    queue.push({ text: "background agent finished" });
     drain();
   })();
 }
 
 function drain() {
-  if (!busy && queue.length) void runTurn(queue.shift());
+  if (!busy && queue.length) void runTurn(queue.shift().text);
   else if (!busy && ended) process.exit(0);
 }
 
@@ -251,13 +252,17 @@ process.stdin.on("data", (d) => {
     const m = JSON.parse(line);
     if (m.type === "user") {
       const c = m.message?.content;
-      queue.push(typeof c === "string" ? c : c.map((b) => b.text ?? "").join(""));
+      queue.push({ text: typeof c === "string" ? c : c.map((b) => b.text ?? "").join(""), uuid: m.uuid });
       drain();
     } else if (m.type === "control_request" && m.request?.subtype === "initialize") {
       process.stdout.write(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { commands: [], models: MODELS } } })}\n`);
     } else if (m.type === "control_request" && m.request?.subtype === "interrupt") {
       aborted = true;
-      process.stdout.write(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { still_queued: [] } } })}\n`);
+      // Like v2.1.334: what waits (stamped with a uuid) runs after the Stop unless `cancel_queued` drops it; the receipt says which.
+      const waiting = queue.filter((q) => q.uuid).map((q) => q.uuid);
+      if (m.request.cancel_queued) queue.splice(0, queue.length, ...queue.filter((q) => !q.uuid));
+      const receipt = m.request.cancel_queued ? { still_queued: [], cancelled: waiting } : { still_queued: waiting };
+      process.stdout.write(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: receipt } })}\n`);
     } else if (m.type === "control_response") {
       pendingControl.get(m.response?.request_id)?.(m.response?.response);
     }

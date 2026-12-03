@@ -12,7 +12,7 @@ import {
   type ToBridge,
 } from "@dorks/shared";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import type { AgentAdapter, AgentContext, AgentHost, AgentProvider, Provider } from "./agent";
@@ -54,6 +54,9 @@ const JUDGE_TIMEOUT_MS = 40_000;
 const PROVIDERS: Record<Provider, AgentProvider> = { claude, codex, opencode, antigravity, devin };
 
 /** Goes ahead of a PR notification written into a running turn, so the agent does not read it as a side note it can leave for later. */
+/** Goes ahead of the messages a Stop left unread (Agent.interrupt), sent with the user's next message. */
+const UNREAD_LEAD = "You were stopped before you read these messages the user sent while you were working:";
+const withUnread = (text: string, unread: string[]) => (unread.length ? `${UNREAD_LEAD}\n\n${unread.join("\n\n")}\n\nTheir new message:\n\n${text}` : text);
 const MID_TURN_LEAD =
   "This PR event arrived while you were working. Handle it now: if it is about the branch you are working on (a failing check, a conflict, a review), fold it into what you are doing before you push again; otherwise finish the step you are on, deal with it, then go back to your task.";
 type Configure = Extract<ToBridge, { t: "configure" }>;
@@ -108,6 +111,13 @@ export class Bridge {
   private acked = new Set<string>(); // user_message ids whose ack this process has queued
   private written: Set<string>; // user_message ids already written to the CLI (persisted: survives a bridge restart)
   private chain: Promise<unknown> = Promise.resolve();
+  /**
+   * Messages and notifies, written to the agent one at a time on a chain of their own: never behind a configure or flush job, which
+   * can wait minutes for a turn to end (a steer queued behind one would reach the agent only after the turn it was meant for).
+   */
+  private deliveries: Promise<unknown> = Promise.resolve();
+  private flushing = 0; // flush jobs queued or running: messages wait for them, as the box may be pausing
+  private unread: string[]; // messages a Stop left unread, for the user's next message (persisted: a Stop session pauses the box)
   private unsubs: (() => void)[] = [];
   private hb: ReturnType<typeof setInterval> | null = null;
   private closed = false;
@@ -211,6 +221,7 @@ export class Bridge {
     );
     this.t.onCall?.(async (op, args) => (op.startsWith("side-chat.") ? this.sideChats.call(op, args) : workspace.call(op, args)));
     this.written = this.loadWritten();
+    this.unread = this.loadUnread();
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -366,7 +377,7 @@ export class Bridge {
       const f = parsed.data;
       if (f.t === "user_message" || f.t === "notify") {
         if (this.acked.has(f.id)) continue;
-        this.enqueue(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined));
+        this.deliveries = this.deliveries.then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined)).catch((e) => this.log("delivery failed:", errTag(e)));
         continue;
       }
       if (this.handled.has(c.cid)) continue;
@@ -380,7 +391,10 @@ export class Bridge {
       }
       this.handled.add(c.cid);
       if (f.t === "fetch_configure") this.configuring++; // counted from the moment it is queued, so a later interrupt in this snapshot defers
-      this.enqueue(() => (f.t === "fetch_configure" ? this.configureWithRetry(c.cid) : f.t === "flush" ? this.flush(c.cid, (f as { cid?: string }).cid ?? c.cid) : this.refreshToken(c.cid)));
+      if (f.t === "flush") this.flushing++;
+      this.enqueue(() =>
+        f.t === "fetch_configure" ? this.configureWithRetry(c.cid) : f.t === "flush" ? this.flushThenDeliver(c.cid, (f as { cid?: string }).cid ?? c.cid) : this.refreshToken(c.cid),
+      );
     }
   }
 
@@ -388,21 +402,35 @@ export class Bridge {
     this.chain = this.chain.then(job).catch((e) => this.log("command failed:", errTag(e)));
   }
 
+  /**
+   * Whether a message must wait, left unacked: the commands are walked again when the agent is up or the job ends. A box that is
+   * pausing takes no new turn, and a turn that starts after a configure runs on its configuration (a new model, say). A running
+   * turn is steered at once: the configure waits for it to end.
+   */
+  private holdsDelivery(): boolean {
+    const agent = this.agent;
+    if (!agent?.alive || !agent.ready) return true; // not up yet (or dead): reprocessed after configure
+    return this.flushing > 0 || (agent.idle && this.configuring > 0);
+  }
+
   /** A user turn for the agent: a `user_message`, or a `notify` (autonomy digest, already wrapped by the backend; written verbatim). */
   private async deliver(id: string, text: string, notify?: { kinds: string[]; prs: PrRef[] }) {
     if (this.acked.has(id)) return;
     if (!this.written.has(id)) {
-      if (!this.agent?.alive || !this.agent.ready) return; // agent not up yet (or dead): reprocessed after configure; left unacked so the backend keeps it
+      if (this.holdsDelivery()) return;
+      const agent = this.agent!;
       // A notify reaches a busy agent at once: a CI failure or a conflict found only when a long turn ends is minutes of work on a
       // broken branch. An agent that steers reads it at its next step, with a lead that says it came mid-turn; one that cannot steer
       // gets it at the next idle (left unwritten and unacked; the next idle walks the commands again).
-      const midTurn = !!notify && !this.agent.idle;
+      const midTurn = !!notify && !agent.idle;
       if (midTurn && !PROVIDERS[this.provider].capabilities.steering) return;
+      const unread = notify ? [] : this.unread;
       try {
-        await this.agent.sendUserMessage(midTurn ? `${MID_TURN_LEAD}\n\n${text}` : text);
+        await agent.sendUserMessage(midTurn ? `${MID_TURN_LEAD}\n\n${text}` : withUnread(text, unread));
       } catch {
         return this.log("could not write message to the agent");
       }
+      if (unread.length) this.keepUnread([]);
       this.written.add(id);
       this.persistWritten(id);
       // Folded into the running turn, what the turn was started for still decides its Stop.
@@ -415,7 +443,7 @@ export class Bridge {
 
   private async interrupt(cid: string) {
     try {
-      if (this.agent?.alive) await this.agent.interrupt();
+      if (this.agent?.alive) this.keepUnread([...this.unread, ...(await this.agent.interrupt())]);
     } catch {
       this.log("interrupt could not be delivered");
     }
@@ -442,7 +470,7 @@ export class Bridge {
     if (this.agent?.alive && !(await this.agent.waitIdle(this.cfg.flushIdleWaitMs))) {
       // Still mid-turn after the grace period: stop the turn so the transcript is consistent before the box pauses.
       this.log("flush: agent still mid-turn, interrupting it");
-      await this.agent.interrupt().catch(() => {});
+      this.keepUnread([...this.unread, ...(await this.agent.interrupt().catch(() => []))]);
       await this.agent.waitIdle(this.cfg.flushInterruptWaitMs);
     }
     this.pipeline.flushDelta();
@@ -493,6 +521,16 @@ export class Bridge {
       timer.unref();
     } finally {
       this.configuring--;
+      if (!this.closed) this.process(); // the messages held while it ran
+    }
+  }
+
+  private async flushThenDeliver(cid: string, flushCid: string) {
+    try {
+      await this.flush(cid, flushCid);
+    } finally {
+      this.flushing--;
+      if (!this.closed) this.process();
     }
   }
 
@@ -581,13 +619,24 @@ export class Bridge {
     this.mcpProxy.set(proxied);
   }
 
-  /** Config changed (a new model, say): restart on the same session, but never mid-turn. Messages queue behind this job, so the next one goes to the restarted agent. */
+  /**
+   * Config changed (a new model, say): restart on the same session, but never mid-turn. Messages still steer the running turn; once it
+   * is over they wait (deliver), so the next turn starts on the restarted agent.
+   */
   private async stopForRestart() {
-    if (!this.agent) return;
-    while (this.agent.alive && !(await this.agent.waitIdle(60_000))) this.log("configure: waiting for the turn to end before restarting");
-    this.lastSessionId = this.agent.sessionId ?? this.lastSessionId;
-    await this.agent.stop();
-    this.agent = null;
+    const agent = this.agent;
+    if (!agent) return;
+    while (agent.alive) {
+      if (!(await agent.waitIdle(60_000))) {
+        this.log("configure: waiting for the turn to end before restarting");
+        continue;
+      }
+      await this.deliveries; // one being written as the turn ended starts another turn: wait for that one too
+      if (agent.idle) break;
+    }
+    this.lastSessionId = agent.sessionId ?? this.lastSessionId;
+    await agent.stop();
+    if (this.agent === agent) this.agent = null;
   }
 
   /** Clones the repo (or makes the bare workdir). On failure, acks the command, reports the agent as exited and returns null. */
@@ -744,6 +793,31 @@ export class Bridge {
   }
 
   // ------------------------------------------------------------------ dedupe journal
+  private unreadFile() {
+    return join(this.cfg.stateDir, "unread.json");
+  }
+
+  private loadUnread(): string[] {
+    try {
+      const v: unknown = JSON.parse(readFileSync(this.unreadFile(), "utf8"));
+      return Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private keepUnread(texts: string[]) {
+    if (!texts.length && !this.unread.length) return;
+    this.unread = texts;
+    if (texts.length) this.log("stop: kept", texts.length, "unread message(s) for the next one"); // never the text
+    try {
+      mkdirSync(this.cfg.stateDir, { recursive: true, mode: 0o700 });
+      writeFileSync(this.unreadFile(), JSON.stringify(texts), { mode: 0o600 });
+    } catch {
+      /* kept in memory */
+    }
+  }
+
   private journal() {
     return join(this.cfg.stateDir, "messages.log");
   }
