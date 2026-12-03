@@ -79,11 +79,13 @@ function linkShims(binDir: string, bundle: string) {
 /** The owner's git identity (their global config), so a local session's commits are theirs; the bridge falls back to `dorks` without one. */
 async function writeGitConfig(file: string) {
   if (existsSync(file)) return;
-  writeFileSync(file, "", { mode: 0o600 });
-  for (const key of ["user.name", "user.email"]) {
-    const v = await new Promise<string>((r) => execFile("git", ["config", "--global", "--get", key], { timeout: 5_000 }, (err, out) => r(err ? "" : String(out).trim())));
-    if (v) await new Promise<void>((r) => execFile("git", ["config", "--file", file, key, v], () => r()));
-  }
+  const keys = ["user.name", "user.email"];
+  const read = (key: string) => new Promise<string>((r) => execFile("git", ["config", "--global", "--get", key], { timeout: 5_000 }, (err, out) => r(err ? "" : String(out).trim())));
+  const values = await Promise.all(keys.map(read));
+  // Written by hand, not with `git config --file` per key: one write instead of two more git processes before the bridge starts.
+  const quote = (v: string) => `"${v.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+  const lines = keys.flatMap((k, i) => (values[i] && !/[\n\r]/.test(values[i]!) ? [`\t${k.split(".")[1]} = ${quote(values[i]!)}`] : []));
+  writeFileSync(file, lines.length ? `[user]\n${lines.join("\n")}\n` : "", { mode: 0o600 });
 }
 
 // CLAUDE_CONFIG_DIR passes through: when the owner set one, their Claude login lives there.
@@ -241,6 +243,10 @@ export function deleteMacBox(app: App, raw: string) {
 
 /** The app started: every box that should run gets its bridge back. */
 export function startMacBoxes(app: App) {
+  // What every box's start needs, made ready now rather than on the first local session: the owner's login-shell PATH (a login
+  // shell can take seconds) and the bridge bundle on disk.
+  void localTools(app.cfg.localNodeBin).catch(() => {});
+  void bridgeBundle(app).catch(() => {});
   for (const { id } of app.db.all<{ id: string }>("SELECT id FROM mac_boxes WHERE running = 1"))
     void serial(app, id, () => ensureRunning(app, id)).catch((e: unknown) => console.error("mac box: could not start", id.slice(0, 8), e instanceof Error ? e.message : e));
 }

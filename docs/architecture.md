@@ -233,6 +233,7 @@ these calls in [`apps/cloud/src/runtime/bridge.ts`](../apps/cloud/src/runtime/br
 | `gh_token` | | `{token}` or `null`: a current GitHub token for the box. The bridge asks again every five minutes, at once after GitHub refuses the token it holds (git's credential `erase`), and before handing git or gh a token that GitHub no longer accepts (it asks GitHub at most every 15 s) |
 | `subscribe_pr` | `{repo, number, source: "auto"\|"agent"}` | `{}` (idempotent) |
 | `unsubscribe_pr` | `{repo, number}` | `{}` |
+| `subscriptions` | | The session's `SubscriptionView[]`. The bridge reads it when it connects and after each `subscribe_pr` or `unsubscribe_pr`, so the agent's SessionStart and Stop hooks (which describe them) never wait for it |
 | `build` | `{action: "get"\|"draft"\|"run"\|"logs"\|"submit", ...}` | The agent's `machine_*` MCP tools ([builds](builds.md), "Agent tooling"), scoped to this dork's build. Never returns a secret value |
 | `local` | `{action: "request"\|"wait", ...}` | The agent's `local_run`/`local_read`/`local_wait` tools: ask to run a command or read a file on the owner's computer, and wait for the answer and the result. Nothing runs unless the owner allowed the session (or every session): [local access](local-access.md) |
 | `crew` | `{tool, args}` | The `dork_*` peer tools for cloud sessions on the caller's build ([crews](crew.md), "Threads"). The Worker serves create, list, get, read, send and wait |

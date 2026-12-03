@@ -108,6 +108,7 @@ Bridge-facing operations (rpc to the Worker, see [architecture](architecture.md)
 |---|---|
 | `subscribe_pr { repo, number, source: "auto" \| "agent" }` | Idempotent. |
 | `unsubscribe_pr { repo, number }` | Removes the subscription. |
+| `subscriptions` | The session's subscriptions as `subscriptionView`s, read by the bridge when it connects and after each change it makes. |
 | `configure` / `gh_token` | Return the session's GitHub token ([GitHub](github.md)). |
 
 UI operations: `GET/POST/DELETE /api/dorks/:id/subscriptions` (dorks-cloud `src/runtime/appRoutes.ts`).

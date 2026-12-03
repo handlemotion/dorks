@@ -1,4 +1,4 @@
-import { emptyView, fold, foldHistory, type ClientEvent, type DorkView } from "@dorks/shared";
+import { emptyView, fold, foldHistory, foldMany, type ClientEvent, type DorkView } from "@dorks/shared";
 import type { Api } from "./http.ts";
 import { ApiError } from "./http.ts";
 import type { SessionCursor } from "./cloud-live.ts";
@@ -276,6 +276,8 @@ export class EventsFeed implements Store<EventsState> {
   private upsert(events: ClientEvent[]) {
     const ordered = [...events].sort((a, b) => a.seq - b.seq);
     let refold = false;
+    // New rows past the folded view, folded together after the loop: one copy of the blocks per batch, not one per row.
+    const fresh: ClientEvent[] = [];
     for (const e of ordered) {
       const known = this.bySeq.get(e.seq);
       // The tail re-reads the newest row every time: unchanged, it changes nothing.
@@ -286,12 +288,15 @@ export class EventsFeed implements Store<EventsState> {
         const i = this.pending.findIndex((p) => p.text.trim() === e.text.trim());
         if (i >= 0) this.pending.splice(i, 1); // the server has it now: the confirmed row replaces the optimistic one
       }
-      if (e.seq > this.folded.lastSeq) {
-        this.beforeLast = this.folded;
-        this.folded = fold(this.folded, e);
-      } else if (!refold && e.seq === this.folded.lastSeq && this.beforeLast.lastSeq < e.seq) {
+      if (e.seq > (fresh.at(-1)?.seq ?? this.folded.lastSeq)) fresh.push(e);
+      else if (!refold && !fresh.length && e.seq === this.folded.lastSeq && this.beforeLast.lastSeq < e.seq) {
         this.folded = fold(this.beforeLast, e); // the newest row grew in place: re-apply just it
       } else refold = true; // an older page, or an older row rewritten
+    }
+    const last = fresh.pop();
+    if (!refold && last) {
+      this.beforeLast = fresh.length ? foldMany(this.folded, fresh) : this.folded;
+      this.folded = fold(this.beforeLast, last);
     }
     if (refold) {
       const all = [...this.bySeq.values()].sort((a, b) => a.seq - b.seq);

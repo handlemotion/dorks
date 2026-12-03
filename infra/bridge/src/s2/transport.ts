@@ -92,6 +92,8 @@ export class S2Transport implements Transport {
   private readonly listSubs = new Set<{ on: (v: unknown) => void; err: () => void }>();
   private readonly reconnects = new Set<() => void>();
   private lastList?: unknown;
+  /** Reads of the subscription list started; a read answers only if no newer one (or a pushed list) came after it. */
+  private listReads = 0;
   private callHandler?: CallHandler;
   private finalAnswer?: (answer: FinalAnswer) => void;
   private renewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -208,8 +210,8 @@ export class S2Transport implements Transport {
     if (body?.t === "call") return void this.answerCall(w, cmd, body);
     if (body?.t === "note") return void this.writeNote(w, cmd, body);
     if (body?.t === "subscriptions") {
-      this.lastList = body.views;
-      for (const s of [...this.listSubs]) s.on(this.lastList);
+      this.listReads++; // newer than any read still in flight
+      this.setList(body.views);
       return void w.ack(cmd).catch((e) => this.broken(e, w));
     }
     const parsed = commandFrame.safeParse(body);
@@ -373,8 +375,15 @@ export class S2Transport implements Transport {
     return () => void this.commandSubs.delete(sub);
   }
 
-  subscribePr = async (ref: PrRef, source: "auto" | "agent", lead?: boolean) => void (await this.rpc("subscribe_pr", { ...ref, source, ...(lead ? { lead: true } : {}) }));
-  unsubscribePr = async (ref: PrRef) => void (await this.rpc("unsubscribe_pr", ref));
+  // Each change reads the list back at once, so the caller waiting for its own write (prs.ts `settled`) sees it in one round trip.
+  subscribePr = async (ref: PrRef, source: "auto" | "agent", lead?: boolean) => {
+    await this.rpc("subscribe_pr", { ...ref, source, ...(lead ? { lead: true } : {}) });
+    await this.readList();
+  };
+  unsubscribePr = async (ref: PrRef) => {
+    await this.rpc("unsubscribe_pr", ref);
+    await this.readList();
+  };
   showPreview = (port: number, opts: { title?: string; localhost?: boolean; via?: number }) => this.rpc<{ port: number; url: string; title?: string }>("show_preview", { port, ...opts });
   mcpToken = (name: string, stale?: string) => this.rpc<{ authorization: string; expiresAt: number | null }>("mcp_token", { name, ...(stale ? { stale } : {}) });
   codexToken = () => this.rpc<{ accessToken: string; accountId: string; planType: string | null }>("codex_token", {});
@@ -439,7 +448,26 @@ export class S2Transport implements Transport {
     const sub = { on: onList, err: onError };
     this.listSubs.add(sub);
     if (this.lastList !== undefined) queueMicrotask(() => this.listSubs.has(sub) && onList(this.lastList));
+    // Subscribed once connected and after each reconnect: read the list now. The agent's first SessionStart hook and every Stop hook
+    // wait for it (prs.ts), so it must not wait for a change to arrive as a command.
+    void this.readList();
     return () => void this.listSubs.delete(sub);
+  }
+
+  /** The session's subscriptions from the Worker. A Worker without the `subscriptions` op refuses it: the list then comes as a command. */
+  private async readList() {
+    const n = ++this.listReads;
+    try {
+      const views = await this.rpc<unknown>("subscriptions");
+      if (n === this.listReads && Array.isArray(views)) this.setList(views);
+    } catch {
+      // an older Worker, or offline: the next connect reads it again
+    }
+  }
+
+  private setList(views: unknown) {
+    this.lastList = views;
+    for (const s of [...this.listSubs]) s.on(views);
   }
 
   onFinalAnswer(cb: (answer: FinalAnswer) => void) {

@@ -48,6 +48,8 @@ import { FeedbackError, feedbackOp } from "./feedback";
 import { CrewError, crewOp } from "./crew";
 import { MergeRequestError, mergeOp } from "./mergeRequests";
 import { PrError } from "./pullRequest";
+import { subscriptionView } from "./prState";
+import { sessionSubscriptions } from "./prStore";
 
 type BridgeEnv = { Bindings: Env; Variables: { session: SessionRow; body: string } };
 export const bridgeRoutes = new Hono<BridgeEnv>();
@@ -113,10 +115,12 @@ bridgeRoutes.post("/v1/bridge/:id/connect", bridgeAuth, async (c) => {
   const s = c.get("session");
   if (asleep(s)) return fail(409, "sleeping", "This session is asleep");
   try {
-    const grant = await rt.bridgeConnect(s.org_id, s.id);
-    await rt.sendCommand(s.org_id, s.id, { cid: `cfg-${crypto.randomUUID().replaceAll("-", "")}`, body: JSON.stringify({ t: "fetch_configure" }), by: "worker" });
     // The box's first contact (stall.ts tells "never reached us" from "connected, never ready" with it); a reconnect keeps the first.
-    await renv(c).DB.prepare("update runtime_sessions set bridge_connected_at = coalesce(bridge_connected_at, ?) where id = ?").bind(Date.now(), s.id).run();
+    // Written beside the s2 calls, not after them: the bridge has reached us either way.
+    const contact = renv(c).DB.prepare("update runtime_sessions set bridge_connected_at = coalesce(bridge_connected_at, ?) where id = ?").bind(Date.now(), s.id).run();
+    contact.catch(() => {});
+    const grant = await rt.bridgeConnect(s.org_id, s.id, { command: { cid: `cfg-${crypto.randomUUID().replaceAll("-", "")}`, body: JSON.stringify({ t: "fetch_configure" }), by: "worker" } });
+    await contact;
     console.log(`bridge ${s.id.slice(0, 8)}: connected (${s.state}), fenced, fetch_configure queued`);
     return c.json(grant);
   } catch (e) {
@@ -370,6 +374,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
       if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
       return c.json({ result: { token: (await sessionGithub(env, s, { authorEmail: args.authorEmail })).token } });
     }
+    // The session's PR subscriptions (SubscriptionView[]): the bridge reads them when it connects and after each change it makes.
+    if (op === "subscriptions") return c.json({ result: (await sessionSubscriptions(env, s.id)).map(subscriptionView) });
     if (op === "subscribe_pr") return c.json({ result: await subscribePr(env, s, args) });
     if (op === "unsubscribe_pr") return c.json({ result: await unsubscribePr(env, s, args) });
     if (op === "comment") return c.json({ result: await commentOp(env, s, args) });
