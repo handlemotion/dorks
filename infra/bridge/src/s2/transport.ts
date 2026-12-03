@@ -4,7 +4,7 @@ import type { Command } from "@dorks/shared/s2Records";
 import { BridgeWriter, FencedError } from "@dorks/shared/s2Writer";
 import type { CallHandler, CommandEntry, PushResult, Transport } from "../transport";
 import { errTag, type Log } from "../redact";
-import { SessionNormalizer, type StateFrame } from "./normalize";
+import { SessionNormalizer, type FinalAnswer, type StateFrame } from "./normalize";
 
 // The bridge's backend for a cloud org (Teams, Cloud): no server dials this box. The bridge appends the session's transcript to s2
 // itself, tails its commands from s2, and calls the stateless Worker over HTTPS for everything else (docs/architecture.md, "Cloud
@@ -93,6 +93,7 @@ export class S2Transport implements Transport {
   private readonly reconnects = new Set<() => void>();
   private lastList?: unknown;
   private callHandler?: CallHandler;
+  private finalAnswer?: (answer: FinalAnswer) => void;
   private renewTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnecting = false;
   private closed = false;
@@ -281,6 +282,8 @@ export class S2Transport implements Transport {
       const notes = SessionNormalizer.noteFor(f);
       if (notes.length) durable.push(w.note(JSON.stringify(notes)));
       state.push({ frame: f });
+      // The session list's preview is the answer as the app shows it.
+      if (f.t === "condensed") state.push({ frame: { t: "preview", text: f.text.slice(0, 140) } });
     }
     try {
       await Promise.all(durable);
@@ -304,8 +307,10 @@ export class S2Transport implements Transport {
    * normalizer's turn state moved on when it was first seen), not normalized again.
    */
   private appendLine(w: BridgeWriter, bseq: number, raw: unknown, state: { bseq?: number; frame: StateFrame }[], durable: Promise<void>[]) {
-    const line = this.normalized.get(bseq) ?? this.norm.line(raw);
+    const cached = this.normalized.get(bseq);
+    const line = cached ?? this.norm.line(raw);
     this.normalized.set(bseq, line);
+    if (!cached && line.final) this.finalAnswer?.(line.final); // once: a replayed line was reported when it was first seen
     for (const frame of line.state) state.push({ bseq, frame });
     if (line.events.length) durable.push(w.append([{ bseq, body: JSON.stringify(line.events) }]));
   }
@@ -435,6 +440,10 @@ export class S2Transport implements Transport {
     this.listSubs.add(sub);
     if (this.lastList !== undefined) queueMicrotask(() => this.listSubs.has(sub) && onList(this.lastList));
     return () => void this.listSubs.delete(sub);
+  }
+
+  onFinalAnswer(cb: (answer: FinalAnswer) => void) {
+    this.finalAnswer = cb;
   }
 
   onCall(handler: CallHandler) {

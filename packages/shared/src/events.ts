@@ -69,6 +69,9 @@ export const clientEvent = z.discriminatedUnion("type", [
     finalMessageId: z.string().optional(),
     outcome: turnOutcome.optional(),
   }),
+  // A long final answer condensed for reading (yapgate, infra/bridge/src/condense.ts): `text` is shown in place of the message
+  // `messageId` names, whose own text stays in the transcript, a click away.
+  z.object({ ...base, type: z.literal("answer_condensed"), messageId: z.string(), text: z.string() }),
   z.object({ ...base, type: z.literal("pr_opened"), url: z.string(), number: z.number() }),
   z.object({ ...base, type: z.literal("pr_merged"), url: z.string(), number: z.number() }),
   // After a merge, what the merge commit set off (docs/shipping.md): the whole snapshot each time it changes; the latest per `ship.id` wins.

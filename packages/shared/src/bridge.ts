@@ -132,6 +132,8 @@ export const fromBridge = z.discriminatedUnion("t", [
   // Codex, OpenCode or Antigravity could not run a turn (sign-in, a provider key, a used-up plan): shown in the thread as an error.
   z.object({ t: z.literal("codex_issue"), message: z.string().max(1000) }),
   z.object({ t: z.literal("title"), text: z.string().min(1).max(120) }), // a generated name for the dork (see `nameFrom`)
+  // A turn's long final answer, condensed by the small model beside the agent (yapgate): written to the transcript as `answer_condensed`.
+  z.object({ t: z.literal("condensed"), messageId: z.string(), text: z.string().min(1).max(4000) }),
   // Claude: the models the CLI offers this account (its `initialize` answer) and the effort the bridge started it with.
   // OpenCode: every `provider/model` its configured providers offer, with no efforts. Antigravity: `agy models`, with no efforts.
   z.object({ t: z.literal("agent_models"), models: z.array(agentModelChoice).max(100), effort: effortLevel.nullable() }),

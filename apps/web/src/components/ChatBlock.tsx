@@ -338,14 +338,18 @@ function ToolCall({ block }: { block: ToolBlock }) {
 
 /**
  * One of the agent's messages: unbubbled markdown with its hover toolbar once it has finished streaming. Every message can be copied
- * and replied to; only a final answer is rated.
+ * and replied to; only a final answer is rated. A long final answer the bridge condensed (yapgate, `condensed`) shows that version
+ * first, with a line under it that swaps in the agent's full text and back.
  */
 function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
   const { onReply } = useReply()
+  const [full, setFull] = useState(false)
+  const condensed = !block.streaming && block.condensed ? block.condensed : undefined
+  const text = condensed && !full ? condensed : block.text
   // The conversation reads at 14px (`text-message`): the agent's replies, the user's bubbles, the tool lines and the status line under them.
   const markdown = (
     <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
-      {block.text}
+      {text}
     </AgentMarkdown>
   )
   if (block.streaming)
@@ -356,14 +360,19 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
     )
   return (
     <div data-transcript-anchor={block.id} className="min-w-0">
-      <HoverActions
-        text={block.text}
-        sentAt={block.at ? new Date(block.at) : undefined}
-        rate={block.final}
-        onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(block.text.replace(IMAGE, '')) }))}
-      >
+      <HoverActions text={text} sentAt={block.at ? new Date(block.at) : undefined} rate={block.final} onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}>
         {markdown}
       </HoverActions>
+      {condensed && (
+        <Trace data-testid="answer-length" className="mt-1.5">
+          <button type="button" aria-expanded={full} onClick={() => setFull(!full)}>
+            <TraceLine className="text-(length:--text-message) select-none in-[button:hover]:text-foreground/65">
+              <TraceTitle>{full ? 'Show short answer' : 'Show full answer'}</TraceTitle>
+              <ChevronRightIcon aria-hidden className={`-ml-1 size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${full ? '-rotate-90' : 'rotate-90'}`} />
+            </TraceLine>
+          </button>
+        </Trace>
+      )}
     </div>
   )
 }
