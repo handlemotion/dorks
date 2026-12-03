@@ -1,26 +1,17 @@
 import type { Dork, Settings } from "@dorks/client";
 import { useBuilds, useConnection, useDorks, useDorksClient, useGithubRepos, useSettingsState } from "@dorks/client/react";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { HStack, Picker, Section, Text as UIText } from "@expo/ui/swift-ui";
 import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { ChatPage } from "@/components/ChatPage";
-import { ChatTabs } from "@/components/ChatTabs";
-import { WorkspaceSetup } from "@/components/WorkspaceSetup";
+import { StyleSheet, Text } from "react-native";
 import { Composer } from "@/components/Composer";
 import { BuildMenu, ModelMenu, ProviderMark, RepoMenu } from "@/components/ComposerMenus";
-import { greeting } from "@/lib/format";
+import { WorkspaceSetup } from "@/components/WorkspaceSetup";
 import { type as size, useColors } from "@/lib/theme";
 
-/** A new chat, pushed from the home page; a group's + there picks its repository or build. Sending opens the session in its place. */
-export default function NewChatScreen() {
-  return (
-    <ChatTabs>
-      <NewChat />
-    </ChatTabs>
-  );
-}
+/** Where a new chat starts: a group's + on the home page picks its repository or build. */
+export type NewChatPreset = { repo?: string; buildId?: string; at: number };
 
 const AGENTS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", devin: "Devin" } as const;
 type Agent = keyof typeof AGENTS;
@@ -45,16 +36,20 @@ function defaultAgent(settings?: Settings): Agent {
   return settings?.devinReady ? "devin" : "claude";
 }
 
-function useNewChatOptions(settings?: Settings) {
-  const params = useLocalSearchParams<{ repo?: string; buildId?: string }>();
+function useNewChatOptions(settings?: Settings, preset?: NewChatPreset) {
   const github = useGithubRepos();
   const builds = (useBuilds() ?? []).filter((b) => b.image);
   const recent = useDorks()?.[0]?.repo;
-  const [repo, setRepo] = useState<string | undefined>(params.repo);
+  const [repo, setRepo] = useState<string | undefined>();
   const [pickedProvider, setProvider] = useState<Agent>();
   const provider = pickedProvider === "devin" && !settings?.devinReady ? defaultAgent(settings) : (pickedProvider ?? defaultAgent(settings));
   const [model, setModel] = useState<{ model: string | null; effort: string | null }>({ model: null, effort: null });
-  const [buildId, setBuildId] = useState<string | undefined>(params.buildId);
+  const [buildId, setBuildId] = useState<string | undefined>();
+  useEffect(() => {
+    if (!preset) return;
+    setRepo(preset.repo);
+    setBuildId(preset.buildId);
+  }, [preset]);
   const chosenRepo = repo ?? (recent && github?.repos.includes(recent) ? recent : "");
   const chosenBuild = buildId ?? settings?.defaultBuildId ?? "";
   const menu = (
@@ -103,13 +98,17 @@ function AgentPicker({ provider, devinReady, onChange }: { provider: Agent; devi
   );
 }
 
-function NewChat() {
+/**
+ * The home page's composer: sending starts a session with the chosen agent, repository and build, then opens it. While the workspace
+ * still needs setting up, its checklist sits above.
+ */
+export function NewChatComposer({ preset }: { preset?: NewChatPreset }) {
   const c = useColors();
   const { actions } = useDorksClient();
   const router = useRouter();
   const { data: settings, error: settingsError } = useSettingsState();
   const { live } = useConnection();
-  const { chosenRepo, chosenBuild, provider, model, menu, modelMenu } = useNewChatOptions(settings);
+  const { chosenRepo, chosenBuild, provider, model, menu, modelMenu } = useNewChatOptions(settings, preset);
   const error = settingsError?.message ?? (live === "offline" ? "Reconnecting to the workspace…" : undefined);
 
   const start = async (message: string) => {
@@ -122,31 +121,31 @@ function NewChat() {
       effort: model.effort ?? undefined,
       buildId: chosenBuild || null,
     });
-    router.replace({ pathname: "/chat/[id]", params: { id } });
+    router.push({ pathname: "/chat/[id]", params: { id } });
   };
 
   return (
-    <ChatPage>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={s.center}>
-        <View style={s.greeting}>
-          <Text style={[s.hello, { color: c.text }]}>{greeting()} 👋</Text>
-          <Text style={[s.hello, { color: c.muted }]}>What are we tackling today?</Text>
-        </View>
-        {error && (
-          <Text accessibilityRole="alert" style={[s.error, { color: c.danger }]}>
-            {error}
-          </Text>
-        )}
-        {settings && <WorkspaceSetup settings={settings} />}
-      </ScrollView>
-      <Composer busy={false} onSend={start} menu={menu} modelMenu={modelMenu} />
-    </ChatPage>
+    <Composer
+      busy={false}
+      onSend={start}
+      menu={menu}
+      modelMenu={modelMenu}
+      placeholder="New chat"
+      focusKey={preset?.at}
+      above={
+        <>
+          {error && (
+            <Text accessibilityRole="alert" style={[s.error, { color: c.danger }]}>
+              {error}
+            </Text>
+          )}
+          {settings && <WorkspaceSetup settings={settings} />}
+        </>
+      }
+    />
   );
 }
 
 const s = StyleSheet.create({
-  center: { flexGrow: 1, justifyContent: "center", gap: 22, paddingHorizontal: 28, paddingVertical: 12 },
-  greeting: { alignItems: "center", gap: 2 },
-  hello: { fontSize: 20, lineHeight: 26, textAlign: "center" },
   error: { fontSize: size.small, paddingHorizontal: 10 },
 });

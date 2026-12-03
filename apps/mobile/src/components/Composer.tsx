@@ -7,7 +7,7 @@ import Mic from "lucide-react-native/icons/mic";
 import Plus from "lucide-react-native/icons/plus";
 import Square from "lucide-react-native/icons/square";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActionSheetIOS, ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Icon, SendArrow } from "@/components/Icon";
 import { errorText } from "@/lib/format";
@@ -35,6 +35,8 @@ export function Composer({
   above,
   menu,
   modelMenu,
+  placeholder = "Ask anything",
+  focusKey,
 }: {
   busy: boolean;
   onSend: (message: string) => Promise<unknown>;
@@ -44,10 +46,17 @@ export function Composer({
   /** Native submenus (@expo/ui/swift-ui) after Photos. */
   menu?: ReactNode;
   modelMenu: ReactNode;
+  placeholder?: string;
+  /** Focuses the field whenever it changes (after the first render). */
+  focusKey?: unknown;
 }) {
   const c = useColors();
   const { target, token } = useWorkspace();
   const [text, setText] = useState("");
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (focusKey !== undefined) input.current?.focus();
+  }, [focusKey]);
   const [images, setImages] = useState<Attachment[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
@@ -119,7 +128,16 @@ export function Composer({
             ))}
           </View>
         )}
-        <TextInput value={text} onChangeText={setText} placeholder="Ask anything" placeholderTextColor={c.muted} accessibilityLabel="Message" multiline style={[s.input, { color: c.text }]} />
+        <TextInput
+          ref={input}
+          value={text}
+          onChangeText={setText}
+          placeholder={placeholder}
+          placeholderTextColor={c.muted}
+          accessibilityLabel="Message"
+          multiline
+          style={[s.input, { color: c.text }]}
+        />
         <View style={s.actions}>
           <View style={s.controlGroup}>
             <Host matchContents>
