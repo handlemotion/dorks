@@ -86,15 +86,25 @@ async function boot(snapshot: string, opts: { apiKey: string; environment?: stri
   const box = boatBox({ apiKey: opts.apiKey, scope: `dorks-cloud:snapshot-check`, org, ...(opts.environment ? { fetch: inEnvironment(opts.environment) } : {}) });
   const name = `snapshot-check-${randomBytes(4).toString("hex")}`;
   const started = Date.now();
-  const { id } = await box.createFromSnapshot(snapshot, {
-    name,
-    initCommand: "dorks-bridge",
-    env: { DORK_ID: name, BRIDGE_PORT: "4748", BRIDGE_SECRET: randomBytes(32).toString("hex") },
-    generation: 0,
-  });
-  log(`${opts.who}: sandbox ${id} ready with its bridge started (flock and dorks-bridge present) in ${((Date.now() - started) / 1000).toFixed(0)} s`);
-  await box.delete(id);
-  log(`${opts.who}: sandbox ${id} deleted`);
+  let allocatedId: string | undefined;
+  try {
+    const { id } = await box.createFromSnapshot(snapshot, {
+      name,
+      initCommand: "dorks-bridge",
+      env: { DORK_ID: name, BRIDGE_PORT: "4748", BRIDGE_SECRET: randomBytes(32).toString("hex") },
+      generation: 0,
+      onAllocated: async (id) => {
+        allocatedId = id;
+        return true;
+      },
+    });
+    log(`${opts.who}: sandbox ${id} ready with its bridge started (flock and dorks-bridge present) in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+  } finally {
+    if (allocatedId) {
+      await box.delete(allocatedId);
+      log(`${opts.who}: sandbox ${allocatedId} deleted`);
+    }
+  }
 }
 
 /** The check that matters for Dorks Cloud: a cloud credit key (scoped to one locked environment) boots from the snapshot. */
