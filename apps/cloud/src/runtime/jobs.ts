@@ -10,6 +10,7 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import { inEnvironment } from "./boatEnv";
 import { boatBox, bridgeSecret, isBoxNotFound, type BoatOptions, type BoxProvider } from "./core";
 import { boxEnv } from "./boxEnv";
+import { workerBridge } from "./bridgeAsset";
 import { macBox, MacOffline } from "./macBox";
 import type { RuntimeEnv } from "./env";
 import { dispatch, getSession, publishChange, type BoxJob, type JobKind } from "./lifecycle";
@@ -62,7 +63,7 @@ export async function boatForExisting(env: RuntimeEnv, orgId: string, made: Prov
   if (made === "mac") return macBox(env);
   if (made !== "cloud" || (await hasCloudCredit(env, orgId))) return boatFor(env, orgId, made);
   if (!env.BOAT_API_KEY) throw new JobRefused("Cloud sandboxes are not configured on this relay");
-  return boatBox({ apiKey: env.BOAT_API_KEY, scope: `dorks-cloud:${orgId}`, org: env.BOAT_ORG || undefined });
+  return boatBox({ apiKey: env.BOAT_API_KEY, scope: `dorks-cloud:${orgId}`, org: env.BOAT_ORG || undefined, bridge: workerBridge });
 }
 
 /**
@@ -85,12 +86,12 @@ export async function boatOptionsFor(env: RuntimeEnv, orgId: string, provider?: 
       if (e instanceof CreditError) throw new JobRefused(e.message);
       throw e;
     }
-    return { apiKey: creds.apiKey, scope, org: env.BOAT_ORG || undefined, fetch: inEnvironment(creds.environment) };
+    return { apiKey: creds.apiKey, scope, org: env.BOAT_ORG || undefined, fetch: inEnvironment(creds.environment), bridge: workerBridge };
   }
   const apiKey = await teamBoatKey(env, orgId).catch((e) => Promise.reject(e instanceof BoatAuthError ? new JobRefused(e.message) : e));
   if (!apiKey) throw new JobRefused("The team has not connected Boat: an owner or admin connects it in Settings.");
   const org = (await getSecret(env, orgId, "BOAT_ORG")) || undefined;
-  return { apiKey, scope, org, fetch: await teamBoatFetch(env, orgId) };
+  return { apiKey, scope, org, fetch: await teamBoatFetch(env, orgId), bridge: workerBridge };
 }
 
 const finish = (env: RuntimeEnv, id: string, error: string | null = null) => env.DB.prepare("update runtime_jobs set done_at = ?, error = ? where id = ?").bind(Date.now(), error, id).run();
