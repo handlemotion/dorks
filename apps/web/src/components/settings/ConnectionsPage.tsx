@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { Settings } from '@dorks/client'
+import type { AccountScope, AgentAccounts, AgentSource, Settings } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
@@ -8,43 +8,105 @@ import { Input } from '@dorks/ui/input'
 import { LOGOS, Logo } from '@dorks/ui/logo'
 import { AntigravitySignIn, CliSignIn, CodexSignIn } from '../AntigravitySignIn'
 import { usePending } from '../../lib/pending'
-import { SettingsGroup, SettingsRow, SettingsSections, SettingsStatus } from './kit'
+import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsStatus, type SettingsOption } from './kit'
 import { SettingsDialogHeader } from './kit/dialog'
 
+/**
+ * A personal workspace connects its own subscriptions. A team has two kinds (dorks-cloud src/runtime/agentAccounts.ts): the team's,
+ * Claude Code and Codex, which owners and admins connect for everyone; and each member's own, every agent, the same as in their
+ * personal workspace. Each member picks which one their sessions use for Claude Code and Codex.
+ */
 export function ConnectionsPage({ settings }: { settings: Settings }) {
+  if (settings.accounts) return <TeamConnections settings={settings} accounts={settings.accounts} />
   return (
     <SettingsSections>
       <SettingsGroup label="Provider connections">
-        <Account name="Claude Code" provider="claude" connected={settings.claudeToken}>
-          <ClaudeToken connected={settings.claudeToken} />
-        </Account>
-        <Account name="Codex" provider="codex" connected={!!settings.codexAccount} email={settings.codexAccount?.email}>
-          <CodexSignIn settings={settings} signOut />
-        </Account>
-        {settings.antigravityAvailable !== false && (
-          <Account name="Antigravity" provider="antigravity" connected={!!settings.antigravityToken}>
-            <AntigravitySignIn settings={settings} signOut />
-          </Account>
-        )}
-        {settings.devinAvailable && (
-          <Account name="Devin" provider="devin" connected={!!settings.devinReady}>
-            <DevinSignIn connected={!!settings.devinReady} />
-          </Account>
-        )}
+        <OwnAccounts settings={settings} own={settings} />
       </SettingsGroup>
     </SettingsSections>
   )
 }
 
+const SOURCES: readonly SettingsOption<AgentSource>[] = [
+  { value: 'shared', label: 'Team Subscription' },
+  { value: 'personal', label: 'Your Subscription' },
+]
+
+function TeamConnections({ settings, accounts }: { settings: Settings; accounts: AgentAccounts }) {
+  const { actions } = useDorksClient()
+  const { team, own, use } = accounts
+  const { run, error } = usePending()
+  const missing = (agent: 'claude' | 'codex') => {
+    const from = use[agent] === 'personal' ? own : team
+    return (agent === 'claude' ? from.claudeToken : !!from.codexAccount) ? undefined : 'Not connected'
+  }
+  const pick = (agent: 'claude' | 'codex') => (source: AgentSource) => void run(() => actions.setAgentAccounts({ [agent]: source }))
+  return (
+    <SettingsSections>
+      <SettingsSection title="Your sessions use">
+        <SettingsGroup>
+          <SettingsSelectRow icon={MARKS.claude} label="Claude Code" description={missing('claude')} value={use.claude} options={SOURCES} onValueChange={pick('claude')} />
+          <SettingsSelectRow icon={MARKS.codex} label="Codex" description={missing('codex')} value={use.codex} options={SOURCES} onValueChange={pick('codex')} />
+        </SettingsGroup>
+        <SettingsStatus error={error} />
+      </SettingsSection>
+      <SettingsSection title="Team subscriptions" description="Everyone on the team can use these. Owners and admins connect them.">
+        <SettingsGroup>
+          <Account name="Claude Code" provider="claude" connected={team.claudeToken}>
+            <ClaudeToken connected={team.claudeToken} />
+          </Account>
+          <Account name="Codex" provider="codex" connected={!!team.codexAccount} email={team.codexAccount?.email}>
+            <CodexSignIn settings={{ ...settings, codexAccount: team.codexAccount, codexSignIn: team.codexSignIn }} signOut />
+          </Account>
+        </SettingsGroup>
+      </SettingsSection>
+      <SettingsSection title="Your subscriptions" description="Your own, the same in every workspace. Only your sessions use them.">
+        <SettingsGroup>
+          <OwnAccounts settings={settings} own={own} account="personal" />
+        </SettingsGroup>
+      </SettingsSection>
+    </SettingsSections>
+  )
+}
+
+/** Every agent's sign-in in one place: a personal workspace's, or a team member's own (`account="personal"`). */
+function OwnAccounts({ settings, own, account }: { settings: Settings; own: AgentAccounts['own'] | Settings; account?: AccountScope }) {
+  const view = { ...settings, ...own }
+  return (
+    <>
+      <Account name="Claude Code" provider="claude" connected={!!own.claudeToken}>
+        <ClaudeToken connected={!!own.claudeToken} account={account} />
+      </Account>
+      <Account name="Codex" provider="codex" connected={!!own.codexAccount} email={own.codexAccount?.email}>
+        <CodexSignIn settings={view} signOut account={account} />
+      </Account>
+      <Account name="Antigravity" provider="antigravity" connected={!!own.antigravityToken}>
+        <AntigravitySignIn settings={view} signOut account={account} />
+      </Account>
+      {(account || settings.devinAvailable) && (
+        <Account name="Devin" provider="devin" connected={!!own.devinReady}>
+          <DevinSignIn connected={!!own.devinReady} account={account} />
+        </Account>
+      )}
+    </>
+  )
+}
+
 type Provider = 'claude' | 'codex' | 'antigravity' | 'devin'
+
+const markOf = (provider: Provider) =>
+  function Mark({ className }: { className?: string }) {
+    return (
+      <span className={provider === 'devin' ? `${className ?? ''} dark:invert` : className}>
+        <Logo {...LOGOS[provider]} />
+      </span>
+    )
+  }
+const MARKS: Record<Provider, ReturnType<typeof markOf>> = { claude: markOf('claude'), codex: markOf('codex'), antigravity: markOf('antigravity'), devin: markOf('devin') }
 
 function Account({ name, provider, connected, email, children }: { name: string; provider: Provider; connected: boolean; email?: string | null; children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const Mark = ({ className }: { className?: string }) => (
-    <span className={provider === 'devin' ? `${className ?? ''} dark:invert` : className}>
-      <Logo {...LOGOS[provider]} />
-    </span>
-  )
+  const Mark = MARKS[provider]
   const status = connected ? (email ? `Signed in as ${email}` : 'Signed in') : 'Not signed in'
   return (
     <>
@@ -68,13 +130,13 @@ function Account({ name, provider, connected, email, children }: { name: string;
   )
 }
 
-function ClaudeToken({ connected }: { connected: boolean }) {
+function ClaudeToken({ connected, account }: { connected: boolean; account?: AccountScope }) {
   const { actions } = useDorksClient()
   const [token, setToken] = useState('')
   const { run, pending, error } = usePending()
   const save = (value: string) =>
     void run(async () => {
-      await actions.updateSettings({ claudeToken: value })
+      await actions.updateSettings({ claudeToken: value }, account)
       setToken('')
     })
   return (
@@ -107,13 +169,13 @@ function ClaudeToken({ connected }: { connected: boolean }) {
   )
 }
 
-function DevinSignIn({ connected }: { connected: boolean }) {
+function DevinSignIn({ connected, account }: { connected: boolean; account?: AccountScope }) {
   const { actions } = useDorksClient()
   const [view, setView] = useState<Awaited<ReturnType<typeof actions.signInDevin>>>()
   const [fallback, setFallback] = useState(false)
   const restart = usePending()
   const signOut = async () => {
-    await actions.updateSettings({ devinCredentials: '' })
+    await actions.updateSettings({ devinCredentials: '' }, account)
     setView(undefined)
   }
   return (
@@ -123,12 +185,12 @@ function DevinSignIn({ connected }: { connected: boolean }) {
         view={view}
         label="Sign in with Devin"
         start={async () => {
-          const started = await actions.signInDevin()
+          const started = await actions.signInDevin(account)
           setView(started)
           return started
         }}
         finish={async (url) => {
-          await actions.finishDevinSignIn(url)
+          await actions.finishDevinSignIn(url, account)
           setView(undefined)
         }}
         pastePlaceholder="http://127.0.0.1:…/callback?code=…"
@@ -143,7 +205,7 @@ function DevinSignIn({ connected }: { connected: boolean }) {
           disabled={restart.pending}
           onClick={() =>
             void restart.run(async () => {
-              await actions.cancelDevinSignIn()
+              await actions.cancelDevinSignIn(account)
               setView(undefined)
             })
           }
@@ -157,12 +219,12 @@ function DevinSignIn({ connected }: { connected: boolean }) {
           Use credentials file
         </Button>
       )}
-      {!connected && !view && fallback && <DevinCredentials />}
+      {!connected && !view && fallback && <DevinCredentials account={account} />}
     </div>
   )
 }
 
-function DevinCredentials() {
+function DevinCredentials({ account }: { account?: AccountScope }) {
   const { actions } = useDorksClient()
   const [file, setFile] = useState<File>()
   const { run, pending, error } = usePending()
@@ -176,7 +238,7 @@ function DevinCredentials() {
           if (file.size > 16 * 1024) throw new Error('Choose a Devin credentials.toml file under 16 KB.')
           const credentials = (await file.text()).trim()
           if (!credentials) throw new Error('The Devin credentials file is empty.')
-          await actions.updateSettings({ devinCredentials: credentials })
+          await actions.updateSettings({ devinCredentials: credentials }, account)
         })
       }}
     >

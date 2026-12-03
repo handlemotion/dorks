@@ -26,6 +26,8 @@ import {
   type SideChatView,
 } from "@dorks/shared";
 import type {
+  AccountScope,
+  AgentAccounts,
   AntigravitySignIn,
   CodexSignIn,
   BoatSignIn,
@@ -284,19 +286,22 @@ export function createApi(config: ApiConfig) {
     cloudInvitation: (id: string) => request<CloudInvitation>("GET", "/api/cloud/auth/organization/get-invitation", undefined, { id }),
     cloudOrgAction: (action: CloudOrgAction, body: Record<string, unknown>) => request<unknown>("POST", `/api/cloud/auth/organization/${action}`, body),
     setLocalAccess: (enabled: boolean) => request<object>("PUT", "/api/local-access", { enabled }),
-    updateSettings: (patch: SettingsPatch) => request<object>("PUT", "/api/settings", patch),
+    /** `account: "personal"`: the reader's own subscriptions (their personal workspace's), from a team on the Worker. */
+    updateSettings: (patch: SettingsPatch, account?: AccountScope) => request<object>("PUT", "/api/settings", patch, { account }),
+    /** A team on the Worker: which subscription the reader's sessions use for Claude Code and Codex. */
+    setAgentAccounts: (use: Partial<AgentAccounts["use"]>) => request<object>("PUT", "/api/agent-accounts", use),
     /** Connects Boat with the Boat CLI: at once when it is signed in, else returns the browser sign-in link to open. */
     signInBoat: () => request<{ boatSignIn: BoatSignIn | null }>("POST", "/api/boat/sign-in", {}),
     /** A Dorks Teams org: disconnects Sign in with Boat (revokes Dorks' grant at Boat); a pasted key stays. */
     signOutBoat: () => request<object>("DELETE", "/api/boat/sign-in"),
-    cancelDevinSignIn: () => request<object>("DELETE", "/api/devin/sign-in"),
-    signInDevin: () => request<{ url: string }>("POST", "/api/devin/sign-in", {}),
-    finishDevinSignIn: (url: string) => request<object>("POST", "/api/devin/sign-in/finish", { url }),
-    signInAntigravity: () => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in", {}),
-    finishAntigravitySignIn: (url: string) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in/finish", { url }),
-    signInCodex: (opts: { device?: boolean } = {}) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", opts),
-    finishCodexSignIn: (url: string) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in/finish", { url }),
-    signOutCodex: () => request<object>("DELETE", "/api/codex/sign-in"),
+    cancelDevinSignIn: (account?: AccountScope) => request<object>("DELETE", "/api/devin/sign-in", undefined, { account }),
+    signInDevin: (account?: AccountScope) => request<{ url: string }>("POST", "/api/devin/sign-in", {}, { account }),
+    finishDevinSignIn: (url: string, account?: AccountScope) => request<object>("POST", "/api/devin/sign-in/finish", { url }, { account }),
+    signInAntigravity: (account?: AccountScope) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in", {}, { account }),
+    finishAntigravitySignIn: (url: string, account?: AccountScope) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in/finish", { url }, { account }),
+    signInCodex: (opts: { device?: boolean } = {}, account?: AccountScope) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", opts, { account }),
+    finishCodexSignIn: (url: string, account?: AccountScope) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in/finish", { url }, { account }),
+    signOutCodex: (account?: AccountScope) => request<object>("DELETE", "/api/codex/sign-in", undefined, { account }),
     getSnapshot: () => request<SnapshotStatus>("GET", "/api/snapshot"),
     /** Starts the build (idempotent: returns the current status if one is running or the snapshot is current). */
     buildSnapshot: (force = false) => request<SnapshotStatus>("POST", "/api/snapshot/build", force ? { force: true } : {}),

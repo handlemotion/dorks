@@ -4,6 +4,7 @@
 import type { RuntimeEnv } from "./env";
 import { startSession, type StartInput } from "./lifecycle";
 import { getSecret } from "./secrets";
+import { credentialOrg } from "./agentAccounts";
 import { boatConnected } from "./boatAuth";
 import { devinCredentials } from "./devin";
 import { antigravityReady } from "./antigravity";
@@ -37,6 +38,8 @@ export interface SessionEngine {
       by?: { id: string; name: string; email?: string };
       /** On the starter's Mac (src/runtime/macBox.ts), with their own CLI logins; default: the org's Boat. */
       local?: { macId: string } | null;
+      /** The member whose own subscriptions the agent may use (src/runtime/agentAccounts.ts); absent (an automation): the team's. */
+      accountUser?: string | null;
     },
   ): Promise<{ id: string }>;
   /** The org's sessions among `ids` (others, and deleted ones, are absent). */
@@ -67,18 +70,22 @@ async function resolveBuild(env: RuntimeEnv, orgId: string, input: string | null
 }
 
 /** What the org must have before a session can start; checked up front so the refusal names it. */
-async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "buildId" | "provider" | "local">) {
+async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "buildId" | "provider" | "local" | "accountUser">) {
   // A local session's agent signs in with the starter's own CLI login on their Mac, and needs no Boat.
   if (req.local) return;
-  // The agent's sign-in: Claude's token, Antigravity's Google sign-in (or a Gemini API key), or Codex's ChatGPT sign-in.
-  if (req.provider === "devin") {
-    if (!(await devinCredentials(env, orgId))) throw new SessionRefused("Connect Devin in Settings › Connections in your personal workspace.");
-  } else if (req.provider === "antigravity") {
-    if (!(await antigravityReady(env, orgId)))
-      throw new SessionRefused("Connect Antigravity first: sign in with Google in your personal workspace's Settings › AI accounts, or save a Gemini API key (GEMINI_API_KEY).");
-  } else if (req.provider === "codex") {
-    if (!(await codexReady(env, orgId))) throw new SessionRefused("Connect Codex first: sign in with ChatGPT in Settings › AI accounts.");
-  } else if (!(await getSecret(env, orgId, "CLAUDE_CODE_OAUTH_TOKEN"))) throw new SessionRefused("The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN).");
+  // The agent's sign-in, from the team's subscription or the starter's own (src/runtime/agentAccounts.ts): Claude's token,
+  // Antigravity's Google sign-in (or a Gemini API key), Codex's ChatGPT sign-in, or Devin's login.
+  const agent = req.provider ?? "claude";
+  const from = await credentialOrg(env, orgId, req.accountUser ?? null, agent);
+  if (agent === "devin") {
+    if (!from || !(await devinCredentials(env, from))) throw new SessionRefused("Connect Devin in Settings › Connections.");
+  } else if (agent === "antigravity") {
+    if (!from || !(await antigravityReady(env, from))) throw new SessionRefused("Connect Antigravity first: sign in with Google in Settings › Connections, or save a Gemini API key (GEMINI_API_KEY).");
+  } else if (agent === "codex") {
+    if (!from || !(await codexReady(env, from)))
+      throw new SessionRefused(from === orgId ? "Connect Codex first: sign in with ChatGPT in Settings › Connections." : "Connect your own Codex in Settings › Connections, or use the team's.");
+  } else if (!from || !(await getSecret(env, from, "CLAUDE_CODE_OAUTH_TOKEN")))
+    throw new SessionRefused(from === orgId ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)." : "Connect your own Claude Code in Settings › Connections, or use the team's.");
   if (!(await boatConnected(env, orgId))) throw new SessionRefused("The team has not connected Boat: an owner or admin connects it in Settings.");
   // Dorks' published base snapshot once Boat is connected (src/runtime/baseSnapshot.ts): nothing to build or wait for.
   if (!(await teamBase(env, orgId))) throw new SessionRefused(NO_BASE);

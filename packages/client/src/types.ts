@@ -158,17 +158,33 @@ export interface CreateDorkInput {
   location?: DorkLocation;
 }
 
+/** Whose subscription a team member's sessions use for an agent: the team's, or their own. */
+export type AgentSource = "shared" | "personal";
+/** `personal`: a call about the reader's own subscriptions (their personal workspace's), made from a team. */
+export type AccountScope = "personal" | undefined;
+
+/** Settings' `accounts` (a team on the Worker). */
+export interface AgentAccounts {
+  team: { claudeToken: boolean; codexAccount: Settings["codexAccount"]; codexSignIn: CodexSignIn | null };
+  own: {
+    claudeToken: boolean;
+    codexAccount: Settings["codexAccount"];
+    codexSignIn: CodexSignIn | null;
+    antigravityToken: boolean;
+    antigravitySignIn: AntigravitySignIn | null;
+    devinReady: boolean;
+  };
+  use: { claude: AgentSource; codex: AgentSource };
+}
+
 /** Plain values and booleans only: the server never returns a secret. */
 export interface Settings {
   claudeToken: boolean;
   /** Antigravity is signed in with Google (agy's token, stored encrypted). */
   antigravityToken?: boolean;
-  /**
-   * Antigravity's Google sign-in is offered: a personal workspace, since a sign-in is one person's and Antigravity's terms forbid
-   * sharing it. False in a team, which runs Antigravity on a Gemini API key. Absent: offered.
-   */
+  /** Antigravity's Google sign-in is offered. False only on older Workers, where a team ran Antigravity on a Gemini API key alone. Absent: offered. */
   antigravityAvailable?: boolean;
-  /** Devin is offered in a personal workspace. Ready means the workspace has a CLI sign-in saved. */
+  /** Devin is offered (a cloud workspace: the reader's own login). Ready means the reader has a CLI sign-in saved. */
   devinAvailable?: boolean;
   devinReady?: boolean;
   /** Antigravity can start: signed in with Google (a personal workspace), or a Gemini API key. */
@@ -183,6 +199,12 @@ export interface Settings {
   antigravityModels?: AgentModelChoice[];
   /** The models the ChatGPT plan offered the last Codex session, for a new session's menu; empty until one has run. */
   codexModels?: AgentModelChoice[];
+  /**
+   * A team on the Worker. Its shared subscriptions (Claude Code and Codex, connected by an owner or admin), the reader's own (their
+   * personal workspace's connections, every agent), and which one the reader's sessions use for each shared agent. The agent fields
+   * above are what the reader's sessions use. Absent in a personal workspace, which has only its own.
+   */
+  accounts?: AgentAccounts;
   boatKey: boolean;
   /** `problem`: why GitHub did not connect by itself (the GitHub CLI is missing or signed out). */
   github: { configured: boolean; login?: string | null; problem?: string };

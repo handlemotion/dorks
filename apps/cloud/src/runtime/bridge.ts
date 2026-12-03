@@ -22,6 +22,7 @@ import { DEVIN_CREDENTIALS, devinCredentials } from "./devin";
 import { getSecret, secretNames } from "./secrets";
 import { ANTIGRAVITY_SECRETS, ANTIGRAVITY_TOKEN, antigravityReady, antigravityToken, rememberModels } from "./antigravity";
 import { CODEX_AUTH, codexAuth, CodexError, rememberCodexModels } from "./codex";
+import { credentialOrg, type Agent } from "./agentAccounts";
 import { mcpServerConfigs } from "./mcp";
 import { CommentError, commentOp } from "./comments";
 import { mcpAccessToken } from "./mcpOAuth";
@@ -172,10 +173,12 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
         .run();
       changed = true;
       // What agy lists for the org's account, for the next session's menu (Claude's list is not kept per org).
-      const p = await env.DB.prepare("select provider from runtime_sessions where id = ?").bind(s.id).first<{ provider: string }>();
-      if (p?.provider === "antigravity") await rememberModels(env, s.org_id, (f as { models?: unknown }).models);
+      // Kept for the subscription the session signed in with (src/runtime/agentAccounts.ts): the team's or the member's own.
+      const p = await env.DB.prepare("select provider, account_user_id from runtime_sessions where id = ?").bind(s.id).first<{ provider: string; account_user_id: string | null }>();
+      const of = p && (p.provider === "antigravity" || p.provider === "codex") ? await credentialOrg(env, s.org_id, p.account_user_id, p.provider) : null;
+      if (of && p?.provider === "antigravity") await rememberModels(env, of, (f as { models?: unknown }).models);
       // Codex: the ChatGPT plan's models (`model/list`), as the Mac keeps them for new sessions (services/models.ts).
-      else if (p?.provider === "codex") await rememberCodexModels(env, s.org_id, (f as { models?: unknown }).models);
+      else if (of && p?.provider === "codex") await rememberCodexModels(env, of, (f as { models?: unknown }).models);
     } else if (f.t === "agent_commands") {
       // The slash commands and skills the agent offers, for the composer's `/` menu (GET /dorks/:id `commands`).
       await env.DB.prepare("update runtime_sessions set agent_commands = ?, version = version + 1 where id = ?")
@@ -247,7 +250,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
   const op = json<{ op?: unknown }>(c)?.op;
   if (op === "configure") {
     if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
-    const row = await env.DB.prepare("select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location from runtime_sessions where id = ?")
+    const row = await env.DB.prepare(
+      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id from runtime_sessions where id = ?",
+    )
       .bind(s.id)
       .first<{
         provider: string;
@@ -262,41 +267,60 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         name_from: string | null;
         build_id: string | null;
         location: string | null;
+        account_user_id: string | null;
       }>();
     const provider = row?.provider ?? "claude";
     // A local session (src/runtime/macBox.ts) runs on its starter's Mac: the agent uses the CLI login there, never the org's.
     const local = row?.location === "local";
-    // The agent's sign-in: Claude's token, or for Antigravity the personal workspace owner's Google sign-in (agy's token file, only
-    // ever to that person's Antigravity sessions) or the org's Gemini API key (handlemotion/dorks infra/bridge/src/antigravity.ts).
-    // Codex signs in with a current access token from the org's ChatGPT sign-in (src/runtime/codex.ts), never its refresh token.
-    const orgClaude = !local || provider === "claude" ? await getSecret(env, s.org_id, "CLAUDE_CODE_OAUTH_TOKEN") : undefined;
+    // The agent's sign-in, from the team's subscription or the member's own the session runs for (src/runtime/agentAccounts.ts):
+    // Claude's token; for Antigravity a person's Google sign-in (agy's token file, only ever to that person's Antigravity sessions) or
+    // the org's Gemini API key (handlemotion/dorks infra/bridge/src/antigravity.ts); Codex a current access token from a ChatGPT
+    // sign-in (src/runtime/codex.ts), never its refresh token; Devin a person's CLI login.
+    const account = row?.account_user_id ?? null;
+    const from = (agent: Agent) => credentialOrg(env, s.org_id, account, agent);
+    const claudeOrg = !local || provider === "claude" ? await from("claude") : null;
+    const orgClaude = claudeOrg ? await getSecret(env, claudeOrg, "CLAUDE_CODE_OAUTH_TOKEN") : undefined;
     const claude = local ? undefined : orgClaude;
-    const devin = !local && provider === "devin" ? await devinCredentials(env, s.org_id) : undefined;
+    const devinOrg = !local && provider === "devin" ? await from("devin") : null;
+    const devin = devinOrg ? await devinCredentials(env, devinOrg) : undefined;
+    const agyOrg = !local && provider === "antigravity" ? await from("antigravity") : null;
     let codex: Awaited<ReturnType<typeof codexAuth>> = null;
     if (local) {
       // nothing to check: Claude falls back to the org's token when its CLI is signed out on the Mac (claudeFallbackToken below);
       // another CLI that is signed out there says so in the chat
     } else if (provider === "devin") {
-      if (!devin) return fail(412, "onboarding_incomplete", "Connect Devin in Settings › Connections in your personal workspace.");
+      if (!devin) return fail(412, "onboarding_incomplete", "Connect Devin in Settings › Connections.");
     } else if (provider === "antigravity") {
-      if (!(await antigravityReady(env, s.org_id)))
-        return fail(412, "onboarding_incomplete", "Antigravity is not connected: sign in with Google in your personal workspace, or save a Gemini API key (GEMINI_API_KEY)");
+      if (!agyOrg || !(await antigravityReady(env, agyOrg)))
+        return fail(412, "onboarding_incomplete", "Antigravity is not connected: sign in with Google in Settings › Connections, or save a Gemini API key (GEMINI_API_KEY)");
     } else if (provider === "codex") {
+      const codexOrg = await from("codex");
       try {
-        codex = await codexAuth(env, s.org_id);
+        codex = codexOrg ? await codexAuth(env, codexOrg) : null;
       } catch (e) {
         if (e instanceof CodexError) return fail(e.status, e.code, e.message);
         throw e;
       }
-      if (!codex) return fail(412, "onboarding_incomplete", "The team has not connected Codex (sign in with ChatGPT in Settings)");
-    } else if (!claude) return fail(412, "onboarding_incomplete", "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)");
+      if (!codex)
+        return fail(
+          412,
+          "onboarding_incomplete",
+          codexOrg === s.org_id ? "The team has not connected Codex (sign in with ChatGPT in Settings)" : "Connect your own Codex in Settings › Connections, or use the team's",
+        );
+    } else if (!claude)
+      return fail(
+        412,
+        "onboarding_incomplete",
+        claudeOrg === s.org_id ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)" : "Connect your own Claude Code in Settings › Connections, or use the team's",
+      );
     // The agent's environment: the Claude token plus the org's other secrets (CLI tokens and the like), never the runtime's own.
     const agentEnv: Record<string, string> = claude ? { CLAUDE_CODE_OAUTH_TOKEN: claude } : {};
-    // A Google sign-in reaches only agy, and only its owner's own Antigravity session: no other agent's environment, no team's session.
-    const agy = !local && provider === "antigravity" ? await antigravityToken(env, s.org_id) : undefined;
+    // A Google sign-in reaches only agy, and only its owner's own Antigravity sessions: no other agent's environment.
+    const agy = agyOrg ? await antigravityToken(env, agyOrg) : undefined;
     if (agy) agentEnv[ANTIGRAVITY_TOKEN] = agy;
+    // The team's Claude token only as chosen above: a member on their own subscription does not get the team's.
     for (const { name } of await secretNames(env, s.org_id)) {
-      if (NOT_AGENT_ENV.has(name) || name in agentEnv || (local && AGENT_LOGINS.has(name))) continue;
+      if (NOT_AGENT_ENV.has(name) || name === "CLAUDE_CODE_OAUTH_TOKEN" || name in agentEnv || (local && AGENT_LOGINS.has(name))) continue;
       const value = await getSecret(env, s.org_id, name);
       if (value !== undefined) agentEnv[name] = value;
     }
@@ -416,10 +440,11 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
 
 /** `codex_token`: only a Codex session's bridge, while it may be configured; refreshed unless another box just did. */
 async function codexTokenOp(env: RuntimeEnv, s: SessionRow) {
-  const row = await env.DB.prepare("select provider from runtime_sessions where id = ?").bind(s.id).first<{ provider: string }>();
+  const row = await env.DB.prepare("select provider, account_user_id from runtime_sessions where id = ?").bind(s.id).first<{ provider: string; account_user_id: string | null }>();
   if (row?.provider !== "codex") throw new CodexError(403, "forbidden", "Not a Codex session");
   if (!CONFIGURABLE.has(s.state) || s.archived) throw new CodexError(409, "sleeping", "This session is asleep");
-  const auth = await codexAuth(env, s.org_id, { force: true });
+  const from = await credentialOrg(env, s.org_id, row.account_user_id, "codex");
+  const auth = from ? await codexAuth(env, from, { force: true }) : null;
   if (!auth) throw new CodexError(409, "not_configured", "The team has not connected Codex (sign in with ChatGPT in Settings)");
   return auth;
 }

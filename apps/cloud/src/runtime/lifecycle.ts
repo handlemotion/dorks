@@ -34,6 +34,8 @@ export type SessionRow = {
   read_at?: number | null;
   created_at: number;
   last_activity_at: number;
+  /** Migration 0049: the member whose own subscriptions the agent may use (src/runtime/agentAccounts.ts); null: the workspace's. */
+  account_user_id?: string | null;
 };
 
 export type JobKind = "create" | "resume" | "pause" | "replace" | "destroy";
@@ -280,6 +282,8 @@ export type StartInput = {
   by?: { id: string; name: string; email?: string } | string | null;
   /** A local session runs on its starter's Mac (src/runtime/macBox.ts); default: the org's Boat. */
   local?: { macId: string } | null;
+  /** The member whose own subscriptions the agent may sign in with (src/runtime/agentAccounts.ts); absent: the workspace's. */
+  accountUser?: string | null;
 };
 
 export class RuntimeNotConfigured extends Error {}
@@ -328,8 +332,8 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   // Code Mode is the org's setting when the session starts (Settings › Sessions); the session keeps it.
   const codeMode = provider === "claude" && (await claudeCodeMode(env, orgId)) ? 1 : 0;
   await env.DB.prepare(
-    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?)`,
+    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id, account_user_id)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -350,6 +354,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
       nameFrom,
       input.local ? "local" : "cloud",
       input.local?.macId ?? null,
+      input.accountUser ?? null,
     )
     .run();
   await dispatch(env, id, { t: "start" });

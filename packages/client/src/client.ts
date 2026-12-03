@@ -35,6 +35,8 @@ import type {
   RunView,
   Settings,
   SettingsPatch,
+  AccountScope,
+  AgentAccounts,
   SnapshotStatus,
   Usage,
   GithubConnection,
@@ -940,9 +942,16 @@ export class DorksClient {
         this.invalidate(`pr:${id}`);
       }
     },
-    updateSettings: async (patch: SettingsPatch) => {
-      await this.api.updateSettings(patch);
+    /** `account: "personal"`: the reader's own subscriptions (their personal workspace's), from a team on the Worker. */
+    updateSettings: async (patch: SettingsPatch, account?: AccountScope) => {
+      await this.api.updateSettings(patch, account);
       this.invalidate("settings");
+    },
+    /** A team on the Worker: which subscription the reader's sessions use for Claude Code and Codex. */
+    setAgentAccounts: async (use: Partial<AgentAccounts["use"]>) => {
+      await this.api.setAgentAccounts(use);
+      this.invalidate("settings");
+      this.invalidate("usage");
     },
     /** Reads the GitHub CLI and GitHub again (after `gh auth refresh`, or granting it an organization) and refreshes `githubRepos()`. */
     refreshGithub: async () => {
@@ -955,24 +964,24 @@ export class DorksClient {
     /** A cloud org: GitHub's page to install the Dorks Agents app (or add repositories to it); its round trip ends at `returnTo`. */
     githubInstallUrl: async (returnTo: string) => (await this.api.githubInstallUrl(returnTo)).url,
     githubAuthorizeUrl: async (returnTo: string) => (await this.api.githubAuthorizeUrl(returnTo)).url,
-    cancelDevinSignIn: () => this.api.cancelDevinSignIn(),
-    signInDevin: async () => ({ state: "signing_in" as const, remote: true, ...(await this.api.signInDevin()) }),
-    finishDevinSignIn: async (url: string) => {
-      await this.api.finishDevinSignIn(url);
+    cancelDevinSignIn: (account?: AccountScope) => this.api.cancelDevinSignIn(account),
+    signInDevin: async (account?: AccountScope) => ({ state: "signing_in" as const, remote: true, ...(await this.api.signInDevin(account)) }),
+    finishDevinSignIn: async (url: string, account?: AccountScope) => {
+      await this.api.finishDevinSignIn(url, account);
       this.invalidate("settings");
     },
     /** Starts Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts); resolves with its state, including Google's link. */
-    signInAntigravity: async () => {
+    signInAntigravity: async (account?: AccountScope) => {
       try {
-        return (await this.api.signInAntigravity()).antigravitySignIn;
+        return (await this.api.signInAntigravity(account)).antigravitySignIn;
       } finally {
         this.invalidate("settings");
       }
     },
     /** For a browser on another computer: the address the Google sign-in ended on, finished on the server's computer. */
-    finishAntigravitySignIn: async (url: string) => {
+    finishAntigravitySignIn: async (url: string, account?: AccountScope) => {
       try {
-        return (await this.api.finishAntigravitySignIn(url)).antigravitySignIn;
+        return (await this.api.finishAntigravitySignIn(url, account)).antigravitySignIn;
       } finally {
         this.invalidate("settings");
       }
@@ -981,25 +990,25 @@ export class DorksClient {
      * Starts Codex's ChatGPT sign-in (dorks-cloud src/runtime/codex.ts); resolves with its state, including OpenAI's link. `device`: a link and
      * a one-time code, for a browser that is not on the server's computer.
      */
-    signInCodex: async (opts: { device?: boolean } = {}) => {
+    signInCodex: async (opts: { device?: boolean } = {}, account?: AccountScope) => {
       try {
-        return (await this.api.signInCodex(opts)).codexSignIn;
+        return (await this.api.signInCodex(opts, account)).codexSignIn;
       } finally {
         this.invalidate("settings");
       }
     },
     /** For a browser on another computer: the address the ChatGPT sign-in ended on, finished on the server's computer. */
-    finishCodexSignIn: async (url: string) => {
+    finishCodexSignIn: async (url: string, account?: AccountScope) => {
       try {
-        return (await this.api.finishCodexSignIn(url)).codexSignIn;
+        return (await this.api.finishCodexSignIn(url, account)).codexSignIn;
       } finally {
         this.invalidate("settings");
       }
     },
     /** Drops Dorks' ChatGPT sign-in for Codex. */
-    signOutCodex: async () => {
+    signOutCodex: async (account?: AccountScope) => {
       try {
-        await this.api.signOutCodex();
+        await this.api.signOutCodex(account);
       } finally {
         this.invalidate("settings");
       }

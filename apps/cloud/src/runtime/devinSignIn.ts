@@ -32,7 +32,7 @@ unset WINDSURF_API_KEY ACP_BACKEND
   timeout 900 bin/devin acp --process-model in-process >/dev/null 2>&1
 `;
 
-type Attempt = { org_id: string; attempt: string; box_id: string | null; url: string | null; finishing: number; created_at: number };
+type Attempt = { org_id: string; attempt: string; box_id: string | null; url: string | null; finishing: number; created_at: number; boat_org?: string | null };
 export class DevinSignInError extends Error {
   constructor(
     readonly status: 400 | 409 | 502,
@@ -75,7 +75,7 @@ export function devinCallback(link: string, value: unknown) {
 
 /** Release a saved attempt after its sandbox is gone. Keep failed deletes for the next cron tick. */
 async function drop(env: RuntimeEnv, row: Attempt) {
-  if (row.box_id) await (await buildBoat(env, row.org_id)).driver.deleteSandbox(row.box_id);
+  if (row.box_id) await (await buildBoat(env, row.boat_org ?? row.org_id)).driver.deleteSandbox(row.box_id);
   await env.DB.prepare("delete from devin_sign_ins where org_id = ? and attempt = ?").bind(row.org_id, row.attempt).run();
 }
 
@@ -91,20 +91,21 @@ export async function expireDevinSignIns(env: RuntimeEnv, now = Date.now()) {
   await Promise.allSettled(rows.results.map((row) => drop(env, row)));
 }
 
-export async function startDevinSignIn(env: RuntimeEnv, org: string) {
+/** `boatOrg`: the workspace whose Boat runs the sandbox (a team, for a member's own sign-in started there); the login is saved in `org`. */
+export async function startDevinSignIn(env: RuntimeEnv, org: string, boatOrg = org) {
   const previous = await read(env, org);
   if (previous && Date.now() - previous.created_at < TTL) {
     if (previous.url && !previous.finishing) return previous.url;
     throw new DevinSignInError(409, "A Devin sign-in is already in progress.");
   }
   if (previous) await drop(env, previous);
-  const boat = await buildBoat(env, org).catch(() => {
+  const boat = await buildBoat(env, boatOrg).catch(() => {
     throw new DevinSignInError(409, "Connect Boat in Machine before signing in to Devin.");
   });
   if (!boat.base) throw new DevinSignInError(409, "Connect a base snapshot in Machine before signing in to Devin.");
   const attempt = crypto.randomUUID();
   const created_at = Date.now();
-  const claim = await env.DB.prepare("insert or ignore into devin_sign_ins (org_id, attempt, created_at) values (?, ?, ?)").bind(org, attempt, created_at).run();
+  const claim = await env.DB.prepare("insert or ignore into devin_sign_ins (org_id, attempt, created_at, boat_org) values (?, ?, ?, ?)").bind(org, attempt, created_at, boatOrg).run();
   if (claim.meta.changes !== 1) throw new DevinSignInError(409, "A Devin sign-in is already starting.");
   let box_id: string | null = null;
   try {
@@ -121,7 +122,7 @@ export async function startDevinSignIn(env: RuntimeEnv, org: string) {
     await env.DB.prepare("update devin_sign_ins set url = ? where org_id = ? and attempt = ?").bind(url, org, attempt).run();
     return url;
   } catch {
-    await drop(env, { org_id: org, attempt, box_id, url: null, finishing: 0, created_at }).catch(() => {});
+    await drop(env, { org_id: org, attempt, box_id, url: null, finishing: 0, created_at, boat_org: boatOrg }).catch(() => {});
     throw new DevinSignInError(502, "Could not open the Devin browser sign-in. Try again.");
   }
 }
@@ -133,7 +134,7 @@ export async function finishDevinSignIn(env: RuntimeEnv, org: string, user: stri
   const claimed = await env.DB.prepare("update devin_sign_ins set finishing = 1, created_at = ? where org_id = ? and attempt = ? and finishing = 0").bind(Date.now(), org, row.attempt).run();
   if (claimed.meta.changes !== 1) throw new DevinSignInError(409, "The Devin sign-in is already finishing.");
   try {
-    const { driver } = await buildBoat(env, org);
+    const { driver } = await buildBoat(env, row.boat_org ?? org);
     await driver.writeFile(row.box_id, ROOT + "/callback", callback, "utf8");
     const result = await driver.run(
       row.box_id,
