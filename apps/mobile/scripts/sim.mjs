@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+process.env.DORKS_IOS_SIMULATOR_CACHE = "1";
 // CocoaPods (Ruby) fails on a non-UTF-8 locale, which an app started from Finder passes on.
 const env = { ...process.env, LANG: process.env.LANG || "en_US.UTF-8", LC_ALL: process.env.LC_ALL || process.env.LANG || "en_US.UTF-8" };
 

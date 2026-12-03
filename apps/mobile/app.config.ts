@@ -39,9 +39,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-updates",
     ],
     runtimeVersion: { policy: "fingerprint" },
-    // `expo run:ios` keeps each simulator build under its native fingerprint and installs it instead of compiling when nothing native
-    // changed. The cache lives outside the checkout, so every worktree of this repository on the Mac shares it.
-    buildCacheProvider: { plugin: "expo/local-build-cache-provider", options: { cacheDir: join(homedir(), "Library/Caches/dorks/expo-build-cache") } },
+    // Only the local simulator runner uses this cache. Its absolute path would make the release fingerprint vary between machines.
+    ...(process.env.DORKS_IOS_SIMULATOR_CACHE === "1"
+      ? { buildCacheProvider: { plugin: "expo/local-build-cache-provider", options: { cacheDir: join(homedir(), "Library/Caches/dorks/expo-build-cache") } } }
+      : {}),
     ...(projectId ? { updates: { url: `https://u.expo.dev/${projectId}` } } : {}),
     extra: { ...config.extra, ...(projectId ? { eas: { projectId } } : {}) },
   };

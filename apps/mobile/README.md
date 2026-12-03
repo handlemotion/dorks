@@ -46,10 +46,10 @@ Checks: `pnpm typecheck`, `pnpm export` (bundles without a device), `npx expo-do
 
 ## Builds, TestFlight and updates
 
-GitHub Actions publishes an iOS EAS Update to the `production` channel on pushes to `main` that touch the app or its workspace
-dependencies. After a desktop release publishes, the same commit gets an EAS production build and TestFlight upload. To retry
-either operation on the current `main`, open **Actions → iOS → Run workflow** and select **Build and submit to TestFlight** for
-a binary.
+On pushes to `main` that touch the app or its workspace dependencies, GitHub Actions checks the production runtime fingerprint.
+If a compatible production binary has been uploaded to Apple, it publishes an EAS Update to the `production` channel. Otherwise
+it builds and submits a binary to TestFlight. The iOS workflow runs independently of desktop releases. To retry on the current
+`main`, open **Actions → iOS → Run workflow**. Select **Force a fresh TestFlight build** to request a new binary.
 
 `dorks/ci` in Doppler supplies `EXPO_TOKEN`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`,
 `IOS_PROVISIONING_PROFILE_BASE64`, `ASC_API_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`. The App Store provisioning profile
