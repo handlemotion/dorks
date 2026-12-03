@@ -1,5 +1,5 @@
 // Yapgate: when a turn ends, the user reads only its final answer (the work before it folds away), so a long one is condensed by the
-// small model beside the agent (its `oneShot`: Haiku for Claude, the plan's lightest model for Codex). The transcript keeps the
+// harness's separate model session (`oneShot`). The transcript keeps the
 // agent's own text; the condensed one rides next to it (`answer_condensed`) and the app shows it first, the full answer a click away.
 // A rewrite that drops something the user needs (an image, a PR link, a code block) or is not much shorter is thrown away.
 

@@ -820,7 +820,7 @@ export class Bridge {
    */
   private condense(answer: FinalAnswer) {
     const agent = this.agent;
-    if (!agent || this.role === "worker" || !PROVIDERS[this.provider].capabilities.verifyGate || !needsCondensing(answer.text)) return;
+    if (!agent || this.role === "worker" || !needsCondensing(answer.text)) return;
     void agent
       .oneShot(condensePrompt(answer.text), JUDGE_TIMEOUT_MS)
       .then((raw) => {
