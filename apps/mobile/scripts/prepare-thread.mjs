@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -106,7 +106,13 @@ try {
     .replace("</body>", () => `${packed.join("")}<script>${loader}</script></body>`);
   const out = new URL("../assets/generated/", import.meta.url);
   mkdirSync(out, { recursive: true });
-  writeFileSync(new URL("thread.html", out), html);
+  const pending = new URL(`thread-${process.pid}.tmp`, out);
+  try {
+    writeFileSync(pending, html);
+    renameSync(pending, new URL("thread.html", out));
+  } finally {
+    rmSync(pending, { force: true });
+  }
 } finally {
   rmSync(dist, { recursive: true, force: true });
 }
