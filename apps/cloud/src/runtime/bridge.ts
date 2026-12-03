@@ -269,11 +269,13 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     // The agent's sign-in: Claude's token, or for Antigravity the org's Google sign-in (agy's token file) or a Gemini API key,
     // which reach the bridge with the other org secrets below (handlemotion/dorks infra/bridge/src/antigravity.ts).
     // Codex signs in with a current access token from the org's ChatGPT sign-in (src/runtime/codex.ts), never its refresh token.
-    const claude = local ? undefined : await getSecret(env, s.org_id, "CLAUDE_CODE_OAUTH_TOKEN");
+    const orgClaude = !local || provider === "claude" ? await getSecret(env, s.org_id, "CLAUDE_CODE_OAUTH_TOKEN") : undefined;
+    const claude = local ? undefined : orgClaude;
     const devin = !local && provider === "devin" ? await devinCredentials(env, s.org_id) : undefined;
     let codex: Awaited<ReturnType<typeof codexAuth>> = null;
     if (local) {
-      // nothing to check: a CLI that is signed out on the Mac says so in the chat
+      // nothing to check: Claude falls back to the org's token when its CLI is signed out on the Mac (claudeFallbackToken below);
+      // another CLI that is signed out there says so in the chat
     } else if (provider === "devin") {
       if (!devin) return fail(412, "onboarding_incomplete", "Connect Devin in Settings › Connections in your personal workspace.");
     } else if (provider === "antigravity") {
@@ -334,6 +336,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
             }),
         env: { ...agentEnv, ...github.commitEnv },
         ...(codex ? { codexAuth: codex } : {}),
+        // A local Claude session uses the Mac's own CLI login, and this org token only when that CLI is signed out.
+        ...(local && provider === "claude" && orgClaude ? { claudeFallbackToken: orgClaude } : {}),
         ...(devin ? { devinCredentials: devin } : {}),
         // The org's MCP servers (Customize, src/runtime/mcp.ts), values opened; absent when there are none.
         ...(mcpServers.length ? { mcpServers } : {}),

@@ -86,6 +86,9 @@ export const toBridge = z.discriminatedUnion("t", [
     // Codex with Dorks' own ChatGPT sign-in: a current access token (never the refresh token), for `account/login/start`
     // `chatgptAuthTokens`; the bridge asks for a fresh one with the `codex_token` rpc. Absent (a local dork without it): the CLI's own login.
     codexAuth: z.object({ accessToken: z.string(), accountId: z.string(), planType: z.string().nullable() }).optional(),
+    // A local Claude session (docs/local-dorks.md): the org's Claude token, which Claude Code gets as CLAUDE_CODE_OAUTH_TOKEN only when
+    // the CLI on the computer has no login of its own. Never sent to a cloud box (its token is in `env`).
+    claudeFallbackToken: z.string().max(4096).optional(),
     // The official Devin CLI subscription credentials, only for this Devin cloud box. Local sessions use their CLI login.
     devinCredentials: z.string().max(16384).optional(),
     // null: a session with no starting repo (a machine-setup session, docs/builds.md): the agent starts in the work directory.
