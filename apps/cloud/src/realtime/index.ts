@@ -145,13 +145,19 @@ export class Realtime {
    * A (re)starting bridge: fences the events stream with a fresh token, so any earlier bridge of this session can no longer
    * append, and issues the bridge's s2 token: append + read + check-tail on this session's prefix only, never fence or trim.
    */
-  async bridgeConnect(orgId: string, sessionId: string, ttlMs = BRIDGE_TOKEN_TTL_MS): Promise<BridgeGrant> {
+  async bridgeConnect(orgId: string, sessionId: string, opts: { ttlMs?: number; command?: { cid: string; body: string; by: string } } = {}): Promise<BridgeGrant> {
+    // The token names the session's prefix, not its streams: it is issued while the streams are made sure of and fenced, the slowest
+    // s2 call beside the others instead of after them. `command` goes after the fence, never with it: a previous bridge still
+    // tailing could otherwise read it and ack it before it is fenced out.
+    const token = this.bridgeToken(orgId, sessionId, opts.ttlMs ?? BRIDGE_TOKEN_TTL_MS);
+    token.catch(() => {}); // awaited below; a failure before then must not leave it unhandled
     const streams = await this.openSession(orgId, sessionId);
     const fence = crypto.randomUUID(); // 36 bytes: s2's maximum
     const encryptionKey = await this.keyFor(orgId, sessionId);
     await this.s2.withKey(encryptionKey ?? undefined).fence(streams.events, fence);
-    const { token, expiresAt } = await this.bridgeToken(orgId, sessionId, ttlMs);
-    return { basin: this.s2.basin, basinUrl: this.s2.basinUrl, streams, token, tokenExpiresAt: expiresAt, fence, encryptionKey };
+    if (opts.command) await this.sendCommand(orgId, sessionId, opts.command);
+    const { token: t, expiresAt } = await token;
+    return { basin: this.s2.basin, basinUrl: this.s2.basinUrl, streams, token: t, tokenExpiresAt: expiresAt, fence, encryptionKey };
   }
 
   /** A fresh bridge token without re-fencing (the bridge renews before expiry). */

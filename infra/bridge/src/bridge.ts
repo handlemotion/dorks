@@ -244,9 +244,8 @@ export class Bridge {
       mkdirSync(sockDir, { recursive: true, mode: 0o711 });
       chmodSync(sockDir, 0o711);
     }
-    await this.rpc.start();
-    await this.mcpProxy.start();
-    await this.previews.restore(); // after a resume: the hosted URLs still point at these ports
+    // after a resume, previews.restore: the hosted URLs still point at these ports
+    await Promise.all([this.rpc.start(), this.mcpProxy.start(), this.previews.restore()]);
     await this.handshake(true);
     this.prs.start();
     this.unsubs.push(
@@ -553,13 +552,14 @@ export class Bridge {
     const userMcp = userMcpServers(cfg.mcpServers ?? [], (name) => this.mcpProxy.urlFor(name));
     this.proxyOAuthServers(cfg.mcpServers ?? []);
     this.redactor.addAll(Object.values(userMcp.env));
-    // Values the owner gave earlier in this session (a restart or a wake forgot them): known before the agent runs a tool again.
-    await this.inputs.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
-
     const provider = cfg.provider ?? "claude";
     const env = childEnv(this.d.baseEnv ?? process.env, cfg.env, this.log, this.runAs);
-    // The owner's skills (docs/skills.md), before the agent starts so its first turn has them. Not in the key: the CLI reloads them.
-    await this.syncSkills(provider, env, cfg.skills);
+    await Promise.all([
+      // Values the owner gave earlier in this session (a restart or a wake forgot them): known before the agent runs a tool again.
+      this.inputs.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e))),
+      // The owner's skills (docs/skills.md), before the agent starts so its first turn has them. Not in the key: the CLI reloads them.
+      this.syncSkills(provider, env, cfg.skills),
+    ]);
     const key = createHash("sha256")
       .update(
         JSON.stringify([
@@ -588,12 +588,13 @@ export class Bridge {
     }
     await this.stopForRestart();
     this.github.set(cfg.ghToken);
+    // Whether the computer's Claude is signed in is a CLI start of its own: asked while the repository is cloned or fetched.
+    const fallback = provider === "claude" && this.cfg.local && cfg.claudeFallbackToken ? this.claudeFallback(env, cfg.claudeFallbackToken) : null;
     const dir = await this.prepareDir(cid, cfg.repo);
     if (dir === null) return;
     // What the session's changes are measured from (kept across restarts): taken before the agent can change anything.
     await this.live.start().catch((e) => this.log("live check: no starting trees:", errTag(e)));
-
-    if (provider === "claude" && this.cfg.local && cfg.claudeFallbackToken) await this.claudeFallback(env, cfg.claudeFallbackToken);
+    await fallback;
     env.DORKS_SOCK = this.rpc.sockPath; // how `dorks`, the gh shim and hooks (children of the CLI) find this process
     // The owner's MCP servers (Customize): the config file names them with `${DORKS_MCP_…}` references the CLI expands from this env.
     Object.assign(env, userMcp.env);

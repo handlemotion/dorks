@@ -4,9 +4,14 @@ const MIN_LEN = 6; // shorter values would shred ordinary words ("1", "true"); r
 
 export class Redactor {
   private secrets = new Set<string>();
+  /** The secrets longest first, sorted once per change instead of on every scrub (every log line and tool output). */
+  private ordered: string[] | null = [];
 
   add(value: string | undefined | null) {
-    if (value && value.length >= MIN_LEN) this.secrets.add(value);
+    if (value && value.length >= MIN_LEN && !this.secrets.has(value)) {
+      this.secrets.add(value);
+      this.ordered = null;
+    }
   }
 
   addAll(values: Iterable<string>) {
@@ -15,8 +20,9 @@ export class Redactor {
 
   /** Replaces every known secret value (longest first, so a secret containing another is fully masked). */
   scrub(text: string): string {
+    this.ordered ??= [...this.secrets].sort((a, b) => b.length - a.length);
     let out = text;
-    for (const s of [...this.secrets].sort((a, b) => b.length - a.length)) out = out.split(s).join("[redacted]");
+    for (const s of this.ordered) if (out.includes(s)) out = out.split(s).join("[redacted]");
     return out;
   }
 }

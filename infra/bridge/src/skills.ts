@@ -73,6 +73,18 @@ function writeSkill(root: string, b: SkillBundle, id: Identity | null) {
   renameSync(tmp, target);
 }
 
+/** Every skill the loop below will fetch (missing, or changed), asked for at once: one Worker round trip each, not one after another. */
+function prefetch(d: SkillSyncDeps, root: string, had: Manifest, want: readonly SkillRef[]) {
+  const fetched = new Map<string, Promise<SkillBundle>>();
+  for (const s of want) {
+    if (existsSync(join(root, s.name)) && (had[s.name] === s.digest || !had[s.name])) continue;
+    const p = d.fetch(s.name);
+    p.catch(() => {}); // handled where it is awaited
+    fetched.set(s.name, p);
+  }
+  return fetched;
+}
+
 /**
  * Brings the skills folder in step with the owner's list: writes new and changed skills, removes the ones the owner removed.
  * Never throws: a skill that cannot be fetched or written is logged and tried again on the next configure.
@@ -89,6 +101,7 @@ export async function syncSkills(d: SkillSyncDeps, want: readonly SkillRef[]): P
   }
   const wanted = new Set(want.map((s) => s.name));
   for (const name of Object.keys(had)) if (!wanted.has(name)) rmSync(join(root, name), { recursive: true, force: true });
+  const fetched = prefetch(d, root, had, want);
   for (const s of want) {
     const dir = join(root, s.name);
     if (had[s.name] === s.digest && existsSync(dir)) {
@@ -100,7 +113,7 @@ export async function syncSkills(d: SkillSyncDeps, want: readonly SkillRef[]): P
       continue;
     }
     try {
-      const b = await d.fetch(s.name);
+      const b = await fetched.get(s.name)!;
       writeSkill(root, b, d.runAs);
       next[s.name] = b.digest;
     } catch (e) {

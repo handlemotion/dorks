@@ -16,6 +16,8 @@ export interface OutboxOptions {
   maxBytes?: number;
   /** Already-delivered events kept around so a gap report from the backend can be replayed. */
   retainEvents?: number;
+  /** And at most this many bytes of them: a long chat of large tool results would otherwise keep hundreds of MB for a rare replay. */
+  retainBytes?: number;
   backoffBaseMs?: number;
   backoffCapMs?: number;
   onFatal: (err: unknown) => void;
@@ -51,7 +53,17 @@ export class Outbox {
     private log: Log,
     opts: OutboxOptions,
   ) {
-    this.o = { maxFrames: 100, maxBytes: 512 * 1024, retainEvents: 2000, backoffBaseMs: 500, backoffCapMs: 30_000, rand: Math.random, maxEventBytes: 200 * 1024, ...opts };
+    this.o = {
+      maxFrames: 100,
+      maxBytes: 512 * 1024,
+      retainEvents: 2000,
+      retainBytes: 16 * 1024 * 1024,
+      backoffBaseMs: 500,
+      backoffCapMs: 30_000,
+      rand: Math.random,
+      maxEventBytes: 200 * 1024,
+      ...opts,
+    };
   }
 
   push(frame: FromBridge) {
@@ -232,10 +244,18 @@ export class Outbox {
     while (this.cursor < this.items.length && this.items[this.cursor].sent) this.cursor++;
     // Trim the delivered prefix: control frames immediately, events beyond the replay window.
     let retained = 0;
-    for (let i = this.cursor - 1; i >= 0; i--) if (this.items[i].bseq !== undefined) retained++;
+    let retainedBytes = 0;
+    for (let i = this.cursor - 1; i >= 0; i--)
+      if (this.items[i].bseq !== undefined) {
+        retained++;
+        retainedBytes += this.items[i].bytes;
+      }
     let drop = 0;
-    while (drop < this.cursor && (this.items[drop].bseq === undefined || retained > this.o.retainEvents)) {
-      if (this.items[drop].bseq !== undefined) retained--;
+    while (drop < this.cursor && (this.items[drop].bseq === undefined || retained > this.o.retainEvents || retainedBytes > this.o.retainBytes)) {
+      if (this.items[drop].bseq !== undefined) {
+        retained--;
+        retainedBytes -= this.items[drop].bytes;
+      }
       drop++;
     }
     if (drop) {

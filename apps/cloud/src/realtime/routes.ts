@@ -123,7 +123,7 @@ realtimeRoutes.post("/v1/dev/realtime/orgs/:orgId/sessions/:sessionId/bridge", d
   const { orgId, sessionId } = params(c);
   const ttl = Number(c.req.query("ttlMs") ?? "") || undefined;
   try {
-    return c.json(await c.get("rt").bridgeConnect(orgId, sessionId, ttl));
+    return c.json(await c.get("rt").bridgeConnect(orgId, sessionId, { ttlMs: ttl }));
   } catch (e) {
     return handle(e);
   }

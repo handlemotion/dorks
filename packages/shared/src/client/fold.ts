@@ -157,8 +157,15 @@ function waitingDraft(v: DorkView, draftId: string): number {
   return -1;
 }
 
-const findLocal = (v: DorkView, requestId: string) => v.blocks.findIndex((b) => b.kind === "local" && b.requestId === requestId);
-const findAssistant = (v: DorkView, id: string) => v.blocks.findIndex((b) => b.kind === "assistant" && b.id === id);
+// Lookups run from the newest block back: what an event updates (a streaming message, a tool's result, a task) is almost always near
+// the end, so a long transcript costs the same per event as a short one. Ids are unique per session, so the direction does not change
+// which block is found.
+function findLast(blocks: readonly Block[], match: (b: Block) => boolean): number {
+  for (let k = blocks.length - 1; k >= 0; k--) if (match(blocks[k])) return k;
+  return -1;
+}
+const findLocal = (v: DorkView, requestId: string) => findLast(v.blocks, (b) => b.kind === "local" && b.requestId === requestId);
+const findAssistant = (v: DorkView, id: string) => findLast(v.blocks, (b) => b.kind === "assistant" && b.id === id);
 
 const HANDLERS: Handlers = {
   user_message(v, e) {
@@ -209,11 +216,11 @@ const HANDLERS: Handlers = {
     });
   },
   tool_result(v, e) {
-    const i = v.blocks.findIndex((b) => b.kind === "tool" && b.id === e.toolId);
+    const i = findLast(v.blocks, (b) => b.kind === "tool" && b.id === e.toolId);
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "tool" }>), status: e.ok ? "ok" : "error", preview: e.preview };
   },
   task(v, e) {
-    const i = v.blocks.findIndex((b) => b.kind === "tool" && (b.id === e.toolId || b.task?.id === e.taskId));
+    const i = findLast(v.blocks, (b) => b.kind === "tool" && (b.id === e.toolId || b.task?.id === e.taskId));
     if (i < 0) return;
     const b = v.blocks[i] as Extract<Block, { kind: "tool" }>;
     const status = e.status ?? b.task?.status ?? "running";
@@ -233,7 +240,21 @@ const HANDLERS: Handlers = {
     if (e.state !== "working" && e.state !== "idle") endTasks(v);
   },
   turn_complete(v, e) {
-    v.blocks = v.blocks.map((b) => (b.kind === "assistant" && (b.streaming || b.id === e.finalMessageId) ? { ...b, streaming: false, ...(b.id === e.finalMessageId ? { final: true } : {}) } : b));
+    // Messages still streaming belong to this turn: the previous turn's end settled everything before it. Walk back to it, not the whole
+    // transcript; the final answer is looked up on its own in case it came first.
+    let finalSeen = !e.finalMessageId;
+    for (let k = v.blocks.length - 1; k >= 0; k--) {
+      const b = v.blocks[k];
+      if (b.kind === "turn") break;
+      if (b.kind !== "assistant") continue;
+      const final = b.id === e.finalMessageId;
+      finalSeen ||= final;
+      if (b.streaming || final) v.blocks[k] = { ...b, streaming: false, ...(final ? { final: true } : {}) };
+    }
+    if (!finalSeen) {
+      const i = findAssistant(v, e.finalMessageId!);
+      if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "assistant" }>), streaming: false, final: true };
+    }
     v.blocks.push({ kind: "turn", id: `t${e.seq}`, outcome: e.outcome ?? null, finalId: e.finalMessageId, durationMs: e.durationMs, at: e.ts });
     v.lastOutcome = e.outcome ?? null;
   },
@@ -250,7 +271,7 @@ const HANDLERS: Handlers = {
     notice(v, e, "info", `PR merged: ${e.url}`, { type: "pr_merged", url: e.url, number: e.number });
   },
   ship(v, e) {
-    const i = v.blocks.findIndex((b) => b.kind === "ship" && b.ship.id === e.ship.id);
+    const i = findLast(v.blocks, (b) => b.kind === "ship" && b.ship.id === e.ship.id);
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "ship" }>), ship: e.ship };
     else v.blocks.push({ kind: "ship", id: `s${e.seq}`, ship: e.ship, at: e.ts });
   },
@@ -276,7 +297,7 @@ const HANDLERS: Handlers = {
     // An image build of an approved change becomes that change's card (its steps replace Review and Approve), whoever started it, and so
     // does a rebuild after it failed or was cancelled: one card per change. Trials, and rebuilds after a success, are cards of their own,
     // kept where they started.
-    let draft = v.blocks.findIndex((b) => b.kind === "build" && b.run?.id === e.run.id);
+    let draft = findLast(v.blocks, (b) => b.kind === "build" && b.run?.id === e.run.id);
     if (draft < 0 && e.run.kind === "image")
       for (let k = v.blocks.length - 1; k >= 0; k--) {
         const b = v.blocks[k];
@@ -288,12 +309,12 @@ const HANDLERS: Handlers = {
       v.blocks[draft] = { ...(v.blocks[draft] as Extract<Block, { kind: "build" }>), run: e.run };
       return;
     }
-    const i = v.blocks.findIndex((b) => b.kind === "buildRun" && b.run.id === e.run.id);
+    const i = findLast(v.blocks, (b) => b.kind === "buildRun" && b.run.id === e.run.id);
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "buildRun" }>), run: e.run };
     else v.blocks.push({ kind: "buildRun", id: `r${e.seq}`, run: e.run, at: e.ts });
   },
   preview_run(v, e) {
-    const i = v.blocks.findIndex((b) => b.kind === "verificationRun" && b.run.id === e.run.id);
+    const i = findLast(v.blocks, (b) => b.kind === "verificationRun" && b.run.id === e.run.id);
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "verificationRun" }>), run: e.run };
     else v.blocks.push({ kind: "verificationRun", id: `p${e.seq}`, run: e.run, at: e.ts });
   },
@@ -311,7 +332,7 @@ const HANDLERS: Handlers = {
     v.blocks.push({ kind: "merge", id: `m${e.seq}`, requestId: e.requestId, repo: e.repo, number: e.number, url: e.url, title: e.title, sha: e.sha, note: e.note, status: "pending", at: e.ts });
   },
   merge_decision(v, e) {
-    const i = v.blocks.findIndex((b) => b.kind === "merge" && b.requestId === e.requestId);
+    const i = findLast(v.blocks, (b) => b.kind === "merge" && b.requestId === e.requestId);
     if (i < 0) return;
     v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "merge" }>), status: e.status, method: e.method, reason: e.reason };
   },
@@ -334,7 +355,7 @@ const HANDLERS: Handlers = {
     v.blocks.push({ kind: "input", id: `i${e.seq}`, requestId: e.requestId, title: e.title, description: e.description, fields: e.fields, status: "pending", at: e.ts });
   },
   input_response(v, e) {
-    const i = v.blocks.findIndex((b) => b.kind === "input" && b.requestId === e.requestId);
+    const i = findLast(v.blocks, (b) => b.kind === "input" && b.requestId === e.requestId);
     if (i < 0) return;
     v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "input" }>), status: e.status, names: e.names };
   },
@@ -370,9 +391,12 @@ export function fold(view: DorkView, e: ClientEvent): DorkView {
   return next;
 }
 
-/** Fold an ordered history in one private view, without copying its growing block list after every event. */
-export function foldHistory(events: readonly ClientEvent[]): DorkView {
-  const view = emptyView();
-  for (const event of events) if (event.seq > view.lastSeq) applyEvent(view, event);
-  return view;
+/** Folds ordered events onto `view` with one copy of its blocks for the whole batch, not one per event. Pure, like `fold`. */
+export function foldMany(view: DorkView, events: readonly ClientEvent[]): DorkView {
+  const next = { ...view, blocks: [...view.blocks] };
+  for (const event of events) if (event.seq > next.lastSeq) applyEvent(next, event);
+  return next;
 }
+
+/** Fold an ordered history in one private view, without copying its growing block list after every event. */
+export const foldHistory = (events: readonly ClientEvent[]): DorkView => foldMany(emptyView(), events);
