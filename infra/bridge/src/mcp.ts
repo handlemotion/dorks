@@ -12,7 +12,7 @@ import {
   type PrRef,
   type SubscriptionView,
 } from "@dorks/shared";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1272,7 +1272,11 @@ const CHROMES = [
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
 ];
 
-/** Browsers Playwright downloaded (`npx playwright install`), newest first: the headless shell is made for exactly this. */
+/**
+ * Browsers Playwright downloaded (`npx playwright install`), headless shells first, then newest first. The headless shell is made for
+ * exactly this: a full Chromium on macOS writes the screenshot and then does not exit until it is killed, and its window size includes
+ * browser UI, which leaves a blank band under the page.
+ */
 function playwrightChromes(): string[] {
   const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright")];
   const found: string[] = [];
@@ -1280,12 +1284,14 @@ function playwrightChromes(): string[] {
     if (!root || !existsSync(root)) continue;
     const dirs = readdirSync(root)
       .filter((d) => /^chromium(_headless_shell)?-\d+$/.test(d))
-      .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
+      .sort((a, b) => Number(b.startsWith("chromium_headless_shell")) - Number(a.startsWith("chromium_headless_shell")) || Number(b.split("-")[1]) - Number(a.split("-")[1]));
     for (const d of dirs) {
       for (const rel of [
         "chrome-headless-shell-linux64/chrome-headless-shell",
         "chrome-headless-shell-mac-arm64/chrome-headless-shell",
         "chrome-headless-shell-mac-x64/chrome-headless-shell",
+        "chrome-mac/headless_shell",
+        "chrome-linux/headless_shell",
         "chrome-linux/chrome",
         "chrome-linux64/chrome",
         "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
@@ -1297,7 +1303,12 @@ function playwrightChromes(): string[] {
   return found;
 }
 
+const isHeadlessShell = (path: string) => /headless[-_]shell$/.test(path);
+
 async function findChrome(): Promise<string> {
+  const downloaded = playwrightChromes();
+  const shell = downloaded.find(isHeadlessShell);
+  if (shell) return shell;
   for (const c of CHROMES) {
     if (c.startsWith("/")) {
       if (existsSync(c)) return c;
@@ -1309,7 +1320,7 @@ async function findChrome(): Promise<string> {
     )
       return c;
   }
-  const pw = playwrightChromes()[0];
+  const pw = downloaded[0];
   if (pw) return pw;
   throw new ToolError("No Chrome or Chromium found for `url`. Take the screenshot yourself (e.g. Playwright) and pass `path`.");
 }
@@ -1369,6 +1380,42 @@ async function previewPage(page: LocalPage, sock: string): Promise<string> {
   return `The page is open in the user's Artifacts at ${url}: link it in your final answer next to the image, so the user can click through the change.`;
 }
 
+/** A whole PNG on disk: Chrome writes the file once, and a PNG ends with its IEND chunk (then a 4-byte CRC). */
+function wholePng(path: string): boolean {
+  try {
+    const b = readFileSync(path);
+    return b.length > 12 && b.subarray(b.length - 8, b.length - 4).toString("latin1") === "IEND";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Run headless Chrome until it has written the screenshot. A full Chrome (not the headless shell) may linger after writing it without
+ * exiting, so it is stopped once the file is whole rather than at the timeout.
+ */
+function capture(chrome: string, out: string, args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    let done = false;
+    const finish = (err?: Error) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      if (child.exitCode === null) child.kill("SIGKILL");
+      if (err) reject(Object.assign(err, { stderr }));
+      else resolve();
+    };
+    const timer = setTimeout(() => finish(existsSync(out) ? undefined : new Error(`timed out after ${CAPTURE_TIMEOUT_MS / 1000} s`)), CAPTURE_TIMEOUT_MS);
+    const poll = setInterval(() => wholePng(out) && finish(), 200);
+    child.stderr.on("data", (d: Buffer) => void (stderr = (stderr + d.toString()).slice(-4000)));
+    child.on("error", (e) => finish(e));
+    child.on("exit", (code) => finish(code === 0 || existsSync(out) ? undefined : new Error(`exited with ${code}`)));
+  });
+}
+
 async function renderPage(url: string, args: Record<string, unknown>): Promise<Buffer> {
   if (!/^https?:\/\//i.test(url)) throw new ToolError("`url` must start with http:// or https://.");
   const chrome = await findChrome();
@@ -1378,26 +1425,22 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
   const height = Math.round(num(args.height, 900, 240, 4000));
   const scale = num(args.scale, 2, 1, 3);
   try {
-    await run(
-      chrome,
-      [
-        "--headless=new",
-        "--disable-gpu",
-        "--hide-scrollbars",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--mute-audio",
-        ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-        `--user-data-dir=${join(dir, "profile")}`,
-        `--window-size=${width},${height}`,
-        `--force-device-scale-factor=${scale}`,
-        ...(args.dark === true ? ["--force-dark-mode", "--blink-settings=preferredColorScheme=0"] : ["--blink-settings=preferredColorScheme=1"]),
-        "--virtual-time-budget=8000", // let scripts, fonts and data settle before the shot
-        `--screenshot=${out}`,
-        url,
-      ],
-      { timeout: CAPTURE_TIMEOUT_MS },
-    );
+    await capture(chrome, out, [
+      "--headless=new",
+      "--disable-gpu",
+      "--hide-scrollbars",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--mute-audio",
+      ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
+      `--user-data-dir=${join(dir, "profile")}`,
+      `--window-size=${width},${height}`,
+      `--force-device-scale-factor=${scale}`,
+      ...(args.dark === true ? ["--force-dark-mode", "--blink-settings=preferredColorScheme=0"] : ["--blink-settings=preferredColorScheme=1"]),
+      "--virtual-time-budget=8000", // let scripts, fonts and data settle before the shot
+      `--screenshot=${out}`,
+      url,
+    ]);
     if (!existsSync(out)) throw new ToolError(`Chrome did not write a screenshot of ${url}. Check that it answers (curl -sI ${url}).`);
     return readFileSync(out);
   } catch (e) {
