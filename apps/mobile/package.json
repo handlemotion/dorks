@@ -5,7 +5,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "pnpm prepare:thread && expo start",
-    "ios": "pnpm prepare:thread && expo run:ios",
+    "ios": "pnpm prepare:thread && node scripts/sim.mjs",
     "typecheck": "tsc --noEmit",
     "export": "pnpm prepare:thread && expo export --platform ios",
     "doctor": "expo-doctor",

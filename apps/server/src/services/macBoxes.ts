@@ -126,6 +126,8 @@ async function ensureRunning(app: App, id: string) {
   const claude = findOn(tools.path, "claude");
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(PASS.filter((k) => process.env[k]).map((k) => [k, process.env[k]])),
+    // An app started from Finder has no locale, and Ruby tools (CocoaPods) fail on paths outside ASCII without a UTF-8 one.
+    LANG: process.env.LANG || "en_US.UTF-8",
     PATH: [join(dir, "bin"), tools.path].join(process.platform === "win32" ? ";" : ":"),
     HOME: homedir(),
     DORK_ID: id,

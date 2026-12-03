@@ -24,9 +24,17 @@ Build and run the simulator app on a Mac with Xcode. Type checking and the iOS b
 ```sh
 pnpm install                                  # from the repository root
 cd apps/mobile
-pnpm ios                              # a development build on the simulator
+pnpm ios                                      # the development build on a simulator, with Metro
+pnpm ios --device "iPhone 17" --port 8082     # a given simulator (name or UDID) and Metro port
 pnpm start                                    # later: Metro for that build
 ```
+
+`pnpm ios` (`scripts/sim.mjs`) compiles only when the native side changed. `expo run:ios` files each simulator build in a local build
+cache under the app's native fingerprint (`buildCacheProvider` in `app.config.ts`), in `~/Library/Caches/dorks/expo-build-cache`,
+outside the checkout, so every worktree on the Mac shares it. With a build there for the current fingerprint, the script installs it,
+starts Metro and opens the app on it, without prebuild, CocoaPods or Xcode: about 10 s from a fresh checkout instead of about 5 minutes. A
+change to native dependencies, config plugins or `app.config.ts` changes the fingerprint, and the next run compiles once and fills the
+cache again.
 
 `pnpm prepare:thread` rebuilds the bundled thread after edits in `apps/web`. The start, export and update scripts run it before Metro. EAS Build runs it through the post-install hook.
 

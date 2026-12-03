@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 // The EAS project (Expo account handleui): EAS Build, Submit and Update. EAS_PROJECT_ID overrides it for a fork.
@@ -37,6 +39,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-updates",
     ],
     runtimeVersion: { policy: "fingerprint" },
+    // `expo run:ios` keeps each simulator build under its native fingerprint and installs it instead of compiling when nothing native
+    // changed. The cache lives outside the checkout, so every worktree of this repository on the Mac shares it.
+    buildCacheProvider: { plugin: "expo/local-build-cache-provider", options: { cacheDir: join(homedir(), "Library/Caches/dorks/expo-build-cache") } },
     ...(projectId ? { updates: { url: `https://u.expo.dev/${projectId}` } } : {}),
     extra: { ...config.extra, ...(projectId ? { eas: { projectId } } : {}) },
   };
