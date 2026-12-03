@@ -57,8 +57,7 @@ export function Pricing() {
             name="Free"
             price="$0"
             per={period}
-            note="For one person"
-            body="For working on your own, with agents on your Mac or in the cloud."
+            body="For one person working with agents."
             perks={FREE_PERKS}
             action={
               <Button variant="outline" size="lg" nativeButton={false} render={<a href={DOWNLOAD_URL} />}>
@@ -70,8 +69,7 @@ export function Pricing() {
             name="Teams"
             price={dollars(period === "year" ? teams.yearlyCents : teams.monthlyCents)}
             per={period}
-            note={period === "year" ? "Per organization, two months free" : "Per organization, cancel any time"}
-            body="For teams that work with agents together and want every change tested before it ships."
+            body="For teams that want every change tested before it ships."
             perks={TEAMS_PERKS}
             action={
               <Button variant="ink" size="lg" nativeButton={false} render={<a href={TEAMS_URL} />}>
@@ -86,35 +84,16 @@ export function Pricing() {
   );
 }
 
-function Plan({
-  name,
-  price,
-  per,
-  note,
-  body,
-  perks,
-  action,
-  className,
-}: {
-  name: string;
-  price: string;
-  per: string;
-  note: string;
-  body: string;
-  perks: string[];
-  action: React.ReactNode;
-  className?: string;
-}) {
+function Plan({ name, price, per, body, perks, action, className }: { name: string; price: string; per: string; body: string; perks: string[]; action: React.ReactNode; className?: string }) {
   return (
     <article className={cn("flex flex-col gap-10 border-[#eaeaea] px-6 py-10 sm:px-10", className)}>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         <h3 className="text-[17px] leading-[22px] text-black">{name}</h3>
         <p className="flex items-baseline gap-1.5">
           <span className="font-serif text-[40px] leading-none text-black tabular-nums">{price}</span>
           <span className="text-sm text-neutral-500">/{per}</span>
         </p>
-        <p className="text-sm text-[#afafaf]">{note}</p>
-        <p className="max-w-[420px] text-[17px] leading-[22px] text-neutral-500">{body}</p>
+        <p className="mt-3 text-[17px] leading-[22px] text-neutral-500">{body}</p>
       </div>
       <ul className="flex flex-1 flex-col gap-3">
         {perks.map((perk) => (
