@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { decide, deploymentStage, involveAgent, SHIP_SETTLE_MS, SHIP_VERIFY_MS } from "../../src/runtime/shipLogic.ts";
+import { decide, deploymentStage, involveAgent, SHIP_SETTLE_MS, SHIP_VERIFY_MS, shipEventOf } from "../../src/runtime/shipLogic.ts";
 
 const T0 = 1_700_000_000_000;
 const ship = { sha: "abcdef1234567890", baseRef: "main" };
@@ -33,4 +33,17 @@ test("a failure wakes the agent with ship_failed, never deployed; an archived se
   assert.match(r.notify[0].summary, /Deploy failed: https:\/\/github.com\/o\/r\/actions\/runs\/1/);
   assert.equal(decide(T0, r.stages, undefined, T0).status, "failed");
   assert.equal(involveAgent(undefined, [failed], ship, false, T0).notify.length, 0);
+});
+
+test("CI on a pull request branch is news for no ship; a finished run or a deployment on the base is news for its ships", () => {
+  // Checks name only their commit: a ship is read again only when it is its merge commit.
+  assert.deepEqual(shipEventOf("check_run", { action: "completed", check_run: { head_sha: "pr-head" } }), { sha: "pr-head" });
+  assert.deepEqual(shipEventOf("check_suite", { action: "requested", check_suite: { head_sha: "pr-head" } }), { sha: "pr-head" });
+  assert.deepEqual(shipEventOf("status", { sha: "pr-head" }), { sha: "pr-head" });
+  // A running workflow on the base changes nothing yet; a finished one may replace the merge's cancelled run.
+  assert.deepEqual(shipEventOf("workflow_run", { action: "in_progress", workflow_run: { head_sha: "later", head_branch: "main" } }), { sha: "later" });
+  assert.deepEqual(shipEventOf("workflow_run", { action: "completed", workflow_run: { head_sha: "later", head_branch: "main" } }), { sha: "later", branch: "main" });
+  assert.deepEqual(shipEventOf("deployment_status", { deployment: { sha: "later", ref: "main" } }), { sha: "later", branch: "main" });
+  assert.equal(shipEventOf("pull_request", { action: "synchronize" }), null);
+  assert.equal(shipEventOf("check_run", { action: "completed" }), null);
 });

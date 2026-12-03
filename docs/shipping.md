@@ -17,7 +17,10 @@ merging into its parent's branch is not a release), `startShip` inserts a `runti
 per session). The box is not involved: the Worker watches while the box sleeps, and wakes the agent only as "The agent" below says.
 
 The Dorks GitHub App's `workflow_run`, `workflow_job`, `check_run`, `check_suite`, `status`, `deployment` and `deployment_status`
-webhooks read the repository's open ships again at once (`shipWebhook`); the minute cron (`shipTick`) reads every open ship for what
+webhooks read again at once the open ships they are news for (`shipWebhook`, `shipEventOf` in `shipLogic.ts`): those of the
+event's commit, plus, for a finished workflow run or a deployment, every ship on its branch (a later run can replace the merge's
+cancelled one, a later deployment can carry it). CI on pull request branches, most of a busy repository's webhooks, reads no ship:
+every read spends the installation's hourly budget, which the agents' `gh` shares ([GitHub](github.md)). The minute cron (`shipTick`) reads every open ship for what
 only time decides and for anything a webhook missed. Reads use an installation token and conditional requests (a 304 is free against
 the rate limit). The App needs read access to Actions, Deployments, Checks, Commit statuses and Contents (see the [Worker’s ship tracker](../apps/cloud/src/runtime/ships.ts)).
 

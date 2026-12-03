@@ -27,6 +27,9 @@ GitHub gives each App installation one hourly budget for REST calls (5,000, plus
 that uses its tokens: the agents' git and `gh` in their boxes, and the Worker's own reads. Every read the Worker makes with an
 installation goes through that installation's **gate** (dorks-cloud `src/github/gate.ts`, one Durable Object per installation):
 
+- **Reads in proportion to what changed, not to webhook traffic.** CI on a pull request branch reads that PR's checks once its
+  suite completes, and no ship: a ship is read again only for an event on its merge commit, or for a finished run or a deployment
+  on its base ([shipping](shipping.md)).
 - **Conditional reads.** GitHub ties an ETag to the token that received it, so the gate holds one token per repository in memory
   (never stored) until a few minutes before it expires, and keeps each path's last ETag and body. A read of something that did not
   change is a 304, which GitHub does not count.
