@@ -94,6 +94,8 @@ export interface PullRequestView {
   comments: PullRequestComment[];
   /** Sections GitHub did not return this time (rate limit, outage): shown as failed, not as empty. */
   unavailable?: PullRequestSection[];
+  /** The GitHub App's hourly API limit is used up: this is the last view read, and GitHub takes reads again then (epoch ms). */
+  limitedUntil?: number;
 }
 
 export type PullRequestSection = "files" | "comments" | "checks";

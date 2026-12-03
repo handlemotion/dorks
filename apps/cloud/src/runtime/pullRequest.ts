@@ -1,10 +1,11 @@
 // GET /api/dorks/:id/pr?url= for cloud sessions: apps/server's services/pullRequest.ts getPullRequest (Chat details' PR panel), read
-// with an installation token of the org's Dorks GitHub App for the PR's repository (minted per request, never stored) instead of the
-// GitHub CLI's login. Only a PR the session follows (runtime_pr_subscriptions): the endpoint cannot be pointed at an arbitrary PR.
+// through the gate of the org's Dorks GitHub App installation for the PR's repository (src/github/gate.ts: conditional reads within
+// the installation's hourly budget) instead of the GitHub CLI's login. Only a PR the session follows (runtime_pr_subscriptions): the endpoint cannot be pointed at an arbitrary PR.
 // The panel's actions use the workspace owner's GitHub authorization in personal workspaces. A merge is recorded at
 // once (src/runtime/prState.ts), so the panel shows it merged without waiting for GitHub's webhook.
 import type { MergeableState, MergeMethod, PullRequestChecks, PullRequestComment, PullRequestFile, PullRequestPerson, PullRequestSection, PullRequestView } from "@dorks/shared";
 import { GithubAppError, installationFor, mintInstallationToken, type GithubAppEnv } from "../github/app";
+import { githubReader, resetsIn, type GateRead, type Priority } from "../github/gate";
 import { memberGrant, personalOwner } from "../github/member";
 import type { RuntimeEnv } from "./env";
 import { patchOfPr, reviewOf, type CiState, type PrPatch } from "./prState";
@@ -54,6 +55,22 @@ const ghMessage = (json: unknown) => {
   return typeof m === "string" ? m.slice(0, 300) : undefined;
 };
 
+type Read = (path: string) => Promise<unknown>;
+
+/** A GitHub answer as the panel's errors: the JSON when it is a success. */
+function answer(r: GateRead): unknown {
+  if (r.status === 0) return fail(r.timeout ? 504 : 502, r.timeout ? "timeout" : "github_error", "GitHub did not answer. Try again in a moment.");
+  if (r.status === 412) return fail(412, "not_configured", ghMessage(r.json) ?? "Connect the Dorks GitHub App to this repository first.");
+  if (r.status === 404) return fail(502, "github_error", "GitHub could not find this pull request, or the Dorks GitHub App cannot see it.");
+  // A stale read (the budget is used up, so the gate's cache answered) is a success: gateReads notes it.
+  if (r.status >= 200 && r.status < 300) return r.json;
+  if (r.limitedUntil) return fail(429, "rate_limited", `GitHub's hourly API limit for the Dorks GitHub App is used up. ${resetsIn(r.limitedUntil)}`);
+  if (r.status === 403 || r.status === 429) return fail(429, "rate_limited", ghMessage(r.json) ?? "GitHub refused the request.");
+  if (r.status >= 300) return fail(502, "github_error", `GitHub answered ${r.status}${ghMessage(r.json) ? `: ${ghMessage(r.json)}` : ""}`);
+  return r.json;
+}
+
+/** A read with a token of the caller's own (a personal workspace's owner authorization, before a merge): straight to GitHub. */
 async function get(env: RuntimeEnv, token: string, path: string): Promise<unknown> {
   let res: Response;
   try {
@@ -62,23 +79,34 @@ async function get(env: RuntimeEnv, token: string, path: string): Promise<unknow
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
-    return fail(
-      e instanceof Error && e.name === "TimeoutError" ? 504 : 502,
-      e instanceof Error && e.name === "TimeoutError" ? "timeout" : "github_error",
-      "GitHub did not answer. Try again in a moment.",
-    );
+    return answer({ status: 0, json: null, ...(e instanceof Error && e.name === "TimeoutError" ? { timeout: true as const } : {}) });
   }
-  const json: unknown = await res.json().catch(() => null);
-  if (res.status === 404) return fail(502, "github_error", "GitHub could not find this pull request, or the Dorks GitHub App cannot see it.");
-  if (res.status === 403 || res.status === 429) return fail(429, "rate_limited", ghMessage(json) ?? "GitHub refused the request.");
-  if (res.status >= 300) return fail(502, "github_error", `GitHub answered ${res.status}${ghMessage(json) ? `: ${ghMessage(json)}` : ""}`);
-  return json;
+  return answer({ status: res.status, json: await res.json().catch(() => null) });
 }
 
-async function getAll(env: RuntimeEnv, token: string, path: string, pick: (page: unknown) => unknown = (p) => p): Promise<Json[]> {
+/**
+ * Reads of `repo` through its installation's gate at `priority`. `seen.limitedUntil` is set when a read answered from the gate's
+ * cache because the installation's budget is used up.
+ */
+async function gateReads(env: RuntimeEnv, orgId: string, repo: string, priority: Priority, seen: { limitedUntil?: number } = {}): Promise<Read> {
+  let read: (path: string) => Promise<GateRead>;
+  try {
+    read = await githubReader(env as GithubAppEnv, orgId, repo, priority);
+  } catch (e) {
+    if (e instanceof GithubAppError) return fail(412, "not_configured", e.message);
+    throw e;
+  }
+  return async (path) => {
+    const r = await read(path);
+    if (r.stale) seen.limitedUntil = r.limitedUntil;
+    return answer(r);
+  };
+}
+
+async function getAll(read: Read, path: string, pick: (page: unknown) => unknown = (p) => p): Promise<Json[]> {
   const out: Json[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const items = arr(pick(await get(env, token, `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`)));
+    const items = arr(pick(await read(`${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`)));
     out.push(...items);
     if (items.length < PAGE) break;
   }
@@ -185,24 +213,28 @@ async function mutationTokenOf(env: GithubAppEnv, orgId: string, repo: string, u
 
 const ciOf = (c: PullRequestChecks): CiState | undefined => (c.failed ? "failing" : c.pending ? "pending" : c.total ? "passing" : undefined);
 
-/** apps/server's getPullRequest, with the org's installation token. */
+/**
+ * apps/server's getPullRequest, through the installation's gate. While the installation's budget is used up the view is the last
+ * one read, with `limitedUntil`.
+ */
 export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: string, url: unknown): Promise<PullRequestView> {
   const { repo, number } = await prRef(env, sessionId, url);
-  const token = await tokenOf(env, orgId, repo);
+  const seen: { limitedUntil?: number } = {};
+  const read = await gateReads(env, orgId, repo, "user", seen);
   const base = `/repos/${repo}`;
   const unavailable = new Set<PullRequestSection>();
   const soft = (path: string, section?: PullRequestSection) =>
-    get(env, token, path).catch(() => {
+    read(path).catch(() => {
       if (section) unavailable.add(section);
       return null;
     });
   const softAll = (path: string, section: PullRequestSection, pick?: (page: unknown) => unknown) =>
-    getAll(env, token, path, pick).catch((): Json[] => {
+    getAll(read, path, pick).catch((): Json[] => {
       unavailable.add(section);
       return [];
     });
   // Only the check endpoints need the head SHA. Start the PR-number reads while GitHub computes mergeability.
-  const readPr = get(env, token, `${base}/pulls/${number}`).then(obj);
+  const readPr = read(`${base}/pulls/${number}`).then(obj);
   const readChecks = readPr.then<[Json[], unknown]>((pr) => {
     const sha = s(obj(pr.head).sha);
     return sha ? Promise.all([softAll(`${base}/commits/${sha}/check-runs`, "checks", (p) => obj(p).check_runs), soft(`${base}/commits/${sha}/status?per_page=${PAGE}`, "checks")]) : [[], null];
@@ -227,12 +259,15 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     ...(ciOf(checks) ? { ci: ciOf(checks), ciHard: true } : {}),
     ...(!unavailable.has("comments") ? { review: reviewOf(reviews.map((r) => ({ login: person(r.user).login, state: s(r.state), at: t(r.submitted_at) ?? 0 }))) } : {}),
   };
-  const rec = (
-    await applyPrPatch(env, repo, number, patch, { orgId }).catch((e) => {
-      console.error("pr: could not record the PR's state", e instanceof Error ? e.message.slice(0, 200) : e);
-      return [];
-    })
-  ).find((r) => r.session_id === sessionId);
+  // A view from the gate's cache says nothing new: only a fresh one is recorded.
+  const rec = seen.limitedUntil
+    ? undefined
+    : (
+        await applyPrPatch(env, repo, number, patch, { orgId }).catch((e) => {
+          console.error("pr: could not record the PR's state", e instanceof Error ? e.message.slice(0, 200) : e);
+          return [];
+        })
+      ).find((r) => r.session_id === sessionId);
   // GitHub's read can say "open" for a few seconds after a merge it answered: what the Worker recorded wins (merges are final).
   const known =
     rec ??
@@ -268,6 +303,7 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     files: filesOf(files),
     comments: commentsOf(issueComments, reviews, reviewComments),
     ...(unavailable.size ? { unavailable: [...unavailable] } : {}),
+    ...(seen.limitedUntil ? { limitedUntil: seen.limitedUntil } : {}),
   };
 }
 
@@ -276,11 +312,20 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
  * and with `checks` the head's check runs and statuses (CI passes only when all of them did). GitHub computes mergeability after an
  * event, so `wait` reads again while it answers null (about 10 s at most), and `settle` (the base just moved) first gives it a
  * moment, then reads a clean answer once more, since right after the move it can still be the old one. All within a webhook's
- * 30 s waitUntil; the minute cron (prTick) catches what that misses.
+ * 30 s waitUntil; the minute cron (prTick) catches what that misses. The reads go through the installation's gate at `priority`
+ * (webhook catch-up `event`, the cron `poll`): the repeated reads while GitHub computes are 304s, free. A read the gate holds
+ * back for the budget's reserve, or answers from its cache, throws PrError 429: the next tick reads again.
  */
-export async function refreshPr(env: RuntimeEnv, orgId: string, repo: string, number: number, opts: { token?: string; checks?: boolean; wait?: boolean; settle?: boolean } = {}) {
-  const token = opts.token ?? (await tokenOf(env, orgId, repo));
-  const read = async () => obj(await get(env, token, `/repos/${repo}/pulls/${number}`));
+export async function refreshPr(env: RuntimeEnv, orgId: string, repo: string, number: number, opts: { checks?: boolean; wait?: boolean; settle?: boolean; priority?: Priority } = {}) {
+  const seen: { limitedUntil?: number } = {};
+  const gate = await gateReads(env, orgId, repo, opts.priority ?? "event", seen);
+  const fresh: Read = async (path) => {
+    const json = await gate(path);
+    // What GitHub said before the budget ran out is no news: recording it could undo a newer webhook's state.
+    if (seen.limitedUntil) return fail(429, "rate_limited", `GitHub's hourly API limit for the Dorks GitHub App is used up. ${resetsIn(seen.limitedUntil)}`);
+    return json;
+  };
+  const read = async () => obj(await fresh(`/repos/${repo}/pulls/${number}`));
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   // Reads until GitHub has computed mergeability (null meanwhile): about 10 s at most.
   const known = async () => {
@@ -303,8 +348,8 @@ export async function refreshPr(env: RuntimeEnv, orgId: string, repo: string, nu
   const headSha = s(obj(pr.head).sha);
   if (opts.checks && headSha && patch.state === "open") {
     const [runs, status] = await Promise.all([
-      getAll(env, token, `/repos/${repo}/commits/${headSha}/check-runs`, (p) => obj(p).check_runs),
-      get(env, token, `/repos/${repo}/commits/${headSha}/status?per_page=${PAGE}`),
+      getAll(fresh, `/repos/${repo}/commits/${headSha}/check-runs`, (p) => obj(p).check_runs),
+      fresh(`/repos/${repo}/commits/${headSha}/status?per_page=${PAGE}`),
     ]);
     const ci = ciOf(checksOf(runs, arr(obj(status).statuses)));
     if (ci) Object.assign(patch, { ci, ciHard: true });

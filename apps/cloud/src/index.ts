@@ -42,6 +42,7 @@ import { profile } from "./profile";
 import { bearer, displayCode, fail, newPairCode, newToken, normalizeCode, rateLimit, sha256 } from "./util";
 
 export { MacRelay } from "./relay";
+export { GithubGate } from "./github/gate";
 
 const PAIR_TTL_MS = 10 * 60_000;
 const START_LIMIT = 10; // per IP per minute

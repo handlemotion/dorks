@@ -103,14 +103,16 @@ export function PullRequestPanel({
   // A minute clock for "Merged 5m ago"; a refresh every minute while the panel is open (the poller's updates refresh it sooner).
   const now = useNow()
   const refresh = pullRequest?.refresh
+  // A read that failed (GitHub's rate limit, an outage) is tried again on the same clock, so the error goes once GitHub answers.
+  const failed = !view && !!pullRequest?.error
   useEffect(() => {
-    if (!refresh || !view || view.state !== 'open') return
+    if (!refresh || !(failed || view?.state === 'open')) return
     // Not from a hidden window: each refresh is several GitHub reads, and the live stream refreshes it when the PR changes anyway.
     const t = window.setInterval(() => {
       if (document.visibilityState === 'visible') refresh()
     }, 60_000)
     return () => window.clearInterval(t)
-  }, [refresh, view])
+  }, [refresh, view, failed])
 
   if (!view) {
     const loading = pullRequest && view === undefined && !pullRequest.error
@@ -243,6 +245,11 @@ function PullRequestView({
         </div>
         <h2 className="mt-2 text-lg leading-snug text-pretty">{view.title}</h2>
         <PrMeta view={view} />
+        {view.limitedUntil && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            GitHub's hourly API limit for the Dorks app is used up. Showing the last read until {new Date(view.limitedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+          </p>
+        )}
         {stack && <StackList stack={stack} onOpenPr={onOpenPr} />}
       </div>
       <Tabs value={section} onValueChange={(v) => setSection(v as Section)} className="min-h-0 flex-1 gap-0">

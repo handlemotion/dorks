@@ -9,7 +9,7 @@ import { sendCommands, type SessionRow } from "./lifecycle";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { prPatchOf, refreshOf, type PrPayload, type Refresh, type SubRow } from "./prState";
 import { applyPrPatch, notifySession, publishPrActivity } from "./prStore";
-import { refreshPr } from "./pullRequest";
+import { PrError, refreshPr } from "./pullRequest";
 
 export class GithubOpError extends Error {}
 
@@ -225,8 +225,9 @@ export async function refreshFollowed(env: RuntimeEnv, installation: number, r: 
     .all<{ org_id: string; number: number }>();
   await Promise.all(
     results.map((x) =>
-      refreshPr(env, x.org_id, r.repo, x.number, { checks: r.checks, wait: true, settle: r.settle }).catch((e) =>
-        console.error("pr: could not read " + r.repo + "#" + x.number, e instanceof Error ? e.message.slice(0, 200) : e),
+      refreshPr(env, x.org_id, r.repo, x.number, { checks: r.checks, wait: true, settle: r.settle, priority: "event" }).catch((e) =>
+        // Held back for the installation's budget: the minute cron reads it once there is room.
+        e instanceof PrError && e.status === 429 ? undefined : console.error("pr: could not read " + r.repo + "#" + x.number, e instanceof Error ? e.message.slice(0, 200) : e),
       ),
     ),
   );
@@ -263,7 +264,8 @@ const TICK_PRS = 60;
 /**
  * The minute cron's catch-up (src/runtime/timers.ts): reads open followed PRs from GitHub again, so a conflict that no webhook
  * announced (a push to the base when the App gets no push events, a webhook GitHub never delivered) still wakes the agent within
- * about a minute. The head's CI is read too while it is not known to be settled. One token per org and repository per tick.
+ * about a minute. The head's CI is read too while it is not known to be settled. The reads go through the installation's gate
+ * (src/github/gate.ts) at `poll`: a PR that did not change costs nothing, and none is read while the installation's budget is low.
  */
 export async function prTick(env: RuntimeEnv, now = Date.now()) {
   const { results } = await env.DB.prepare(
@@ -274,24 +276,20 @@ export async function prTick(env: RuntimeEnv, now = Date.now()) {
   )
     .bind(now - 50_000, TICK_PRS)
     .all<{ org_id: string; repo: string; number: number; unsettled: number }>();
-  const tokens = new Map<string, Promise<string>>();
   let read = 0;
+  let held = 0;
   await Promise.all(
     results.map(async (r) => {
       await env.DB.prepare("update runtime_pr_subscriptions set checked_at = ? where org_id = ? and repo = ? and number = ?").bind(now, r.org_id, r.repo, r.number).run();
-      const key = r.org_id + "|" + r.repo;
-      if (!tokens.has(key))
-        tokens.set(
-          key,
-          mintInstallationToken(env as GithubAppEnv, r.org_id, r.repo).then((t) => t.token),
-        );
       try {
-        await refreshPr(env, r.org_id, r.repo, r.number, { token: await tokens.get(key)!, checks: r.unsettled === 1 });
+        await refreshPr(env, r.org_id, r.repo, r.number, { checks: r.unsettled === 1, priority: "poll" });
         read++;
       } catch (e) {
-        console.error("pr tick: could not read " + r.repo + "#" + r.number, e instanceof Error ? e.message.slice(0, 200) : e);
+        if (e instanceof PrError && e.status === 429) held++;
+        else console.error("pr tick: could not read " + r.repo + "#" + r.number, e instanceof Error ? e.message.slice(0, 200) : e);
       }
     }),
   );
+  if (held) console.log(`pr tick: ${held} PR read(s) held back for GitHub's rate limit`);
   return read;
 }
