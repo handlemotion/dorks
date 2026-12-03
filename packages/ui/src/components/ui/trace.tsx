@@ -128,13 +128,17 @@ function TraceCollapsibleTrigger({
 
 function TraceCollapsibleContent({
   className,
+  panelClassName,
   children,
   ...props
-}: React.ComponentProps<typeof CollapsibleContent>) {
+}: React.ComponentProps<typeof CollapsibleContent> & { panelClassName?: string }) {
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"
-      className="h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
+      className={cn(
+        "h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0",
+        panelClassName
+      )}
       {...props}
     >
       <div

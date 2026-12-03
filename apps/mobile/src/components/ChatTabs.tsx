@@ -23,9 +23,10 @@ export const useOpenPullRequest = () => useContext(OpenPullRequestContext);
 const THREAD_KEY = "thread";
 const EDGE_WIDTH = 48;
 const TAB_HEIGHT = 32;
+const TAB_WIDTH = 144;
 const prKey = (url: string) => `pr:${url}`;
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined;
-const prLabel = (pr: PullRequest) => (pr.number ? `#${pr.number}` : "Pull request");
+const prLabel = (pr: PullRequest) => [pr.number ? `#${pr.number}` : "", pr.title].filter(Boolean).join(" ") || "Pull request";
 
 export function SessionTabs({ dorkId, dork, children }: { dorkId: string; dork?: Dork | null; children: ReactNode }) {
   const subscriptions = useSubscriptions(dorkId);
@@ -254,7 +255,7 @@ function NewTab({ prs, onOpen }: { prs: Tab[]; onOpen: (url: string) => void }) 
                 <Text numberOfLines={1} style={[s.indexTitle, { color: c.text }]}>
                   {pr.title ?? label}
                 </Text>
-                {pr.title && <Text style={[s.label, { color: c.muted }]}>{label}</Text>}
+                {pr.title && pr.number && <Text style={[s.label, { color: c.muted }]}>#{pr.number}</Text>}
               </Pressable>
             ),
         )}
@@ -277,9 +278,9 @@ const s = StyleSheet.create({
   tabs: { gap: 2, paddingHorizontal: EDGE_WIDTH },
   tab: { justifyContent: "center" },
   tabFill: { flexDirection: "row", alignItems: "center", borderRadius: radius.control },
-  tabButton: { height: TAB_HEIGHT, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
+  tabButton: { width: TAB_WIDTH, height: TAB_HEIGHT, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, borderRadius: radius.control },
   label: { fontSize: size.small },
-  tabLabel: { maxWidth: 144 },
+  tabLabel: { flex: 1 },
   tabIcon: { width: 14, alignItems: "center" },
   close: { position: "absolute", left: 3, top: 0, bottom: 0, width: 24, alignItems: "center", justifyContent: "center" },
   index: { padding: 20, gap: 8 },

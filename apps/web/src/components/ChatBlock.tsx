@@ -722,7 +722,11 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
             )}
           </div>
           {/* The work keeps the turn's own rhythm (MessageContent's 12px gap), full width and in the agent's colours. */}
-          <TraceCollapsibleContent className="mt-3 mb-0 ml-0 flex flex-col gap-3 border-l-0 pr-0 pl-0 leading-normal text-foreground">
+          {/* The panel clips what overflows it, so it reaches the cards' bleed on each side (`CARD_BLEED`). */}
+          <TraceCollapsibleContent
+            panelClassName="-mx-[var(--card-bleed,0px)] px-[var(--card-bleed,0px)]"
+            className="mt-3 mb-0 ml-0 flex flex-col gap-3 border-l-0 pr-0 pl-0 leading-normal text-foreground"
+          >
             {earlier.map((p, i) => (
               <Fragment key={i}>
                 {show(p.work)}
