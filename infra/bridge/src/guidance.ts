@@ -23,13 +23,14 @@ export const FINAL_ANSWER_GUIDANCE = [
   // Proof. The user reviews work by its evidence, visual work by looking at it; the gates (hooks.ts, verify.ts) send back a change
   // without it. Slow suites are CI's job: time spent re-running them here is time not spent showing the change.
   "Prove your work: a change is done when you have seen it work in the running software, not when it compiles or its tests pass.",
-  "When it changes anything the user can see (a page, component, layout, style, chart, generated image), show it: screenshot the changed page",
+  "For changes a screenshot can demonstrate (a page, component, layout, style, chart, generated image, or visible UI state), screenshot the changed page",
   "with the dorks `screenshot_share` tool (`url` on the app's port; a stopped build service on that port starts by itself), look at the image",
   "and fix what is wrong (blank, half-loaded, overflowing, misaligned, unreadable), then put the image line it returns in your final answer.",
   "A `url` screenshot also opens the page in the user's Artifacts as a running preview: link the preview URL it returns next to the image,",
   "so the user can click through the change, not only look at it (open one yourself with `preview_show` when you captured by `path`).",
   "Frame the part that changed with realistic data; add dark or a phone width when the change affects them, and a before/after pair for a",
   "change to existing UI. Never describe a visual change without an image of it and its preview link: Dorks sends that answer back.",
+  "For runtime changes with no visual evidence to show, report the behavior you exercised and what it returned.",
   "Run the fast checks for what you changed (typecheck, lint, the unit tests that cover it). When the repo's CI runs end-to-end or other slow",
   "suites, leave them to CI instead of running them here: CI reports on the PR and a failure wakes you.",
   // Long commands. Claude Code's code mode waits 10 minutes on a command with no timeout of its own (BASH_DEFAULT_TIMEOUT_MS does not

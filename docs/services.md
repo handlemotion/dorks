@@ -89,8 +89,9 @@ is judged from what the agent did or said.
   haiku`; Codex: the lightest model the ChatGPT plan lists), it reads the diff stat and a trimmed diff and answers `none` (docs,
   comments, tests only, CI and lint configuration), `local` (anything that changes what runs) or `prod_like` (migrations and queries
   over real data, infrastructure and deploy configuration, bindings, caching, real auth providers, hot paths), with one sentence of
-  what to exercise, and `visual`: whether the change alters what a person sees in a browser or app window. A visual change also needs
-  a screenshot of those exact trees. No usable answer means `local`. A session with no production-like environment tests a `prod_like` change
+  what to exercise, and `visual`: whether a screenshot can demonstrate a change to the running app’s presentation. Runtime behavior
+  that a screenshot cannot demonstrate, such as bridge event delivery, needs direct exercise. When the diff also changes presentation,
+  it needs a screenshot of those exact trees. No usable answer means `local`. A session with no production-like environment tests a `prod_like` change
   locally, and the agent is told that is the strongest test available. Verdicts are cached per state of the trees.
 - **The block.** At Stop, a changed tree that did not run, or a visual one with no screenshot, is sent back with the judge's sentence
   and what is missing, once per state of the trees and what it lacks (and never the continuation, `stop_hook_active`). A turn that
