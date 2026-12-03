@@ -1,4 +1,5 @@
-import { createClient, type CloudOrg } from "@dorks/client";
+import { createClient, type CloudOrg, type DorksClient } from "@dorks/client";
+import { decodeCloudOrgs } from "@dorks/shared";
 import { DorksProvider } from "@dorks/client/react";
 import { uuid } from "expo";
 import { fetch as expoFetch } from "expo/fetch";
@@ -8,6 +9,7 @@ import { AppState } from "react-native";
 import { authClient } from "./auth";
 import { cloud, CloudError } from "./cloud";
 import { errorText } from "./format";
+import { readLaunchCache, writeLaunchCache } from "./launchCache";
 import { activeWorkspace, workspaceName, workspaceTarget } from "./workspace";
 
 type Choice = { orgId?: string };
@@ -35,7 +37,11 @@ export function useWorkspace() {
 
 export function WorkspacesProvider({ token, user, children }: { token: string; user: User; children: ReactNode }) {
   const key = `dorks.workspace.${user.id}`;
-  const [orgs, setOrgs] = useState<CloudOrg[]>();
+  // The last list this account saw draws the app at once; the request below replaces it.
+  const [orgs, setOrgs] = useState<CloudOrg[] | undefined>(() => {
+    const cached = readLaunchCache(user.id, "orgs");
+    return Array.isArray(cached) && cached.length ? decodeCloudOrgs(cached) : undefined;
+  });
   const [error, setError] = useState<string>();
   const [choice, setChoice] = useState<Choice>();
   const request = useRef<Promise<void> | null>(null);
@@ -57,8 +63,10 @@ export function WorkspacesProvider({ token, user, children }: { token: string; u
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 15_000);
       try {
-        setOrgs(await cloud.orgs(token, abort.signal));
+        const next = await cloud.orgs(token, abort.signal);
+        setOrgs(next);
         setError(undefined);
+        writeLaunchCache(user.id, "orgs", next);
       } catch (e) {
         if (e instanceof CloudError && e.status === 401) {
           setOrgs([]);
@@ -71,7 +79,7 @@ export function WorkspacesProvider({ token, user, children }: { token: string; u
       }
     })();
     return request.current;
-  }, [token]);
+  }, [token, user.id]);
 
   useEffect(() => {
     void refresh();
@@ -99,22 +107,23 @@ export function WorkspacesProvider({ token, user, children }: { token: string; u
 }
 
 export function WorkspaceClientProvider({ children }: { children: ReactNode }) {
-  const { org, target, token } = useWorkspace();
+  const { org, target, token, user } = useWorkspace();
   const baseUrl = target?.baseUrl;
   const realtimeUrl = target?.cloud.realtimeUrl;
-  const client = useMemo(
-    () =>
-      baseUrl
-        ? createClient({
-            baseUrl,
-            token,
-            clientId: uuid.v4(),
-            fetch: expoFetch as unknown as typeof fetch,
-            ...(realtimeUrl ? { cloud: { realtimeUrl } } : {}),
-          })
-        : null,
-    [baseUrl, realtimeUrl, token],
-  );
+  const orgId = org?.id;
+  const client = useMemo(() => {
+    if (!baseUrl) return null;
+    const next = createClient({
+      baseUrl,
+      token,
+      clientId: uuid.v4(),
+      fetch: expoFetch as unknown as typeof fetch,
+      ...(realtimeUrl ? { cloud: { realtimeUrl } } : {}),
+    });
+    if (orgId) seedLaunchLists(next, user.id, orgId);
+    return next;
+  }, [baseUrl, realtimeUrl, token, user.id, orgId]);
+  useSaveLaunchLists(client, user.id, orgId);
 
   useEffect(() => {
     if (!client || !realtimeUrl) return;
@@ -131,4 +140,42 @@ export function WorkspaceClientProvider({ children }: { children: ReactNode }) {
   ) : (
     children
   );
+}
+
+/** What home draws first, per workspace: its chats and the builds that group them. */
+const LAUNCH_LISTS = [
+  ["dorks", (client: DorksClient) => client.dorks(false)],
+  ["builds", (client: DorksClient) => client.builds()],
+] as const;
+
+/** Shows the last launch's lists until the first read lands (`Query.seed`). */
+function seedLaunchLists(client: DorksClient, userId: string, orgId: string) {
+  for (const [name, query] of LAUNCH_LISTS) {
+    const cached = readLaunchCache(userId, `${name}.${orgId}`);
+    if (Array.isArray(cached)) (query(client).seed as (data: unknown) => void)(cached);
+  }
+}
+
+/** Keeps the lists for the next launch: one write a few seconds after they settle, as they change on every live update while a chat works. */
+function useSaveLaunchLists(client: DorksClient | null, userId: string, orgId: string | undefined) {
+  useEffect(() => {
+    if (!client || !orgId) return;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const stops = LAUNCH_LISTS.map(([name, query]) => {
+      const q = query(client);
+      return q.subscribe(() => {
+        const { status, data, seeded } = q.getSnapshot();
+        if (status !== "ready" || seeded) return;
+        clearTimeout(timers.get(name));
+        timers.set(
+          name,
+          setTimeout(() => writeLaunchCache(userId, `${name}.${orgId}`, data), 3000),
+        );
+      });
+    });
+    return () => {
+      for (const stop of stops) stop();
+      for (const timer of timers.values()) clearTimeout(timer);
+    };
+  }, [client, userId, orgId]);
 }
