@@ -3,14 +3,15 @@ import { createClient } from '@dorks/client'
 import type { CloudPlace } from '../components/CloudPlace'
 import { getRouter } from '../router'
 import { phoneTransport } from './transport'
-import { receiveDictation } from './dictation'
+import { receiveComposer } from './composer'
 import { receiveImages } from './images'
-import { followVisualViewport } from './viewport'
+import { receiveNewTab } from './newTab'
+import { pinDocument } from './viewport'
 import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
 
 export function connectPhone(config: ThreadConfig) {
   document.documentElement.dataset.phoneThread = ''
-  followVisualViewport()
+  pinDocument()
   const transport = phoneTransport(config)
   window.dorksPhoneFetch = transport.fetch
   const client = createClient({
@@ -50,11 +51,17 @@ export function connectPhone(config: ThreadConfig) {
         if (!active && message.value) client.reconnect()
         active = message.value
         break
-      case 'dictation':
-        receiveDictation(message)
+      case 'draft':
+      case 'send':
+      case 'stop':
+      case 'model':
+        receiveComposer(message)
         break
       case 'images':
         receiveImages(message)
+        break
+      case 'newTab':
+        receiveNewTab()
         break
       default:
         transport.receive(message)

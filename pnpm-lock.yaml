@@ -326,9 +326,6 @@ importers:
       expo-secure-store:
         specifier: ~58.0.3
         version: 58.0.3(expo@58.1.1)
-      expo-speech-recognition:
-        specifier: 58.1.0
-        version: 58.1.0(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       expo-splash-screen:
         specifier: ~58.0.15
         version: 58.0.15(expo@58.1.1)(supports-color@10.2.2)(typescript@6.0.3)
@@ -6017,13 +6014,6 @@ packages:
   expo-server@58.1.1:
     resolution: {integrity: sha512-8ide8YcjOorxVBgTDokQwtq0u3etk/a01pixnosN3SdNVNerDsx3EwoQM47WYUSEn7KEQFh8r85auyvYRkbyQQ==}
     engines: {node: ^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0}
-
-  expo-speech-recognition@58.1.0:
-    resolution: {integrity: sha512-mfopG/ptqxdNvbi4H1plfdhVKVPs+VFPUnJTSWr1Wqa0ISQK9KdRIhVb1mRVcTx3LWjoFDHLZxRNyNZFJF5ycQ==}
-    peerDependencies:
-      expo: '*'
-      react: 19.3.0
-      react-native: '*'
 
   expo-splash-screen@58.0.15:
     resolution: {integrity: sha512-yPgRWGhmhdbvF7kVPOymQXtiB6l3yuDYaGM24wQY39QYPDXk004CZul2f0DWZxJwgKcmPKC65LbBrcosqnmmxQ==}
@@ -14176,12 +14166,6 @@ snapshots:
       expo: 58.1.1(daf52b5cf66b8a34028c2ad0c96670c5)
 
   expo-server@58.1.1: {}
-
-  expo-speech-recognition@58.1.0(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0):
-    dependencies:
-      expo: 58.1.1(daf52b5cf66b8a34028c2ad0c96670c5)
-      react: 19.3.0
-      react-native: 0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2)
 
   expo-splash-screen@58.0.15(expo@58.1.1)(supports-color@10.2.2)(typescript@6.0.3):
     dependencies:

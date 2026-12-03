@@ -14,7 +14,8 @@ function AppStack() {
     <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Protected guard={!!target}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="chat/[id]" />
+        {/* The chat's header is the thread's own page colour with no hairline, so the rail and the thread read as one surface. */}
+        <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: "New chat", headerShadowVisible: false, headerStyle: { backgroundColor: c.thread } }} />
         <Stack.Screen name="customize" options={{ headerShown: true, title: "Plugins" }} />
         <Stack.Screen name="automations" options={{ headerShown: true, title: "Automations" }} />
       </Stack.Protected>

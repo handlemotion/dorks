@@ -37,7 +37,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         { image: "./assets/splash.png", imageWidth: 96, resizeMode: "contain", backgroundColor: "#ffffff", dark: { image: "./assets/splash-dark.png", backgroundColor: "#0a0a0a" } },
       ],
       ["expo-image-picker", { photosPermission: "Dorks attaches the photos you pick to your messages.", cameraPermission: false }],
-      ["expo-speech-recognition", { microphonePermission: "Dorks uses the microphone to dictate text into your draft." }],
       "expo-updates",
     ],
     runtimeVersion: { policy: "fingerprint" },

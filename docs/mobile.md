@@ -109,16 +109,22 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   nerds, then the code sessions grouped by build or repository, newest first. A composer sits at the bottom of home: sending
   starts a new chat and opens it. A group folds from its label, and its + points the composer at its repository or build. Each row has the dork mark in its state (blue with moving flaps while it works, yellow while it waits on you, its
   flaps moving when it needs an answer, an outline asleep, red on error), a dot when a finished turn is unread, and its pull requests. A chat and every page open pushed on top of home, so the back chevron
-  and the edge swipe return to it. Inside a chat, Back and New tab stay at opposite edges while the tab strip scrolls underneath
-  them. The thread tab shows the chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content
+  and the edge swipe return to it. A chat's top rail is the same native header, in the thread's colour with no hairline: Back, the
+  chat's title and New tab at the opposite edge, so New tab stays in reach while the tab strip scrolls below. The thread tab shows the
+  chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content
   below. Each pull request has its own closable tab, labeled by number. New tab lists the session’s pull requests and can reopen a
   closed tab.
-- **Chat**: the home composer picks the agent, model, repository and build from native menus, and attaches from the photo library. An open session loads the same transcript, composer,
-  cards and Chat details as desktop from a bundled local document. Chat details opens full-screen at phone widths. Progress, previews,
-  Verification, files and pull request panels use the desktop controls. On iPhone the + and model controls sit on the left,
-  with microphone and Send on the right. The model pill shows the thinking level when available and opens a sheet for both
-  settings. In a running chat, the + menu can queue a draft. The microphone uses
-  on-device speech recognition and puts the transcript in the draft for editing before sending.
+- **Chat**: the home composer picks the agent, model, repository and build from native menus, and attaches from the photo library. An open session loads the same transcript,
+  cards and Chat details as desktop from a bundled local document. Chat details opens full-screen at phone widths and always spans the
+  screen; transcripts keep their text 16px from the edges, with cards 8px from them (`[data-phone-thread]` in `apps/web/src/styles.css`). Progress, previews,
+  Verification, files and pull request panels use the desktop controls. Home and a chat share one native composer
+  (`Composer.tsx`), so both ride the keyboard the same way: + (Photos) and the model pill (with the thinking level; a sheet for both)
+  on the left, Send on the right; while a turn runs, Send steers it, a long press queues the message, and Stop shows when the field is
+  empty. A downward drag on the composer, or down the chat's transcript, puts the keyboard away. In a chat the box is native but the
+  session logic stays in the thread (`SessionChat`: replies, `/btw`, the queue, steering, model switching): the thread tells the app
+  what the box offers, the draft is kept equal both ways (Chat details' "Ask for…" lands in the native field), and the queued messages
+  and the reply being written stay at the bottom of the thread (`apps/web/src/phone/composer.tsx`, `ThreadComposer.tsx`). Dictation is
+  the keyboard's own.
 - **Session transport**: the shared `@dorks/client` in the thread reads the newest history first and follows the same s2 streams.
   A scoped bridge uses Expo fetch for workspace requests, protected images and s2 reads. It passes stream chunks as they arrive, keeps
   account credentials native and reopens the streams when the app returns to the foreground. Previews run in sandboxed iframes.

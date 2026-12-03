@@ -6,6 +6,7 @@ import {
   font,
   foregroundStyle,
   frame,
+  layoutPriority,
   lineLimit,
   padding,
   pickerStyle,
@@ -14,12 +15,11 @@ import {
   shapes,
   strokeBorder,
   tag,
-  tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { useAssets } from "expo-asset";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { HostedIcon } from "@/components/Icon";
 import { repoName, type Environment, type EnvironmentBuild } from "@/lib/environment";
 import { AGENT_NAMES, optionKey, type Agent, type ModelOption } from "@/lib/models";
@@ -27,6 +27,13 @@ import { composerControl, useColors, useIsDark } from "@/lib/theme";
 
 /** The base machine's list stops here. */
 const MAX_BASE_REPOS = 40;
+
+/**
+ * The chips' widest frames. The model chip shares the composer's bottom row with + and Send (44pt targets each): on a 375pt phone the
+ * row leaves it about 240pt, so 220 never meets Send. The environment chip has the row above the composer to itself.
+ */
+const MODEL_CHIP_MAX = 220;
+const ENVIRONMENT_CHIP_MAX = 280;
 
 export type Provider = Agent;
 
@@ -58,6 +65,33 @@ export function ProviderMark({ provider, model }: { provider: Provider; model?: 
   if (!uri) return null;
   return <Image uiImage={uri} modifiers={[resizable(), frame({ width: 14, height: 14 })]} />;
 }
+
+/**
+ * A composer chip, as the model and environment menus draw their anchors: a 14pt glyph, the label in 13pt medium, an optional muted
+ * detail and a small chevron, in a hairline capsule 32pt tall within a 44pt target. Past `maxWidth` the detail truncates first.
+ */
+function Chip({ glyph, label, detail, maxWidth }: { glyph?: ReactNode; label: string; detail?: string; maxWidth: number }) {
+  const c = useColors();
+  return (
+    <HStack
+      spacing={6}
+      modifiers={[
+        padding({ horizontal: 9 }),
+        frame({ maxWidth }),
+        frame({ height: composerControl.height }),
+        strokeBorder({ shape: "capsule", content: c.border }),
+        frame({ height: composerControl.target }),
+        contentShape(shapes.rectangle()),
+      ]}
+    >
+      {glyph}
+      <UIText modifiers={[font({ size: 13, weight: "medium" }), foregroundStyle(c.text), lineLimit(1), layoutPriority(1)]}>{label}</UIText>
+      {detail && <UIText modifiers={[font({ size: 12 }), foregroundStyle(c.muted), lineLimit(1)]}>{detail}</UIText>}
+      <HostedIcon icon={ChevronDown} size={12} color={c.muted} />
+    </HStack>
+  );
+}
+
 const thinkingLabel = (effort: string) => (effort === "xhigh" ? "Extra high" : effort.charAt(0).toUpperCase() + effort.slice(1));
 
 /**
@@ -86,22 +120,7 @@ export function ModelMenu({
       onIsPresentedChange={setPresented}
       anchor={
         <Button onPress={() => setPresented(true)} modifiers={[buttonStyle("plain"), accessibilityLabel(`Model: ${label}${thinking ? `, thinking: ${thinking}` : ""}`)]}>
-          <HStack
-            spacing={6}
-            modifiers={[
-              padding({ horizontal: 9 }),
-              frame({ maxWidth: 160 }),
-              frame({ height: composerControl.height }),
-              strokeBorder({ shape: "capsule", content: c.border }),
-              frame({ height: composerControl.target }),
-              contentShape(shapes.rectangle()),
-            ]}
-          >
-            {option && <ProviderMark provider={option.provider} model={option.model || undefined} />}
-            <UIText modifiers={[font({ size: 13, weight: "medium" }), foregroundStyle(c.text), lineLimit(1)]}>{label}</UIText>
-            {thinking && <UIText modifiers={[font({ size: 12 }), foregroundStyle(c.muted), lineLimit(1)]}>{thinking}</UIText>}
-            <HostedIcon icon={ChevronDown} size={12} color={c.muted} />
-          </HStack>
+          <Chip glyph={option && <ProviderMark provider={option.provider} model={option.model || undefined} />} label={label} detail={thinking} maxWidth={MODEL_CHIP_MAX} />
         </Button>
       }
     >
@@ -144,7 +163,8 @@ export function ModelMenu({
 
 /**
  * Where a new chat starts, one native menu: every build lists its repositories and picking one picks both; the repositories no build
- * holds start on the base machine. `""` is no repository: a nerd, on the default build.
+ * holds start on the base machine. `""` is no repository: a nerd, on the default build. Its chip names the repository, then the
+ * build in muted text.
  */
 export function EnvironmentMenu({ builds, repositories, value, onChange }: { builds: EnvironmentBuild[]; repositories: string[]; value: Environment; onChange: (env: Environment) => void }) {
   const c = useColors();
@@ -152,11 +172,22 @@ export function EnvironmentMenu({ builds, repositories, value, onChange }: { bui
   const inBuild = new Set(builds.flatMap((b) => b.repos.map((r) => r.toLowerCase())));
   const base = [...new Set([value.buildId === null && value.repo ? value.repo : "", ...repositories])].filter((r) => r && !inBuild.has(r.toLowerCase())).slice(0, MAX_BASE_REPOS);
   const label = [build?.name, value.repo && repoName(value.repo)].filter(Boolean).join(" · ") || "No repository";
+  const repo = value.repo ? repoName(value.repo) : undefined;
   const check = (on: boolean) => (on ? "checkmark" : undefined);
   const same = (r: string) => r.toLowerCase() === value.repo.toLowerCase();
   return (
     <Host matchContents>
-      <Menu label={label} systemImage={build ? "shippingbox" : "folder"} modifiers={[buttonStyle("bordered"), tint(c.text), accessibilityLabel(`Environment: ${label}`)]}>
+      <Menu
+        label={
+          <Chip
+            glyph={<Image systemName={build ? "shippingbox" : "folder"} size={12} color={c.muted} modifiers={[frame({ width: 14, height: 14 })]} />}
+            label={repo ?? build?.name ?? "No repository"}
+            detail={repo ? build?.name : undefined}
+            maxWidth={ENVIRONMENT_CHIP_MAX}
+          />
+        }
+        modifiers={[accessibilityLabel(`Environment: ${label}`)]}
+      >
         {builds.map((b) => (
           <Section key={b.id} title={b.name}>
             {b.repos.map((r) => (
