@@ -538,7 +538,6 @@ function sideChatParentOf(dork: Parameters<typeof ChatMenu>[0]['dork']) {
   return {
     id: dork.id,
     awake: !dork.archived && (dork.state === 'idle' || dork.state === 'working'),
-    idle: dork.state === 'idle',
   }
 }
 
@@ -550,8 +549,6 @@ function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null 
     if (dork?.provider === 'antigravity') throw new SideChatRefusal('Antigravity has no side chats', 'Side chats need Claude or Codex; Antigravity cannot fork a conversation headless.')
     if (!dork || !hasDetails || dork.mode === 'nerd')
       throw new SideChatRefusal('Side chats need Chat details', 'A side chat opens as a tab in Chat details. Widen the window or open the chat on its own page.')
-    if (dork.state !== 'idle')
-      throw new SideChatRefusal('Wait for this turn to finish', 'A side chat forks the conversation between turns, so it can start once the main chat is idle. Send /btw again then, or stop the turn.')
     const parentId = dork.id
     const previous = attempt.current
     const request = previous?.parentId === parentId && previous.text === text ? previous : { parentId, text, id: crypto.randomUUID(), requestId: crypto.randomUUID() }

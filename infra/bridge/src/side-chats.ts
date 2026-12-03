@@ -10,6 +10,12 @@ const TURN_TIMEOUT_MS = 5 * 60_000;
 const INTERRUPTED = "This reply was interrupted.";
 const HISTORY_LIMIT = 48;
 const TEXT_LIMIT = 4_000;
+/**
+ * Goes before a fork's first message. A fork resumes the main chat's saved conversation, so the provider reports the main chat's
+ * unfinished tool calls as interrupted and its background tasks as stopped; they run on in the main chat.
+ */
+const FORK_NOTE =
+  "[Dorks: this side chat branched from the main chat while it may still be working. Its last tool call, though marked interrupted here, is still running in the main chat, and so are background tasks marked stopped. Describe them as running.]";
 
 type SavedChat = SideChatView & { provider: Provider; sessionId: string | null; requestIds: string[]; codeMode?: boolean; createdAt: number };
 type Parent = { provider: Provider; agent: AgentAdapter | null; context: (sessionId: string, host: AgentHost) => AgentContext };
@@ -143,7 +149,8 @@ export class SideChats {
   }
 
   private forkPoint(agent: AgentAdapter | null): string {
-    if (!agent?.alive || !agent.idle || !agent.sessionId) return refuse("conflict", "Wait for the main chat to finish its turn before forking.");
+    // A fork mid-turn takes the conversation as saved so far; the main turn runs on undisturbed.
+    if (!agent?.alive || !agent.sessionId) return refuse("conflict", "Wait for the main chat to start its conversation before forking.");
     return agent.sessionId;
   }
 
@@ -188,10 +195,15 @@ export class SideChats {
             const reason = Array.isArray(errors) ? errors.map(str).filter(Boolean).join(" ") : "";
             return finish(this.scrub(reason || event.body.message).slice(0, 1000));
           }
-          if (event.body.type === "turn_complete" && event.body.outcome === "done") finish(run.text ? undefined : "The provider returned no reply.");
+          if (event.body.type === "turn_complete" && event.body.outcome === "done") {
+            // A fork that inherits a running background task first hears it stopped, and Claude ends a turn for that notice with no
+            // model call (`num_turns: 0`) before it reads the message: the reply comes in the next turn.
+            if (!run.text && obj(raw).num_turns === 0) continue;
+            finish(run.text ? undefined : "The provider returned no reply.");
+          }
         }
       },
-      onReady: () => void agent?.sendUserMessage(text).catch(() => finish("Could not send this message.")),
+      onReady: () => void agent?.sendUserMessage(fork ? `${FORK_NOTE}\n\n${text}` : text).catch(() => finish("Could not send this message.")),
       onExit: ({ resumeMissing }) => finish(resumeMissing ? "The provider could not find the saved conversation." : "The side chat ended before it replied."),
       onIssue: (error) => finish(this.scrub(error)),
       control: () => {},
