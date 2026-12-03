@@ -1,7 +1,9 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
-import { Header } from "@/components/Header";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GlassIconButton } from "@/components/Glass";
+import { OrgSwitcher } from "@/components/OrgSwitcher";
 import { useWorkspace } from "@/lib/workspaces";
 import { radius, type as size, useColors } from "@/lib/theme";
 
@@ -9,11 +11,15 @@ import { radius, type as size, useColors } from "@/lib/theme";
 export default function Welcome() {
   const c = useColors();
   const router = useRouter();
+  const { top } = useSafeAreaInsets();
   const { error, refresh } = useWorkspace();
   const detail = error ?? "Choose a hosted workspace or set one up.";
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
-      <Header />
+      <View style={[s.top, { paddingTop: top + 2 }]}>
+        <OrgSwitcher />
+        <GlassIconButton icon="gearshape" label="Settings" size={40} onPress={() => router.push("/settings")} />
+      </View>
       <View style={s.center}>
         <SymbolView name="cloud" size={44} tintColor={c.muted} />
         <Text style={[s.title, { color: c.text }]}>{error ? "Couldn’t load workspaces" : "Cloud workspace unavailable"}</Text>
@@ -33,6 +39,7 @@ export default function Welcome() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingLeft: 18, paddingRight: 16 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 40 },
   title: { fontSize: 20, fontWeight: "500", marginTop: 8, textAlign: "center" },
   button: { marginTop: 10, height: 36, paddingHorizontal: 14, borderRadius: radius.control, borderWidth: 1, justifyContent: "center" },

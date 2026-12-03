@@ -4,7 +4,6 @@ import { Button, Host, Menu } from "@expo/ui/swift-ui";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Header } from "@/components/Header";
 import { errorText } from "@/lib/format";
 import { radius, type as size, useColors } from "@/lib/theme";
 
@@ -167,7 +166,6 @@ export default function CustomizeTab() {
   const [error, setError] = useState<string>();
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
-      <Header />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.body} keyboardDismissMode="interactive">
         <Section title="Skills">
           {skills === undefined ? <ActivityIndicator color={c.muted} /> : skills.map((k) => <SkillRow key={k.name} skill={k} onError={setError} />)}
