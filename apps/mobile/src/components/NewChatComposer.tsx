@@ -1,101 +1,66 @@
-import type { Dork, Settings } from "@dorks/client";
+import type { Settings } from "@dorks/client";
 import { useBuilds, useConnection, useDorks, useDorksClient, useGithubRepos, useSettingsState } from "@dorks/client/react";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { HStack, Picker, Section, Text as UIText } from "@expo/ui/swift-ui";
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Composer } from "@/components/Composer";
-import { BuildMenu, ModelMenu, ProviderMark, RepoMenu } from "@/components/ComposerMenus";
+import { EnvironmentMenu, ModelMenu } from "@/components/ComposerMenus";
 import { WorkspaceSetup } from "@/components/WorkspaceSetup";
+import { environmentOf, initialEnvironment, type Environment, type EnvironmentBuild } from "@/lib/environment";
+import { firstAgent, newChatModels, resolvePick, startingEffort, type ModelPick } from "@/lib/models";
 import { type as size, useColors } from "@/lib/theme";
 
 /** Where a new chat starts: a group's + on the home page picks its repository or build. */
 export type NewChatPreset = { repo?: string; buildId?: string; at: number };
 
-const AGENTS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", devin: "Devin" } as const;
-type Agent = keyof typeof AGENTS;
+/** The model last picked for a new chat, kept for the next one while the app runs. */
+let lastPick: ModelPick | undefined;
 
-function modelsFor(provider: Dork["provider"], settings?: Settings) {
-  switch (provider) {
-    case "claude":
-      return settings?.claudeModels ?? [];
-    case "codex":
-      return settings?.codexModels ?? [];
-    case "antigravity":
-      return settings?.antigravityModels ?? [];
-    default:
-      return [];
-  }
-}
-
-function defaultAgent(settings?: Settings): Agent {
-  if (settings?.claudeToken) return "claude";
-  if (settings?.codexAccount) return "codex";
-  if (settings?.antigravityReady) return "antigravity";
-  return settings?.devinReady ? "devin" : "claude";
-}
-
-function useNewChatOptions(settings?: Settings, preset?: NewChatPreset) {
+/** The repositories chats used, then everything the GitHub login can see. */
+function useRepositories() {
   const github = useGithubRepos();
-  const builds = (useBuilds() ?? []).filter((b) => b.image);
-  const recent = useDorks()?.[0]?.repo;
-  const [repo, setRepo] = useState<string | undefined>();
-  const [pickedProvider, setProvider] = useState<Agent>();
-  const provider = pickedProvider === "devin" && !settings?.devinReady ? defaultAgent(settings) : (pickedProvider ?? defaultAgent(settings));
-  const [model, setModel] = useState<{ model: string | null; effort: string | null }>({ model: null, effort: null });
-  const [buildId, setBuildId] = useState<string | undefined>();
+  const dorks = useDorks();
+  const recent = [...new Set(dorks?.map((d) => d.repo).filter(Boolean) ?? [])].sort();
+  return [...new Set([...recent, ...(github?.repos ?? [])])];
+}
+
+/** Where a group's + starts: the repository in the build that holds it (or the build named), else the base machine. */
+function presetEnvironment(builds: EnvironmentBuild[], preset: NewChatPreset): Environment | undefined {
+  const build = builds.find((b) => b.id === preset.buildId);
+  if (preset.repo) return build ? environmentOf([build], preset.repo) : environmentOf(builds, preset.repo);
+  return build ? { buildId: build.id, repo: build.repos[0]! } : undefined;
+}
+
+/** Where the new chat starts (a build with its repository, or a repository on the base machine) and the model it runs. */
+function useNewChatOptions(settings?: Settings, preset?: NewChatPreset) {
+  const dorks = useDorks();
+  const repositories = useRepositories();
+  // A chat starts in a repository, so only built builds that hold one are offered.
+  const builds: EnvironmentBuild[] = (useBuilds() ?? []).filter((b) => b.image && b.repos.length > 0).map((b) => ({ id: b.id, name: b.name, repos: b.repos.map((r) => r.repo) }));
+  const [picked, setPicked] = useState<Environment>();
   useEffect(() => {
-    if (!preset) return;
-    setRepo(preset.repo);
-    setBuildId(preset.buildId);
+    if (preset) setPicked(presetEnvironment(builds, preset));
+    // Only a new preset resets the choice, not the lists loading.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset]);
-  const chosenRepo = repo ?? (recent && github?.repos.includes(recent) ? recent : "");
-  const chosenBuild = buildId ?? settings?.defaultBuildId ?? "";
-  const menu = (
-    <>
-      <RepoMenu repos={github?.repos ?? []} value={chosenRepo} onChange={setRepo} />
-      <BuildMenu builds={builds} value={chosenBuild} onChange={setBuildId} />
-    </>
-  );
+  // A picked build that is gone falls back like an unpicked one.
+  const env = picked && (picked.buildId === null || builds.some((b) => b.id === picked.buildId)) ? picked : initialEnvironment(builds, repositories, settings?.defaultBuildId, dorks ?? []);
+  const options = newChatModels(settings, true);
+  const [pick, setPick] = useState(lastPick);
+  const model = resolvePick(options, pick, firstAgent(settings));
   const modelMenu = (
     <ModelMenu
-      choices={modelsFor(provider, settings)}
-      model={model.model ?? undefined}
-      effort={model.effort ?? undefined}
-      onChange={(m, e) => setModel({ model: m, effort: e })}
-      agent={AGENTS[provider]}
-      provider={provider}
-      agentPicker={
-        <AgentPicker
-          provider={provider}
-          devinReady={!!settings?.devinReady}
-          onChange={(choice) => {
-            setProvider(choice);
-            setModel({ model: null, effort: null });
-          }}
-        />
-      }
+      options={options}
+      option={model?.option}
+      effort={model?.effort}
+      onChange={(option, effort) => {
+        lastPick = { provider: option.provider, model: option.model, effort: effort ?? startingEffort(option) };
+        setPick(lastPick);
+      }}
     />
   );
-  return { provider, chosenRepo, chosenBuild, model, menu, modelMenu };
-}
-
-function AgentPicker({ provider, devinReady, onChange }: { provider: Agent; devinReady: boolean; onChange: (choice: Agent) => void }) {
-  return (
-    <Section title="Agent">
-      <Picker modifiers={[pickerStyle("inline")]} selection={provider} onSelectionChange={onChange}>
-        {(Object.keys(AGENTS) as Agent[])
-          .filter((choice) => choice !== "devin" || devinReady)
-          .map((choice) => (
-            <HStack key={choice} spacing={10} modifiers={[tag(choice)]}>
-              <ProviderMark provider={choice} />
-              <UIText>{AGENTS[choice]}</UIText>
-            </HStack>
-          ))}
-      </Picker>
-    </Section>
-  );
+  const environmentMenu = <EnvironmentMenu builds={builds} repositories={repositories} value={env} onChange={setPicked} />;
+  return { env, model, modelMenu, environmentMenu };
 }
 
 /**
@@ -108,18 +73,18 @@ export function NewChatComposer({ preset }: { preset?: NewChatPreset }) {
   const router = useRouter();
   const { data: settings, error: settingsError } = useSettingsState();
   const { live } = useConnection();
-  const { chosenRepo, chosenBuild, provider, model, menu, modelMenu } = useNewChatOptions(settings, preset);
+  const { env, model, modelMenu, environmentMenu } = useNewChatOptions(settings, preset);
   const error = settingsError?.message ?? (live === "offline" ? "Reconnecting to the workspace…" : undefined);
 
   const start = async (message: string) => {
     const { id } = await actions.createDork({
       message,
-      provider,
+      provider: model?.option.provider ?? "claude",
       location: "cloud",
-      ...(chosenRepo ? { repo: chosenRepo, mode: "code" as const } : { mode: "nerd" as const }),
-      model: model.model ?? undefined,
-      effort: model.effort ?? undefined,
-      buildId: chosenBuild || null,
+      // A nerd has no repository, so no build applies: it starts on the default build, as the server falls back.
+      ...(env.repo ? { repo: env.repo, mode: "code" as const, buildId: env.buildId } : { mode: "nerd" as const }),
+      model: model?.option.model || undefined,
+      effort: model?.effort,
     });
     router.push({ pathname: "/chat/[id]", params: { id } });
   };
@@ -128,12 +93,12 @@ export function NewChatComposer({ preset }: { preset?: NewChatPreset }) {
     <Composer
       busy={false}
       onSend={start}
-      menu={menu}
       modelMenu={modelMenu}
       placeholder="New chat"
       focusKey={preset?.at}
       above={
         <>
+          <View style={s.chips}>{environmentMenu}</View>
           {error && (
             <Text accessibilityRole="alert" style={[s.error, { color: c.danger }]}>
               {error}
@@ -147,5 +112,6 @@ export function NewChatComposer({ preset }: { preset?: NewChatPreset }) {
 }
 
 const s = StyleSheet.create({
+  chips: { flexDirection: "row", paddingHorizontal: 2 },
   error: { fontSize: size.small, paddingHorizontal: 10 },
 });

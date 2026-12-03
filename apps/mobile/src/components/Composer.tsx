@@ -33,7 +33,6 @@ export function Composer({
   onQueue,
   onStop,
   above,
-  menu,
   modelMenu,
   placeholder = "Ask anything",
   focusKey,
@@ -43,8 +42,6 @@ export function Composer({
   onQueue?: (message: string) => Promise<unknown>;
   onStop?: () => void;
   above?: ReactNode;
-  /** Native submenus (@expo/ui/swift-ui) after Photos. */
-  menu?: ReactNode;
   modelMenu: ReactNode;
   placeholder?: string;
   /** Focuses the field whenever it changes (after the first render). */
@@ -154,7 +151,6 @@ export function Composer({
                 }
               >
                 <Button label="Photos" onPress={() => void pick()} />
-                {menu}
               </Menu>
             </Host>
             <Host matchContents>{modelMenu}</Host>

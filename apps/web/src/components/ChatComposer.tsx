@@ -1,6 +1,6 @@
 import { SessionImage } from './SessionImage'
 import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
-import { modelLabel, type AgentModelChoice } from '@dorks/shared'
+import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
@@ -82,11 +82,11 @@ const MAIN = 'rounded-full bg-foreground text-background hover:bg-foreground/85 
 const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 const DEFAULT = 'default'
 /** The model a new session starts on when nothing else is chosen: Opus, the family's current version. */
-export const PREFERRED = 'opus'
+export const PREFERRED = PREFERRED_CLAUDE_MODEL
 /** Opus when the agent offers it; otherwise nothing, the CLI's own default. */
 export const preferredModel = (choices: readonly AgentModelChoice[]) => (choices.some((c) => c.model === PREFERRED) ? PREFERRED : undefined)
 /** Codex's model when a new session names none: the short list's first GPT (Codex lists its models only once a session runs). */
-export const CODEX_PREFERRED = 'gpt-6.2-sol'
+export const CODEX_PREFERRED = PREFERRED_CODEX_MODEL
 /** The effort a Claude model starts at (`startingEffort`), from the efforts and resolved id the agent reported for it. */
 export const claudeStartingEffort = (choices: readonly AgentModelChoice[], model: string | undefined) => {
   const c = choices.find((x) => x.model === (model ?? DEFAULT))

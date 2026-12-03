@@ -1,6 +1,4 @@
-import type { AgentModelChoice } from "@dorks/shared";
-import { modelLabel } from "@dorks/shared";
-import { BottomSheet, Button, HStack, Image, List, Menu, Picker, Section, Spacer, Text as UIText } from "@expo/ui/swift-ui";
+import { BottomSheet, Button, HStack, Host, Image, List, Menu, Picker, Section, Spacer, Text as UIText } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   buttonStyle,
@@ -16,16 +14,21 @@ import {
   shapes,
   strokeBorder,
   tag,
+  tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { useAssets } from "expo-asset";
+import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { HostedIcon } from "@/components/Icon";
+import { repoName, type Environment, type EnvironmentBuild } from "@/lib/environment";
+import { AGENT_NAMES, optionKey, type Agent, type ModelOption } from "@/lib/models";
 import { composerControl, useColors, useIsDark } from "@/lib/theme";
 
-const DEFAULT = "default";
+/** The base machine's list stops here. */
+const MAX_BASE_REPOS = 40;
 
-export type Provider = "claude" | "codex" | "antigravity" | "devin";
+export type Provider = Agent;
 
 /** Each agent's mark in the muted grey, as the web composer draws it; Codex's GPT models show OpenAI's. Rendered from packages/ui's logos. */
 const MARKS = {
@@ -57,29 +60,26 @@ export function ProviderMark({ provider, model }: { provider: Provider; model?: 
 }
 const thinkingLabel = (effort: string) => (effort === "xhigh" ? "Extra high" : effort.charAt(0).toUpperCase() + effort.slice(1));
 
+/**
+ * The model chip and its sheet: every agent's models in one list (the agent follows from the model), then the thinking level of the
+ * chosen one. A model's own name carries its version; Claude's prefix is dropped on the chip.
+ */
 export function ModelMenu({
-  choices,
-  model,
+  options,
+  option,
   effort,
   onChange,
-  agent,
-  provider,
-  agentPicker,
 }: {
-  choices: AgentModelChoice[];
-  model: string | undefined;
+  options: ModelOption[];
+  option: ModelOption | undefined;
   effort: string | undefined;
-  onChange: (model: string | null, effort: string | null) => void;
-  agent: string;
-  provider: Provider;
-  agentPicker: ReactNode;
+  onChange: (option: ModelOption, effort: string | undefined) => void;
 }) {
   const c = useColors();
   const [presented, setPresented] = useState(false);
-  const selected = choices.find((m) => m.model === (model ?? DEFAULT));
-  const label = selected ? modelLabel(selected).replace(/^Claude /, "") : agent;
-  const efforts = selected?.efforts ?? [];
-  const thinking = efforts.length > 0 ? thinkingLabel(effort ?? DEFAULT) : undefined;
+  const label = option ? option.name.replace(/^Claude /, "") : "Model";
+  const thinking = option?.efforts.length ? thinkingLabel(effort ?? option.efforts[0]!) : undefined;
+  const agents = [...new Set(options.map((o) => o.provider))];
   return (
     <BottomSheet
       isPresented={presented}
@@ -90,14 +90,14 @@ export function ModelMenu({
             spacing={6}
             modifiers={[
               padding({ horizontal: 9 }),
-              frame({ maxWidth: 140 }),
+              frame({ maxWidth: 160 }),
               frame({ height: composerControl.height }),
               strokeBorder({ shape: "capsule", content: c.border }),
               frame({ height: composerControl.target }),
               contentShape(shapes.rectangle()),
             ]}
           >
-            <ProviderMark provider={provider} model={model} />
+            {option && <ProviderMark provider={option.provider} model={option.model || undefined} />}
             <UIText modifiers={[font({ size: 13, weight: "medium" }), foregroundStyle(c.text), lineLimit(1)]}>{label}</UIText>
             {thinking && <UIText modifiers={[font({ size: 12 }), foregroundStyle(c.muted), lineLimit(1)]}>{thinking}</UIText>}
             <HostedIcon icon={ChevronDown} size={12} color={c.muted} />
@@ -111,26 +111,25 @@ export function ModelMenu({
           <Spacer />
           <Button label="Done" onPress={() => setPresented(false)} />
         </HStack>
-        {agentPicker}
-        {choices.length > 0 && (
-          <Section title="Model">
-            <Picker modifiers={[pickerStyle("inline")]} selection={model ?? DEFAULT} onSelectionChange={(m: string) => onChange(m === DEFAULT ? null : m, null)}>
-              <UIText modifiers={[tag(DEFAULT)]}>Default</UIText>
-              {choices
-                .filter((m) => m.model !== DEFAULT)
-                .map((m) => (
-                  <UIText key={m.model} modifiers={[tag(m.model)]}>
-                    {modelLabel(m)}
-                  </UIText>
-                ))}
-            </Picker>
+        {agents.map((a) => (
+          <Section key={a} title={AGENT_NAMES[a]}>
+            {options
+              .filter((o) => o.provider === a)
+              .map((o) => (
+                <Button key={optionKey(o)} onPress={() => onChange(o, undefined)} modifiers={[buttonStyle("plain")]}>
+                  <HStack spacing={10}>
+                    <UIText modifiers={[foregroundStyle(c.text)]}>{o.name}</UIText>
+                    <Spacer />
+                    {option && optionKey(o) === optionKey(option) && <HostedIcon icon={Check} size={16} color={c.text} />}
+                  </HStack>
+                </Button>
+              ))}
           </Section>
-        )}
-        {thinking && (
+        ))}
+        {option && thinking && (
           <Section title="Thinking">
-            <Picker modifiers={[pickerStyle("inline")]} selection={effort ?? DEFAULT} onSelectionChange={(e: string) => onChange(model ?? null, e === DEFAULT ? null : e)}>
-              <UIText modifiers={[tag(DEFAULT)]}>Default</UIText>
-              {efforts.map((e) => (
+            <Picker modifiers={[pickerStyle("inline")]} selection={effort ?? option.efforts[0]} onSelectionChange={(e: string) => onChange(option, e)}>
+              {option.efforts.map((e) => (
                 <UIText key={e} modifiers={[tag(e)]}>
                   {thinkingLabel(e)}
                 </UIText>
@@ -143,35 +142,35 @@ export function ModelMenu({
   );
 }
 
-/** `""` is no repository: a nerd (mode `nerd`). */
-export function RepoMenu({ repos, value, onChange }: { repos: string[]; value: string; onChange: (repo: string) => void }) {
+/**
+ * Where a new chat starts, one native menu: every build lists its repositories and picking one picks both; the repositories no build
+ * holds start on the base machine. `""` is no repository: a nerd, on the default build.
+ */
+export function EnvironmentMenu({ builds, repositories, value, onChange }: { builds: EnvironmentBuild[]; repositories: string[]; value: Environment; onChange: (env: Environment) => void }) {
+  const c = useColors();
+  const build = builds.find((b) => b.id === value.buildId);
+  const inBuild = new Set(builds.flatMap((b) => b.repos.map((r) => r.toLowerCase())));
+  const base = [...new Set([value.buildId === null && value.repo ? value.repo : "", ...repositories])].filter((r) => r && !inBuild.has(r.toLowerCase())).slice(0, MAX_BASE_REPOS);
+  const label = [build?.name, value.repo && repoName(value.repo)].filter(Boolean).join(" · ") || "No repository";
+  const check = (on: boolean) => (on ? "checkmark" : undefined);
+  const same = (r: string) => r.toLowerCase() === value.repo.toLowerCase();
   return (
-    <Menu label="Repository">
-      <Picker selection={value} onSelectionChange={(r: string) => onChange(r)}>
-        <UIText modifiers={[tag("")]}>None (a nerd)</UIText>
-        {repos.map((r) => (
-          <UIText key={r} modifiers={[tag(r)]}>
-            {r}
-          </UIText>
-        ))}
-      </Picker>
-    </Menu>
-  );
-}
-
-/** `""` is the base machine. Only builds with an image can start a session. */
-export function BuildMenu({ builds, value, onChange }: { builds: { id: string; name: string }[]; value: string; onChange: (id: string) => void }) {
-  if (!builds.length) return null;
-  return (
-    <Menu label="Build">
-      <Picker selection={value} onSelectionChange={(id: string) => onChange(id)}>
-        <UIText modifiers={[tag("")]}>Base machine</UIText>
+    <Host matchContents>
+      <Menu label={label} systemImage={build ? "shippingbox" : "folder"} modifiers={[buttonStyle("bordered"), tint(c.text), accessibilityLabel(`Environment: ${label}`)]}>
         {builds.map((b) => (
-          <UIText key={b.id} modifiers={[tag(b.id)]}>
-            {b.name}
-          </UIText>
+          <Section key={b.id} title={b.name}>
+            {b.repos.map((r) => (
+              <Button key={r} label={r} systemImage={check(b.id === value.buildId && same(r))} onPress={() => onChange({ buildId: b.id, repo: r })} />
+            ))}
+          </Section>
         ))}
-      </Picker>
-    </Menu>
+        <Section title={builds.length ? "Base machine" : undefined}>
+          {base.map((r) => (
+            <Button key={r} label={r} systemImage={check(value.buildId === null && same(r))} onPress={() => onChange({ buildId: null, repo: r })} />
+          ))}
+          <Button label="No repository" systemImage={check(!value.repo)} onPress={() => onChange({ buildId: null, repo: "" })} />
+        </Section>
+      </Menu>
+    </Host>
   );
 }

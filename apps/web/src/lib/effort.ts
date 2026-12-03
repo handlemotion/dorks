@@ -8,8 +8,9 @@
 // - Antigravity (Gemini): medium. Neon defaults to high upstream, but medium does most work for far fewer thinking tokens.
 // A recommendation the model does not offer falls to the nearest one it does.
 
+import { nearestEffort, recommendedEffort } from '@dorks/shared'
+
 const KEY = 'dorks.efforts.v1'
-const ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 /** What the owner picked, by `provider:model` (an Antigravity model by its family, without the effort suffix). */
 function saved(): Record<string, string> {
@@ -30,24 +31,10 @@ export function rememberEffort(provider: string, model: string | undefined, effo
   }
 }
 
-/** The maker's recommendation for a model (`hint`: what an alias resolves to, such as `claude-opus-5-5` for `opus`). */
-export function recommendedEffort(provider: string, model: string | undefined, hint?: string): string {
-  if (provider !== 'claude') return 'medium'
-  // `opus` / `claude-opus-5-5` (and a bare alias before the agent resolved it): Opus and Haiku 5.x.
-  return /^(claude-)?(opus|haiku)(-5|$)/.test(hint || model || '') ? 'medium' : 'high'
-}
-
-/** The nearest effort to `want` among `efforts` (the higher one on a tie). */
-function nearest(efforts: readonly string[], want: string): string | undefined {
-  if (efforts.includes(want)) return want
-  const at = ORDER.indexOf(want)
-  return [...efforts].sort((a, b) => Math.abs(ORDER.indexOf(a) - at) - Math.abs(ORDER.indexOf(b) - at) || ORDER.indexOf(b) - ORDER.indexOf(a))[0]
-}
-
 /** The effort a model starts at: the owner's last pick for it when the model offers it, else the recommendation. None without efforts. */
 export function startingEffort(provider: string, model: string | undefined, efforts: readonly string[], hint?: string): string | undefined {
   if (!efforts.length) return undefined
   const mine = saved()[`${provider}:${model ?? ''}`]
   if (mine && efforts.includes(mine)) return mine
-  return nearest(efforts, recommendedEffort(provider, model, hint))
+  return nearestEffort(efforts, recommendedEffort(provider, model, hint))
 }
