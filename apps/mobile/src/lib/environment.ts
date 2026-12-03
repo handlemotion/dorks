@@ -45,5 +45,22 @@ export function initialEnvironment(builds: EnvironmentBuild[], repositories: str
   return { buildId: null, repo: repositories[0] ?? "" };
 }
 
+/** A home page group's +: a build (with the repository its newest chat used), or a repository. */
+export type EnvironmentPreset = { repo?: string; buildId?: string };
+
+/**
+ * Where a group's + starts. A build group: that build, in the repository its newest chat used when the build still holds it, else its
+ * first. A repository group: the build that holds the repository, else the base machine. Undefined until the build named is listed.
+ */
+export function presetEnvironment(builds: EnvironmentBuild[], preset: EnvironmentPreset): Environment | undefined {
+  if (preset.buildId) {
+    const build = builds.find((b) => b.id === preset.buildId);
+    if (!build) return undefined;
+    const repo = preset.repo && build.repos.find((r) => r.toLowerCase() === preset.repo!.toLowerCase());
+    return { buildId: build.id, repo: repo || build.repos[0]! };
+  }
+  return preset.repo ? environmentOf(builds, preset.repo) : undefined;
+}
+
 /** The part of `owner/name` after the owner. */
 export const repoName = (repo: string) => repo.slice(repo.indexOf("/") + 1);
