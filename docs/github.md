@@ -13,8 +13,13 @@ The Worker hands the bridge one token in `configure` (and again on the `gh_token
 - **Personal workspace**: the owner's GitHub App user authorization (Settings › Organization › GitHub installations), refreshed by the
   Worker (`src/github/member.ts`). Commits use the account's GitHub name and noreply address; pushes, PRs and comments are the
   owner's. A repository session needs it (`412` until authorized), and the repository's owner must have the App installed.
-- **Team workspace**: an installation token minted per `configure` (one hour, never stored), and the App's bot as the commit
-  identity.
+- **Team workspace**: the authorization of the member the session runs for (`account_user_id`, its starter). A member authorizes
+  their GitHub account once, from any workspace's Settings › Organization; it is saved in their personal workspace and used for
+  their sessions everywhere. `configure` uses it when the repository is in the team's installation and the account can push to it
+  (`GET /repos/{repo}`), and records the account in `github_user_id`; token refreshes keep to that account. Otherwise (an
+  automation's session, a member who has not authorized, or one without push access) the session gets an installation token
+  minted per `configure` (one hour, never stored) and the App's bot as the commit identity. The PR panel's merges and comments in
+  a team are likewise the acting member's when they have authorized.
 
 A local session ([local sessions](local-dorks.md)) gets the same token as a cloud one.
 
@@ -41,8 +46,8 @@ installation goes through that installation's **gate** (dorks-cloud `src/github/
 
 ## Identity and comments
 
-Reviews and comments by the App's bot, and in a personal workspace by the owner's authorized login, wake nobody: they are the agent's
-own. Talk to the dork in the chat instead. Every other author wakes it; the workspace's `commentPolicy` is always `all`.
+Reviews and comments by the App's bot, by a personal workspace's owner's authorized login, and by the login a team session commits
+as, wake nobody: they are the agent's own. Talk to the dork in the chat instead. Every other author wakes it; the workspace's `commentPolicy` is always `all`.
 
 ## Webhooks and catch-up
 

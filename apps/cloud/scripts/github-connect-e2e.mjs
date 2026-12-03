@@ -125,8 +125,9 @@ try {
   const personalApi = `/v1/orgs/${personal}/api/github`;
   assert.equal((await call("GET", personalApi, { token: alice })).body.memberAccount, null);
   assert.equal((await call("POST", `${personalApi}/authorize`, { token: bob, body: {} })).status, 404);
-  assert.equal((await call("POST", `/v1/orgs/${org}/api/github/authorize`, { token: alice, body: {} })).status, 403);
-  const { body: auth } = await call("POST", `${personalApi}/authorize`, { token: alice, body: {} });
+  assert.equal((await call("POST", `/v1/orgs/${org}/api/github/authorize`, { token: bob, body: {} })).status, 404);
+  // From a team, the member authorizes their own account: it is saved in their personal workspace.
+  const { body: auth } = await call("POST", `/v1/orgs/${org}/api/github/authorize`, { token: alice, body: {} });
   const authorizeUser = await browse(auth.url);
   const challenge = hidden(authorizeUser.html, "challenge");
   assert.match(challenge, /^[A-Za-z0-9_-]{43}$/);
@@ -139,17 +140,21 @@ try {
   state.userTtl = 60;
   assert.equal((await fetch(signedCode, { headers: { cookie: aliceCookie } })).status, 200);
   assert.equal((await call("GET", personalApi, { token: alice })).body.memberAccount, "ada");
-  assert.equal((await call("GET", `/v1/orgs/${org}/api/github`, { token: alice })).body.memberAccount, undefined);
-  check("personal GitHub authorization follows the signed-in workspace owner");
+  assert.equal((await call("GET", `/v1/orgs/${org}/api/github`, { token: alice })).body.memberAccount, "ada");
+  check("a member's GitHub authorization, started from a team, is saved in their personal workspace and shown in both");
 
   // Optional bridge verification with a local D1 state directory and throwaway bridge key.
   if (process.env.GITHUB_E2E_STATE && process.env.BRIDGE_SECRET_KEY) {
     const d1 = (sql) => execFileSync("wrangler", ["d1", "execute", "dorks-cloud", "--local", "--persist-to", process.env.GITHUB_E2E_STATE, "--command", sql], { stdio: "ignore" });
-    const seed = async (orgId) => {
+    const aliceId = (await call("GET", "/api/auth/get-session", { token: alice })).body.user.id;
+    const seed = async (orgId, accountUserId) => {
       const id = crypto.randomUUID();
+      const account = typeof accountUserId === "string" ? `'${accountUserId}'` : "null";
       const saved = await call("PUT", `/v1/orgs/${orgId}/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN`, { token: alice, body: { value: "stand-in" } });
       assert.equal(saved.status, 200);
-      d1(`insert into runtime_sessions (id, org_id, title, repo, branch, state, created_at, last_activity_at) values ('${id}', '${orgId}', 'GitHub e2e', 'acme/api', 'agent/test', 'idle', 0, 0)`);
+      d1(
+        `insert into runtime_sessions (id, org_id, title, repo, branch, state, created_at, last_activity_at, account_user_id) values ('${id}', '${orgId}', 'GitHub e2e', 'acme/api', 'agent/test', 'idle', 0, 0, ${account})`,
+      );
       return id;
     };
     const mac = (key, msg) => createHmac("sha256", key).update(msg).digest("hex");
@@ -167,6 +172,7 @@ try {
     d1(`insert into github_installations (installation_id, org_id, account_login, created_at) values (4711, '${personal}', 'acme', 0)`);
     const privateSession = await seed(personal);
     const sharedSession = await seed(org);
+    const memberSession = await seed(org, aliceId);
     await rpc(privateSession, "gh_token", { status: 412 });
     const [config, parallel] = await Promise.all([rpc(privateSession, "configure"), rpc(privateSession, "configure")]);
     await rpc(privateSession, "gh_token", { args: { authorEmail: "dorks@users.noreply.github.com" }, status: 412 });
@@ -178,6 +184,16 @@ try {
     assert.equal(shared.ghToken, "ghs_standin");
     assert.equal(shared.env.GIT_AUTHOR_EMAIL, "4712+dorks-agents[bot]@users.noreply.github.com");
     assert.equal((await rpc(sharedSession, "gh_token")).token, "ghs_standin");
+    // A team session run for a member who authorized GitHub: their token and name, so its pushes and PRs are theirs.
+    const member = await rpc(memberSession, "configure");
+    assert.deepEqual([member.ghToken, member.env.GIT_AUTHOR_EMAIL], [state.userToken, "235+ada@users.noreply.github.com"]);
+    assert.equal((await rpc(memberSession, "gh_token", { args: { authorEmail: member.env.GIT_AUTHOR_EMAIL } })).token, state.userToken);
+    // One who cannot push to the repository: the bot.
+    state.userPush = false;
+    const noPush = await rpc(await seed(org, aliceId), "configure");
+    state.userPush = true;
+    assert.deepEqual([noPush.ghToken, noPush.env.GIT_AUTHOR_EMAIL], ["ghs_standin", "4712+dorks-agents[bot]@users.noreply.github.com"]);
+    check("team sessions commit and open PRs as the member they run for; automations and members without push access as the bot");
 
     const repo = mkdtempSync(join(tmpdir(), "dorks-attribution-"));
     try {

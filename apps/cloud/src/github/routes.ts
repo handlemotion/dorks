@@ -30,6 +30,7 @@ import {
   type GithubAppEnv,
 } from "./app";
 import { memberLogin, personalOwner, saveMemberGrant } from "./member";
+import { personalOrgId } from "../personal-org";
 
 type GEnv = AppEnv & { Variables: { role: string } };
 export const githubRoutes = new Hono<GEnv>();
@@ -106,14 +107,15 @@ const connection = async (c: Context<GEnv>) => {
   const env = genv(c);
   const orgId = c.req.param("orgId")!;
   const userId = c.get("userId");
-  const personal = (await personalOwner(env, orgId)) === userId;
+  // The reader's own GitHub account lives in their personal workspace; their sessions in a team commit as it too.
+  const own = await personalOrgId(env.DB, userId);
   const { results } = await c.env.DB.prepare("select installation_id, account_login, account_type, suspended_at from github_installations where org_id = ? order by created_at")
     .bind(orgId)
     .all<{ installation_id: number; account_login: string; account_type: string | null; suspended_at: number | null }>();
   return c.json({
     configured: configured(genv(c)),
     app: genv(c).GITHUB_APP_SLUG ?? null,
-    ...(personal && env.GITHUB_APP_CLIENT_ID && env.GITHUB_APP_CLIENT_SECRET ? { memberAccount: await memberLogin(env, orgId, userId) } : {}),
+    ...(own && env.GITHUB_APP_CLIENT_ID && env.GITHUB_APP_CLIENT_SECRET ? { memberAccount: await memberLogin(env, own, userId) } : {}),
     installations: results.map((r) => {
       const inst = { id: r.installation_id, account: r.account_login, accountType: r.account_type };
       return { ...inst, suspended: r.suspended_at !== null, manageUrl: manageUrl(genv(c), inst) };
@@ -130,11 +132,12 @@ const install = async (c: Context<GEnv>) => {
   return c.json({ url: `${webUrl(env)}/apps/${env.GITHUB_APP_SLUG}/installations/new?state=${encodeURIComponent(state)}` });
 };
 
+/** -> {url}: authorize the App as the member's own GitHub account, saved in their personal workspace (from any workspace of theirs). */
 const authorizeMember = async (c: Context<GEnv>) => {
   const env = genv(c);
-  const orgId = c.req.param("orgId")!;
   const userId = c.get("userId");
-  if ((await personalOwner(env, orgId)) !== userId) return fail(403, "forbidden", "Personal GitHub authorization is available in your personal workspace.");
+  const orgId = await personalOrgId(env.DB, userId);
+  if (!orgId) return fail(404, "not_found", "You have no personal workspace");
   if (!env.GITHUB_APP_CLIENT_ID || !env.GITHUB_APP_CLIENT_SECRET) return fail(503, "not_configured", "GitHub authorization is unavailable.");
   const body = (await c.req.json().catch(() => ({}))) as { returnTo?: unknown };
   const state = await installState(env, orgId, userId, Date.now(), undefined, safeReturnTo(env, body.returnTo), true);
@@ -188,7 +191,7 @@ async function memberCallback(c: Context<GEnv>, who: { orgId: string; userId: st
   if (!code) return page(400, "GitHub authorization canceled", "You can start again from Settings.", link);
   try {
     const account = await saveMemberGrant(env, who.orgId, who.userId, code, await memberVerifier(env, state));
-    c.executionCtx.waitUntil(reloadGithubIdentity(env, who.orgId).catch(() => console.error("github: could not reload session identities")));
+    c.executionCtx.waitUntil(reloadGithubIdentity(env, who.orgId, who.userId).catch(() => console.error("github: could not reload session identities")));
     const message = `Your sessions can now commit and open pull requests as @${account}.`;
     if (!who.returnTo) return page(200, "GitHub account connected", message);
     const to = back(who.returnTo, "connected", account);

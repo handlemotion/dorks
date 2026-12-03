@@ -1,9 +1,11 @@
-// GitHub for cloud sessions: personal sessions use the workspace owner's GitHub authorization. Shared sessions use installation
-// tokens. The PRs a session follows (subscribe_pr)
+// GitHub for cloud sessions: personal sessions use the workspace owner's GitHub authorization. A team session uses the authorization
+// of the member it runs for (account_user_id, saved in their personal workspace) when they have one that can push to the repository,
+// else an installation token and the App's bot. The PRs a session follows (subscribe_pr)
 // turn the App's webhooks about them into notify commands for that session, as apps/server's poller does
 // (handlemotion/dorks docs/autonomy.md).
-import { getGithubBot, GithubAppError, installationFor, mintInstallationToken, type GithubAppEnv } from "../github/app";
-import { gitCommitEnv, memberGrant, memberLogin, personalOwner } from "../github/member";
+import { getGithubBot, GithubAppError, installationFor, mintInstallationToken, userCanPush, type GithubAppEnv } from "../github/app";
+import { gitCommitEnv, memberGrant, memberLogin, ownGrant, personalOwner } from "../github/member";
+import { workspaceRole } from "../teams";
 import type { RuntimeEnv } from "./env";
 import { sendCommands, type SessionRow } from "./lifecycle";
 import { realtimeFromEnv } from "../realtime/index.ts";
@@ -13,16 +15,19 @@ import { PrError, refreshPr } from "./pullRequest";
 
 export class GithubOpError extends Error {}
 
-/** Awake sessions pick up the new identity at the next turn boundary. Sleeping sessions configure on wake. */
-export async function reloadGithubIdentity(env: GithubAppEnv, orgId: string) {
+/**
+ * A member connected their GitHub account: their sessions (the personal workspace's, and the team sessions run for them) pick up the
+ * new identity at the next turn boundary. Sleeping sessions configure on wake.
+ */
+export async function reloadGithubIdentity(env: GithubAppEnv, orgId: string, userId: string) {
   if (!realtimeFromEnv(env)) return;
   const { results } = await env.DB.prepare(
     `insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at)
      select 'cfg-' || lower(hex(randomblob(16))), id, org_id, ?, 'worker', ? from runtime_sessions
-     where org_id = ? and deleting = 0 and archived = 0 and state in ('creating','waking','working','idle')
+     where (org_id = ? or (account_user_id = ? and repo is not null)) and deleting = 0 and archived = 0 and state in ('creating','waking','working','idle')
      returning cid`,
   )
-    .bind(JSON.stringify({ t: "fetch_configure" }), Date.now(), orgId)
+    .bind(JSON.stringify({ t: "fetch_configure" }), Date.now(), orgId, userId)
     .all<{ cid: string }>();
   if (results.length)
     await sendCommands(
@@ -31,14 +36,21 @@ export async function reloadGithubIdentity(env: GithubAppEnv, orgId: string) {
     );
 }
 
-/** Git and gh use the same authorization, with its matching commit identity when it belongs to a user. */
+/**
+ * Git and gh use the same authorization, with its matching commit identity when it belongs to a user. A team session's identity is
+ * decided at configure (github_user_id: the member's GitHub account, or null for the bot); token refreshes keep to it, and fall back
+ * to the bot's token when the member's authorization is gone.
+ */
 export async function sessionGithub(
   env: GithubAppEnv,
   s: SessionRow & { repo?: string | null },
   options: { configure?: boolean; authorEmail?: unknown } = {},
 ): Promise<{ token: string; commitEnv?: Record<string, string> }> {
-  const row = s.repo === undefined ? await env.DB.prepare("select repo from runtime_sessions where id = ?").bind(s.id).first<{ repo: string | null }>() : { repo: s.repo };
-  const repo = row?.repo;
+  const row =
+    s.repo === undefined || s.account_user_id === undefined
+      ? await env.DB.prepare("select repo, account_user_id from runtime_sessions where id = ?").bind(s.id).first<{ repo: string | null; account_user_id: string | null }>()
+      : { repo: s.repo, account_user_id: s.account_user_id };
+  const repo = s.repo === undefined ? row?.repo : s.repo;
   const owner = await personalOwner(env, s.org_id);
   if (owner) {
     if (!repo && !(await memberLogin(env, s.org_id, owner))) return { token: "" };
@@ -55,6 +67,8 @@ export async function sessionGithub(
     return { token: grant.token, commitEnv };
   }
   if (!repo) return { token: "" };
+  const member = await teamMemberGithub(env, s, repo, row?.account_user_id ?? null, options);
+  if (member) return member;
   try {
     const { token } = await mintInstallationToken(env, s.org_id, repo, { wholeInstallation: true });
     const bot = options.configure ? await getGithubBot(env, token) : undefined;
@@ -63,6 +77,29 @@ export async function sessionGithub(
     if (e instanceof GithubAppError) throw new GithubOpError(e.message);
     throw e;
   }
+}
+
+/**
+ * A team session run for a member who authorized their own GitHub account: their token and commit identity, so the commits, pushes
+ * and PRs are theirs. Null (the bot) for an automation's session, a member who left or never authorized, a repository they cannot
+ * push to, or a session configured as the bot.
+ */
+async function teamMemberGithub(
+  env: GithubAppEnv,
+  s: SessionRow,
+  repo: string,
+  userId: string | null,
+  options: { configure?: boolean; authorEmail?: unknown },
+): Promise<{ token: string; commitEnv: Record<string, string> } | null> {
+  if (!options.configure && !s.github_user_id) return null;
+  const grant = userId && (await workspaceRole(env, s.org_id, userId)) ? await ownGrant(env, userId) : null;
+  if (options.configure) {
+    const usable = grant && (await installationFor(env, s.org_id, repo.split("/")[0]!)) && (await userCanPush(env, grant.token, repo)) ? grant : null;
+    const id = usable?.profile.id ?? null;
+    if ((s.github_user_id ?? null) !== id) await env.DB.prepare("update runtime_sessions set github_user_id = ? where id = ?").bind(id, s.id).run();
+    return usable ? { token: usable.token, commitEnv: gitCommitEnv(usable.profile) } : null;
+  }
+  return grant && grant.profile.id === s.github_user_id ? { token: grant.token, commitEnv: gitCommitEnv(grant.profile) } : null;
 }
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -245,7 +282,8 @@ async function notifyOf(env: RuntimeEnv, name: string, payload: Payload, install
       // another installation's repository events, also after the org's link is removed.
       `select s.* from runtime_pr_subscriptions s join runtime_sessions r on r.id = s.session_id
        where s.repo = ? and s.number = ? and r.deleting = 0
-         and not exists (select 1 from github_member_auth a where a.org_id = s.org_id and lower(a.login) = lower(?))
+         -- The session's own GitHub account: a personal workspace's owner, or the member a team session commits as.
+         and not exists (select 1 from github_member_auth a where (a.org_id = s.org_id or (r.github_user_id is not null and a.user_id = r.account_user_id)) and lower(a.login) = lower(?))
          -- An ended subscription hears nothing more, except the closing itself (a merge from the panel ends it before the webhook).
          and (s.status != 'ended' or ? = 'closed')
          and exists (select 1 from github_installations g where g.installation_id = ? and g.org_id = s.org_id and g.suspended_at is null)`,
