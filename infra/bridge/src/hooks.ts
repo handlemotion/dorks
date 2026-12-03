@@ -545,6 +545,7 @@ export function verificationLine(t: VerificationSummary): string {
     `- Verification: ${has.length ? `${has.join("; ")}. ` : ""}` +
     'Before you finish a change to a route, a query or a migration, run `verification_run` with the paths it touches (e.g. {"paths": ["/api/items", "/api/items/7"]}): ' +
     "it runs the PR's base and your change in turn on fresh copies of the data, compares errors, queries per request and p95, and posts the Dorks / Verification check once committed. " +
+    "Follow the run through its final verdict. Fix recoverable failures and rerun. If team policy blocks writes, exercise them on an isolated development service and report the remaining load coverage gap. " +
     "The verification skill (skill://verification/SKILL.md) covers production traffic as load (`verification_traffic`), the stress profile and reading the result."
   );
 }

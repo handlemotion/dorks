@@ -64,12 +64,13 @@ export function useWide() {
  * The chat and, when given and the window is wide, Chat details beside it in a resizable split (react-resizable-panels, through
  * shadcn's Resizable). The split is remembered. The divider is Chat details' own full-height hairline; the handle sits on it.
  */
-const CHAT_WIDTH = 600
+const DETAILS_WIDTH = 420
 
 export function ChatSplit({ details, children }: { details?: ReactNode; children: ReactNode }) {
   const wide = useWide()
-  const layout = useDefaultLayout({ id: 'dorks.chat-split.v6', storage: localStorage })
-  const chat = usePanelRef()
+  // v6 saved the old default alongside custom widths. Start the new split from its new default.
+  const layout = useDefaultLayout({ id: 'dorks.chat-split.v7', storage: localStorage })
+  const panel = usePanelRef()
   if (!details || !wide) return <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
   return (
     <ResizablePanelGroup
@@ -79,13 +80,12 @@ export function ChatSplit({ details, children }: { details?: ReactNode; children
       defaultLayout={layout.defaultLayout}
       onLayoutChanged={layout.onLayoutChanged}
     >
-      {/* The chat is 600px by default and keeps its width when the window resizes; Chat details takes everything else. */}
-      <ResizablePanel id="chat" panelRef={chat} defaultSize={CHAT_WIDTH} minSize={360} groupResizeBehavior="preserve-pixel-size">
+      <ResizablePanel id="chat" minSize={360}>
         <div className="flex h-full min-w-0">{children}</div>
       </ResizablePanel>
       {/* Start below the header so the resize target leaves the toolbar buttons clickable. */}
-      <PanelResizeHandle aria-label="Resize chat and details" className="mt-12 w-0 bg-transparent" onReset={() => chat.current?.resize(CHAT_WIDTH)} />
-      <ResizablePanel id="details" minSize={360}>
+      <PanelResizeHandle aria-label="Resize chat and details" className="mt-12 w-0 bg-transparent" onReset={() => panel.current?.resize(DETAILS_WIDTH)} />
+      <ResizablePanel id="details" panelRef={panel} defaultSize={DETAILS_WIDTH} minSize={360} groupResizeBehavior="preserve-pixel-size">
         {details}
       </ResizablePanel>
     </ResizablePanelGroup>
