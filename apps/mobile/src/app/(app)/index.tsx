@@ -2,12 +2,19 @@ import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
 import { useAutomations, useBuilds, useDorks } from "@dorks/client/react";
 import { type Href, useRouter } from "expo-router";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import Blocks from "lucide-react-native/icons/blocks";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import ClockFading from "lucide-react-native/icons/clock-fading";
+import GitCompareArrows from "lucide-react-native/icons/git-compare-arrows";
+import Laptop from "lucide-react-native/icons/laptop";
+import Plus from "lucide-react-native/icons/plus";
+import Settings from "lucide-react-native/icons/settings";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatRowsSkeleton } from "@/components/Bones";
 import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
+import { Icon, PrIcon, type LucideIcon } from "@/components/Icon";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
 import { prColor, radius, type as size, useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
@@ -78,10 +85,10 @@ export default function Home() {
       </View>
       <ScrollView style={s.fill} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}>
         <View style={s.rows}>
-          <NavRow icon="plus" label="New session" onPress={() => open("/new")} />
-          {showAutomations && <NavRow icon="clock" label="Automations" onPress={() => open("/automations")} />}
-          <NavRow icon="square.grid.2x2" label="Plugins" onPress={() => open("/customize")} />
-          <NavRow icon="gearshape" label="Settings" onPress={() => open("/settings")} />
+          <NavRow icon={Plus} label="New session" onPress={() => open("/new")} />
+          {showAutomations && <NavRow icon={ClockFading} label="Automations" onPress={() => open("/automations")} />}
+          <NavRow icon={Blocks} label="Plugins" onPress={() => open("/customize")} />
+          <NavRow icon={Settings} label="Settings" onPress={() => open("/settings")} />
         </View>
         {dorks === undefined && <ChatRowsSkeleton />}
         {nerds.length > 0 && (
@@ -103,12 +110,12 @@ export default function Home() {
   );
 }
 
-function NavRow({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) {
+function NavRow({ icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
       <View style={s.icon}>
-        <SymbolView name={icon} size={17} tintColor={c.text} />
+        <Icon icon={icon} size={18} color={c.text} />
       </View>
       <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
         {label}
@@ -131,15 +138,15 @@ function Group({ label, local, open, onToggle, onAdd, children }: { label: strin
           hitSlop={{ top: 6, bottom: 6 }}
           style={s.groupToggle}
         >
-          {local && <SymbolView name="laptopcomputer" size={12} tintColor={c.muted} />}
+          {local && <Icon icon={Laptop} size={13} color={c.muted} />}
           <Text numberOfLines={1} style={[s.groupLabel, { color: c.muted }]}>
             {label}
           </Text>
-          <SymbolView name="chevron.right" size={10} weight="semibold" tintColor={c.muted} style={open && s.turned} />
+          <Icon icon={ChevronRight} size={12} color={c.muted} style={open && s.turned} />
         </Pressable>
         {onAdd && (
           <Pressable accessibilityRole="button" accessibilityLabel={`New session in ${label}`} onPress={onAdd} hitSlop={6} style={({ pressed }) => [s.add, pressed && { backgroundColor: c.selected }]}>
-            <SymbolView name="plus" size={13} tintColor={c.muted} />
+            <Icon icon={Plus} size={14} color={c.muted} />
           </Pressable>
         )}
       </View>
@@ -173,13 +180,13 @@ function PrBadge({ chat }: { chat: Dork }) {
   const shipping = prs.some((p) => p.ship?.status === "watching");
   return (
     <View style={s.badge}>
-      {conflict && <SymbolView name="arrow.triangle.swap" size={11} tintColor={c.closed} accessibilityLabel="Merge conflicts" />}
+      {conflict && <Icon icon={GitCompareArrows} size={12} color={c.closed} label="Merge conflicts" />}
       {prs.length === 1 && prs[0].number ? (
         <Text style={[s.badgeText, { color }]}>#{prs[0].number}</Text>
       ) : (
         <>
           <Text style={[s.badgeText, { color }]}>{prs.length}</Text>
-          <SymbolView name="arrow.triangle.branch" size={11} tintColor={color} />
+          <PrIcon state={lead.state} size={12} />
         </>
       )}
       {shipping && <ActivityIndicator size="small" color={c.muted} style={s.shipping} />}

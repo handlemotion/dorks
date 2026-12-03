@@ -1,10 +1,11 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import Mail from "lucide-react-native/icons/mail";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
+import { AppleLogo, Icon } from "@/components/Icon";
 import { authClient } from "@/lib/auth";
 import { signInWithApple, signInWithGoogle, useAction, useSignInMethods } from "@/lib/signIn";
 import { useSplashDone } from "@/lib/splash";
@@ -53,7 +54,7 @@ export default function SignIn() {
           <Button
             intent="apple"
             size="lg"
-            icon={({ size, color }) => <SymbolView name="apple.logo" size={size} tintColor={color} weight="medium" />}
+            icon={({ size, color }) => <AppleLogo size={size} color={color} />}
             label="Continue with Apple"
             isPending={pending === "apple"}
             disabled={finishing || methods?.apple === false}
@@ -71,7 +72,7 @@ export default function SignIn() {
           <Button
             intent="outline"
             size="lg"
-            icon={({ size, color }) => <SymbolView name="envelope" size={size} tintColor={color} weight="regular" />}
+            icon={({ size, color }) => <Icon icon={Mail} size={size} color={color} />}
             label="Continue with email"
             disabled={finishing || methods?.email === false}
             onPress={() => router.push("/sign-in-email")}

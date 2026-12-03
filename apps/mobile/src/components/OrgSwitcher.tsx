@@ -4,9 +4,10 @@ import { Button, Divider, Host, Menu, Picker, RNHostView, Text as UIText } from 
 import { accessibilityLabel, tag } from "@expo/ui/swift-ui/modifiers";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Icon } from "@/components/Icon";
 import { type as size, useColors } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
@@ -55,7 +56,7 @@ export function OrgSwitcher() {
         <Text numberOfLines={1} style={[s.name, { color: c.text }]}>
           {name ?? "Workspaces"}
         </Text>
-        <SymbolView name="chevron.down" size={11} weight="semibold" tintColor={c.muted} />
+        <Icon icon={ChevronDown} size={14} color={c.muted} />
       </View>
     </RNHostView>
   );
@@ -72,7 +73,7 @@ export function OrgSwitcher() {
           </Picker>
         )}
         <Divider />
-        <Button label="Invitations" systemImage="envelope" onPress={() => router.push("/invite")} />
+        <Button label="Invitations" onPress={() => router.push("/invite")} />
       </Menu>
     </Host>
   );

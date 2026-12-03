@@ -18,7 +18,9 @@ import {
   tag,
 } from "@expo/ui/swift-ui/modifiers";
 import { useAssets } from "expo-asset";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { useState, type ReactNode } from "react";
+import { HostedIcon } from "@/components/Icon";
 import { composerControl, useColors, useIsDark } from "@/lib/theme";
 
 const DEFAULT = "default";
@@ -98,7 +100,7 @@ export function ModelMenu({
             <ProviderMark provider={provider} model={model} />
             <UIText modifiers={[font({ size: 13, weight: "medium" }), foregroundStyle(c.text), lineLimit(1)]}>{label}</UIText>
             {thinking && <UIText modifiers={[font({ size: 12 }), foregroundStyle(c.muted), lineLimit(1)]}>{thinking}</UIText>}
-            <Image systemName="chevron.down" size={9} color={c.muted} />
+            <HostedIcon icon={ChevronDown} size={12} color={c.muted} />
           </HStack>
         </Button>
       }
@@ -144,7 +146,7 @@ export function ModelMenu({
 /** `""` is no repository: a nerd (mode `nerd`). */
 export function RepoMenu({ repos, value, onChange }: { repos: string[]; value: string; onChange: (repo: string) => void }) {
   return (
-    <Menu label="Repository" systemImage="folder">
+    <Menu label="Repository">
       <Picker selection={value} onSelectionChange={(r: string) => onChange(r)}>
         <UIText modifiers={[tag("")]}>None (a nerd)</UIText>
         {repos.map((r) => (
@@ -161,7 +163,7 @@ export function RepoMenu({ repos, value, onChange }: { repos: string[]; value: s
 export function BuildMenu({ builds, value, onChange }: { builds: { id: string; name: string }[]; value: string; onChange: (id: string) => void }) {
   if (!builds.length) return null;
   return (
-    <Menu label="Build" systemImage="shippingbox">
+    <Menu label="Build">
       <Picker selection={value} onSelectionChange={(id: string) => onChange(id)}>
         <UIText modifiers={[tag("")]}>Base machine</UIText>
         {builds.map((b) => (

@@ -1,8 +1,10 @@
 import { useRouter } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import Cloud from "lucide-react-native/icons/cloud";
+import Settings from "lucide-react-native/icons/settings";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassIconButton } from "@/components/Glass";
+import { Icon } from "@/components/Icon";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
 import { useWorkspace } from "@/lib/workspaces";
 import { radius, type as size, useColors } from "@/lib/theme";
@@ -18,10 +20,10 @@ export default function Welcome() {
     <View style={[s.fill, { backgroundColor: c.background }]}>
       <View style={[s.top, { paddingTop: top + 2 }]}>
         <OrgSwitcher />
-        <GlassIconButton icon="gearshape" label="Settings" size={40} onPress={() => router.push("/settings")} />
+        <GlassIconButton icon={Settings} label="Settings" size={40} onPress={() => router.push("/settings")} />
       </View>
       <View style={s.center}>
-        <SymbolView name="cloud" size={44} tintColor={c.muted} />
+        <Icon icon={Cloud} size={44} color={c.muted} />
         <Text style={[s.title, { color: c.text }]}>{error ? "Couldn’t load workspaces" : "Cloud workspace unavailable"}</Text>
         <Text style={[s.detail, { color: c.muted }]}>{detail}</Text>
         <Pressable onPress={() => (error ? void refresh() : void Linking.openURL("https://dorks.build/login?next=/onboarding").catch(() => {}))} style={[s.button, { borderColor: c.hairline }]}>

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "generator": "landmines@0.2.2",
-  "generatedAt": "2026-12-03T17:06:26.580Z",
+  "generatedAt": "2026-12-03T18:04:26.015Z",
   "lockfiles": [
     "pnpm-lock.yaml"
   ],
@@ -12,15 +12,15 @@
       "version": "0.9.12",
       "dev": true,
       "status": "ok",
-      "searchHits": 2,
-      "verified": 2,
-      "landmines": 2,
+      "searchHits": 1,
+      "verified": 1,
+      "landmines": 1,
       "dropped": {
         "unverified": 0,
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:04.686Z",
+      "fetchedAt": "2026-12-03T18:02:58.489Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/language-tools/astro-check"
     },
@@ -38,7 +38,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:04.705Z",
+      "fetchedAt": "2026-12-03T18:02:58.732Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/integrations/react"
     },
@@ -56,7 +56,7 @@
         "unaffected": 0,
         "incidental": 9
       },
-      "fetchedAt": "2026-12-03T17:05:04.705Z",
+      "fetchedAt": "2026-12-03T18:02:58.734Z",
       "repo": "mui/base-ui",
       "repoDirectory": "packages/react"
     },
@@ -74,7 +74,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:04.706Z",
+      "fetchedAt": "2026-12-03T18:02:58.736Z",
       "repo": "better-auth/better-auth",
       "repoDirectory": "packages/expo"
     },
@@ -92,7 +92,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:07.207Z",
+      "fetchedAt": "2026-12-03T18:03:03.626Z",
       "repo": "better-auth/better-auth",
       "repoDirectory": "packages/stripe"
     },
@@ -110,7 +110,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:05:07.896Z",
+      "fetchedAt": "2026-12-03T18:03:03.655Z",
       "repo": "changesets/changesets",
       "repoDirectory": "packages/changelog-github"
     },
@@ -128,7 +128,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:05:09.590Z",
+      "fetchedAt": "2026-12-03T18:03:05.493Z",
       "repo": "changesets/changesets",
       "repoDirectory": "packages/cli"
     },
@@ -146,7 +146,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:09.970Z",
+      "fetchedAt": "2026-12-03T18:03:06.082Z",
       "repo": "cloudflare/workerd"
     },
     {
@@ -163,7 +163,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:12.907Z",
+      "fetchedAt": "2026-12-03T18:03:08.606Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -180,7 +180,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:13.158Z",
+      "fetchedAt": "2026-12-03T18:03:09.254Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -197,7 +197,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:13.219Z",
+      "fetchedAt": "2026-12-03T18:03:09.304Z",
       "repo": "clauderic/dnd-kit"
     },
     {
@@ -214,7 +214,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:15.009Z",
+      "fetchedAt": "2026-12-03T18:03:10.978Z",
       "repo": "expo/google-fonts",
       "repoDirectory": "font-packages/inter"
     },
@@ -232,7 +232,7 @@
         "unaffected": 0,
         "incidental": 6
       },
-      "fetchedAt": "2026-12-03T17:05:15.010Z",
+      "fetchedAt": "2026-12-03T18:03:10.980Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-ui"
     },
@@ -250,7 +250,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:15.010Z",
+      "fetchedAt": "2026-12-03T18:03:11.413Z",
       "repo": "fontsource/font-files",
       "repoDirectory": "fonts/variable/geist"
     },
@@ -268,7 +268,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:15.953Z",
+      "fetchedAt": "2026-12-03T18:03:12.665Z",
       "repo": "fontsource/font-files",
       "repoDirectory": "fonts/variable/geist-mono"
     },
@@ -286,7 +286,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:16.666Z",
+      "fetchedAt": "2026-12-03T18:03:13.579Z",
       "repo": "lucasmarkes/hairline",
       "repoDirectory": "packages/hairline"
     },
@@ -304,7 +304,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:17.217Z",
+      "fetchedAt": "2026-12-03T18:03:13.765Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -321,7 +321,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:17.446Z",
+      "fetchedAt": "2026-12-03T18:03:14.053Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -338,7 +338,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:17.617Z",
+      "fetchedAt": "2026-12-03T18:03:14.223Z",
       "detail": "no repository, bugs or homepage URL points at GitHub"
     },
     {
@@ -355,7 +355,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:17.806Z",
+      "fetchedAt": "2026-12-03T18:03:14.462Z",
       "repo": "arturbien/ramka",
       "repoDirectory": "packages/ramka"
     },
@@ -373,7 +373,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:18.446Z",
+      "fetchedAt": "2026-12-03T18:03:14.574Z",
       "repo": "ridemountainpig/svgl-react"
     },
     {
@@ -390,7 +390,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:18.447Z",
+      "fetchedAt": "2026-12-03T18:03:14.575Z",
       "repo": "shadcn-ui/lint",
       "repoDirectory": "packages/lint"
     },
@@ -408,7 +408,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:18.651Z",
+      "fetchedAt": "2026-12-03T18:03:15.296Z",
       "repo": "shadcn-ui/ui",
       "repoDirectory": "packages/react"
     },
@@ -426,7 +426,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:19.677Z",
+      "fetchedAt": "2026-12-03T18:03:15.916Z",
       "repo": "tailwindlabs/tailwindcss",
       "repoDirectory": "packages/@tailwindcss-vite"
     },
@@ -444,7 +444,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:19.870Z",
+      "fetchedAt": "2026-12-03T18:03:16.201Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/react-router"
     },
@@ -462,7 +462,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:20.257Z",
+      "fetchedAt": "2026-12-03T18:03:16.761Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/router-cli"
     },
@@ -480,7 +480,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:20.988Z",
+      "fetchedAt": "2026-12-03T18:03:17.988Z",
       "repo": "TanStack/router",
       "repoDirectory": "packages/router-plugin"
     },
@@ -498,7 +498,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-03T17:05:22.800Z",
+      "fetchedAt": "2026-12-03T18:03:19.037Z",
       "repo": "tauri-apps/tauri"
     },
     {
@@ -515,7 +515,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:22.863Z",
+      "fetchedAt": "2026-12-03T18:03:19.553Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -532,7 +532,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:22.863Z",
+      "fetchedAt": "2026-12-03T18:03:19.553Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -549,7 +549,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:22.863Z",
+      "fetchedAt": "2026-12-03T18:03:19.553Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -566,7 +566,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:22.863Z",
+      "fetchedAt": "2026-12-03T18:03:19.553Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -583,7 +583,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:22.863Z",
+      "fetchedAt": "2026-12-03T18:03:19.553Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -600,7 +600,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:22.863Z",
+      "fetchedAt": "2026-12-03T18:03:19.553Z",
       "detail": "type definitions (DefinitelyTyped)"
     },
     {
@@ -617,7 +617,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:22.863Z",
+      "fetchedAt": "2026-12-03T18:03:19.553Z",
       "repo": "vitejs/vite-plugin-react",
       "repoDirectory": "packages/plugin-react"
     },
@@ -635,7 +635,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:23.661Z",
+      "fetchedAt": "2026-12-03T18:03:20.390Z",
       "repo": "voidzero-dev/vite-plus",
       "repoDirectory": "packages/core"
     },
@@ -645,15 +645,15 @@
       "version": "7.4.13",
       "dev": false,
       "status": "ok",
-      "searchHits": 12,
-      "verified": 12,
-      "landmines": 12,
+      "searchHits": 11,
+      "verified": 11,
+      "landmines": 11,
       "dropped": {
         "unverified": 0,
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:24.526Z",
+      "fetchedAt": "2026-12-03T18:03:20.606Z",
       "repo": "withastro/astro",
       "repoDirectory": "packages/astro"
     },
@@ -671,7 +671,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:25.912Z",
+      "fetchedAt": "2026-12-03T18:03:21.985Z",
       "repo": "beatgammit/base64-js"
     },
     {
@@ -688,7 +688,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:26.836Z",
+      "fetchedAt": "2026-12-03T18:03:21.997Z",
       "repo": "better-auth/better-auth",
       "repoDirectory": "packages/better-auth"
     },
@@ -706,7 +706,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:27.399Z",
+      "fetchedAt": "2026-12-03T18:03:23.088Z",
       "repo": "joe-bell/cva"
     },
     {
@@ -723,7 +723,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:27.858Z",
+      "fetchedAt": "2026-12-03T18:03:23.309Z",
       "repo": "dip/cmdk",
       "repoDirectory": "cmdk"
     },
@@ -741,7 +741,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:28.793Z",
+      "fetchedAt": "2026-12-03T18:03:24.276Z",
       "repo": "shadcn-ui/cn",
       "repoDirectory": "packages/cn"
     },
@@ -759,7 +759,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:29.735Z",
+      "fetchedAt": "2026-12-03T18:03:24.809Z",
       "repo": "Effect-TS/effect",
       "repoDirectory": "packages/effect"
     },
@@ -777,7 +777,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:30.197Z",
+      "fetchedAt": "2026-12-03T18:03:25.539Z",
       "repo": "Effect-TS/effect",
       "repoDirectory": "packages/effect"
     },
@@ -795,7 +795,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:30.874Z",
+      "fetchedAt": "2026-12-03T18:03:25.980Z",
       "repo": "evanw/esbuild"
     },
     {
@@ -812,7 +812,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:31.229Z",
+      "fetchedAt": "2026-12-03T18:03:27.245Z",
       "repo": "evanw/esbuild"
     },
     {
@@ -829,7 +829,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-03T17:05:32.882Z",
+      "fetchedAt": "2026-12-03T18:03:27.491Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo"
     },
@@ -847,7 +847,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-03T17:05:33.402Z",
+      "fetchedAt": "2026-12-03T18:03:28.478Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-apple-authentication"
     },
@@ -865,7 +865,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:34.285Z",
+      "fetchedAt": "2026-12-03T18:03:29.087Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-application"
     },
@@ -883,7 +883,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-03T17:05:35.962Z",
+      "fetchedAt": "2026-12-03T18:03:31.623Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-asset"
     },
@@ -901,7 +901,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-03T17:05:36.601Z",
+      "fetchedAt": "2026-12-03T18:03:31.927Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-constants"
     },
@@ -919,7 +919,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-03T17:05:36.878Z",
+      "fetchedAt": "2026-12-03T18:03:31.983Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-dev-client"
     },
@@ -937,7 +937,7 @@
         "unaffected": 0,
         "incidental": 14
       },
-      "fetchedAt": "2026-12-03T17:05:39.369Z",
+      "fetchedAt": "2026-12-03T18:03:34.403Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-file-system"
     },
@@ -955,7 +955,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-03T17:05:39.369Z",
+      "fetchedAt": "2026-12-03T18:03:34.403Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-glass-effect"
     },
@@ -973,7 +973,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:05:40.073Z",
+      "fetchedAt": "2026-12-03T18:03:34.647Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-haptics"
     },
@@ -991,7 +991,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:05:40.141Z",
+      "fetchedAt": "2026-12-03T18:03:35.046Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-image"
     },
@@ -1009,7 +1009,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:05:41.758Z",
+      "fetchedAt": "2026-12-03T18:03:36.925Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-image-picker"
     },
@@ -1027,7 +1027,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-03T17:05:42.508Z",
+      "fetchedAt": "2026-12-03T18:03:37.696Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-linking"
     },
@@ -1045,7 +1045,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-03T17:05:43.406Z",
+      "fetchedAt": "2026-12-03T18:03:37.934Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-network"
     },
@@ -1063,7 +1063,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:43.639Z",
+      "fetchedAt": "2026-12-03T18:03:38.593Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-router"
     },
@@ -1081,7 +1081,7 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-03T17:05:44.221Z",
+      "fetchedAt": "2026-12-03T18:03:39.022Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-secure-store"
     },
@@ -1099,7 +1099,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:44.757Z",
+      "fetchedAt": "2026-12-03T18:03:39.481Z",
       "repo": "jamsch/expo-speech-recognition"
     },
     {
@@ -1116,7 +1116,7 @@
         "unaffected": 0,
         "incidental": 14
       },
-      "fetchedAt": "2026-12-03T17:05:45.241Z",
+      "fetchedAt": "2026-12-03T18:03:40.330Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-splash-screen"
     },
@@ -1134,27 +1134,9 @@
         "unaffected": 0,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-03T17:05:45.777Z",
+      "fetchedAt": "2026-12-03T18:03:40.670Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-status-bar"
-    },
-    {
-      "ecosystem": "npm",
-      "name": "expo-symbols",
-      "version": "58.0.5",
-      "dev": false,
-      "status": "ok",
-      "searchHits": 9,
-      "verified": 9,
-      "landmines": 4,
-      "dropped": {
-        "unverified": 0,
-        "unaffected": 0,
-        "incidental": 5
-      },
-      "fetchedAt": "2026-12-03T17:05:46.470Z",
-      "repo": "expo/expo",
-      "repoDirectory": "packages/expo-symbols"
     },
     {
       "ecosystem": "npm",
@@ -1170,7 +1152,7 @@
         "unaffected": 1,
         "incidental": 4
       },
-      "fetchedAt": "2026-12-03T17:05:46.518Z",
+      "fetchedAt": "2026-12-03T18:03:41.534Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-updates"
     },
@@ -1188,7 +1170,7 @@
         "unaffected": 0,
         "incidental": 5
       },
-      "fetchedAt": "2026-12-03T17:05:46.912Z",
+      "fetchedAt": "2026-12-03T18:03:42.065Z",
       "repo": "expo/expo",
       "repoDirectory": "packages/expo-web-browser"
     },
@@ -1206,7 +1188,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:47.317Z",
+      "fetchedAt": "2026-12-03T18:03:42.538Z",
       "repo": "honojs/hono"
     },
     {
@@ -1223,7 +1205,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:47.444Z",
+      "fetchedAt": "2026-12-03T18:03:42.611Z",
       "repo": "devanshranjan10/landmines"
     },
     {
@@ -1240,7 +1222,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:49.055Z",
+      "fetchedAt": "2026-12-03T18:03:46.459Z",
       "repo": "darkroomengineering/lenis"
     },
     {
@@ -1257,9 +1239,27 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:49.965Z",
+      "fetchedAt": "2026-12-03T18:03:46.741Z",
       "repo": "lucide-icons/lucide",
       "repoDirectory": "packages/lucide-react"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "lucide-react-native",
+      "version": "1.65.0",
+      "dev": false,
+      "status": "ok",
+      "searchHits": 0,
+      "verified": 0,
+      "landmines": 0,
+      "dropped": {
+        "unverified": 0,
+        "unaffected": 0,
+        "incidental": 0
+      },
+      "fetchedAt": "2026-12-03T18:03:47.123Z",
+      "repo": "lucide-icons/lucide",
+      "repoDirectory": "packages/lucide-react-native"
     },
     {
       "ecosystem": "npm",
@@ -1275,7 +1275,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:51.157Z",
+      "fetchedAt": "2026-12-03T18:03:47.564Z",
       "repo": "mermaid-js/mermaid"
     },
     {
@@ -1292,7 +1292,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:51.963Z",
+      "fetchedAt": "2026-12-03T18:03:49.988Z",
       "repo": "cloudflare/workers-sdk",
       "repoDirectory": "packages/miniflare"
     },
@@ -1310,7 +1310,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:52.245Z",
+      "fetchedAt": "2026-12-03T18:03:50.148Z",
       "repo": "qq15725/modern-screenshot"
     },
     {
@@ -1327,7 +1327,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:52.296Z",
+      "fetchedAt": "2026-12-03T18:03:50.162Z",
       "repo": "motiondivision/motion"
     },
     {
@@ -1344,7 +1344,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:53.702Z",
+      "fetchedAt": "2026-12-03T18:03:51.142Z",
       "repo": "pacocoursey/next-themes"
     },
     {
@@ -1361,7 +1361,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:54.144Z",
+      "fetchedAt": "2026-12-03T18:03:51.850Z",
       "repo": "brianc/node-postgres",
       "repoDirectory": "packages/pg"
     },
@@ -1379,7 +1379,7 @@
         "unaffected": 1,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:05:54.180Z",
+      "fetchedAt": "2026-12-03T18:03:52.565Z",
       "repo": "react/react",
       "repoDirectory": "packages/react"
     },
@@ -1397,7 +1397,7 @@
         "unaffected": 1,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:05:55.225Z",
+      "fetchedAt": "2026-12-03T18:03:52.617Z",
       "repo": "react/react",
       "repoDirectory": "packages/react-dom"
     },
@@ -1415,7 +1415,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:05:56.977Z",
+      "fetchedAt": "2026-12-03T18:03:54.882Z",
       "repo": "aidenybai/react-grab"
     },
     {
@@ -1432,7 +1432,7 @@
         "unaffected": 1,
         "incidental": 13
       },
-      "fetchedAt": "2026-12-03T17:05:57.008Z",
+      "fetchedAt": "2026-12-03T18:03:55.246Z",
       "repo": "react/react-native",
       "repoDirectory": "packages/react-native"
     },
@@ -1450,7 +1450,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:05:58.864Z",
+      "fetchedAt": "2026-12-03T18:03:56.625Z",
       "repo": "software-mansion/react-native-gesture-handler"
     },
     {
@@ -1467,7 +1467,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:06:02.191Z",
+      "fetchedAt": "2026-12-03T18:03:59.464Z",
       "repo": "kirillzyusko/react-native-keyboard-controller"
     },
     {
@@ -1484,7 +1484,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:06:04.583Z",
+      "fetchedAt": "2026-12-03T18:04:04.019Z",
       "repo": "software-mansion/react-native-reanimated",
       "repoDirectory": "packages/react-native-reanimated"
     },
@@ -1502,7 +1502,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:04.583Z",
+      "fetchedAt": "2026-12-03T18:04:04.020Z",
       "repo": "appandflow/react-native-safe-area-context"
     },
     {
@@ -1519,8 +1519,25 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:06:06.883Z",
+      "fetchedAt": "2026-12-03T18:04:04.534Z",
       "repo": "software-mansion/react-native-screens"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react-native-svg",
+      "version": "15.16.0",
+      "dev": false,
+      "status": "ok",
+      "searchHits": 10,
+      "verified": 10,
+      "landmines": 10,
+      "dropped": {
+        "unverified": 0,
+        "unaffected": 0,
+        "incidental": 0
+      },
+      "fetchedAt": "2026-12-03T18:04:05.235Z",
+      "repo": "software-mansion/react-native-svg"
     },
     {
       "ecosystem": "npm",
@@ -1536,7 +1553,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:06:07.230Z",
+      "fetchedAt": "2026-12-03T18:04:06.315Z",
       "repo": "react-native-webview/react-native-webview"
     },
     {
@@ -1553,7 +1570,7 @@
         "unaffected": 0,
         "incidental": 3
       },
-      "fetchedAt": "2026-12-03T17:06:08.082Z",
+      "fetchedAt": "2026-12-03T18:04:06.663Z",
       "repo": "software-mansion/react-native-reanimated",
       "repoDirectory": "packages/react-native-worklets"
     },
@@ -1571,7 +1588,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:08.842Z",
+      "fetchedAt": "2026-12-03T18:04:08.082Z",
       "repo": "bvaughn/react-resizable-panels"
     },
     {
@@ -1588,7 +1605,7 @@
         "unaffected": 0,
         "incidental": 2
       },
-      "fetchedAt": "2026-12-03T17:06:10.275Z",
+      "fetchedAt": "2026-12-03T18:04:09.200Z",
       "repo": "shadcn-ui/ui",
       "repoDirectory": "packages/shadcn"
     },
@@ -1606,7 +1623,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:11.991Z",
+      "fetchedAt": "2026-12-03T18:04:10.561Z",
       "repo": "shikijs/shiki",
       "repoDirectory": "packages/shiki"
     },
@@ -1624,7 +1641,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:12.557Z",
+      "fetchedAt": "2026-12-03T18:04:10.624Z",
       "repo": "simple-icons/simple-icons"
     },
     {
@@ -1641,7 +1658,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:14.157Z",
+      "fetchedAt": "2026-12-03T18:04:11.512Z",
       "repo": "lochie/skullet",
       "repoDirectory": "packages/skullet"
     },
@@ -1659,7 +1676,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:14.608Z",
+      "fetchedAt": "2026-12-03T18:04:12.178Z",
       "repo": "emilkowalski/sonner"
     },
     {
@@ -1676,7 +1693,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:14.610Z",
+      "fetchedAt": "2026-12-03T18:04:12.588Z",
       "repo": "stripe/stripe-node"
     },
     {
@@ -1693,7 +1710,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:06:14.994Z",
+      "fetchedAt": "2026-12-03T18:04:12.931Z",
       "repo": "tailwindlabs/tailwindcss",
       "repoDirectory": "packages/tailwindcss"
     },
@@ -1711,7 +1728,7 @@
         "unaffected": 0,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:06:15.864Z",
+      "fetchedAt": "2026-12-03T18:04:14.446Z",
       "repo": "Wombosvideo/tw-animate-css"
     },
     {
@@ -1720,7 +1737,7 @@
       "version": "6.0.3",
       "dev": true,
       "status": "ok",
-      "searchHits": 136,
+      "searchHits": 135,
       "verified": 100,
       "landmines": 93,
       "dropped": {
@@ -1728,7 +1745,7 @@
         "unaffected": 0,
         "incidental": 7
       },
-      "fetchedAt": "2026-12-03T17:06:16.648Z",
+      "fetchedAt": "2026-12-03T18:04:14.800Z",
       "repo": "microsoft/TypeScript"
     },
     {
@@ -1745,7 +1762,7 @@
         "unaffected": 1,
         "incidental": 1
       },
-      "fetchedAt": "2026-12-03T17:06:17.202Z",
+      "fetchedAt": "2026-12-03T18:04:14.812Z",
       "repo": "voidzero-dev/vite-plus",
       "repoDirectory": "packages/cli"
     },
@@ -1763,7 +1780,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:17.474Z",
+      "fetchedAt": "2026-12-03T18:04:15.188Z",
       "repo": "cloudflare/workers-sdk",
       "repoDirectory": "packages/wrangler"
     },
@@ -1781,7 +1798,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:17.965Z",
+      "fetchedAt": "2026-12-03T18:04:15.571Z",
       "repo": "websockets/ws"
     },
     {
@@ -1798,7 +1815,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:18.979Z",
+      "fetchedAt": "2026-12-03T18:04:16.941Z",
       "repo": "websockets/ws"
     },
     {
@@ -1815,7 +1832,7 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:20.380Z",
+      "fetchedAt": "2026-12-03T18:04:18.358Z",
       "repo": "colinhacks/zod"
     },
     {
@@ -1832,132 +1849,11 @@
         "unaffected": 0,
         "incidental": 0
       },
-      "fetchedAt": "2026-12-03T17:06:21.792Z",
+      "fetchedAt": "2026-12-03T18:04:19.787Z",
       "repo": "colinhacks/zod"
     }
   ],
   "landmines": [
-    {
-      "id": "withastro/astro#18855",
-      "ecosystem": "npm",
-      "package": "@astrojs/check",
-      "version": "0.9.12",
-      "issue": {
-        "number": 18855,
-        "title": "Svelte component props from packaged .d.ts files are mistyped in .astro files",
-        "url": "https://github.com/withastro/astro/issues/18855",
-        "createdAt": "2026-11-25T20:45:08Z",
-        "updatedAt": "2026-12-03T02:23:28Z",
-        "author": "AlanBreck",
-        "labels": [
-          "pkg: svelte",
-          "pkg: astro",
-          "- P3: minor bug",
-          "pkg: language-tools",
-          "triage: fix verified"
-        ],
-        "reactions": 0,
-        "comments": 4
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "adjacent",
-        "quote": "Also: `@astrojs/svelte` 9.1.6, `@astrojs/check` 0.9.12, `svelte` 5.59.2, `typescript` 6.0.3."
-      },
-      "symbols": [
-        {
-          "name": "astrojs",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ComponentConstructorOptions",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ComponentInternals",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "svelte",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "typescript",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Component",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "dist",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "exports",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "name",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Props",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "types",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ],
-      "workaround": {
-        "kind": "workaround",
-        "author": "astro-factory",
-        "association": "CONTRIBUTOR",
-        "url": "https://github.com/withastro/astro/issues/18855#issuecomment-7174143334",
-        "createdAt": "2026-11-25T20:45:22Z",
-        "reactions": 0,
-        "excerpt": "## Triage complete\n\n- [x] Prepare the workspace: ready\n- [x] Install dependencies: complete\n- [x] Build the project: complete\n- [x] Reproduce the issue: confirmed\n- [x] Diagnose the cause: high confidence\n- [x] Verify the diagnosis: bug\n- [x] Attempt a fix: verified\n- [x] Publish the result: set `triage: fix pending`\n\n---\n\n- **Reproduced:** Yes. Your repro gives the same two `ts(2322)` errors on Astro 7.4.13 / `@astrojs/svelte` 9.1.6.\n- **Exploration:** Yes. [View branch](https://github.com/withastro/astro/compare/factory/fix-18855?expand=1)\n- **Unit Test:** Yes. Added 2 tests in `packages/integrations/svelte/test/check.test.ts` with a new `fixtures/prop-types/types/packaged` fixture.\n-\n…",
-        "signals": [
-          "suggests a fix",
-          "has code"
-        ]
-      }
-    },
     {
       "id": "withastro/astro#18886",
       "ecosystem": "npm",
@@ -34898,7 +34794,7 @@
         },
         {
           "name": "core",
-          "score": 0.7,
+          "score": 0.35,
           "sources": [
             "span"
           ]
@@ -35003,7 +34899,7 @@
         },
         {
           "name": "src",
-          "score": 0.24,
+          "score": 0.12,
           "sources": [
             "span"
           ]
@@ -35138,7 +35034,7 @@
         },
         {
           "name": "src",
-          "score": 0.24,
+          "score": 0.12,
           "sources": [
             "span"
           ]
@@ -35484,7 +35380,7 @@
         },
         {
           "name": "src",
-          "score": 0.24,
+          "score": 0.12,
           "sources": [
             "span"
           ]
@@ -35548,7 +35444,7 @@
       "symbols": [
         {
           "name": "core",
-          "score": 0.7,
+          "score": 0.35,
           "sources": [
             "span"
           ]
@@ -35612,121 +35508,6 @@
         },
         {
           "name": "main",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "withastro/astro#18855",
-      "ecosystem": "npm",
-      "package": "astro",
-      "version": "7.4.13",
-      "issue": {
-        "number": 18855,
-        "title": "Svelte component props from packaged .d.ts files are mistyped in .astro files",
-        "url": "https://github.com/withastro/astro/issues/18855",
-        "createdAt": "2026-11-25T20:45:08Z",
-        "updatedAt": "2026-12-03T02:23:28Z",
-        "author": "AlanBreck",
-        "labels": [
-          "pkg: svelte",
-          "pkg: astro",
-          "- P3: minor bug",
-          "pkg: language-tools",
-          "triage: fix verified"
-        ],
-        "reactions": 0,
-        "comments": 4
-      },
-      "evidence": {
-        "strength": "strong",
-        "where": "body",
-        "kind": "adjacent",
-        "quote": "Astro v7.4.13"
-      },
-      "symbols": [
-        {
-          "name": "astrojs",
-          "score": 0.35,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "check",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ComponentConstructorOptions",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ComponentInternals",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "svelte",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "typescript",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Component",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "dist",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "exports",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "name",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Props",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "types",
           "score": 0.24,
           "sources": [
             "span"
@@ -35951,7 +35732,7 @@
         "title": "`X-Forwarded-Proto: HTTPS` no longer matches an `allowedDomains` entry with `port: '443'` (regression in 7.4.14)",
         "url": "https://github.com/withastro/astro/issues/18916",
         "createdAt": "2026-12-01T23:22:23Z",
-        "updatedAt": "2026-12-03T17:04:53Z",
+        "updatedAt": "2026-12-03T17:20:37Z",
         "author": "pauserratgutierrez",
         "labels": [
           "pkg: astro",
@@ -35959,7 +35740,7 @@
           "triage: fix pending"
         ],
         "reactions": 0,
-        "comments": 9
+        "comments": 10
       },
       "evidence": {
         "strength": "strong",
@@ -36219,7 +36000,7 @@
       "symbols": [
         {
           "name": "core",
-          "score": 0.7,
+          "score": 0.35,
           "sources": [
             "span"
           ]
@@ -80246,775 +80027,6 @@
         "quote": "expo-document-picker ~58.0.5 58.0.4",
         "notes": [
           "monorepo issue that never names expo-status-bar"
-        ]
-      },
-      "symbols": [
-        {
-          "name": "getDocumentAsync",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "appContext",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "appContext.utilities",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "currentViewController",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "didCancelPicking",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "didPickDocumentsAt",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "DocumentPickerModule",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "DocumentPickerModule.swift",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Modal",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "pageSheet",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "pickingContext",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "PickingInProgressException",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "presentationStyle",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "swift",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "utilities",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "utilities.currentViewController",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        }
-      ],
-      "workaround": {
-        "kind": "workaround",
-        "author": "expo-bot",
-        "association": "COLLABORATOR",
-        "url": "https://github.com/expo/expo/issues/53827#issuecomment-6993065431",
-        "createdAt": "2026-11-18T22:09:16Z",
-        "reactions": 0,
-        "excerpt": "**Bug** · 85% confidence\n\n_This assessment assumes the reported bug is real; the behavior has not been verified._\n\n- **Severity:** S2 - Medium: Breakage in a narrower configuration, or common breakage with a reasonable workaround.\n- **Impact:** If a pick loses its presenting view controller, its promise never settles and every later getDocumentAsync call rejects with PickingInProgressException.\n- **Scope:** Reproduced on an iOS 26.4 simulator with SDK 58. The reporter also cites production events from other flows and says some were on Android. How broad the triggers are is unknown.\n- **Platforms:** iOS\n- **Labels:** sdk-58, iOS, 📦 expo-document-picker, severity: medium",
-        "signals": [
-          "says workaround",
-          "by a collaborator"
-        ]
-      }
-    },
-    {
-      "id": "expo/expo#53907",
-      "ecosystem": "npm",
-      "package": "expo-symbols",
-      "version": "58.0.5",
-      "issue": {
-        "number": 53907,
-        "title": "Android notification channel reads and writes fail in Expo Go",
-        "url": "https://github.com/expo/expo/issues/53907",
-        "createdAt": "2026-11-20T00:03:24Z",
-        "updatedAt": "2026-11-20T00:22:51Z",
-        "author": "offthedome",
-        "labels": [
-          "Android",
-          "📦 expo-notifications",
-          "needs review",
-          "contributor: external",
-          "sdk-58",
-          "severity: medium"
-        ],
-        "reactions": 0,
-        "comments": 2
-      },
-      "evidence": {
-        "strength": "medium",
-        "where": "body",
-        "kind": "range",
-        "quote": "expo-status-bar ~58.0.5 58.0.4"
-      },
-      "symbols": [],
-      "workaround": {
-        "kind": "workaround",
-        "author": "expo-bot",
-        "association": "COLLABORATOR",
-        "url": "https://github.com/expo/expo/issues/53907#issuecomment-7025783979",
-        "createdAt": "2026-11-20T00:04:04Z",
-        "reactions": 0,
-        "excerpt": "**Bug** · 75% confidence\n\n_This assessment assumes the reported bug is real; the behavior has not been verified._\n\n- **Severity:** S2 - Medium: Breakage in a narrower configuration, or common breakage with a reasonable workaround.\n- **Impact:** On Android, reading or creating a notification channel throws a NullPointerException (getClass on null), which blocks local notification setup.\n- **Scope:** Reported in Expo Go 58.0.5 on one Android 13 device. Dev or release builds and other Android versions are untested, and several packages are outdated.\n- **Platforms:** Android\n- **Labels:** sdk-58, Android, 📦 expo-notifications, severity: medium",
-        "signals": [
-          "says workaround",
-          "by a collaborator"
-        ]
-      }
-    },
-    {
-      "id": "expo/expo#48999",
-      "ecosystem": "npm",
-      "package": "expo-symbols",
-      "version": "58.0.5",
-      "issue": {
-        "number": 48999,
-        "title": "[expo-sqlite][Android] Runtime teardown with open connections double-closes native handles — subsequent opens permanently rejected with bare NullPointerException",
-        "url": "https://github.com/expo/expo/issues/48999",
-        "createdAt": "2026-08-17T03:41:33Z",
-        "updatedAt": "2026-10-11T17:30:03Z",
-        "author": "syahbes",
-        "labels": [
-          "Android",
-          "📦 expo-sqlite",
-          "contributor: external",
-          "sdk-57"
-        ],
-        "reactions": 1,
-        "comments": 8
-      },
-      "evidence": {
-        "strength": "weak",
-        "where": "comment",
-        "kind": "plain",
-        "quote": "I checked the published expo-sqlite packages from 58.0.0 through 58.0.7 for the fix discussed here. Starting in 58.0.5, closeDatabase() includes locking, but Na",
-        "by": "herrero-tranquilo",
-        "notes": [
-          "monorepo issue that never names expo-symbols"
-        ]
-      },
-      "symbols": [
-        {
-          "name": "native",
-          "score": 1,
-          "sources": [
-            "span",
-            "title"
-          ]
-        },
-        {
-          "name": "NullPointerException",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "addRef",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "closeDatabase",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Constructor",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "execAsync",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "exsqlite3_close",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "isClosed",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "java",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "java.lang",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "lang",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "lang.NullPointerException",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "MainActivity",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "native.sharedObjectId",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "NativeDatabase",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "NativeDatabase.execAsync",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "NativeDatabase.sharedObjectDidRelease",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "NativeDatabaseBinding",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "NativeDatabaseBinding.cpp",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "OnDestroy",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "openDatabaseAsync",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "prepareAsync",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "refCount",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "sentry",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "sharedObjectDidRelease",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "sharedObjectId",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "SharedObjectRegistry",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "SharedObjectRegistry.add",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "sqlite3_close",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "sqlite3_exec",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "sqlite3_prepare_v2",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "SQLiteModule",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "SQLiteModule.kt",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "SQLiteModule.OnDestroy",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "useNewConnection",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "add",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "close",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "cpp",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "db",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "INSERT",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "kt",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ref",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "ref.close",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "this.ref",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ],
-      "dialects": [
-        "sqlite"
-      ],
-      "workaround": {
-        "kind": "workaround",
-        "author": "expo-bot",
-        "association": "COLLABORATOR",
-        "url": "https://github.com/expo/expo/issues/48999#issuecomment-5327168452",
-        "createdAt": "2026-08-18T10:54:10Z",
-        "reactions": 1,
-        "excerpt": "**Outcome: blocked**\n\n@Kudo — this is a regression of your own fix, and it did not need a device to show. I could not run an Android app in this environment, so there is no reproduction here and I am **not** proposing a pull request.\n\n[#27748](https://github.com/expo/expo/pull/27748) added a reference-count guard to `NativeDatabase.sharedObjectDidRelease()` in March 2024 for exactly this failure. Its own description: \"if there's one shared object deallocated by GC, it will accidentally close all the shared database\". [#35818](https://github.com/expo/expo/pull/35818) removed that guard in April 2025 while moving the counter to the `closeAsync` path. The guard is present in `sdk-51` and\n…",
-        "signals": [
-          "says workaround",
-          "fixed it by",
-          "suggests a fix",
-          "has code",
-          "1 reaction",
-          "by a collaborator"
-        ]
-      }
-    },
-    {
-      "id": "expo/expo#52547",
-      "ecosystem": "npm",
-      "package": "expo-symbols",
-      "version": "58.0.5",
-      "issue": {
-        "number": 52547,
-        "title": "[expo-device] Device.deviceName is null on Android 12 and older when the device has no Bluetooth name",
-        "url": "https://github.com/expo/expo/issues/52547",
-        "createdAt": "2026-10-29T16:18:58Z",
-        "updatedAt": "2026-10-30T10:23:23Z",
-        "author": "Gauvino",
-        "labels": [
-          "Android",
-          "📦 expo-device",
-          "needs review",
-          "contributor: external",
-          "sdk-58",
-          "severity: low"
-        ],
-        "reactions": 0,
-        "comments": 2
-      },
-      "evidence": {
-        "strength": "weak",
-        "where": "body",
-        "kind": "plain",
-        "quote": "On API 31 and below, `Constant(\"deviceName\")` in `packages/expo-device/android/src/main/java/expo/modules/device/DeviceModule.kt` (lines 103 to 109, on main and",
-        "notes": [
-          "monorepo issue that never names expo-symbols"
-        ]
-      },
-      "symbols": [
-        {
-          "name": "Device.deviceName",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "deviceName",
-          "score": 1,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "android",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "bluetooth_name",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Constant",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "DEVICE_NAME",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "DeviceModule",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "DeviceModule.kt",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "getDeviceNameSync",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Global",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Global.DEVICE_NAME",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "java",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "modules",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "packages",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "RNDeviceModule",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "RNDeviceModule.getDeviceNameSync",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Settings",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "Settings.Global",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "device",
-          "score": 0.35,
-          "sources": [
-            "span",
-            "title"
-          ]
-        },
-        {
-          "name": "Device",
-          "score": 0.35,
-          "sources": [
-            "title",
-            "span"
-          ]
-        },
-        {
-          "name": "kt",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "main",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        },
-        {
-          "name": "src",
-          "score": 0.24,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "expo/expo#53827",
-      "ecosystem": "npm",
-      "package": "expo-symbols",
-      "version": "58.0.5",
-      "issue": {
-        "number": 53827,
-        "title": "[expo-document-picker][ios] getDocumentAsync rejects every later call after a pick loses its presenting view controller",
-        "url": "https://github.com/expo/expo/issues/53827",
-        "createdAt": "2026-11-18T22:08:18Z",
-        "updatedAt": "2026-11-18T22:09:25Z",
-        "author": "timhooker",
-        "labels": [
-          "iOS",
-          "📦 expo-document-picker",
-          "needs review",
-          "contributor: external",
-          "sdk-58",
-          "severity: medium"
-        ],
-        "reactions": 0,
-        "comments": 1
-      },
-      "evidence": {
-        "strength": "weak",
-        "where": "body",
-        "kind": "range",
-        "quote": "expo-document-picker ~58.0.5 58.0.4",
-        "notes": [
-          "monorepo issue that never names expo-symbols"
         ]
       },
       "symbols": [
@@ -137597,6 +136609,1846 @@
       }
     },
     {
+      "id": "software-mansion/react-native-svg#3088",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3088,
+        "title": "[Web] Pressable shapes log \"Unknown event handler property\" errors, and onPressIn, onPressOut and onLongPress never fire",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3088",
+        "createdAt": "2026-10-18T11:36:48Z",
+        "updatedAt": "2026-10-18T11:37:02Z",
+        "author": "miniware9",
+        "labels": [
+          "Repro provided"
+        ],
+        "reactions": 0,
+        "comments": 0
+      },
+      "evidence": {
+        "strength": "strong",
+        "where": "body",
+        "kind": "template",
+        "quote": "SVG version 15.16.0"
+      },
+      "symbols": [
+        {
+          "name": "onLongPress",
+          "score": 1,
+          "sources": [
+            "title",
+            "span"
+          ]
+        },
+        {
+          "name": "onPressIn",
+          "score": 1,
+          "sources": [
+            "title",
+            "span"
+          ]
+        },
+        {
+          "name": "onPressOut",
+          "score": 1,
+          "sources": [
+            "title",
+            "span"
+          ]
+        },
+        {
+          "name": "Pressable",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "Circle",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "createElement",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "hasTouchableProperty",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onClick",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onPress",
+          "score": 0.35,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onResponderGrant",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onResponderMove",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onResponderRelease",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onResponderTerminate",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onResponderTerminationRequest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onStartShouldSetResponder",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "prepare",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "SvgTouchableMixin",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "TextInput",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "unstable_createElement",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "usePressEvents",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "useResponderEvents",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "WebShape",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "dist",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "props",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "src",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Text",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "utils",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "View",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "web",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "software-mansion/react-native-svg#3092",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3092,
+        "title": "SvgUri garbles non-ASCII text in base64 data URIs since 15.15.3",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3092",
+        "createdAt": "2026-10-21T07:56:32Z",
+        "updatedAt": "2026-10-21T07:56:47Z",
+        "author": "RaphaelFakhri",
+        "labels": [
+          "Missing repro",
+          "Missing info"
+        ],
+        "reactions": 0,
+        "comments": 2
+      },
+      "evidence": {
+        "strength": "strong",
+        "where": "body",
+        "kind": "template",
+        "quote": "SVG version 15.16.0"
+      },
+      "symbols": [
+        {
+          "name": "base64",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "SvgUri",
+          "score": 1,
+          "sources": [
+            "title",
+            "span",
+            "import"
+          ]
+        },
+        {
+          "name": "fetchText",
+          "score": 0.9,
+          "sources": [
+            "span",
+            "import"
+          ]
+        },
+        {
+          "name": "atob",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Buffer",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "content",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "image",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "SvgCssUri",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "data",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "text",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "Caf",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "from.toString",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "src",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "svg",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "toString",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "utils",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "xml",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "react-native-svg/src/utils/fetchData",
+          "score": 0.2,
+          "sources": [
+            "import"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "software-mansion/react-native-svg#3102",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3102,
+        "title": "[Android] toDataURL crashes with \"trying to use a recycled bitmap\" when a filter is drawn after the Svg detaches",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3102",
+        "createdAt": "2026-10-28T20:29:21Z",
+        "updatedAt": "2026-10-28T20:29:49Z",
+        "author": "cwoolum",
+        "labels": [
+          "Repro provided"
+        ],
+        "reactions": 0,
+        "comments": 0
+      },
+      "evidence": {
+        "strength": "strong",
+        "where": "body",
+        "kind": "template",
+        "quote": "SVG version 15.16.0 (and `main` at 8765091)"
+      },
+      "symbols": [
+        {
+          "name": "toDataURL",
+          "score": 1,
+          "sources": [
+            "title",
+            "span"
+          ]
+        },
+        {
+          "name": "applyFilter",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "applySourceAlphaFilter",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "apps",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "BackgroundImage",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "common",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "current.toDataURL",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "drawOutput",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "FeDropShadow",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "FilterView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "FilterView.applyFilter",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "getCurrentBitmap",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "getSvgView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "getSvgView.getCurrentBitmap",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "invalidate",
+          "score": 0.35,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mBitmap",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mCurrentBitmap",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mRendered",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onDetachedFromWindow",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onDraw",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "removeClippedSubviews",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RenderableView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RenderableView.render",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "ScrollView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "svgRef",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "svgRef.current",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "SvgView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "SvgViewModule",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "SvgViewModule.toDataURL",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Svg",
+          "score": 0.18,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "cb",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "current",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Filter",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "main",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "render",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "test",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "software-mansion/react-native-svg#3106",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3106,
+        "title": "pointerEvents=\"none\" is ignored on Text, TSpan, G and Use",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3106",
+        "createdAt": "2026-10-31T17:50:08Z",
+        "updatedAt": "2026-11-23T13:00:36Z",
+        "author": "miniware9",
+        "labels": [
+          "Repro provided"
+        ],
+        "reactions": 0,
+        "comments": 1
+      },
+      "evidence": {
+        "strength": "strong",
+        "where": "body",
+        "kind": "template",
+        "quote": "SVG version 15.16.0"
+      },
+      "symbols": [
+        {
+          "name": "pointerEvents",
+          "score": 1,
+          "sources": [
+            "title",
+            "span"
+          ]
+        },
+        {
+          "name": "TSpan",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "extractText",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "ForeignObject",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "GroupView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "GroupView.hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mPointerEvents",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onPress",
+          "score": 0.35,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "PointerEvents",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "PointerEvents.NONE",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Rect",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RenderableView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RenderableView.hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGGroup",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGGroup.hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGRenderable",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGRenderable.hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGUse",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGUse.hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "TextPath",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "TSpanView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "TSpanView.hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "UseView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "UseView.hitTest",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "none",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "Text",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "Use",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "NONE",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "software-mansion/react-native-svg#3130",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3130,
+        "title": "[iOS Fabric] Every updateProps invalidates the node: nil name/display/mask never compare equal",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3130",
+        "createdAt": "2026-11-17T13:53:07Z",
+        "updatedAt": "2026-11-17T13:53:32Z",
+        "author": "Nordm80",
+        "labels": [
+          "Missing repro",
+          "Missing info"
+        ],
+        "reactions": 0,
+        "comments": 2
+      },
+      "evidence": {
+        "strength": "strong",
+        "where": "body",
+        "kind": "adjacent",
+        "quote": "react-native-svg 15.16.0 (the same code is in 15.16.1 and `main`), React Native 0.88.1 (New Architecture), Reanimated 4.7.1, iOS 26.5 simulator."
+      },
+      "symbols": [
+        {
+          "name": "display",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "mask",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "updateProps",
+          "score": 1,
+          "sources": [
+            "title",
+            "span"
+          ]
+        },
+        {
+          "name": "_name",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Animated",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Animated.createAnimatedComponent",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "AnimatedG",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "apple",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "createAnimatedComponent",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "invalidate",
+          "score": 0.35,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "isEqualToString",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RCTNSStringFromStringNilIfEmpty",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGFabricConversions",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGNode",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGNode.mm",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "setCommonNodeProps",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "setDisplay",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "setMask",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "transform",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "useAnimatedProps",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "iOS",
+          "score": 0.18,
+          "sources": [
+            "title"
+          ]
+        },
+        {
+          "name": "name",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "nil",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "main",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mm",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "NO",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Path",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Svg",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Utils",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        }
+      ],
+      "workaround": {
+        "kind": "workaround",
+        "author": "Nordm80",
+        "association": "NONE",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3130",
+        "createdAt": "2026-11-17T13:53:07Z",
+        "reactions": 0,
+        "excerpt": "Observed (iPhone 17 Pro simulator, 40 groups, one of them moved): 35–55 ms in CoreGraphics per update, because all 40 groups are invalidated although only one changed. Returning the same array reference for unchanged groups (so Reanimated sends them no props) is our workaround; it stops their repaint.\n\n### Expected\n\nSetting a prop to the value it already has (including `nil` → `nil`) should not invalidate the node, e.g. `if (name == _name || [name isEqualToString:_name]) return;`.\n\n### Versions\n\nreact-native-svg 15.16.0 (the same code is in 15.16.1 and `main`), React Native 0.88.1 (New Architecture), Reanimated 4.7.1, iOS 26.5 simulator.",
+        "signals": [
+          "says workaround",
+          "has code"
+        ]
+      }
+    },
+    {
+      "id": "software-mansion/react-native-svg#3134",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3134,
+        "title": "Text in a TextPath stays put when the Path it references changes",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3134",
+        "createdAt": "2026-11-23T20:54:11Z",
+        "updatedAt": "2026-11-23T21:01:07Z",
+        "author": "miniware9",
+        "labels": [
+          "Repro provided"
+        ],
+        "reactions": 0,
+        "comments": 0
+      },
+      "evidence": {
+        "strength": "strong",
+        "where": "body",
+        "kind": "template",
+        "quote": "SVG version 15.16.0"
+      },
+      "symbols": [
+        {
+          "name": "TextPath",
+          "score": 1,
+          "sources": [
+            "title",
+            "span"
+          ]
+        },
+        {
+          "name": "clearParentCache",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "getPath",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "href",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "invalidate",
+          "score": 0.35,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mCachedPath",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "PathView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "PathView.setD",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGPath",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGTSpan",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "setD",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "TextPathView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "TSpanView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "TSpanView.getPath",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "VirtualView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "VirtualView.clearParentCache",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Path",
+          "score": 0.18,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "path",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "self.path",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "key",
+          "score": 0.11,
+          "sources": [
+            "span"
+          ]
+        }
+      ],
+      "workaround": {
+        "kind": "workaround",
+        "author": "miniware9",
+        "association": "NONE",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3134",
+        "createdAt": "2026-11-23T20:54:11Z",
+        "reactions": 0,
+        "excerpt": "A `key` on the `` that changes with the path's `d` mounts it again, with a fresh layout, and works around it. We draw a label along each connection of a graph whose layout moves, so the workaround rebuilds every label on every frame while the graph moves.\n\nAndroid, before and after pressing the button:\n\niOS, before and after:\n\n### Steps to reproduce\n\n1. Clone the repository below, then `npm install`.\n2. `npx expo run:android` or `npx expo run:ios`.\n3. Press \"Bend the arc the other way\". The gray arc, drawn with the same `d` as the `` the `` names, bends down, and the text stays where the arc was.\n\n### Snack or a link to a repository\n…",
+        "signals": [
+          "says workaround"
+        ]
+      }
+    },
+    {
+      "id": "software-mansion/react-native-svg#2567",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 2567,
+        "title": "locationX of touch events calculated differently for Android and iOS with new architecture of react native [expo 52]",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/2567",
+        "createdAt": "2024-12-06T11:02:09Z",
+        "updatedAt": "2026-11-19T07:33:50Z",
+        "author": "raphael-ott",
+        "labels": [
+          "Repro provided"
+        ],
+        "reactions": 2,
+        "comments": 6
+      },
+      "evidence": {
+        "strength": "medium",
+        "where": "comment",
+        "kind": "adjacent",
+        "quote": "- react-native-svg 15.16.0",
+        "by": "GeKVe"
+      },
+      "symbols": [
+        {
+          "name": "locationX",
+          "score": 1,
+          "sources": [
+            "title"
+          ]
+        },
+        {
+          "name": "iOS",
+          "score": 0.18,
+          "sources": [
+            "title"
+          ]
+        }
+      ],
+      "workaround": {
+        "kind": "workaround",
+        "author": "GeKVe",
+        "association": "NONE",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/2567#issuecomment-6979195885",
+        "createdAt": "2026-11-18T12:56:28Z",
+        "reactions": 1,
+        "excerpt": "Still reproducible on current versions:\n\n- react-native-svg 15.16.0\n- react-native 0.88.1 (New Architecture), Expo SDK 58\n- iOS 26 / 27.2 (physical device: iPhone 12 Pro Max)\n\nIt also affects libraries that put a responder view around an ``, not only `onPress` on shapes. On iOS Fabric, the responder's `nativeEvent.locationX` is relative to whichever SVG node the touch started on, so every move event is shifted by that node's offset. In react-native-gifted-charts this makes the drag pointer trail the finger by ~1.5 cm. Reported there as Abhinandan-Kushwaha/react-native-gifted-charts#1254, which the maintainer closed as belonging here.\n\nWorkaround for anyone hitting this through a responder:\n…",
+        "signals": [
+          "says workaround",
+          "has code",
+          "1 reaction"
+        ]
+      }
+    },
+    {
+      "id": "software-mansion/react-native-svg#1256",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 1256,
+        "title": "iOS: onPress is not working on the SVG Path",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/1256",
+        "createdAt": "2020-01-20T06:43:09Z",
+        "updatedAt": "2026-11-29T09:36:32Z",
+        "author": "aniruddhashevle",
+        "labels": [
+          "bug",
+          "help wanted",
+          "good first issue",
+          "stale"
+        ],
+        "reactions": 0,
+        "comments": 13
+      },
+      "evidence": {
+        "strength": "medium",
+        "where": "comment",
+        "kind": "plain",
+        "quote": "This still happens on 15.16.0 (Expo SDK 58, React Native 0.88.1, New Architecture). https://github.com/miniware9/react-native-svg-ios-stroke-press-area reproduc",
+        "by": "miniware9"
+      },
+      "symbols": [
+        {
+          "name": "onPress",
+          "score": 0.5,
+          "sources": [
+            "title"
+          ]
+        },
+        {
+          "name": "iOS",
+          "score": 0.18,
+          "sources": [
+            "title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "software-mansion/react-native-svg#3090",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3090,
+        "title": "[Android] Nested transforms are composed in reverse order",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3090",
+        "createdAt": "2026-10-19T19:43:30Z",
+        "updatedAt": "2026-10-19T19:43:42Z",
+        "author": "Danyalo",
+        "labels": [
+          "Repro provided"
+        ],
+        "reactions": 0,
+        "comments": 0
+      },
+      "evidence": {
+        "strength": "medium",
+        "where": "body",
+        "kind": "plain",
+        "quote": "| Before (15.16.0, `main`) | After (`postConcat` in both places) |"
+      },
+      "symbols": [
+        {
+          "name": "canvas",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "canvas.setMatrix",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "CGContextGetCTM",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "ctm.preConcat",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "getCTM",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "getScreenCTM",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "invViewBoxMatrix",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Marker",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Matrix",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Matrix.preConcat",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mCTM",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mCTM.postConcat",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "onLayout",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "postConcat",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "preConcat",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGRenderable",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGRenderable.mm",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "RNSVGRenderableManager",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "saveAndSetupCanvas",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "scale",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "setMatrix",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "translate",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "vectorEffect",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "viewBox",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "VirtualView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "VirtualView.saveAndSetupCanvas",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "ctm",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "main",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mm",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Svg",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Path",
+          "score": 0.04,
+          "sources": [
+            "import"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "software-mansion/react-native-svg#3136",
+      "ecosystem": "npm",
+      "package": "react-native-svg",
+      "version": "15.16.0",
+      "issue": {
+        "number": 3136,
+        "title": "Android: \"Underflow in restore\" crash when a <G> goes back to opacity 1 and fades again inside a translucent parent",
+        "url": "https://github.com/software-mansion/react-native-svg/issues/3136",
+        "createdAt": "2026-11-25T17:07:26Z",
+        "updatedAt": "2026-11-25T17:07:46Z",
+        "author": "filippogiovannoni",
+        "labels": [
+          "Missing repro"
+        ],
+        "reactions": 0,
+        "comments": 1
+      },
+      "evidence": {
+        "strength": "medium",
+        "where": "body",
+        "kind": "plain",
+        "quote": "15.16.0 (the code in `GroupView.drawGroup` is the same in 15.16.1 and on `main` as of 2026-11-25)"
+      },
+      "symbols": [
+        {
+          "name": "opacity",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "restore",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "Canvas",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Canvas.setBitmap",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "drawGroup",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "drawOutput",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "GroupView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "GroupView.drawGroup",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mLayerBitmap",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "mLayerCanvas",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "setBitmap",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "style",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "SvgView",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "SvgView.drawOutput",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "main",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "save",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Svg",
+          "score": 0.12,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "Rect",
+          "score": 0.2,
+          "sources": [
+            "import"
+          ]
+        }
+      ]
+    },
+    {
       "id": "react-native-webview/react-native-webview#3994",
       "ecosystem": "npm",
       "package": "react-native-webview",
@@ -149185,6 +150037,119 @@
       ]
     },
     {
+      "id": "microsoft/TypeScript#64497",
+      "ecosystem": "npm",
+      "package": "typescript",
+      "version": "6.0.3",
+      "issue": {
+        "number": 64497,
+        "title": "Find all references on `from` of a default import drops results after an unsaved edit in another file",
+        "url": "https://github.com/microsoft/TypeScript/issues/64497",
+        "createdAt": "2026-09-28T13:52:00Z",
+        "updatedAt": "2026-11-10T19:32:29Z",
+        "author": "wangzhihao-lab",
+        "labels": [
+          "Bug"
+        ],
+        "reactions": 0,
+        "comments": 1
+      },
+      "evidence": {
+        "strength": "strong",
+        "where": "body",
+        "kind": "template",
+        "quote": "- This changed between versions 6.0.3 and 7.0.2: with 6.0.3 (through typescript-language-server 6.0.0) both cases below return the same single location; with 7."
+      },
+      "symbols": [
+        {
+          "name": "references",
+          "score": 1,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "__tests__",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "examples",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "logic",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "noop",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "repo",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "textDocument",
+          "score": 0.7,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "file",
+          "score": 0.35,
+          "sources": [
+            "span",
+            "title"
+          ]
+        },
+        {
+          "name": "app",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "src",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "utils",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        },
+        {
+          "name": "V7",
+          "score": 0.24,
+          "sources": [
+            "span"
+          ]
+        }
+      ]
+    },
+    {
       "id": "microsoft/TypeScript#64524",
       "ecosystem": "npm",
       "package": "typescript",
@@ -153365,40 +154330,6 @@
         },
         {
           "name": "_default",
-          "score": 0.7,
-          "sources": [
-            "span"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "microsoft/TypeScript#65402",
-      "ecosystem": "npm",
-      "package": "typescript",
-      "version": "6.0.3",
-      "issue": {
-        "number": 65402,
-        "title": "False TS7027 and wrong narrowing when the left operand of `??` is falsy but not nullish",
-        "url": "https://github.com/microsoft/TypeScript/issues/65402",
-        "createdAt": "2026-11-09T09:07:06Z",
-        "updatedAt": "2026-11-11T01:09:03Z",
-        "author": "cplieger",
-        "labels": [
-          "Bug"
-        ],
-        "reactions": 0,
-        "comments": 0
-      },
-      "evidence": {
-        "strength": "medium",
-        "where": "body",
-        "kind": "plain",
-        "quote": "- This is the behavior in every version I tried: `typescript@7.1.0-dev.20261108.1`, `7.0.2`, `6.0.3` and `5.9.3`, with `tsc --noEmit --strict --allowUnreachable"
-      },
-      "symbols": [
-        {
-          "name": "bindLogicalLikeExpression",
           "score": 0.7,
           "sources": [
             "span"

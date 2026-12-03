@@ -1,15 +1,20 @@
 import type { Dork } from "@dorks/client";
 import { useSubscriptions } from "@dorks/client/react";
 import { useRouter } from "expo-router";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import MessageSquare from "lucide-react-native/icons/message-square";
+import Plus from "lucide-react-native/icons/plus";
+import Search from "lucide-react-native/icons/search";
+import X from "lucide-react-native/icons/x";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon, PrIcon, type LucideIcon } from "@/components/Icon";
 import { PullRequestPage } from "@/components/PullRequestPage";
 import { prColor, radius, type as size, useColors } from "@/lib/theme";
 
 type PullRequest = { url: string; number?: number; title?: string; state?: Dork["prState"]; draft?: boolean; sha?: string };
-type Tab = { key: string; label: string; icon: SFSymbol; pr?: PullRequest };
+type Tab = { key: string; label: string; icon?: LucideIcon; pr?: PullRequest };
 type OpenPullRequest = (url: string, sha?: string) => void;
 
 const OpenPullRequestContext = createContext<OpenPullRequest>(() => {});
@@ -65,9 +70,9 @@ export function ChatTabs({ children, dorkId, title, prs = [] }: { children: Reac
 
   const known = new Map(prs.map((pr) => [pr.url, pr]));
   for (const pr of opened) known.set(pr.url, { ...pr, ...known.get(pr.url), sha: pr.sha });
-  const prTabs: Tab[] = [...known.values()].map((pr) => ({ key: prKey(pr.url), label: prLabel(pr), icon: "arrow.triangle.branch", pr }));
-  const thread: Tab = { key: THREAD_KEY, label: title || (dorkId ? "Chat" : "New chat"), icon: "bubble.left" };
-  const tabs: Tab[] = [thread, ...prTabs.filter((tab) => !closed.includes(tab.key)), ...pickers.map((key): Tab => ({ key, label: "New tab", icon: "magnifyingglass" }))];
+  const prTabs: Tab[] = [...known.values()].map((pr) => ({ key: prKey(pr.url), label: prLabel(pr), pr }));
+  const thread: Tab = { key: THREAD_KEY, label: title || (dorkId ? "Chat" : "New chat"), icon: MessageSquare };
+  const tabs: Tab[] = [thread, ...prTabs.filter((tab) => !closed.includes(tab.key)), ...pickers.map((key): Tab => ({ key, label: "New tab", icon: Search }))];
   const active = tabs.find((tab) => tab.key === selected) ?? thread;
   const showingThread = active.key === THREAD_KEY;
 
@@ -140,7 +145,7 @@ function BarButton({ edge, label, onPress }: { edge: "left" | "right"; label: st
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.controlTarget}>
         {({ pressed }) => (
           <View style={[s.control, { borderColor: c.border }, pressed && s.pressed]}>
-            <SymbolView name={back ? "chevron.left" : "plus"} size={back ? 13 : 14} weight={back ? "semibold" : undefined} tintColor={c.text} />
+            <Icon icon={back ? ChevronLeft : Plus} size={16} color={c.text} />
           </View>
         )}
       </Pressable>
@@ -217,14 +222,14 @@ function TabButton({ tab, selected, select, close }: { tab: Tab; selected: boole
         onPress={() => select(tab.key)}
         style={({ pressed }) => [s.tabButton, pressed && { backgroundColor: c.fill }]}
       >
-        <View style={s.tabIcon}>{!showClose && <SymbolView name={tab.icon} size={14} tintColor={iconColor} />}</View>
+        <View style={s.tabIcon}>{!showClose && (tab.pr ? <PrIcon state={tab.pr.state} draft={tab.pr.draft} /> : tab.icon && <Icon icon={tab.icon} size={14} color={iconColor} />)}</View>
         <Text numberOfLines={1} style={[s.label, s.tabLabel, { color }]}>
           {tab.label}
         </Text>
       </Pressable>
       {showClose && (
         <Pressable accessibilityRole="button" accessibilityLabel={`Close ${name}`} style={s.close} onPress={() => close(tab.key)}>
-          <SymbolView name="xmark" size={11} tintColor={iconColor} />
+          <Icon icon={X} size={12} color={iconColor} />
         </Pressable>
       )}
     </View>
@@ -245,7 +250,7 @@ function NewTab({ prs, onOpen }: { prs: Tab[]; onOpen: (url: string) => void }) 
           ({ key, label, pr }) =>
             pr && (
               <Pressable key={key} accessibilityRole="button" onPress={() => onOpen(pr.url)} style={({ pressed }) => [s.indexRow, pressed && { backgroundColor: c.fill }]}>
-                <SymbolView name="arrow.triangle.branch" size={14} tintColor={prColor(c, pr.state, pr.draft)} />
+                <PrIcon state={pr.state} draft={pr.draft} />
                 <Text numberOfLines={1} style={[s.indexTitle, { color: c.text }]}>
                   {pr.title ?? label}
                 </Text>

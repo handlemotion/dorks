@@ -1,10 +1,12 @@
 import * as Haptics from "expo-haptics";
-import { SymbolView } from "expo-symbols";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import GitMerge from "lucide-react-native/icons/git-merge";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { Icon } from "@/components/Icon";
 import { type as size, useColors } from "@/lib/theme";
 
 const HEIGHT = 56;
@@ -63,7 +65,7 @@ export function SlideToMerge({ label, disabled, onMerge }: { label: string; disa
       <Animated.Text style={[s.label, { color: c.muted }, text]}>{label}</Animated.Text>
       <GestureDetector gesture={pan}>
         <Animated.View style={[s.knob, { backgroundColor: c.merge }, knob]} accessibilityRole="adjustable" accessibilityLabel={label}>
-          {busy ? <ActivityIndicator color={c.onBrand} /> : <SymbolView name="arrow.right" size={20} weight="semibold" tintColor={c.onBrand} />}
+          {busy ? <ActivityIndicator color={c.onBrand} /> : <Icon icon={ArrowRight} size={20} color={c.onBrand} />}
         </Animated.View>
       </GestureDetector>
     </View>
@@ -76,7 +78,7 @@ export function MergeFacts({ method, base, head }: { method: string; base: strin
   return (
     <View style={s.facts}>
       <View style={s.heading}>
-        <SymbolView name="arrow.triangle.merge" size={18} tintColor={c.text} />
+        <Icon icon={GitMerge} size={18} color={c.text} />
         <Text style={[s.title, { color: c.text }]}>Merge via {method}</Text>
       </View>
       <Text numberOfLines={1} style={[s.branches, { color: c.muted }]}>

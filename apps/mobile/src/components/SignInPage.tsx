@@ -1,9 +1,10 @@
 import { router } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon } from "@/components/Icon";
 import { fonts, useColors } from "@/lib/theme";
 
 /** A sign-in step pushed over the first page (swipe back or the chevron): a heading and a line at the top, the input, and the action pinned above the keyboard. */
@@ -14,7 +15,7 @@ export function SignInPage({ title, detail, children, footer }: { title: string;
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
       <View style={styles.body}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={() => router.back()} style={styles.back}>
-          <SymbolView name="chevron.left" size={20} tintColor={c.text} weight="medium" />
+          <Icon icon={ChevronLeft} size={22} color={c.text} />
         </Pressable>
         <View style={styles.head}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
