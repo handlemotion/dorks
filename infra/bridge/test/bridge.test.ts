@@ -898,19 +898,22 @@ describe("steering while a configure waits", () => {
     expect(rawTypes(s.t)).not.toContain("result"); // read by the running turn, not queued for after it
     // The configure still waits for the turn: the agent restarts on the new model once it is over.
     await waitFor(() => s.t.of("ready").length >= 2, "restarted", 20_000);
-    expect(rawTypes(s.t)).toContain("result");
+    const results = s.t.events().filter((e) => (e.raw as any).type === "result");
+    expect(results.map((e) => (e.raw as any).result)).toEqual(["Done: a long task\n\nchange of plan"]); // the user's steer is read in that turn
     await waitFor(() => existsSync(s.report) && readFileSync(s.report, "utf8").includes('"haiku"'), "the restarted agent runs on the new model");
   }, 20_000);
 
   it("a Stop starts nothing after it: what the agent had not read goes with the next message", async () => {
+    // A notification is read at the agent's next step (the user's own message is read at once), so the Stop can find it unread.
+    const note = { cid: "n2", frame: { t: "notify" as const, id: "n2", text: "<dorks-event>CI failed</dorks-event>", kinds: ["ci_failed" as const], prs: [{ repo: "acme/demo", number: 12 }] } };
     const s = await setup({ deltas: 300 });
     await s.bridge.start();
     configure(s.t);
     await waitFor(() => s.t.of("ready").length, "ready");
     s.t.emit([msg("m1", "a long task")]);
     await waitFor(() => s.t.of("ack").some((a) => a.id === "m1"), "message acked");
-    s.t.emit([msg("m1", "a long task"), msg("m2", "also do this")]);
-    await waitFor(() => s.t.of("ack").some((a) => a.id === "m2"), "steer written");
+    s.t.emit([msg("m1", "a long task"), note]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "n2"), "notification written");
     s.t.emit([{ cid: "stop1", frame: { t: "interrupt" } }]);
     await waitFor(() => s.t.of("ack").some((a) => a.id === "stop1"), "stop acked");
     await waitFor(() => rawTypes(s.t).includes("result"), "the stopped turn ends");
@@ -927,6 +930,8 @@ describe("steering while a configure waits", () => {
           .filter((e) => (e.raw as any).type === "result")
           .at(-1)?.raw as any
       )?.result,
-    ).toBe("Done: You were stopped before you read these messages the user sent while you were working:\n\nalso do this\n\nTheir new message:\n\nnext");
+    ).toMatch(
+      /^Done: You were stopped before you read these messages, sent while you were working:\n\nThis PR event arrived[^]*<dorks-event>CI failed<\/dorks-event>\n\nThe user's new message:\n\nnext$/,
+    );
   });
 });

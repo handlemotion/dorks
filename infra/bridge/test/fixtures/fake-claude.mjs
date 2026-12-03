@@ -4,7 +4,8 @@
 // live unauthenticated run of v2.1.293; no paid session was recorded): per user
 // turn a state change, init (once per process), message_start, text deltas, a full assistant message with a tool_use, the
 // tool_result, a result and an idle state change. Interrupts, `--resume` and EOF behave like the real CLI. A message written mid-turn
-// waits for the turn to end (the real CLI reads it at the next tool call), so a steer shows up as the next turn here.
+// with `priority: "now"` and a human origin is read by the running turn (its result answers both); any other waits for the turn to end
+// (the real CLI reads it at the next tool call), so it shows up as the next turn here.
 //
 // Test hooks (all via the child env, so they only exist when a test sets them):
 //   FAKE_CLAUDE_DELTAS / FAKE_CLAUDE_GAP_MS   text deltas per turn / gap between them (defaults 40 / 40)
@@ -52,6 +53,7 @@ let turn = 0;
 let aborted = false;
 let busy = false;
 const queue = [];
+let readNow = []; // messages the running turn took in mid-turn
 const pendingControl = new Map();
 
 async function runTurn(text) {
@@ -62,6 +64,7 @@ async function runTurn(text) {
   }
   busy = true;
   aborted = false;
+  readNow = [];
   const n = ++turn;
   const mid = `msg_fake_${randomUUID().slice(0, 8)}_${n}`; // unique across restarts, like real message ids
   const tid = `toolu_fake_${n}`;
@@ -146,7 +149,8 @@ async function runTurn(text) {
       parent_tool_use_id: null,
       uuid: randomUUID(),
     });
-    out({ type: "result", subtype: "success", is_error: false, duration_ms: DELTAS * GAP, duration_api_ms: 1, num_turns: 1, result: `Done: ${text}`, total_cost_usd: 0, uuid: randomUUID() });
+    const answered = [text, ...readNow].join("\n\n");
+    out({ type: "result", subtype: "success", is_error: false, duration_ms: DELTAS * GAP, duration_api_ms: 1, num_turns: 1, result: `Done: ${answered}`, total_cost_usd: 0, uuid: randomUUID() });
   }
   out({ type: "system", subtype: "session_state_changed", state: "idle", uuid: randomUUID() });
   busy = false;
@@ -239,6 +243,15 @@ function drain() {
   else if (!busy && ended) process.exit(0);
 }
 
+/** A user message: one the user sent to be read now joins the running turn; any other waits for its own. */
+function takeMessage(m) {
+  const c = m.message?.content;
+  const text = typeof c === "string" ? c : c.map((b) => b.text ?? "").join("");
+  if (busy && !aborted && m.priority === "now" && m.origin?.kind === "human") return void readNow.push(text);
+  queue.push({ text, uuid: m.uuid });
+  drain();
+}
+
 let ended = false;
 let buf = "";
 process.stdin.setEncoding("utf8");
@@ -250,11 +263,8 @@ process.stdin.on("data", (d) => {
     buf = buf.slice(nl + 1);
     if (!line.trim()) continue;
     const m = JSON.parse(line);
-    if (m.type === "user") {
-      const c = m.message?.content;
-      queue.push({ text: typeof c === "string" ? c : c.map((b) => b.text ?? "").join(""), uuid: m.uuid });
-      drain();
-    } else if (m.type === "control_request" && m.request?.subtype === "initialize") {
+    if (m.type === "user") takeMessage(m);
+    else if (m.type === "control_request" && m.request?.subtype === "initialize") {
       process.stdout.write(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { commands: [], models: MODELS } } })}\n`);
     } else if (m.type === "control_request" && m.request?.subtype === "interrupt") {
       aborted = true;

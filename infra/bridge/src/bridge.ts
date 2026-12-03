@@ -53,10 +53,10 @@ import type { CommandEntry, Transport } from "./transport";
 const JUDGE_TIMEOUT_MS = 40_000;
 const PROVIDERS: Record<Provider, AgentProvider> = { claude, codex, opencode, antigravity, devin };
 
-/** Goes ahead of a PR notification written into a running turn, so the agent does not read it as a side note it can leave for later. */
 /** Goes ahead of the messages a Stop left unread (Agent.interrupt), sent with the user's next message. */
-const UNREAD_LEAD = "You were stopped before you read these messages the user sent while you were working:";
-const withUnread = (text: string, unread: string[]) => (unread.length ? `${UNREAD_LEAD}\n\n${unread.join("\n\n")}\n\nTheir new message:\n\n${text}` : text);
+const UNREAD_LEAD = "You were stopped before you read these messages, sent while you were working:";
+const withUnread = (text: string, unread: string[]) => (unread.length ? `${UNREAD_LEAD}\n\n${unread.join("\n\n")}\n\nThe user's new message:\n\n${text}` : text);
+/** Goes ahead of a PR notification written into a running turn, so the agent does not read it as a side note it can leave for later. */
 const MID_TURN_LEAD =
   "This PR event arrived while you were working. Handle it now: if it is about the branch you are working on (a failing check, a conflict, a review), fold it into what you are doing before you push again; otherwise finish the step you are on, deal with it, then go back to your task.";
 type Configure = Extract<ToBridge, { t: "configure" }>;
@@ -431,7 +431,8 @@ export class Bridge {
       if (midTurn && !PROVIDERS[this.provider].capabilities.steering) return;
       const unread = notify ? [] : this.unread;
       try {
-        await agent.sendUserMessage(midTurn ? `${MID_TURN_LEAD}\n\n${text}` : withUnread(text, unread));
+        // The user's own message steers at once; a notification is read at the agent's next step.
+        await agent.sendUserMessage(midTurn ? `${MID_TURN_LEAD}\n\n${text}` : withUnread(text, unread), { fromUser: !notify });
       } catch {
         return this.log("could not write message to the agent");
       }
