@@ -1,6 +1,6 @@
 import { SessionImage } from './SessionImage'
-import { createContext, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BoxIcon, ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
+import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import { parseQuestionReply, splitChatMentions, type Block } from '@dorks/shared'
@@ -30,6 +30,7 @@ import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
+import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>
@@ -340,6 +341,85 @@ function ToolCall({ block }: { block: ToolBlock }) {
   )
 }
 
+// Match TraceCollapsibleContent so both controls move the transcript at the same pace.
+const ANSWER_TRANSITION_MS = 200
+const ANSWER_PULSE_MS = 320
+export const PauseAnswerFollow = createContext<(() => void) | undefined>(undefined)
+
+type AnswerRewriteProps = { id: string; rewritten: boolean; full?: boolean; children: ReactNode }
+
+/** Measure the displayed answer before React replaces its markdown. Mounting history skips the transition. */
+class AnswerRewrite extends Component<AnswerRewriteProps> {
+  private element = createRef<HTMLDivElement>()
+  private animations: Animation[] = []
+
+  getSnapshotBeforeUpdate(previous: AnswerRewriteProps): number | null {
+    const { rewritten, full } = this.props
+    const swapped = rewritten && (previous.rewritten ? previous.full !== full : !full)
+    if (!swapped || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+    const answer = this.element.current
+    const viewport = answer?.closest('[data-slot="message-scroller-viewport"]')
+    if (!answer || !viewport || answer.checkVisibility?.({ contentVisibilityAuto: true, visibilityProperty: true }) === false) return null
+    const before = answer.getBoundingClientRect()
+    const clip = viewport.getBoundingClientRect()
+    return before.bottom > Math.max(0, clip.top) && before.top < Math.min(window.innerHeight, clip.bottom) ? before.height : null
+  }
+
+  componentDidUpdate(previous: AnswerRewriteProps, _state: unknown, before: number | null) {
+    if (previous.rewritten === this.props.rewritten && previous.full === this.props.full) return
+    this.cancelAnimations()
+    const answer = this.element.current
+    if (before === null || !answer) return
+    const after = answer.getBoundingClientRect().height
+    if (before !== after) {
+      this.animations.push(
+        answer.animate(
+          [
+            { height: `${before}px`, overflow: 'clip' },
+            { height: `${after}px`, overflow: 'clip' },
+          ],
+          { duration: ANSWER_TRANSITION_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+        ),
+      )
+    }
+    const markdown = answer.querySelector('[data-slot="markdown"]')
+    if (!markdown) return
+    this.animations.push(
+      markdown.animate([{ opacity: 0.4 }, { opacity: 1, offset: 0.65 }, { opacity: 1 }], {
+        duration: ANSWER_TRANSITION_MS,
+        easing: 'ease-out',
+      }),
+    )
+    const prose = markdown.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6')
+    for (const [index, line] of Array.from(prose).slice(0, 8).entries()) {
+      this.animations.push(
+        line.animate([{ color: 'var(--link)' }, {}], {
+          delay: index * 10,
+          duration: ANSWER_PULSE_MS - index * 10,
+          easing: 'ease',
+        }),
+      )
+    }
+  }
+
+  componentWillUnmount() {
+    this.cancelAnimations()
+  }
+
+  private cancelAnimations() {
+    for (const animation of this.animations) animation.cancel()
+    this.animations = []
+  }
+
+  render() {
+    return (
+      <div ref={this.element} data-transcript-anchor={this.props.id} className="min-w-0">
+        {this.props.children}
+      </div>
+    )
+  }
+}
+
 /**
  * One of the agent's messages: unbubbled markdown with its hover toolbar once it has finished streaming. Every message can be copied
  * and replied to; only a final answer is rated. A long final answer the bridge condensed (yapgate, `condensed`) shows that version
@@ -360,12 +440,12 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
   )
   if (block.streaming)
     return (
-      <div data-transcript-anchor={block.id} className="min-w-0">
+      <AnswerRewrite id={block.id} rewritten={false}>
         {markdown}
-      </div>
+      </AnswerRewrite>
     )
   return (
-    <div data-transcript-anchor={block.id} className="min-w-0">
+    <AnswerRewrite id={block.id} rewritten={Boolean(condensed)} full={full}>
       <HoverActions text={text} sentAt={block.at ? new Date(block.at) : undefined} rate={block.final} onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}>
         {markdown}
       </HoverActions>
@@ -374,14 +454,22 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
           <AnswerLengthToggle full={full} onToggle={() => setFull(!full)} />
         </Trace>
       )}
-    </div>
+    </AnswerRewrite>
   )
 }
 
 /** Swaps a condensed final answer for the agent's full text and back. */
 function AnswerLengthToggle({ full, onToggle }: { full: boolean; onToggle: () => void }) {
+  const pauseFollow = useContext(PauseAnswerFollow)
   return (
-    <button type="button" aria-expanded={full} onClick={onToggle}>
+    <button
+      type="button"
+      aria-expanded={full}
+      onClick={() => {
+        pauseFollow?.()
+        onToggle()
+      }}
+    >
       <TraceLine className="text-(length:--text-message) select-none in-[button:hover]:text-foreground/65">
         <TraceTitle>{full ? 'Show short answer' : 'Show full answer'}</TraceTitle>
         <ChevronRightIcon aria-hidden className={`-ml-1 size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${full ? '-rotate-90' : 'rotate-90'}`} />
@@ -687,10 +775,12 @@ const AnswerRule = () => <div role="separator" className="border-t border-border
  * the answers in a deck, one at a time, where a ship keeps updating after the turn.
  */
 function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
+  const pauseFollow = useContext(PauseAnswerFollow)
   const [open, setOpen] = useState(false)
   const [full, setFull] = useState(false)
   const length = useMemo(() => ({ full }), [full])
   const condensed = parts.some((p) => p.answer.some((b) => b.kind === 'assistant' && !b.streaming && b.condensed))
+  const answerLengthLabel = full ? 'Show short answer' : 'Show full answer'
   // The cards go to the deck under the answers, open or folded; a preview's tool line stays in the work.
   const cards = parts.flatMap((p) => [...p.work, ...p.answer]).filter((b) => resultCard(b) !== undefined)
   const show = (blocks: AgentBlock[]) =>
@@ -708,7 +798,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
       <Trace data-testid="turn-worked" className="mt-1.5">
         <TraceCollapsible open={open} onOpenChange={setOpen}>
           {/* A condensed answer's switch shares the line, so the answer below reads to its end with nothing under it. */}
-          <div className="flex min-w-0 items-center gap-4">
+          <div className={`relative flex min-w-0 items-center ${condensed ? 'pr-8' : ''}`}>
             <TraceCollapsibleTrigger>
               {/* Dim at the messages' 14px, like a tool line; not selectable, so copying the thread picks up only what was said. */}
               <TraceLine className="text-(length:--text-message) select-none">
@@ -716,8 +806,22 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
               </TraceLine>
             </TraceCollapsibleTrigger>
             {condensed && (
-              <span data-testid="answer-length" className="flex">
-                <AnswerLengthToggle full={full} onToggle={() => setFull(!full)} />
+              <span data-testid="answer-length" className="absolute inset-y-0 right-0 flex items-center">
+                <Tip label={answerLengthLabel}>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={answerLengthLabel}
+                    aria-expanded={full}
+                    onClick={() => {
+                      pauseFollow?.()
+                      setFull(!full)
+                    }}
+                  >
+                    {full ? <FoldVerticalIcon aria-hidden /> : <UnfoldVerticalIcon aria-hidden />}
+                  </Button>
+                </Tip>
               </span>
             )}
           </div>

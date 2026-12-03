@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
 import type { Dork } from '@dorks/client'
@@ -8,7 +8,7 @@ import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus } from './AgentStatus'
 import { AttentionPill, useAttention } from './AttentionPill'
-import { ChatMessages } from './ChatBlock'
+import { ChatMessages, PauseAnswerFollow } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { UsageMenu } from './UsageMenu'
@@ -443,6 +443,10 @@ export function SessionChat({
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
   const { blocks, problem } = splitProblem(view.blocks, dork.state)
+  const lastBlockId = view.blocks.at(-1)?.id
+  // Expanding an answer is a reading action. Keep its header in view until new transcript content arrives.
+  const [followPausedAt, setFollowPausedAt] = useState<string>()
+  const pauseAnswerFollow = useCallback(() => setFollowPausedAt(lastBlockId), [lastBlockId])
   const viewport = useRef<HTMLDivElement>(null)
   const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone)
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
@@ -458,7 +462,7 @@ export function SessionChat({
   )
   return (
     <>
-      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <MessageScrollerProvider autoScroll={!followPausedAt || followPausedAt !== lastBlockId} defaultScrollPosition="end">
         <MessageScroller>
           {/* No fade at the bottom edge: the published viewport masks it with scroll-fade-b; the last line stays fully drawn above the composer. */}
           <MessageScrollerViewport
@@ -467,20 +471,23 @@ export function SessionChat({
             aria-label="Session transcript"
             className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
           >
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl gap-6 pt-6 pb-12 ${compact ? 'px-6' : 'px-10'} [--card-bleed:11px]`} data-testid="transcript">
+            {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}
+            <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-6 px-[35px] pt-6 pb-12 [--card-bleed:11px]" data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>
-                  <ChatMessages
-                    blocks={shown}
-                    all={blocks}
-                    imageUrl={actions.imageUrl}
-                    agent={agent}
-                    onOpenSteps={onOpenSteps}
-                    onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
-                    onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                    onQuestionReply={canReply ? send : undefined}
-                  />
+                  <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
+                    <ChatMessages
+                      blocks={shown}
+                      all={blocks}
+                      imageUrl={actions.imageUrl}
+                      agent={agent}
+                      onOpenSteps={onOpenSteps}
+                      onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
+                      onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                      onQuestionReply={canReply ? send : undefined}
+                    />
+                  </PauseAnswerFollow.Provider>
                 </ShownPreviews.Provider>
               </LocalAccessProvider>
               {eventsError && (
