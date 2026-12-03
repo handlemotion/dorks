@@ -20,6 +20,7 @@ import {
   useWorkspaceTree,
 } from '@dorks/client/react'
 import { BrandCircle } from '../../../components/BrandCircle'
+import { SessionSkeleton } from '../../../components/SessionSkeleton'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
 import { Button } from '@dorks/ui/button'
@@ -81,11 +82,13 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 function LoadingSession({ error }: { error?: string }) {
   const phone = usePhoneThread()
-  return (
-    <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
-      {(phone && error) || 'Loading session…'}
-    </p>
-  )
+  if (phone && error)
+    return (
+      <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
+        {error}
+      </p>
+    )
+  return <SessionSkeleton />
 }
 
 function Dorks() {

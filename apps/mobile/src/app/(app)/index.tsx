@@ -6,6 +6,7 @@ import { SymbolView, type SFSymbol } from "expo-symbols";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChatRowsSkeleton } from "@/components/Bones";
 import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
 import { prColor, radius, type as size, useColors } from "@/lib/theme";
@@ -82,7 +83,7 @@ export default function Home() {
           <NavRow icon="square.grid.2x2" label="Plugins" onPress={() => open("/customize")} />
           <NavRow icon="gearshape" label="Settings" onPress={() => open("/settings")} />
         </View>
-        {dorks === undefined && <ActivityIndicator style={s.loading} color={c.muted} />}
+        {dorks === undefined && <ChatRowsSkeleton />}
         {nerds.length > 0 && (
           <Group label="Nerds" open={!collapsed.has("nerds")} onToggle={() => toggle("nerds")}>
             {nerds.map((d) => (
@@ -195,7 +196,6 @@ const s = StyleSheet.create({
   icon: { width: 22, alignItems: "center", justifyContent: "center" },
   emoji: { fontSize: 15, lineHeight: 18 },
   label: { flex: 1, fontSize: size.ui },
-  loading: { marginTop: 12 },
   group: { gap: 2 },
   groupHead: { flexDirection: "row", alignItems: "center", height: 30, paddingLeft: 10, paddingRight: 4 },
   groupToggle: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5, height: "100%" },

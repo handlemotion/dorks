@@ -44,6 +44,7 @@
     "react-grab": "0.2.0",
     "react-resizable-panels": "^4.21.0",
     "simple-icons": "16.38.0",
+    "skullet": "0.0.3",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.1.18"
   },
