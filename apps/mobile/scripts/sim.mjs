@@ -41,8 +41,9 @@ function pickDevice(wanted) {
   return device;
 }
 
-const { default: appConfig } = await import(join(root, "app.config.ts"));
-const config = appConfig({ config: {} });
+// Read app.config.ts the way the Expo CLI does: Node's own loader would refuse its JSON import (package.json, for the version).
+const { getConfig } = createRequire(join(root, "package.json"))("expo/config");
+const { exp: config } = getConfig(root, { skipSDKVersionRequirement: true });
 
 async function cachedBuild() {
   const cacheDir = config.buildCacheProvider?.options?.cacheDir;
