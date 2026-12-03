@@ -1,7 +1,7 @@
 # dorks-bridge: the in-box bridge
 
 The process that runs inside every box (a Boat sandbox, or a local session's folder on the Mac). It runs the agent CLI (Claude Code,
-Codex, OpenCode or Antigravity) headlessly and connects it to the dorks-cloud Worker with `S2Transport` (`src/s2/transport.ts`): it
+Codex, OpenCode, Antigravity over `agy acp` or Devin over `devin acp`) headlessly and connects it to the dorks-cloud Worker with `S2Transport` (`src/s2/transport.ts`): it
 appends the session's transcript to s2, tails its commands there, and calls the Worker over HTTPS for everything else. It listens on
 no port. The protocol (ops, s2 records, the signed calls) is specified in [docs/architecture.md](../../docs/architecture.md),
 "Bridge protocol"; the message types are in `packages/shared/src/bridge.ts`.

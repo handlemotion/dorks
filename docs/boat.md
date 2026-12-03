@@ -54,8 +54,12 @@ session's bridge, in `configure`
   the bridge gives Codex with `chatgptAuthTokens`, in memory only; when Codex reports it refused, the bridge's `codex_token` op gets a
   fresh one, refreshed by the Worker one org at a time.
 - **Antigravity (Gemini)**: **Sign in with Google** runs agy's own sign-in (`agy acp`'s `authenticate`) the same way, in a sandbox, with a
-  pasted address (`apps/cloud/src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A `GEMINI_API_KEY`
-  secret works instead. The bridge drives `agy` in its streaming headless mode ([infra/bridge/src/antigravity.ts](../infra/bridge/src/antigravity.ts)).
+  pasted address (`apps/cloud/src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A Google sign-in is one
+  person's entitlement, which Antigravity's terms (clause 6) do not let anyone share or pool: it is offered only in a personal workspace,
+  reaches only that person's Antigravity sessions (never another agent's environment) and is read only by the unmodified `agy`. Dorks
+  never calls Google with it. A team runs Antigravity on a `GEMINI_API_KEY` variable instead. The bridge drives `agy` over its Agent
+  Client Protocol server (`agy acp`, as an editor does; [infra/bridge/src/antigravity.ts](../infra/bridge/src/antigravity.ts)); the title
+  uses its headless `agy -p`.
 
 *Why not Boat's own AI sign-ins?* Boat can pass Claude, ChatGPT and other subscriptions to sandboxes through a credential profile
 ([AI credentials](https://docs.boat.dev/ai-credentials)). Dorks does not use them: Boat has no API to start such a sign-in, it renews a

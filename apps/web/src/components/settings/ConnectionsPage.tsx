@@ -21,9 +21,11 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
         <Account name="Codex" provider="codex" connected={!!settings.codexAccount} email={settings.codexAccount?.email}>
           <CodexSignIn settings={settings} signOut />
         </Account>
-        <Account name="Antigravity" provider="antigravity" connected={!!settings.antigravityToken}>
-          <AntigravitySignIn settings={settings} signOut />
-        </Account>
+        {settings.antigravityAvailable !== false && (
+          <Account name="Antigravity" provider="antigravity" connected={!!settings.antigravityToken}>
+            <AntigravitySignIn settings={settings} signOut />
+          </Account>
+        )}
         {settings.devinAvailable && (
           <Account name="Devin" provider="devin" connected={!!settings.devinReady}>
             <DevinSignIn connected={!!settings.devinReady} />

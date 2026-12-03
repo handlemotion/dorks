@@ -21,7 +21,7 @@ afterEach(async () => {
 
 const TOKEN = '{"refresh_token":"agy-subscription-secret"}';
 
-async function setup(env: Record<string, string> = {}) {
+async function setup(env: Record<string, string> = {}, resumeSessionId: string | null = null) {
   const home = tmp("agy-home-");
   const bin = tmp("agy-bin-");
   symlinkSync(fake, join(bin, "agy"));
@@ -52,7 +52,7 @@ async function setup(env: Record<string, string> = {}) {
     env: { FAKE_AGY_REPORT: report, ANTIGRAVITY_OAUTH_TOKEN: Buffer.from(TOKEN).toString("base64"), ...env },
     ghToken: "ghs_unitTestInstallationToken",
     repo: { fullName: "acme/demo", branch: "agent/agy" },
-    resumeSessionId: null,
+    resumeSessionId,
   };
   const logs: string[] = [];
   const bridge = new Bridge({ cfg: loadConfig(host), transport, log: makeLogger("test", redactor, (s) => logs.push(s)), redactor, baseEnv: host, selfCommand: [process.execPath, cli] });
@@ -72,15 +72,15 @@ async function setup(env: Record<string, string> = {}) {
             }
           })
       : [];
-  /** The streaming session's starts (not `agy models` or the title's `agy -p`). */
-  const sessions = () => reports().filter((r) => r.args?.includes("--input-format"));
+  /** The ACP server's starts (not `agy models` or the title's `agy -p`). */
+  const sessions = () => reports().filter((r) => r.args?.[0] === "acp");
   return { bridge, transport, home, reports, sessions, logs };
 }
 
 const results = (t: FakeTransport) => t.events().filter((e) => (e.raw as { type?: string }).type === "result");
 
-describe("Antigravity (agy) through its streaming headless mode", () => {
-  it("signs in from the shared token, wires MCP and guidance, and streams a turn in the transcript shape", async () => {
+describe("Antigravity (agy) over its ACP server", () => {
+  it("signs in from the token file, wires MCP and guidance, picks the model and streams a turn in the transcript shape", async () => {
     const s = await setup();
     await waitFor(() => s.transport.of("ready")[0], "agy ready");
     await waitFor(() => s.transport.of("agent_models")[0], "agy models");
@@ -93,46 +93,87 @@ describe("Antigravity (agy) through its streaming headless mode", () => {
     expect(start.token).toBe(TOKEN); // decoded into the file agy reads without a keyring
     expect(start.envKeys).not.toContain("ANTIGRAVITY_OAUTH_TOKEN");
     expect(start.envKeys).not.toContain("BRIDGE_SECRET");
-    expect(start.args).toEqual(expect.arrayContaining(["--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions", "--model", "gemini-4-neon-high"]));
+    expect(start.args).toEqual(["acp", "--dangerously-skip-permissions"]);
     expect(start.mcp.mcpServers.dorks.args).toEqual([cli, "dorks", "mcp"]);
     expect(start.rule).toMatch(/^---\ntrigger: always_on\n---/);
-    // The first turn of a fresh conversation carries the autonomy briefing, like Claude's SessionStart hook.
+    // The session's model by its slug (the thinking level in it), as the session lists them.
+    expect(
+      s
+        .reports()
+        .filter((r) => r.method === "session/set_model")
+        .map((r) => r.params.modelId),
+    ).toEqual(["gemini-4-neon-high"]);
+    expect(s.sessions()).toHaveLength(1); // the model list came with the session: no `agy models` beside it
+    // The first turn of a fresh session carries the autonomy briefing, like Claude's SessionStart hook.
     expect(s.reports().find((r) => r.prompt)?.prompt).toMatch(/<system-reminder>[\s\S]*fix tests$/);
+    expect(
+      s.transport
+        .of("agent_commands")
+        .at(-1)
+        ?.commands.map((c: { name: string }) => c.name),
+    ).toEqual(["review"]);
 
     const normalize = createNormalizer();
     const raws = s.transport.events().map((e) => e.raw);
     const bodies = raws.flatMap((raw) => normalize(raw)).flatMap((n) => (n.kind === "event" ? [n.body] : []));
     const types = bodies.map((b) => b.type);
     expect(types).toEqual(expect.arrayContaining(["assistant_delta", "assistant_message", "tool_use", "tool_result", "turn_complete"]));
-    // A call agy announced before its parameters shows once, with them (an early empty one used to stick as a blank "Used" row).
+    // A call agy announced before its input shows once, with it.
     expect(bodies.filter((b) => b.type === "tool_use").map((b) => (b as { summary: string }).summary)).toEqual(["echo hi"]);
     expect(JSON.stringify(raws)).toContain("Done: fix tests");
     expect(s.logs.join(" ")).not.toContain("agy-subscription-secret");
   });
 
-  it("interrupts with SIGINT and goes on in the same conversation", async () => {
+  it("steers a running turn, cancels one with session/cancel and goes on in the same process", async () => {
     const s = await setup({ FAKE_AGY_WAIT: "1" });
     await waitFor(() => s.transport.of("ready")[0], "ready");
     s.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "long task" } }]);
     await waitFor(() => s.reports().some((r) => r.prompt), "turn started");
+    s.transport.emit([{ cid: "m2", frame: { t: "user_message", id: "m2", text: "also the docs" } }]);
+    await waitFor(() => results(s.transport)[0], "steered turn");
+    expect(s.reports().find((r) => r.steer)?.steer).toBe("also the docs");
+    expect(results(s.transport)).toHaveLength(1); // one turn, not a second one for the steer
+
+    s.transport.emit([{ cid: "m3", frame: { t: "user_message", id: "m3", text: "long task" } }]);
+    await waitFor(() => s.reports().filter((r) => r.prompt).length >= 3, "second turn started");
     s.transport.emit([{ cid: "i1", frame: { t: "interrupt" } }]);
     await waitFor(() => results(s.transport).some((e) => (e.raw as { result?: string }).result === "interrupted"), "interrupted turn");
-    await waitFor(() => s.sessions().length >= 2, "restarted agy");
-    expect(s.sessions()[1].args).toEqual(expect.arrayContaining(["--conversation", "conv_fake"]));
-    s.transport.emit([{ cid: "m2", frame: { t: "user_message", id: "m2", text: "again" } }]);
-    await waitFor(() => results(s.transport).some((e) => !(e.raw as { is_error?: boolean }).is_error), "turn after the interrupt");
+    expect(s.reports().some((r) => r.method === "session/cancel")).toBe(true);
+    s.transport.emit([{ cid: "m4", frame: { t: "user_message", id: "m4", text: "again" } }]);
+    await waitFor(() => results(s.transport).filter((e) => !(e.raw as { is_error?: boolean }).is_error).length >= 2, "turn after the interrupt");
+    expect(s.sessions()).toHaveLength(1);
     expect(s.transport.of("agent_exited")).toHaveLength(0);
   });
 
-  it("goes on after an interrupt that ends the turn late without exiting", async () => {
-    const s = await setup({ FAKE_AGY_WAIT: "1", FAKE_AGY_SLOW_INTERRUPT: "4000" });
-    await waitFor(() => s.transport.of("ready")[0], "ready");
-    s.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "long task" } }]);
-    await waitFor(() => s.reports().some((r) => r.prompt), "turn started");
-    s.transport.emit([{ cid: "i1", frame: { t: "interrupt" } }]);
-    await waitFor(() => results(s.transport).length > 0, "interrupted turn", 8000);
-    s.transport.emit([{ cid: "m2", frame: { t: "user_message", id: "m2", text: "again" } }]);
-    await waitFor(() => results(s.transport).some((e) => !(e.raw as { is_error?: boolean }).is_error), "turn after the interrupt", 8000);
-    expect(s.sessions()).toHaveLength(1); // the same agy process: SIGINT only cancelled the turn
-  }, 20_000);
+  it("resumes a saved session without a new briefing, and starts a briefed one when agy no longer has it", async () => {
+    const saved = await setup({}, "conv_saved");
+    await waitFor(() => saved.transport.of("ready")[0], "ready");
+    saved.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "next step" } }]);
+    await waitFor(() => results(saved.transport)[0], "resumed turn");
+    expect(
+      saved
+        .reports()
+        .filter((r) => r.method)
+        .map((r) => r.method)[0],
+    ).toBe("session/resume");
+    expect(saved.reports().find((r) => r.prompt)?.prompt).toBe("next step");
+
+    const gone = await setup({}, "conv_gone");
+    await waitFor(() => gone.transport.of("ready")[0], "ready");
+    gone.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "next step" } }]);
+    await waitFor(() => results(gone.transport)[0], "new turn");
+    expect(
+      gone
+        .reports()
+        .filter((r) => ["session/resume", "session/new"].includes(r.method))
+        .map((r) => r.method),
+    ).toEqual(["session/resume", "session/new"]);
+    expect(gone.reports().find((r) => r.prompt)?.prompt).toMatch(/<system-reminder>[\s\S]*next step$/);
+  });
+
+  it("says Antigravity is not signed in when agy has no sign-in", async () => {
+    const s = await setup({ ANTIGRAVITY_OAUTH_TOKEN: "" });
+    await waitFor(() => s.transport.of("codex_issue")[0], "sign-in issue");
+    expect(s.transport.of("codex_issue")[0].message).toMatch(/not signed in/);
+  });
 });

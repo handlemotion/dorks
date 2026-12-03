@@ -254,7 +254,8 @@ these calls in [`apps/cloud/src/runtime/bridge.ts`](../apps/cloud/src/runtime/br
 ### Agents
 
 Every agent speaks Claude Code's stream-json to the bridge's core; the other adapters translate (`infra/bridge/src/codex.ts`, `opencode.ts`,
-`antigravity.ts`). Codex runs as `codex app-server` (JSON-RPC on stdio), one thread per dork:
+`antigravity.ts`, `devin.ts`). Antigravity and Devin run as their CLIs' Agent Client Protocol servers (`agy acp`, `devin acp`; `acp.ts`):
+`session/prompt` per turn, a second one to steer, `session/cancel` to stop. Codex runs as `codex app-server` (JSON-RPC on stdio), one thread per dork:
 
 | | Claude Code | Codex |
 |---|---|---|

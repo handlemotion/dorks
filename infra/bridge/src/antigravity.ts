@@ -1,9 +1,12 @@
+import { agentCommand, MAX_AGENT_COMMANDS } from "@dorks/shared";
 import { execFile, execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { accessSync, chmodSync, chownSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { AgentProcess, plainModels, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
+import { AcpConnection, AcpError } from "./acp";
+import { plainModels, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
+import { userContent } from "./claude";
 import { obj, parseLine, str as text, type Json } from "./json";
 import { errTag, type Log } from "./redact";
 import { asIdentity, type Identity } from "./runas";
@@ -12,9 +15,9 @@ import { systemReminder, TurnRunner } from "./turn-runner";
 
 /** A model slug as `agy models` lists it (`gemini-4-neon-high`, `gemini-3.8-flash-medium`). */
 const SLUG = /^[a-zA-Z0-9._:-]{1,64}$/;
-/** The secrets that sign agy in (docs/env.md): the subscription's token file, or a Gemini API key. */
+/** The secrets that sign agy in (docs/env.md): the person's own Google sign-in (agy's token file), or a Gemini API key. */
 export const ANTIGRAVITY_TOKEN_VAR = "ANTIGRAVITY_OAUTH_TOKEN";
-const AUTH_FAILURE = /authentication required|not (signed|logged) in|sign[- ]in|unauthenticated|401|login/i;
+const AUTH_FAILURE = /authentication required|not (signed|logged) in|sign[- ]in|unauthenticated|\b401\b|login/i;
 
 /** `${NAME}` references (Claude Code's config form) resolved from the agent's env: agy's mcp_config.json has no interpolation. */
 const resolveRefs = (v: string, env: NodeJS.ProcessEnv) => v.replace(/\$\{([A-Z0-9_]+)\}/g, (_m, name: string) => env[name] ?? "");
@@ -32,21 +35,12 @@ export function antigravityMcpServers(o: { self: [string, string]; sock: string;
   return servers;
 }
 
-/** argv for agy's streaming headless mode: prompts as JSON lines on stdin, events as JSON lines on stdout, one process for the session. */
-export function antigravityArgs(o: { model?: string; resumeSessionId: string | null }): string[] {
-  return [
-    "--input-format",
-    "stream-json",
-    "--output-format",
-    "stream-json",
-    // Nobody can answer a permission prompt in an unattended box (the Claude equivalent is bypassPermissions).
-    "--dangerously-skip-permissions",
-    "--print-timeout",
-    "0s",
-    ...(o.model ? ["--model", o.model] : []),
-    ...(o.resumeSessionId ? ["--conversation", o.resumeSessionId] : []),
-  ];
-}
+/**
+ * argv for agy's Agent Client Protocol server (`agy acp`, antigravity.google/docs/cli/acp): the unmodified CLI behind JSON-RPC on
+ * stdio, the way an editor runs it. Nobody can answer a permission prompt in an unattended box (the Claude equivalent is
+ * bypassPermissions), so tools run without one, as agy's own flag allows.
+ */
+export const ANTIGRAVITY_ACP_ARGS = ["acp", "--dangerously-skip-permissions"];
 
 /** `agy models`: `<slug>\t<label>` per line when piped (1.5.14), `<slug>   <label>` in a terminal. */
 export function parseModels(out: string): { model: string; name: string }[] {
@@ -106,23 +100,45 @@ export function antigravityToolCall(id: string, name: string, params: Json): Too
   return { id, ...(mapped ?? tool.other(name, toolSummary(params))) };
 }
 
-const CAPABILITIES: AgentCapabilities = { images: false, steering: false, verifyGate: false };
+const CAPABILITIES: AgentCapabilities = { images: true, steering: true, verifyGate: false };
+const EFFORT_SUFFIX = /^(.+)-(minimal|low|medium|high|xhigh|max)$/;
+/** agy reports a failed model call (a bad key, a used-up plan) as answer text and still ends the turn with `end_turn`. */
+const EXECUTOR_ERROR = /⚠ agent executor error:\s*(.*)/;
+const BAD_KEY = /API key not valid|API_KEY_INVALID|UNAUTHENTICATED|PERMISSION_DENIED/i;
+const array = (value: unknown) => (Array.isArray(value) ? value.map(obj) : []);
+const textBlock = (t: string) => ({ type: "text", text: t });
+/** A steer's own reply may come apart from the turn's: once the turn's reply is in, the turn ends after this at the latest. */
+const STEER_SETTLE_MS = 10_000;
+/** agy ends a cancelled turn with a `cancelled` reply; one that never comes still frees the session after this. */
+const CANCEL_SETTLE_MS = 15_000;
+
+/** A config option's values, flattened from ACP's groups (`{group, options: [...]}`). */
+const optionValues = (option: Json | undefined) =>
+  array(option?.options)
+    .flatMap((o) => (Array.isArray(o.options) ? array(o.options) : [o]))
+    .map((o) => ({ value: text(o.value), name: text(o.name) }));
 
 /**
- * The Antigravity CLI (`agy`, Google's Gemini agent), in its streaming headless mode. agy keeps its conversations on disk
- * (`~/.gemini/antigravity-cli`), so a restart resumes with `--conversation`.
+ * The Antigravity CLI (`agy`, Google's Gemini agent) over its Agent Client Protocol server (`agy acp`): one session per dork, which
+ * agy keeps on disk (`~/.gemini/antigravity-cli`), so a restart resumes it. Turns are `session/prompt`, a message sent mid-turn
+ * steers the running turn (a second prompt, as agy documents), an interrupt is `session/cancel`.
  */
 export class AntigravityAgent extends TurnRunner {
-  private respawning = false;
-  /** agy announces the conversation (`init`) before it reads a prompt: the first turn waits for it, to know whether it resumed. */
-  private initSeen = false;
-  private turnsDone = 0;
-  /** Streamed answer text by step, until the step is DONE and the whole text is sent as one assistant message. */
-  private texts = new Map<string, string>();
-  private shown = new Set<string>();
+  private connection?: AcpConnection;
   private home: string;
   /** The agy binary in use: `agy` from PATH, or the one installed into this box (ensureAgy). */
   private bin = "agy";
+  /** The account's model slugs (with their effort, `gemini-4-neon-high`), for naming the pair the session options report. */
+  private slugs: string[] = [];
+  private sent = false;
+  private prompts = 0;
+  private turnNumber = 0;
+  private interrupted = false;
+  private result: { reason: string; error?: unknown } | null = null;
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Streamed answer text until a tool call or the turn's end shows it as one assistant message. */
+  private message: { id: string; text: string } | null = null;
+  private tools = new Map<string, Json>();
 
   constructor(ctx: AgentContext) {
     super(ctx, "Antigravity", CAPABILITIES);
@@ -134,15 +150,26 @@ export class AntigravityAgent extends TurnRunner {
     } catch (e) {
       ctx.log("antigravity: could not prepare its config:", errTag(e));
     }
-    void this.start();
+    void this.open().catch((e: unknown) => {
+      if (!this.alive) return;
+      ctx.log("antigravity: could not open its ACP session:", errTag(e));
+      if (e instanceof Error && AUTH_FAILURE.test(e.message)) this.authIssue();
+      this.exit({ code: null, pending: this.pending() });
+      void this.connection?.process.stop(1_000);
+    });
   }
 
   private get local() {
     return this.ctx.bridge.local;
   }
 
-  /** agy, installed first when the image lacks it (a build made before Antigravity), then the session and the model list. */
-  private async start() {
+  /** A cloud session signed in with a Gemini API key rather than a person's Google sign-in. */
+  private get usesApiKey() {
+    return !this.local && !this.ctx.env[ANTIGRAVITY_TOKEN_VAR]?.trim() && !!this.ctx.env.GEMINI_API_KEY;
+  }
+
+  /** agy (installed first when the image lacks it), its ACP server, the session (resumed when it can be), then the model list. */
+  private async open() {
     try {
       this.bin = await ensureAgy(this.ctx.env, this.ctx.log);
     } catch (e) {
@@ -150,9 +177,110 @@ export class AntigravityAgent extends TurnRunner {
       this.ctx.host.onIssue("This sandbox has no Antigravity CLI and it could not be installed. Rebuild this machine's build (Builds), or start the session on the base machine.");
       return this.exit({ code: null, stderrTail: `agy is not installed (${errTag(e)})`, pending: this.pending() });
     }
-    if (this.stopping) return;
-    this.spawn();
-    void this.listModels();
+    if (!this.alive) return;
+    const connection = new AcpConnection(
+      this.ctx,
+      this.bin,
+      ANTIGRAVITY_ACP_ARGS,
+      this.childEnv(),
+      (params) => this.update(params),
+      (code) => this.closed(connection, code),
+      { name: "Antigravity", permissions: "allow" },
+    );
+    this.connection = connection;
+    this.proc = connection.process;
+    const init = await connection.initialize();
+    if (init.protocolVersion !== 1) throw new Error("Antigravity did not negotiate ACP v1");
+    const caps = obj(init.agentCapabilities);
+    const session = await this.withSignIn(() => this.openSession(connection, obj(caps.sessionCapabilities), caps.loadSession === true));
+    if (!this.alive) return;
+    // The account's models, as the session lists them (`agy models`' slugs), else from `agy models` beside it. Best effort.
+    const listed = array(obj(session.models).availableModels).map((m) => ({ model: text(m.modelId), name: text(m.name).slice(0, 80) || text(m.modelId) }));
+    if (listed.length) this.showModels(listed);
+    else void this.listModels();
+    const model = await this.chooseModel(connection, session).catch((e: unknown) => {
+      this.ctx.log("antigravity: could not choose the model:", errTag(e));
+      return undefined;
+    });
+    this.out.init(this.sessionId, model);
+    this.markReady();
+    void this.pump();
+  }
+
+  /**
+   * A request that needs agy signed in. Without the subscription's token file but with a Gemini API key, agy is asked to use the key
+   * (its `gemini-api-key` method reads GEMINI_API_KEY from its environment) and the request is tried once more.
+   */
+  private async withSignIn<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (e) {
+      if (!(e instanceof AcpError) || !AUTH_FAILURE.test(e.message) || !this.usesApiKey) throw e;
+      await this.connection!.request("authenticate", { methodId: "gemini-api-key" });
+      return run();
+    }
+  }
+
+  /** The dork's session: resumed (no replay) or loaded when it has one and agy still has it, else a new one, which gets the briefing. */
+  private async openSession(connection: AcpConnection, caps: Json, canLoad: boolean): Promise<Json> {
+    const args = { cwd: this.ctx.cwd, mcpServers: [] }; // MCP servers are agy's own config (prepareHome), like its terminal reads
+    const resume = this.ctx.resumeSessionId;
+    const method = caps.resume ? "session/resume" : canLoad || caps.load ? "session/load" : null;
+    if (resume && method) {
+      try {
+        const session = await connection.request(method, { ...args, sessionId: resume }, 60_000);
+        this.sessionId = text(session.sessionId) || resume;
+        return session;
+      } catch (e) {
+        if (e instanceof AcpError && AUTH_FAILURE.test(e.message)) throw e;
+        this.ctx.log(`antigravity: could not reopen its session (${method}), starting a new one:`, errTag(e));
+      }
+    }
+    const session = await connection.request("session/new", args, 60_000);
+    this.sessionId = text(session.sessionId);
+    if (!this.sessionId) throw new Error("Antigravity did not return a session id");
+    this.briefed = false;
+    return session;
+  }
+
+  /**
+   * The session's model: Dorks names it by `agy models`' slug, which carries the thinking level (`gemini-4-neon-high`). agy's ACP
+   * server lists those slugs (`models`, set with `session/set_model`) and also offers the model and the thinking level as two
+   * session options, the fallback. Resolves to the model the session runs.
+   */
+  private async chooseModel(connection: AcpConnection, session: Json): Promise<string | undefined> {
+    const models = obj(session.models);
+    const want = this.ctx.configure.model;
+    if (want && array(models.availableModels).some((m) => text(m.modelId) === want)) {
+      await connection.request("session/set_model", { sessionId: this.sessionId, modelId: want });
+      return want;
+    }
+    let options = array(session.configOptions);
+    const modelOption = options.find((o) => o.category === "model" || o.id === "model");
+    const effortOption = options.find((o) => o.category === "thought_level" || o.id === "thought_level");
+    const set = async (option: Json | undefined, value: string) => {
+      if (!option || !optionValues(option).some((v) => v.value === value)) return false;
+      const r = await connection.request("session/set_config_option", { sessionId: this.sessionId, configId: text(option.id), value });
+      if (Array.isArray(r.configOptions)) options = array(r.configOptions);
+      return true;
+    };
+    if (want && !(await set(modelOption, want))) {
+      const m = EFFORT_SUFFIX.exec(want);
+      const effort = m && optionValues(effortOption).find((v) => v.value.toLowerCase() === m[2] || v.name.toLowerCase() === m[2]);
+      if (m && (await set(modelOption, m[1]!))) {
+        if (effort) await set(effortOption, effort.value);
+      } else this.ctx.log("antigravity: the session's model is not on offer, keeping agy's default");
+    }
+    return this.currentModel(options) ?? (text(models.currentModelId) || want || undefined);
+  }
+
+  /** The model the options say the session runs, as `agy models` names it when it lists the pair. */
+  private currentModel(options: Json[]): string | undefined {
+    const model = text(options.find((o) => o.category === "model" || o.id === "model")?.currentValue);
+    if (!model) return undefined;
+    const effort = text(options.find((o) => o.category === "thought_level" || o.id === "thought_level")?.currentValue).toLowerCase();
+    const slug = effort ? `${model}-${effort}` : "";
+    return slug && this.slugs.includes(slug) ? slug : model;
   }
 
   /** The agent user's files, created (or merged into) before agy starts. All of them stay in that user's home. */
@@ -163,7 +291,7 @@ export class AntigravityAgent extends TurnRunner {
     this.ensureDir(join(config, "rules"));
     const env = this.ctx.env;
     const token = this.local ? undefined : env[ANTIGRAVITY_TOKEN_VAR]?.trim();
-    // The subscription: agy keeps its sign-in in this file when no keyring is reachable (a sandbox has none).
+    // The person's own sign-in: agy keeps it in this file when no keyring is reachable (a sandbox has none), and only agy reads it.
     if (token) this.writeOwned(join(cli, "antigravity-oauth-token"), decodeToken(token), 0o600);
     const settingsFile = join(cli, "settings.json");
     const settings = { ...readJson(settingsFile) };
@@ -209,7 +337,7 @@ export class AntigravityAgent extends TurnRunner {
 
   private childEnv(): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...this.ctx.env };
-    delete env[ANTIGRAVITY_TOKEN_VAR]; // written to the token file; the agent's shell has no use for it
+    delete env[ANTIGRAVITY_TOKEN_VAR]; // written to agy's own token file; the agent's shell never sees it
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
     // No keyring in a sandbox: an unreachable bus makes agy use its token file at once instead of trying one. On the owner's computer
     // the keyring may hold their own sign-in.
@@ -217,40 +345,17 @@ export class AntigravityAgent extends TurnRunner {
     return env;
   }
 
-  private spawn() {
-    const proc: AgentProcess = new AgentProcess({
-      name: "Antigravity",
-      bin: this.bin,
-      args: antigravityArgs({ model: this.ctx.configure.model, resumeSessionId: this.sessionId }),
-      cwd: this.ctx.cwd,
-      env: this.childEnv(),
-      runAs: this.ctx.runAs,
-      log: this.ctx.log,
-      onLine: (l) => {
-        const e = parseLine(l.trim());
-        if (e) this.event(e); // anything else is arbitrary CLI output
-      },
-      onClose: (code) => this.closed(proc, code),
-    });
-    this.proc = proc;
-    this.initSeen = false;
-    // Never wait on it forever: an agy that says nothing still gets the turn (its exit is reported as usual).
-    setTimeout(() => {
-      if (this.proc === proc && !this.initSeen) {
-        this.initSeen = true;
-        void this.pump();
-      }
-    }, 20_000).unref();
-    // agy reads prompts as soon as it starts: the bridge can send at once, as with Claude Code.
-    if (!this.ready) this.markReady();
-    void this.pump();
-  }
-
   /** The models this account can use (`agy models`), for the thread's model menu. Best effort. */
   private async listModels() {
     const out = await this.run(["models"], 30_000).catch(() => "");
     const models = parseModels(out);
-    if (models.length) this.ctx.host.control(plainModels(models));
+    if (models.length) this.showModels(models);
+  }
+
+  private showModels(models: { model: string; name: string }[]) {
+    const clean = models.filter((m) => SLUG.test(m.model)).slice(0, 100);
+    this.slugs = clean.map((m) => m.model);
+    if (clean.length) this.ctx.host.control(plainModels(clean));
   }
 
   /** A separate agy command as the agent user (models, the title turn). Resolves to its stdout. */
@@ -261,104 +366,194 @@ export class AntigravityAgent extends TurnRunner {
     );
   }
 
-  private event(e: Json) {
-    switch (e.event) {
-      case "init": {
-        const id = text(e.conversation_id);
-        // agy starts a new conversation, without an error, when the one to resume is gone (a box recreated without its disk): brief it.
-        if (id && this.ctx.resumeSessionId && id !== this.ctx.resumeSessionId && this.turnsDone === 0) this.briefed = false;
-        if (id) this.sessionId = id;
-        this.out.init(this.sessionId, text(obj(e.init).model) || undefined);
-        this.initSeen = true;
-        void this.pump();
-        return;
-      }
-      case "step_update":
-        return this.step(obj(e.step_update));
-      case "result":
-        return this.result(obj(e.result));
-    }
-  }
-
-  private step(s: Json) {
-    const conversation = text(s.conversation_id);
-    if (conversation && !this.sessionId) this.sessionId = conversation;
-    const id = `${conversation || this.sessionId}:${String(s.step_index)}`;
-    const done = s.state === "DONE";
-    if (s.step_type === "agent_response") {
-      const delta = text(s.text_delta);
-      if (delta) {
-        if (!this.texts.has(id)) this.out.messageStart(id);
-        this.texts.set(id, (this.texts.get(id) ?? "") + delta);
-        this.out.delta(delta);
-      }
-      if (done) this.showText(id);
-      return;
-    }
-    if (s.step_type === "tool" || s.tool_info || s.subagent_info) this.tool(id, s, done);
-  }
-
-  private showText(id: string) {
-    const body = this.texts.get(id);
-    this.texts.delete(id);
-    if (!body?.trim() || this.shown.has(id)) return;
-    this.shown.add(id);
-    this.out.text(id, body);
-  }
-
-  private tool(id: string, s: Json, done: boolean) {
-    const info = obj(s.tool_info);
-    const name = text(info.name) || text(s.tool_name) || (s.subagent_info ? "invoke_subagent" : "tool");
-    const params = obj(info.parameters);
-    // agy announces a call before its parameters are in (the model is still writing it): the call waits until they say what it does,
-    // or until the step ends, so it is never shown (and kept) with an empty input.
-    if (!this.shown.has(id) && !done && !toolSummary(params)) return;
-    if (!this.shown.has(id)) {
-      this.shown.add(id);
-      this.out.toolUse(antigravityToolCall(id, name, params));
-    }
-    if (!done || this.shown.has(`${id}:done`)) return;
-    this.shown.add(`${id}:done`);
-    const error = obj(info.error);
-    const failed = !!(text(error.message) || text(error.type));
-    this.out.toolResult(id, failed, text(info.output) || text(error.message) || (s.subagent_info ? "subagents started" : ""));
-    if (name === "run_command" && !failed) this.ctx.host.onShell(text(params.CommandLine), text(info.output));
-  }
-
-  /** A turn's `result`: shows any text the stream left open, then ends the turn. */
-  private result(r: Json) {
-    for (const id of [...this.texts.keys()]) this.showText(id);
-    const id = text(r.conversation_id);
-    if (id) this.sessionId = id;
-    const status = text(r.status);
-    const failed = status !== "SUCCESS";
-    const error = text(r.error) || (status === "INTERRUPTED" || status === "CANCELED" ? "interrupted" : status ? `Antigravity ended the turn: ${status}` : "");
-    if (failed && AUTH_FAILURE.test(error)) this.authIssue();
-    if (!failed) this.turnsDone++;
-    void this.endTurn({ failed, text: failed ? error : "completed" });
-  }
-
   private authIssue() {
     this.ctx.host.onIssue(
       this.local
         ? "Antigravity is not signed in on this computer. Run `agy` in a terminal and sign in with Google, then send a message to retry."
-        : `Antigravity is not signed in. Save your Antigravity sign-in as the shared secret ${ANTIGRAVITY_TOKEN_VAR} (or a Gemini API key as GEMINI_API_KEY), then send a message to retry.`,
+        : "Antigravity is not signed in. Sign in with Google in Settings › AI accounts of your personal workspace (or save a Gemini API key as GEMINI_API_KEY), then send a message to retry.",
     );
   }
 
-  protected canStart() {
-    return this.ready && this.initSeen && !this.respawning;
+  // ------------------------------------------------------------------ turns
+
+  private async input(message: string, briefing: string | null) {
+    const content = await userContent(briefing ? `${systemReminder(briefing)}\n\n${message}` : message, (id) => this.ctx.backend.getImage(id));
+    if (typeof content === "string") return [textBlock(content)];
+    return content.map((value) => {
+      const block = obj(value);
+      const source = obj(block.source);
+      return block.type === "image" ? { type: "image", data: text(source.data), mimeType: text(source.media_type) } : textBlock(text(block.text));
+    });
   }
 
   protected async startTurn(message: string, briefing: string | null) {
-    try {
-      await this.proc!.write({ event: "user", message: { content: briefing ? `${systemReminder(briefing)}\n\n${message}` : message } });
-    } catch (e) {
-      this.ctx.log("antigravity: could not send the turn:", errTag(e));
+    this.interrupted = false;
+    this.turnNumber++;
+    const prompt = await this.input(message, briefing);
+    if (!this.alive) return;
+    if (this.interrupted) return void this.endTurn({ failed: true, text: "interrupted" });
+    this.sent = true;
+    await this.prompt(prompt, false);
+  }
+
+  /** A message sent mid-turn: agy folds a prompt sent during a running turn into that turn. */
+  protected async steer(message: string) {
+    if (!this.sent || this.interrupted) return false;
+    const turn = this.turnNumber;
+    const prompt = await this.input(message, null);
+    if (!this.sent || this.turnNumber !== turn || this.interrupted) return false;
+    await this.prompt(prompt, true);
+    return true;
+  }
+
+  private async prompt(prompt: Json[], steering: boolean) {
+    const turn = this.turnNumber;
+    this.prompts++;
+    const { written, response } = this.connection!.begin("session/prompt", { sessionId: this.sessionId, prompt });
+    void response.then(
+      (r) => this.promptEnded(turn, text(r.stopReason)),
+      (e: unknown) => this.promptEnded(turn, "", e),
+    );
+    // The reply waits for the whole turn: await only the write, so steers and an interrupt can follow.
+    if (steering) await written;
+    else await written.catch(() => {}); // the reply's handler ends the turn
+  }
+
+  private promptEnded(turn: number, reason: string, error?: unknown) {
+    if (turn !== this.turnNumber || !this.sent) return; // a reply for a turn already ended
+    if (!this.result || error !== undefined) this.result = { reason, error };
+    if (--this.prompts > 0) {
+      this.settleTimer ??= setTimeout(() => this.endPrompts(turn), STEER_SETTLE_MS);
+      return;
+    }
+    this.endPrompts(turn);
+  }
+
+  /** Ends the turn on the reply kept for it (a steer's reply that never came is not waited for). */
+  private endPrompts(turn: number) {
+    if (turn !== this.turnNumber || !this.sent || !this.result) return;
+    const result = this.result;
+    this.result = null;
+    this.finish(result.reason, result.error);
+  }
+
+  protected async stopTurn() {
+    if (this.current === null) return;
+    this.interrupted = true;
+    if (!this.sent) return; // startTurn sees it before the prompt goes out
+    const turn = this.turnNumber;
+    await this.connection?.send("session/cancel", { sessionId: this.sessionId }).catch(() => {});
+    setTimeout(() => {
+      if (this.sent && this.turnNumber === turn) {
+        this.prompts = 0;
+        this.result = null;
+        this.finish("cancelled");
+      }
+    }, CANCEL_SETTLE_MS).unref();
+  }
+
+  private finish(reason: string, error?: unknown) {
+    clearTimeout(this.settleTimer);
+    this.settleTimer = undefined;
+    this.sent = false;
+    this.prompts = 0;
+    this.flushText();
+    this.tools.clear();
+    if (!this.alive) return;
+    if (this.interrupted || reason === "cancelled") return void this.endTurn({ failed: true, text: "interrupted" });
+    const executor = EXECUTOR_ERROR.exec(this.out.lastText)?.[1];
+    if (executor && reason === "end_turn") {
+      const message = this.ctx.redactor.scrub(executor).slice(0, 300);
+      if (BAD_KEY.test(message) && this.usesApiKey) this.ctx.host.onIssue("Google refused the Gemini API key (GEMINI_API_KEY). Save a valid key, then send a message to retry.");
+      else if (AUTH_FAILURE.test(message) || BAD_KEY.test(message)) this.authIssue();
+      return void this.endTurn({ failed: true, text: `Antigravity could not run the turn: ${message}` });
+    }
+    if (error) {
+      const message = error instanceof Error ? this.ctx.redactor.scrub(error.message) : "";
+      if (AUTH_FAILURE.test(message)) this.authIssue();
+      return void this.endTurn({ failed: true, text: message || "Antigravity could not run the turn" });
+    }
+    void this.endTurn({ failed: reason !== "end_turn", text: reason === "end_turn" ? "completed" : `Antigravity ended the turn: ${reason || "no reason"}` });
+  }
+
+  private update(params: Json) {
+    if (this.sessionId && params.sessionId !== this.sessionId) return;
+    const update = obj(params.update);
+    if (update.sessionUpdate === "available_commands_update") return this.commands(update.availableCommands);
+    if (!this.sent) return; // session/load replays old events, which Dorks already keeps
+    switch (update.sessionUpdate) {
+      case "agent_message_chunk":
+        return this.appendText(text(obj(update.content).text));
+      case "tool_call":
+      case "tool_call_update":
+        return this.toolUpdate(update);
+      case "plan":
+        return this.plan(update.entries);
     }
   }
 
-  /** One turn beside the session (the title), in its own short-lived `agy -p` run. Resolves to the reply, or null. */
+  private appendText(t: string) {
+    if (!t) return;
+    if (!this.message) {
+      this.message = { id: randomUUID(), text: "" };
+      this.out.messageStart(this.message.id);
+    }
+    this.message.text += t;
+    this.out.delta(t);
+  }
+
+  private flushText() {
+    if (!this.message) return;
+    if (this.message.text.trim()) this.out.text(this.message.id, this.message.text);
+    this.message = null;
+  }
+
+  /** A tool call is shown once it is done, with its full input (agy may fill the input in on later updates). */
+  private toolUpdate(update: Json) {
+    const id = text(update.toolCallId);
+    if (!id) return;
+    const previous = this.tools.get(id);
+    if (previous?.status === "completed" || previous?.status === "failed") return;
+    const call = { ...previous, ...update };
+    this.tools.set(id, call);
+    if (call.status !== "completed" && call.status !== "failed") return;
+    this.flushText();
+    const failed = call.status === "failed";
+    const output = array(call.content)
+      .map((c) => text(obj(c.content).text))
+      .filter(Boolean)
+      .join("\n");
+    const mapped = acpToolCall(id, call);
+    this.out.toolUse(mapped);
+    this.out.toolResult(id, failed, output);
+    if (mapped.name === "Bash" && !failed) this.ctx.host.onShell(text(obj(mapped.input).command), output);
+  }
+
+  private plan(entries: unknown) {
+    this.flushText();
+    const id = randomUUID();
+    const todos = array(entries).map((e): Parameters<typeof tool.todos>[0][number] => ({
+      content: text(e.content),
+      status: e.status === "completed" || e.status === "in_progress" ? e.status : "pending",
+    }));
+    this.out.toolUse({ id, ...tool.todos(todos) });
+    this.out.toolResult(id, false, "");
+  }
+
+  /** agy's slash commands and skills, for the composer's menu (sign-in commands left out: the box has no browser). */
+  private commands(value: unknown) {
+    const commands = array(value)
+      .slice(0, MAX_AGENT_COMMANDS)
+      .flatMap((c) => {
+        const name = text(c.name);
+        if (["login", "logout", "auth"].includes(name)) return [];
+        const parsed = agentCommand.safeParse({ name, description: text(c.description).slice(0, 300), argumentHint: text(obj(c.input).hint).slice(0, 200) });
+        return parsed.success ? [parsed.data] : [];
+      });
+    this.ctx.host.control({ t: "agent_commands", commands });
+  }
+
+  /** One turn beside the session (the title), in its own short-lived headless run (`agy -p`). Resolves to the reply, or null. */
   async oneShot(prompt: string, timeoutMs = 45_000): Promise<string | null> {
     const model = this.ctx.configure.model;
     const args = ["-p", prompt, "--output-format", "json", "--disable-slash-commands", ...(model ? ["--model", model] : [])];
@@ -367,39 +562,37 @@ export class AntigravityAgent extends TurnRunner {
     return r.status === "SUCCESS" ? text(r.response) || null : null;
   }
 
-  /**
-   * agy's stream input has no interrupt message (a control request ends the session), so the turn is stopped the way its terminal
-   * does it, with SIGINT. If the CLI exits on it, it is started again on the same conversation; what is sent meanwhile waits for it.
-   */
-  protected async stopTurn() {
-    const proc = this.proc;
-    if (this.current === null || !this.alive || !proc) return;
-    this.respawning = true;
-    proc.kill("SIGINT");
-    // Still running and the turn ended: SIGINT only cancelled the turn. agy may take a while to end it (a tool still finishing), so
-    // keep checking until it does or the process exits (then `closed` restarts it); otherwise the queue would wait forever.
-    const check = () => {
-      if (!this.respawning || this.proc !== proc || !proc.running || this.stopping) return;
-      if (this.current !== null) return void setTimeout(check, 1000).unref();
-      this.respawning = false;
-      void this.pump();
-    };
-    setTimeout(check, 3000).unref();
-  }
-
-  private closed(proc: AgentProcess, code: number | null) {
-    if (proc !== this.proc || this.exited) return;
-    if (this.respawning && !this.stopping) {
-      // An interrupt: the turn is over (said so here if agy did not), and the conversation goes on in a new process.
-      this.respawning = false;
-      this.abortTurn();
-      this.spawn();
-      return;
-    }
-    if (!this.stopping && AUTH_FAILURE.test(this.ctx.redactor.scrub(proc.stderrTail))) this.authIssue();
-    // A missing conversation is never an exit: agy starts a new one (see the init handler).
+  private closed(connection: AcpConnection, code: number | null) {
+    if (connection !== this.connection || this.exited) return;
+    if (!this.stopping && AUTH_FAILURE.test(this.ctx.redactor.scrub(connection.process.stderrTail))) this.authIssue();
     this.exitWith(code);
   }
+}
+
+/** An ACP tool call in Claude Code's vocabulary: an edit from its diff, agy's own tool from its raw input, else by its kind. */
+export function acpToolCall(id: string, call: Json): ToolCall {
+  const input = obj(call.rawInput);
+  const title = text(call.title);
+  const diff = array(call.content).find((c) => c.type === "diff");
+  if (diff) {
+    const path = text(diff.path);
+    return { id, ...(diff.oldText == null ? tool.write(path, text(diff.newText)) : tool.edit(path, text(diff.oldText), text(diff.newText))) };
+  }
+  const named = Object.keys(TOOLS).find((n) => n === text(input.tool_name) || n === text(obj(call._meta).toolName));
+  if (named) return antigravityToolCall(id, named, input);
+  const path = text(array(call.locations)[0]?.path);
+  const first = (...keys: string[]) => keys.map((k) => text(input[k])).find(Boolean) ?? "";
+  switch (call.kind) {
+    case "execute":
+      return { id, ...tool.shell(first("CommandLine", "command", "cmd") || title) };
+    case "read":
+      return { id, ...tool.read(path || first("AbsolutePath", "path", "file") || title) };
+    case "search":
+      return { id, ...tool.grep(first("Query", "query", "Pattern", "pattern") || title, first("SearchPath", "SearchDirectory", "path") || undefined) };
+    case "fetch":
+      return { id, ...tool.webFetch(first("Url", "url", "Uri") || title) };
+  }
+  return { id, ...tool.other(title || "Antigravity tool", toolSummary(input)) };
 }
 
 export const antigravity: AgentProvider = { capabilities: CAPABILITIES, create: (ctx) => new AntigravityAgent(ctx) };

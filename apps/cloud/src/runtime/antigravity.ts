@@ -1,13 +1,17 @@
-// Antigravity (Google's agy CLI) for cloud orgs: the Mac's one-button Google sign-in (handlemotion/dorks apps/server
-// services/antigravitySignIn.ts) adapted to the Worker, which cannot run agy. As on the Mac, Dorks never handles Google's OAuth
-// itself: agy's own sign-in (`agy acp`'s `authenticate`) runs in a short-lived Boat sandbox from the org's base snapshot (it has
+// Antigravity (Google's agy CLI) for cloud workspaces: the Mac's one-button Google sign-in (handlemotion/dorks apps/server
+// services/antigravitySignIn.ts) adapted to the Worker, which cannot run agy. A Google sign-in is one person's Antigravity
+// entitlement, which Antigravity's terms do not let anyone share or pool: it is offered only in a personal workspace, sealed as that
+// workspace's secret, and handed only to that person's Antigravity sessions. A team runs Antigravity on a Gemini API key
+// (GEMINI_API_KEY) instead. As on the Mac, Dorks never handles Google's OAuth itself or calls Google with the token; only the
+// unmodified agy reads it: agy's own sign-in (`agy acp`'s `authenticate`) runs in a short-lived Boat sandbox from the org's base snapshot (it has
 // agy), with the browser opener stubbed so the consent link lands in a file. agy's OAuth client only redirects to a localhost
 // port (Google's installed-app rule), so a callback on dorks.build is not possible: the person's browser ends on a page that
 // cannot load, and they paste its address (the Mac's "Other computer" path, `remote: true` in the view). The Worker relays it to
 // agy's listener inside the sandbox, reads agy's token file and seals it as the org secret ANTIGRAVITY_OAUTH_TOKEN, which every
-// Antigravity session's bridge gets in configure (handlemotion/dorks infra/bridge/src/antigravity.ts). It also lists the models
+// Antigravity session's bridge gets in configure (handlemotion/dorks infra/bridge/src/antigravity.ts, which runs `agy acp`). It also lists the models
 // the account offers (`agy models`), then deletes the sandbox. A sign-in left waiting is removed by the minute cron.
 import { recordCloudSandboxes } from "../cloud-credit/accounts";
+import { personalOwner } from "../github/member";
 import { NO_BASE } from "./baseSnapshot";
 import { grantSandbox } from "../cloud-credit/credit";
 import { buildBoat } from "./buildRuns";
@@ -18,8 +22,10 @@ import { AGY_SLUG, AntigravityError, checkCallback, parseAgyModels } from "./ant
 export { AGY_SLUG, AntigravityError };
 
 export const ANTIGRAVITY_TOKEN = "ANTIGRAVITY_OAUTH_TOKEN";
-/** Org secrets that sign agy in: the Google sign-in's token file, or a Gemini API key (the bridge picks the provider). */
-export const ANTIGRAVITY_SECRETS = [ANTIGRAVITY_TOKEN, "GEMINI_API_KEY"] as const;
+export const GEMINI_API_KEY = "GEMINI_API_KEY";
+/** Org secrets that sign agy in: a personal workspace's Google sign-in (agy's token file), or a Gemini API key (the bridge picks). */
+export const ANTIGRAVITY_SECRETS = [ANTIGRAVITY_TOKEN, GEMINI_API_KEY] as const;
+const PERSONAL_ONLY = "Sign in to Antigravity from your personal workspace: a Google sign-in is one person's and cannot serve a team. A team uses a Gemini API key (GEMINI_API_KEY).";
 
 /** How long a sign-in may wait for the person to approve (agy's own limit on the Mac is 15 minutes). */
 export const SIGN_IN_TTL_MS = 15 * 60_000;
@@ -78,10 +84,20 @@ export async function rememberModels(env: RuntimeEnv, orgId: string, models: unk
     .run();
 }
 
-/** Whether the org can start an Antigravity session: the Google sign-in, or a Gemini API key. */
-export async function antigravityReady(env: RuntimeEnv, orgId: string, names?: string[]) {
-  const have = names ?? (await secretNames(env, orgId).catch((e) => (e instanceof SecretsUnavailable ? [] : Promise.reject(e)))).map((n) => n.name);
-  return have.some((n) => (ANTIGRAVITY_SECRETS as readonly string[]).includes(n));
+/** The workspace's Google sign-in (agy's token file): a personal workspace's only. A team's (saved before) is never used. */
+export async function antigravityToken(env: RuntimeEnv, orgId: string) {
+  return (await personalOwner(env, orgId)) ? getSecret(env, orgId, ANTIGRAVITY_TOKEN) : undefined;
+}
+
+/** Whether the workspace can start an Antigravity session: its owner's Google sign-in (a personal workspace), or a Gemini API key. */
+export async function antigravityReady(env: RuntimeEnv, orgId: string) {
+  const [names, personal] = await Promise.all([secretNames(env, orgId).catch((e) => (e instanceof SecretsUnavailable ? [] : Promise.reject(e))), personalOwner(env, orgId)]);
+  return names.some((n) => n.name === GEMINI_API_KEY || (n.name === ANTIGRAVITY_TOKEN && !!personal));
+}
+
+/** Only the owner of a personal workspace signs Antigravity in, for themselves. */
+async function ownSignIn(env: RuntimeEnv, orgId: string, userId: string) {
+  if ((await personalOwner(env, orgId)) !== userId) throw new AntigravityError(403, "forbidden", PERSONAL_ONLY);
 }
 
 /** The script that runs agy's sign-in in the sandbox: a throwaway home, no keyring (so agy keeps its token file), a stub opener. */
@@ -131,6 +147,7 @@ const fail = async (env: RuntimeEnv, orgId: string, attempt: string, error: stri
  * per org: one already waiting is returned as it is. Takes as long as the sandbox needs to start (seconds to a minute).
  */
 export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string): Promise<SignInView | null> {
+  await ownSignIn(env, orgId, userId);
   if (await getSecret(env, orgId, ANTIGRAVITY_TOKEN)) return null;
   const now = Date.now();
   const current = await rowOf(env, orgId);
@@ -190,6 +207,7 @@ export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string
  * agy's token file as the org secret and the account's models. Null once signed in.
  */
 export async function finishSignIn(env: RuntimeEnv, orgId: string, userId: string, pasted: unknown): Promise<SignInView | null> {
+  await ownSignIn(env, orgId, userId);
   if (typeof pasted !== "string" || !pasted.trim() || pasted.length > 8192) throw new AntigravityError(400, "invalid", "Paste the whole address from the browser’s address bar.");
   const r = await rowOf(env, orgId);
   if (!r || r.state !== "signing_in" || !r.url || !r.sandbox_id || Date.now() - r.started_at > SIGN_IN_TTL_MS)

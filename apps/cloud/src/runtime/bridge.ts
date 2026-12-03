@@ -20,7 +20,7 @@ import { checkHttpProof } from "@dorks/shared";
 import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
 import { DEVIN_CREDENTIALS, devinCredentials } from "./devin";
 import { getSecret, secretNames } from "./secrets";
-import { ANTIGRAVITY_SECRETS, antigravityReady, rememberModels } from "./antigravity";
+import { ANTIGRAVITY_SECRETS, ANTIGRAVITY_TOKEN, antigravityReady, antigravityToken, rememberModels } from "./antigravity";
 import { CODEX_AUTH, codexAuth, CodexError, rememberCodexModels } from "./codex";
 import { mcpServerConfigs } from "./mcp";
 import { CommentError, commentOp } from "./comments";
@@ -234,7 +234,7 @@ async function publish(env: RuntimeEnv, s: SessionRow) {
 }
 
 /** Org secrets that are the runtime's own, never handed to the agent's environment (Codex's saved sign-in holds its refresh token). */
-const NOT_AGENT_ENV = new Set(["BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT", "GITHUB_TOKEN", CODEX_AUTH, DEVIN_CREDENTIALS]);
+const NOT_AGENT_ENV = new Set(["BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT", "GITHUB_TOKEN", CODEX_AUTH, DEVIN_CREDENTIALS, ANTIGRAVITY_TOKEN]);
 /** The org's agent sign-ins, which a local session (on its starter's Mac, with their own logins) never gets. */
 const AGENT_LOGINS = new Set<string>(["CLAUDE_CODE_OAUTH_TOKEN", ...ANTIGRAVITY_SECRETS]);
 /** States in which a bridge may be configured: its box exists and is (coming) up. */
@@ -266,8 +266,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     const provider = row?.provider ?? "claude";
     // A local session (src/runtime/macBox.ts) runs on its starter's Mac: the agent uses the CLI login there, never the org's.
     const local = row?.location === "local";
-    // The agent's sign-in: Claude's token, or for Antigravity the org's Google sign-in (agy's token file) or a Gemini API key,
-    // which reach the bridge with the other org secrets below (handlemotion/dorks infra/bridge/src/antigravity.ts).
+    // The agent's sign-in: Claude's token, or for Antigravity the personal workspace owner's Google sign-in (agy's token file, only
+    // ever to that person's Antigravity sessions) or the org's Gemini API key (handlemotion/dorks infra/bridge/src/antigravity.ts).
     // Codex signs in with a current access token from the org's ChatGPT sign-in (src/runtime/codex.ts), never its refresh token.
     const orgClaude = !local || provider === "claude" ? await getSecret(env, s.org_id, "CLAUDE_CODE_OAUTH_TOKEN") : undefined;
     const claude = local ? undefined : orgClaude;
@@ -279,7 +279,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     } else if (provider === "devin") {
       if (!devin) return fail(412, "onboarding_incomplete", "Connect Devin in Settings › Connections in your personal workspace.");
     } else if (provider === "antigravity") {
-      if (!(await antigravityReady(env, s.org_id))) return fail(412, "onboarding_incomplete", "The team has not connected Antigravity (sign in with Google in Settings)");
+      if (!(await antigravityReady(env, s.org_id)))
+        return fail(412, "onboarding_incomplete", "Antigravity is not connected: sign in with Google in your personal workspace, or save a Gemini API key (GEMINI_API_KEY)");
     } else if (provider === "codex") {
       try {
         codex = await codexAuth(env, s.org_id);
@@ -291,6 +292,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     } else if (!claude) return fail(412, "onboarding_incomplete", "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)");
     // The agent's environment: the Claude token plus the org's other secrets (CLI tokens and the like), never the runtime's own.
     const agentEnv: Record<string, string> = claude ? { CLAUDE_CODE_OAUTH_TOKEN: claude } : {};
+    // A Google sign-in reaches only agy, and only its owner's own Antigravity session: no other agent's environment, no team's session.
+    const agy = !local && provider === "antigravity" ? await antigravityToken(env, s.org_id) : undefined;
+    if (agy) agentEnv[ANTIGRAVITY_TOKEN] = agy;
     for (const { name } of await secretNames(env, s.org_id)) {
       if (NOT_AGENT_ENV.has(name) || name in agentEnv || (local && AGENT_LOGINS.has(name))) continue;
       const value = await getSecret(env, s.org_id, name);

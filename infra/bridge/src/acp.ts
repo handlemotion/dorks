@@ -11,6 +11,9 @@ export class AcpError extends Error {
   }
 }
 
+/** How a permission request the agent still sends is answered: cancelled (the agent's own policy stands), or its allow-once option. */
+export type AcpPermissions = "cancel" | "allow";
+
 /** ACP v1 is bidirectional JSON-RPC over newline-delimited stdio. */
 export class AcpConnection {
   readonly process: AgentProcess;
@@ -24,9 +27,10 @@ export class AcpConnection {
     env: NodeJS.ProcessEnv,
     private update: (params: Json) => void,
     onClose: (code: number | null) => void,
+    private readonly opts: { name: string; permissions: AcpPermissions } = { name: "Devin ACP", permissions: "cancel" },
   ) {
     this.process = new AgentProcess({
-      name: "Devin ACP",
+      name: opts.name,
       bin,
       args,
       cwd: ctx.cwd,
@@ -35,7 +39,7 @@ export class AcpConnection {
       log: ctx.log,
       onLine: (line) => this.receive(parseLine(line) ?? {}),
       onClose: (code) => {
-        for (const resolve of this.pending.values()) resolve({ error: { code: -32000, message: "Devin ACP disconnected" } });
+        for (const resolve of this.pending.values()) resolve({ error: { code: -32000, message: `${opts.name} disconnected` } });
         onClose(code);
       },
     });
@@ -58,7 +62,7 @@ export class AcpConnection {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const reply = new Promise<Json>((resolve, reject) => {
       this.pending.set(id, resolve);
-      if (timeoutMs > 0) timer = setTimeout(() => reject(new Error("Devin ACP request timed out")), timeoutMs);
+      if (timeoutMs > 0) timer = setTimeout(() => reject(new Error(`${this.opts.name} request timed out`)), timeoutMs);
     });
     const written = this.process.write({ jsonrpc: "2.0", id, method, params });
     const response = Promise.all([reply, written])
@@ -74,12 +78,21 @@ export class AcpConnection {
     return { written, response };
   }
 
+  private permission(params: Json): Json {
+    if (this.opts.permissions === "allow") {
+      const options = Array.isArray(params.options) ? params.options.map(obj) : [];
+      const allow = options.find((o) => o.kind === "allow_once") ?? options.find((o) => o.kind === "allow_always");
+      if (allow) return { outcome: "selected", optionId: str(allow.optionId) };
+    }
+    return { outcome: "cancelled" };
+  }
+
   private receive(message: Json) {
     const { id, method } = message;
     if (method === "session/update") return this.update(obj(message.params));
     if (typeof method === "string" && id != null) {
-      // The agent runs its own tools. Respect anything that still asks for permission, including Devin org policies.
-      const reply = method === "session/request_permission" ? { result: { outcome: { outcome: "cancelled" } } } : { error: { code: -32601, message: "Unsupported client method" } };
+      // The agent runs its own tools. A permission request is cancelled (Devin: its org policies stand) or allowed once (an unattended box).
+      const reply = method === "session/request_permission" ? { result: { outcome: this.permission(obj(message.params)) } } : { error: { code: -32601, message: "Unsupported client method" } };
       void this.process.write({ jsonrpc: "2.0", id, ...reply }).catch(() => {});
     } else if (typeof id === "number") {
       this.pending.get(id)?.(message);

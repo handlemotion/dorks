@@ -163,10 +163,15 @@ export interface Settings {
   claudeToken: boolean;
   /** Antigravity is signed in with Google (agy's token, stored encrypted). */
   antigravityToken?: boolean;
+  /**
+   * Antigravity's Google sign-in is offered: a personal workspace, since a sign-in is one person's and Antigravity's terms forbid
+   * sharing it. False in a team, which runs Antigravity on a Gemini API key. Absent: offered.
+   */
+  antigravityAvailable?: boolean;
   /** Devin is offered in a personal workspace. Ready means the workspace has a CLI sign-in saved. */
   devinAvailable?: boolean;
   devinReady?: boolean;
-  /** Antigravity can start: signed in with Google, or a shared secret for it. */
+  /** Antigravity can start: signed in with Google (a personal workspace), or a Gemini API key. */
   antigravityReady?: boolean;
   /** Antigravity's Google sign-in while not signed in; null once it is. */
   antigravitySignIn?: AntigravitySignIn | null;

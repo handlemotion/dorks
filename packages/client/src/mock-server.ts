@@ -373,6 +373,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const settings: Settings = {
     claudeToken: !!opts.configured,
     antigravityToken: false,
+    antigravityAvailable: true,
     devinAvailable: true,
     devinReady: false,
     antigravityReady: false,
