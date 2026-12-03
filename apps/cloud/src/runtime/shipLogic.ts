@@ -136,12 +136,32 @@ const times = (start: string | null | undefined, end: string | null | undefined,
   ...(done && ms(end) !== undefined ? { endedAt: ms(end) } : {}),
 });
 
-/** `id`: the run on the merge commit, kept when a later run that replaced it is shown instead (`via` says which commit it ran). */
-export const runStage = (r: GhRun, id = r.id, via?: string): ShipStage => {
+/**
+ * `id`: the run on the merge commit, kept when a later run that replaced it is shown instead (`via` says which commit it ran).
+ * `jobs`: the run's jobs, which name what it is doing or what failed (`jobLine`).
+ */
+export const runStage = (r: GhRun, id = r.id, via?: string, jobs?: GhJobs): ShipStage => {
   const { state, detail: d } = runState(r.status, r.conclusion);
-  const detail = via ? `with ${short(via)}` : d;
+  const detail = via ? `with ${short(via)}` : ((jobs && jobLine(jobs, state)) ?? d);
   return { id: `run:${id}`, kind: "workflow", name: r.name || "Workflow", state, url: r.html_url, ...(detail ? { detail } : {}), ...times(r.run_started_at, r.updated_at, r.status === "completed") };
 };
+
+const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
+
+/**
+ * What a run is at, for its row: the jobs running, or the ones that failed. A run with one job names its step instead, as the job's
+ * name mostly repeats the workflow's.
+ */
+export function jobLine(jobs: GhJobs, state: ShipStageState): string | undefined {
+  const at = (s: { status: string; conclusion: string | null }) =>
+    state === "running" ? s.status === "in_progress" : state === "failed" && s.status === "completed" && FAILED.has(s.conclusion ?? "");
+  const picked = jobs.jobs.filter(at);
+  if (!picked.length) return undefined;
+  const one = jobs.jobs.length === 1 ? picked[0].steps?.find(at) : undefined;
+  const name = (j: { name: string; conclusion: string | null }) => (j.conclusion === "timed_out" ? `${j.name} (timed out)` : j.name);
+  if (one) return name(one);
+  return picked.length > 1 ? `${name(picked[0])} and ${picked.length - 1} more` : name(picked[0]);
+}
 
 /** Jobs named for migrations, else steps that are: what a merge does to the database, as its own stages. */
 export function migrationStages(runId: number, jobs: GhJobs): ShipStage[] {
@@ -191,7 +211,17 @@ export function capRows(stages: ShipStage[]): ShipStage[] {
   return stages.filter((s) => (s.state !== "passed" && s.state !== "skipped") || room-- > 0);
 }
 
-/** Other apps' check runs (Actions' own are the runs), the newest per name. */
+/** Cloudflare's Workers Builds check, named for the Worker: on the default branch, the build that deploys it. */
+const WORKERS_BUILD = /^Workers Builds: (.+)$/;
+const checkName = (c: GhCheckRuns["check_runs"][number]) => {
+  const worker = c.app?.slug === "cloudflare-workers-and-pages" ? WORKERS_BUILD.exec(c.name)?.[1] : undefined;
+  return worker ? `Deploy ${worker}` : c.name;
+};
+
+/**
+ * Other apps' check runs (Actions' own are the runs), the newest per name. A check created already finished (Cloudflare's) has no
+ * real duration, so it shows none.
+ */
 export function checkStages(checks: GhCheckRuns): ShipStage[] {
   const byName = new Map<string, GhCheckRuns["check_runs"][number]>();
   for (const c of checks.check_runs) if (c.app?.slug !== "github-actions" && (byName.get(c.name)?.id ?? -1) < c.id) byName.set(c.name, c);
@@ -199,7 +229,16 @@ export function checkStages(checks: GhCheckRuns): ShipStage[] {
     [...byName.values()].map((c) => {
       const { state, detail } = runState(c.status, c.conclusion);
       const url = c.details_url || c.html_url;
-      return { id: `check:${c.name}`, kind: "check", name: c.name, state, ...(url ? { url } : {}), ...(detail ? { detail } : {}), ...times(c.started_at, c.completed_at, c.status === "completed") };
+      const timed = !c.started_at || c.started_at !== c.completed_at;
+      return {
+        id: `check:${c.name}`,
+        kind: "check",
+        name: checkName(c),
+        state,
+        ...(url ? { url } : {}),
+        ...(detail ? { detail } : {}),
+        ...(timed ? times(c.started_at, c.completed_at, c.status === "completed") : {}),
+      };
     }),
   );
 }

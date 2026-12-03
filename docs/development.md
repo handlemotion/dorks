@@ -64,7 +64,7 @@ The JS toolchain is [Vite+](https://viteplus.dev) (`vite-plus`, the `vp` CLI): `
 
 Prefer tests that run the real code path over mocks: the companion's tests run its real API on an in-memory database.
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and tests; `desktop.yml` builds the macOS app. It needs no repository secrets, so it runs on forks. The Worker checks also apply the D1 migrations and run HTTP smoke tests against a local Worker.
+The **Checks** workflow (`.github/workflows/ci.yml`) runs lint, typecheck and tests; **Desktop: test build** (`desktop.yml`) builds the macOS app. It needs no repository secrets, so it runs on forks. The Worker checks also apply the D1 migrations and run HTTP smoke tests against a local Worker.
 
 ## Companion code: Effect on Hono
 

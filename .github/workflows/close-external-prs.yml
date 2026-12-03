@@ -1,4 +1,4 @@
-name: Close external pull requests
+name: "Repo: close external PRs"
 
 # The project does not take outside pull requests (CONTRIBUTING.md). This runs on the base repo's workflow definition and never
 # checks out or runs code from the pull request, so it is safe with pull_request_target.

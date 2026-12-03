@@ -1,4 +1,4 @@
-name: CI
+name: Checks
 
 on:
   pull_request:
@@ -15,7 +15,7 @@ concurrency:
 # No repository secrets are needed, so the workflow also passes on forks.
 jobs:
   checks:
-    name: Lint, typecheck and unit tests
+    name: Lint, types and unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -28,15 +28,22 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      - name: Install
+        run: pnpm install --frozen-lockfile
       # The Worker's tsconfig names its generated bindings (gitignored), which `pnpm check` type-aware lint reads.
-      - run: pnpm --filter @dorks/cloud types
-      - run: pnpm check
-      - run: pnpm -r typecheck
-      - run: pnpm -r --if-present test
+      - name: Generate the Worker's binding types
+        run: pnpm --filter @dorks/cloud types
+      - name: Lint and formatting
+        run: pnpm check
+      - name: Typecheck
+        run: pnpm -r typecheck
+      - name: Unit tests
+        run: pnpm -r --if-present test
 
+  # No job or step here is named for migrations: the ship card shows those as what a merge does to the production database
+  # (apps/cloud/src/runtime/shipLogic.ts), and this one only applies them to a throwaway local one.
   cloud-smoke:
-    name: Worker migrations and HTTP smoke
+    name: Worker smoke on a local database
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -54,11 +61,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      - name: Install
+        run: pnpm install --frozen-lockfile
         working-directory: .
-      - run: pnpm run deploy --dry-run
+      - name: Bundle the Worker (dry run)
+        run: pnpm run deploy --dry-run
         working-directory: .
-      - name: Apply migrations to a fresh local D1 database
+      - name: Set up a fresh local D1 database
         run: |
           umask 077
           sed -e "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" \
