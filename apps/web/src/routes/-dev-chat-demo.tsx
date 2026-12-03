@@ -108,7 +108,7 @@ const demoBlocks: Block[] = [
     at: Date.now() - 24 * 60_000,
   },
   { kind: 'turn', id: 'tn1', outcome: 'done', finalId: 'a1', durationMs: 134_000, at: Date.now() - 24 * 60_000 },
-  // A PR event woke the agent after its answer: a second turn in the same group, its answer under the first.
+  // A PR event woke the agent after its answer: a second turn in the same group, interrupted before its final answer.
   {
     kind: 'notice',
     id: 'n1',
@@ -121,12 +121,12 @@ const demoBlocks: Block[] = [
   {
     kind: 'assistant',
     id: 'a1b',
-    final: true,
     text: 'PR #142 is merged. I’ll check the live site once the deploy reaches production.',
     streaming: false,
     at: Date.now() - 21.9 * 60_000,
   },
-  { kind: 'turn', id: 'tn2', outcome: 'done', finalId: 'a1b', durationMs: 4_000, at: Date.now() - 21.9 * 60_000 },
+  { kind: 'tool', id: 't2e', name: 'Bash', summary: 'gh run list --branch main', status: 'ok', at: Date.now() - 21.8 * 60_000 },
+  { kind: 'turn', id: 'tn2', outcome: 'stopped', durationMs: 12_000, at: Date.now() - 21.8 * 60_000 },
   { kind: 'user', id: 'u2', text: 'Please cover the reconnect race with a test before changing the handler.', at: Date.now() - 20 * 60_000 },
   {
     kind: 'tool',
@@ -662,11 +662,7 @@ export function Demo() {
   const send = (message = withReply(reply, text)) => {
     const id = crypto.randomUUID()
     setReply(undefined)
-    setBlocks((current) => [
-      ...current,
-      { kind: 'user', id, text: message, at: Date.now() - 12 * 60_000 },
-      { kind: 'notice', id: `${id}-notice`, level: 'info', text: 'Preview only. No agent is connected.' },
-    ])
+    setBlocks((current) => [...current, { kind: 'user', id, text: message, at: Date.now() }, { kind: 'notice', id: `${id}-notice`, level: 'info', text: 'Preview only. No agent is connected.' }])
     setText('')
     setShowNew(false)
   }
@@ -681,7 +677,11 @@ export function Demo() {
   }
   const stop = () => {
     setStopped(true)
-    setBlocks((current) => [...current, { kind: 'notice', id: crypto.randomUUID(), level: 'info', text: 'Preview agent stopped.' }])
+    setBlocks((current) => {
+      const at = Date.now()
+      const prompt = current.findLast((block) => block.kind === 'user')
+      return [...current, { kind: 'turn', id: crypto.randomUUID(), outcome: 'stopped', durationMs: at - (prompt?.at ?? at), at }]
+    })
   }
 
   return (

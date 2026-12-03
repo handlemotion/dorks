@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { errorMessage, useDorksClient } from '@dorks/client/react'
+import { errorMessage, useDorksClient, useOptionalDorksClient } from '@dorks/client/react'
 import type { Block, SideChatSummary, SideChatView } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
@@ -12,13 +12,13 @@ import { EmptyState } from '../EmptyState'
 export type SideChatParent = { id: string; awake: boolean; idle: boolean }
 
 export function useSideChats(parent?: SideChatParent) {
-  const { actions } = useDorksClient()
+  const actions = useOptionalDorksClient()?.actions
   const [chats, setChats] = useState<SideChatSummary[]>()
   const id = parent?.id
   const awake = parent?.awake
   useEffect(() => {
     setChats(undefined)
-    if (!id || !awake) return
+    if (!actions || !id || !awake) return
     let cancelled = false
     void actions.sideChats(id).then(
       (list) => {

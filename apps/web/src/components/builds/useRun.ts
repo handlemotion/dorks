@@ -1,14 +1,14 @@
 import { useEffect } from 'react'
 import type { RunView } from '@dorks/client'
-import { useDorksClient, useStoreValue } from '@dorks/client/react'
+import { useOptionalDorksClient, useStoreValue } from '@dorks/client/react'
 
 const NO_RUNS = { subscribe: () => () => {}, getSnapshot: () => undefined }
 const RUN_REFRESH_MS = 3_000
 
 /** The current run record shared by the chat card and the log. Null means it is absent from run history. */
 export function useRun(buildId?: string, runId?: string): RunView | null | undefined {
-  const client = useDorksClient()
-  const query = buildId && runId ? client.runs(buildId) : undefined
+  const client = useOptionalDorksClient()
+  const query = buildId && runId ? client?.runs(buildId) : undefined
   const state = useStoreValue(query ?? NO_RUNS)
   const run = state?.data ? (state.data.find((row) => row.id === runId) ?? null) : undefined
   const live = run?.status === 'queued' || run?.status === 'running'

@@ -1,15 +1,8 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { MessageScrollerButton } from '@dorks/ui/message-scroller'
+import { waitsOnOwner } from '../lib/chatWork'
 import { ATTENTION_COLOR } from './DorkIcon'
-
-/**
- * What the session waits on the owner for, the oldest first: a pending request for the owner's computer or for secure input, or a
- * submitted machine change (the server's `needsAttentionOf`).
- */
-export function attentionBlock(blocks: Block[]): Block | undefined {
-  return blocks.find((b) => (b.kind === 'local' || b.kind === 'input' || b.kind === 'merge' || b.kind === 'question' ? b.status === 'pending' : b.kind === 'build' && b.approved === null))
-}
 
 /** The card drawn for a block (`data-block-id`, see `Waiting` in ChatBlock), once it is drawn. */
 export function attentionElement(viewport: HTMLElement, id: string): HTMLElement | undefined {
@@ -30,7 +23,7 @@ export function scrollToAttention(viewport: HTMLElement, el: HTMLElement) {
  * it is there.
  */
 export function useAttention(viewport: RefObject<HTMLElement | null>, blocks: Block[], shown: Block[], reveal: (index: number) => void, waiting: boolean) {
-  const target = useMemo(() => attentionBlock(blocks), [blocks])
+  const target = useMemo(() => blocks.find(waitsOnOwner), [blocks])
   const [seeking, setSeeking] = useState<string>()
   useEffect(() => {
     const root = viewport.current
@@ -76,7 +69,7 @@ export function AttentionPill({
   onJump,
 }: {
   viewport: RefObject<HTMLElement | null>
-  /** The block waited on (`attentionBlock`), none when nothing is. */
+  /** The oldest block waiting for the owner. */
   id: string | undefined
   /** Changes when the drawn transcript does, so the card is looked for again. */
   revision: unknown

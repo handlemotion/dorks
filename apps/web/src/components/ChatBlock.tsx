@@ -28,15 +28,15 @@ import { QuestionCard, SendQuestionReply } from './QuestionCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
+import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
 import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>
-type TurnBlock = Extract<Block, { kind: 'turn' }>
-type AgentBlock = Exclude<Block, { kind: 'user' }>
-type Entry = { kind: 'user'; block: Extract<Block, { kind: 'user' }> } | { kind: 'agent'; id: string; blocks: AgentBlock[] }
+type UserBlock = Extract<Block, { kind: 'user' }>
+type Entry = { kind: 'user'; block: UserBlock } | { kind: 'agent'; id: string; blocks: AgentBlock[] }
 
 /** Markdown images (`![alt](src)`), the way agents and users put images in a message. */
 const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
@@ -575,6 +575,17 @@ function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => vo
       content.push(<ShipCard key={block.id} block={block} />)
     } else if (block.kind === 'crew') {
       content.push(<CrewCard key={block.id} block={block} />)
+    } else if (block.kind === 'turn' && block.outcome === 'stopped') {
+      content.push(
+        <Trace key={block.id} role="status" data-testid="turn-stopped" className="my-1.5">
+          <TraceLine>
+            <TraceIcon>
+              <CircleStopIcon />
+            </TraceIcon>
+            <TraceTitle>Stopped after {workedFor(block.durationMs)}</TraceTitle>
+          </TraceLine>
+        </Trace>,
+      )
     } else if (block.kind === 'notice') {
       content.push(<Notice key={block.id} block={block} className="my-1.5" />)
     }
@@ -606,49 +617,6 @@ function Notice({ block, className }: { block: Extract<Block, { kind: 'notice' }
       </TraceLine>
     </Trace>
   )
-}
-
-type Turn = { blocks: AgentBlock[]; end?: TurnBlock }
-
-/** A turn's blocks, in order, with the `turn` marker that ended it (none while it is still running). */
-function turns(blocks: AgentBlock[]): Turn[] {
-  const out: Turn[] = [{ blocks: [] }]
-  for (const block of blocks) {
-    if (block.kind === 'turn') {
-      out[out.length - 1].end = block
-      out.push({ blocks: [] })
-    } else out[out.length - 1].blocks.push(block)
-  }
-  return out.filter((t) => t.blocks.length > 0 || t.end?.outcome === 'stopped')
-}
-
-/**
- * One turn, in the order it happened: every message the agent wrote, the tool calls between them (a run of calls is one line that
- * opens them in Progress), notices and machine drafts. The agent's thinking never reaches the transcript. Shown as it is while it
- * runs, and in an entry that `workGroup` does not fold (a stopped turn's, or one stored before turns had outcomes).
- */
-function TurnContent({ blocks, end, onOpenSteps }: { blocks: AgentBlock[]; end?: TurnBlock; onOpenSteps?: (keys: string[]) => void }) {
-  return (
-    <>
-      {agentContent(blocks, onOpenSteps)}
-      {end?.outcome === 'stopped' && (
-        <Trace role="status" data-testid="turn-stopped" className="my-1.5">
-          <TraceLine>
-            <TraceIcon>
-              <CircleStopIcon />
-            </TraceIcon>
-            <TraceTitle>Stopped after {workedFor(end.durationMs)}</TraceTitle>
-          </TraceLine>
-        </Trace>
-      )}
-    </>
-  )
-}
-
-/** A card the agent still waits on the owner for (the same test as `attentionBlock`): it stays in view when its turn folds. */
-function waitsOnOwner(block: AgentBlock): boolean {
-  if (block.kind === 'local' || block.kind === 'input' || block.kind === 'merge' || block.kind === 'question') return block.status === 'pending'
-  return block.kind === 'build' && block.approved === null && !block.withdrawn
 }
 
 /**
@@ -722,58 +690,9 @@ function CardDeck({ cards: all, onOpenSteps }: { cards: AgentBlock[]; onOpenStep
   )
 }
 
-/** One turn of a work group: its work, and its final answer with whatever came after it (none for work a user message cut into). */
-type WorkPart = { work: AgentBlock[]; answer: AgentBlock[] }
-
-/** The earliest time a block of `blocks` carries, if any does. */
-function firstAt(blocks: AgentBlock[]): number | undefined {
-  const times = blocks.flatMap((b) => ('at' in b && b.at !== undefined ? [b.at] : []))
-  return times.length ? Math.min(...times) : undefined
-}
-
-/**
- * The agent's work between two user messages as one group: every turn it ran there (the one the message started, and those PR events
- * started after it), each split at its final answer. `startAt` is when the user message before the entry was sent, `steeredAt` when
- * the one after it was, if any. A user message sent while the agent works (a steer) ends the group in front of it there and then:
- * the turn goes on after the message, in the next group. The time is the agent's working time in this group only: a turn that
- * began before the message in front counts from the message, and the gaps between turns do not count. Work still running is `live`,
- * shown under the group as it happens. Nothing folds in an entry with a stopped turn or one stored before turns had outcomes; nor
- * a lone answer, which has no work to fold.
- */
-function workGroup(list: Turn[], startAt?: number, steeredAt?: number): { parts: WorkPart[]; durationMs: number; live?: AgentBlock[] } | undefined {
-  const last = list.at(-1)
-  const tail = last && !last.end ? last.blocks : undefined
-  const ended = tail ? list.slice(0, -1) : list
-  if (ended.some((t) => !t.end?.outcome || t.end.outcome === 'stopped')) return undefined
-  const parts: WorkPart[] = []
-  let durationMs = 0
-  ended.forEach(({ blocks, end }, i) => {
-    const at = blocks.findIndex((b) => b.id === end!.finalId)
-    parts.push(at < 0 ? { work: blocks, answer: [] } : { work: blocks.slice(0, at), answer: blocks.slice(at) })
-    durationMs += i === 0 && startAt !== undefined ? Math.max(0, Math.min(end!.durationMs, end!.at - startAt)) : end!.durationMs
-  })
-  const steered = tail !== undefined && steeredAt !== undefined && tail.some((b) => b.kind === 'tool' || b.kind === 'assistant')
-  if (steered) {
-    const from = ended.length ? (firstAt(tail) ?? ended.at(-1)!.end!.at) : (startAt ?? firstAt(tail))
-    if (from !== undefined) durationMs += Math.max(0, steeredAt - from)
-    parts.push({ work: tail, answer: [] })
-  }
-  if (!parts.some((p) => p.work.length > 0)) return undefined
-  if (!steered && !parts.some((p) => p.answer.length > 0)) return undefined
-  return { parts, durationMs, live: steered ? undefined : tail }
-}
-
-/** The hairline between a group's "Worked for" line and its answers. */
 const AnswerRule = () => <div role="separator" className="border-t border-border" />
 
-/**
- * The work between two user messages, folded to its answers so long chats read as what was asked and what came of it: "Worked for
- * 1m 37s", a hairline, then each turn's final answer (one turn, mostly; more when PR events woke the agent after it). Work a steer cut
- * into folds whole, with no answer under it: the user's message follows. The line unfolds the work in place, in the order it
- * happened, the last answer staying where it is (the tool lines still open Progress). Cards that wait on the owner stay out while the
- * work is folded. What the work left to look at (`resultCard`: a ship, a verification, a preview) is never folded: those cards follow
- * the answers in a deck, one at a time, where a ship keeps updating after the turn.
- */
+/** Pending requests stay visible while the work is folded. Result cards stay in the deck, where live updates remain visible. */
 function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
   const pauseFollow = useContext(PauseAnswerFollow)
   const [open, setOpen] = useState(false)
@@ -939,33 +858,28 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
 
 /**
  * The agent's work between two user messages. Redrawn only when one of its blocks changes: while the agent streams, only the newest
- * entry does, however long the transcript. `startAt`: when the user message before it was sent; `steeredAt`: when the one after it
- * was (see `workGroup`). Turns up to a stopped one (or one stored before turns had outcomes) read one by one, as they always did.
+ * entry does, however long the transcript.
  */
 const AgentEntry = memo(
-  function AgentEntry({ id, blocks, startAt, steeredAt, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; steeredAt?: number; onOpenSteps?: (keys: string[]) => void }) {
-    const visibleTurns = turns(blocks)
-    if (!visibleTurns.length) return null // A page can start with just the end marker of an older turn.
-    const cut = visibleTurns.findLastIndex((t) => t.end !== undefined && (!t.end.outcome || t.end.outcome === 'stopped')) + 1
-    const group = workGroup(visibleTurns.slice(cut), cut ? undefined : startAt, steeredAt)
+  function AgentEntry({ id, blocks, startAt, nextMessage, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: UserBlock; onOpenSteps?: (keys: string[]) => void }) {
+    const { parts, durationMs, live } = groupWork(blocks, startAt, nextMessage)
+    if (!parts.length && !live.length) return null
+    const hasWork = parts.some((part) => part.work.length > 0)
     return (
       // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on both sides for cards that bleed past the column
       // (`CARD_BLEED`), without moving the layout.
       <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
         <Message {...{ [REPLY_SOURCE]: '' }}>
           <MessageContent className="gap-3">
-            {visibleTurns.slice(0, cut).map((turn, i) => {
-              const own = turn.end && workGroup([turn], i === 0 ? startAt : undefined)
-              return own ? <WorkGroup key={i} {...own} onOpenSteps={onOpenSteps} /> : <TurnContent key={i} blocks={turn.blocks} end={turn.end} onOpenSteps={onOpenSteps} />
-            })}
-            {group ? (
-              <>
-                <WorkGroup key="group" parts={group.parts} durationMs={group.durationMs} onOpenSteps={onOpenSteps} />
-                {group.live && <TurnContent key="live" blocks={group.live} onOpenSteps={onOpenSteps} />}
-              </>
+            {hasWork ? (
+              <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
             ) : (
-              visibleTurns.slice(cut).map((turn, i) => <TurnContent key={cut + i} blocks={turn.blocks} end={turn.end} onOpenSteps={onOpenSteps} />)
+              agentContent(
+                parts.flatMap((part) => part.answer),
+                onOpenSteps,
+              )
             )}
+            {agentContent(live, onOpenSteps)}
           </MessageContent>
         </Message>
       </MessageScrollerItem>
@@ -974,7 +888,7 @@ const AgentEntry = memo(
   (a, b) =>
     a.id === b.id &&
     a.startAt === b.startAt &&
-    a.steeredAt === b.steeredAt &&
+    a.nextMessage === b.nextMessage &&
     a.onOpenSteps === b.onOpenSteps &&
     a.blocks.length === b.blocks.length &&
     a.blocks.every((block, i) => block === b.blocks[i]),
@@ -1027,12 +941,15 @@ export function ChatMessages({
     const keyOf = entryKeys(list, keys.current)
     // When the user messages around an agent entry were sent: a work group's time runs from the one before, and the one after, sent
     // while the agent worked, ends the group there.
-    const sentAt = (entry: Entry | undefined) => (entry?.kind === 'user' ? entry.block.at : undefined)
+    const userAt = (index: number) => {
+      const entry = list[index]
+      return entry?.kind === 'user' ? entry.block : undefined
+    }
     return list.map((entry, i) =>
       entry.kind === 'user' ? (
         <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
       ) : (
-        <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={sentAt(list[i - 1])} steeredAt={sentAt(list[i + 1])} onOpenSteps={onOpenSteps} />
+        <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
       ),
     )
   }, [blocks, imageUrl, onOpenSteps])
