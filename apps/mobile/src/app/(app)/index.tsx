@@ -1,6 +1,6 @@
 import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
-import { useAutomations, useBuilds, useDorks } from "@dorks/client/react";
+import { useAutomations, useBuilds, useDorks, useDorksClient } from "@dorks/client/react";
 import { type Href, useRouter } from "expo-router";
 import Blocks from "lucide-react-native/icons/blocks";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
@@ -16,6 +16,7 @@ import { ChatRowsSkeleton } from "@/components/Bones";
 import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
 import { Icon, PrIcon, type LucideIcon } from "@/components/Icon";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
+import { SwipeToArchive } from "@/components/SwipeToArchive";
 import { prColor, radius, type as size, useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
@@ -171,15 +172,18 @@ function Group({ label, local, open, onToggle, onAdd }: { label: string; local?:
 
 const ChatRow = memo(function ChatRow({ chat, openChat }: { chat: Dork; openChat: (id: string) => void }) {
   const c = useColors();
+  const { actions } = useDorksClient();
   const state = dorkIconState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
   return (
-    <Pressable accessibilityRole="button" onPress={() => openChat(chat.id)} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
-      <View style={s.icon}>{chat.icon ? <Text style={s.emoji}>{chat.icon}</Text> : <DorkIcon state={state} size={15} />}</View>
-      <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
-        {chat.title || "New session"}
-      </Text>
-      <PrBadge chat={chat} />
-    </Pressable>
+    <SwipeToArchive label={chat.title || "New session"} onArchive={() => void actions.archiveDork(chat.id, true)}>
+      <Pressable accessibilityRole="button" onPress={() => openChat(chat.id)} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
+        <View style={s.icon}>{chat.icon ? <Text style={s.emoji}>{chat.icon}</Text> : <DorkIcon state={state} size={15} />}</View>
+        <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
+          {chat.title || "New session"}
+        </Text>
+        <PrBadge chat={chat} />
+      </Pressable>
+    </SwipeToArchive>
   );
 });
 
