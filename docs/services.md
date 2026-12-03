@@ -61,7 +61,8 @@ next `service_start` starts them again from the warm disk.
 
 The SessionStart context lists the build's services ("installed and warmed but not running") and asks for a live test of every change.
 `screenshot_share` with a `url` on the port of a stopped service starts it first and waits for it, so showing a UI change is one call
-(this repository's `web` warm-starts in about 1.3 s).
+(this repository's `web` warm-starts in about 1.3 s). A `url` on this box also opens that page in the user's Artifacts as a running
+preview (a port already shown keeps its URL), and the tool returns the URL for the answer to link beside the image.
 
 ## Live verification (the live-test gate)
 

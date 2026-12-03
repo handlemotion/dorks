@@ -595,10 +595,10 @@ const TOOLS: Tool[] = [
       "can see (a page, component, layout, style), screenshot the result and share it. Give exactly one source: " +
       "`url` renders a page in headless Chrome (best for your dev server: crisp PNG, at `scale` 2 by default, sized by `width`/`height`); " +
       "`path` shares a PNG/JPEG/WebP you already made (e.g. a Playwright `page.screenshot` cropped to the element, or a before/after — always capture at `deviceScaleFactor: 2` and save as PNG, since Playwright defaults to 1x); " +
-      "a `url` on the port of one of this machine's services that is stopped starts it first, so one call shows your change. " +
+      "a `url` on the port of one of this machine's services that is stopped starts it first, and a `url` on this box opens that page in the user's Artifacts as a running preview, so one call shows your change and gives its link. " +
       "Neither captures the whole desktop the user watches in the Computer tab. Share what the work looks like now: a `path` captured before your last change is refused, and an answer that shows an image shared before your last change is sent back. You get the image back to check it: if it is blank, " +
       "half-loaded, blurry, cropped wrong or shows an error, fix that and share again. The result contains a markdown line; put it in your final " +
-      "answer so the user sees the image there.",
+      "answer so the user sees the image there, with the preview's link when it returns one.",
     inputSchema: {
       type: "object",
       properties: {
@@ -621,7 +621,7 @@ const TOOLS: Tool[] = [
       if (typeof args.path !== "string" && typeof args.url !== "string") {
         throw new ToolError("Give `url` (renders at 2x PNG) or `path` (an image file captured at deviceScaleFactor: 2).");
       }
-      const started = typeof args.url === "string" ? await startServiceFor(args.url, sock) : null;
+      const page = typeof args.url === "string" ? await localPage(args.url, sock) : null;
       const bytes = typeof args.path === "string" ? await readFreshImage(args.path) : await renderPage(args.url as string, args);
       const mime = sniff(bytes);
       if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
@@ -631,7 +631,11 @@ const TOOLS: Tool[] = [
       const alt = caption.replace(/[[\]\n]/g, " ");
       const size = shared.width && shared.height ? ` (${shared.width}x${shared.height})` : "";
       const notes = typeof args.path === "string" ? qualityNotes(mime, shared) : [];
-      const note = (started ? `\n\n${started}` : "") + (notes.length ? `\n\nQuality note: ${notes.join(" ")}` : "");
+      const preview = page ? await previewPage(page, sock) : null;
+      const note = [page?.started, preview, notes.length ? `Quality note: ${notes.join(" ")}` : null]
+        .filter(Boolean)
+        .map((n) => `\n\n${n}`)
+        .join("");
       const content: Content[] = [{ type: "text", text: `Shared${size}. The user sees it once you put this line in your final answer:\n\n![${alt}](dorks-image:${shared.id})${note}` }];
       // Hand the image back so the agent can judge it; above this size it would cost too much context.
       if (bytes.length <= 3.5 * 1048576) content.push({ type: "image", data, mimeType: mime });
@@ -1325,11 +1329,14 @@ function qualityNotes(mime: string, shared: { width?: number; height?: number })
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]"]);
 
+/** A page on this box that screenshot_share renders: its port, the service that serves it, and what had to start. */
+type LocalPage = { port: number; service?: ServiceLine; started: string | null };
+
 /**
- * A page on this box whose port belongs to one of its services that is not running: start the service and wait for it, so a screenshot
- * is one call and never a picture of a refused connection. Null when nothing needed starting; what started, for the tool's result.
+ * A page on this box (a loopback URL): when its port belongs to one of its services that is not running, start the service and wait for
+ * it, so a screenshot is one call and never a picture of a refused connection. Null for a page elsewhere.
  */
-async function startServiceFor(url: string, sock: string): Promise<string | null> {
+async function localPage(url: string, sock: string): Promise<LocalPage | null> {
   let u: URL;
   try {
     u = new URL(url);
@@ -1340,11 +1347,26 @@ async function startServiceFor(url: string, sock: string): Promise<string | null
   const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
   const list = await rpcCall<{ services: ServiceLine[] }>(sock, "service", { action: "list" }).catch(() => null);
   const s = list?.services.find((x) => x.port === port || x.recordedPort === port);
-  if (!s || s.state === "running" || s.state === "starting") return null;
+  if (!s || s.state === "running" || s.state === "starting") return { port, service: s, started: null };
   const r = await rpcCall<ServiceLine>(sock, "service", { action: "start", name: s.name }, 150_000);
   if (r.state !== "running")
     throw new ToolError(`${s.name} (port ${port}) was not running and did not come up for the screenshot (${r.state}). Read service_logs for ${s.name}, fix it, and try again.`);
-  return `Started ${s.name} on port ${port} for this screenshot (up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s).${r.url ? ` It also shows in the user's Artifacts at ${r.url}.` : ""}`;
+  return { port, service: r, started: `Started ${s.name} on port ${port} for this screenshot (up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s).` };
+}
+
+/**
+ * The page a screenshot showed, opened in the user's Artifacts as a running preview, so the answer can link the change as well as show
+ * it (the Stop hook asks for that link, hooks.ts). A port already shown keeps its URL. What to tell the agent.
+ */
+async function previewPage(page: LocalPage, sock: string): Promise<string> {
+  const s = page.service;
+  let url = s?.url;
+  if (!url) {
+    const shown = await rpcCall<ShownPreview>(sock, "preview.show", { port: s?.recordedPort ?? page.port, title: s?.name, localhost: true, reuse: true }).catch((e) => e as Error);
+    if (shown instanceof Error) return `The page could not be opened as a running preview (${shown.message}); open it with preview_show, or say in your answer that the preview is unavailable.`;
+    url = shown.url;
+  }
+  return `The page is open in the user's Artifacts at ${url}: link it in your final answer next to the image, so the user can click through the change.`;
 }
 
 async function renderPage(url: string, args: Record<string, unknown>): Promise<Buffer> {
@@ -1428,7 +1450,7 @@ const INSTRUCTIONS =
   "Tools for the pull requests you work on in this box, and for showing the user your work. Open PRs ready for review, never as drafts unless the user asked for drafts (mark one ready with `gh pr ready` when the user asks). `gh pr create` subscribes you automatically; subscribed PRs wake you with <dorks-event> turns when CI, reviews, comments or conflicts need you. When a PR is ready, ask the user to merge it with pr_merge_request; merge one yourself (`gh pr merge`) only when the user told you to in the chat. " +
   "Dorks manages GitHub credentials for sandbox git and gh. On authentication failure, retry with the built-in git or gh once, then report the GitHub connection problem in chat and direct the owner to Dorks settings. Never request a GitHub token or login through input_request. For other services, ask for secrets with input_request and use them as {{secret:NAME}} without reading them. " +
   "When the user asks for a preview or you start a web server they should see, open it with preview_show once the port answers, unless service_start already returned an Artifacts URL. Share the returned URL after it opens. If opening it fails, report the error and say the preview is unavailable. " +
-  "When you change anything visual, prove it with screenshot_share (a `url` on a stopped service's port starts it) and put the image it returns in your final answer: one taken after your last change, never an earlier one. A visual change with no screenshot is sent back. " +
+  "When you change anything visual, prove it with screenshot_share (a `url` on a stopped service's port starts it, and a `url` on this box opens it as a running preview) and put the image and the preview link it returns in your final answer: an image taken after your last change, never an earlier one. A visual change with no screenshot, or no link to its running preview, is sent back. " +
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
   "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +

@@ -142,6 +142,8 @@ export class Bridge {
   private readonly log: Log;
   private readonly redactor: Redactor;
   private readonly previews: PreviewProxies;
+  /** The URLs this session opened in the user's Artifacts (preview_show, a UI service, a screenshot's page). */
+  private readonly shownPreviews = new Set<string>();
   private readonly sideChats: SideChats;
 
   constructor(private d: BridgeDeps) {
@@ -189,18 +191,13 @@ export class Bridge {
       services: () => this.services.summary(),
       verification: () => this.verificationSummary(),
       live: this.live,
+      previews: () => [...this.shownPreviews],
       // A crew coordinator writes no code.
       skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
       brevity: () => this.role === "coordinator",
       log: this.log,
     });
-    this.previewRpc = previewMethods(
-      this.t,
-      this.log,
-      () => ({ role: this.role }),
-      this.previews,
-      () => void this.live.shown(),
-    );
+    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, { shared: () => void this.live.shown(), shown: (p) => void this.shownPreviews.add(p.url) });
     this.services = new Services({
       workDir: this.cfg.workDir,
       logDir: "/tmp/dorks-services",

@@ -20,9 +20,14 @@ export function previewMethods(
   log: Log,
   crew: () => { role: CrewRole | null } = () => ({ role: null }),
   proxies?: PreviewProxies,
-  /** A screenshot went to the chat: the live-test record stamps the trees as shown (verify.ts). */
-  onShared?: () => void,
+  on: {
+    /** A screenshot went to the chat: the live-test record stamps the trees as shown (verify.ts). */
+    shared?: () => void;
+    /** A port opened in the user's Artifacts: the Stop hook asks for its URL in a visual answer (hooks.ts). */
+    shown?: (p: ShownPreview) => void;
+  } = {},
 ): RpcMethods {
+  const shown = new Map<number, ShownPreview>();
   return {
     // `crew.role`: which crew tools (docs/crew.md) the in-box MCP server lists. Answered here from the last configure.
     "crew.role": () => crew(),
@@ -33,10 +38,13 @@ export function previewMethods(
       return callBackend(t, log, () => t.crew({ tool: p.tool, args: p.args ?? {} }), true);
     },
     "preview.show": async (params) => {
-      const p = (params ?? {}) as { port?: unknown; title?: unknown; localhost?: unknown };
+      const p = (params ?? {}) as { port?: unknown; title?: unknown; localhost?: unknown; reuse?: unknown };
       if (typeof p.port !== "number" || !Number.isInteger(p.port) || p.port < 1 || p.port > 65535) throw new RpcError("invalid", "port must be an integer from 1 to 65535");
       const title = typeof p.title === "string" && p.title.trim() ? p.title.trim() : undefined;
       const port = p.port;
+      // `reuse`: screenshot_share opening the page it rendered; a port this bridge already showed keeps its URL.
+      const open = p.reuse === true ? shown.get(port) : undefined;
+      if (open) return open;
       let via: number | undefined;
       if (proxies && !reserved(port)) {
         try {
@@ -45,7 +53,10 @@ export function previewMethods(
           log("preview proxy failed, hosting the port directly:", errTag(e)); // the preview still works, without the picker
         }
       }
-      return callBackend(t, log, () => t.showPreview(port, { title, localhost: p.localhost === true, ...(via ? { via } : {}) }), true);
+      const r = await callBackend(t, log, () => t.showPreview(port, { title, localhost: p.localhost === true, ...(via ? { via } : {}) }), true);
+      shown.set(port, r);
+      on.shown?.(r);
+      return r;
     },
     // `comment`: the comment_* MCP tools. The server checks everything and scopes it to this dork; this only forwards.
     comment: async (params) => {
@@ -104,7 +115,7 @@ export function previewMethods(
       const caption = typeof p.caption === "string" && p.caption.trim() ? p.caption.trim() : undefined;
       const shared = await callBackend(t, log, () => t.shareImage(p.data as string, caption), true);
       noteShared(shared.id); // so the Stop hook can tell a screenshot older than the last change (fresh-shots.ts)
-      onShared?.();
+      on.shared?.();
       return shared;
     },
   };
