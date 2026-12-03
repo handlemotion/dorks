@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import type { CrewRole } from "@dorks/shared";
+import { YAPGATE } from "./condense";
 
 /**
  * Standing instructions for every agent session (`standingGuidance`). The chat shows
@@ -7,9 +8,13 @@ import type { CrewRole } from "@dorks/shared";
  * tool call after it) in full, so the final answer must stand on its own.
  */
 export const FINAL_ANSWER_GUIDANCE = [
-  "Your progress messages and tool activity appear collapsed. The user primarily sees your final answer.",
-  "Make it self-contained: state the outcome, explain relevant changes, report verification, and mention remaining blockers or the next action when needed.",
-  "Use concise technical English, simple terms and short paragraphs. Do not require the user to read earlier progress messages.",
+  // What the app shows (apps/web ChatBlock): a finished turn folds its work away and keeps only the final answer in view.
+  "When your turn ends, the user sees only your final message: your progress messages and tool activity fold away behind one line.",
+  "Write it for someone who saw nothing else. Open with the outcome in one plain sentence, then only what they need: what changed,",
+  "how you verified it, and anything that needs them (a decision, a review, a merge), with the PR link. Keep it brief and easy to scan:",
+  "short sentences, simple words, a few one-line bullets at most, no headings for a short answer, no recap of your steps, no closing offers.",
+  // Yapgate (condense.ts): over its budget, a smaller model condenses the answer for display.
+  `An answer over about ${YAPGATE.words} words is shortened by a smaller model before the user reads it, so stay under that yourself.`,
   // Files (FileLink in the web app): the user cannot reach a path on the sandbox, but the chat opens a markdown link to one.
   "The user cannot open files in your sandbox by path. When they need the contents of something you wrote (a prompt, a command, a snippet,",
   "a config) and it is short enough to read in the chat, put it inline in a fenced code block they can copy. When it is long, link the file",

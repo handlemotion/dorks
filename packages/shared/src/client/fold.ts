@@ -28,8 +28,11 @@ export type Block =
       /** Sent by a coordinator dork (docs/crew.md). */ from?: { id: string; title: string };
       /** Sent by a teammate (docs/cloud.md). */ by?: { id: string; name: string };
     }
-  /** `final`: the server named this message the turn's final answer (`turn_complete.finalMessageId`). `at`: when it completed. */
-  | { kind: "assistant"; id: string; text: string; streaming: boolean; final?: boolean; at?: number }
+  /**
+   * `final`: the server named this message the turn's final answer (`turn_complete.finalMessageId`). `at`: when it completed.
+   * `condensed`: a long final answer rewritten short for reading (`answer_condensed`); `text` stays the agent's own.
+   */
+  | { kind: "assistant"; id: string; text: string; streaming: boolean; final?: boolean; condensed?: string; at?: number }
   | {
       kind: "tool";
       id: string;
@@ -233,6 +236,10 @@ const HANDLERS: Handlers = {
     v.blocks = v.blocks.map((b) => (b.kind === "assistant" && (b.streaming || b.id === e.finalMessageId) ? { ...b, streaming: false, ...(b.id === e.finalMessageId ? { final: true } : {}) } : b));
     v.blocks.push({ kind: "turn", id: `t${e.seq}`, outcome: e.outcome ?? null, finalId: e.finalMessageId, durationMs: e.durationMs, at: e.ts });
     v.lastOutcome = e.outcome ?? null;
+  },
+  answer_condensed(v, e) {
+    const i = findAssistant(v, e.messageId);
+    if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "assistant" }>), condensed: e.text };
   },
   pr_opened(v, e) {
     v.prUrl = e.url;

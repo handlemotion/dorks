@@ -42,6 +42,8 @@ import { RpcError, RpcServer, type RpcMethods } from "./rpc";
 import { Services } from "./services";
 import { LiveChecks } from "./verify";
 import { cleanTitle, titlePrompt } from "./title";
+import { acceptCondensed, condensePrompt, needsCondensing } from "./condense";
+import type { FinalAnswer } from "./s2/normalize";
 import { syncSkills } from "./skills";
 import { FileWatcher } from "./files";
 import { isIdle, Transcript } from "./transcript";
@@ -224,6 +226,7 @@ export class Bridge {
       () => (this.agentCtx && this.agentConfig ? { provider: this.provider, agent: this.agent, context: (resume, host) => this.context(resume, host) } : null),
       (value) => this.redactor.scrub(this.inputs.scrubDeep(value) as string),
     );
+    this.t.onFinalAnswer?.((a) => this.condense(a));
     this.t.onCall?.(async (op, args) => (op.startsWith("side-chat.") ? this.sideChats.call(op, args) : workspace.call(op, args)));
     this.written = this.loadWritten();
     this.unread = this.loadUnread();
@@ -789,6 +792,25 @@ export class Bridge {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // ------------------------------------------------------------------ yapgate
+  /**
+   * A long final answer, condensed beside the agent for the user to read first (condense.ts): sent as a `condensed` frame, which the
+   * transcript keeps next to the agent's own text. Not for a crew worker, whose reader is its coordinator. Best effort: a failure, or
+   * a rewrite that would lose something, leaves the answer as written.
+   */
+  private condense(answer: FinalAnswer) {
+    const agent = this.agent;
+    if (!agent || this.role === "worker" || !PROVIDERS[this.provider].capabilities.verifyGate || !needsCondensing(answer.text)) return;
+    void agent
+      .oneShot(condensePrompt(answer.text), JUDGE_TIMEOUT_MS)
+      .then((raw) => {
+        const text = acceptCondensed(answer.text, raw);
+        if (text) this.pipeline.control({ t: "condensed", messageId: answer.messageId, text }, true);
+        this.log(text ? "condensed the final answer" : "kept the final answer as written");
+      })
+      .catch((e) => this.log("could not condense the final answer:", errTag(e)));
   }
 
   // ------------------------------------------------------------------ title

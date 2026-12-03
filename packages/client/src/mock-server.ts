@@ -666,7 +666,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const alive = () => dorks.get(dorkId)?.state === "working" && turns.get(dorkId) === turn;
     const tool = `tool-${randomUUID().slice(0, 8)}`;
     const msg = `msg-${randomUUID().slice(0, 8)}`;
-    const answer = `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
+    // "long" gives a long final answer that the bridge's yapgate condenses a moment after the turn ends (answer_condensed).
+    const long = /\blong\b/i.test(prompt);
+    const answer = long
+      ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local sessions too.`
+      : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
+    const condensed = `The reconnect now waits for the bridge handshake before it flushes the queue, so messages sent during a pause are no longer lost.\n\n- Bridge tests pass, with a new one for two messages queued across a pause.\n- PR: [the change](https://github.com/octocat/hello-world/pull/1), CI running.\n- Want the backoff cap (30 s) lower, or the fix on local sessions too?`;
     const progress = `progress-${randomUUID().slice(0, 8)}`;
     later(tick, () => {
       if (!alive()) return;
@@ -715,6 +720,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         broadcast({ t: "subscriptions", dorkId });
       }
       append(dorkId, { type: "turn_complete", durationMs: tick * 5, outcome: "done", finalMessageId: msg });
+      if (long) later(tick, () => append(dorkId, { type: "answer_condensed", messageId: msg, text: condensed }));
       crewTurnEnded(d, answer);
       // Like apps/server: the oldest queued message starts the next turn, with no idle in between.
       const next = d.queue?.shift();

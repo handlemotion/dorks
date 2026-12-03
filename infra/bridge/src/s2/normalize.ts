@@ -15,16 +15,21 @@ export type StateFrame =
   /** The last assistant message's start, for the session list. */
   | { t: "preview"; text: string };
 
+/** A finished turn's final answer, as the agent wrote it. */
+export type FinalAnswer = { messageId: string; text: string };
+
 export class SessionNormalizer {
   private normalize = createNormalizer();
   private finalMsgId = "";
+  private finalText = "";
   /** Set when an interrupt is delivered: the turn it ends is `stopped`, not failed. */
   interruptRequested = false;
 
   /** One agent line: its client events (in order) and the state frames it implies. */
-  line(raw: unknown): { events: ClientEventBody[]; state: StateFrame[] } {
+  line(raw: unknown): { events: ClientEventBody[]; state: StateFrame[]; final?: FinalAnswer } {
     const events: ClientEventBody[] = [];
     const state: StateFrame[] = [];
+    let final: FinalAnswer | undefined;
     let stopped = false;
     for (const n of this.normalize(raw)) {
       if (n.kind === "session") state.push({ t: "session", sessionId: n.sessionId, ...(n.model ? { model: n.model } : {}) });
@@ -32,21 +37,29 @@ export class SessionNormalizer {
       else if (n.kind === "running") state.push({ t: "turn_started" });
       else {
         let body = n.body;
-        if (body.type === "assistant_message") this.finalMsgId = body.messageId;
+        if (body.type === "assistant_message") ((this.finalMsgId = body.messageId), (this.finalText = body.text));
         if (body.type === "tool_use") this.finalMsgId = "";
         if (body.type === "turn_complete") {
           stopped = this.interruptRequested && body.outcome === "failed";
-          const outcome = stopped ? "stopped" : body.outcome;
-          body = { ...body, outcome, ...(outcome === "done" && this.finalMsgId ? { finalMessageId: this.finalMsgId } : {}) };
-          this.finalMsgId = "";
-          this.interruptRequested = false;
+          ({ body, final } = this.endTurn(body, stopped));
         }
         if (stopped && body.type === "error" && body.error?.code === "turn_failed") continue;
         events.push(body);
         if (body.type === "assistant_message") state.push({ t: "preview", text: body.text.slice(0, 140) });
       }
     }
-    return { events, state };
+    return { events, state, ...(final ? { final } : {}) };
+  }
+
+  /** A turn_complete with its outcome and final message stamped, and that final answer; the turn's state starts over. */
+  private endTurn(body: Extract<ClientEventBody, { type: "turn_complete" }>, stopped: boolean): { body: ClientEventBody; final?: FinalAnswer } {
+    const outcome = stopped ? "stopped" : body.outcome;
+    const id = outcome === "done" ? this.finalMsgId : "";
+    const final = id ? { messageId: id, text: this.finalText } : undefined;
+    this.finalMsgId = "";
+    this.finalText = "";
+    this.interruptRequested = false;
+    return { body: { ...body, outcome, ...(id ? { finalMessageId: id } : {}) }, ...(final ? { final } : {}) };
   }
 
   /** The client events the server writes for a control frame (the bridge's stderr tail is already scrubbed of known secrets). */
@@ -56,6 +69,7 @@ export class SessionNormalizer {
       return [{ type: "agent_exited", message: `agent exited (code ${frame.code ?? "?"})${why ? `: ${why}` : ""}` }];
     }
     if (frame.t === "codex_issue") return [errorEvent({ code: "failed", message: frame.message })];
+    if (frame.t === "condensed") return [{ type: "answer_condensed", messageId: frame.messageId, text: frame.text }];
     return [];
   }
 }

@@ -226,6 +226,8 @@ describe("S2Transport", () => {
   it("names the turn's final message and reports turn boundaries to the Worker", async () => {
     const { worker, bridge } = setup();
     const a = bridge();
+    const finals: unknown[] = [];
+    a.t.onFinalAnswer((f) => finals.push(f));
     await a.t.connect();
     await a.t.push([
       ev(1, { type: "system", subtype: "session_state_changed", state: "running" }),
@@ -234,13 +236,17 @@ describe("S2Transport", () => {
       ev(4, { type: "system", subtype: "session_state_changed", state: "idle" }),
       { t: "agent_exited", code: 1, stderrTail: "boom" },
     ]);
+    // The yapgate hears the final answer once, and its condensed version lands next to it (and becomes the preview).
+    expect(finals).toEqual([{ messageId: "m1", text: "answer" }]);
+    await a.t.push([{ t: "condensed", messageId: "m1", text: "short" }]);
     const items = await worker.transcript();
     const bodies = items.flatMap((i) => (i.kind === "event" || i.kind === "note" ? JSON.parse(i.body) : []));
     expect(bodies).toEqual([
       { type: "assistant_message", messageId: "m1", text: "answer" },
       { type: "turn_complete", durationMs: 7, outcome: "done", finalMessageId: "m1" },
       { type: "agent_exited", message: "agent exited (code 1): boom" },
+      { type: "answer_condensed", messageId: "m1", text: "short" },
     ]);
-    expect(worker.state.map((f) => f.t)).toEqual(["turn_started", "preview", "turn_idle", "agent_exited"]);
+    expect(worker.state.map((f) => f.t)).toEqual(["turn_started", "preview", "turn_idle", "agent_exited", "condensed", "preview"]);
   });
 });

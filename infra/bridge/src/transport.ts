@@ -1,4 +1,5 @@
 import type { AppErrorCode, CommandFrame, FromBridge, PrRef, SkillBundle, ToBridge } from "@dorks/shared";
+import type { FinalAnswer } from "./s2/normalize";
 
 export interface CommandEntry {
   cid: string;
@@ -67,6 +68,8 @@ export interface Transport {
    * an `invalid`, `not_found` or `conflict` `code` reaches the owner as that error; anything else as `failed`.
    */
   onCall?(handler: CallHandler): void;
+  /** Each finished turn's final answer, once, as its turn_complete is written (the yapgate, condense.ts). */
+  onFinalAnswer?(cb: (answer: FinalAnswer) => void): void;
   /** Fires each time the underlying connection comes back after a drop. */
   onReconnect(cb: () => void): () => void;
   /** True when an error means the backend will never accept this bridge (wrong secret / dork deleted): retrying is pointless. */
