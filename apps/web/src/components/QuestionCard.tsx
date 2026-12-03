@@ -1,26 +1,36 @@
 import { createContext, useContext, useId, useRef, useState } from 'react'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MessageSquareIcon } from 'lucide-react'
-import { questionReply, type Block } from '@dorks/shared'
+import { type Block, type QuestionSubmission } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { Kbd } from '@dorks/ui/kbd'
-import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { CARD_BLEED } from './ShipCard'
 
-export const SendQuestionReply = createContext<((message: string) => Promise<void>) | undefined>(undefined)
+export const SendQuestionReply = createContext<((response: QuestionSubmission) => Promise<void>) | undefined>(undefined)
 
 type QuestionBlock = Extract<Block, { kind: 'question' }>
 
 export function QuestionCard({ block }: { block: QuestionBlock }) {
   if (block.status === 'pending') return <QuestionForm block={block} />
+  const line = (
+    <TraceLine>
+      <TraceIcon>
+        <MessageSquareIcon aria-hidden />
+      </TraceIcon>
+      <TraceTitle>{block.status === 'answered' ? 'Questions answered' : block.status === 'replied' ? 'Replied in chat' : 'Questions skipped'}</TraceTitle>
+    </TraceLine>
+  )
   return (
-    <Trace data-testid="question-card" data-status={block.status} className="my-1.5">
-      <TraceLine role="status" title={block.questions.map((q) => q.question).join('\n')}>
-        <TraceIcon>
-          <MessageSquareIcon aria-hidden />
-        </TraceIcon>
-        <TraceTitle>{block.status === 'answered' ? 'Questions answered' : block.status === 'replied' ? 'Replied in chat' : 'Questions skipped'}</TraceTitle>
-      </TraceLine>
+    <Trace data-testid="hook" data-status={block.status} className="my-1.5">
+      {block.response ? (
+        <TraceCollapsible>
+          <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+          <TraceCollapsibleContent className="text-sm whitespace-pre-wrap">{block.response}</TraceCollapsibleContent>
+        </TraceCollapsible>
+      ) : (
+        <div role="status">{line}</div>
+      )}
     </Trace>
   )
 }
@@ -30,18 +40,19 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
   const { run, pending, error } = usePending()
   const [submitted, setSubmitted] = useState(false)
   const [index, setIndex] = useState(0)
-  const [answers, setAnswers] = useState<(string | undefined)[]>([])
+  const [answers, setAnswers] = useState<string[][]>([])
   const titleId = useId()
   const title = useRef<HTMLParagraphElement>(null)
   const { questions } = block
   const current = questions[index]
   const last = index === questions.length - 1
-  const answer = answers[index]
+  const hasAnswer = Boolean(answers[index]?.length)
   const disabled = !send || pending || submitted
-  const save = (next: string | undefined) =>
+  const select = (label: string) =>
     setAnswers((previous) => {
       const updated = [...previous]
-      updated[index] = next
+      const selected = previous[index] ?? []
+      updated[index] = current.multiSelect ? (selected.includes(label) ? selected.filter((item) => item !== label) : [...selected, label]) : [label]
       return updated
     })
 
@@ -51,15 +62,15 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
   }
 
   const advance = (skip: boolean) => {
-    if (disabled || (!skip && !answer)) return
+    if (disabled || (!skip && !hasAnswer)) return
     if (!last) {
-      if (skip) save(undefined)
+      if (skip) setAnswers((previous) => previous.map((selected, i) => (i === index ? [] : selected)))
       go(index + 1)
       return
     }
-    const replies = questions.map((_, i) => (skip && i === index ? undefined : answers[i]))
+    const replies = questions.map((_, i) => (skip && i === index ? [] : (answers[i] ?? [])))
     void run(async () => {
-      await send(questionReply(block.id, questions, replies))
+      await send({ id: block.id, questions, answers: replies })
       setSubmitted(true)
     })
   }
@@ -79,7 +90,7 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
         const option = Number(event.key) - 1
         if (!Number.isInteger(option) || !current.options?.[option]) return
         event.preventDefault()
-        save(current.options[option].label)
+        select(current.options[option].label)
       }}
     >
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -90,14 +101,14 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
               <ChevronLeftIcon aria-hidden />
             </Button>
             <span className="sr-only">
-              Question {index + 1} of {questions.length}. {answers.filter(Boolean).length} answered.
+              Question {index + 1} of {questions.length}. {answers.filter((selected) => selected.length).length} answered.
             </span>
             <span aria-hidden className="flex items-center">
               {questions.map((_, i) => (
                 <span key={i} className="grid size-6 place-items-center">
                   <span
                     data-current={i === index}
-                    data-answered={Boolean(answers[i])}
+                    data-answered={Boolean(answers[i]?.length)}
                     className="size-1.5 rounded-full border border-muted-foreground data-[answered=true]:border-primary data-[answered=true]:bg-primary data-[current=true]:outline data-[current=true]:outline-offset-2 data-[current=true]:outline-muted-foreground"
                   />
                 </span>
@@ -112,9 +123,10 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
       <p id={titleId} ref={title} tabIndex={-1} data-selectable className="text-sm font-medium wrap-anywhere outline-none">
         {current.question}
       </p>
+      {current.multiSelect && current.options && <p className="text-xs text-muted-foreground">Select all that apply.</p>}
       <div role="group" aria-labelledby={titleId} className="mt-3 flex min-w-0 flex-col gap-1">
         {current.options?.map((option, i) => {
-          const selected = answer === option.label
+          const selected = answers[index]?.includes(option.label) ?? false
           return (
             <Button
               key={option.label}
@@ -124,7 +136,7 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
               aria-pressed={selected}
               aria-keyshortcuts={String(i + 1)}
               disabled={disabled}
-              onClick={() => save(option.label)}
+              onClick={() => select(option.label)}
               className="h-auto min-h-8 justify-start gap-4 py-1.5 text-left whitespace-normal"
             >
               <span aria-hidden className="grid size-5 shrink-0 place-items-center">
@@ -150,8 +162,8 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
             Skip
           </Button>
           {current.options && (
-            <Button type="submit" size="sm" disabled={disabled || !answer}>
-              {last && questions.length > 1 ? 'Send answers' : 'Continue'}
+            <Button type="submit" size="sm" disabled={disabled || !hasAnswer}>
+              {last && (questions.length > 1 || current.multiSelect) ? 'Send answers' : 'Continue'}
             </Button>
           )}
         </div>

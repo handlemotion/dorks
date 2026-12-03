@@ -366,7 +366,7 @@ export function SessionChat({
   const dorkId = dork.id
   const phone = usePhoneThread()
   const { actions } = useDorksClient()
-  const { view, canLoadMore, loadingMore, loadMore, error: eventsError, send } = useDorkEvents(dorkId)
+  const { view, canLoadMore, loadingMore, loadMore, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
   // picked element). Only the composer reads it as it changes: a keystroke does not redraw the transcript.
   const setText = useDraftSetter(dorkId)
@@ -485,7 +485,7 @@ export function SessionChat({
                       onOpenSteps={onOpenSteps}
                       onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
                       onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                      onQuestionReply={canReply ? send : undefined}
+                      onQuestionReply={canReply ? answerQuestion : undefined}
                     />
                   </PauseAnswerFollow.Provider>
                 </ShownPreviews.Provider>

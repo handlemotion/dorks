@@ -1,7 +1,7 @@
 import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
 import type { InputField } from "../inputs.ts";
-import { parseQuestionReply, QUESTION_TOOL, questionTranscript, type Question } from "../questions.ts";
+import { parseQuestionReply, QUESTION_TOOL, questionTranscript, type Question, type QuestionResponse } from "../questions.ts";
 import type { ShipView } from "../ship.ts";
 import type { ChatRun, VerificationRun } from "../builds.ts";
 import type { DraftChanges } from "../buildDiff.ts";
@@ -121,7 +121,7 @@ export type Block =
       names?: string[];
       at: number;
     }
-  | { kind: "question"; id: string; questions: Question[]; status: "pending" | "answered" | "skipped" | "replied"; at: number }
+  | { kind: "question"; id: string; questions: Question[]; status: "pending" | "answered" | "skipped" | "replied"; response?: string; at: number }
   /** What a merged pull request set off (docs/shipping.md): one card per ship, kept at the place of its first event and updated in place. */
   | { kind: "ship"; id: string; ship: ShipView; at: number }
   /**
@@ -167,17 +167,28 @@ function findLast(blocks: readonly Block[], match: (b: Block) => boolean): numbe
 const findLocal = (v: DorkView, requestId: string) => findLast(v.blocks, (b) => b.kind === "local" && b.requestId === requestId);
 const findAssistant = (v: DorkView, id: string) => findLast(v.blocks, (b) => b.kind === "assistant" && b.id === id);
 
+function respondToQuestion(v: DorkView, { id, status, body }: QuestionResponse, at: number) {
+  const i = findLast(v.blocks, (b) => b.kind === "question" && b.id === id);
+  const card = v.blocks[i];
+  if (card?.kind === "question") v.blocks[i] = { ...card, status, response: body };
+  else v.blocks.push({ kind: "question", id, questions: [], status, response: body, at });
+}
+
 const HANDLERS: Handlers = {
+  question_responded(v, e) {
+    respondToQuestion(v, e, e.ts);
+  },
   user_message(v, e) {
     const reply = parseQuestionReply(e.text);
     if (!e.from) {
-      // An ordinary chat reply settles the latest open card. A card submission names the exact request.
-      for (let i = v.blocks.length - 1; i >= 0; i--) {
-        const b = v.blocks[i];
-        if (b.kind !== "question" || b.status !== "pending" || (reply && b.id !== reply.id)) continue;
-        v.blocks[i] = { ...b, status: reply?.status ?? "replied" };
-        break;
+      if (reply) {
+        respondToQuestion(v, reply, e.ts);
+        return;
       }
+      // An ordinary chat reply settles the latest open card.
+      const i = findLast(v.blocks, (b) => b.kind === "question" && b.status === "pending");
+      const card = v.blocks[i];
+      if (card?.kind === "question") v.blocks[i] = { ...card, status: "replied" };
     }
     v.blocks.push({ kind: "user", id: `u${e.seq}`, text: e.text, at: e.ts, ...(e.from ? { from: e.from } : {}), ...(e.by ? { by: e.by } : {}) });
     v.lastOutcome = null;

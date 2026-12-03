@@ -1,4 +1,4 @@
-import { emptyView, fold, foldHistory, foldMany, type ClientEvent, type DorkView } from "@dorks/shared";
+import { emptyView, fold, foldHistory, foldMany, type ClientEvent, type DorkView, type QuestionSubmission } from "@dorks/shared";
 import type { Api } from "./http.ts";
 import { ApiError } from "./http.ts";
 import type { SessionCursor } from "./cloud-live.ts";
@@ -205,6 +205,11 @@ export class EventsFeed implements Store<EventsState> {
       this.publish();
       throw e;
     }
+    this.requestTail();
+  }
+
+  async answerQuestion(response: QuestionSubmission): Promise<void> {
+    await this.api.answerQuestion(this.dorkId, response);
     this.requestTail();
   }
 

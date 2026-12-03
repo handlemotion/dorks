@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { parseQuestionReply, splitChatMentions, type Block } from '@dorks/shared'
+import { splitChatMentions, type Block, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { openContextMenu } from '../lib/contextMenu'
@@ -61,7 +61,6 @@ function transcriptImages(blocks: Block[], refs: Map<string, string>): LightboxI
 function imagesIn(block: Extract<Block, { kind: 'user' | 'assistant' }>, refs: Map<string, string>): LightboxImage[] {
   const images: LightboxImage[] = []
   let n = 0
-  if (block.kind === 'user' && parseQuestionReply(block.text)) return []
   const text = block.kind === 'user' ? parseReply(block.text).body : block.text
   if (!text.includes('![')) return images
   for (const m of text.matchAll(IMAGE)) {
@@ -710,7 +709,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
     )
   const earlier = parts.slice(0, -1)
   const last = parts.at(-1)!
-  const waiting = parts.flatMap((p) => p.work).filter(waitsOnOwner)
+  const visibleCards = parts.flatMap((p) => p.work).filter((block) => waitsOnOwner(block) || (block.kind === 'question' && block.response))
   const earlierAnswers = earlier.flatMap((p) => p.answer)
   return (
     <GroupAnswerLength.Provider value={length}>
@@ -761,7 +760,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
           </TraceCollapsibleContent>
         </TraceCollapsible>
       </Trace>
-      {!open && waiting.length > 0 && agentContent(waiting, onOpenSteps)}
+      {!open && visibleCards.length > 0 && agentContent(visibleCards, onOpenSteps)}
       {!open && earlierAnswers.length > 0 && (
         <>
           <AnswerRule />
@@ -817,9 +816,8 @@ function MentionedText({ text }: { text: string }) {
 
 /** One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. */
 const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string }) {
-  const questionReply = parseQuestionReply(block.text)
-  const { reply: quoted, body } = questionReply ? { body: questionReply.body } : parseReply(block.text)
-  const text = questionReply ? body : body.replace(IMAGE, '').trim()
+  const { reply: quoted, body } = parseReply(block.text)
+  const text = body.replace(IMAGE, '').trim()
   const own = transcriptImages([block], NO_REFS)
   return (
     // A user message gets 12px more air on each side than the transcript's 24px gap, so turns read apart from the agent's work.
@@ -918,7 +916,7 @@ export function ChatMessages({
   imageUrl?: (id: string) => string
   onReply?: ReplyHandlers['onReply']
   onReplySend?: ReplyHandlers['onSend']
-  onQuestionReply?: (message: string) => Promise<void>
+  onQuestionReply?: (response: QuestionSubmission) => Promise<void>
   /** The agent's name, for "Reply to Claude". */
   agent?: string
   /** Opens Progress on these tool calls (a tool line was clicked). Without it the lines are plain text. */

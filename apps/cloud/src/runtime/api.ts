@@ -2,6 +2,7 @@
 // REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
 // interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
+import { questionNotification, questionSubmission } from "@dorks/shared";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { personalOwner } from "../github/member";
@@ -266,11 +267,37 @@ async function deliverNow(env: RuntimeEnv, row: Row, text: string, who: { id: st
   return null;
 }
 
-/** {text}: the message goes to the agent now (it steers a running turn). */
+async function deliverQuestionResponse(env: RuntimeEnv, row: Row, raw: unknown): Promise<Response | null> {
+  const submitted = questionSubmission.safeParse(raw);
+  if (!submitted.success) return fail(400, "invalid", "Select valid options for each question.");
+  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (!realtimeFromEnv(env)) return fail(412, "not_configured", "Realtime is not configured");
+
+  const key = new TextEncoder().encode(`${row.id}|${submitted.data.id.toLowerCase()}`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", key));
+  const cid = "question-" + Array.from(hash.subarray(0, 24), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const exists = () => env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first();
+  if (await exists()) return null;
+
+  const { text, response } = questionNotification(submitted.data);
+  const command = { cid, body: JSON.stringify({ t: "notify", id: cid, text, response, kinds: [], prs: [] }), by: "question" };
+  try {
+    const result = await dispatch(env, row.id, { t: "notify" }, { queued: true, command, read: true });
+    return !result || result.rejected ? fail(409, "archived", "This session is archived") : null;
+  } catch (error) {
+    // A concurrent submission can win the outbox insert. The committed response is the one the agent sees.
+    if (!(await exists())) throw error;
+    return null;
+  }
+}
+
+/** Sends a chat message immediately or delivers a question card response as a notification. */
 api.post("/dorks/:id/messages", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
-  const text = checkText((await readJson<{ text: string }>(c)).text);
+  const body = await readJson<{ text?: string; questionResponse?: unknown }>(c);
+  if (body.questionResponse !== undefined) return (await deliverQuestionResponse(renv(c), row, body.questionResponse)) ?? c.json({});
+  const text = checkText(body.text);
   if (typeof text !== "string") return text;
   const who = by(c);
   return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name })) ?? c.json({});

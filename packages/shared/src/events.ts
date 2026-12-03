@@ -1,3 +1,4 @@
+import { questionResponse } from "./questions.ts";
 import { z } from "zod";
 import { notifyKind, prRef } from "./autonomy.ts";
 import { appError, type AppError } from "./errors.ts";
@@ -87,6 +88,7 @@ export const clientEvent = z.discriminatedUnion("type", [
     text: z.string(),
   }),
   // `source`: "preview" for the owner's preview comments (docs/architecture.md, "Preview comments"); absent for GitHub.
+  questionResponse.extend({ ...base, type: z.literal("question_responded") }),
   z.object({ ...base, type: z.literal("notify"), kinds: z.array(notifyKind), prs: z.array(prRef), text: z.string(), source: z.literal("preview").optional() }),
   // A PR subscription changed (subscribed, ended, or stalled after CI_FIX_MAX_ATTEMPTS).
   z.object({ ...base, type: z.literal("subscription"), repo: z.string(), number: z.number(), status: z.enum(["active", "stalled", "ended"]), reason: z.string().optional() }),
