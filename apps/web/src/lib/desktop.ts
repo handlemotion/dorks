@@ -17,12 +17,18 @@ function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
 let sidebarGlass = -1
 
 /**
- * Sizes the native material the macOS shell keeps behind the docked Sessions sidebar to its column (0 hides it). Only where the shell
- * provides it (`data-native-sidebar` on <html>). Rounded up, so the glass never stops short of the page's opaque edge.
+ * How far the glass runs on under the page, which is opaque. The clear 1px divider and a fractional sidebar width would otherwise leave
+ * a strip of bare desktop between the glass and the page: a dark line down the sidebar's edge.
+ */
+const GLASS_UNDERLAP = 12
+
+/**
+ * Sizes the native glass the macOS shell keeps behind the docked Sessions sidebar to its column (0 hides it), plus `GLASS_UNDERLAP`.
+ * Only where the shell provides it (`data-native-sidebar` on <html>).
  */
 export function setSidebarGlass(width: number) {
   if (!document.documentElement.hasAttribute('data-native-sidebar')) return
-  const px = Math.max(0, Math.ceil(width))
+  const px = width > 0 ? Math.ceil(width) + GLASS_UNDERLAP : 0
   if (px === sidebarGlass) return
   sidebarGlass = px
   send('set_sidebar_width', { width: px })

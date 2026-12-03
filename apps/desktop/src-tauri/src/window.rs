@@ -228,6 +228,9 @@ mod native {
     };
     use tauri::WebviewWindow;
 
+    /// The sidebar material's opacity (see `install_sidebar_glass`).
+    const SIDEBAR_GLASS_ALPHA: f64 = 0.85;
+
     thread_local! {
         /// The glass behind the docked sidebar. AppKit objects live on the main thread, and so does this.
         static SIDEBAR_GLASS: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) };
@@ -251,6 +254,9 @@ mod native {
             // Sample the desktop and other windows, including while Dorks is unfocused.
             view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
             view.setState(NSVisualEffectState::Active);
+            // AppKit has no blur radius. Drawn at 85%, the material lets a little of the unblurred backdrop through, so the sidebar
+            // reads a touch clearer than the stock frosting.
+            view.setAlphaValue(SIDEBAR_GLASS_ALPHA);
             let mut frame = content.bounds();
             frame.size.width = 0.0;
             view.setFrame(frame);

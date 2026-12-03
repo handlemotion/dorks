@@ -105,7 +105,8 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   &,
   & body,
   & [data-app-frame],
-  & [data-sidebar-panel] [data-app-sidebar] {
+  & [data-sidebar-panel] [data-app-sidebar],
+  & [data-sidebar-panel] + [data-slot='resizable-handle'] {
     background-color: transparent;
   }
 
