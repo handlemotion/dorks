@@ -1259,6 +1259,8 @@ export function Composer({
                   onClearReply()
                   return
                 }
+                // On a phone the return key is a new line; only the send button sends.
+                if (phone) return
                 onEnter(
                   e,
                   () => formRef.current?.requestSubmit(),
