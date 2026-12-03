@@ -6,7 +6,8 @@
 // unmodified agy reads it: agy's own sign-in (`agy acp`'s `authenticate`) runs in a short-lived Boat sandbox from the org's base snapshot (it has
 // agy), with the browser opener stubbed so the consent link lands in a file. agy's OAuth client only redirects to a localhost
 // port (Google's installed-app rule), so a callback on dorks.build is not possible: the person's browser ends on a page that
-// cannot load, and they paste its address (the Mac's "Other computer" path, `remote: true` in the view). The Worker relays it to
+// cannot load. The Mac app's companion listens on that port on the person's Mac and sends the address here itself (handlemotion/dorks
+// apps/server/src/services/signInCatcher.ts); from any other browser they paste it (`remote: true` in the view). The Worker relays it to
 // agy's listener inside the sandbox, reads agy's token file and seals it as the org secret ANTIGRAVITY_OAUTH_TOKEN, which the bridge of each
 // Antigravity session that person starts gets in configure (handlemotion/dorks infra/bridge/src/antigravity.ts, which runs `agy acp`). It also lists the models
 // the account offers (`agy models`), then deletes the sandbox. A sign-in left waiting is removed by the minute cron.

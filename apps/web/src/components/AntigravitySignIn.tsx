@@ -14,8 +14,9 @@ type SignInState = { state: 'signed_out' | 'installing' | 'signing_in' | 'failed
 /**
  * One-button sign-in run by an agent's CLI on the server's computer (Antigravity's Google sign-in, Codex's ChatGPT one): the server
  * hands back the provider's page, which opens in the browser. A browser on another computer cannot reach the CLI's localhost
- * redirect, so the address it ended on can be pasted here instead; a sign-in run in a sandbox for a cloud org (`remote`, dorks-cloud
- * src/runtime/antigravity.ts) opens that paste at once. Signed in, it offers Sign out where `onSignOut` is set.
+ * redirect, so the address it ended on can be pasted here instead. A sign-in run in a sandbox for a cloud org (`remote`, dorks-cloud
+ * src/runtime/antigravity.ts) finishes by itself in the Mac app, whose companion listens on that redirect (apps/server
+ * services/signInCatcher.ts); anywhere else it opens the paste at once. Signed in, it offers Sign out where `onSignOut` is set.
  */
 export function CliSignIn({
   signedIn,
@@ -173,7 +174,8 @@ function Waiting({
   otherComputer?: () => Promise<unknown>
 }) {
   const [address, setAddress] = useState('')
-  const [elsewhere, setElsewhere] = useState(remote)
+  // The Mac app's companion catches the redirect on this computer (apps/server services/signInCatcher.ts): the paste is for a browser elsewhere.
+  const [elsewhere, setElsewhere] = useState(remote && !browserOnServer())
   const { run, pending, error } = usePending()
   return (
     <div className="flex flex-col gap-1.5">
@@ -191,7 +193,7 @@ function Waiting({
           </Button>
         )}
       </div>
-      {remote && <span className="text-xs text-muted-foreground">After you approve, the browser shows a page that can’t load. Paste its address here.</span>}
+      {remote && elsewhere && <span className="text-xs text-muted-foreground">After you approve, the browser shows a page that can’t load. Paste its address here.</span>}
       {elsewhere && (
         <form
           className="flex items-center gap-2"
