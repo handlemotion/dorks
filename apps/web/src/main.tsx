@@ -15,10 +15,12 @@ import { getRouter } from './router'
 import { TooltipProvider } from '@dorks/ui/tooltip'
 import { installDesktopLinkHandler } from './lib/desktop'
 import { ContextMenuHost, installDesktopContextMenu } from './lib/contextMenu'
+import { installInactiveFlag } from './lib/inactive'
 
 // The page is opaque (--app), even when the desktop shell gives the window a native material: nothing shows through.
 installDesktopLinkHandler()
 installDesktopContextMenu()
+installInactiveFlag()
 
 const phone = window.__DORKS_PHONE__ && connectPhone(window.__DORKS_PHONE__)
 const app = <RouterProvider router={phone?.router ?? getRouter()} />

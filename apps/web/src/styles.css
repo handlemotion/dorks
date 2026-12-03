@@ -265,30 +265,40 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
 }
 
 /* DorkIcon (components/DorkIcon.tsx): while working, four flaps cycle smoothly upward — the top flap scales down and disappears
-   while a new flap scales in underneath in one flat colour. */
+   while a new flap scales in underneath in one flat colour. Each flap is an ellipse 160 × 80 of the mark's 206.186-unit box, centred
+   in it; a step of 60 units is 75% of a flap's height. Only transform and opacity move, so the compositor runs the loop. The group
+   opacity sits on the box, so overlapping flaps read as one fill. */
+.dork-flaps {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
 .dork-flap {
-  transform-origin: 100px 100px;
+  position: absolute;
+  top: 30.6%;
+  left: 11.2%;
+  width: 77.6%;
+  height: 38.8%;
+  border-radius: 50%;
+  background-color: currentColor;
 }
 
 /* Reduced-motion fallback positions so the 3-flap stack still reads cleanly when animation is disabled. */
 .dork-flap-1 {
-  transform: translateY(-60px);
-}
-.dork-flap-2 {
-  transform: translateY(0px);
+  transform: translateY(-75%);
 }
 .dork-flap-3 {
-  transform: translateY(60px);
+  transform: translateY(75%);
 }
 .dork-flap-4 {
   opacity: 0;
-  transform: translateY(92px) scale(0);
+  transform: translateY(115%) scale(0);
 }
 
 @keyframes dork-flap-cycle {
   0% {
     opacity: 0;
-    transform: translateY(92px) scale(0);
+    transform: translateY(115%) scale(0);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   8% {
@@ -296,17 +306,17 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   }
   25% {
     opacity: 1;
-    transform: translateY(60px) scale(1);
+    transform: translateY(75%) scale(1);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   50% {
     opacity: 1;
-    transform: translateY(0px) scale(1);
+    transform: translateY(0) scale(1);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   75% {
     opacity: 1;
-    transform: translateY(-60px) scale(1);
+    transform: translateY(-75%) scale(1);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   92% {
@@ -314,7 +324,7 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   }
   100% {
     opacity: 0;
-    transform: translateY(-92px) scale(0);
+    transform: translateY(-115%) scale(0);
   }
 }
 
@@ -341,6 +351,12 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   .dork-flap-4 {
     animation: dork-flap-cycle 6.4s linear -4.8s infinite;
   }
+}
+
+/* While the window is hidden or another app has focus (lib/inactive.ts), every looping animation holds still: a running one
+   costs a rendering update each frame, and nobody is looking. One-shot enter and exit animations still finish. */
+:root[data-inactive] :is(.animate-spin, .animate-pulse, .animate-ping, .animate-bounce, .status-shimmer, .dork-flap, [data-slot='trace-title'], [class*='_infinite']) {
+  animation-play-state: paused !important;
 }
 
 /* The passage being replied to stays marked while its reply box has focus (components/Reply.tsx). */
