@@ -500,6 +500,8 @@ function turns(blocks: AgentBlock[]): { blocks: AgentBlock[]; end?: TurnBlock }[
  * opens them in Progress), notices and machine drafts. The agent's thinking never reaches the transcript.
  */
 function TurnContent({ blocks, end, onOpenSteps }: { blocks: AgentBlock[]; end?: TurnBlock; onOpenSteps?: (keys: string[]) => void }) {
+  const folded = end && foldTurn(blocks, end)
+  if (folded) return <FoldedTurn {...folded} durationMs={end.durationMs} onOpenSteps={onOpenSteps} />
   return (
     <>
       {agentContent(blocks, onOpenSteps)}
@@ -513,6 +515,53 @@ function TurnContent({ blocks, end, onOpenSteps }: { blocks: AgentBlock[]; end?:
           </TraceLine>
         </Trace>
       )}
+    </>
+  )
+}
+
+/** A card the agent still waits on the owner for (the same test as `attentionBlock`): it stays in view when its turn folds. */
+function waitsOnOwner(block: AgentBlock): boolean {
+  if (block.kind === 'local' || block.kind === 'input' || block.kind === 'merge' || block.kind === 'question') return block.status === 'pending'
+  return block.kind === 'build' && block.approved === null && !block.withdrawn
+}
+
+/**
+ * A finished turn split at its final answer: the work before it, and the answer with whatever came after. Only a turn the server
+ * stamped as done or failed with a final answer that has work before it folds; a stopped turn, an older turn without an outcome and
+ * a lone answer read as they always did.
+ */
+function foldTurn(blocks: AgentBlock[], end: TurnBlock): { work: AgentBlock[]; answer: AgentBlock[] } | undefined {
+  if (!end.outcome || end.outcome === 'stopped' || !end.finalId) return undefined
+  const at = blocks.findIndex((b) => b.id === end.finalId)
+  if (at <= 0) return undefined
+  return { work: blocks.slice(0, at), answer: blocks.slice(at) }
+}
+
+/**
+ * A finished turn, folded to its last answer so long chats read as what was asked and what came of it: "Worked for 1m 37s", a
+ * hairline, then the answer. The line unfolds the work above the hairline in place (the tool lines still open Progress). Cards that
+ * wait on the owner stay out while the work is folded.
+ */
+function FoldedTurn({ work, answer, durationMs, onOpenSteps }: { work: AgentBlock[]; answer: AgentBlock[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const waiting = work.filter(waitsOnOwner)
+  return (
+    <>
+      <Trace data-testid="turn-worked" className="mt-1.5">
+        <TraceCollapsible open={open} onOpenChange={setOpen}>
+          <TraceCollapsibleTrigger>
+            {/* Dim at the messages' 14px, like a tool line; not selectable, so copying the thread picks up only what was said. */}
+            <TraceLine className="text-(length:--text-message) select-none">
+              <TraceTitle>Worked for {workedFor(durationMs)}</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          {/* The work keeps the turn's own rhythm (MessageContent's 12px gap), full width and in the agent's colours. */}
+          <TraceCollapsibleContent className="mt-3 mb-0 ml-0 flex flex-col gap-3 border-l-0 pr-0 pl-0 leading-normal text-foreground">{agentContent(work, onOpenSteps)}</TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+      {!open && waiting.length > 0 && agentContent(waiting, onOpenSteps)}
+      <div role="separator" className="border-t border-border" />
+      {agentContent(answer, onOpenSteps)}
     </>
   )
 }
