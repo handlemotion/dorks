@@ -4,6 +4,7 @@ import type { CloudPlace } from '../components/CloudPlace'
 import { getRouter } from '../router'
 import { phoneTransport } from './transport'
 import { receiveDictation } from './dictation'
+import { receiveImages } from './images'
 import type { ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
 
 export function connectPhone(config: ThreadConfig) {
@@ -48,6 +49,9 @@ export function connectPhone(config: ThreadConfig) {
         break
       case 'dictation':
         receiveDictation(message)
+        break
+      case 'images':
+        receiveImages(message)
         break
       default:
         transport.receive(message)

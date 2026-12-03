@@ -1,5 +1,5 @@
 import { SessionImage } from './SessionImage'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MessageSquarePlusIcon, XIcon } from 'lucide-react'
 import * as Lightbox from '@ramka/react/lightbox'
 import type { CommentThread } from '@dorks/shared'
@@ -12,6 +12,8 @@ import type { Rect } from './preview/useOverlay'
 import { Rail, RailDivider, ToolButton } from './PreviewBrowser'
 import { Tip } from './Tip'
 import { useImageComments, type ImageAnchor } from './ImageComments'
+import { usePhoneThread } from '../phone/context'
+import { openImagesOnPhone } from '../phone/images'
 
 /** One image a lightbox can show. Give the real pixel size when it is known: the viewer fits and morphs from it. */
 export type LightboxImage = {
@@ -44,8 +46,14 @@ const COLUMN = 104
  * With more than one image, the thumbnails run down a column on the left. Under the image, one toolbar (the preview's rail): Previous,
  * the count and Next, the caption, Copy and Download, then, on an image the session's server keeps, Comment (a click on the image
  * leaves a comment on that point, a drag on that area) and Show comments. Comments are the preview's threads (`ImageComments.tsx`).
+ *
+ * In the iPhone app's thread the triggers open the app's own full-screen viewer instead (`phone/images.ts`), so no lightbox mounts.
  */
-export function ImageLightbox({ images, label, children }: { images: LightboxImage[]; label: string; children: ReactNode }) {
+export function ImageLightbox(props: { images: LightboxImage[]; label: string; children: ReactNode }) {
+  return usePhoneThread() ? <IndexContext.Provider value={props.images}>{props.children}</IndexContext.Provider> : <WebLightbox {...props} />
+}
+
+function WebLightbox({ images, label, children }: { images: LightboxImage[]; label: string; children: ReactNode }) {
   const [index, setIndex] = useState(0)
   const media = useRef(new Map<number, HTMLElement>())
   const multiple = images.length > 1
@@ -397,5 +405,37 @@ export function useLightboxImages() {
   return useContext(IndexContext)
 }
 
+type TriggerProps = ComponentProps<typeof Lightbox.Trigger>
+
 /** A thumbnail that opens the nearest `ImageLightbox` at `index`. Put `imageRef` on its `<img>` so the viewer morphs from it. */
-export const ImageTrigger = Lightbox.Trigger
+export function ImageTrigger(props: TriggerProps) {
+  return usePhoneThread() ? <PhoneTrigger {...props} /> : <Lightbox.Trigger {...props} />
+}
+
+/** The iPhone app's trigger: hands the images, and where the tapped one sits, to the native viewer. */
+function PhoneTrigger({ index, children, className, style, 'aria-label': label }: TriggerProps) {
+  const images = useContext(IndexContext)
+  const image = useRef<HTMLImageElement | null>(null)
+  const content =
+    typeof children === 'function'
+      ? children({
+          imageRef: (node) => {
+            image.current = node
+          },
+          morphRef: () => {},
+          open: false,
+          active: false,
+        })
+      : children
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={typeof className === 'string' ? className : undefined}
+      style={typeof style === 'object' ? style : undefined}
+      onClick={(event) => void openImagesOnPhone(images, index, image.current ?? event.currentTarget.querySelector('img'))}
+    >
+      {content}
+    </button>
+  )
+}
