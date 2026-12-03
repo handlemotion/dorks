@@ -528,7 +528,7 @@ function Group({
   const hasContent = Children.count(children) > 0
   return (
     <Collapsible data-group={id} open={open} onOpenChange={onOpenChange} render={<nav aria-label={navLabel ?? label} className="flex shrink-0 flex-col gap-0.5" />}>
-      <div className={cn(SIDEBAR_SECTION, 'group/section pr-1 pl-0', emphasized && 'font-medium text-foreground')} title={title} onContextMenu={onContextMenu}>
+      <div className={cn(SIDEBAR_SECTION, 'group/section pr-0.5 pl-0', emphasized && 'font-medium text-foreground')} title={title} onContextMenu={onContextMenu}>
         {hasContent ? (
           <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
