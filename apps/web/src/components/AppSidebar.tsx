@@ -449,7 +449,7 @@ function SessionsSection({
       {loaded && groups.length === 0 && visibleBuilds.length === 0 && <NewSessionLink search={search} secondary />}
       {visibleBuilds.map(({ build, option: { id: key } }) => {
         const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
-        const search: SessionSearch = { buildId: build.id, location: 'cloud' }
+        const search: SessionSearch = { buildId: build.id, repo: list[0]?.repo || undefined, location: 'cloud' }
         const add = build.image && build.repos.length > 0 ? { search, label: `New session in ${build.name}` } : undefined
         return (
           <Group key={key} {...groupState(key)} label={build.name} add={add} onContextMenu={groupMenu(add)}>
