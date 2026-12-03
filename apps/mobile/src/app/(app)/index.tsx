@@ -9,8 +9,8 @@ import GitCompareArrows from "lucide-react-native/icons/git-compare-arrows";
 import Laptop from "lucide-react-native/icons/laptop";
 import Plus from "lucide-react-native/icons/plus";
 import Settings from "lucide-react-native/icons/settings";
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, SectionList, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatRowsSkeleton } from "@/components/Bones";
 import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
@@ -22,7 +22,7 @@ import { useWorkspace } from "@/lib/workspaces";
 // The home page is the desktop sidebar on a phone (apps/web/src/components/AppSidebar.tsx): where you work, New session and the app's
 // pages, then the nerds, then the code sessions grouped by build or repository. A chat opens as its own page, pushed on top.
 
-type Section = { key: string; label: string; local?: boolean; add?: { repo?: string; buildId?: string }; chats: Dork[] };
+type Section = { key: string; label: string; local?: boolean; add?: { repo?: string; buildId?: string }; data: Dork[] };
 
 const nameOf = (repo: string) => repo.slice(repo.indexOf("/") + 1);
 
@@ -34,20 +34,24 @@ function sections(chats: Dork[], builds: { id: string; name: string; image?: unk
   for (const chat of chats) {
     const build = chat.location !== "local" && chat.buildId ? listed.get(chat.buildId) : undefined;
     if (build) {
-      const section = byBuild.get(build.id) ?? { key: `build:${build.id}`, label: build.name, add: build.image && build.repos.length ? { buildId: build.id } : undefined, chats: [] };
-      section.chats.push(chat);
+      const section = byBuild.get(build.id) ?? { key: `build:${build.id}`, label: build.name, add: build.image && build.repos.length ? { buildId: build.id } : undefined, data: [] };
+      section.data.push(chat);
       byBuild.set(build.id, section);
       continue;
     }
     const local = chat.location === "local";
     const key = `${local ? "local:" : ""}${chat.repo || "other"}`;
-    const section = byRepo.get(key) ?? { key, repo: chat.repo, label: "", local, add: chat.repo && !local ? { repo: chat.repo } : undefined, chats: [] };
-    section.chats.push(chat);
+    const section = byRepo.get(key) ?? { key, repo: chat.repo, label: "", local, add: chat.repo && !local ? { repo: chat.repo } : undefined, data: [] };
+    section.data.push(chat);
     byRepo.set(key, section);
   }
   const repos = [...byRepo.values()];
-  const names = repos.map((r) => nameOf(r.repo));
-  for (const r of repos) r.label = !r.repo ? "Other" : names.filter((n) => n === nameOf(r.repo)).length > 1 ? r.repo : nameOf(r.repo);
+  const names = new Map<string, number>();
+  for (const { repo } of repos) {
+    const name = nameOf(repo);
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
+  for (const r of repos) r.label = !r.repo ? "Other" : (names.get(nameOf(r.repo)) ?? 0) > 1 ? r.repo : nameOf(r.repo);
   repos.sort((a, b) => Number(!a.repo) - Number(!b.repo) || nameOf(a.repo).localeCompare(nameOf(b.repo)) || a.repo.localeCompare(b.repo) || Number(a.local) - Number(b.local));
   return [...[...byBuild.values()].sort((a, b) => a.label.localeCompare(b.label)), ...repos];
 }
@@ -58,16 +62,21 @@ export default function Home() {
   const { top, bottom } = useSafeAreaInsets();
   const { org } = useWorkspace();
   const dorks = useDorks();
-  const builds = useBuilds() ?? [];
+  const builds = useBuilds();
   const automations = useAutomations();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  // Newest first by creation, as on desktop: a row stays where it is while its chat works. Workers live inside their nerd.
-  const chats = (dorks ?? []).filter((d) => !d.parentId).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-  const nerds = chats.filter((d) => d.mode === "nerd");
-  const groups = sections(
-    chats.filter((d) => d.mode !== "nerd"),
-    builds,
-  );
+  const groups = useMemo(() => {
+    // Newest first by creation, as on desktop: a row stays where it is while its chat works. Workers live inside their nerd.
+    const chats = (dorks ?? []).filter((d) => !d.parentId).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+    const nerds = chats.filter((d) => d.mode === "nerd");
+    const groups = sections(
+      chats.filter((d) => d.mode !== "nerd"),
+      builds ?? [],
+    );
+    if (nerds.length) groups.unshift({ key: "nerds", label: "Nerds", data: nerds });
+    return groups;
+  }, [dorks, builds]);
+  const visible = useMemo(() => groups.map((group) => (collapsed.has(group.key) ? { ...group, data: [] } : group)), [groups, collapsed]);
   // Automations are a team's (a personal workspace has no always-on server); a personal one keeps the page while it still has some.
   const showAutomations = (!!org && !org.personal && org.plan === "teams") || (automations?.length ?? 0) > 0;
   const toggle = (key: string) =>
@@ -77,37 +86,45 @@ export default function Home() {
       return next;
     });
   const open = (href: Href) => router.push(href);
+  const openChat = useCallback((id: string) => router.push({ pathname: "/chat/[id]", params: { id } }), [router]);
 
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
       <View style={[s.top, { paddingTop: top + 2 }]}>
         <OrgSwitcher />
       </View>
-      <ScrollView style={s.fill} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}>
-        <View style={s.rows}>
-          <NavRow icon={Plus} label="New session" onPress={() => open("/new")} />
-          {showAutomations && <NavRow icon={ClockFading} label="Automations" onPress={() => open("/automations")} />}
-          <NavRow icon={Blocks} label="Plugins" onPress={() => open("/customize")} />
-          <NavRow icon={Settings} label="Settings" onPress={() => open("/settings")} />
-        </View>
-        {dorks === undefined && <ChatRowsSkeleton />}
-        {nerds.length > 0 && (
-          <Group label="Nerds" open={!collapsed.has("nerds")} onToggle={() => toggle("nerds")}>
-            {nerds.map((d) => (
-              <ChatRow key={d.id} chat={d} onPress={() => open({ pathname: "/chat/[id]", params: { id: d.id } })} />
-            ))}
-          </Group>
+      <SectionList<Dork, Section>
+        style={s.fill}
+        contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}
+        sections={visible}
+        stickySectionHeadersEnabled={false}
+        initialNumToRender={18}
+        windowSize={7}
+        keyExtractor={(chat) => chat.id}
+        renderItem={({ item }) => <ChatRow chat={item} openChat={openChat} />}
+        renderSectionHeader={({ section: g }) => (
+          <Group label={g.label} local={g.local} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onAdd={g.add ? () => open({ pathname: "/new", params: g.add }) : undefined} />
         )}
-        {groups.map((g) => (
-          <Group key={g.key} label={g.label} local={g.local} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onAdd={g.add ? () => open({ pathname: "/new", params: g.add }) : undefined}>
-            {g.chats.map((d) => (
-              <ChatRow key={d.id} chat={d} onPress={() => open({ pathname: "/chat/[id]", params: { id: d.id } })} />
-            ))}
-          </Group>
-        ))}
-      </ScrollView>
+        renderSectionFooter={() => <View style={s.sectionGap} />}
+        ItemSeparatorComponent={RowGap}
+        ListHeaderComponent={
+          <View style={s.listHeader}>
+            <View style={s.rows}>
+              <NavRow icon={Plus} label="New session" onPress={() => open("/new")} />
+              {showAutomations && <NavRow icon={ClockFading} label="Automations" onPress={() => open("/automations")} />}
+              <NavRow icon={Blocks} label="Plugins" onPress={() => open("/customize")} />
+              <NavRow icon={Settings} label="Settings" onPress={() => open("/settings")} />
+            </View>
+            {dorks === undefined && <ChatRowsSkeleton />}
+          </View>
+        }
+      />
     </View>
   );
+}
+
+function RowGap() {
+  return <View style={s.rowGap} />;
 }
 
 function NavRow({ icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
@@ -125,41 +142,38 @@ function NavRow({ icon, label, onPress }: { icon: LucideIcon; label: string; onP
 }
 
 /** A section that folds shut from its label, with a + that starts a session in it (its repository or build). */
-function Group({ label, local, open, onToggle, onAdd, children }: { label: string; local?: boolean; open: boolean; onToggle: () => void; onAdd?: () => void; children: ReactNode }) {
+function Group({ label, local, open, onToggle, onAdd }: { label: string; local?: boolean; open: boolean; onToggle: () => void; onAdd?: () => void }) {
   const c = useColors();
   return (
-    <View style={s.group}>
-      <View style={s.groupHead}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
-          accessibilityLabel={local ? `${label}, on your Mac` : label}
-          onPress={onToggle}
-          hitSlop={{ top: 6, bottom: 6 }}
-          style={s.groupToggle}
-        >
-          {local && <Icon icon={Laptop} size={13} color={c.muted} />}
-          <Text numberOfLines={1} style={[s.groupLabel, { color: c.muted }]}>
-            {label}
-          </Text>
-          <Icon icon={ChevronRight} size={12} color={c.muted} style={open && s.turned} />
+    <View style={s.groupHead}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={local ? `${label}, on your Mac` : label}
+        onPress={onToggle}
+        hitSlop={{ top: 6, bottom: 6 }}
+        style={s.groupToggle}
+      >
+        {local && <Icon icon={Laptop} size={13} color={c.muted} />}
+        <Text numberOfLines={1} style={[s.groupLabel, { color: c.muted }]}>
+          {label}
+        </Text>
+        <Icon icon={ChevronRight} size={12} color={c.muted} style={open && s.turned} />
+      </Pressable>
+      {onAdd && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`New session in ${label}`} onPress={onAdd} hitSlop={6} style={({ pressed }) => [s.add, pressed && { backgroundColor: c.selected }]}>
+          <Icon icon={Plus} size={14} color={c.muted} />
         </Pressable>
-        {onAdd && (
-          <Pressable accessibilityRole="button" accessibilityLabel={`New session in ${label}`} onPress={onAdd} hitSlop={6} style={({ pressed }) => [s.add, pressed && { backgroundColor: c.selected }]}>
-            <Icon icon={Plus} size={14} color={c.muted} />
-          </Pressable>
-        )}
-      </View>
-      {open && <View style={s.rows}>{children}</View>}
+      )}
     </View>
   );
 }
 
-function ChatRow({ chat, onPress }: { chat: Dork; onPress: () => void }) {
+const ChatRow = memo(function ChatRow({ chat, openChat }: { chat: Dork; openChat: (id: string) => void }) {
   const c = useColors();
   const state = dorkIconState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
+    <Pressable accessibilityRole="button" onPress={() => openChat(chat.id)} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
       <View style={s.icon}>{chat.icon ? <Text style={s.emoji}>{chat.icon}</Text> : <DorkIcon state={state} size={15} />}</View>
       <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
         {chat.title || "New session"}
@@ -167,7 +181,7 @@ function ChatRow({ chat, onPress }: { chat: Dork; onPress: () => void }) {
       <PrBadge chat={chat} />
     </Pressable>
   );
-}
+});
 
 /** The chat's pull requests at the row's end, as on desktop: `#227` for one, a count for several, coloured by the one in flight. */
 function PrBadge({ chat }: { chat: Dork }) {
@@ -197,14 +211,16 @@ function PrBadge({ chat }: { chat: Dork }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   top: { paddingHorizontal: 18, paddingBottom: 4, flexDirection: "row", alignItems: "center" },
-  body: { paddingHorizontal: 8, paddingTop: 4, gap: 18 },
+  body: { paddingHorizontal: 8, paddingTop: 4 },
+  listHeader: { gap: 18, marginBottom: 18 },
+  sectionGap: { height: 18 },
+  rowGap: { height: 2 },
   rows: { gap: 2 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 10, borderRadius: radius.control },
   icon: { width: 22, alignItems: "center", justifyContent: "center" },
   emoji: { fontSize: 15, lineHeight: 18 },
   label: { flex: 1, fontSize: size.ui },
-  group: { gap: 2 },
-  groupHead: { flexDirection: "row", alignItems: "center", height: 30, paddingLeft: 10, paddingRight: 4 },
+  groupHead: { flexDirection: "row", alignItems: "center", height: 30, marginBottom: 2, paddingLeft: 10, paddingRight: 4 },
   groupToggle: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5, height: "100%" },
   groupLabel: { flexShrink: 1, fontSize: size.small },
   turned: { transform: [{ rotate: "90deg" }] },

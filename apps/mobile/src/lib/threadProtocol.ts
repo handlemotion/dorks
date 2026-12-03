@@ -1,5 +1,8 @@
 import type { CloudOrg } from "@dorks/client";
 
+/** The native host and WebView use the same URL for the first page. */
+export const INITIAL_THREAD_PAGE_SIZE = 40;
+
 /** Messages between the bundled thread document and its native host. The workspace bearer token stays in the host. */
 export type ThreadConfig = {
   channel: string;
