@@ -14,8 +14,9 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
-    // WKWebView loads one bundled local document. Keep its imports, fonts and other assets inside it.
-    ...(mode === 'phone' ? { assetsInlineLimit: Number.POSITIVE_INFINITY, cssCodeSplit: false, modulePreload: false, rolldownOptions: { output: { codeSplitting: false } } } : {}),
+    // WKWebView loads one bundled local document: fonts and other assets are inlined, and apps/mobile's prepare:thread packs every
+    // chunk into that document, evaluating a lazy chunk (Shiki grammars, Mermaid, KaTeX…) only when it is first imported.
+    ...(mode === 'phone' ? { assetsInlineLimit: Number.POSITIVE_INFINITY, cssCodeSplit: false, modulePreload: false } : {}),
   },
   resolve: { tsconfigPaths: true },
   // ES module workers can split: the diff worker (components/DiffWorkers.tsx) then loads each Shiki grammar on demand instead of inlining all of them.
