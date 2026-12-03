@@ -1,8 +1,11 @@
 import type { AutomationView } from "@dorks/shared";
 import { useAutomations, useDorksClient } from "@dorks/client/react";
 import { Button, Host, Menu } from "@expo/ui/swift-ui";
+import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { HostedIcon } from "@/components/Icon";
 import { ago, errorText } from "@/lib/format";
 import { useRouter } from "expo-router";
 import { type as size, useColors } from "@/lib/theme";
@@ -53,9 +56,9 @@ function AutomationRow({ automation: a, onError }: { automation: AutomationView;
         ) : null}
       </View>
       <Host matchContents>
-        <Menu label="" systemImage="ellipsis">
-          <Button label="Run now" systemImage="play" onPress={() => void act(actions.runAutomation(a.id))} />
-          {session && <Button label="Open last session" systemImage="bubble.left" onPress={() => router.push({ pathname: "/chat/[id]", params: { id: session.id } })} />}
+        <Menu label={<HostedIcon icon={Ellipsis} size={18} color={c.muted} box={32} />} modifiers={[accessibilityLabel(`${a.name} actions`)]}>
+          <Button label="Run now" onPress={() => void act(actions.runAutomation(a.id))} />
+          {session && <Button label="Open last session" onPress={() => router.push({ pathname: "/chat/[id]", params: { id: session.id } })} />}
         </Menu>
       </Host>
       <Switch value={a.enabled} onValueChange={(enabled) => void act(actions.updateAutomation(a.id, { enabled }))} />

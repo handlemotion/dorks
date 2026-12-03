@@ -1,12 +1,15 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Button, Host, Image as UIImage, Menu } from "@expo/ui/swift-ui";
-import { accessibilityLabel, background, contentShape, font, frame, shapes } from "@expo/ui/swift-ui/modifiers";
-import { SymbolView } from "expo-symbols";
+import { Button, Host, Menu, RNHostView } from "@expo/ui/swift-ui";
+import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
+import Mic from "lucide-react-native/icons/mic";
+import Plus from "lucide-react-native/icons/plus";
+import Square from "lucide-react-native/icons/square";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
 import { ActionSheetIOS, ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Icon, SendArrow } from "@/components/Icon";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { useWorkspace } from "@/lib/workspaces";
@@ -123,20 +126,16 @@ export function Composer({
               <Menu
                 modifiers={[accessibilityLabel("Composer options")]}
                 label={
-                  <UIImage
-                    systemName="plus"
-                    color={c.text}
-                    modifiers={[
-                      font({ size: 17, weight: "light" }),
-                      frame({ width: ACTION_SIZE, height: ACTION_SIZE }),
-                      background(c.fill, shapes.circle()),
-                      frame({ width: ACTION_TARGET, height: ACTION_TARGET }),
-                      contentShape(shapes.rectangle()),
-                    ]}
-                  />
+                  <RNHostView matchContents>
+                    <View style={s.actionTarget}>
+                      <View style={[s.action, { backgroundColor: c.fill }]}>
+                        <Icon icon={Plus} size={16} color={c.text} />
+                      </View>
+                    </View>
+                  </RNHostView>
                 }
               >
-                <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
+                <Button label="Photos" onPress={() => void pick()} />
                 {menu}
               </Menu>
             </Host>
@@ -158,7 +157,7 @@ export function Composer({
               style={s.actionTarget}
             >
               <View style={[s.action, s.outline, { borderColor: dictating ? c.muted : c.border }]}>
-                <SymbolView name={dictating ? "mic.fill" : "mic"} size={15} tintColor={dictating ? c.text : c.muted} />
+                <Icon icon={Mic} size={16} color={dictating ? c.text : c.muted} />
               </View>
             </Pressable>
             <SendButton disabled={disabled} sending={sending} stopping={!!stop} onPress={() => (stop ? stop() : void deliver(onSend))} onLongPress={busy && onQueue ? queueMenu : undefined} />
@@ -185,13 +184,9 @@ function SendButton({ disabled, sending, stopping, onPress, onLongPress }: { dis
         {sending ? (
           <ActivityIndicator size="small" color={c.muted} />
         ) : (
-          <SymbolView
-            name={stopping ? "stop.fill" : "arrow.up"}
-            size={stopping ? 13 : 17}
-            weight={stopping ? "semibold" : "regular"}
-            tintColor={disabled ? c.muted : c.surface}
-            style={disabled ? s.disabledIcon : undefined}
-          />
+          <View style={disabled ? s.disabledIcon : undefined}>
+            {stopping ? <Icon icon={Square} size={12} color={c.surface} fill /> : <SendArrow size={16} color={disabled ? c.muted : c.surface} />}
+          </View>
         )}
       </View>
     </Pressable>

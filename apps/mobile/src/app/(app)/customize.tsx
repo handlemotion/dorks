@@ -1,9 +1,13 @@
 import type { SkillResolution, SkillView } from "@dorks/shared";
 import { useDorksClient, useMcpServers, useSkills } from "@dorks/client/react";
 import { Button, Host, Menu } from "@expo/ui/swift-ui";
-import { SymbolView } from "expo-symbols";
+import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
+import Circle from "lucide-react-native/icons/circle";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { HostedIcon, Icon } from "@/components/Icon";
 import { errorText } from "@/lib/format";
 import { radius, type as size, useColors } from "@/lib/theme";
 
@@ -72,9 +76,9 @@ function SkillRow({ skill, onError }: { skill: SkillView; onError: (e: string | 
           <ActivityIndicator color={c.muted} />
         ) : (
           <Host matchContents>
-            <Menu label="" systemImage="ellipsis">
-              <Button label="Update" systemImage="arrow.clockwise" onPress={() => void run(() => actions.updateSkill(skill.name))} />
-              <Button label="Remove" systemImage="trash" role="destructive" onPress={remove} />
+            <Menu label={<HostedIcon icon={Ellipsis} size={18} color={c.muted} box={32} />} modifiers={[accessibilityLabel(`${skill.name} actions`)]}>
+              <Button label="Update" onPress={() => void run(() => actions.updateSkill(skill.name))} />
+              <Button label="Remove" role="destructive" onPress={remove} />
             </Menu>
           </Host>
         )
@@ -142,7 +146,7 @@ function InstallSkills() {
       {error && <Text style={[s.detail, { color: c.danger }]}>{error}</Text>}
       {found?.skills.map((k) => (
         <Pressable key={k.name} onPress={() => toggle(k.name)} style={s.candidate}>
-          <SymbolView name={picked.includes(k.name) ? "checkmark.circle.fill" : "circle"} size={20} tintColor={picked.includes(k.name) ? c.brand : c.muted} />
+          <Icon icon={picked.includes(k.name) ? CircleCheck : Circle} size={20} color={picked.includes(k.name) ? c.brand : c.muted} />
           <View style={s.rowText}>
             <Text style={[s.rowTitle, { color: c.text }]}>
               {k.name}
