@@ -30,6 +30,9 @@ type Section = { key: string; label: string; local?: boolean; add?: { repo?: str
 
 const nameOf = (repo: string) => repo.slice(repo.indexOf("/") + 1);
 
+/** A chat's repository, or "" for none: a chat with no repository (a nerd) can come with `repo: null`. */
+const repoOf = (chat: Dork) => chat.repo || "";
+
 /** Builds first (by name), then repositories (by name, cloud before this Mac), Other last; the desktop's order. */
 function sections(chats: Dork[], builds: { id: string; name: string; image?: unknown; repos: unknown[] }[]): Section[] {
   const listed = new Map(builds.map((b) => [b.id, b]));
@@ -50,8 +53,9 @@ function sections(chats: Dork[], builds: { id: string; name: string; image?: unk
       continue;
     }
     const local = chat.location === "local";
-    const key = `${local ? "local:" : ""}${chat.repo || "other"}`;
-    const section = byRepo.get(key) ?? { key, repo: chat.repo, label: "", local, add: chat.repo && !local ? { repo: chat.repo } : undefined, data: [] };
+    const repo = repoOf(chat);
+    const key = `${local ? "local:" : ""}${repo || "other"}`;
+    const section = byRepo.get(key) ?? { key, repo, label: "", local, add: repo && !local ? { repo } : undefined, data: [] };
     section.data.push(chat);
     byRepo.set(key, section);
   }
