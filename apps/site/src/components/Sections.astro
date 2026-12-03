@@ -1,12 +1,23 @@
 ---
 /**
- * The landing page below the hero, from Figma (Dorks, node 47:2). Placeholder logo slots. Each feature's picture is a card the app
- * draws, rebuilt and played on Stageshow's stage (components/features).
+ * The landing page below the hero, from Figma (Dorks, node 47:2). The logo wall holds the products' wordmarks and one open slot. Each
+ * feature's picture is a card the app draws, rebuilt and played on Stageshow's stage (components/features).
  */
+import ChowWordmark from "../assets/customers/chow.svg";
+import CrosswayWordmark from "../assets/customers/crossway.svg";
+import TransitiveWordmark from "../assets/customers/transitive.svg";
 import { FeatureShot } from "./features/FeatureShots";
 import { Pricing } from "./Pricing";
 
-const LOGO_SLOTS = 5;
+/**
+ * Each wordmark is the product's own mark and name, the name outlined from the font its site sets it in, all at one type size
+ * (17 units), so one scale (--logo-scale) keeps their letters the same size; height is the drawing's viewBox height.
+ */
+const LOGOS = [
+  { name: "Transitive", href: "https://transitive.app", Wordmark: TransitiveWordmark, height: 16.9 },
+  { name: "Crossway", href: "https://crossway.handlemotion.com", Wordmark: CrosswayWordmark, height: 16.95 },
+  { name: "Chow Mein", href: "https://chowmein.tv", Wordmark: ChowWordmark, height: 13.65 },
+] as const;
 
 const FEATURES = [
   {
@@ -40,17 +51,28 @@ const FEATURES = [
   <h2 id="trusted-heading" class="flex h-12 items-center justify-center border-b border-[#eaeaea] text-sm text-black">
     Trusted by the teams at
   </h2>
-  <ul class="grid grid-cols-2 gap-px bg-[#eaeaea] lg:grid-cols-5">
+  <ul class="grid grid-cols-2 gap-px bg-[#eaeaea] [--logo-scale:1.15] lg:grid-cols-4 lg:[--logo-scale:1.6]">
     {
-      Array.from({ length: LOGO_SLOTS }, () => (
-        <li class="flex h-[160px] items-center justify-center gap-2 bg-white text-sm text-[#afafaf] last:col-span-2 lg:h-[275px] lg:last:col-span-1">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
-          </svg>
-          Put me in
+      LOGOS.map(({ name, href, Wordmark, height }) => (
+        <li class="flex h-[160px] bg-white lg:h-[275px]">
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener"
+            aria-label={name}
+            class="flex flex-1 items-center justify-center text-[#afafaf] transition-colors duration-150 hover:text-[#1a1a1a] focus-visible:text-[#1a1a1a] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0e6fff]"
+          >
+            <Wordmark aria-hidden="true" style={`height: calc(${height}px * var(--logo-scale)); width: auto`} />
+          </a>
         </li>
       ))
     }
+    <li class="flex h-[160px] items-center justify-center gap-2 bg-white text-sm text-[#afafaf] lg:h-[275px]">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+      </svg>
+      Put me in
+    </li>
   </ul>
 </section>
 
