@@ -343,6 +343,7 @@ function ToolCall({ block }: { block: ToolBlock }) {
 
 // Match TraceCollapsibleContent so both controls move the transcript at the same pace.
 const ANSWER_TRANSITION_MS = 200
+const ANSWER_PULSE_MS = 320
 export const PauseAnswerFollow = createContext<(() => void) | undefined>(undefined)
 
 type AnswerRewriteProps = { id: string; rewritten: boolean; full?: boolean; children: ReactNode }
@@ -394,7 +395,7 @@ class AnswerRewrite extends Component<AnswerRewriteProps> {
       this.animations.push(
         line.animate([{ color: 'var(--link)' }, {}], {
           delay: index * 10,
-          duration: ANSWER_TRANSITION_MS - index * 10,
+          duration: ANSWER_PULSE_MS - index * 10,
           easing: 'ease',
         }),
       )
