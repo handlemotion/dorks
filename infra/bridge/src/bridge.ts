@@ -17,7 +17,7 @@ import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import type { AgentAdapter, AgentContext, AgentHost, AgentProvider, Provider } from "./agent";
 import { antigravity } from "./antigravity";
-import { childEnv, claude, configDirOf } from "./claude";
+import { childEnv, claude, claudeLoggedIn, configDirOf } from "./claude";
 import { codex } from "./codex";
 import { devin } from "./devin";
 import { opencode } from "./opencode";
@@ -539,6 +539,7 @@ export class Bridge {
     if (!cfg) return this.log("configure refused (the backend recorded why)");
     this.sideChats.reopen();
     this.redactor.add(cfg.ghToken);
+    if (cfg.claudeFallbackToken) this.redactor.add(cfg.claudeFallbackToken);
     this.redactor.addAll(Object.values(cfg.env));
     const userMcp = userMcpServers(cfg.mcpServers ?? [], (name) => this.mcpProxy.urlFor(name));
     this.proxyOAuthServers(cfg.mcpServers ?? []);
@@ -556,6 +557,7 @@ export class Bridge {
           provider,
           cfg.codexModel,
           cfg.devinCredentials,
+          cfg.claudeFallbackToken ?? null,
           cfg.model ?? null,
           cfg.effort ?? null,
           !!cfg.fast,
@@ -582,6 +584,7 @@ export class Bridge {
     // What the session's changes are measured from (kept across restarts): taken before the agent can change anything.
     await this.live.start().catch((e) => this.log("live check: no starting trees:", errTag(e)));
 
+    if (provider === "claude" && this.cfg.local && cfg.claudeFallbackToken) await this.claudeFallback(env, cfg.claudeFallbackToken);
     env.DORKS_SOCK = this.rpc.sockPath; // how `dorks`, the gh shim and hooks (children of the CLI) find this process
     // The owner's MCP servers (Customize): the config file names them with `${DORKS_MCP_…}` references the CLI expands from this env.
     Object.assign(env, userMcp.env);
@@ -596,6 +599,17 @@ export class Bridge {
     this.startAgent(this.resumableSession(provider, env, cfg.resumeSessionId), []);
     this.pipeline.control({ t: "ack", id: cid });
     this.process(); // messages that arrived before the agent was up, and interrupts deferred during configure
+  }
+
+  /**
+   * A local dork's Claude Code signs in with the CLI's own login on the computer; when it has none (never signed in there, or signed
+   * out), with the org's token the Worker sent, as a cloud box does. Checked on each start, so a later `/login` on the computer wins.
+   */
+  private async claudeFallback(env: NodeJS.ProcessEnv, token: string) {
+    const loggedIn = await claudeLoggedIn(this.cfg.claudeBin, env);
+    if (loggedIn !== false) return void (loggedIn === null && this.log("claude: could not read its login state; using its own login"));
+    this.log("claude: no login on this computer; using the workspace's Claude sign-in");
+    env.CLAUDE_CODE_OAUTH_TOKEN = token;
   }
 
   private async syncSkills(provider: string, env: NodeJS.ProcessEnv, skills: readonly SkillRef[] = []) {

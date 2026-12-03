@@ -14,8 +14,9 @@ dorks-cloud `src/runtime/macBox.ts`).
   with the session's bridge environment), `POST /api/mac-boxes/:id/resume` and `/pause`, `DELETE /api/mac-boxes/:id`. The companion
   admits only the Mac's owner on these paths, and only with these methods (`remoteLocalAllowed` in `services/team.ts`). A Mac that is
   not connected fails a create or a wake with a message to open Dorks; a pause or delete then counts as done.
-- `configure` sends a local session none of the org's agent sign-ins (the Claude token, Codex's ChatGPT access token, Antigravity's
-  token): each CLI uses its own login on the Mac (below). The org's other shared variables still reach it. No build image, database
+- `configure` puts none of the org's agent sign-ins in a local session's environment (the Claude token, Codex's ChatGPT access token,
+  Antigravity's token): each CLI uses its own login on the Mac (below). A Claude session gets the org's Claude token apart from the
+  environment (`claudeFallbackToken`), for when that CLI is signed out. The org's other shared variables still reach it. No build image, database
   branch or Boat key is involved.
 
 ## The box
@@ -55,9 +56,12 @@ to run.
   It appears only when the settings say this reader may start local sessions (`local.available`).
 - The menu says it once: local agents run **unsandboxed, as the owner**. The agent is told the same (`LOCAL_GUIDANCE`,
   `infra/bridge/src/guidance.ts`) and asked to stay inside its work directory.
-- **Each agent signs in with its own CLI's login on this computer**, never with Dorks' sign-ins: Claude Code with its own login (run
-  `claude` and `/login` once; its config dir is the owner's `~/.claude`, or `CLAUDE_CONFIG_DIR` when the app was started with one),
-  Codex with `codex login` (`~/.codex`), Antigravity with agy's own Google sign-in. The CLI's own settings, hooks and plugins apply too.
+- **Each agent signs in with its own CLI's login on this computer**: Claude Code with its own login (`claude` and `/login`; its config
+  dir is the owner's `~/.claude`, or `CLAUDE_CONFIG_DIR` when the app was started with one), Codex with `codex login` (`~/.codex`),
+  Antigravity with agy's own Google sign-in. The CLI's own settings, hooks and plugins apply too. Claude Code alone falls back to the
+  workspace's Claude sign-in: when `claude auth status` says it is signed out, the bridge starts it with the org's token, checked again
+  on each start, so a `/login` on the computer takes over from the next one. A local Codex or Antigravity session still needs the CLI
+  signed in.
 - Previews are `localhost` URLs, which only open on the computer itself.
 
 ## Not supported locally (yet)

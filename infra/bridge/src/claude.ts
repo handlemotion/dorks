@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { effortLevel, MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice, type EffortLevel } from "@dorks/shared";
 import { AgentBase, AgentProcess, type AgentContext, type AgentProvider } from "./agent";
 import { CHILD_ENV_DENY } from "./config";
@@ -127,6 +127,24 @@ export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>
   // The to-do tools (TaskCreate, TaskUpdate, ...): the CLI leaves them out for newer models unless asked; the thread shows them as cards.
   env.CLAUDE_CODE_ENABLE_TODO_TOOLS = "1";
   return env;
+}
+
+/**
+ * Whether Claude Code has a login under this env (`claude auth status`, JSON with `loggedIn`): the owner's own login on a local dork
+ * (Keychain or the config dir) or a token in the env. Null when the CLI cannot say (too old for `auth status`, or it did not answer).
+ */
+export function claudeLoggedIn(bin: string, env: NodeJS.ProcessEnv, timeoutMs = 15_000): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    // It exits non-zero when signed out, with the same JSON on stdout.
+    execFile(bin, ["auth", "status"], { env, timeout: timeoutMs, maxBuffer: 64 * 1024 }, (_err, stdout) => {
+      try {
+        const loggedIn = (JSON.parse(String(stdout)) as { loggedIn?: unknown }).loggedIn;
+        resolve(typeof loggedIn === "boolean" ? loggedIn : null);
+      } catch {
+        resolve(null);
+      }
+    });
+  });
 }
 
 /**
