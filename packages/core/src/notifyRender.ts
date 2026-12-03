@@ -37,7 +37,7 @@ const INSTRUCTIONS: Record<NotifyKind, string> = {
   ready:
     "CI is green and the PR is approved. Ask the user to merge it with the `pr_merge_request` tool (a Merge / Not now card in their chat), unless you already asked for this commit, then stop; their Merge merges it (you never merge after it), and the outcome arrives as your next turn. If the user already told you in the chat to merge it, merge it yourself with `gh pr merge` instead; otherwise never merge it yourself.",
   closed:
-    "The PR was closed or merged and your subscription to it has ended. Merged: don't push to this branch again; follow-ups go in a new PR from main (a new branch from `origin/main`). Closed: leave it alone.",
+    "The PR was closed or merged. Merged: don't push to this branch again; follow-ups go in a new PR from main (a new branch from `origin/main`). A merge into the default branch is still followed to production: you are woken again with `deployed` (verify it live) or `ship_failed` (fix forward or revert), so do not tell the user you will stop hearing about it. Closed: the subscription has ended; leave it alone.",
   deployed:
     "The merged PR is live. Verify the change you made, not just that the site loads: open the live URL above and exercise exactly what the PR changed (a browser or Playwright for pages, curl for endpoints; a test login from a secure input if it needs one). Do not change production data and do not deploy. Then report with the `ship_verify` tool: the `pr` you checked, `ok`, and a one or two sentence `note` of what you checked and saw. If it does not work, report it failed and open a fix-forward PR (or a revert PR when the fix is not obvious).",
   pushed_after_merge:
