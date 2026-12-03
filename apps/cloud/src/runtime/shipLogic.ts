@@ -50,6 +50,43 @@ export type GhDeploymentStatus = { state: string; log_url?: string | null; targe
 const ms = (iso: string | null | undefined) => (iso && !Number.isNaN(Date.parse(iso)) ? Date.parse(iso) : undefined);
 export const short = (sha: string) => sha.slice(0, 7);
 
+type ShipEventPayload = {
+  action?: string;
+  sha?: string;
+  check_run?: { head_sha?: string };
+  check_suite?: { head_sha?: string };
+  workflow_run?: { head_sha?: string; head_branch?: string | null };
+  workflow_job?: { head_sha?: string };
+  deployment?: { sha?: string; ref?: string };
+};
+
+/**
+ * Which open ships a webhook about CI or deployments is news for: those of its commit (`sha`), and with `branch` also every ship
+ * on that branch. A ship's stages come from its merge commit's runs, checks, statuses and deployments, so only an event on that
+ * commit can change them, except two things on a later commit of the base: a finished run (it may replace the merge's cancelled one)
+ * and a deployment (it may carry the merge). CI on pull request branches, most of a busy repository's webhooks, is news for no
+ * ship. Null for anything else.
+ */
+export function shipEventOf(name: string, p: ShipEventPayload): { sha: string; branch?: string } | null {
+  const of = (sha: string | undefined, branch?: string | null) => (sha ? { sha, ...(branch ? { branch } : {}) } : null);
+  switch (name) {
+    case "check_run":
+      return of(p.check_run?.head_sha);
+    case "check_suite":
+      return of(p.check_suite?.head_sha);
+    case "workflow_job":
+      return of(p.workflow_job?.head_sha);
+    case "status":
+      return of(p.sha);
+    case "workflow_run":
+      return of(p.workflow_run?.head_sha, p.action === "completed" ? p.workflow_run?.head_branch : undefined);
+    case "deployment":
+    case "deployment_status":
+      return of(p.deployment?.sha, p.deployment?.ref);
+  }
+  return null;
+}
+
 /** A workflow run, job, step or check run: `status` and `conclusion` as GitHub names them. */
 export function runState(status: string | null | undefined, conclusion: string | null | undefined): { state: ShipStageState; detail?: string } {
   if (status !== "completed") {

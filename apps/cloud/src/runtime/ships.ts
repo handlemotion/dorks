@@ -22,6 +22,7 @@ import {
   involveAgent,
   migrationStages,
   runStage,
+  shipEventOf,
   shipView,
   shownRuns,
   statusStage,
@@ -319,9 +320,6 @@ type Payload = {
   pull_request?: { number: number; title?: string; html_url?: string; merged?: boolean; merge_commit_sha?: string | null; merged_at?: string | null; base?: { ref?: string } };
 };
 
-/** Events about what a merge set off: each reads the repository's open ships again. */
-export const SHIP_EVENTS = new Set(["workflow_run", "workflow_job", "check_run", "check_suite", "status", "deployment", "deployment_status"]);
-
 /** Sessions following this PR in orgs linked to the webhook's installation (as src/runtime/github.ts notifies them). */
 async function subscribers(env: RuntimeEnv, repo: string, number: number, installation: number) {
   const { results } = await env.DB.prepare(
@@ -380,16 +378,21 @@ export async function startShips(env: RuntimeEnv, name: string, p: Payload): Pro
   return ids;
 }
 
-/** A webhook about what merges set off in a repository: its open ships (of orgs linked to the installation). */
+/**
+ * A webhook about what a merge set off: the repository's open ships it is news for (shipEventOf: its commit's, or for a finished run
+ * or a deployment its branch's), of orgs linked to the installation. Every read here spends the installation's hourly budget, which
+ * the agents' git and gh share, so a CI event on a pull request branch reads nothing.
+ */
 export async function shipsTouchedBy(env: RuntimeEnv, name: string, p: Payload): Promise<number[]> {
   const repo = p.repository?.full_name?.toLowerCase();
   const installation = p.installation?.id;
-  if (!SHIP_EVENTS.has(name) || !repo || !installation) return [];
+  const about = shipEventOf(name, p as never);
+  if (!about || !repo || !installation) return [];
   const { results } = await env.DB.prepare(
-    "select id from runtime_ships s where s.repo = ? and s.ended_at is null" +
+    "select id from runtime_ships s where s.repo = ? and s.ended_at is null and (s.sha = ? or s.base_ref = ?)" +
       " and exists (select 1 from github_installations g where g.installation_id = ? and g.org_id = s.org_id and g.suspended_at is null) order by id limit 20",
   )
-    .bind(repo, installation)
+    .bind(repo, about.sha, about.branch ?? null, installation)
     .all<{ id: number }>();
   return results.map((r) => r.id);
 }
