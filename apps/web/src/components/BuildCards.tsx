@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { waitsOnOwner } from '../lib/chatWork'
 import { Link } from '@tanstack/react-router'
 import { BoxIcon, HammerIcon } from 'lucide-react'
 import { cn } from '@dorks/ui/cn'
@@ -41,7 +42,7 @@ const Sep = () => <span aria-hidden>·</span>
  * and its build are one card.
  */
 export function BuildDraftCard({ block }: { block: DraftBlock }) {
-  const waiting = block.approved === null && !block.withdrawn
+  const waiting = waitsOnOwner(block)
   const state = draftState(block)
   const run = useChatRun(block.approved ? block.run : undefined)
   return (

@@ -1,0 +1,55 @@
+import type { Block } from '@dorks/shared'
+
+export type AgentBlock = Exclude<Block, { kind: 'user' }>
+type TurnEnd = Extract<AgentBlock, { kind: 'turn' }>
+export type WorkPart = { work: AgentBlock[]; answer: AgentBlock[] }
+
+export function waitsOnOwner(block: Block): boolean {
+  if (block.kind === 'local' || block.kind === 'input' || block.kind === 'merge' || block.kind === 'question') return block.status === 'pending'
+  return block.kind === 'build' && block.approved === null && !block.withdrawn
+}
+
+function finishedPart(blocks: AgentBlock[], end?: TurnEnd): WorkPart {
+  const finalIndex = blocks.findIndex((block) => block.kind === 'assistant' && block.id === end?.finalId)
+  // Older, failed and interrupted turns may have no final answer. Keep their latest text without marking it as final.
+  const answerIndex = finalIndex >= 0 ? finalIndex : blocks.findLastIndex((block) => block.kind === 'assistant' && Boolean(block.text.trim()))
+  const part: WorkPart = { work: [], answer: [] }
+  blocks.forEach((block, index) => {
+    const inAnswer = finalIndex >= 0 ? index >= finalIndex : index === answerIndex
+    const visible = inAnswer || (block.kind === 'notice' && block.level === 'error')
+    const section = visible ? part.answer : part.work
+    section.push(block)
+  })
+  if (end?.outcome === 'stopped') part.answer.push(end)
+  return part
+}
+
+/** Project the blocks between user messages into finished work and any activity still arriving. */
+export function groupWork(blocks: AgentBlock[], startAt?: number, nextMessage?: { at?: number }) {
+  const parts: WorkPart[] = []
+  let durationMs = 0
+  let live: AgentBlock[] = []
+  let previousEnd: number | undefined
+  for (const block of blocks) {
+    if (block.kind !== 'turn') {
+      live.push(block)
+      continue
+    }
+    const part = finishedPart(live, block)
+    if (part.work.length || part.answer.length) {
+      parts.push(part)
+      durationMs += previousEnd === undefined && startAt !== undefined ? Math.max(0, Math.min(block.durationMs, block.at - startAt)) : block.durationMs
+    }
+    live = []
+    previousEnd = block.at
+  }
+
+  if (nextMessage && live.some((block) => block.kind === 'tool' || block.kind === 'assistant')) {
+    const first = live.find((block) => 'at' in block && block.at !== undefined)
+    const from = (previousEnd === undefined ? startAt : undefined) ?? (first && 'at' in first ? first.at : undefined) ?? previousEnd
+    if (from !== undefined && nextMessage.at !== undefined) durationMs += Math.max(0, nextMessage.at - from)
+    parts.push(nextMessage.at === undefined ? finishedPart(live) : { work: live, answer: [] })
+    live = []
+  }
+  return { parts, durationMs, live }
+}
