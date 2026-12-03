@@ -131,7 +131,7 @@ describe("Antigravity (agy) over its ACP server", () => {
     await waitFor(() => s.reports().some((r) => r.prompt), "turn started");
     s.transport.emit([{ cid: "m2", frame: { t: "user_message", id: "m2", text: "also the docs" } }]);
     await waitFor(() => results(s.transport)[0], "steered turn");
-    expect(s.reports().find((r) => r.steer)?.steer).toBe("also the docs");
+    expect(s.reports().find((r) => r.steer)?.steer).toMatch(/^The user sent this while you were working\.[^\n]+\n\nalso the docs$/);
     expect(results(s.transport)).toHaveLength(1); // one turn, not a second one for the steer
 
     s.transport.emit([{ cid: "m3", frame: { t: "user_message", id: "m3", text: "long task" } }]);

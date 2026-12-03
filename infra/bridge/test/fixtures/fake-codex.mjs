@@ -64,11 +64,15 @@ function sideTurn(m, reply) {
 const steers = [];
 let refreshed = false;
 let afterRefresh = null;
+let finishAfterSteer = null;
 function playTurn(id, prompt) {
   if (!active) return;
   send({ method: "turn/started", params: { threadId: "thr_fake", turn: { id } } });
   if (process.env.FAKE_CODEX_WAIT) return;
-  if (process.env.FAKE_CODEX_SLOW) return void setTimeout(() => finishTurn(id, prompt), Number(process.env.FAKE_CODEX_SLOW));
+  if (process.env.FAKE_CODEX_WAIT_FOR_STEER) {
+    finishAfterSteer = () => finishTurn(id, prompt);
+    return;
+  }
   finishTurn(id, prompt);
 }
 
@@ -135,7 +139,8 @@ function startTurn(m, reply) {
   reply({ turn: { id, status: "inProgress" } });
   active = true;
   activeTurn = id;
-  setTimeout(() => playTurn(id, prompt), 30);
+  if (process.env.FAKE_CODEX_WAIT_FOR_STEER) playTurn(id, prompt);
+  else setTimeout(() => playTurn(id, prompt), 30);
 }
 
 const handlers = {
@@ -168,6 +173,9 @@ const handlers = {
     note({ method: "turn/steer", input: m.params.input });
     steers.push(m.params.input.map((i) => i.text ?? "").join(" "));
     reply({ turnId: m.params.expectedTurnId });
+    const finish = finishAfterSteer;
+    finishAfterSteer = null;
+    finish?.();
   },
   "skills/extraRoots/set": (m, reply) => {
     extraRoots = m.params.extraRoots;
@@ -187,6 +195,7 @@ const handlers = {
     reply({});
     if (active) send({ method: "turn/completed", params: { turn: { id: m.params.turnId, status: "interrupted" } } });
     active = false;
+    finishAfterSteer = null;
   },
 };
 

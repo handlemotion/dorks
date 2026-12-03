@@ -186,15 +186,19 @@ describe("Codex with a ChatGPT sign-in in its home", () => {
   });
 
   it("steers a running turn with a message sent mid-turn instead of queueing it behind the turn", async () => {
-    const s = await setup(undefined, undefined, null, { FAKE_CODEX_SLOW: "400" });
+    const s = await setup(undefined, undefined, null, { FAKE_CODEX_WAIT_FOR_STEER: "1" });
     await waitFor(() => s.transport.of("ready")[0], "ready");
     s.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "fix the bug" } }]);
     await waitFor(() => sent(s.report).some((e) => e.method === "turn/start"), "first turn");
     s.transport.emit([{ cid: "m2", frame: { t: "user_message", id: "m2", text: "use the new API" } }]);
     await waitFor(() => s.transport.of("ack").some((f) => f.id === "m2"), "steer acked");
-    await waitFor(() => JSON.stringify(s.transport.events()).includes("(steered: use the new API)"), "steered answer");
+    await waitFor(() => s.transport.events().some((e) => (e.raw as { type?: string }).type === "result"), "steered turn completed");
     expect(sent(s.report).filter((e) => e.method === "turn/start")).toHaveLength(1);
-    expect(sent(s.report).filter((e) => e.method === "turn/steer")).toHaveLength(1);
+    expect(
+      sent(s.report)
+        .filter((e) => e.method === "turn/steer")
+        .map(inputText),
+    ).toEqual([expect.stringMatching(/^The user sent this while you were working\.[^\n]+\n\nuse the new API$/)]);
   });
 
   it("starts the thread with the standing instructions, the owner's MCP servers and skills, and briefs its first turn", async () => {
