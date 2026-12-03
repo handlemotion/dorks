@@ -94,7 +94,7 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
   const panel = usePanelRef()
   const layout = useDefaultLayout({ id: 'dorks.frame.v3', storage: localStorage })
   const [sidebarPx, setSidebarPx] = useState(0)
-  // The Mac app's sidebar glass follows the docked Sessions sidebar (not Settings', which is opaque) and goes when the frame does.
+  // The Mac app's sidebar glass follows the docked sidebar (sessions or settings) and goes when the frame does.
   useEffect(() => {
     const sessions = !!document.querySelector('[data-sidebar-panel] [data-app-sidebar]')
     setSidebarGlass(!isMobile && open && sessions ? sidebarPx : 0)

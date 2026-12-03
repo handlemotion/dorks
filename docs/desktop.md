@@ -46,7 +46,7 @@ Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke
 | `restart_server()` | restart now, reset the failure history |
 | `open_data_dir()` | reveal the app directory in Finder |
 | `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch |
-| `set_sidebar_width(width)` | the docked Sessions sidebar's width in px (0 while none shows). The shell sizes an AppKit sidebar material behind the webview to that column plus 12px under the opaque page, where it blurs the windows and desktop behind Dorks. The page sends a narrower width only once it has painted the narrower column (about 150ms later), so the glass never leaves the column bare while WebKit catches up. |
+| `set_sidebar_width(width)` | the docked sidebar's width in px (0 while none shows). The shell sizes an AppKit sidebar material behind the webview to that column plus 12px under the opaque page, where it blurs the windows and desktop behind Dorks. The page sends a narrower width only once it has painted the narrower column (about 150ms later), so the glass never leaves the column bare while WebKit catches up. |
 | `set_window_theme("light" \| "dark" \| "system")` | the window appearance (title bar, `prefers-color-scheme`, the colour behind the page); remembered |
 | `update_status()` | where the in-app update stands (see "Updates"); `dorks://update` carries every change |
 | `install_update()` | download and install the offered update, stop the server and relaunch; returns only if it failed |
@@ -58,14 +58,14 @@ The window only ever shows the bundled UI; other `http(s)` links open in the bro
 
 ## Window chrome
 
-The window is opaque, in the theme's `--app` colour (for `system`, the one macOS shows), and the page paints its own background over it except in the docked Sessions sidebar, where the webview is clear over the shell's sidebar glass. Only that column samples what lies behind Dorks: the rest of the window is never blended with it, so WindowServer does not redo it on every frame the page draws. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
+The window is opaque, in the theme's `--app` colour (for `system`, the one macOS shows), and the page paints its own background over it except in the docked sidebar, where the webview is clear over the shell's sidebar glass. Only that column samples what lies behind Dorks: the rest of the window is never blended with it, so WindowServer does not redo it on every frame the page draws. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
 
 `window.__DORKS__.chrome` is `{ mode, titlebarInsetLeft }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
 
 | On `<html>` | Value |
 |---|---|
 | `data-window-mode` | `onboarding` or `app` |
-| `data-native-sidebar` | Present on macOS, where the docked Sessions sidebar is clear over the shell's sidebar glass (`set_sidebar_width`) |
+| `data-native-sidebar` | Present on macOS, where the docked sidebar is clear over the shell's sidebar glass (`set_sidebar_width`) |
 | `--titlebar-inset-left` | px to keep free at the left of the header for the traffic lights (78px in `app`, 0 in `onboarding`) |
 
 The title bar is an overlay: the page extends under it, so there is no native title bar to drag. Make each top bar a drag region with `data-tauri-drag-region="deep"` on the bar: a press anywhere in it drags the window except on its controls (buttons, links, tabs, fields), which Tauri skips. A bare `data-tauri-drag-region` only answers presses on the element itself, not on its titles or spacers. Start the header's own content at `var(--titlebar-inset-left)`. Double-clicking the region zooms the window. The permissions this needs (`core:window:allow-start-dragging`, `allow-internal-toggle-maximize`, `allow-toggle-maximize`) are in `capabilities/default.json`.

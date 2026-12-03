@@ -8,8 +8,7 @@ import { cn } from '@dorks/ui/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
-import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
-import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
+import { useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
 import { lastUsedBuild, sessionBuilds } from '../lib/lastEnvironment'
@@ -18,12 +17,11 @@ import { PeopleMenuHost } from './ChatPeople'
 import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
 import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
 import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
-import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
 import { useCloudPlace, useIsTeamOrg } from './CloudPlace'
 import { HERE, LOCATION_ICONS } from './LocationMenu'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
-import { useRowHover } from './useRowHover'
+import { SidebarShell } from './SidebarShell'
 import { openContextMenu } from '../lib/contextMenu'
 import { groupIsVisible, SessionGroupsDialog, useSessionGroupVisibility, type GroupVisibility, type SessionGroupOption } from './SessionGroupsDialog'
 
@@ -242,7 +240,7 @@ function NewSessionLink({
     )
   }
   return (
-    <a {...link} className={cn(SIDEBAR_ROW, secondary && 'text-muted-foreground focus-visible:text-foreground')} aria-current={active ? 'page' : undefined}>
+    <a {...link} className={cn(SIDEBAR_ROW, secondary && 'text-muted-foreground/60 focus-visible:text-foreground')} aria-current={active ? 'page' : undefined}>
       {/* The plus is a narrow glyph: drawn at 16px in the 14px column so it reads as wide as the page icons. */}
       <PlusIcon aria-hidden className="-mx-px size-4!" />
       {label}
@@ -299,7 +297,6 @@ export function AppSidebarView({
   /** Archives a chat from its row (hover button, right-click menu). */
   onArchive?: (id: string) => void
 }) {
-  const { isMobile } = useSidebar()
   const { pathname, search } = useLocation()
   const dork = (search as { dork?: unknown }).dork
   const selected = typeof dork === 'string' ? dork : undefined
@@ -310,63 +307,52 @@ export function AppSidebarView({
   const nerds = chats.filter((c) => c.mode === 'nerd' && !c.parentId)
   const sessions = chats.filter((c) => c.mode !== 'nerd' && !c.parentId)
   const [collapsed, toggle] = useCollapsedRepos()
-  const hover = useRowHover()
   const rowLink = (active: boolean) => ({ 'data-active': active || undefined, 'aria-current': active ? ('page' as const) : undefined, className: SIDEBAR_ROW })
   return (
-    // In a resizable panel on desktop (the frame sizes it), shadcn's sheet on phones.
-    <Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className={isMobile ? undefined : 'h-full w-full'}>
-      <div data-app-sidebar className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-foreground">
-        {/* The title bar: the traffic lights and the floating toggle (AppFrame) sit over its start, back and forward at its end. */}
-        <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 items-center gap-0.5 pr-1.5" style={{ paddingLeft: isMobile ? 6 : TITLEBAR_AFTER_TOGGLE }}>
-          <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
-          {!isMobile && <HistoryButtons />}
-        </div>
-        <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5">
-          <FluidHoverHighlight className="z-0 rounded-[6px] bg-(--app-sidebar-hover)" rect={hover.rect} session={hover.session} />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-y-none">
-            <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
-              <div className="flex min-w-0 items-center gap-0.5">{switcher ?? <StaticOrgSwitcher login={accounts?.login} />}</div>
-              <NewSessionLink active={pathname === '/dorks' && !activeId} />
-              {PAGES.filter((page) => automations || page.to !== '/automations').map(({ to, label, icon: Icon }) => (
-                <Link key={to} to={to} {...rowLink(pathname === to)}>
-                  <Icon />
-                  {label}
-                  {!!counts?.[to] && (
-                    <span
-                      aria-label={`${counts[to]} to review`}
-                      className="ms-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none text-brand-foreground tabular-nums"
-                    >
-                      {counts[to]}
-                    </span>
-                  )}
-                </Link>
-              ))}
-            </nav>
-            <nav aria-label="Nerds" className="flex shrink-0 items-center gap-2 overflow-x-auto px-2 py-1">
-              {nerds.length > 0 && <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} spheres />}
-              <NewNerdSlots count={nerds.length > 0 ? 1 : 5} />
-            </nav>
-            <SessionsSection
-              key={sessionGroupsKey}
-              storageKey={sessionGroupsKey}
-              builds={sessionBuilds}
-              repositories={accounts?.repos}
-              sessions={sessions}
-              focused={chats.find((c) => c.id === selected)}
-              lastBuildSearch={lastBuildSearch}
-              loaded={chatsLoaded}
-              collapsed={collapsed}
-              toggle={toggle}
-              listProps={{ orderKey, to: chatTo, activeId, onArchive }}
-            />
-          </div>
-          <div className="flex shrink-0 flex-col gap-2 pt-1.5">
-            {usage}
-            <AccountMenu version={version} usage={limits} />
-          </div>
-        </div>
-      </div>
-    </Sidebar>
+    <SidebarShell
+      footer={
+        <>
+          {usage}
+          <AccountMenu version={version} usage={limits} />
+        </>
+      }
+    >
+      <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-0.5">{switcher ?? <StaticOrgSwitcher login={accounts?.login} />}</div>
+        <NewSessionLink active={pathname === '/dorks' && !activeId} />
+        {PAGES.filter((page) => automations || page.to !== '/automations').map(({ to, label, icon: Icon }) => (
+          <Link key={to} to={to} {...rowLink(pathname === to)}>
+            <Icon />
+            {label}
+            {!!counts?.[to] && (
+              <span
+                aria-label={`${counts[to]} to review`}
+                className="ms-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none text-brand-foreground tabular-nums"
+              >
+                {counts[to]}
+              </span>
+            )}
+          </Link>
+        ))}
+      </nav>
+      <nav aria-label="Nerds" className="flex shrink-0 items-center gap-2 overflow-x-auto px-2 py-1">
+        {nerds.length > 0 && <ChatList chats={nerds} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={activeId} spheres />}
+        <NewNerdSlots count={nerds.length > 0 ? 1 : 5} />
+      </nav>
+      <SessionsSection
+        key={sessionGroupsKey}
+        storageKey={sessionGroupsKey}
+        builds={sessionBuilds}
+        repositories={accounts?.repos}
+        sessions={sessions}
+        focused={chats.find((c) => c.id === selected)}
+        lastBuildSearch={lastBuildSearch}
+        loaded={chatsLoaded}
+        collapsed={collapsed}
+        toggle={toggle}
+        listProps={{ orderKey, to: chatTo, activeId, onArchive }}
+      />
+    </SidebarShell>
   )
 }
 

@@ -187,7 +187,7 @@ pub fn show_main(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     let builder = builder
         // An opaque window in the theme's `--app` colour. A background colour, unlike `transparent`, leaves the NSWindow opaque while
-        // wry still turns the webview's own background off, so the docked Sessions sidebar stays clear over its glass and the rest of
+        // wry still turns the webview's own background off, so the docked sidebar stays clear over its glass and the rest of
         // the window is never blended with what lies behind Dorks, which WindowServer would redo on every frame the page draws.
         .background_color(window::opening_backdrop(theme))
         .title_bar_style(tauri::TitleBarStyle::Overlay)
