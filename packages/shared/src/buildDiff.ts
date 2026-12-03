@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { BuildRepo, BuildService, BuildSpec, DraftVar, MachineType } from "./builds.ts";
+import type { BuildRepo, BuildService, BuildSpec, BuildVerification, DraftVar, MachineType } from "./builds.ts";
 import { machineType } from "./builds.ts";
 
 // What an agent's change to its build differs in (docs/builds.md): a line diff of scripts, and the repositories, services and variables
@@ -69,10 +69,14 @@ const CONTEXT = 2;
 /**
  * A submitted draft's changes as the chat card shows them: taken at submission, so the card still reads right once the draft became the
  * build (or was rejected and the proposed build deleted). The script is hunks: changed lines with {@link CONTEXT} lines around them,
- * each fold a `…` line saying how many lines it hides. Never holds a secret's value (a draft has none).
+ * each fold a `…` line saying how many lines it hides. `sections` diffs the rest of the spec the same way (repositories, services,
+ * Verification), each as text, so a change that leaves the setup script alone still shows what it does. Never holds a secret's value
+ * (a draft has none).
  */
+const cardLines = z.array(z.object({ kind: z.enum([" ", "+", "-", "…"]), text: z.string() }));
 export const draftChanges = z.object({
-  script: z.object({ added: z.number(), removed: z.number(), lines: z.array(z.object({ kind: z.enum([" ", "+", "-", "…"]), text: z.string() })) }).optional(),
+  script: z.object({ added: z.number(), removed: z.number(), lines: cardLines }).optional(),
+  sections: z.array(z.object({ title: z.string(), lines: cardLines })).optional(),
   repos: z.array(z.object({ name: z.string(), what: changeWhat })).optional(),
   services: z.array(z.object({ name: z.string(), what: changeWhat })).optional(),
   vars: z.array(z.object({ name: z.string(), what: changeWhat, secret: z.boolean() })).optional(),
@@ -101,12 +105,55 @@ export function scriptHunks(lines: DiffLine[]): CardLine[] {
   return [...out.slice(0, MAX_CARD_LINES), { kind: "…", text: `${more} more line${more === 1 ? "" : "s"}` }];
 }
 
-/** What a draft changes against its build, for the chat card. Absent fields: nothing changed there. */
+/** Repositories as text to diff: each on a line, its setup script indented under it. */
+const reposText = (repos: BuildRepo[]) =>
+  repos
+    .map((r) =>
+      [
+        `${r.repo}${r.branch ? ` @ ${r.branch}` : ""}`,
+        ...(r.setupScript?.trim()
+          ? r.setupScript
+              .trim()
+              .split("\n")
+              .map((l) => `  ${l}`)
+          : []),
+      ].join("\n"),
+    )
+    .join("\n");
+
+/** Services as text to diff: each on a line with its port, directory and preview, its command indented under it. */
+const servicesText = (services: BuildService[]) =>
+  services
+    .map((s) => {
+      const about = [s.port ? `port ${s.port}` : "", s.cwd ? `in ${s.cwd}` : "", s.preview ? "preview" : ""].filter(Boolean);
+      return `${s.name}${about.length ? ` (${about.join(", ")})` : ""}\n  ${s.command}`;
+    })
+    .join("\n");
+
+/** The Verification as text to diff, one setting a line. */
+const verificationText = (v: BuildVerification | null) =>
+  v
+    ? [
+        v.service && `service ${v.service}`,
+        v.ready && `ready at ${v.ready}`,
+        v.envVar && `database ${v.envVar}${v.orm ? ` (${v.orm})` : ""}`,
+        v.migrations && `migrations ${v.migrations}`,
+        v.seed && `seed ${v.seed}`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
+
+/**
+ * What a draft changes against its build, for the chat card. Absent fields: nothing changed there. `verification` is the build's and
+ * the draft's, when the draft changes it.
+ */
 export function draftChangesOf(
   was: Pick<BuildSpec, "setupScript" | "repos" | "services"> & { machineType: MachineType },
   now: Pick<BuildSpec, "setupScript" | "repos" | "services"> & { machineType: MachineType },
   vars: DraftVar[],
   existingVars: string[],
+  verification?: { was: BuildVerification | null; now: BuildVerification | null },
 ): DraftChanges {
   const out: DraftChanges = {};
   if (was.setupScript !== now.setupScript) {
@@ -120,5 +167,13 @@ export function draftChangesOf(
   const had = new Set(existingVars);
   if (vars.length) out.vars = vars.map((v) => ({ name: v.name, what: v.remove ? "Removed" : had.has(v.name) ? "Changed" : "Added", secret: v.secret }));
   if (was.machineType !== now.machineType) out.size = { from: was.machineType, to: now.machineType };
+  const sections = [
+    { title: "Repositories", was: reposText(was.repos), now: reposText(now.repos) },
+    { title: "Services", was: servicesText(was.services), now: servicesText(now.services) },
+    { title: "Verification", was: verificationText(verification?.was ?? null), now: verificationText(verification?.now ?? null) },
+  ]
+    .filter((s) => s.was !== s.now)
+    .map((s) => ({ title: s.title, lines: scriptHunks(diffLines(s.was, s.now)) }));
+  if (sections.length) out.sections = sections;
   return out;
 }

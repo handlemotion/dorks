@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { waitsOnOwner } from '../lib/chatWork'
 import { Link } from '@tanstack/react-router'
 import { BoxIcon, HammerIcon } from 'lucide-react'
 import { cn } from '@dorks/ui/cn'
-import type { Block, ChatRun, DraftChanges, RunStep } from '@dorks/shared'
+import type { Block, ChangeWhat, ChatRun, DraftChanges, RunStep } from '@dorks/shared'
 import { toast } from 'sonner'
 import { useDorksClient, useBuild } from '@dorks/client/react'
 import { useRun } from './builds/useRun'
@@ -11,7 +11,7 @@ import { Button } from '@dorks/ui/button'
 import { usePending } from '../lib/pending'
 import { workedFor } from '../lib/duration'
 import { CARD_BLEED, STAGE_ICON, useNow } from './ShipCard'
-import { STEP_NAMES } from './builds/format'
+import { sizeOf, STEP_NAMES } from './builds/format'
 
 // Builds in the thread (docs/builds.md), cards on the surface fill like the to-dos and the ship card, told apart by the icon heading
 // them: the machine change an agent submitted (its note, Review and Approve), which becomes the image build it set off once approved,
@@ -37,7 +37,7 @@ function Header({ icon: Icon, title, children }: { icon: typeof BoxIcon; title: 
 const Sep = () => <span aria-hidden>·</span>
 
 /**
- * The agent asked the owner to approve a change to its machine. While it waits: the note, a short diff of the setup script, then Review and
+ * The agent asked the owner to approve a change to its machine. While it waits: the note, a short diff of what it changes, then Review and
  * Approve on the right. Once approved, the image build it set off takes their place, its steps live (an animated switch), so the change
  * and its build are one card.
  */
@@ -52,7 +52,7 @@ export function BuildDraftCard({ block }: { block: DraftBlock }) {
       data-testid="build-draft"
       data-state={state}
       data-run={run?.status}
-      className={cn(CARD, run ? 'pb-1.5' : 'pb-3')}
+      className={cn(CARD, 'pb-1.5')}
     >
       <Header icon={run ? HammerIcon : BoxIcon} title={`${run ? 'Building the machine' : 'Machine change'} · ${block.buildName}`}>
         {run ? <RunMeta run={run} /> : !waiting && <DecidedState block={block} state={state} />}
@@ -65,8 +65,9 @@ export function BuildDraftCard({ block }: { block: DraftBlock }) {
             <RunSteps run={run} />
           </div>
         ) : (
-          <div key="change" className="flex min-w-0 flex-col gap-2">
-            {block.changes?.script && <ScriptDiff script={block.changes.script} />}
+          // Its bottom padding is inside AutoHeight, so the card eases to the steps' tighter padding with the rest.
+          <div key="change" className="flex min-w-0 flex-col gap-2 pb-1.5">
+            {block.changes && <ChangeDiff changes={block.changes} />}
             {waiting && block.buildId && <Decide buildId={block.buildId} draftId={block.draftId} />}
           </div>
         )}
@@ -224,22 +225,61 @@ export function BuildRunCard({ block }: { block: RunBlock }) {
   )
 }
 
-/** A short window on the setup script's diff, taken when the agent submitted: it scrolls both ways, the Builds page has the whole thing. */
-function ScriptDiff({ script }: { script: NonNullable<DraftChanges['script']> }) {
+/** A diff line; `~` is a variable (or, on cards from before the diffs were kept, a repository or service) that changed in place. */
+type ChangeLine = { kind: ' ' | '+' | '-' | '…' | '~'; text: string }
+type ChangeSection = { title?: string; lines: ChangeLine[] }
+
+const MARK: Record<ChangeWhat, ChangeLine['kind']> = { Added: '+', Removed: '-', Changed: '~' }
+
+/** Every part of the machine the change touches, as diff sections. A change to the setup script alone needs no title. */
+function changeSections(c: DraftChanges): ChangeSection[] {
+  const named = (title: string, items?: { name: string; what: ChangeWhat }[]) => (items?.length ? [{ title, lines: items.map((i) => ({ kind: MARK[i.what], text: i.name })) }] : [])
+  const sections: ChangeSection[] = [
+    ...(c.script ? [{ title: 'Setup script', lines: c.script.lines }] : []),
+    // Cards from before the server kept these diffs have the names only.
+    ...(c.sections ?? [...named('Repositories', c.repos), ...named('Services', c.services)]),
+    ...named(
+      'Variables',
+      c.vars?.map((v) => ({ name: v.secret ? `${v.name} (secret)` : v.name, what: v.what })),
+    ),
+    ...(c.size
+      ? [
+          {
+            title: 'Size',
+            lines: [
+              { kind: '-' as const, text: sizeOf(c.size.from).label },
+              { kind: '+' as const, text: sizeOf(c.size.to).label },
+            ],
+          },
+        ]
+      : []),
+  ]
+  return sections.length === 1 && c.script ? [{ lines: c.script.lines }] : sections
+}
+
+/** A short window on the change's diff, taken when the agent submitted: it scrolls both ways, the Builds page has the whole thing. */
+function ChangeDiff({ changes }: { changes: DraftChanges }) {
+  const sections = changeSections(changes)
+  if (!sections.length) return null
   return (
-    <pre aria-label="setup script changes" data-selectable className="max-h-44 overflow-auto rounded-[4px] border border-surface-line bg-foreground/[0.03] py-1.5 font-mono text-xs leading-5">
-      {script.lines.map((l, i) => (
-        <span
-          key={i}
-          className={cn(
-            'block min-w-max px-2.5 whitespace-pre',
-            l.kind === '+' && 'bg-emerald-600/[0.08] text-emerald-800 dark:text-emerald-300',
-            l.kind === '-' && 'bg-destructive/[0.07] text-destructive',
-            l.kind === '…' && 'text-muted-foreground/70',
-          )}
-        >
-          {l.kind === '…' ? `⋯ ${l.text}` : `${l.kind} ${l.text}`}
-        </span>
+    <pre aria-label="machine changes" data-selectable className="max-h-44 overflow-auto rounded-[4px] border border-surface-line bg-foreground/[0.03] py-1.5 font-mono text-xs leading-5">
+      {sections.map((s, n) => (
+        <Fragment key={n}>
+          {s.title && <span className={cn('block px-2.5 font-sans text-muted-foreground', n > 0 && 'mt-2')}>{s.title}</span>}
+          {s.lines.map((l, i) => (
+            <span
+              key={i}
+              className={cn(
+                'block min-w-max px-2.5 whitespace-pre',
+                l.kind === '+' && 'bg-emerald-600/[0.08] text-emerald-800 dark:text-emerald-300',
+                l.kind === '-' && 'bg-destructive/[0.07] text-destructive',
+                l.kind === '…' && 'text-muted-foreground/70',
+              )}
+            >
+              {l.kind === '…' ? `⋯ ${l.text}` : `${l.kind} ${l.text}`}
+            </span>
+          ))}
+        </Fragment>
       ))}
     </pre>
   )

@@ -4,7 +4,23 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { AgentModelChoice, ClientEvent, CommentAnchor, CommentView, McpServerView, PullRequestView, ShipStage, ShipView, SkillCandidate, SkillView } from "@dorks/shared";
+import type {
+  AgentModelChoice,
+  BuildView,
+  ChatRun,
+  ClientEvent,
+  CommentAnchor,
+  CommentView,
+  DraftChanges,
+  McpServerView,
+  PullRequestView,
+  RunStep,
+  RunView,
+  ShipStage,
+  ShipView,
+  SkillCandidate,
+  SkillView,
+} from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
@@ -612,6 +628,145 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   };
 
   /**
+   * The fake agent's machine change (docs/builds.md): `machine_submit` of a draft that changes the build's services and Verification
+   * and leaves its setup script alone, with the changes as apps/cloud's `draftChangesOf` records them. Approving it runs a short image
+   * build whose steps reach the card.
+   */
+  const builds = new Map<string, BuildView>();
+  const buildRuns = new Map<string, RunView[]>();
+  const MACHINE_CHANGES: DraftChanges = {
+    services: [
+      { name: "release", what: "Added" },
+      { name: "api", what: "Changed" },
+    ],
+    sections: [
+      {
+        title: "Services",
+        lines: [
+          { kind: " ", text: "web (port 3000, in octocat/hello-world, preview)" },
+          { kind: " ", text: "  pnpm dev --host 0.0.0.0 --port 3000" },
+          { kind: "-", text: "api (port 8787, in octocat/hello-world)" },
+          { kind: "-", text: "  pnpm --filter api dev" },
+          { kind: "+", text: "api (port 8787, in octocat/hello-world/apps/api)" },
+          { kind: "+", text: "  pnpm db:migrate:local && pnpm exec wrangler dev --local --port 8787" },
+          { kind: "+", text: "release (port 8798, in octocat/hello-world)" },
+          { kind: "+", text: "  pnpm run deploy --verify" },
+        ],
+      },
+      {
+        title: "Verification",
+        lines: [
+          { kind: "+", text: "service release" },
+          { kind: "+", text: "ready at /" },
+        ],
+      },
+    ],
+  };
+  const askMachine = (dorkId: string) => {
+    const now = Date.now();
+    const build = builds.get("build-mock") ?? {
+      id: "build-mock",
+      name: "hello-world",
+      machineType: "default",
+      setupScript: "corepack enable",
+      repos: [{ repo: "octocat/hello-world", setupScript: "pnpm install --frozen-lockfile" }],
+      services: [],
+      previewEnv: null,
+      vars: [],
+      rev: 1,
+      specHash: "mock-spec-1",
+      approved: true,
+      image: { name: "mock-image-1", at: now - 86_400_000, stale: false, staleReason: null },
+      lastRun: null,
+      activeRun: null,
+      drafts: [],
+      dorkCount: 1,
+      isDefault: false,
+      createdAt: now - 86_400_000,
+      updatedAt: now,
+    };
+    const draftId = `draft-${randomUUID().slice(0, 8)}`;
+    const note = "Run the API's migrations before it starts and add a release service, so verification boots the bundled Worker.";
+    build.drafts = [
+      {
+        id: draftId,
+        buildId: build.id,
+        dorkId,
+        dorkTitle: dorks.get(dorkId)?.title ?? "",
+        status: "submitted",
+        spec: { machineType: build.machineType, setupScript: build.setupScript, repos: build.repos, buildTimeVars: [], services: build.services },
+        specHash: "mock-spec-2",
+        vars: [],
+        note,
+        stale: false,
+        updatedAt: now,
+      },
+    ];
+    builds.set(build.id, build);
+    const toolId = `tool-${draftId}`;
+    append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__machine_submit", summary: build.name, input: { note } });
+    append(dorkId, { type: "build_draft", draftId, buildId: build.id, buildName: build.name, note, changes: MACHINE_CHANGES });
+    append(dorkId, { type: "tool_result", toolId, ok: true, preview: "Submitted. The owner sees the change in this chat." });
+  };
+
+  /** Approves the fake agent's draft, then walks the image build it sets off through its steps, a few ticks each. */
+  const approveMachine = ({ res, body }: Ctx, buildId: string, draftId: string) => {
+    const build = builds.get(buildId);
+    const draft = build?.drafts.find((x) => x.id === draftId);
+    if (!build || !draft) return fail(res, "not_found", "This draft no longer exists.");
+    if (draft.status !== "submitted") return fail(res, "conflict", "This draft was already decided.");
+    if (body.reviewed !== draft.updatedAt) return fail(res, "conflict", "This draft changed since you opened it. Review it again.");
+    draft.status = "approved";
+    append(draft.dorkId, { type: "build_decision", draftId, buildId, buildName: build.name, approved: true });
+    const now = Date.now();
+    const run: RunView = {
+      id: `run-${randomUUID().slice(0, 8)}`,
+      buildId,
+      kind: "image",
+      status: "queued",
+      step: null,
+      startedBy: "owner",
+      error: null,
+      exitCode: null,
+      specHash: draft.specHash,
+      createdAt: now,
+      startedAt: null,
+      finishedAt: null,
+      logBytes: 0,
+    };
+    buildRuns.set(buildId, [run]);
+    const report = () => {
+      const chat: ChatRun = {
+        id: run.id,
+        buildId,
+        buildName: build.name,
+        kind: "image",
+        status: run.status,
+        step: run.step,
+        error: null,
+        createdAt: run.createdAt,
+        startedAt: run.startedAt,
+        finishedAt: run.finishedAt,
+      };
+      append(draft.dorkId, { type: "build_run", run: chat });
+    };
+    later(tick * 2, report);
+    const steps: RunStep[] = ["prepare", "create", "start", "clone", "setup", "scan", "save", "finish"];
+    steps.forEach((step, i) =>
+      later(tick * (6 + i * 4), () => {
+        Object.assign(run, { status: "running", step, startedAt: run.startedAt ?? Date.now() });
+        report();
+      }),
+    );
+    later(tick * (6 + steps.length * 4), () => {
+      Object.assign(run, { status: "succeeded", finishedAt: Date.now() });
+      report();
+    });
+    broadcast({ t: "dork", dorkId: draft.dorkId });
+    return json(res, 200, { run, missing: [] });
+  };
+
+  /**
    * The fake agent's `input_request` (docs/secure-inputs.md): a login form, or one API token; `then` continues the turn once the owner
    * answered.
    */
@@ -656,7 +811,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /**
    * The fake agent: a turn of tool calls and a streamed answer, ending idle. A prompt that mentions "computer" first asks to use it;
-   * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "merge" asks to merge its PR at the end;
+   * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "merge" asks to merge its PR at the end; one that mentions "machine" submits a machine change;
    * one that mentions "ship" merges a PR itself mid-turn (`gh pr merge`), so its ship starts inside the turn; one that mentions
    * "preview" shows a dev server first.
    */
@@ -687,6 +842,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       return;
     }
     if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
+    if (/\bmachine\b/i.test(prompt)) later(tick * 2, () => askMachine(dorkId));
     const turn = (turns.get(dorkId) ?? 0) + 1;
     turns.set(dorkId, turn);
     const alive = () => dorks.get(dorkId)?.state === "working" && turns.get(dorkId) === turn;
@@ -1729,8 +1885,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
           [...mcpServers.values()].sort((a, b) => a.name.localeCompare(b.name)),
         ),
     ],
-    // Builds are not mocked: the list is empty, so the UI shows its empty state (use `pnpm dev` for the real flow).
-    ["GET /api/builds", ({ res }) => json(res, 200, [])],
+    // Builds are mocked only as far as the fake agent's machine change needs (`askMachine`); use `pnpm dev` for the real flow.
+    ["GET /api/builds", ({ res }) => json(res, 200, [...builds.values()])],
   ]);
 
   const routeSecret = ({ method, body, res }: Ctx, name: string) => {
@@ -1787,6 +1943,17 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       return json(res, 200, {});
     }
     return fail(res, "not_found", "Unknown route.");
+  };
+
+  /** One build's routes, as far as the fake agent's machine change needs them: the build, its runs, approving its draft. */
+  const routeBuild = (c: Ctx, path: string) => {
+    const approve = /^\/api\/builds\/([^/]+)\/drafts\/([^/]+)\/approve$/.exec(path);
+    if (approve && c.method === "POST") return approveMachine(c, decodeURIComponent(approve[1]!), decodeURIComponent(approve[2]!));
+    const runs = /^\/api\/builds\/([^/]+)\/runs$/.exec(path);
+    if (runs && c.method === "GET") return json(c.res, 200, buildRuns.get(decodeURIComponent(runs[1]!)) ?? []);
+    const one = /^\/api\/builds\/([^/]+)$/.exec(path);
+    const build = one && c.method === "GET" ? builds.get(decodeURIComponent(one[1]!)) : undefined;
+    return build ? json(c.res, 200, build) : fail(c.res, "not_found", "Unknown route.");
   };
 
   /** Customize's per-name routes: MCP servers, their OAuth, and skills. */
@@ -1883,6 +2050,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (m) return routeDork(c, m);
     const sm = /^\/api\/secrets\/([^/]+)$/.exec(path);
     if (sm) return routeSecret(c, decodeURIComponent(sm[1]!));
+    if (path.startsWith("/api/builds/")) return routeBuild(c, path);
     return routeCustomize(c, path);
   };
 

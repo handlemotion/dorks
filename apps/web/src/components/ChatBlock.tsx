@@ -342,6 +342,17 @@ function ToolCall({ block }: { block: ToolBlock }) {
 
 // Match TraceCollapsibleContent so both controls move the transcript at the same pace.
 const ANSWER_TRANSITION_MS = 200
+const ANSWER_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)'
+
+/** An element's height when it is worth animating: on screen in the transcript, with motion allowed. Otherwise null. */
+function heightOnScreen(el: HTMLElement | null): number | null {
+  if (!el || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+  const viewport = el.closest('[data-slot="message-scroller-viewport"]')
+  if (!viewport || el.checkVisibility?.({ contentVisibilityAuto: true, visibilityProperty: true }) === false) return null
+  const box = el.getBoundingClientRect()
+  const clip = viewport.getBoundingClientRect()
+  return box.bottom > Math.max(0, clip.top) && box.top < Math.min(window.innerHeight, clip.bottom) ? box.height : null
+}
 const ANSWER_PULSE_MS = 320
 export const PauseAnswerFollow = createContext<(() => void) | undefined>(undefined)
 
@@ -355,13 +366,7 @@ class AnswerRewrite extends Component<AnswerRewriteProps> {
   getSnapshotBeforeUpdate(previous: AnswerRewriteProps): number | null {
     const { rewritten, full } = this.props
     const swapped = rewritten && (previous.rewritten ? previous.full !== full : !full)
-    if (!swapped || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return null
-    const answer = this.element.current
-    const viewport = answer?.closest('[data-slot="message-scroller-viewport"]')
-    if (!answer || !viewport || answer.checkVisibility?.({ contentVisibilityAuto: true, visibilityProperty: true }) === false) return null
-    const before = answer.getBoundingClientRect()
-    const clip = viewport.getBoundingClientRect()
-    return before.bottom > Math.max(0, clip.top) && before.top < Math.min(window.innerHeight, clip.bottom) ? before.height : null
+    return swapped ? heightOnScreen(this.element.current) : null
   }
 
   componentDidUpdate(previous: AnswerRewriteProps, _state: unknown, before: number | null) {
@@ -377,7 +382,7 @@ class AnswerRewrite extends Component<AnswerRewriteProps> {
             { height: `${before}px`, overflow: 'clip' },
             { height: `${after}px`, overflow: 'clip' },
           ],
-          { duration: ANSWER_TRANSITION_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+          { duration: ANSWER_TRANSITION_MS, easing: ANSWER_EASING },
         ),
       )
     }
@@ -413,6 +418,74 @@ class AnswerRewrite extends Component<AnswerRewriteProps> {
   render() {
     return (
       <div ref={this.element} data-transcript-anchor={this.props.id} className="min-w-0">
+        {this.props.children}
+      </div>
+    )
+  }
+}
+
+type AnsweredMorphProps = { waiting: string[]; children: ReactNode }
+
+/**
+ * When the owner answers a card (Approve, Merge, a reply), it stops waiting and moves: from above the folded work's answers to the
+ * cards under them, and its buttons give way to what the answer set off. The entry eases from its old height to its new one and the
+ * card fades in where it landed, at the pace of a rewritten answer, instead of the thread jumping.
+ */
+class AnsweredMorph extends Component<AnsweredMorphProps> {
+  private element = createRef<HTMLDivElement>()
+  private animations: Animation[] = []
+
+  private answered(previous: AnsweredMorphProps) {
+    return previous.waiting.filter((id) => !this.props.waiting.includes(id))
+  }
+
+  getSnapshotBeforeUpdate(previous: AnsweredMorphProps): number | null {
+    return this.answered(previous).length ? heightOnScreen(this.element.current) : null
+  }
+
+  componentDidUpdate(previous: AnsweredMorphProps, _state: unknown, before: number | null) {
+    const entry = this.element.current
+    if (before === null || !entry) return
+    this.cancelAnimations()
+    const after = entry.getBoundingClientRect().height
+    if (before !== after)
+      this.animations.push(
+        entry.animate(
+          [
+            { height: `${before}px`, overflow: 'clip' },
+            { height: `${after}px`, overflow: 'clip' },
+          ],
+          { duration: ANSWER_TRANSITION_MS, easing: ANSWER_EASING },
+        ),
+      )
+    for (const id of this.answered(previous)) {
+      const card = entry.querySelector(`[data-block-id="${CSS.escape(id)}"]`)
+      if (card)
+        this.animations.push(
+          card.animate(
+            [
+              { opacity: 0, transform: 'translateY(4px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: ANSWER_TRANSITION_MS, easing: 'ease-out' },
+          ),
+        )
+    }
+  }
+
+  componentWillUnmount() {
+    this.cancelAnimations()
+  }
+
+  private cancelAnimations() {
+    for (const animation of this.animations) animation.cancel()
+    this.animations = []
+  }
+
+  render() {
+    // Reaches the cards' bleed on each side (`CARD_BLEED`), so clipping while it eases never cuts their edges.
+    return (
+      <div ref={this.element} className="-mx-[var(--card-bleed,0px)] min-w-0 px-[var(--card-bleed,0px)]">
         {this.props.children}
       </div>
     )
@@ -861,25 +934,28 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
 const AgentEntry = memo(
   function AgentEntry({ id, blocks, startAt, nextMessage, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: UserBlock; onOpenSteps?: (keys: string[]) => void }) {
     const { parts, durationMs, live } = groupWork(blocks, startAt, nextMessage)
+    const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
     if (!parts.length && !live.length) return null
     const hasWork = parts.some((part) => part.work.length > 0)
     return (
       // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on both sides for cards that bleed past the column
       // (`CARD_BLEED`), without moving the layout.
       <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
-        <Message {...{ [REPLY_SOURCE]: '' }}>
-          <MessageContent className="gap-3">
-            {hasWork ? (
-              <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
-            ) : (
-              agentContent(
-                parts.flatMap((part) => part.answer),
-                onOpenSteps,
-              )
-            )}
-            {agentContent(live, onOpenSteps)}
-          </MessageContent>
-        </Message>
+        <AnsweredMorph waiting={waiting}>
+          <Message {...{ [REPLY_SOURCE]: '' }}>
+            <MessageContent className="gap-3">
+              {hasWork ? (
+                <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
+              ) : (
+                agentContent(
+                  parts.flatMap((part) => part.answer),
+                  onOpenSteps,
+                )
+              )}
+              {agentContent(live, onOpenSteps)}
+            </MessageContent>
+          </Message>
+        </AnsweredMorph>
       </MessageScrollerItem>
     )
   },

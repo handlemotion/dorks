@@ -572,6 +572,8 @@ export async function submitDraft(env: RuntimeEnv, s: { id: string; org_id: stri
     { ...spec, services: servicesOf(spec) },
     JSON.parse(d!.vars) as DraftVar[],
     (await varsOf(env, b!.id)).map((v) => v.name),
+    // build_drafts.twin is set only when the draft changes the Verification (JSON null removes it).
+    d!.twin ? { was: b!.previewEnv, now: JSON.parse(d!.twin) as BuildPreviewEnv | null } : undefined,
   );
   await sessionCard(env, s.id, [{ type: "build_draft", draftId: d!.id, buildId: b!.id, buildName: b!.name, ...(text ? { note: text } : {}), changes }], `draft|${d!.id}|${now}`);
   return draftViewOf(env, (await draftOfDork(env, b.id, s.id))!, b);
