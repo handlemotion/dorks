@@ -24,6 +24,8 @@ const light = {
   draft: "#737373",
   /** Opaque raised controls, including the composer and sign-in fields. */
   surface: "#ffffff",
+  /** The bundled conversation's page (apps/web's --background), under the home indicator. */
+  thread: "#ffffff",
   border: "#e8e8e8",
   subtle: "#a6a6a6",
   primary: "#1d72e8",
@@ -48,6 +50,7 @@ const dark: typeof light = {
   closed: "#f85149",
   draft: "#a1a1a1",
   surface: "#171717",
+  thread: "#0a0a0a",
   border: "rgba(255,255,255,0.1)",
   subtle: "#737373",
   primary: "#1d72e8",
