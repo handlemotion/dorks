@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.35.0
+
+### Minor Changes
+
+- [#629](https://github.com/handlemotion/dorks/pull/629) [`c7330e0`](https://github.com/handlemotion/dorks/commit/c7330e09756aaca3175351abbf35e039ffec3309) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Team sessions now commit, push and open pull requests as the GitHub account of the member who started them, instead of the Dorks Agents bot. Authorize your GitHub account in Settings › Organization from any workspace.
+
+### Patch Changes
+
+- [#623](https://github.com/handlemotion/dorks/pull/623) [`1387726`](https://github.com/handlemotion/dorks/commit/1387726183d673fb5e430a67f2d381b5bbe516a7) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Signing in to Antigravity, Codex or Devin from the Mac app now finishes by itself after you approve in the browser, with no address to paste.
+
+- [#624](https://github.com/handlemotion/dorks/pull/624) [`2407a15`](https://github.com/handlemotion/dorks/commit/2407a15cb89d4eab685388211a47dcd2463b50ab) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Screenshots in an agent's shortened final answer now show, instead of reading "image not available".
+
+- [#625](https://github.com/handlemotion/dorks/pull/625) [`4cf5ac4`](https://github.com/handlemotion/dorks/commit/4cf5ac4d520d010ec8458c7705174cdfa95bd7b8) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, the chat composer moves up with the keyboard again instead of staying hidden behind it until you type, and its text is a little smaller.
+
+- [#621](https://github.com/handlemotion/dorks/pull/621) [`19aa7af`](https://github.com/handlemotion/dorks/commit/19aa7af2b44833b3624dcefc6aef07e2cd8f3a35) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - When an agent merges a pull request itself, its Shipping card now shows under the agent's answer instead of being hidden inside "Worked for".
+
+- [#627](https://github.com/handlemotion/dorks/pull/627) [`c403b61`](https://github.com/handlemotion/dorks/commit/c403b612d9c40a115b54d31ea30ffdfdf6153cbc) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The agent's work between two of your messages folds under one "Worked for" line, with its cards (ships, verifications, previews) one at a time under the answer and the short/full answer switch on that line. A message sent while the agent works starts a new group, and the agent answers it before it goes on.
+
 ## 0.34.0
 
 ### Minor Changes
