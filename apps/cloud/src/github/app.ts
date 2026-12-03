@@ -128,14 +128,12 @@ export async function mintInstallationToken(
   if (!owner || !name) throw new GithubAppError(400, "repo must be owner/name");
   const id = await installationFor(env, orgId, owner);
   if (id === null) throw new GithubAppError(404, `Install the Dorks GitHub App on ${owner} first`);
-  const r = await gh<{ token: string; expires_at: string }>(
-    env,
-    "POST",
-    `/app/installations/${id}/access_tokens`,
-    `Bearer ${await appJwt(env)}`,
-    opts.wholeInstallation ? {} : { repositories: [name] },
-    opts.signal,
-  );
+  return mintForInstallation(env, id, opts.wholeInstallation ? undefined : name, opts.signal);
+}
+
+/** A token of installation `id`, scoped to the repository `name` (of the installation's account), or to all it reaches. */
+export async function mintForInstallation(env: GithubAppEnv, id: number, name?: string, signal?: AbortSignal): Promise<{ token: string; expiresAt: number }> {
+  const r = await gh<{ token: string; expires_at: string }>(env, "POST", `/app/installations/${id}/access_tokens`, `Bearer ${await appJwt(env)}`, name ? { repositories: [name] } : {}, signal);
   return { token: r.token, expiresAt: Date.parse(r.expires_at) };
 }
 

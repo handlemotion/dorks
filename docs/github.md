@@ -21,6 +21,21 @@ A local session ([local sessions](local-dorks.md)) gets the same token as a clou
 The token reaches everything the authorization or installation can, and it lives inside the box while it runs. Read
 [what a sandbox can read](../SECURITY.md#what-a-sandbox-can-read).
 
+## The installation's hourly budget
+
+GitHub gives each App installation one hourly budget for REST calls (5,000, plus a little per repository), shared by everything
+that uses its tokens: the agents' git and `gh` in their boxes, and the Worker's own reads. Every read the Worker makes with an
+installation goes through that installation's **gate** (dorks-cloud `src/github/gate.ts`, one Durable Object per installation):
+
+- **Conditional reads.** GitHub ties an ETag to the token that received it, so the gate holds one token per repository in memory
+  (never stored) until a few minutes before it expires, and keeps each path's last ETag and body. A read of something that did not
+  change is a 304, which GitHub does not count.
+- **A reserve.** The gate reads where the budget stands from GitHub's headers. The minute cron's PR and ship reads wait while less
+  than 30% is left, webhook catch-up below 10%; the PR panel always reads. The agents keep the rest for pushes and PRs.
+- **Nothing sent once it is used up.** After GitHub refuses for the budget (or asks to slow down), the gate sends nothing until it
+  resets. The PR panel shows the last read with a note saying when GitHub takes reads again; a panel with nothing cached shows the
+  error and tries again every minute.
+
 ## Identity and comments
 
 Reviews and comments by the App's bot, and in a personal workspace by the owner's authorized login, wake nobody: they are the agent's

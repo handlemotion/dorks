@@ -27,7 +27,13 @@
   "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "dorks-cloud-avatars" }],
   "images": { "binding": "IMAGES" },
   "durable_objects": {
-    "bindings": [{ "name": "MAC_RELAY", "class_name": "MacRelay" }],
+    "bindings": [
+      { "name": "MAC_RELAY", "class_name": "MacRelay" },
+      { "name": "GITHUB_GATE", "class_name": "GithubGate" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MacRelay"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["MacRelay"] },
+    { "tag": "v2", "new_sqlite_classes": ["GithubGate"] },
+  ],
 }

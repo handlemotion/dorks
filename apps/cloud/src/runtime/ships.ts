@@ -8,7 +8,8 @@
 // as on the Mac: deployed (verify the change live and answer with ship_verify) and ship_failed (fix forward or revert).
 import { renderNotification } from "@dorks/core/notifyRender";
 import type { ShipStage, ShipStatus } from "@dorks/shared";
-import { GithubAppError, mintInstallationToken, type GithubAppEnv } from "../github/app";
+import { GithubAppError, type GithubAppEnv } from "../github/app";
+import { githubReader, type GateRead, type Priority } from "../github/gate";
 import { sessionCard } from "./chatCards";
 import type { RuntimeEnv } from "./env";
 import { dispatch, type SessionRow } from "./lifecycle";
@@ -43,7 +44,6 @@ const WEBHOOK_MIN_GAP_MS = 3_000;
 const TICK_LIMIT = 50;
 
 interface ShipPoll {
-  etags?: Record<string, string>;
   bodies?: Record<string, unknown>;
   jobsRead?: number[];
   contains?: Record<string, boolean>;
@@ -118,56 +118,46 @@ export const deleteSessionShips = (env: RuntimeEnv, sessionId: string) => env.DB
 // ---------------------------------------------------------------- GitHub reads
 
 /** A read that should stop the pass (rate limit, a rejected token) rather than keep what it showed last time. */
-class GhFatal extends Error {}
-
-const apiBase = (env: RuntimeEnv) => ((env as GithubAppEnv).GITHUB_API_URL ?? "https://api.github.com").replace(/\/$/, "");
+class GhFatal extends Error {
+  constructor(
+    message: string,
+    /** Held back for the installation's budget: expected while it is low, not worth a log line. */
+    readonly held = false,
+  ) {
+    super(message);
+  }
+}
+/** GitHub will not give a token for the repository (the App lost it): the ship keeps its last stages. */
+class GhGone extends Error {}
 
 type Body = <T>(path: string) => Promise<T | undefined>;
 
-/** Conditional reads that remember their bodies: a 304, or a failed read, answers what the path said last time. */
-function reader(env: RuntimeEnv, token: string, old: ShipPoll) {
-  const etags: Record<string, string> = {};
+/**
+ * Reads through the installation's gate (src/github/gate.ts: conditional, so a path that did not change costs nothing) that remember
+ * their bodies: a failed read answers what the path said last time. The budget used up, or held back for its reserve, stops the pass.
+ */
+function reader(read: (path: string) => Promise<GateRead>, old: ShipPoll) {
   const bodies: Record<string, unknown> = {};
   const body: Body = async <T>(path: string) => {
     const had = old.bodies?.[path] as T | undefined;
     const keep = () => {
-      if (had !== undefined) {
-        bodies[path] = had;
-        if (old.etags?.[path]) etags[path] = old.etags[path];
-      }
+      if (had !== undefined) bodies[path] = had;
       return had;
     };
-    let res: Response;
-    try {
-      res = await fetch(apiBase(env) + path, {
-        headers: {
-          authorization: "token " + token,
-          accept: "application/vnd.github+json",
-          "x-github-api-version": "2022-11-28",
-          "user-agent": "dorks-cloud",
-          ...(had !== undefined && old.etags?.[path] ? { "if-none-match": old.etags[path] } : {}),
-        },
-      });
-    } catch {
-      return keep();
-    }
-    if (res.status === 304) return keep();
-    if (res.status === 401 || res.status === 429 || (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0")) throw new GhFatal("GitHub " + res.status);
-    if (!res.ok) return keep();
-    const json = (await res.json().catch(() => undefined)) as T | undefined;
-    if (json === undefined) return keep();
-    bodies[path] = json;
-    const etag = res.headers.get("etag");
-    if (etag) etags[path] = etag;
-    return json;
+    const r = await read(path);
+    if (r.status === 412) throw new GhGone("GitHub would not give a token for the repository");
+    if (r.stale || r.deferred || r.limitedUntil || r.status === 401 || r.status === 429) throw new GhFatal("GitHub " + r.status, !!r.deferred);
+    if (r.status < 200 || r.status >= 300 || r.json === null || r.json === undefined) return keep();
+    bodies[path] = r.json;
+    return r.json as T;
   };
-  return { body, etags, bodies };
+  return { body, bodies };
 }
 
 /** Reads what the merge commit set off (apps/server observeShip). Throws GhFatal on a rate limit or a rejected token. */
-async function observe(env: RuntimeEnv, token: string, ship: Ship): Promise<{ stages: ShipStage[]; poll: ShipPoll }> {
+async function observe(read: (path: string) => Promise<GateRead>, ship: Ship): Promise<{ stages: ShipStage[]; poll: ShipPoll }> {
   const old = ship.poll ?? {};
-  const { body, etags, bodies } = reader(env, token, old);
+  const { body, bodies } = reader(read, old);
   const base = "/repos/" + ship.repo;
   const kept = (prefix: string) => ship.stages.filter((s) => s.id.startsWith(prefix));
   const known: Record<string, boolean> = { ...old.contains, [ship.sha]: true };
@@ -233,7 +223,6 @@ async function observe(env: RuntimeEnv, token: string, ship: Ship): Promise<{ st
     followed = Object.fromEntries(byEnv);
   }
   const poll: ShipPoll = {
-    etags,
     bodies,
     jobsRead,
     contains: Object.fromEntries(Object.entries(known).slice(-MAX_CONTAINS)),
@@ -292,31 +281,33 @@ async function apply(env: RuntimeEnv, ship: Ship, obs: { stages: ShipStage[]; po
 }
 
 /**
- * Reads one open ship again and applies what GitHub says. A token GitHub will not mint (the App lost the repository) keeps the last
- * stages, so time still ends the watch; a rate limit skips this pass.
+ * Reads one open ship again and applies what GitHub says. No installation for the repository any more keeps the last stages, so
+ * time still ends the watch; a rate limit skips this pass.
  */
-export async function refreshShip(env: RuntimeEnv, id: number, opts: { token?: string; minGapMs?: number; now?: number } = {}) {
+export async function refreshShip(env: RuntimeEnv, id: number, opts: { minGapMs?: number; now?: number; priority?: Priority } = {}) {
   const ship = await getShip(env, id);
   if (!ship || ship.endedAt !== undefined) return false;
   const now = opts.now ?? Date.now();
   if (opts.minGapMs && now - (ship.poll?.readAt ?? 0) < opts.minGapMs) return false;
-  let token = opts.token;
-  if (!token)
-    try {
-      token = (await mintInstallationToken(env as GithubAppEnv, ship.orgId, ship.repo)).token;
-    } catch (e) {
-      if (!(e instanceof GithubAppError)) throw e;
-      return apply(env, ship, { stages: ship.stages.filter((s) => s.kind !== "verify"), poll: ship.poll ?? {} }, now);
-    }
+  let read: (path: string) => Promise<GateRead>;
   try {
-    return await apply(env, ship, await observe(env, token, ship), now);
+    read = await githubReader(env as GithubAppEnv, ship.orgId, ship.repo, opts.priority ?? "event");
   } catch (e) {
+    if (!(e instanceof GithubAppError)) throw e;
+    return apply(env, ship, { stages: ship.stages.filter((s) => s.kind !== "verify"), poll: ship.poll ?? {} }, now);
+  }
+  let obs: { stages: ShipStage[]; poll: ShipPoll };
+  try {
+    obs = await observe(read, ship);
+  } catch (e) {
+    if (e instanceof GhGone) return apply(env, ship, { stages: ship.stages.filter((s) => s.kind !== "verify"), poll: ship.poll ?? {} }, now);
     if (e instanceof GhFatal) {
-      console.error("ships: " + ship.repo + "#" + ship.number + ": " + e.message + ", skipped this pass");
+      if (!e.held) console.error("ships: " + ship.repo + "#" + ship.number + ": " + e.message + ", skipped this pass");
       return false;
     }
     throw e;
   }
+  return apply(env, ship, obs, now);
 }
 
 // ---------------------------------------------------------------- the App's webhooks
@@ -417,7 +408,7 @@ export async function shipWebhook(env: RuntimeEnv, name: string, payload: Payloa
   return { ships: touched.length };
 }
 
-/** The minute cron: every open ship of a live session is read again (oldest read first), one token per org and repository. */
+/** The minute cron: every open ship of a live session is read again (oldest read first), at the gate's `poll` priority. */
 export async function shipTick(env: RuntimeEnv, now = Date.now()) {
   const { results } = await env.DB.prepare(
     "select s.id, s.org_id, s.repo from runtime_ships s join runtime_sessions r on r.id = s.session_id" +
@@ -425,20 +416,10 @@ export async function shipTick(env: RuntimeEnv, now = Date.now()) {
   )
     .bind(TICK_LIMIT)
     .all<{ id: number; org_id: string; repo: string }>();
-  const tokens = new Map<string, Promise<string | undefined>>();
   let read = 0;
   for (const r of results) {
-    const key = r.org_id + " " + r.repo;
-    if (!tokens.has(key))
-      tokens.set(
-        key,
-        mintInstallationToken(env as GithubAppEnv, r.org_id, r.repo).then(
-          (t) => t.token,
-          () => undefined,
-        ),
-      );
     try {
-      if (await refreshShip(env, r.id, { token: await tokens.get(key), now })) read++;
+      if (await refreshShip(env, r.id, { now, priority: "poll" })) read++;
     } catch (e) {
       console.error("ships: tick", e instanceof Error ? e.message : e);
     }
