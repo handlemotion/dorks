@@ -2,13 +2,14 @@ import { uuid } from "expo";
 import { Asset } from "expo-asset";
 import { fetch as expoFetch } from "expo/fetch";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
+import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
 import { useDictation } from "@/lib/dictation";
 import { threadNetwork } from "@/lib/threadNetwork";
-import type { ThreadConfig, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
+import type { ThreadConfig, ThreadImage, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
@@ -48,6 +49,8 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
   const appearance: ThreadConfig["appearance"] = useColorScheme() === "dark" ? "dark" : "light";
   const router = useRouter();
   const view = useRef<WebView<object>>(null);
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number; origin?: Rect; preview?: { uri: string } } | null>(null);
   const loaded = useRef(false);
   const focused = useRef(false);
   const latest = useRef({ id, appearance });
@@ -97,6 +100,20 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
     }, [cancelDictation, syncActive]),
   );
 
+  const openViewer = ({ images: list, index, origin, preview }: Extract<ThreadRequest, { kind: "images" }>) => {
+    const images = viewerImages(list, config.baseUrl, token);
+    if (!images || !Number.isInteger(index) || !images[index]) return;
+    // The thread reports the thumbnail in its own coordinates; the viewer covers the whole screen.
+    frame.current?.measureInWindow((x, y) =>
+      setViewer({
+        images,
+        index,
+        origin: origin && isRect(origin) ? { ...origin, x: origin.x + x, y: origin.y + y } : undefined,
+        preview: typeof preview === "string" && preview.startsWith("data:image/") ? { uri: preview } : undefined,
+      }),
+    );
+  };
+
   const onMessage = ({ nativeEvent: { data, url } }: WebViewMessageEvent) => {
     if (url !== uri) return;
     let message: ThreadRequest & { channel: string };
@@ -130,49 +147,96 @@ function ThreadWebView({ id, uri }: { id: string; uri: string }) {
       case "session":
         router.push({ pathname: "/chat/[id]", params: { id: message.id } });
         break;
+      case "images":
+        openViewer(message);
+        break;
     }
   };
 
   return (
-    <WebView<object>
-      ref={view}
-      source={{ uri }}
-      originWhitelist={["*"]}
-      allowsLinkPreview={false}
-      autoManageStatusBarEnabled={false}
-      startInLoadingState
-      // A blank page in the thread's colour until it loads; the thread then draws its own skeleton while the session arrives.
-      renderLoading={() => <View style={[StyleSheet.absoluteFill, { backgroundColor: c.thread }]} />}
-      renderError={() => (
-        <View style={s.center}>
-          <Text style={{ color: c.danger }}>Could not load the conversation.</Text>
-          <Button size="sm" intent="outline" label="Try again" onPress={() => view.current?.reload()} />
-        </View>
+    <View ref={frame} style={s.fill} collapsable={false}>
+      {viewer && (
+        <ImageViewer
+          {...viewer}
+          onShown={() => emit({ kind: "images", open: true })}
+          onClosed={() => {
+            emit({ kind: "images", open: false });
+            setViewer(null);
+          }}
+        />
       )}
-      automaticallyAdjustContentInsets={false}
-      bounces={false}
-      keyboardDisplayRequiresUserAction
-      injectedJavaScriptBeforeContentLoaded={`window.__DORKS_PHONE__=${JSON.stringify(config)};true;`}
-      onMessage={onMessage}
-      onShouldStartLoadWithRequest={(request) => {
-        if (!request.isTopFrame) return true;
-        const local = request.url === uri;
-        if (!local && request.navigationType === "click") openExternal(request.url);
-        return local;
-      }}
-      onOpenWindow={({ nativeEvent }) => openExternal(nativeEvent.targetUrl)}
-      onContentProcessDidTerminate={() => {
-        loaded.current = false;
-        cancelDictation();
-        net.reset();
-        view.current?.reload();
-      }}
-    />
+      <WebView<object>
+        ref={view}
+        source={{ uri }}
+        originWhitelist={["*"]}
+        allowsLinkPreview={false}
+        autoManageStatusBarEnabled={false}
+        startInLoadingState
+        // A blank page in the thread's colour until it loads; the thread then draws its own skeleton while the session arrives.
+        renderLoading={() => <View style={[StyleSheet.absoluteFill, { backgroundColor: c.thread }]} />}
+        renderError={() => (
+          <View style={s.center}>
+            <Text style={{ color: c.danger }}>Could not load the conversation.</Text>
+            <Button size="sm" intent="outline" label="Try again" onPress={() => view.current?.reload()} />
+          </View>
+        )}
+        automaticallyAdjustContentInsets={false}
+        bounces={false}
+        keyboardDisplayRequiresUserAction
+        injectedJavaScriptBeforeContentLoaded={`window.__DORKS_PHONE__=${JSON.stringify(config)};true;`}
+        onMessage={onMessage}
+        onShouldStartLoadWithRequest={(request) => {
+          if (!request.isTopFrame) return true;
+          const local = request.url === uri;
+          if (!local && request.navigationType === "click") openExternal(request.url);
+          return local;
+        }}
+        onOpenWindow={({ nativeEvent }) => openExternal(nativeEvent.targetUrl)}
+        onContentProcessDidTerminate={() => {
+          loaded.current = false;
+          cancelDictation();
+          net.reset();
+          view.current?.reload();
+        }}
+      />
+    </View>
   );
+}
+
+/** The thread's images as the viewer loads them: web and inline images only, and the account's token only for the workspace's own. */
+function viewerImages(list: unknown, baseUrl: string, token: string): ViewerImage[] | null {
+  if (!Array.isArray(list) || list.length === 0 || list.length > 2000) return null;
+  const api = new URL(`${baseUrl}/api/`);
+  const source = (uri: unknown) => {
+    if (typeof uri !== "string") return null;
+    if (uri.startsWith("data:image/")) return { uri };
+    let url: URL;
+    try {
+      url = new URL(uri);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    const workspace = url.origin === api.origin && url.pathname.startsWith(api.pathname);
+    return workspace ? { uri, headers: { authorization: `Bearer ${token}` } } : { uri };
+  };
+  const images: ViewerImage[] = [];
+  for (const item of list as Partial<ThreadImage>[]) {
+    const main = source(item?.src);
+    if (!main) return null;
+    const size = (n: unknown) => (typeof n === "number" && n > 0 && Number.isFinite(n) ? n : undefined);
+    images.push({ source: main, placeholder: source(item.thumb) ?? undefined, alt: typeof item.alt === "string" ? item.alt : "", width: size(item.width), height: size(item.height) });
+  }
+  return images;
+}
+
+function isRect(r: unknown): r is Rect {
+  const o = r as Rect;
+  return !!o && [o.x, o.y, o.width, o.height].every((n) => typeof n === "number" && Number.isFinite(n)) && o.width > 0 && o.height > 0;
 }
 
 function openExternal(url: string) {
   if (/^(https?:\/\/|mailto:)/i.test(url)) void Linking.openURL(url).catch(() => {});
 }
 
-const s = StyleSheet.create({ center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 } });
+const s = StyleSheet.create({ center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }, fill: { flex: 1 } });
