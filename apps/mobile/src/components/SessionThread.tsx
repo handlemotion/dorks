@@ -2,12 +2,12 @@ import { uuid } from "expo";
 import { Asset } from "expo-asset";
 import { fetch as expoFetch } from "expo/fetch";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from "react";
+import { AppState, Keyboard, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
-import { useDictation } from "@/lib/dictation";
+import type { ThreadComposerLink } from "@/components/ThreadComposer";
 import { threadNetwork } from "@/lib/threadNetwork";
 import type { ThreadConfig, ThreadImage, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
@@ -16,7 +16,10 @@ import { useWorkspace } from "@/lib/workspaces";
 // The bundle is generated from apps/web by prepare:thread, before Metro starts.
 const threadDocument = () => Asset.fromModule(require("../../assets/generated/thread.html") as number).downloadAsync();
 
-export function SessionThread({ id }: { id: string }) {
+/** What the chat screen can tell the thread from outside it, such as the top rail's New tab. */
+export type SessionThreadHandle = { send: (message: ThreadResponse) => void };
+
+export function SessionThread({ id, ref, composer }: { id: string; ref?: Ref<SessionThreadHandle>; composer?: ThreadComposerLink }) {
   const { target, token, org, user } = useWorkspace();
   const c = useColors();
   const appearance: ThreadConfig["appearance"] = useColorScheme() === "dark" ? "dark" : "light";
@@ -29,15 +32,7 @@ export function SessionThread({ id }: { id: string }) {
   const latest = useRef({ id, appearance });
   latest.current = { id, appearance };
   const emit = useCallback((message: ThreadResponse) => view.current?.injectJavaScript(`window.receiveDorksPhoneMessage?.(${JSON.stringify(message)});true;`), []);
-  const dictation = useDictation(
-    (text) => emit({ kind: "dictation", text }),
-    (error) => emit({ kind: "dictation", error }),
-  );
-  const cancelDictation = dictation.cancel;
-  useEffect(() => cancelDictation, [id, cancelDictation]);
-  useEffect(() => {
-    if (loaded.current) emit({ kind: "dictation", active: dictation.active });
-  }, [dictation.active, emit]);
+  useImperativeHandle(ref, () => ({ send: emit }), [emit]);
   const [config] = useState<ThreadConfig>(() => ({
     channel: uuid.v4(),
     session: id,
@@ -79,10 +74,9 @@ export function SessionThread({ id }: { id: string }) {
       syncActive();
       return () => {
         focused.current = false;
-        cancelDictation();
         syncActive();
       };
-    }, [cancelDictation, syncActive]),
+    }, [syncActive]),
   );
 
   const openViewer = ({ images: list, index, origin, preview }: Extract<ThreadRequest, { kind: "images" }>) => {
@@ -110,6 +104,8 @@ export function SessionThread({ id }: { id: string }) {
     if (message?.channel !== config.channel) return;
     switch (message.kind) {
       case "ready":
+        // A reload (after a crash, Try again) starts the composer over: a send in flight never gets its answer.
+        composer?.reset();
         loaded.current = true;
         emit({ kind: "session", id: latest.current.id });
         emit({ kind: "appearance", value: latest.current.appearance });
@@ -124,10 +120,15 @@ export function SessionThread({ id }: { id: string }) {
       case "external":
         openExternal(message.url);
         break;
-      case "dictation":
-        if (message.action === "cancel") dictation.cancel();
-        if (message.action === "stop") dictation.stop();
-        if (message.action === "start" && focused.current && AppState.currentState === "active") void dictation.start();
+      case "composer":
+      case "draft":
+      case "sent":
+      case "focusComposer":
+        composer?.receive(message);
+        break;
+      case "dismissKeyboard":
+        // Only the native field's keyboard: a field in the thread keeps its own.
+        Keyboard.dismiss();
         break;
       case "session":
         router.push({ pathname: "/chat/[id]", params: { id: message.id } });
@@ -183,7 +184,7 @@ export function SessionThread({ id }: { id: string }) {
         scrollEnabled={false}
         bounces={false}
         keyboardDisplayRequiresUserAction
-        // No form-assist bar (arrows and check) above the keyboard: the thread has one field.
+        // No form-assist bar (arrows and check) above the keyboard for the thread's own fields (a side chat's, a search).
         hideKeyboardAccessoryView
         injectedJavaScriptBeforeContentLoaded={`window.__DORKS_PHONE__=${JSON.stringify(config)};true;`}
         onMessage={onMessage}
@@ -196,7 +197,7 @@ export function SessionThread({ id }: { id: string }) {
         onOpenWindow={({ nativeEvent }) => openExternal(nativeEvent.targetUrl)}
         onContentProcessDidTerminate={() => {
           loaded.current = false;
-          cancelDictation();
+          composer?.reset();
           net.reset();
           view.current?.reload();
         }}

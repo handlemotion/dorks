@@ -9,6 +9,12 @@ declare global {
   }
 }
 
+/** Posts to the native host from the thread's components (connectPhone's transport has the channel too). */
+export function postToHost(message: ThreadRequest) {
+  const channel = window.__DORKS_PHONE__?.channel
+  if (channel) window.ReactNativeWebView?.postMessage(JSON.stringify({ ...message, channel }))
+}
+
 export function phoneTransport(config: ThreadConfig) {
   function post(message: ThreadRequest) {
     window.ReactNativeWebView?.postMessage(JSON.stringify({ ...message, channel: config.channel }))

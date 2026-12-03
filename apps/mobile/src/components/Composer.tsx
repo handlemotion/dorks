@@ -3,29 +3,41 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Button, Host, Menu, RNHostView } from "@expo/ui/swift-ui";
 import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
-import Mic from "lucide-react-native/icons/mic";
 import Plus from "lucide-react-native/icons/plus";
 import Square from "lucide-react-native/icons/square";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActionSheetIOS, ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { KeyboardController, useKeyboardState } from "react-native-keyboard-controller";
 import { Icon, SendArrow } from "@/components/Icon";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { useWorkspace } from "@/lib/workspaces";
-import { useDictation } from "@/lib/dictation";
 import { composerControl, radius, type as size, useColors } from "@/lib/theme";
 
 type Attachment = { key: string; uri: string; name: string; id?: string; failed?: boolean };
 
+/** An image of the message, uploaded: the id its markdown names. */
+export type SentImage = { id: string; name: string };
+
+/** What a send carries besides the whole message: the text as typed and the uploaded images. */
+export type ComposerParts = { text: string; images: SentImage[] };
+
+/** Sends the message; resolving `false` means the owner did not send it and says why itself (the images stay attached). */
+type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
+
 const { height: ACTION_SIZE, sendWidth: SEND_WIDTH, target: ACTION_TARGET } = composerControl;
 
+const INPUT_MAX = 160;
+const INPUT_PAD = 9;
+
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
-const withImages = (text: string, images: Attachment[]) =>
-  [text.trim(), ...images.filter((i) => i.id).map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
+const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
 
 /**
- * While a turn runs, a tap sends now (steering it) and a long press offers to queue it.
+ * The message box of home and of a chat. While a turn runs, a tap sends now (steering it) and a long press offers to queue it. With
+ * the keyboard up, a downward drag on the box puts it away: from anywhere on it while the text fits, from the row under the text once
+ * the text scrolls (a drag in the text scrolls it then). A tap or a long press never moves far enough to count as a drag.
  */
 export function Composer({
   busy,
@@ -36,36 +48,48 @@ export function Composer({
   modelMenu,
   placeholder = "Ask anything",
   focusKey,
+  text: ownedText,
+  onChangeText,
+  error: ownerError,
+  disabled = false,
+  canSendEmpty = false,
 }: {
   busy: boolean;
-  onSend: (message: string) => Promise<unknown>;
-  onQueue?: (message: string) => Promise<unknown>;
+  onSend: Deliver;
+  onQueue?: Deliver;
   onStop?: () => void;
   above?: ReactNode;
   modelMenu: ReactNode;
   placeholder?: string;
   /** Focuses the field whenever it changes (after the first render). */
   focusKey?: unknown;
+  /** The draft, when its owner keeps it (a chat's lives in its thread, which also writes into it). The owner puts back a refused one. */
+  text?: string;
+  onChangeText?: (text: string) => void;
+  /** The owner's own error (a refused message, a failed stop), shown where the box's are. */
+  error?: string;
+  /** Nothing can be sent for now; the field still takes a draft. */
+  disabled?: boolean;
+  /** A message can go with an empty field (the owner adds what it carries, such as a reply's note). */
+  canSendEmpty?: boolean;
 }) {
   const c = useColors();
   const { target, token } = useWorkspace();
-  const [text, setText] = useState("");
+  const [localText, setLocalText] = useState("");
+  const owned = ownedText !== undefined;
+  const text = owned ? ownedText : localText;
+  const setText = (next: string) => (onChangeText ? onChangeText(next) : setLocalText(next));
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     if (focusKey !== undefined) input.current?.focus();
   }, [focusKey]);
   const [images, setImages] = useState<Attachment[]>([]);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
-  const {
-    active: dictating,
-    start: startDictation,
-    stop: stopDictation,
-    cancel: cancelDictation,
-  } = useDictation((phrase) => setText((draft) => [draft.trimEnd(), phrase].filter(Boolean).join(" ")), setError);
-  useFocusEffect(useCallback(() => cancelDictation, [cancelDictation]));
+  const [localError, setLocalError] = useState<string>();
   const uploading = images.some((i) => !i.id && !i.failed);
-  const ready = (text.trim().length > 0 || images.some((i) => i.id)) && !uploading && !sending && !dictating;
+  const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
+  const ready = (text.trim().length > 0 || uploaded.length > 0 || canSendEmpty) && !uploading && !sending && !disabled;
+  const dismiss = useDismissDrag();
 
   async function pick() {
     if (!target) return;
@@ -77,28 +101,31 @@ export function Composer({
       uploadImage(target.baseUrl, token, a.uri, a.mime).then(
         (id) => setImages((xs) => xs.map((x) => (x.key === a.key ? { ...x, id } : x))),
         (e) => {
-          setError(errorText(e));
+          setLocalError(errorText(e));
           setImages((xs) => xs.map((x) => (x.key === a.key ? { ...x, failed: true } : x)));
         },
       );
     }
   }
 
-  async function deliver(how: (message: string) => Promise<unknown>) {
-    cancelDictation();
-    const message = withImages(text, images);
+  async function deliver(how: Deliver) {
+    const sentText = text;
+    const sentImages = images;
     setSending(true);
-    setError(undefined);
+    setLocalError(undefined);
     setText("");
     setImages([]);
+    // Put the images back without dropping any attached while it was sending; the text too, unless its owner does.
+    const restore = () => {
+      setImages((now) => [...sentImages, ...now]);
+      if (!owned) setLocalText((now) => (now.trim() ? `${sentText}\n${now}` : sentText));
+    };
     try {
-      await how(message);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if ((await how(withImages(sentText, uploaded), { text: sentText, images: uploaded })) === false) restore();
+      else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
-      // Put the failed draft back without dropping what was typed or attached while it was sending.
-      setText((now) => (now.trim() ? `${text}\n${now}` : text));
-      setImages((now) => [...images, ...now]);
-      setError(errorText(e));
+      restore();
+      setLocalError(errorText(e));
     } finally {
       setSending(false);
     }
@@ -110,76 +137,86 @@ export function Composer({
   };
 
   const stop = busy && !ready && !sending ? onStop : undefined;
-  const disabled = !stop && !ready;
+  const sendDisabled = !stop && !ready;
+  const shownError = localError || ownerError;
   return (
     <View style={s.root}>
       {above}
-      {error && <Text style={[s.error, { color: c.danger }]}>{error}</Text>}
-      <View style={[s.composer, { backgroundColor: c.surface, borderColor: c.border }]}>
-        {images.length > 0 && (
-          <View style={s.images}>
-            {images.map((i) => (
-              <Pressable key={i.key} onPress={() => setImages((xs) => xs.filter((x) => x.key !== i.key))} accessibilityLabel={`Remove ${i.name}`}>
-                <Image source={{ uri: i.uri }} style={[s.thumb, { opacity: i.id ? 1 : 0.5, borderColor: i.failed ? c.danger : "transparent" }]} />
-              </Pressable>
-            ))}
-          </View>
-        )}
-        <TextInput
-          ref={input}
-          value={text}
-          onChangeText={setText}
-          placeholder={placeholder}
-          placeholderTextColor={c.muted}
-          accessibilityLabel="Message"
-          multiline
-          style={[s.input, { color: c.text }]}
-        />
-        <View style={s.actions}>
-          <View style={s.controlGroup}>
-            <Host matchContents>
-              <Menu
-                modifiers={[accessibilityLabel("Composer options")]}
-                label={
-                  <RNHostView matchContents>
-                    <View style={s.actionTarget}>
-                      <View style={[s.action, { backgroundColor: c.fill }]}>
-                        <Icon icon={Plus} size={16} color={c.text} />
+      {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
+      <GestureDetector gesture={dismiss.gesture}>
+        <View style={[s.composer, { backgroundColor: c.surface, borderColor: c.border }]}>
+          {images.length > 0 && (
+            <View style={s.images}>
+              {images.map((i) => (
+                <Pressable key={i.key} onPress={() => setImages((xs) => xs.filter((x) => x.key !== i.key))} accessibilityLabel={`Remove ${i.name}`}>
+                  <Image source={{ uri: i.uri }} style={[s.thumb, { opacity: i.id ? 1 : 0.5, borderColor: i.failed ? c.danger : "transparent" }]} />
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <TextInput
+            ref={input}
+            value={text}
+            onChangeText={setText}
+            placeholder={placeholder}
+            placeholderTextColor={c.muted}
+            accessibilityLabel="Message"
+            multiline
+            onLayout={dismiss.onFieldLayout}
+            onContentSizeChange={dismiss.onFieldContentSize}
+            style={[s.input, { color: c.text }]}
+          />
+          <View style={s.actions}>
+            <View style={s.controlGroup}>
+              <Host matchContents>
+                <Menu
+                  modifiers={[accessibilityLabel("Composer options")]}
+                  label={
+                    <RNHostView matchContents>
+                      <View style={s.actionTarget}>
+                        <View style={[s.action, { backgroundColor: c.fill }]}>
+                          <Icon icon={Plus} size={16} color={c.text} />
+                        </View>
                       </View>
-                    </View>
-                  </RNHostView>
-                }
-              >
-                <Button label="Photos" onPress={() => void pick()} />
-              </Menu>
-            </Host>
-            <Host matchContents>{modelMenu}</Host>
-          </View>
-          <View style={s.controlGroup}>
-            <Pressable
-              onPress={() => {
-                if (dictating) stopDictation();
-                else {
-                  setError(undefined);
-                  void startDictation();
-                }
-              }}
-              disabled={sending}
-              accessibilityRole="button"
-              accessibilityLabel={dictating ? "Stop dictation" : "Start dictation"}
-              accessibilityState={{ selected: dictating, disabled: sending }}
-              style={s.actionTarget}
-            >
-              <View style={[s.action, s.outline, { borderColor: dictating ? c.muted : c.border }]}>
-                <Icon icon={Mic} size={16} color={dictating ? c.text : c.muted} />
-              </View>
-            </Pressable>
-            <SendButton disabled={disabled} sending={sending} stopping={!!stop} onPress={() => (stop ? stop() : void deliver(onSend))} onLongPress={busy && onQueue ? queueMenu : undefined} />
+                    </RNHostView>
+                  }
+                >
+                  <Button label="Photos" onPress={() => void pick()} />
+                </Menu>
+              </Host>
+              {modelMenu && <Host matchContents>{modelMenu}</Host>}
+            </View>
+            <SendButton disabled={sendDisabled} sending={sending} stopping={!!stop} onPress={() => (stop ? stop() : void deliver(onSend))} onLongPress={busy && onQueue ? queueMenu : undefined} />
           </View>
         </View>
-      </View>
+      </GestureDetector>
     </View>
   );
+}
+
+/**
+ * A downward drag on the box that puts the keyboard away, only while it is up. It starts past a 12pt drag down and gives up on a drag
+ * up or sideways, so taps, long presses and text selection go to the field and buttons. Once the text is taller than the field, the
+ * field scrolls it, and only the part of the box under the field starts the drag.
+ */
+function useDismissDrag() {
+  const keyboard = useKeyboardState((state) => state.isVisible);
+  const [fieldBottom, setFieldBottom] = useState(0);
+  const [scrolls, setScrolls] = useState(false);
+  const gesture = usePanGesture({
+    enabled: keyboard,
+    runOnJS: true,
+    activeOffsetY: 12,
+    failOffsetY: -8,
+    failOffsetX: [-16, 16],
+    hitSlop: { top: scrolls ? -fieldBottom : 0 },
+    onActivate: () => void KeyboardController.dismiss(),
+  });
+  return {
+    gesture,
+    onFieldLayout: ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => setFieldBottom(layout.y + layout.height),
+    onFieldContentSize: ({ nativeEvent: { contentSize } }: { nativeEvent: { contentSize: { height: number } } }) => setScrolls(contentSize.height > INPUT_MAX - 2 * INPUT_PAD),
+  };
 }
 
 function SendButton({ disabled, sending, stopping, onPress, onLongPress }: { disabled: boolean; sending: boolean; stopping: boolean; onPress: () => void; onLongPress?: () => void }) {
@@ -210,12 +247,11 @@ function SendButton({ disabled, sending, stopping, onPress, onLongPress }: { dis
 const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 6, gap: 8 },
   composer: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 7, paddingTop: 6, paddingBottom: 3 },
-  input: { fontSize: size.message, lineHeight: 22, minHeight: 40, maxHeight: 160, paddingHorizontal: 8, paddingVertical: 9, textAlign: "left" },
+  input: { fontSize: size.message, lineHeight: 22, minHeight: 40, maxHeight: INPUT_MAX, paddingHorizontal: 8, paddingVertical: INPUT_PAD, textAlign: "left" },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   controlGroup: { flexDirection: "row", alignItems: "center" },
   actionTarget: { width: ACTION_TARGET, height: ACTION_TARGET, alignItems: "center", justifyContent: "center" },
   action: { width: ACTION_SIZE, height: ACTION_SIZE, borderRadius: ACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
-  outline: { borderWidth: 1 },
   send: { width: SEND_WIDTH },
   disabledIcon: { opacity: 0.7 },
   images: { flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 6 },

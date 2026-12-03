@@ -655,8 +655,9 @@ function Thread({ dorkId }: { dorkId: string }) {
       onOpenPreview={inDetails(requestPreview)}
     />
   )
-  // The phone's tab bar is its only one: it holds the chat as its first tab and has no hide button.
-  const phoneDetails = phone ? { thread: threadSection, className: 'border-l-0' } : { onClose: () => setDetailsOpen(false) }
+  // The phone's tab bar is its only one: it holds the chat as its first tab and has no hide button. Chat details is the whole page
+  // there, so it fills the row (otherwise its width is its content's: a chat with few tabs and short messages would not span the screen).
+  const phoneDetails = phone ? { thread: threadSection, className: 'flex-1 border-l-0' } : { onClose: () => setDetailsOpen(false) }
   const details =
     !hasDetails || !detailsOpen || (phone && crew) ? undefined : crew ? (
       <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />

@@ -21,9 +21,6 @@ import { useComposerMenu, type Mentions } from './ComposerMenu'
 import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
-import { usePhoneDictation } from '../phone/dictation'
-import { PHONE_COMPOSER_OUTLINE, PhoneComposerActions } from './PhoneComposerActions'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@dorks/ui/sheet'
 import { rememberEffort, startingEffort } from '../lib/effort'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin'
@@ -746,57 +743,12 @@ function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: bool
   )
 }
 
-function ThinkingOptions({ choice }: { choice: EffortChoice }) {
-  const { effort, efforts, set } = choice
-  return (
-    <fieldset className="px-4 pb-3">
-      <legend className="mb-1.5 text-xs text-muted-foreground">Thinking</legend>
-      <div className="flex flex-wrap gap-1.5">
-        {efforts.map((level) => (
-          <InputGroupButton
-            key={level}
-            size="sm"
-            variant="outline"
-            aria-pressed={effort === level}
-            onClick={() => set(level)}
-            className="h-9 px-2.5 transition-none aria-pressed:border-foreground/30 aria-pressed:bg-foreground/[0.08]"
-          >
-            {effortName(level)}
-          </InputGroupButton>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
-
-function ModelPickerContent({ phone, children }: { phone: boolean; children: ReactNode }) {
-  const heading = useRef<HTMLHeadingElement>(null)
-  if (!phone)
-    return (
-      <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
-        {children}
-      </PopoverContent>
-    )
-  return (
-    <SheetContent side="bottom" initialFocus={heading} className="max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)] motion-reduce:transition-none">
-      <SheetHeader className="px-4 pt-5 pb-3">
-        <SheetTitle ref={heading} tabIndex={-1} className="outline-none">
-          Model and thinking
-        </SheetTitle>
-      </SheetHeader>
-      {children}
-    </SheetContent>
-  )
-}
-
 function ModelMenuTrigger({
   provider,
   model,
   label,
   fast,
   compactCaret,
-  phone,
-  thinking,
   disabled,
 }: {
   provider: AgentProvider
@@ -804,36 +756,32 @@ function ModelMenuTrigger({
   label: string
   fast: boolean
   compactCaret: boolean
-  phone: boolean
-  thinking?: string
   disabled: boolean
 }) {
-  const Trigger = phone ? SheetTrigger : PopoverTrigger
   return (
-    <Trigger
+    <PopoverTrigger
       disabled={disabled}
       render={
         <InputGroupButton
           size="sm"
           variant="ghost"
-          aria-label={`Model: ${label}${fast ? ', fast mode' : ''}${thinking ? `, thinking: ${thinking}` : ''}`}
+          aria-label={`Model: ${label}${fast ? ', fast mode' : ''}`}
           title={label}
-          className={`min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none ${phone ? PHONE_COMPOSER_OUTLINE : 'h-7'}`}
+          className="min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none h-7"
           data-model-trigger
         />
       }
     >
       <ModelTriggerLabel provider={provider} model={model} label={label} />
-      {thinking && <span className="shrink-0 text-xs">{thinking}</span>}
       {fast && <ZapIcon className="fill-current text-muted-foreground" />}
       {compactCaret ? (
         <span aria-hidden data-compact-caret className="-ms-1.5 flex shrink-0 overflow-hidden">
           <ChevronDownIcon className="ms-1.5 size-3.5" />
         </span>
       ) : (
-        <ChevronDownIcon className={phone ? 'size-3.5 max-[350px]:hidden' : 'size-3.5'} />
+        <ChevronDownIcon className="size-3.5" />
       )}
-    </Trigger>
+    </PopoverTrigger>
   )
 }
 
@@ -861,7 +809,6 @@ function ModelControls({
   isNewSession,
   catalog = {},
   disabled,
-  phone,
 }: {
   provider: AgentProvider
   setProvider?: (provider: AgentProvider, choice?: { model?: string; effort?: string }) => void
@@ -874,7 +821,6 @@ function ModelControls({
   isNewSession: boolean
   catalog?: Partial<Record<AgentProvider, AgentModelChoice[]>>
   disabled: boolean
-  phone: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -884,7 +830,6 @@ function ModelControls({
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
-  const thinking = phoneThinking(phone, effortNow)
   const short = curated(geminiKnown(provider, choices, catalog)).filter((entry) => entry.provider !== 'devin' || devinEnabled || provider === 'devin')
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
@@ -894,30 +839,19 @@ function ModelControls({
     setOpen(false)
     pickModel(e, { provider, setProvider, models, choices, catalog, searched: !!q })
   }
-  const Picker = phone ? Sheet : Popover
   return (
     <div className="flex min-w-0 items-center">
-      <Picker
+      <Popover
         open={open}
         onOpenChange={(next) => {
           setOpen(next)
           if (next) setQuery('')
         }}
       >
-        <ModelMenuTrigger
-          provider={provider}
-          model={models?.model ?? active?.model}
-          label={shownLabel}
-          fast={fast}
-          compactCaret={!!effortNow && !phone}
-          phone={phone}
-          thinking={thinking}
-          disabled={disabled}
-        />
-        <ModelPickerContent phone={phone}>
-          {thinking && effortNow && <ThinkingOptions choice={effortNow} />}
+        <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} fast={fast} compactCaret={!!effortNow} disabled={disabled} />
+        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
           <Command shouldFilter={false} loop className="rounded-none bg-transparent p-0">
-            <CommandMenuInput aria-label={search} autoFocus={!phone} value={query} onValueChange={setQuery} placeholder={`${search}…`} />
+            <CommandMenuInput aria-label={search} autoFocus value={query} onValueChange={setQuery} placeholder={`${search}…`} />
             {!q && models && provider === 'claude' && <FastModeSetting models={models} offered={fastOffered} fast={fast} />}
             <CommandList className="max-h-80">
               <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">No models match.</CommandEmpty>
@@ -935,14 +869,12 @@ function ModelControls({
             </CommandList>
             {models && !isNewSession && <ModelConfirmation active={active} />}
           </Command>
-        </ModelPickerContent>
-      </Picker>
-      {!phone && effortNow && <EffortMenu choice={effortNow} disabled={disabled} />}
+        </PopoverContent>
+      </Popover>
+      {effortNow && <EffortMenu choice={effortNow} disabled={disabled} />}
     </div>
   )
 }
-
-const phoneThinking = (phone: boolean, choice?: EffortChoice) => (phone && choice ? (choice.effort ? effortName(choice.effort) : 'Default') : undefined)
 
 function composerLabel(discussion: boolean | undefined, first: boolean) {
   if (discussion) return 'Side chat message'
@@ -952,11 +884,7 @@ function composerLabel(discussion: boolean | undefined, first: boolean) {
 function ComposerControls({
   discussion,
   inline,
-  phone,
   attach,
-  dictation,
-  onQueue,
-  locked,
   repository,
   model,
   usage,
@@ -964,11 +892,7 @@ function ComposerControls({
 }: {
   discussion?: boolean
   inline: boolean
-  phone: boolean
   attach?: () => void
-  dictation: ReturnType<typeof usePhoneDictation>
-  onQueue?: () => void
-  locked: boolean
   repository: ReactNode
   model: ReactNode
   usage: ReactNode
@@ -981,23 +905,6 @@ function ComposerControls({
         <div className="absolute bottom-2 left-2">{attachButton}</div>
         <div className="absolute right-2 bottom-2">{action}</div>
       </>
-    )
-  }
-  if (phone) {
-    return (
-      <InputGroupAddon align="block-end" className="cursor-default gap-1 px-2 pt-1 pb-2 [--control-radius:6px]">
-        <PhoneComposerActions
-          locked={locked}
-          active={dictation.active}
-          onDictation={dictation.toggle}
-          onAttach={attach}
-          onQueue={onQueue}
-          repository={repository}
-          usage={usage}
-          model={model}
-          send={action}
-        />
-      </InputGroupAddon>
     )
   }
   return (
@@ -1130,7 +1037,6 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const phone = usePhoneThread()
-  const dictation = usePhoneDictation(phone, textRef, setText)
   const { files, attachError, attach, remove, clearSent, ready, uploading } = useAttachments(upload, draftKey)
   const menu = useComposerMenu({ text, setText, textRef, mentions })
   useComposerFocus(textRef, reply, focusKey, disabled, typeToFocus)
@@ -1140,7 +1046,7 @@ export function Composer({
   const dragging = useFileDrop(attach, canAttach, formRef)
   const hasContent = hasMessage(text, ready.length, reply)
   const { needsRepo, hint, hasEnvironment } = modeOf(mode, placeholder, environment)
-  const canSend = canSubmitDraft(hasContent, uploading, locked, dictation.active, hasEnvironment)
+  const canSend = canSubmitDraft(hasContent, uploading, locked, hasEnvironment)
   const submit = async (handler = onSubmit) => {
     const sent = files
     try {
@@ -1170,7 +1076,6 @@ export function Composer({
       isNewSession={isNewSession}
       catalog={catalog}
       disabled={menuLocked(pending, disabled, !!setProvider)}
-      phone={phone}
     />
   )
   return (
@@ -1280,11 +1185,7 @@ export function Composer({
             <ComposerControls
               discussion={discussion}
               inline={inline}
-              phone={phone}
               attach={canAttach ? () => fileRef.current?.click() : undefined}
-              dictation={dictation}
-              onQueue={queueAction(canSend, onQueue, submit)}
-              locked={locked}
               repository={repository}
               model={modelControls}
               usage={usage}
@@ -1316,10 +1217,7 @@ export function Composer({
   )
 }
 
-const canSubmitDraft = (hasContent: boolean, uploading: boolean, locked: boolean, dictating: boolean, hasEnvironment: boolean) => hasContent && !uploading && !locked && !dictating && hasEnvironment
-
-type Submit = (images: AttachedImage[]) => void | Promise<unknown>
-const queueAction = (ready: boolean, handler: Submit | undefined, submit: (handler: Submit) => Promise<void>) => (ready && handler ? () => void submit(handler) : undefined)
+const canSubmitDraft = (hasContent: boolean, uploading: boolean, locked: boolean, hasEnvironment: boolean) => hasContent && !uploading && !locked && hasEnvironment
 
 function useComposerFocus(textRef: RefObject<HTMLTextAreaElement | null>, reply?: Reply, focusKey?: string, disabled?: boolean, typeToFocus?: boolean) {
   // A new reply puts the cursor in the box, ready to answer it.

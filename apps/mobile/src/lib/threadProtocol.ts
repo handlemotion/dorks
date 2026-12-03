@@ -1,4 +1,5 @@
 import type { CloudOrg } from "@dorks/client";
+import type { AgentModelChoice } from "@dorks/shared";
 
 /** The native host and WebView use the same URL for the first page. */
 export const INITIAL_THREAD_PAGE_SIZE = 40;
@@ -24,11 +25,23 @@ export type ThreadRequest =
   | { kind: "ready" }
   | { kind: "session"; id: string | null }
   | { kind: "external"; url: string }
-  | { kind: "dictation"; action: "start" | "stop" | "cancel" }
   | { kind: "cancel"; id: number }
   /** Open the native viewer at `index`, growing from `origin` (the tapped thumbnail) with `preview` (its pixels, a data URL) until the full image loads. */
   | { kind: "images"; images: ThreadImage[]; index: number; origin?: ThreadRect; preview?: string }
-  | { kind: "fetch"; id: number; url: string; method: string; headers: Record<string, string>; body?: string; binary?: boolean };
+  | { kind: "fetch"; id: number; url: string; method: string; headers: Record<string, string>; body?: string; binary?: boolean }
+  /** What the native composer offers for the chat the thread shows; null while the thread shows no chat to send to. */
+  | { kind: "composer"; state: ThreadComposerState | null }
+  /**
+   * The draft as the thread wrote it (Chat details' "Ask for…", a queued message taken back, a refused message put back). `initial`:
+   * the chat's saved draft as the chat opens; when it is empty, the native field keeps what was typed while the thread loaded.
+   */
+  | { kind: "draft"; session: string; text: string; initial?: boolean }
+  /** The answer to a `send`: false when the thread did not send it (it says why in the composer's error and puts the text back). */
+  | { kind: "sent"; id: number; ok: boolean }
+  /** Puts the cursor in the native field (a reply was attached). */
+  | { kind: "focusComposer" }
+  /** The transcript was dragged down: the keyboard goes, as a native list's interactive dismissal does. */
+  | { kind: "dismissKeyboard" };
 
 export type ThreadResponse =
   | { kind: "head"; id: number; status: number; contentType?: string }
@@ -37,7 +50,46 @@ export type ThreadResponse =
   | { kind: "error"; id: number }
   | { kind: "session"; id: string }
   | { kind: "appearance"; value: ThreadConfig["appearance"] }
-  | { kind: "dictation"; active?: boolean; text?: string; error?: string }
   | { kind: "active"; value: boolean }
   /** The native viewer covers the thread (the tapped thumbnail hides under it) or has finished closing. */
-  | { kind: "images"; open: boolean };
+  | { kind: "images"; open: boolean }
+  /** The chat's New tab button, on the native top rail: the thread opens a New tab, as the tab row's + does on desktop. */
+  | { kind: "newTab" }
+  /** The native field changed: the thread's copy of the chat's draft follows it. */
+  | { kind: "draft"; text: string }
+  /** Send the composer's message (or queue it behind the running turn): its text and its uploaded images. Answered by `sent`. */
+  | { kind: "send"; id: number; text: string; images: ThreadAttachment[]; queue?: boolean }
+  | { kind: "stop" }
+  /** A model (and its effort) picked from the native model menu; `model` is "" for the agent's own default. */
+  | { kind: "model"; model: string; effort?: string };
+
+/** An image attached in the native composer, already uploaded: the id the message's markdown names. */
+export type ThreadAttachment = { id: string; name: string };
+
+/** A running chat's model menu, as the thread knows it: the agent's own list and the session's choice (absent: the agent's default). */
+export type ThreadModel = {
+  provider: string;
+  choices: AgentModelChoice[];
+  model?: string;
+  effort?: string;
+  /** What the agent confirmed it runs. */
+  active?: { model?: string; effort?: string };
+};
+
+export type ThreadComposerState = {
+  /** The chat it sends to; the host takes it only for its own. */
+  session: string;
+  /** The chat is the thread's open tab (Chat details' other tabs cover it). */
+  visible: boolean;
+  /** Nothing can be sent (an archived chat). */
+  disabled: boolean;
+  placeholder: string;
+  error?: string;
+  /** A turn is running or about to start: Send steers it, and a long press queues the message instead. */
+  busy: boolean;
+  /** The agent is working and can be stopped. */
+  stop: boolean;
+  /** A message can go without text: an attached reply carries its own note. */
+  sendEmpty: boolean;
+  model?: ThreadModel;
+};

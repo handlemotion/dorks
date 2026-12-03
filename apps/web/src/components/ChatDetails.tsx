@@ -22,6 +22,8 @@ import { NewTab } from './chat-details/NewTab'
 import { sessionPrs, stackOf, stackRoot } from './chat-details/prStack'
 import { PANEL_LABEL, PANELS, type ChatDetailsData, type Panel, type TabKey } from './chat-details/types'
 import { useOpenTabs } from './chat-details/useOpenTabs'
+import { usePhoneThread } from '../phone/context'
+import { usePhoneNewTab } from '../phone/newTab'
 
 const PANEL_ICON: Record<Panel, ReactNode> = {
   progress: <ActivityIcon />,
@@ -81,6 +83,9 @@ export function ChatDetails({
 }) {
   const tabs = useOpenTabs(sessionId, undefined, thread !== undefined)
   const onThread = thread !== undefined && (tabs.selected as string) === 'thread'
+  // On the phone, New tab is the app's native button at the top rail's edge, where scrolling tabs cannot carry it off screen.
+  const phone = usePhoneThread()
+  usePhoneNewTab(phone, tabs.add)
   const sideChats = useSideChats(sideChatParent)
   const { open } = tabs
   // A turn's card in the thread asks for its work: bring Progress up (also when the card opened this panel).
@@ -301,11 +306,13 @@ export function ChatDetails({
                   </OpenTab>
                 )
               })}
-              <Tip label="New tab">
-                <Button variant="ghost" size="icon-sm" className={`shrink-0 ${ACTION} size-7!`} aria-label="New tab" onClick={tabs.add}>
-                  <PlusIcon />
-                </Button>
-              </Tip>
+              {!phone && (
+                <Tip label="New tab">
+                  <Button variant="ghost" size="icon-sm" className={`shrink-0 ${ACTION} size-7!`} aria-label="New tab" onClick={tabs.add}>
+                    <PlusIcon />
+                  </Button>
+                </Tip>
+              )}
             </TabsList>
             {onClose && (
               <Tip label="Hide chat details">

@@ -16,10 +16,12 @@ import { useMentions } from './ComposerMenu'
 import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker } from './ChatComposer'
 import { LocalAccessProvider } from './LocalRequest'
 import { QueuedMessages } from './QueuedMessages'
+import { MODE_HINTS } from './ModeMenu'
 import { SEND_KEY } from './Reply'
 import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { rememberModel } from '../lib/lastModel'
 import { usePhoneThread } from '../phone/context'
+import { PhoneComposer } from '../phone/composer'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, subagents } from '../lib/progress'
@@ -308,6 +310,25 @@ function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Compos
   return <Composer {...props} draftKey={draftKey} text={text} setText={setText} />
 }
 
+/** A running session's model menu and Stop, for its composer. */
+function useSessionControls(dork: DorkView, canReply: boolean) {
+  const { actions } = useDorksClient()
+  const settings = useSettings()
+  const stop = usePending()
+  const modelSwitch = usePending()
+  const picker = claudePicker(
+    dork,
+    settings?.claudeModels,
+    (model, effort, fast) =>
+      void modelSwitch.run(async () => {
+        await actions.chooseModel(dork.id, model ?? null, effort ?? null, fast)
+        if (model && dork.provider !== 'opencode') rememberModel({ provider: dork.provider ?? 'claude', model, effort, fast })
+      }),
+  )
+  const onStop = dork.state === 'working' && !stop.pending && canReply ? () => void stop.run(() => actions.interrupt(dork.id)) : undefined
+  return { picker, onStop, stopError: stop.error, modelError: modelSwitch.error }
+}
+
 const SIDE_CHAT_COMMAND = { name: 'btw', description: 'Ask a side question in a side chat' }
 
 /** Why `/btw` could not start a side chat: a short title and what to do about it, shown in a toast. */
@@ -335,6 +356,7 @@ function sideChatPrompt(text: string): string | undefined {
  * A session's conversation: its transcript (the thread, light as everywhere: bubbles, then each turn's messages with its tool calls between them) and
  * the composer under it, with Stop, replies and the model menu. The page's chat and a dork's worker panel (CrewDetails) both use it;
  * `compact` is the panel's narrower column.
+ * In the iPhone app the box is the app's own, under the thread, and PhoneComposer links it to the same sending, queue and model logic.
  */
 /** The build whose chats the `@` menu offers: the session's own. A local session reaches no other threads (docs/crew.md, "Threads"). */
 const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
@@ -372,9 +394,6 @@ export function SessionChat({
   const setText = useDraftSetter(dorkId)
   const [reply, setReply] = useState<Reply>()
   const { run, pending, error } = usePending()
-  const stop = usePending()
-  const modelSwitch = usePending()
-  const settings = useSettings()
   const builds = useBuilds()
   const { live } = useConnection()
   const agent = AGENT_NAMES[dork.provider]
@@ -452,6 +471,9 @@ export function SessionChat({
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
   const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
+  const controls = useSessionControls(dork, canReply)
+  const { picker, onStop } = controls
+  const composerError = [error, controls.stopError, queueing.error, extraError, controls.modelError].find(Boolean) ?? ''
   const previews = useMemo(
     () => ({
       servers: (dork.previews ?? []).map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })),
@@ -514,41 +536,51 @@ export function SessionChat({
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />
         </MessageScroller>
       </MessageScrollerProvider>
-      <DraftComposer
-        repo={dork.repo}
-        build={buildName(dork, builds)}
-        local={dork.location === 'local'}
-        mode={{ value: modeOf(dork) }}
-        placeholder={queueing.placeholder}
-        provider={dork.provider ?? 'claude'}
-        pending={pending}
-        disabled={dork.archived}
-        error={[error, stop.error, queueing.error, extraError, modelSwitch.error].find(Boolean) ?? ''}
-        agentLabel={dork.codexModel?.model}
-        picker={claudePicker(
-          dork,
-          settings?.claudeModels,
-          (model, effort, fast) =>
-            void modelSwitch.run(async () => {
-              await actions.chooseModel(dorkId, model ?? null, effort ?? null, fast)
-              if (model && dork.provider !== 'opencode') rememberModel({ provider: dork.provider ?? 'claude', model, effort, fast })
-            }),
-        )}
-        upload={actions.uploadImage}
-        draftKey={dorkId}
-        // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.
-        focusKey={compact ? undefined : dorkId}
-        typeToFocus={!compact}
-        usage={<UsageMenu provider={dork.provider} />}
-        mentions={mentions}
-        reply={reply}
-        onClearReply={() => setReply(undefined)}
-        // The optimistic row shows a sent message at once; a queued one shows up in the queue above the text.
-        onSubmit={sendWith(send)}
-        onQueue={queueing.onQueue}
-        queued={queueing.queued}
-        onStop={dork.state === 'working' && !stop.pending && canReply ? () => void stop.run(() => actions.interrupt(dorkId)) : undefined}
-      />
+      {phone ? (
+        <PhoneComposer
+          dorkId={dorkId}
+          transcript={viewport}
+          placeholder={queueing.placeholder ?? MODE_HINTS[modeOf(dork)]}
+          disabled={!canReply}
+          error={composerError}
+          provider={dork.provider ?? 'claude'}
+          picker={picker}
+          reply={reply}
+          onClearReply={() => setReply(undefined)}
+          queued={queueing.queued}
+          onSend={sendWith(send)}
+          onQueue={queueing.onQueue}
+          onStop={onStop}
+        />
+      ) : (
+        <DraftComposer
+          repo={dork.repo}
+          build={buildName(dork, builds)}
+          local={dork.location === 'local'}
+          mode={{ value: modeOf(dork) }}
+          placeholder={queueing.placeholder}
+          provider={dork.provider ?? 'claude'}
+          pending={pending}
+          disabled={dork.archived}
+          error={composerError}
+          agentLabel={dork.codexModel?.model}
+          picker={picker}
+          upload={actions.uploadImage}
+          draftKey={dorkId}
+          // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.
+          focusKey={compact ? undefined : dorkId}
+          typeToFocus={!compact}
+          usage={<UsageMenu provider={dork.provider} />}
+          mentions={mentions}
+          reply={reply}
+          onClearReply={() => setReply(undefined)}
+          // The optimistic row shows a sent message at once; a queued one shows up in the queue above the text.
+          onSubmit={sendWith(send)}
+          onQueue={queueing.onQueue}
+          queued={queueing.queued}
+          onStop={onStop}
+        />
+      )}
     </>
   )
 }

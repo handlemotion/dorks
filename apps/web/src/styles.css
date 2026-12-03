@@ -390,18 +390,25 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   content-visibility: visible;
 }
 
-/* The phone thread ends at the visible area above the keyboard (phone/viewport.ts sets the height only while a keyboard covers it). The document is pinned so WebKit's reveal scroll has nowhere to go. */
+/* The phone thread's side insets. Its transcripts (the chat, a subagent's, a side chat) keep their text 16px from the screen's edges, in line with the native composer, and their cards bleed 8px past that (`--card-bleed`), so they sit 8px from the edges with their text still on the 16px line. Chat details' bars sit 8px in, which puts a tab's icon on that line too, and its panels' text is 16px in. */
+[data-phone-thread] [data-slot='message-scroller-content'] {
+  padding-inline: 16px;
+  --card-bleed: 8px;
+}
+[data-phone-thread] [data-details-panel] {
+  --details-edge: 8px;
+  --details-text: 16px;
+}
+
+/* The phone thread fills its web view, which the app keeps above the keyboard. The document is pinned (phone/viewport.ts) so WebKit's reveal scroll, for a field in the thread, has nowhere to go. */
 html[data-phone-thread] {
   position: fixed;
-  inset: 0 0 auto 0;
+  inset: 0;
   overflow: hidden;
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root {
-  height: var(--phone-viewport-height, 100%);
-}
-html[data-phone-thread] {
-  height: var(--phone-viewport-height, 100%);
+  height: 100%;
 }
 
 /* skullet's skeleton bars (SessionSkeleton): the theme's muted fill and the 6px control radius, light and dark. */
