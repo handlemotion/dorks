@@ -9,8 +9,10 @@ import { asIdentity, type Identity } from "./runas";
 //     git tree id through a scratch index, so an edit made any way (an edit tool, a script, a rebase, Codex) shows the same.
 //   - What was exercised is recorded. A request through a service's recording proxy (services.ts, record-proxy.ts), or a start of a
 //     service without a port, stamps the trees as they are then: those exact trees ran.
+//   - What was shown is recorded too: a screenshot shared to the chat (`screenshot_share`, previews.ts) stamps the trees as shown.
 //   - How much testing a change needs is the one thing a small model decides: it reads the diff from the last tree that passed and
-//     answers none, local or prod_like. It never decides whether testing happened. When it cannot answer, the change needs local.
+//     answers none, local or prod_like, and whether the change alters what a user sees. It never decides whether testing happened.
+//     When it cannot answer, the change needs local. A change it calls visual also needs a screenshot of those exact trees.
 // The Stop hook, the PR gate (Claude's PreToolUse, the gh shim for agents without one) and a push to an open PR all ask the same question.
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -116,25 +118,30 @@ export function tierPrompt(repos: { name: string; stat: string; patch: string }[
     "",
     ...parts,
     "",
-    'Reply with one line of JSON and nothing else: {"tier": "...", "what": "..."}. For local and prod_like, "what" is one sentence naming what to start and exactly what to exercise for THIS change (which page, endpoint or command); for none, an empty string.',
+    '"visual" is true when the change alters what a person sees in a browser or app window: components, markup, styles, layout, icons, UI copy, charts, rendered images. It is false for none and for changes only to APIs, data, CLIs or background work.',
+    "",
+    'Reply with one line of JSON and nothing else: {"tier": "...", "visual": true|false, "what": "..."}. For local and prod_like, "what" is one sentence naming what to start and exactly what to exercise for THIS change (which page, endpoint or command); for none, an empty string.',
   ].join("\n");
 }
 
 /** The judge's reply, or null when it is unusable. */
-export function parseTier(raw: string): { tier: Tier; what: string } | null {
+export function parseTier(raw: string): Verdict | null {
   const m = /\{[\s\S]*\}/.exec(raw);
   if (!m) return null;
   try {
-    const o = JSON.parse(m[0]) as { tier?: unknown; what?: unknown };
+    const o = JSON.parse(m[0]) as { tier?: unknown; visual?: unknown; what?: unknown };
     if (o.tier !== "none" && o.tier !== "local" && o.tier !== "prod_like") return null;
-    return { tier: o.tier, what: typeof o.what === "string" ? o.what.replace(/\s+/g, " ").trim().slice(0, 500) : "" };
+    return { tier: o.tier, visual: o.tier !== "none" && o.visual === true, what: typeof o.what === "string" ? o.what.replace(/\s+/g, " ").trim().slice(0, 500) : "" };
   } catch {
     return null;
   }
 }
 
 // ---------------------------------------------------------------- the record
-type Saved = { passed: [string, string][]; ran: [string, Tier][]; asked: string[] };
+/** The judge's answer for one state of the trees. */
+export type Verdict = { tier: Tier; visual: boolean; what: string };
+
+type Saved = { passed: [string, string][]; ran: [string, Tier][]; asked: string[]; shown?: string[]; visual?: string[] };
 
 export interface LiveCheckDeps extends GitCtx {
   /** Where what passed and what ran is kept: the bridge restarts whenever the box wakes from a pause. */
@@ -149,8 +156,12 @@ export type Outcome =
   | { ok: true }
   | {
       ok: false;
-      /** Set once per state of the trees: the agent was already sent back for exactly these. */
+      /** Set once per state of the trees and what it lacks: the agent was already sent back for exactly these. */
       asked: boolean;
+      /** It never ran against the running software. */
+      run: boolean;
+      /** It changes what the user sees and no screenshot was shared of these trees. */
+      show: boolean;
       tier: Exclude<Tier, "none">;
       what: string;
       /** The repositories whose change was not exercised, relative to the work directory. */
@@ -161,16 +172,19 @@ const key = (dir: string, tree: string) => `${dir}\0${tree}`;
 const MAX_KEPT = 500;
 
 /**
- * The record behind the gate: per checkout, the tree that last passed (exercised, or judged to need nothing); every tree that ran (a
- * recorded request or a run while it was checked out); the verdicts already given; the states the agent was already sent back for.
+ * The record behind the gate: per checkout, the tree that last passed a check; every tree that ran (a recorded request or a run while
+ * it was checked out); every tree a screenshot was shared of; the trees judged visual; the verdicts already given; the states the agent
+ * was already sent back for.
  */
 export class LiveChecks {
   private passed = new Map<string, string>();
   private ran = new Map<string, Tier>();
+  private shownAt = new Set<string>();
+  private visualAt = new Set<string>();
   private asked = new Set<string>();
-  private verdicts = new Map<string, Promise<{ tier: Tier; what: string }>>();
-  private stamping: Promise<void> | null = null;
-  private again = false;
+  private verdicts = new Map<string, Promise<Verdict>>();
+  private stamping = new Map<string, Promise<void>>();
+  private again = new Set<string>();
 
   constructor(private d: LiveCheckDeps) {
     try {
@@ -178,6 +192,8 @@ export class LiveChecks {
       for (const [dir, tree] of s.passed ?? []) this.passed.set(dir, tree);
       for (const [k, tier] of s.ran ?? []) this.ran.set(k, tier);
       for (const k of s.asked ?? []) this.asked.add(k);
+      for (const k of s.shown ?? []) this.shownAt.add(k);
+      for (const k of s.visual ?? []) this.visualAt.add(k);
     } catch {
       // none yet, or unreadable: nothing passed, nothing ran
     }
@@ -185,26 +201,42 @@ export class LiveChecks {
 
   /**
    * The running software was exercised (services.ts): the trees as they are now ran. A burst of requests is one stamp; one that
-   * arrives while a stamp is being taken gets another after it. Resolves when the stamp is taken (tests wait on it).
+   * arrives while a stamp is being taken gets another after it. Resolves when the stamp is taken (tests wait on it). It does not move
+   * what passed: the next check still judges the whole change since then, so a visual change is not passed by a request alone.
    */
   exercised(e: { path?: string }, tier: Exclude<Tier, "none"> = "local"): Promise<void> {
     if (e.path !== undefined && READINESS.test(e.path)) return Promise.resolve();
-    if (this.stamping) {
-      this.again = true;
-      return this.stamping;
+    return this.stamp("ran", (k) => {
+      if (this.ran.get(k) !== "prod_like") this.ran.set(k, tier);
+    });
+  }
+
+  /** A screenshot went to the chat (`image.share`): the trees as they are now were shown. */
+  shown(): Promise<void> {
+    return this.stamp("shown", (k) => this.shownAt.add(k));
+  }
+
+  /** Some checkout's current tree was judged a visual change. */
+  isVisual(trees: Trees): boolean {
+    return [...trees].some(([dir, tree]) => this.visualAt.has(key(dir, tree)));
+  }
+
+  private stamp(kind: string, mark: (k: string) => void): Promise<void> {
+    const busy = this.stamping.get(kind);
+    if (busy) {
+      this.again.add(kind);
+      return busy;
     }
-    this.stamping = (async () => {
+    const run = (async () => {
       do {
-        this.again = false;
+        this.again.delete(kind);
         const trees = await treeState(this.d).catch(() => new Map() as Trees);
-        for (const [dir, tree] of trees) {
-          if (this.ran.get(key(dir, tree)) !== "prod_like") this.ran.set(key(dir, tree), tier);
-          this.passed.set(dir, tree);
-        }
+        for (const [dir, tree] of trees) mark(key(dir, tree));
         this.save();
-      } while (this.again);
-    })().finally(() => (this.stamping = null));
-    return this.stamping;
+      } while (this.again.has(kind));
+    })().finally(() => this.stamping.delete(kind));
+    this.stamping.set(kind, run);
+    return run;
   }
 
   /** The trees at the start of a session: what its changes are measured from, unless an earlier run of the bridge recorded more. */
@@ -215,39 +247,43 @@ export class LiveChecks {
   }
 
   /**
-   * Does the change in these trees (all checkouts, or the ones in `only`) need a live test it did not get? `prodLike`: this session has
-   * a production-like environment to test in; without one, a prod_like change needs the local test, the strongest there is here.
+   * Does the change in these trees (all checkouts, or the ones in `only`) need a live test or a screenshot it did not get? `prodLike`:
+   * this session has a production-like environment to test in; without one, a prod_like change needs the local test, the strongest there
+   * is here.
    */
   async check(trees: Trees, o: { only?: string[]; prodLike: boolean }): Promise<Outcome> {
     const changed: { dir: string; from: string; to: string }[] = [];
     for (const [dir, to] of trees) {
       if (o.only && !o.only.includes(dir)) continue;
       const from = this.passed.get(dir) ?? (await startingTree(this.d, dir));
-      if (from === to) continue;
-      const level = this.ran.get(key(dir, to));
-      if (level === "prod_like" || (level === "local" && !o.prodLike)) continue;
-      changed.push({ dir, from, to });
+      if (from !== to) changed.push({ dir, from, to });
     }
     if (!changed.length) return { ok: true };
     const state = changed.map((c) => key(c.dir, c.to)).join("\n");
     const verdict = await this.verdict(state, changed);
+    if (verdict.visual) for (const c of changed) this.visualAt.add(key(c.dir, c.to));
     // Every change that ran counts for local; a prod_like one ran locally still needs the environment, when there is one.
     const need: Tier = verdict.tier === "prod_like" && !o.prodLike ? "local" : verdict.tier;
-    const open = changed.filter((c) => {
-      const level = this.ran.get(key(c.dir, c.to));
-      return need === "local" ? !level : need === "prod_like" ? level !== "prod_like" : false;
-    });
+    const ranEnough = (k: string) => {
+      const level = this.ran.get(k);
+      return need === "none" || (need === "local" ? !!level : level === "prod_like");
+    };
+    const shownEnough = (k: string) => need === "none" || !verdict.visual || this.shownAt.has(k);
+    const open = changed.filter((c) => !ranEnough(key(c.dir, c.to)) || !shownEnough(key(c.dir, c.to)));
     if (!open.length) {
       for (const c of changed) this.passed.set(c.dir, c.to);
       this.save();
       return { ok: true };
     }
-    const asked = this.asked.has(state);
+    const run = open.some((c) => !ranEnough(key(c.dir, c.to)));
+    const show = open.some((c) => !shownEnough(key(c.dir, c.to)));
+    const ask = `${state}\n${run ? "run" : ""}${show ? "show" : ""}`;
+    const asked = this.asked.has(ask);
     if (!asked) {
-      this.asked.add(state);
+      this.asked.add(ask);
       this.save();
     }
-    return { ok: false, asked, tier: verdict.tier === "none" ? "local" : verdict.tier, what: verdict.what, repos: open.map((c) => this.rel(c.dir)) };
+    return { ok: false, asked, run, show, tier: verdict.tier === "none" ? "local" : verdict.tier, what: verdict.what, repos: open.map((c) => this.rel(c.dir)) };
   }
 
   /** The judge's tier for one state of the trees, asked once. No usable answer: local. */
@@ -259,7 +295,7 @@ export class LiveChecks {
         const raw = await this.d.judge(tierPrompt(repos)).catch(() => null);
         const parsed = raw ? parseTier(raw) : null;
         this.d.log(parsed ? `live check: tier ${parsed.tier}` : "live check: the judge gave no tier, using local");
-        return parsed ?? { tier: "local" as const, what: "" };
+        return parsed ?? { tier: "local" as const, visual: false, what: "" };
       })();
       this.verdicts.set(state, v);
       if (this.verdicts.size > 50) this.verdicts.delete(this.verdicts.keys().next().value!);
@@ -274,7 +310,7 @@ export class LiveChecks {
   private save() {
     const tail = <T>(xs: T[]) => xs.slice(-MAX_KEPT);
     try {
-      const s: Saved = { passed: [...this.passed], ran: tail([...this.ran]), asked: tail([...this.asked]) };
+      const s: Saved = { passed: [...this.passed], ran: tail([...this.ran]), asked: tail([...this.asked]), shown: tail([...this.shownAt]), visual: tail([...this.visualAt]) };
       writeFileSync(this.d.file, JSON.stringify(s), { mode: 0o600 });
     } catch {
       this.d.log("live check: could not save the record");
@@ -290,24 +326,38 @@ export interface ServiceSummary {
   state: string;
 }
 
-/** Why the change goes back: what to test, where, and that only recorded traffic counts. */
+/** Why the change goes back: what is missing (a run, a screenshot), where to get it, and that only what Dorks records counts. */
 export function liveTestReason(at: "stop" | "pr" | "push" | "pushed", out: Extract<Outcome, { ok: false }>, services: ServiceSummary[], prodLike: boolean): string {
+  const missing =
+    out.run && out.show ? "this change has not run, and it changes what the user sees" : out.run ? "this change has not run" : "this change alters what the user sees and no screenshot shows it";
   const lead = {
-    stop: "Before you stop: this change has not run.",
-    pr: "Before you open this PR: this change has not run.",
-    push: "Before you push to this open PR: this change has not run.",
-    pushed: "Dorks: your push moved an open PR to a change that has not run.",
+    stop: `Before you stop: ${missing}.`,
+    pr: `Before you open this PR: ${missing}.`,
+    push: `Before you push to this open PR: ${missing}.`,
+    pushed: `Dorks: your push moved an open PR to a change that ${missing.replace(/^this change /, "")}.`,
   }[at];
   const where = out.repos.filter(Boolean).length ? ` (${out.repos.filter(Boolean).join(", ")})` : "";
   const listed = services.map((s) => `\`${s.name}\`${s.port ? ` (port ${s.port}${s.preview ? ", opens as a preview" : ""})` : ""}`).join(", ");
+  const ui = services.find((s) => s.preview && s.port);
   return [
-    `${lead} Test it against the real running software${where}.${out.what ? ` ${out.what}` : ""}`,
-    ...(out.tier === "prod_like" && !prodLike ? ["- It would be checked in a production-like environment; none is set up for this session, so the local test is the strongest one here."] : []),
-    services.length
-      ? `- Start what it needs with the dorks \`service_start\` tool: this box has ${listed}. A server it does not define starts the same way (a name, its command and port).`
-      : "- Start what it needs with the dorks `service_start` tool (a name, the command and the port): it waits until the server answers and keeps its log.",
-    "- Then exercise what changed through the service's port: curl the changed endpoints, or open the page (`preview_show`, Playwright) and go through what changed. A program without a port (a CLI, a script) counts when you run it with `service_start` and no port.",
-    "- Only what goes through `service_start` is recorded: a server started by hand (`pnpm dev &`), unit tests, typecheck, lint, builds and mocks do not count. Any later edit needs a new run.",
+    `${lead} ${out.run ? "Test it against the real running software" : "Show it"}${where}.${out.what ? ` ${out.what}` : ""}`,
+    ...(out.run && out.tier === "prod_like" && !prodLike
+      ? ["- It would be checked in a production-like environment; none is set up for this session, so the local test is the strongest one here."]
+      : []),
+    ...(out.run
+      ? [
+          services.length
+            ? `- Start what it needs with the dorks \`service_start\` tool: this box has ${listed}. A server it does not define starts the same way (a name, its command and port).`
+            : "- Start what it needs with the dorks `service_start` tool (a name, the command and the port): it waits until the server answers and keeps its log.",
+          "- Then exercise what changed through the service's port: curl the changed endpoints, or open the page and go through what changed. A program without a port (a CLI, a script) counts when you run it with `service_start` and no port.",
+        ]
+      : []),
+    ...(out.show
+      ? [
+          `- Screenshot the changed page with the dorks \`screenshot_share\` tool and its \`url\` (${ui ? `e.g. http://localhost:${ui.port}/…; ` : ""}a stopped build service on that port starts by itself), or share a Playwright capture by \`path\`. Look at it, fix what is wrong, and put the image line it returns in your final answer.`,
+        ]
+      : []),
+    "- Only what Dorks records counts: requests through `service_start`'s ports and screenshots shared with `screenshot_share`. A server started by hand, unit tests, e2e suites, typecheck, lint and builds do not. Any later edit needs a new run.",
     "Then report what you ran and what you saw.",
   ].join("\n");
 }

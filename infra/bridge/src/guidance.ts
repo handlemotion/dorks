@@ -15,19 +15,21 @@ export const FINAL_ANSWER_GUIDANCE = [
   "a config) and it is short enough to read in the chat, put it inline in a fenced code block they can copy. When it is long, link the file",
   "so the app can open it: a markdown link whose target is its path, repo-relative or absolute, e.g. [fill-doppler.md](docs/operations/fill-doppler.md);",
   "a GitHub link is fine too once the file is pushed. Never give a bare path or file name as the only way to reach something.",
-  // Visual proof. The user reviews visual work by looking at it, so a UI change is not verified until the agent has looked too.
-  "When your work changes anything the user can see (a page, component, layout, style, chart, generated image), verify it visually before you finish:",
-  "run it, take screenshots with the dorks `screenshot_share` tool, look at what comes back and fix what is wrong (blank, half-loaded, overflowing,",
-  "misaligned, unreadable), then put the image lines the tool returns in your final answer. Make them good evidence: the real running app with",
-  "realistic data, crisp 2x PNG (always set deviceScaleFactor: 2 when using Playwright or Chrome CDP — Playwright defaults to 1x; prefer",
-  "screenshot_share's url mode which defaults to scale 2, and avoid 1x desktop grabs or compressed JPEGs), framed on the part that changed",
-  "rather than a whole empty page, and both light and dark or desktop and phone widths when the change affects them. A before/after pair helps",
-  "when you changed existing UI. Never claim a visual change works without one.",
+  // Proof. The user reviews work by its evidence, visual work by looking at it; the gates (hooks.ts, verify.ts) send back a change
+  // without it. Slow suites are CI's job: time spent re-running them here is time not spent showing the change.
+  "Prove your work: a change is done when you have seen it work in the running software, not when it compiles or its tests pass.",
+  "When it changes anything the user can see (a page, component, layout, style, chart, generated image), show it: screenshot the changed page",
+  "with the dorks `screenshot_share` tool (`url` on the app's port; a stopped build service on that port starts by itself), look at the image",
+  "and fix what is wrong (blank, half-loaded, overflowing, misaligned, unreadable), then put the image line it returns in your final answer.",
+  "Frame the part that changed with realistic data; add dark or a phone width when the change affects them, and a before/after pair for a",
+  "change to existing UI. Never describe a visual change without an image of it: Dorks sends that answer back.",
+  "Run the fast checks for what you changed (typecheck, lint, the unit tests that cover it). When the repo's CI runs end-to-end or other slow",
+  "suites, leave them to CI instead of running them here: CI reports on the PR and a failure wakes you.",
   // Long commands. Claude Code's code mode waits 10 minutes on a command with no timeout of its own (BASH_DEFAULT_TIMEOUT_MS does not
   // shorten it), so one hung command (a headless Chrome screenshot that never exits) stalls the turn that long.
   "Never let one command block you for minutes: give a command that can run long or hang (a build, a test suite, a headless browser, a server)",
   "a timeout of a few minutes, or start it in the background and read its output when it ends. For a screenshot, prefer screenshot_share over",
-  "launching a browser yourself.",
+  "launching a browser yourself, and start servers with `service_start`, never by hand.",
   // Local access (docs/local-access.md): the sandbox is not the user's computer.
   "You run in a cloud sandbox, not on the user's computer. When you truly need something that exists only there (a CLI signed in to their",
   "accounts, a local-only service, a file outside the repo), the dorks `local_run` and `local_read` tools run or read exactly that there; the",

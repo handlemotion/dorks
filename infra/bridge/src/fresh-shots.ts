@@ -32,15 +32,28 @@ export function newestChange(workDir: string, files: string[]): number {
 
 export const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
 
+const imageIds = (message: string) => [...new Set([...message.matchAll(/dorks-image:([A-Za-z0-9_-]+)/g)].map((m) => m[1]!))];
+const before = (id: string, changedAt: number) => {
+  const at = sharedAt.get(id);
+  return at !== undefined && at < changedAt;
+};
+
 /** The images in a final message that were shared before `changedAt`, in the order they appear. */
 export function staleImages(message: string, changedAt: number): string[] {
-  if (!changedAt) return [];
-  const ids = [...new Set([...message.matchAll(/dorks-image:([A-Za-z0-9_-]+)/g)].map((m) => m[1]!))];
-  return ids.filter((id) => {
-    const at = sharedAt.get(id);
-    return at !== undefined && at < changedAt;
-  });
+  return changedAt ? imageIds(message).filter((id) => before(id, changedAt)) : [];
 }
+
+/** How many images in a final message are not older than `changedAt` (one this bridge did not share counts). */
+export function freshImageCount(message: string, changedAt: number): number {
+  return imageIds(message).filter((id) => !changedAt || !before(id, changedAt)).length;
+}
+
+/** What the Stop hook tells an agent whose turn made a visual change (verify.ts, the judge) and whose answer shows no image of it. */
+export const UNSHOWN_REASON = [
+  "This turn changed what the user sees, and your answer shows no screenshot of it: the user reviews visual work by looking at it.",
+  "Take one now with the dorks `screenshot_share` tool (`url` on the running app's port; a stopped build service on that port starts by itself),",
+  "look at it, fix what is wrong, and put the image line it returns in your answer.",
+].join(" ");
 
 /** What the Stop hook tells an agent whose answer shows screenshots older than its last change. */
 export function staleReason(count: number): string {

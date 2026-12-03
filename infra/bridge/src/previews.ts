@@ -15,7 +15,14 @@ export type ShownPreview = { port: number; url: string; title?: string };
 /** Ports the box provider uses itself (Boat: SSH, the desktop stream, its agents); the server refuses them too. */
 const reserved = (port: number) => [22, 6080, 8090, 8911].includes(port) || (port >= 47984 && port <= 48010);
 
-export function previewMethods(t: Transport, log: Log, crew: () => { role: CrewRole | null } = () => ({ role: null }), proxies?: PreviewProxies): RpcMethods {
+export function previewMethods(
+  t: Transport,
+  log: Log,
+  crew: () => { role: CrewRole | null } = () => ({ role: null }),
+  proxies?: PreviewProxies,
+  /** A screenshot went to the chat: the live-test record stamps the trees as shown (verify.ts). */
+  onShared?: () => void,
+): RpcMethods {
   return {
     // `crew.role`: which crew tools (docs/crew.md) the in-box MCP server lists. Answered here from the last configure.
     "crew.role": () => crew(),
@@ -97,6 +104,7 @@ export function previewMethods(t: Transport, log: Log, crew: () => { role: CrewR
       const caption = typeof p.caption === "string" && p.caption.trim() ? p.caption.trim() : undefined;
       const shared = await callBackend(t, log, () => t.shareImage(p.data as string, caption), true);
       noteShared(shared.id); // so the Stop hook can tell a screenshot older than the last change (fresh-shots.ts)
+      onShared?.();
       return shared;
     },
   };

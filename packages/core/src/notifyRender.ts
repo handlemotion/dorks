@@ -29,8 +29,9 @@ export const MAX_ITEMS = 30; // events beyond this are counted, not listed: a bu
 const INSTRUCTIONS: Record<NotifyKind, string> = {
   ci_failed: `CI failed. Fetch the failing logs with \`gh run view --log-failed\`, reproduce the failure locally, fix it, and run the repo's checks locally before you push. Each PR above says which attempt this is (of ${CI_FIX_MAX_ATTEMPTS}); after the last one a human takes over.`,
   ci_passed: "CI passed. Nothing to do for this alone.",
-  review: "A review was submitted. Address every requested change, reply to each comment with `gh`, validate locally (tests, typecheck and lint for what you changed), then push.",
-  comment: "There are new comments. Address each one, reply to it with `gh`, validate locally (tests, typecheck and lint for what you changed), then push.",
+  review:
+    "A review was submitted. Address every requested change, reply to each comment with `gh`, validate locally (typecheck, lint and the unit tests for what you changed; slow end-to-end suites are CI's), then push.",
+  comment: "There are new comments. Address each one, reply to it with `gh`, validate locally (typecheck, lint and the unit tests for what you changed; slow end-to-end suites are CI's), then push.",
   conflict: "The PR no longer merges cleanly. Rebase onto (or merge) the base branch, resolve the conflicts, validate locally, then push; use `git push --force-with-lease` if you rebased.",
   base_changed:
     "The PR's base branch changed (for example a stack parent was merged). Rebase onto (or merge) the new base, validate locally, then push; use `git push --force-with-lease` if you rebased.",
