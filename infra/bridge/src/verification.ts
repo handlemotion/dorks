@@ -1,12 +1,11 @@
 import { buildVerification, verificationRequest, type BuildVerification, type VerificationStep } from "@dorks/shared";
-import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BoxGit } from "./box-git";
-import { signalGroup, stopGroup } from "./process-group";
+import { PlanError, runVerificationCommand as sh, startVerificationService as start, stopVerificationService as stop, type ServiceSpec } from "./verification-service";
 import { listening, type ServiceStatus } from "./services";
 
 // The Verification's A/B run on the box (docs/services.md, "Verification"; dorks-cloud docs/prod-like-testing.md, "Gate"): the
@@ -38,7 +37,7 @@ import { listening, type ServiceStatus } from "./services";
 // base in a checkout kept for the box's life, each half's service starts once and serves all its rounds, and a setup runs again only
 // when its command or a lockfile changes.
 
-export type ServiceSpec = { command: string; port: number; ready?: string; cwd?: string; name?: string };
+export type { ServiceSpec } from "./verification-service";
 export type Req = { method: string; path: string; route?: string; weight?: number; headers?: Record<string, string>; body?: string };
 export type LoadEntry = string | Partial<Req>;
 export type Plan = {
@@ -68,7 +67,7 @@ export type Http = {
 /** The session's build, from the bridge (`verification` rpc): its Verification and services, and the work directory service paths start from. */
 export type BuildContext = { verification: BuildVerification | null; services: Pick<ServiceStatus, "name" | "command" | "cwd" | "port" | "state">[]; workDir: string };
 
-export class PlanError extends Error {}
+export { PlanError } from "./verification-service";
 class ReadOnlyLoadError extends PlanError {}
 
 const READ = new Set(["GET", "HEAD"]);
@@ -372,65 +371,6 @@ export async function runLoad(
   const out: Record<string, RouteStats> = {};
   for (const [k, xs] of times) out[k] = { requests: xs.length, failures: fails.get(k) ?? 0, p95Ms: p95(xs) };
   return out;
-}
-
-// ---- processes
-
-function sh(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number, log: (s: string) => void): Promise<void> {
-  return new Promise((res, rej) => {
-    const child = spawn("sh", ["-c", command], { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
-    let tail = "";
-    const keep = (d: Buffer) => (tail = (tail + d.toString()).slice(-4000));
-    child.stdout!.on("data", keep);
-    child.stderr!.on("data", keep);
-    const timer = setTimeout(() => child.pid && signalGroup(child.pid, "SIGTERM"), timeoutMs);
-    child.on("error", (e) => (clearTimeout(timer), rej(new PlanError(`\`${command}\` in ${cwd} could not start: ${e.message}`))));
-    child.on("exit", (code, signal) => {
-      clearTimeout(timer);
-      if (code === 0) return res();
-      log(tail);
-      const why = signal ? `stopped by ${signal}${signal === "SIGTERM" ? ` after ${Math.round(timeoutMs / 60_000)} min` : ""}` : `exit ${code}`;
-      rej(new PlanError(`\`${command}\` in ${cwd} failed (${why}):\n${tail.trim().split("\n").slice(-15).join("\n")}`));
-    });
-  });
-}
-
-/** Stops the child's whole process group (process-group.ts), so the port is free for the next half. */
-async function stop(child: ChildProcess) {
-  if (child.pid) await stopGroup(child.pid);
-}
-
-const START_MS = 120_000;
-
-/** Starts the service and waits until its ready path answers below 500. The port is checked free first, so what answers is this child. */
-async function start(spec: ServiceSpec, dir: string, env: NodeJS.ProcessEnv, log: (s: string) => void, label = "the service"): Promise<ChildProcess> {
-  // Something outlived the half before (a daemon the base's command forked off its group, a `docker compose up -d`): it would answer
-  // instead of this half, and the run would compare base with itself.
-  if (await listening(spec.port))
-    throw new PlanError(
-      `Port ${spec.port} is still in use before ${label} starts: a process the previous half started outlived it (out of its process group, e.g. a daemon or a container), and it would be measured instead. Make the command run in the foreground.`,
-    );
-  const child = spawn("sh", ["-c", spec.command], { cwd: resolve(dir, spec.cwd ?? "."), env: { ...env, PORT: String(spec.port) }, stdio: ["ignore", "pipe", "pipe"], detached: true });
-  let tail = "";
-  const keep = (d: Buffer) => (tail = (tail + d.toString()).slice(-4000));
-  child.stdout!.on("data", keep);
-  child.stderr!.on("data", keep);
-  child.on("error", () => {});
-  const url = `http://127.0.0.1:${spec.port}${spec.ready ?? "/"}`;
-  let last = "no answer";
-  for (const end = Date.now() + START_MS; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) {
-    if (child.exitCode !== null || child.signalCode !== null)
-      throw new PlanError(`the service (\`${spec.command}\`) exited (${child.exitCode ?? child.signalCode}) before it was ready:\n${tail.trim().split("\n").slice(-15).join("\n")}`);
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(2_000) });
-      await res.arrayBuffer();
-      if (res.status < 500) return child;
-      last = `HTTP ${res.status}`;
-    } catch {}
-  }
-  log(tail);
-  await stop(child);
-  throw new PlanError(`the service did not answer ${url} below 500 within ${START_MS / 1000} s (last: ${last}):\n${tail.trim().split("\n").slice(-15).join("\n")}`);
 }
 
 /** Git as this process's user: the MCP server runs as the agent's. */
