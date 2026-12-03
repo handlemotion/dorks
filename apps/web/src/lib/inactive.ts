@@ -6,10 +6,29 @@
 export function installInactiveFlag() {
   const root = document.documentElement
   const update = () => root.toggleAttribute('data-inactive', document.visibilityState === 'hidden' || !document.hasFocus())
-  // Focus moving into a preview's iframe blurs the window while the page keeps focus: read hasFocus once focus has settled.
-  const settle = () => window.setTimeout(update, 0)
-  window.addEventListener('focus', update)
-  window.addEventListener('blur', settle)
+  // While focus is in an embedded frame (a preview, the Computer view), switching apps blurs that frame, not this window, and no
+  // event reaches this page; coming back into the frame does not either. So while this window does not hold focus itself, ask
+  // hasFocus once a second.
+  let timer: number | undefined
+  const watch = (on: boolean) => {
+    if (on) timer ??= window.setInterval(update, FRAME_FOCUS_POLL_MS)
+    else if (timer !== undefined) {
+      window.clearInterval(timer)
+      timer = undefined
+    }
+  }
+  window.addEventListener('focus', () => {
+    watch(false)
+    update()
+  })
+  window.addEventListener('blur', () => {
+    watch(true)
+    // Focus moving into a preview's iframe blurs the window while the page keeps focus: read hasFocus once focus has settled.
+    window.setTimeout(update, 0)
+  })
   document.addEventListener('visibilitychange', update)
+  watch(!document.hasFocus())
   update()
 }
+
+const FRAME_FOCUS_POLL_MS = 1_000

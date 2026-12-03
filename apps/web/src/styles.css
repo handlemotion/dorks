@@ -338,7 +338,10 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
     background-size: 220% 100%;
     background-clip: text;
     -webkit-background-clip: text;
-    animation: status-shimmer 2.4s linear infinite;
+    /* 48 steps over 2.4 s: 20 updates a second. The gradient moves background-position, which WebKit cannot hand to the
+       compositor, so every update restyles and repaints on the main thread; WebKit schedules a steps() animation only at its step
+       boundaries, which cuts that work to a third of a 60 Hz sweep (and further on 120 Hz displays) with the same soft band. */
+    animation: status-shimmer 2.4s steps(48) infinite;
   }
   .dork-flap-1 {
     animation: dork-flap-cycle 6.4s linear 0s infinite;
