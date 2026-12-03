@@ -37,8 +37,14 @@ function sections(chats: Dork[], builds: { id: string; name: string; image?: unk
   const byRepo = new Map<string, Section & { repo: string }>();
   for (const chat of chats) {
     const build = chat.location !== "local" && chat.buildId ? listed.get(chat.buildId) : undefined;
+    // The first chat of a build is its newest, so the group's + starts in the repository it last worked in.
     if (build) {
-      const section = byBuild.get(build.id) ?? { key: `build:${build.id}`, label: build.name, add: build.image && build.repos.length ? { buildId: build.id } : undefined, data: [] };
+      const section = byBuild.get(build.id) ?? {
+        key: `build:${build.id}`,
+        label: build.name,
+        add: build.image && build.repos.length ? { buildId: build.id, repo: chat.repo || undefined } : undefined,
+        data: [],
+      };
       section.data.push(chat);
       byBuild.set(build.id, section);
       continue;
