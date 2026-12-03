@@ -69,6 +69,7 @@ export type Http = {
 export type BuildContext = { verification: BuildVerification | null; services: Pick<ServiceStatus, "name" | "command" | "cwd" | "port" | "state">[]; workDir: string };
 
 export class PlanError extends Error {}
+class ReadOnlyLoadError extends PlanError {}
 
 const READ = new Set(["GET", "HEAD"]);
 const PLAN_FILE = ".dorks/verification.json";
@@ -246,6 +247,11 @@ export function loadFiles(dir: string, patterns: string[], opts: { allowNone?: b
   return out;
 }
 
+function requireWriteAllowance(method: string, path: string, writes: boolean, where = "") {
+  if (READ.has(method) || writes) return;
+  throw new ReadOnlyLoadError(`${where}${method} ${path} is a write, and this team's load is read-only (GET and HEAD). An owner can allow writes in Settings › Verification.`);
+}
+
 /** One request (inline in a plan, a build's Verification, a load script or the tool's `paths`), checked; a write is refused unless allowed. */
 export function checkRequest(r: unknown, writes: boolean, where: string): Req {
   const v = typeof r === "string" ? { path: r } : r;
@@ -253,8 +259,7 @@ export function checkRequest(r: unknown, writes: boolean, where: string): Req {
   if (!p.success) throw new PlanError(`${where}: ${p.error.issues[0]?.message ?? "a request is {path, method?, route?, weight?}"}`);
   const x = p.data as Record<string, unknown>;
   const method = p.data.method ?? "GET";
-  if (!READ.has(method) && !writes)
-    throw new PlanError(`${where}: ${method} ${p.data.path} is a write, and this team's load is read-only (GET and HEAD). An owner can allow writes in Settings › Verification.`);
+  requireWriteAllowance(method, p.data.path, writes, `${where}: `);
   return {
     method,
     path: p.data.path,
@@ -322,7 +327,7 @@ export async function runLoad(
   let sent = 0;
   const send = async (method: string, path: string, opts: { route?: string; headers?: Record<string, string>; body?: string } = {}) => {
     method = method.toUpperCase();
-    if (!READ.has(method) && !o.writes) throw new PlanError(`${method} ${path} is a write, and this team's load is read-only (GET and HEAD)`);
+    requireWriteAllowance(method, path, o.writes);
     if (!path.startsWith("/")) throw new PlanError(`path must start with / (${path})`);
     sent++;
     const key = routeKey(method, path, opts.route);
@@ -918,6 +923,12 @@ export async function runAb(o: AbOptions): Promise<AbResult> {
     };
   } catch (e) {
     await abortRun(o, started.runId, steps, e);
+    if (e instanceof ReadOnlyLoadError)
+      throw new PlanError(
+        `${e.message}\n` +
+          "Keep the team's setting in place. Retry Verification on an affected read route when one exists. " +
+          "Exercise the write against a running development service with isolated test data, and report which coverage the load policy blocked.",
+      );
     throw e;
   } finally {
     if (restart && o.services) await restartService(o.services, restart, notes);
@@ -1086,7 +1097,7 @@ export function describeAb(r: AbResult): string {
   if (r.pending)
     return [
       `Verification A/B run ${r.runId}: preliminary HTTP result, ${r.verdict.toUpperCase()}, ${r.title}`,
-      `Cloud is finalizing the run. Check the final verdict with dorks verification status ${r.runId}.`,
+      `Cloud is finalizing the run. Before wrapping up, get the final verdict with dorks verification status ${r.runId}.`,
       ...(r.checkUrl ? [`GitHub check: ${r.checkUrl}`] : []),
       ...r.notes.map((n) => `Note: ${n}`),
       "",
@@ -1097,6 +1108,7 @@ export function describeAb(r: AbResult): string {
     r.checkUrl ? `GitHub check: ${r.checkUrl}` : r.dirty ? "" : "No check posted.",
     ...(r.checkNote && !r.dirty ? [`Note: ${r.checkNote}`] : []),
     ...r.notes.map((n) => `Note: ${n}`),
+    ...(r.verdict === "success" ? [] : ["Investigate this result, fix recoverable issues, and rerun Verification before wrapping up. Report any remaining blocker."]),
     "",
     r.summary,
   ]

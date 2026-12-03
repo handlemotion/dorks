@@ -31,6 +31,9 @@ open the PR.
 
 ## Reading the result
 
+Follow the run through its final verdict before wrapping up. If the result is preliminary, use
+`dorks verification status <run-id>` to check again. Correct recoverable failures and rerun.
+
 See [results](references/results.md). In short:
 
 - **failure**: fix it. A new error group is a crash your change introduced; queries per request up 50% or more is usually an N+1;
@@ -42,7 +45,8 @@ See [results](references/results.md). In short:
 ## Rules
 
 - Only GET and HEAD are sent unless the team allows writes: scrubbed data is safe to write, but the app's mail, payments and webhooks
-  are real.
+  are real. If the policy blocks a write, keep it in place. Run Verification on an affected read route when one exists and
+  exercise the write against a running development service with isolated test data. Report which load coverage remains blocked.
 - Never put production data, a connection string or a token in a load file, a seed, a fixture or a commit. `verification_traffic`
   sanitizes traffic; data goes through the prod-like-data skill.
 - Do not loop on a flaky p95: run once more with `rounds: 5`; if it still flips, say so instead of retrying.
