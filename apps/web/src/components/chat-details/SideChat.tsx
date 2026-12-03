@@ -9,7 +9,7 @@ import { ChatMessages } from '../ChatBlock'
 import { Composer } from '../ChatComposer'
 import { EmptyState } from '../EmptyState'
 
-export type SideChatParent = { id: string; awake: boolean; idle: boolean }
+export type SideChatParent = { id: string; awake: boolean }
 
 export function useSideChats(parent?: SideChatParent) {
   const actions = useOptionalDorksClient()?.actions
@@ -38,7 +38,7 @@ export function useSideChats(parent?: SideChatParent) {
 
 export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatParent; chatId: string; draft: boolean; onSaved: (chat: SideChatSummary) => void }) {
   const { actions } = useDorksClient()
-  const { id, awake, idle } = parent
+  const { id, awake } = parent
   const { chat, setChat, readError, reload } = useSideChatView(id, chatId, awake && !draft)
   const [text, setText] = useDraft(`side-chat:${id}:${chatId}`)
   const send = usePending()
@@ -63,10 +63,10 @@ export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatP
         discussion
         text={text}
         setText={setText}
-        placeholder={draft && !idle ? 'Wait for the main chat to finish' : 'Message side chat'}
+        placeholder="Message side chat"
         focusKey={chatId}
         pending={send.pending || stop.pending}
-        disabled={!awake || (draft ? !idle : !chat) || running}
+        disabled={!awake || (!draft && !chat) || running}
         error={firstError(send.error, stop.error, chat?.error)}
         status={
           running && (
