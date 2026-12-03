@@ -47,10 +47,7 @@ const FEATURES = [
 ] as const;
 ---
 
-<section aria-labelledby="trusted-heading" class="w-full border-b border-[#eaeaea]">
-  <h2 id="trusted-heading" class="flex h-12 items-center justify-center border-b border-[#eaeaea] text-sm text-black">
-    Trusted by the teams at
-  </h2>
+<section aria-label="Teams that use Dorks" class="w-full border-b border-[#eaeaea]">
   <ul class="grid grid-cols-2 gap-px bg-[#eaeaea] [--logo-scale:1.15] lg:grid-cols-4 lg:[--logo-scale:1.6]">
     {
       LOGOS.map(({ name, href, Wordmark, height }) => (
