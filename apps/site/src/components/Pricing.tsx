@@ -26,58 +26,64 @@ export function Pricing() {
   const [period, setPeriod] = useState<Period>("month");
   const teams = PLAN_PRICES.teams;
   return (
-    <section id="pricing" aria-labelledby="pricing-heading" className="w-full">
-      <div className="flex flex-col items-center gap-4 px-6 pt-[120px] pb-[60px] text-center">
-        <h2 id="pricing-heading" className="font-serif text-[32px] leading-[1.3] text-black sm:text-[40px]">
-          Pricing
-        </h2>
-        <p className="max-w-[480px] text-[17px] leading-[22px] text-neutral-500">Free for one person. Teams pay one flat price, not per seat.</p>
-        <div role="radiogroup" aria-label="Billing period" className="mt-4 inline-flex rounded-full bg-[#f2f2f2] p-[3px]">
-          {(["month", "year"] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="radio"
-              aria-checked={period === p}
-              onClick={() => setPeriod(p)}
-              className={cn(
-                "h-8 cursor-pointer rounded-full px-3.5 text-sm transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#3b6be8]/60",
-                period === p ? "bg-white text-black" : "text-neutral-500 hover:text-black",
-              )}
-            >
-              {p === "month" ? "Monthly" : "Yearly"}
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <section id="pricing" aria-labelledby="pricing-heading" className="w-full pt-[120px]">
       <div className="w-full border-y border-[#eaeaea] px-5 sm:px-12 xl:px-[clamp(64px,6.6vw,140px)]">
-        <div className="mx-auto grid w-full max-w-[1310px] border-x border-[#eaeaea] md:grid-cols-2">
-          <Plan
-            name="Free"
-            price="$0"
-            per={period}
-            body="For one person working with agents."
-            perks={FREE_PERKS}
-            action={
-              <Button variant="outline" size="lg" nativeButton={false} render={<a href={DOWNLOAD_URL} />}>
-                Download for Mac
-              </Button>
-            }
-          />
-          <Plan
-            name="Teams"
-            price={dollars(period === "year" ? teams.yearlyCents : teams.monthlyCents)}
-            per={period}
-            body="For teams that want every change tested before it ships."
-            perks={TEAMS_PERKS}
-            action={
-              <Button variant="ink" size="lg" nativeButton={false} render={<a href={TEAMS_URL} />}>
-                Start {TEAMS_TRIAL_DAYS}-day free trial
-              </Button>
-            }
-            className="max-md:border-t md:border-l"
-          />
+        <div className="mx-auto w-full max-w-[1310px] border-x border-[#eaeaea]">
+          <div className="grid border-b border-[#eaeaea] md:grid-cols-2">
+            <h2 id="pricing-heading" className="px-6 pt-10 font-serif text-[40px] leading-none text-black sm:px-10 sm:text-[56px] md:py-12">
+              Pricing
+            </h2>
+            <div className="flex flex-col items-start gap-6 px-6 pt-6 pb-10 sm:px-10 md:py-12">
+              <p className="font-serif text-[24px] leading-[1.3] sm:text-[28px]">
+                <span className="block text-black">Free for one person.</span>
+                <span className="block text-neutral-500">Teams pay one flat price, not per seat.</span>
+              </p>
+              <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-full bg-[#f2f2f2] p-[3px]">
+                {(["month", "year"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    role="radio"
+                    aria-checked={period === p}
+                    onClick={() => setPeriod(p)}
+                    className={cn(
+                      "h-8 cursor-pointer rounded-full px-3.5 text-sm transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#3b6be8]/60",
+                      period === p ? "bg-white text-black" : "text-neutral-500 hover:text-black",
+                    )}
+                  >
+                    {p === "month" ? "Monthly" : "Yearly"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="grid md:grid-cols-2">
+            <Plan
+              name="Free"
+              price="$0"
+              per={period}
+              body="For one person working with agents."
+              perks={FREE_PERKS}
+              action={
+                <Button variant="outline" size="lg" nativeButton={false} render={<a href={DOWNLOAD_URL} />}>
+                  Download for Mac
+                </Button>
+              }
+            />
+            <Plan
+              name="Teams"
+              price={dollars(period === "year" ? teams.yearlyCents : teams.monthlyCents)}
+              per={period}
+              body="For teams that want every change tested before it ships."
+              perks={TEAMS_PERKS}
+              action={
+                <Button variant="ink" size="lg" nativeButton={false} render={<a href={TEAMS_URL} />}>
+                  Start {TEAMS_TRIAL_DAYS}-day free trial
+                </Button>
+              }
+              className="max-md:border-t md:border-l"
+            />
+          </div>
         </div>
       </div>
     </section>
