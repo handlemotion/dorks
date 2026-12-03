@@ -58,7 +58,7 @@ The window only ever shows the bundled UI; other `http(s)` links open in the bro
 
 ## Window chrome
 
-The page paints its own background (`--app`) except in the docked Sessions sidebar, where macOS provides the backdrop. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
+The window is opaque, in the theme's `--app` colour (for `system`, the one macOS shows), and the page paints its own background over it except in the docked Sessions sidebar, where the webview is clear over the shell's sidebar glass. Only that column samples what lies behind Dorks: the rest of the window is never blended with it, so WindowServer does not redo it on every frame the page draws. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
 
 `window.__DORKS__.chrome` is `{ mode, titlebarInsetLeft }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
 
@@ -87,7 +87,7 @@ The shell remembers the last mode and the app-mode frame (`windowMode`, `windowF
 
 `DORKS_WINDOW_NOFOCUS=1` is for automated checks only. The app then runs without a Dock icon (accessory activation policy), the window never takes focus, sits below every other window, and is parked so that all but a 40 pt corner of it is off the screen. Nothing is covered and nothing is interrupted. Check it in two ways that do not need the screen:
 
-- **The shell's log** says what AppKit has for the window after every change, e.g. `dorks: window mode app: shadow=false opaque=false buttons_hidden=Some(false)/Some(false)/Some(false) appearance=NSAppearanceNameDarkAqua frame=...` (`buttons_hidden` is close/minimise/zoom; `appearance` is what the theme resolved to).
+- **The shell's log** says what AppKit has for the window after every change, e.g. `dorks: window mode app: shadow=true opaque=true buttons_hidden=Some(false)/Some(false)/Some(false) appearance=NSAppearanceNameDarkAqua frame=...` (`buttons_hidden` is close/minimise/zoom; `appearance` is what the theme resolved to).
 - **`screencapture -x -o -l <window id>`** renders that one window only (it never captures the desktop). Find the id with `CGWindowListCopyWindowInfo(.optionAll, ...)`; the window is listed even while it is off screen. It shows the chrome, the buttons, the sizes, the corners and the page.
 
 Launch the binary directly (`DORKS_WINDOW_NOFOCUS=1 Dorks.app/Contents/MacOS/dorks-desktop`) or with `open -g`; never `open -a` or an activating AppleScript. Quit with `tell application "Dorks" to quit`, which does not activate the app.

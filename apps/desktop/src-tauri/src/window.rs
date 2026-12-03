@@ -25,6 +25,8 @@ pub fn traffic_light_position() -> LogicalPosition<f64> {
 /// Finishes a freshly built (still hidden) main window: mode geometry, then shows it. Main thread.
 pub fn finish(app: &AppHandle, window: &WebviewWindow, mode: WindowMode) {
     native::install_sidebar_glass(window);
+    #[cfg(target_os = "macos")]
+    sync_backdrop(app);
     apply_mode(app, window, mode);
     let _ = window.show();
     if !verification_mode() {
@@ -117,15 +119,46 @@ pub fn tauri_theme(theme: WindowTheme) -> Option<tauri::Theme> {
     }
 }
 
+/// The colour behind the page: the theme's `--app`. On macOS, `system` takes the one macOS shows now, since the window there is
+/// opaque and always has a colour (`boot::show_main`); elsewhere `system` leaves the platform default.
+fn backdrop(window: &WebviewWindow, theme: WindowTheme) -> Option<tauri::window::Color> {
+    let resolved = match theme {
+        WindowTheme::System if cfg!(target_os = "macos") => match window.theme() {
+            Ok(tauri::Theme::Dark) => WindowTheme::Dark,
+            _ => WindowTheme::Light,
+        },
+        other => other,
+    };
+    resolved.backdrop().map(|(r, g, b)| tauri::window::Color(r, g, b, 255))
+}
+
+/// The colour the window is built with, before it can say which appearance `system` resolves to; `finish` corrects it before the
+/// window shows.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn opening_backdrop(theme: WindowTheme) -> tauri::window::Color {
+    let (r, g, b) = theme.backdrop().or(WindowTheme::Light.backdrop()).unwrap_or((255, 255, 255));
+    tauri::window::Color(r, g, b, 255)
+}
+
+/// Repaints the window's colour for the remembered theme: before the window first shows, and when macOS switches appearance while
+/// the theme follows it. Main thread.
+pub fn sync_backdrop(app: &AppHandle) {
+    let theme = app.state::<AppState>().settings.lock().unwrap().window_theme;
+    if let Some(window) = app.get_webview_window("main") {
+        if let Some(color) = backdrop(&window, theme) {
+            let _ = window.set_background_color(Some(color));
+        }
+    }
+}
+
 /// The `set_window_theme` command: the window takes the app's appearance, which is what the title bar and the page's
 /// `prefers-color-scheme` follow. Remembered for the next launch. Main thread.
 pub fn set_theme(app: &AppHandle, theme: WindowTheme) -> Result<(), String> {
     app.state::<AppState>().settings.lock().unwrap().window_theme = theme;
     if let Some(window) = app.get_webview_window("main") {
         window.set_theme(tauri_theme(theme)).map_err(|e| format!("cannot change the window theme: {e}"))?;
-        #[cfg(not(target_os = "macos"))]
-        if let Some((r, g, b)) = theme.backdrop() {
-            window.set_background_color(Some(tauri::window::Color(r, g, b, 255))).map_err(|e| format!("cannot change the window colour: {e}"))?;
+        if let Some(color) = backdrop(&window, theme) {
+            window.set_background_color(Some(color)).map_err(|e| format!("cannot change the window colour: {e}"))?;
         }
         log_state(&window, &format!("theme {theme}"));
     }
