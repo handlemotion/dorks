@@ -33,9 +33,10 @@ export type SentryTarget = { apiUrl: string; org: string; project: string; proje
 export const devTelemetry: { fetch?: typeof fetch } = {};
 export const fetchOf = (env: RuntimeEnv): typeof fetch => (env.DEV === "1" && devTelemetry.fetch) || fetch;
 
-/** The box's environment in Sentry, and each half of its A/B run: the whole session id, unique across every org in the project. */
-export const boxEnvironment = (sessionId: string, half?: "base" | "head") => `box-${sessionId.replaceAll("-", "").toLowerCase().slice(0, 32)}${half ? `-${half}` : ""}`;
-export const BOX_ENV = /^box-[0-9a-z_]{1,32}(-base|-head)?$/;
+/** The session's environment in Sentry. */
+export const boxEnvironment = (sessionId: string) => `box-${sessionId.replaceAll("-", "").toLowerCase().slice(0, 32)}`;
+export const verificationEnvironment = (sessionId: string, runId: string) => `${boxEnvironment(sessionId)}-v${runId.replaceAll("-", "").slice(0, 24)}`;
+export const BOX_ENV = /^box-[0-9a-z_]{1,32}(-base|-head|-v[0-9a-f]{24})?$/;
 
 /** Dorks' Sentry project, when the Worker has one; sentry.io or one of its regions only (DEV: any http origin). */
 export function sentryTarget(env: TracesEnv): (SentryTarget & { token: string }) | null {
@@ -202,5 +203,5 @@ export async function countsByEnvironment(env: RuntimeEnv, c: SentryTarget & { t
   return out;
 }
 
-/** The box (session) part of an environment: box-<id>-base and box-<id>-head are the box's own. */
-export const boxOf = (environment: string) => environment.replace(/-(base|head)$/, "");
+/** The box (session) part of an environment: box-<id>-base and box-<id>-head are historical environments of the same session. */
+export const boxOf = (environment: string) => environment.replace(/-(base|head|v[0-9a-f]{24})$/, "");

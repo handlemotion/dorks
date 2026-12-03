@@ -1,5 +1,5 @@
 // A service runs in its own process group (spawned `detached`), so a stop reaches its children too (pnpm -> vite -> esbuild): the shell
-// may exit on SIGTERM while a child that ignores it keeps the port. Used by services.ts and the Verification's A/B run (verification.ts).
+// may exit on SIGTERM while a child that ignores it keeps the port. Used by services.ts and the candidate service (verification-service.ts).
 
 /** Any process of the group is still alive (its leader may be gone). */
 export function groupAlive(pid: number): boolean {

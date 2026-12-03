@@ -8,10 +8,6 @@ import { VerificationScene } from './VerificationScene'
 import { VerificationSteps } from './VerificationSteps'
 import { Tip } from './Tip'
 
-// A Verification A/B run in the thread (docs/services.md, "Verification"): a card the size of the shipping card. Its rail
-// says how the run stands, what it compares and for how long, and opens the run in Chat details; under it, the graphic on the left and
-// the steps as rows on the right. The panel's Preview tab shows the same run larger, with the error output when there is one.
-
 type VerificationBlock = Extract<Block, { kind: 'verificationRun' }>
 
 /** The thread asked Chat details to show the Preview tab: bumped per ask, so a panel that mounts later (it was hidden) acts on it. */
@@ -32,14 +28,14 @@ export const useVerificationRunRequest = () =>
 const short = (sha: string) => sha.slice(0, 7)
 
 export function runState(run: VerificationRun) {
-  if (run.status === 'failed') return { label: 'Could not verify', className: 'text-destructive' }
+  if (run.status === 'failed') return { label: 'Verification Blocked', className: 'text-destructive' }
   if (run.status === 'running' || !run.verdict) return { label: 'Verifying', className: 'text-foreground' }
-  if (run.verdict === 'success') return { label: 'Verified, no regressions', className: 'text-emerald-700 dark:text-emerald-400' }
-  if (run.verdict === 'failure') return { label: 'Found a regression', className: 'text-destructive' }
-  return { label: 'Inconclusive', className: 'text-muted-foreground' }
+  if (run.verdict === 'success') return { label: 'Verified', className: 'text-emerald-700 dark:text-emerald-400' }
+  if (run.verdict === 'failure') return { label: 'Verification Failed', className: 'text-destructive' }
+  return { label: 'Verification Blocked', className: 'text-muted-foreground' }
 }
 
-/** The run's rail: how it stands, what it compares, how long; `action` at its right end. `framed`: inside the red error frame. */
+/** The run's rail: how it stands, how long; `action` at its right end. `framed`: inside the red error frame. */
 export function VerificationRail({ run, action, framed }: { run: VerificationRun; action?: React.ReactNode; framed?: boolean }) {
   const now = useNow(run.status === 'running')
   const took = workedFor((run.finishedAt ?? now) - run.startedAt)
@@ -54,7 +50,7 @@ export function VerificationRail({ run, action, framed }: { run: VerificationRun
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
         <span className={s.className}>{s.label}</span>
         <span className="text-muted-foreground">
-          {short(run.baseSha)} → {run.draft ? 'uncommitted' : short(run.headSha)}
+          {run.draft ? 'Uncommitted' : short(run.headSha)}
           {took ? ' · ' + took : ''}
         </span>
       </div>
@@ -106,13 +102,13 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
 
 /**
  * A run without steps (a box whose bridge predates step reporting sends none): the rail alone, no graphic or list. A run that could not
- * run or found a regression sits in the red frame the step list gives the step that stopped a run, its reason under the rail in white.
+ * run or a check failed sits in the red frame the step list gives the step that stopped a run, its reason under the rail in white.
  * A second line otherwise only when it says more than the label: why it was inconclusive.
  */
 export function VerificationStepless({ run, action }: { run: VerificationRun; action?: React.ReactNode }) {
   const failed = run.status === 'failed'
   if (failed || (run.status === 'done' && run.verdict === 'failure')) {
-    const text = failed ? (run.error ?? 'The run stopped before comparing') : (run.title ?? 'A route got worse')
+    const text = failed ? (run.error ?? 'The verification stopped') : (run.title ?? 'A check failed')
     const cls = 'block px-[calc(var(--card-bleed,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white'
     return (
       <div className="bg-destructive p-1 dark:bg-red-700">

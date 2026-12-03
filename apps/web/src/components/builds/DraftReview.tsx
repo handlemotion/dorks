@@ -16,7 +16,6 @@ import { sizeOf, ago, firstLine, runStatus, runTook } from './format'
 import { Tag, ROW, RowText, Page, BuildCrumb, RunIcon } from './shared'
 import { type DiffLine, diffLines, repoChangesOf, serviceChangesOf } from './diff'
 import { serviceWhere } from './Services'
-import { loadText } from './Verification'
 
 function Diff({ lines, label }: { lines: DiffLine[]; label: string }) {
   return (
@@ -84,17 +83,9 @@ function VerificationChange({ build, verification }: { build: BuildView; verific
           <>
             {verification.service && (
               <div className={ROW}>
-                <RowText
-                  title={<span className="font-mono text-xs">{verification.service}</span>}
-                  description={verification.ready ? `ready at ${verification.ready}` : 'the service an A/B run starts'}
-                />
+                <RowText title={<span className="font-mono text-xs">{verification.service}</span>} description={verification.ready ? `ready at ${verification.ready}` : 'the candidate service'} />
                 <Tag tone={build.previewEnv?.service === verification.service ? undefined : 'added'}>{build.previewEnv?.service === verification.service ? 'Service' : 'New service'}</Tag>
               </div>
-            )}
-            {verification.load && verification.load.length > 0 && (
-              <pre aria-label="verification requests" className="overflow-x-auto px-4 py-2.5 font-mono text-xs leading-5">
-                {loadText(verification.load)}
-              </pre>
             )}
             {(verification.envVar || verification.migrations || verification.seed) && (
               <div className={ROW}>

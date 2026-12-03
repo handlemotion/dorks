@@ -250,7 +250,6 @@ function Privacy({ view }: { view: VerificationView }) {
 const STACK: VerificationRun = {
   id: 'settings-card',
   status: 'done',
-  baseSha: '',
   headSha: '',
   verdict: 'success',
   startedAt: 0,

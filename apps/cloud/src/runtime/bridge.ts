@@ -39,7 +39,7 @@ import { buildVarValues, getBuild } from "./builds";
 import { BuildError } from "./buildSpec";
 import { branchEnv } from "../prodlike/store";
 import { telemetryOp, TelemetryError, tracesEnv } from "../prodlike/traces";
-import { GateError, prodlikeOp } from "../prodlike/gate";
+import { GateError } from "../prodlike/access";
 import { candidateVerificationOp } from "../prodlike/candidateVerification";
 import { getImage, ImageError, shareImage } from "./chatImages";
 import { PreviewError, showPreview } from "./previews";
@@ -339,6 +339,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     Object.assign(agentEnv, await branchEnv(env, s.org_id, s.id));
     // Prod-like traces (src/prodlike/traces.ts): the box reports to Dorks' Sentry project under its own environment. Nothing to set up.
     if (!local) Object.assign(agentEnv, await tracesEnv(env, s.org_id, s.id).catch((e) => (console.error("bridge: no traces env", e instanceof Error ? e.message : e), {})));
+    const verificationSetup = build?.repos.find((item) => item.repo.toLowerCase() === row?.repo?.toLowerCase())?.setupScript;
     const mcpServers = await mcpServerConfigs(env, s.org_id);
     // The org's skills (Customize, src/runtime/skills.ts) by name and digest; the bridge fetches the files it lacks with the skill op.
     const skills = await skillRefs(env, s.org_id);
@@ -378,8 +379,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         ...(mcpServers.length ? { mcpServers } : {}),
         ...(skills.length ? { skills } : {}),
         ...(build?.services.length ? { services: build.services } : {}),
-        // The build's Verification (src/prodlike/previewEnvSpec.ts): what verification_run starts and replays without a .dorks/preview-env.json.
+        // The build's Verification (src/prodlike/previewEnvSpec.ts): the defaults for candidate startup.
         ...(build?.previewEnv ? { previewEnv: build.previewEnv } : {}),
+        ...(verificationSetup ? { verificationSetup } : {}),
         ghToken: github.token,
         resumeSessionId: row?.agent_session_id ?? null,
         // Still titled after its first message: the bridge asks a small model for a short name and sends it back as `title`.
@@ -411,10 +413,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "mcp_token") return c.json({ result: await mcpAccessToken(env, s.org_id, args.name, args.stale) });
     // A fresh ChatGPT access token for a Codex session whose token was refused (handlemotion/dorks services/bridge.ts codexToken).
     if (op === "codex_token") return c.json({ result: await codexTokenOp(env, s) });
-    // Prod-like testing: the agent's telemetry_query, always under this box's environment, and the A/B run (src/prodlike/gate.ts).
+    // Telemetry and verification are scoped to this session.
     if (op === "telemetry") return c.json({ result: await telemetryOp(env, s, args) });
-    // `prodlike`: bridges from before the rename to the Verification.
-    if (op === "preview_env" || op === "prodlike") return c.json({ result: await prodlikeOp(env, s, args, (task) => c.executionCtx.waitUntil(task)) });
     if (op === "candidate_verification") return c.json({ result: await candidateVerificationOp(env, s, args) });
     // Chat images (src/runtime/chatImages.ts): an attachment of this session for the agent's turn, and the agent's screenshot_share.
     if (op === "get_image") return c.json({ result: await getImage(env, s.org_id, s.id, args.id) });

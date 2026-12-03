@@ -212,6 +212,14 @@ export class LiveChecks {
     });
   }
 
+  /** Candidate evidence applies to the source tree tested by the run, even if the checkout has since changed. */
+  async verifiedCandidate(repo: string, tree: string, masked: boolean) {
+    if (!/^[0-9a-f]{40,64}$/.test(tree) || !findRepos(this.d.workDir).includes(repo)) return;
+    const k = key(repo, tree);
+    if (this.ran.get(k) !== "prod_like") this.ran.set(k, masked ? "prod_like" : "local");
+    this.save();
+  }
+
   /** A screenshot went to the chat (`image.share`): the trees as they are now were shown. */
   shown(): Promise<void> {
     return this.stamp("shown", (k) => this.shownAt.add(k));
@@ -347,9 +355,11 @@ export function liveTestReason(at: "stop" | "pr" | "push" | "pushed", out: Extra
       : []),
     ...(out.run
       ? [
-          services.length
-            ? `- Start what it needs with the dorks \`service_start\` tool: this box has ${listed}. A server it does not define starts the same way (a name, its command and port).`
-            : "- Start what it needs with the dorks `service_start` tool (a name, the command and the port): it waits until the server answers and keeps its log.",
+          out.tier === "prod_like" && prodLike
+            ? "Start a candidate with verification_start, exercise the change through its URL, and submit your evidence with verification_finish."
+            : services.length
+              ? `- Start what it needs with the dorks \`service_start\` tool: this box has ${listed}. A server it does not define starts the same way (a name, its command and port).`
+              : "- Start what it needs with the dorks `service_start` tool (a name, the command and the port): it waits until the server answers and keeps its log.",
           "- Then exercise what changed through the service's port: curl the changed endpoints, or open the page (`preview_show` puts it in the user's Artifacts) and go through what changed. A program without a port (a CLI, a script) counts when you run it with `service_start` and no port.",
         ]
       : []),

@@ -4,9 +4,6 @@ import PROD_LIKE_DATA from "../skills/prod-like-data/SKILL.md?raw";
 import PROD_LIKE_DATA_SANITIZE from "../skills/prod-like-data/references/sanitize.md?raw";
 import PROD_LIKE_DATA_SHAPE from "../skills/prod-like-data/references/shape.md?raw";
 import VERIFICATION from "../skills/verification/SKILL.md?raw";
-import VERIFICATION_LOAD from "../skills/verification/references/load.md?raw";
-import VERIFICATION_PLAN from "../skills/verification/references/plan.md?raw";
-import VERIFICATION_RESULTS from "../skills/verification/references/results.md?raw";
 
 // Skills the `dorks` MCP server serves (the MCP Skills extension, `io.modelcontextprotocol/skills`, SEP-2640): each file of a skill is a
 // resource under `skill://<name>/<path>`, listed with its SHA-256 digest and size by `skills/list` and read with `resources/read`. A host
@@ -50,11 +47,7 @@ does not hit it too. The owner approves every change; nothing changes until they
   folder) and the build has no \`verification\` yet: add \`verification\` to the draft (the variable, the ORM, the migrate command, the files you read) so
   sessions test against a scrubbed copy of production, the Verification. Never a URL or a password: the owner gives production's read
   URL in a secure form once they approve.
-- The app serves HTTP and neither its repository plan nor the build's \`verification\` says how to A/B it: add \`verification.service\` (the build service \`verification_run\` starts),
-  \`verification.ready\` (a path that answers once it is up) and \`verification.load\` (its main read routes, with \`route\` for parameterized ones), so every
-  session's \`verification_run\` works with no setup. Try them in this box first with \`verification_run\` \`{"check": true, "plan": {…}}\` (the
-  same fields): it starts the service once and sends each request, and every request should answer 2xx or 3xx before you draft them.
-  These run settings work without Postgres. Use \`.dorks/verification.json\` for repository-specific overrides, such as a scripted load.
+- For a runnable app, propose a service and readiness path in its build Verification. Use the same startup command the project ships where possible. Add a repository deployment recipe in \`.dorks/verification.json\` only when the build defaults need an override.
 
 Do not propose one-off experiments, anything specific to your branch or task, personal preferences, or a bigger machine unless the
 work clearly cannot run on this one. When in doubt, mention it in your final answer instead.
@@ -102,10 +95,8 @@ function skill(name: string, description: string, body: string, more: Record<str
 }
 
 const VERIFICATION_DESCRIPTION =
-  "Test a change like production with the Verification: verification_run (A/B of the PR's base and head on fresh scrubbed data), " +
-  "verification_traffic (production traffic as a sanitized load), the stress profile, .dorks/verification.json, and reading the result. " +
-  "Use before opening a PR that touches a route, a query, a migration or the hot path, when a verification_run fails or is neutral, or " +
-  "when asked to make testing more like production.";
+  "Boot one candidate with verification_start, exercise the actual change through its URL, and capture observations with verification_finish. " +
+  "Use for changes that need a production-like runtime or data, or when asked to show that a change works.";
 
 const PROD_LIKE_DATA_DESCRIPTION =
   "Get production's shape into this box without its people: realistic seeds generated from production's row counts and distributions, " +
@@ -115,11 +106,7 @@ const PROD_LIKE_DATA_DESCRIPTION =
 // The skills' files are markdown beside the bridge (infra/bridge/skills), bundled as text: `?raw` in Vite, the build's raw plugin in esbuild.
 export const SKILLS: Skill[] = [
   skill("machine-setup", MACHINE_SETUP_DESCRIPTION, MACHINE_SETUP),
-  skill("verification", VERIFICATION_DESCRIPTION, VERIFICATION, {
-    "references/plan.md": VERIFICATION_PLAN,
-    "references/load.md": VERIFICATION_LOAD,
-    "references/results.md": VERIFICATION_RESULTS,
-  }),
+  skill("verification", VERIFICATION_DESCRIPTION, VERIFICATION, {}),
   // The same skill the server's `POST /mcp` serves to the owner's other agents (packages/shared/src/feedback.ts).
   skill(FEEDBACK_SKILL_NAME, FEEDBACK_SKILL_DESCRIPTION, FEEDBACK_SKILL),
   skill("prod-like-data", PROD_LIKE_DATA_DESCRIPTION, PROD_LIKE_DATA, {

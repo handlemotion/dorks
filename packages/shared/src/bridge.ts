@@ -111,8 +111,9 @@ export const toBridge = z.discriminatedUnion("t", [
     skills: z.array(skillRef).max(200).optional(),
     // The dork's build's services (docs/services.md): what `service_start` can start. Absent: none (base machine, or an older server).
     services: z.array(buildService).max(MAX_BUILD_SERVICES).optional(),
-    // The build's Verification (docs/services.md): what `verification_run` starts and replays when the repository has no .dorks/verification.json.
+    // The build defaults for booting a candidate verification.
     previewEnv: buildVerification.nullable().optional(),
+    verificationSetup: z.string().optional(),
   }),
   z.object({ t: z.literal("user_message"), id: z.string(), text: z.string() }), // bridge dedupes by id
   notifyFrame(),

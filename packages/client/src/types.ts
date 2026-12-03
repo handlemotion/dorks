@@ -28,7 +28,6 @@ export type {
   BuildRepo,
   BuildService,
   BuildVerification,
-  VerificationRequest,
   MachineType,
   McpServerView,
   McpServerInput,

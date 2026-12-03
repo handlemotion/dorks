@@ -1,4 +1,4 @@
-import type { CrewRole } from "@dorks/shared";
+import { verificationRun, type CrewRole } from "@dorks/shared";
 import { noteShared } from "./fresh-shots";
 import { callBackend } from "./prs";
 import type { PreviewProxies } from "./preview-proxy";
@@ -25,6 +25,7 @@ export function previewMethods(
     shared?: () => void;
     /** A port opened in the user's Artifacts: the Stop hook asks for its URL in a visual answer (hooks.ts). */
     shown?: (p: ShownPreview) => void;
+    verified?: (repo: string, tree: string, masked: boolean) => Promise<void>;
   } = {},
 ): RpcMethods {
   const shown = new Map<number, ShownPreview>();
@@ -84,11 +85,19 @@ export function previewMethods(
       if (!["inspect", "logs", "transcript"].includes(p.action as string)) throw new RpcError("invalid", "action must be inspect, logs or transcript");
       return callBackend(t, log, () => t.debug(p), true);
     },
-    // `verification_ab`: the A/B run's calls (verification.ts). The server checks the run is this box's, compares and posts the check.
-    verification_ab: async (params) => {
+    // The Worker owns each candidate run and publishes its evidence.
+    verification_candidate: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
-      if (!["start", "progress", "report", "abort", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown verification action");
-      return callBackend(t, log, () => t.verification(p), true);
+      if (!["start", "progress", "finish", "abort", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown verification action");
+      const { repoDir, tree, ...wire } = p;
+      const result = await callBackend(t, log, () => t.verification(wire), true);
+      if (p.action === "finish" && typeof repoDir === "string" && typeof tree === "string") {
+        const run = verificationRun.safeParse(result);
+        if (run.success && run.data.verdict === "success") {
+          await on.verified?.(repoDir, tree, run.data.steps[0]?.detail === "Fresh masked data").catch(() => {});
+        }
+      }
+      return result;
     },
     // `build`: the machine_* MCP tools. The server validates everything and scopes it to this dork's build; this only forwards.
     build: async (params) => {

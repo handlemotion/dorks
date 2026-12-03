@@ -239,33 +239,6 @@ export async function dropBranch(env: RuntimeEnv, orgId: string, sessionId: stri
   await env.DB.prepare("delete from session_db_branches where session_id = ?").bind(sessionId).run();
 }
 
-// ---- an A/B run's own branches (gate.ts)
-
-/** The names of an A/B run's branches: the session's, then the run and the half, so each run starts from the parent afresh. */
-export const runBranchNames = (sessionId: string, runId: string) => {
-  const name = (half: "base" | "head") => `${branchName(sessionId)}_${runId.replaceAll("-", "").slice(0, 8)}${half[0]}`;
-  return { base: name("base"), head: name("head") };
-};
-
-export type RunBranches = { envVar: string; base: { ref: string; url: string }; head: { ref: string; url: string } };
-
-/**
- * Two fresh branches of the parent for an A/B run, made in parallel: base and head each start from scrubbed production, untouched by
- * the agent's own branch or by the other half. Null without an enabled data source, or with hosted data paused (the run then shares the
- * box's branch). The caller records `runBranchNames` before this, so whatever a failure leaves behind (a half made, or one that failed
- * after its branch existed) is found by name and deleted by `dropRunBranches`.
- */
-export async function runBranches(env: RuntimeEnv, orgId: string, sessionId: string, runId: string): Promise<RunBranches | null> {
-  const src = await sessionSource(env, orgId, sessionId);
-  if (!src || (await hostedDataPaused(env, orgId))) return null;
-  const provider = await providerOf(env, orgId, src);
-  const names = runBranchNames(sessionId, runId);
-  const t0 = Date.now();
-  const [base, head] = await Promise.all([provider.create(names.base), provider.create(names.head)]);
-  console.log(`prodlike ${sessionId.slice(0, 8)}: run ${runId.slice(0, 8)} branches ${base.ref}, ${head.ref} in ${Date.now() - t0} ms`);
-  return { envVar: src.envVar, base: { ref: base.ref, url: base.url }, head: { ref: head.ref, url: head.url } };
-}
-
 /** Deletes an A/B run's branches by name (looked up at the provider: a half may have been made by a create that then failed). Throws if the provider cannot: the caller keeps the names to retry. */
 export async function dropRunBranches(env: RuntimeEnv, orgId: string, sessionId: string, names: string[]) {
   if (!names.length) return;

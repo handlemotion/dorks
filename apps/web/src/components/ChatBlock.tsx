@@ -540,7 +540,7 @@ function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => vo
       // An image build the agent started itself (a rebuild of the approved machine); a trial is only its tool row, "Used machine run".
       if (block.run.kind === 'image') content.push(<BuildRunCard key={block.id} block={block} />)
     } else if (block.kind === 'verificationRun') {
-      // A Verification A/B run (verification_run): its steps live, then the verdict and the check.
+      // A candidate verification: its steps live, then the verdict and the check.
       content.push(<VerificationCard key={block.id} block={block} />)
     } else if (block.kind === 'local') {
       // The agent asked to use the owner's computer (docs/local-access.md): the session's one access card, then a line per command.

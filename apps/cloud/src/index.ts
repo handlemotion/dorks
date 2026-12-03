@@ -18,7 +18,6 @@ import { sessionApi } from "./runtime/api";
 import { importRoutes } from "./runtime/importRoutes";
 import { prodlikeRoutes } from "./prodlike/routes";
 import { tracesRoutes } from "./prodlike/tracesRoutes";
-import { finalizeVerificationRuns } from "./prodlike/gate";
 import { sweepCandidateVerifications } from "./prodlike/candidateVerification";
 import { prodlikeUsageSweep } from "./prodlike/limits";
 import { twinSweep } from "./prodlike/setup";
@@ -360,7 +359,6 @@ export default {
         expireDevinSignIns(env),
         expireCodexSignIns(env), // and Codex's (src/runtime/codex.ts)
         twinSweep(env, controller.scheduledTime), // hosted production-like data projects: retention after a downgrade, hourly usage (src/prodlike/setup.ts)
-        finalizeVerificationRuns(env),
         sweepCandidateVerifications(env),
         sentryAutomations(env).then((rows) => sentryWatchTick(env, rows)), // automations' Sentry triggers (src/automations/sentry.ts)
       ]);

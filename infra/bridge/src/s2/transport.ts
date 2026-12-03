@@ -441,7 +441,7 @@ export class S2Transport implements Transport {
   ship = (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
   debug = (args: Record<string, unknown>) => this.rpc<unknown>("debug", args);
-  verification = (args: Record<string, unknown>) => this.rpc<unknown>("preview_env", args);
+  verification = (args: Record<string, unknown>) => this.rpc<unknown>("candidate_verification", args);
   shareImage = (data: string, caption?: string) => this.rpc<{ id: string; width?: number; height?: number }>("share_image", { data, caption });
 
   subscribeSubscriptions(onList: (views: unknown) => void, onError: () => void) {
