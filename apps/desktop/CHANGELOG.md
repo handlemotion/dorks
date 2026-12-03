@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.32.3
+
+### Patch Changes
+
+- [#595](https://github.com/handlemotion/dorks/pull/595) [`bd1bfe6`](https://github.com/handlemotion/dorks/commit/bd1bfe6bd72ffc16bd3a184dc3165702394805db) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents link the running preview of a visual change next to its screenshot again: a screenshot of a page opens it in Artifacts, and an answer about a visual change without its preview link is sent back.
+
+- [#591](https://github.com/handlemotion/dorks/pull/591) [`ecd5402`](https://github.com/handlemotion/dorks/commit/ecd5402f701d6a34c9c75faabc0e35c073581783) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents now have to show UI changes: a change that alters what you see is sent back until the agent shares a screenshot of it and puts it in its answer, and a screenshot of a stopped dev server starts it first. Agents leave slow end-to-end suites to CI.
+
+- [#592](https://github.com/handlemotion/dorks/pull/592) [`c9a0252`](https://github.com/handlemotion/dorks/commit/c9a0252a0d7a857423bbf92146616b1a36e3c843) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Cloud sessions use far less of the GitHub App's hourly API limit, and when it runs out the pull request panel keeps showing the last read with a note instead of an error.
+
+- [#597](https://github.com/handlemotion/dorks/pull/597) [`19b5c71`](https://github.com/handlemotion/dorks/commit/19b5c7180f166ea8274d77825532c1394f4afd3f) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Queued messages in cloud sessions can be reordered again by dragging their handle, and Send now stops the running turn so the message goes out right away.
+
+- [#596](https://github.com/handlemotion/dorks/pull/596) [`45383d7`](https://github.com/handlemotion/dorks/commit/45383d7cd191c9f7c80b16214fe72e13bebb4ccf) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Agents stop running out of GitHub requests: CI on pull request branches no longer makes the cloud re-read every merged PR's ship card.
+
+- [#594](https://github.com/handlemotion/dorks/pull/594) [`0e68993`](https://github.com/handlemotion/dorks/commit/0e689930aafe1402b35eaa0fa7e93d9125b2e9ba) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Collapsing the sidebar in the Mac app no longer flashes the bare window down its column.
+
+- [#598](https://github.com/handlemotion/dorks/pull/598) [`de5dbf0`](https://github.com/handlemotion/dorks/commit/de5dbf05c00fd4a13466655b89b9f6d1f03d1b54) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A message sent while a Claude agent works now reaches it at once, instead of waiting for its commands or its answer to finish, so it changes course on the steer instead of carrying on.
+
 ## 0.32.2
 
 ### Patch Changes
