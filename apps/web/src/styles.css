@@ -383,6 +383,20 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   font-size: 15px;
 }
 
+/* The phone thread ends at the visible area above the keyboard (phone/viewport.ts sets the height only while a keyboard covers it). The document is pinned so WebKit's reveal scroll has nowhere to go. */
+html[data-phone-thread] {
+  position: fixed;
+  inset: 0 0 auto 0;
+  overflow: hidden;
+}
+html[data-phone-thread] body,
+html[data-phone-thread] #root {
+  height: var(--phone-viewport-height, 100%);
+}
+html[data-phone-thread] {
+  height: var(--phone-viewport-height, 100%);
+}
+
 /* skullet's skeleton bars (SessionSkeleton): the theme's muted fill and the 6px control radius, light and dark. */
 :root {
   --skullet-base: color-mix(in oklab, var(--foreground) 7%, transparent);
