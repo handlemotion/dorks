@@ -49,7 +49,7 @@ consumer's 15 minutes are up; the minute cron re-sends a run that went quiet. On
 | `create`, `start` | A sandbox `from` the base snapshot at the build's size, with Boat's 2 hour lifetime as a safety net; wait for `ready`. |
 | `clone` | Each repository is cloned with a GitHub App installation token in a one-shot credential helper (10 minutes per repository), with clean `origin` URLs. The token files are deleted before the setup starts. |
 | `setup` | One detached command: the build-time variables (an image run of the approved spec gets all of them; anything else only the plain ones), the setup script, each repository's script in its clone, then each service checked and warmed ([services](services.md)). The output is redacted and stored (a capped tail). Cap: 30 minutes. A trial ends here. |
-| `scan` | Image runs: refuse to save if a secret value or a clone token appears on disk (`grep -rlF` over `/home /root /etc /usr/local /opt /var/lib`); the error names the files. |
+| `scan` | Image runs: refuse to save if a secret value or a clone token appears on disk (`grep -lF` over the files of `/home /root /etc /usr/local /opt /var/lib`, skipping mount points below them that show another place, such as Boat's lazy-disk views under `/var/lib/ascii-lazy`); the error names the files. |
 | `save`, `finish` | Save the snapshot, wait until it is `ready`, record it as the build's image. The sandbox is deleted on every outcome. A failed image run keeps the last good image in use. |
 
 Deleting a build cancels its runs and deletes its saved snapshot in the background. Each build adds one saved snapshot to the Boat
