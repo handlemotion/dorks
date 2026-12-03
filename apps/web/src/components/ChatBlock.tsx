@@ -1,7 +1,6 @@
-import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { SessionImage } from './SessionImage'
 import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BoxIcon, ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import { parseQuestionReply, splitChatMentions, type Block } from '@dorks/shared'
@@ -342,6 +341,10 @@ function ToolCall({ block }: { block: ToolBlock }) {
   )
 }
 
+// Match TraceCollapsibleContent so both controls move the transcript at the same pace.
+const ANSWER_TRANSITION_MS = 200
+export const PauseAnswerFollow = createContext<(() => void) | undefined>(undefined)
+
 type AnswerRewriteProps = { id: string; rewritten: boolean; full?: boolean; children: ReactNode }
 
 /** Measure the displayed answer before React replaces its markdown. Mounting history skips the transition. */
@@ -374,16 +377,24 @@ class AnswerRewrite extends Component<AnswerRewriteProps> {
             { height: `${before}px`, overflow: 'clip' },
             { height: `${after}px`, overflow: 'clip' },
           ],
-          { duration: 240, easing: 'cubic-bezier(0.77, 0, 0.175, 1)' },
+          { duration: ANSWER_TRANSITION_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
         ),
       )
     }
-    const prose = answer.querySelectorAll('[data-slot="markdown"] :is(p, li, h1, h2, h3, h4, h5, h6)')
+    const markdown = answer.querySelector('[data-slot="markdown"]')
+    if (!markdown) return
+    this.animations.push(
+      markdown.animate([{ opacity: 0.4 }, { opacity: 1, offset: 0.65 }, { opacity: 1 }], {
+        duration: ANSWER_TRANSITION_MS,
+        easing: 'ease-out',
+      }),
+    )
+    const prose = markdown.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6')
     for (const [index, line] of Array.from(prose).slice(0, 8).entries()) {
       this.animations.push(
         line.animate([{ color: 'var(--link)' }, {}], {
-          delay: index * 12,
-          duration: 200,
+          delay: index * 10,
+          duration: ANSWER_TRANSITION_MS - index * 10,
           easing: 'ease',
         }),
       )
@@ -448,8 +459,16 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
 
 /** Swaps a condensed final answer for the agent's full text and back. */
 function AnswerLengthToggle({ full, onToggle }: { full: boolean; onToggle: () => void }) {
+  const pauseFollow = useContext(PauseAnswerFollow)
   return (
-    <button type="button" aria-expanded={full} onClick={onToggle}>
+    <button
+      type="button"
+      aria-expanded={full}
+      onClick={() => {
+        pauseFollow?.()
+        onToggle()
+      }}
+    >
       <TraceLine className="text-(length:--text-message) select-none in-[button:hover]:text-foreground/65">
         <TraceTitle>{full ? 'Show short answer' : 'Show full answer'}</TraceTitle>
         <ChevronRightIcon aria-hidden className={`-ml-1 size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${full ? '-rotate-90' : 'rotate-90'}`} />
@@ -755,6 +774,7 @@ const AnswerRule = () => <div role="separator" className="border-t border-border
  * the answers in a deck, one at a time, where a ship keeps updating after the turn.
  */
 function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
+  const pauseFollow = useContext(PauseAnswerFollow)
   const [open, setOpen] = useState(false)
   const [full, setFull] = useState(false)
   const length = useMemo(() => ({ full }), [full])
@@ -787,7 +807,17 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
             {condensed && (
               <span data-testid="answer-length" className="absolute inset-y-0 right-0 flex items-center">
                 <Tip label={answerLengthLabel}>
-                  <Button type="button" size="icon-xs" variant="ghost" aria-label={answerLengthLabel} aria-expanded={full} onClick={() => setFull(!full)}>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={answerLengthLabel}
+                    aria-expanded={full}
+                    onClick={() => {
+                      pauseFollow?.()
+                      setFull(!full)
+                    }}
+                  >
                     {full ? <FoldVerticalIcon aria-hidden /> : <UnfoldVerticalIcon aria-hidden />}
                   </Button>
                 </Tip>
