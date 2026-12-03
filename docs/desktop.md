@@ -46,7 +46,7 @@ Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke
 | `restart_server()` | restart now, reset the failure history |
 | `open_data_dir()` | reveal the app directory in Finder |
 | `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch |
-| `set_sidebar_width(width)` | the docked Sessions sidebar's width in px (0 while none shows). The shell sizes an AppKit sidebar material behind the webview to that column plus 12px under the opaque page, where it blurs the windows and desktop behind Dorks. |
+| `set_sidebar_width(width)` | the docked Sessions sidebar's width in px (0 while none shows). The shell sizes an AppKit sidebar material behind the webview to that column plus 12px under the opaque page, where it blurs the windows and desktop behind Dorks. The page sends a narrower width only once it has painted the narrower column (about 150ms later), so the glass never leaves the column bare while WebKit catches up. |
 | `set_window_theme("light" \| "dark" \| "system")` | the window appearance (title bar, `prefers-color-scheme`, the colour behind the page); remembered |
 | `update_status()` | where the in-app update stands (see "Updates"); `dorks://update` carries every change |
 | `install_update()` | download and install the offered update, stop the server and relaunch; returns only if it failed |
