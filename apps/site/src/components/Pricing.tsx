@@ -26,7 +26,7 @@ export function Pricing() {
   const [period, setPeriod] = useState<Period>("month");
   const teams = PLAN_PRICES.teams;
   return (
-    <section id="pricing" aria-labelledby="pricing-heading" className="w-full scroll-mt-16">
+    <section id="pricing" aria-labelledby="pricing-heading" className="w-full">
       <div className="flex flex-col items-center gap-4 px-6 pt-[120px] pb-[60px] text-center">
         <h2 id="pricing-heading" className="font-serif text-[32px] leading-[1.3] text-black sm:text-[40px]">
           Pricing

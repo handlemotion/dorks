@@ -25,6 +25,8 @@
 
 @layer base {
   html {
+    /* In-page links stop below the fixed header (h-16), with Lenis (lib/lenis.ts) or without it. */
+    scroll-padding-top: 64px;
     -webkit-text-size-adjust: 100%;
     font-family: var(--font-sans);
   }

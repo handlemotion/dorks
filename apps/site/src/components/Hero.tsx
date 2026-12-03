@@ -26,7 +26,7 @@ function GitHubIcon({ className }: { className?: string }) {
 }
 
 const navItems = [
-  { label: "Cloud", href: "#cloud" },
+  { label: "Why", href: "#why" },
   { label: "Pricing", href: "#pricing" },
   { label: "Docs", href: "/docs" },
 ];
