@@ -282,6 +282,15 @@ export async function getGithubUser(env: GithubAppEnv, token: string) {
   return user;
 }
 
+/** Whether a user's App authorization can push to `repo` (owner/name): the App reaches it and the user has write access on GitHub. */
+export async function userCanPush(env: GithubAppEnv, token: string, repo: string): Promise<boolean> {
+  const r = await gh<{ permissions?: { push?: boolean } }>(env, "GET", `/repos/${repo}`, `Bearer ${token}`).catch((e) => {
+    if (e instanceof GithubAppError && e.status < 500) return null;
+    throw e;
+  });
+  return !!r?.permissions?.push;
+}
+
 const bots = new Map<string, GithubProfile>();
 export async function getGithubBot(env: GithubAppEnv, token: string) {
   const login = botLogin(env);

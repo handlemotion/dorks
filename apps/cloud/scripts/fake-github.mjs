@@ -136,6 +136,12 @@ h1{font-size:20px;margin:0 0 8px}p{color:#59636e}label{display:block;padding:6px
         if (req.headers.authorization !== "token ghs_standin") return json(res, 401, { message: "Bad credentials" });
         return json(res, 200, { total_count: st.repos.length, repositories: st.repos.map((full_name) => ({ full_name })) });
       }
+      // A repository as the authorized user sees it: push access to the installation's repositories.
+      const repoRead = req.method === "GET" && /^\/repos\/([^/]+\/[^/]+)$/.exec(p);
+      if (repoRead && req.headers.authorization === `Bearer ${st.userToken}`) {
+        if (!st.repos.includes(repoRead[1])) return json(res, 404, { message: "Not Found" });
+        return json(res, 200, { full_name: repoRead[1], permissions: { admin: false, push: st.userPush ?? true, pull: true } });
+      }
       // Check runs (src/github/checks.ts): only with the installation's token, only once it approved checks: write.
       const cr = req.method === "POST" && /^\/repos\/([^/]+\/[^/]+)\/check-runs$/.exec(p);
       if (cr) {

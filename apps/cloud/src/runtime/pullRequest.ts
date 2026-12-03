@@ -4,9 +4,9 @@
 // The panel's actions use the workspace owner's GitHub authorization in personal workspaces. A merge is recorded at
 // once (src/runtime/prState.ts), so the panel shows it merged without waiting for GitHub's webhook.
 import type { MergeableState, MergeMethod, PullRequestChecks, PullRequestComment, PullRequestFile, PullRequestPerson, PullRequestSection, PullRequestView } from "@dorks/shared";
-import { GithubAppError, installationFor, mintInstallationToken, type GithubAppEnv } from "../github/app";
+import { GithubAppError, installationFor, mintInstallationToken, userCanPush, type GithubAppEnv } from "../github/app";
 import { githubReader, resetsIn, type GateRead, type Priority } from "../github/gate";
-import { memberGrant, personalOwner } from "../github/member";
+import { memberGrant, ownGrant, personalOwner } from "../github/member";
 import type { RuntimeEnv } from "./env";
 import { patchOfPr, reviewOf, type CiState, type PrPatch } from "./prState";
 import { applyPrPatch } from "./prStore";
@@ -200,7 +200,12 @@ async function tokenOf(env: RuntimeEnv, orgId: string, repo: string): Promise<st
 
 async function mutationTokenOf(env: GithubAppEnv, orgId: string, repo: string, userId: string): Promise<string> {
   const owner = await personalOwner(env, orgId);
-  if (!owner) return tokenOf(env, orgId, repo);
+  if (!owner) {
+    // In a team, the member who acts merges or comments as their own GitHub account when they authorized one that can push here.
+    const installation = await tokenOf(env, orgId, repo);
+    const own = await ownGrant(env, userId).catch(() => null);
+    return own && (await userCanPush(env, own.token, repo).catch(() => false)) ? own.token : installation;
+  }
   if (owner !== userId) return fail(404, "not_found", "No such pull request.");
   if (!(await installationFor(env, orgId, repo.split("/")[0]!))) return fail(412, "not_configured", "Connect the Dorks GitHub App to this repository first.");
   try {

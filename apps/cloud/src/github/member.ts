@@ -1,3 +1,4 @@
+import { personalOrgId } from "../personal-org";
 import { openOrg, sealOrg } from "../runtime/secrets";
 import { exchangeUserGrant, getGithubUser, GithubAppError, type GithubAppEnv, type GithubUserGrant } from "./app";
 
@@ -80,6 +81,21 @@ export async function memberGrant(env: GithubAppEnv, orgId: string, userId: stri
     throw e;
   } finally {
     await env.DB.prepare("update github_member_auth set refresh_until = 0 where org_id = ? and user_id = ? and grant_enc = ? and refresh_until = ?").bind(orgId, userId, row.grant_enc, lease).run();
+  }
+}
+
+/**
+ * A member's own GitHub authorization, which lives in their personal workspace, for their sessions in a team: null when they have
+ * none (never authorized, or GitHub revoked it).
+ */
+export async function ownGrant(env: GithubAppEnv, userId: string): Promise<Grant | null> {
+  const own = await personalOrgId(env.DB, userId);
+  if (!own || !(await memberLogin(env, own, userId))) return null;
+  try {
+    return await memberGrant(env, own, userId);
+  } catch (e) {
+    if (e instanceof GithubAppError && e.status === 412) return null;
+    throw e;
   }
 }
 
