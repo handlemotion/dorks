@@ -130,7 +130,7 @@ dorks-cloud `src/prodlike/`:
   or Disconnect) deletes the project or the branches Dorks made; an org that leaves Teams loses its hosted project on the next cron pass.
 
 The **Validation Engine** is the testing above: the agent starts the build's services and exercises its change before it stops. The
-**Verification** (dorks-cloud docs/prod-like-testing.md) adds production's shape: a database branch of scrubbed production as
+**Verification** ([Worker implementation](../apps/cloud/src/prodlike/)) adds production's shape: a database branch of scrubbed production as
 `DATABASE_URL`, and per-box traces (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=box-<session id>`, `SENTRY_TRACES_SAMPLE_RATE`,
 `PREVIEW_ENV_SPAN_BUDGET` from configure). On top of those, two agent tools in the bridge:
 

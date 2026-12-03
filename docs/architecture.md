@@ -122,7 +122,7 @@ The companion's stream and, for an org, the same messages from s2 (below). One s
 
 ### Cloud orgs (s2)
 
-A cloud workspace on either plan runs on the dorks-cloud Worker, which holds no stream open (handlemotion/dorks-cloud `docs/realtime.md`). The app resolves it in `apps/web/src/lib/place.ts` (`resolveTarget`) and points the client at `<home>/api/cloud/orgs/:id`: the home server forwards `api/*` to the Worker's `/v1/orgs/:id/api/*` (REST, unchanged) and `realtime/*` to `/v1/realtime/orgs/:id/*`. With `cloud` set, `@dorks/client` (`cloud-live.ts`, `s2.ts`) reads s2 instead of `/api/live`:
+A cloud workspace on either plan runs on the dorks-cloud Worker, which holds no stream open (see the [read-token routes](../apps/cloud/src/realtime/routes.ts)). The app resolves it in `apps/web/src/lib/place.ts` (`resolveTarget`) and points the client at `<home>/api/cloud/orgs/:id`: the home server forwards `api/*` to the Worker's `/v1/orgs/:id/api/*` (REST, unchanged) and `realtime/*` to `/v1/realtime/orgs/:id/*`. With `cloud` set, `@dorks/client` (`cloud-live.ts`, `s2.ts`) reads s2 instead of `/api/live`:
 
 - **Org feed** (`POST realtime/live-token`): the same messages as `/api/live`, a local `hello` when the read opens and again after a failure.
 - **An open transcript** (`POST realtime/sessions/:id/read-token`): the session's `events` stream carries the `ClientEvent`s themselves. The newest page and the read token load in parallel. The page carries the S2 cursor of its snapshot, before any unfinished multipart record, and the live read starts there. Older Workers fall back to a tail check and a REST catch-up. Reads resume after drops, refresh the token at least every 10 minutes, and send the stream's `s2-encryption-key`. A dial that has no response headers within 15 s is retried. S2 sends a `ping` on idle connections, so a read that hears nothing for 45 s reconnects. A read that ends backs off before retrying. Reads also reconnect when the network comes back or the app is shown after 10 s in the background (`reconnectAll`).
@@ -133,7 +133,7 @@ A cloud workspace on either plan runs on the dorks-cloud Worker, which holds no 
 ## Session API
 
 The API the web and iPhone apps work with for an org's sessions. It began as this repository's server's; the dorks-cloud Worker now
-serves it per org at `/v1/orgs/:id/api/*` (handlemotion/dorks-cloud, `src/runtime/api.ts`, which says which routes it has so far),
+serves it per org at `/v1/orgs/:id/api/*` (see the [session routes](../apps/cloud/src/runtime/api.ts)),
 and the Mac app reaches it through the companion's `/api/cloud/orgs/:id/api/*`. The table is the contract the clients
 (`packages/client`) are written against; mentions of the owner's computer, local dorks and the server's own MCP endpoint describe the
 retired server.
@@ -177,7 +177,7 @@ IDs are UUID strings. Times are epoch milliseconds.
 | `GET /api/dorks/:id/workspace/tree` | `?root=` | `WorkspaceTree`: a checkout's files (tracked and untracked, not ignored, at most 20000) and their git status |
 | `GET /api/dorks/:id/workspace/file` | `?root=&path=` | `WorkspaceFile`: the text and SHA-256 of a file, or only its size when it is binary or over 1 MB |
 | `GET /api/dorks/:id/workspace/open` | `?path=` | `OpenedFile` (`packages/shared/src/workspace.ts`): a file the agent linked in a message ("Files" below), read-only: its text, or an image as base64 (`kind: "image"`, `mime`), or only its size when binary or over 700 KB. `path` comes back relative to the session's repository when inside it. Errors as above, `invalid` for a path it refuses |
-| `GET /api/dorks/:id/workspace/changes` | | `WorkingChanges` (`packages/shared/src/workspace.ts`): the Changes tab, before and after a pull request (served by the dorks-cloud Worker, `src/runtime/files.ts`). The session's checkout against `git merge-base HEAD origin/HEAD` (else HEAD), committed or not, untracked files included: each file's stats and, under 128 KB (600 KB in all), its patch; at most 300 files. The web app reads it every 4 s while the agent works and Chat details shows. Errors as above |
+| `GET /api/dorks/:id/workspace/changes` | | `WorkingChanges` (`packages/shared/src/workspace.ts`): the Changes tab, before and after a pull request (served by the dorks-cloud Worker, `apps/cloud/src/runtime/files.ts`). The session's checkout against `git merge-base HEAD origin/HEAD` (else HEAD), committed or not, untracked files included: each file's stats and, under 128 KB (600 KB in all), its patch; at most 300 files. The web app reads it every 4 s while the agent works and Chat details shows. Errors as above |
 | `PUT /api/dorks/:id/workspace/file` | `{root, path, contents, sha?}` | `{sha, size}`: replaces an existing file's text. With `sha` (the version it was edited from) a file changed meanwhile is refused with `conflict` (409); without, it is overwritten |
 | `GET /api/dorks/:id/events` | `?before=<seq>&limit=<1..200, default 50>` or `?after=<seq>` | `{events: ClientEvent[], hasMore}`. `before` (or neither) returns newest first; `after` returns ascending, inclusive of `seq > after` |
 | `GET /api/dorks/:id/pr?url=` | | `PullRequestView`: one of the session's PRs read live from GitHub as the gh login (state, mergeability, checks, files with patches, comments). `url` picks it (its headline PR or any PR it has a subscription to, ended ones included); without it, the headline (the latest it opened). 404 for any other PR or without one |
@@ -224,8 +224,8 @@ IDs are UUID strings. Times are epoch milliseconds.
 The bridge (`infra/bridge`) runs the agent in its box and talks to the Worker: its transcript and commands go through s2, and it calls
 the Worker over HTTPS ("Transport" below). It listens on no port: nothing dials a box.
 
-**Ops** (bridge to Worker, the `rpc` call below): `{op, args}`, answered with the result or an `AppError`. The Worker implements
-them (handlemotion/dorks-cloud `src/runtime/bridge.ts`, which lists the ones not ported yet).
+**Ops** (bridge to Worker, the `rpc` call below): `{op, args}`, answered with the result or an `AppError`. The Worker handles
+these calls in [`apps/cloud/src/runtime/bridge.ts`](../apps/cloud/src/runtime/bridge.ts).
 
 | op | args | result |
 |---|---|---|
