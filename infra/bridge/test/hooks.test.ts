@@ -625,6 +625,31 @@ describe("live-test gate", () => {
     expect(await g.h.svc.afterShell("git push origin dork/x", g.c.dir)).toMatch(/^Dorks: your push moved an open PR to a change that has not run\./);
   });
 
+  it("judges a branch started from a newer main on its own diff, not on the commits main gained", async () => {
+    const g = await gated({ prStatus: async () => null });
+    g.c.commit("a.txt");
+    await g.live.exercised({ path: "/" });
+    expect(await g.pre("gh pr create --fill")).toBeNull(); // a.txt ran: it passes on the session's starting main
+
+    // The PR merges, and another PR adds a migration to main.
+    const other = tmp("other-");
+    g.c.remote.sh(other, "clone", "-q", g.c.remote.bare, ".");
+    for (const f of ["a.txt", "0049_accounts.sql"]) {
+      writeFileSync(join(other, f), `${f}\n`);
+      g.c.remote.sh(other, "add", ".");
+      g.c.remote.sh(other, "commit", "-q", "-m", f);
+    }
+    g.c.remote.sh(other, "push", "-q", "origin", "main");
+
+    g.c.git("fetch", "-q");
+    g.c.git("switch", "-q", "-c", "dork/y", "origin/main");
+    expect(await g.pre("gh pr create --fill")).toBeNull(); // nothing of its own yet
+    g.c.commit("composer.ts");
+    expect(await g.pre("gh pr create --fill")).toMatch(/^Before you open this PR: this change has not run./);
+    expect(g.prompts.at(-1)).toContain("composer.ts");
+    expect(g.prompts.at(-1)).not.toContain("0049_accounts.sql");
+  });
+
   it("holds a visual change until a screenshot of those exact trees was shared, and an answer about it until it shows one", async () => {
     const g = await gated({ judge: async () => '{"tier": "local", "visual": true, "what": "Open /cart and check the total."}' });
     await g.h.svc.turnBoundary();
