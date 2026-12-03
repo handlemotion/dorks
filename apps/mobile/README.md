@@ -45,9 +45,9 @@ Checks: `pnpm typecheck`, `pnpm export` (bundles without a device), `npx expo-do
 ## Builds, TestFlight and updates
 
 On pushes to `main` that touch the app or its workspace dependencies, GitHub Actions checks the production runtime fingerprint.
-If a compatible production binary has been uploaded to Apple, it publishes an EAS Update to the `production` channel. Otherwise
-it builds the binary on a GitHub macOS runner (`eas build --local`, outside EAS's monthly build quota), submits it to TestFlight
-and tags the runtime (`ios-runtime-<fingerprint>`) so later pushes on that runtime ship as updates. The iOS workflow runs independently of desktop releases. To retry on the current
+If a production binary with the same app version and runtime has been uploaded to Apple, it publishes an EAS Update to the
+`production` channel. Otherwise it builds the binary on a GitHub macOS runner (`eas build --local`), submits it to TestFlight
+and tags the release (`ios-runtime-<version>-<fingerprint>`). To retry on the current
 `main`, open **Actions → iOS → Run workflow**. Select **Force a fresh TestFlight build** to request a new binary.
 
 `dorks/ci` in Doppler supplies `EXPO_TOKEN`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`,
@@ -62,12 +62,14 @@ npm i -g eas-cli && eas login
 eas init                                      # once: prints the project id; set EAS_PROJECT_ID or extra.eas.projectId
 pnpm build:dev                                # development client, internal distribution
 pnpm build:preview                            # internal build on the preview channel
-pnpm build:prod && pnpm submit                # production build to TestFlight (build number auto-incremented)
+pnpm build:prod --output dorks.ipa            # local production build on macOS, with an auto-incremented build number
+pnpm submit --path dorks.ipa                  # upload the local binary to TestFlight
 pnpm update:preview --environment preview    # or update:prod --environment production
 ```
 
 `runtimeVersion` is the fingerprint policy, so an update only reaches builds with the same native code; a native change needs a new
-build. The app versions on its own, outside the desktop's changesets.
+build. Expo reads the user-facing version from `apps/mobile/package.json`. Add a changeset for `@dorks/mobile` to queue a
+version bump in **Release Dorks**. Merging the release PR triggers a new TestFlight binary for the bumped version.
 
 ## Environment
 
