@@ -144,6 +144,8 @@ async function create(env: RuntimeEnv, me: Row, a: Record<string, unknown>): Pro
       effort,
       buildId: me.build_id, // always the caller's: a thread reaches only its own build
       by: me.created_by ? { id: me.created_by, name: me.created_by_name ?? "" } : undefined,
+      // A thread runs on the subscriptions its caller runs on.
+      accountUser: me.account_user_id ?? null,
     }));
   } catch (e) {
     if (e instanceof SessionRefused || e instanceof RangeError) throw new CrewError(412, "refused", e.message);

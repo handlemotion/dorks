@@ -2,7 +2,7 @@
 //
 //   GET  /api/github/repos              the repositories the org's Dorks GitHub App installations reach (the new-session menu)
 //   GET  /api/snapshot, POST .../build  the base snapshot sessions start from: Dorks' published one once Boat is connected, or the team's own
-//   GET  /api/usage                     Claude's windows (the org's token) and the sandbox time on the org's own Boat account (GET
+//   GET  /api/usage                     Claude's windows (the token the reader's sessions use) and the sandbox time on the org's own Boat account (GET
 //                                       /limits with its key)
 //   GET/POST/DELETE /api/dorks/:id/subscriptions, POST .../resume   the PRs a session follows (src/runtime/github.ts)
 //   GET /api/dorks/:id/pr, POST .../pr/merge, .../pr/ready, .../pr/update-branch   Chat details' PR panel (src/runtime/pullRequest.ts)
@@ -27,6 +27,7 @@ import { getPullRequest, markPullRequestReady, mergePullRequest, PrError, update
 import { subscriptionView } from "./prState";
 import { sessionSubscriptions } from "./prStore";
 import { getSecret, SecretsUnavailable } from "./secrets";
+import { credentialOrg } from "./agentAccounts";
 import { boatConnected, teamBoatKey } from "./boatAuth";
 import { NO_BASE, teamBase } from "./baseSnapshot";
 
@@ -202,8 +203,8 @@ async function sandboxUsage(env: RuntimeEnv, orgId: string, f: typeof fetch) {
 }
 
 /** Usage: each part only when its credential is set and its source answered (as apps/server). */
-export async function orgUsage(env: RuntimeEnv, orgId: string, f: typeof fetch = fetch) {
-  const [claude, cloud] = await Promise.all([claudeUsage(env, orgId, f).catch(() => undefined), sandboxUsage(env, orgId, f).catch(() => undefined)]);
+export async function orgUsage(env: RuntimeEnv, orgId: string, f: typeof fetch = fetch, claudeOrg = orgId) {
+  const [claude, cloud] = await Promise.all([claudeUsage(env, claudeOrg, f).catch(() => undefined), sandboxUsage(env, orgId, f).catch(() => undefined)]);
   return { ...(claude ? { claude } : {}), ...(cloud ? { cloud } : {}) };
 }
 
@@ -225,7 +226,11 @@ appRoutes.get(`${A}/github/repos`, session, member, async (c) => c.json(await gi
 appRoutes.get(`${A}/snapshot`, session, member, async (c) => c.json(await snapshotStatus(renv(c), org(c))));
 // "Prepare Boat": nothing to build for a cloud org (Dorks' snapshot is shared to the team's Boat), so the status is the answer.
 appRoutes.post(`${A}/snapshot/build`, session, member, async (c) => c.json(await snapshotStatus(renv(c), org(c))));
-appRoutes.get(`${A}/usage`, session, member, async (c) => c.json(await memo(`usage|${org(c)}`, () => orgUsage(renv(c), org(c)))));
+// Claude's windows are those of the subscription the reader's sessions use: the team's or their own (src/runtime/agentAccounts.ts).
+appRoutes.get(`${A}/usage`, session, member, async (c) => {
+  const claudeOrg = (await credentialOrg(renv(c), org(c), c.get("userId"), "claude")) ?? org(c);
+  return c.json(await memo(`usage|${org(c)}|${claudeOrg}`, () => orgUsage(renv(c), org(c), fetch, claudeOrg)));
+});
 
 /** The org's session :id (another org's is the same 404 as none). */
 async function sessionOf(c: Context<REnv>): Promise<SessionRow | null> {

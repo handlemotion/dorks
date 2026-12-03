@@ -12,6 +12,7 @@ import { fail } from "../util";
 import { AGY_SLUG, antigravityModels } from "./antigravity";
 import { codexModels } from "./codex";
 import { codexChoice, CodexError } from "./codexAuth.ts";
+import { credentialOrg } from "./agentAccounts";
 
 /** What the bridge runs when no Codex model is named (handlemotion/dorks services/models.ts CODEX_DEFAULT_MODEL). */
 const CODEX_DEFAULT_MODEL = "gpt-6-sol";
@@ -165,7 +166,9 @@ api.post("/dorks", async (c) => {
   if (provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
     return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud sessions yet" : "provider must be claude, antigravity, codex or devin");
   if (provider === "devin") {
-    if ((await personalOwner(renv(c), c.req.param("orgId")!)) !== c.get("userId")) return fail(403, "forbidden", "Use Devin from your personal workspace.");
+    // Devin's login is one person's: a team session uses its starter's (src/runtime/agentAccounts.ts); a personal workspace, its owner's.
+    const owner = await personalOwner(renv(c), c.req.param("orgId")!);
+    if (owner && owner !== c.get("userId")) return fail(403, "forbidden", "Use Devin from your own workspace.");
     try {
       claudeChoice([], b.model, b.effort);
     } catch (e) {
@@ -175,14 +178,14 @@ api.post("/dorks", async (c) => {
   }
   if (provider === "antigravity" && b.model != null && b.model !== "") {
     if (typeof b.model !== "string" || !AGY_SLUG.test(b.model)) return fail(400, "invalid", "an Antigravity model is a slug from agy models");
-    const offered = await antigravityModels(renv(c), c.req.param("orgId")!);
+    const offered = await antigravityModels(renv(c), (await credentialOrg(renv(c), c.req.param("orgId")!, c.get("userId"), "antigravity")) ?? c.req.param("orgId")!);
     if (offered.length && !offered.some((m) => m.model === b.model)) return fail(400, "invalid", `${b.model} is not offered by Antigravity`);
   }
   // Codex: a model the ChatGPT plan offers (any well-formed one before its list is known) and one of its efforts; none is Codex's default.
   let codex: { model: string; effort: string } | null = null;
   if (provider === "codex") {
     try {
-      codex = codexChoice(await codexModels(renv(c), c.req.param("orgId")!), b.model, b.effort);
+      codex = codexChoice(await codexModels(renv(c), (await credentialOrg(renv(c), c.req.param("orgId")!, c.get("userId"), "codex")) ?? c.req.param("orgId")!), b.model, b.effort);
     } catch (e) {
       if (e instanceof CodexError) return fail(400, "invalid", e.message);
       throw e;
@@ -207,6 +210,7 @@ api.post("/dorks", async (c) => {
       setup: b.setup === true,
       by: by(c),
       local: macId ? { macId } : null,
+      accountUser: c.get("userId"),
     });
     return c.json({ id });
   } catch (e) {
@@ -441,13 +445,13 @@ api.post("/dorks/:id/model", async (c) => {
     if (row.provider === "codex") {
       // An effort on Codex's default model names the model that default runs (the one Codex confirmed, else its default).
       const named = b.model || (b.effort ? (row.model ?? row.agent_model ?? CODEX_DEFAULT_MODEL) : b.model);
-      const pair = codexChoice(offered.length ? offered : await codexModels(env, row.org_id), named, b.effort);
+      const pair = codexChoice(offered.length ? offered : await codexModels(env, (await credentialOrg(env, row.org_id, row.account_user_id ?? null, "codex")) ?? row.org_id), named, b.effort);
       next = { model: pair?.model ?? null, effort: pair?.effort ?? null, fast: 0 };
     } else if (row.provider === "antigravity") {
       const m = b.model;
       if (m !== undefined && m !== null && m !== "") {
         if (typeof m !== "string" || !AGY_SLUG.test(m)) return fail(400, "invalid", "an Antigravity model is a slug from agy models");
-        const choices = offered.length ? offered : await antigravityModels(env, row.org_id);
+        const choices = offered.length ? offered : await antigravityModels(env, (await credentialOrg(env, row.org_id, row.account_user_id ?? null, "antigravity")) ?? row.org_id);
         if (choices.length && !choices.some((x) => x.model === m)) return fail(400, "invalid", `${m} is not offered by Antigravity`);
       }
       next = { model: (m as string) || null, effort: null, fast: 0 };

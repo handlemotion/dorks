@@ -61,7 +61,17 @@ export interface SignInView {
   remote?: true;
 }
 
-type Row = { org_id: string; attempt: string; state: SignInState; provider: string | null; sandbox_id: string | null; url: string | null; error: string | null; started_at: number };
+type Row = {
+  org_id: string;
+  attempt: string;
+  state: SignInState;
+  provider: string | null;
+  sandbox_id: string | null;
+  url: string | null;
+  error: string | null;
+  started_at: number;
+  boat_org?: string | null;
+};
 
 const rowOf = (env: RuntimeEnv, orgId: string) => env.DB.prepare("select * from codex_sign_ins where org_id = ?").bind(orgId).first<Row>();
 
@@ -218,10 +228,10 @@ async function boatFor(env: RuntimeEnv, orgId: string, provider?: "teams" | "clo
 }
 
 /** Deletes an attempt's sandbox (best effort: Boat's lifetime limit removes it anyway). */
-async function dropSandbox(env: RuntimeEnv, orgId: string, r: Pick<Row, "sandbox_id" | "provider">) {
+async function dropSandbox(env: RuntimeEnv, orgId: string, r: Pick<Row, "sandbox_id" | "provider" | "boat_org">) {
   if (!r.sandbox_id) return;
   try {
-    const boat = await boatFor(env, orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
+    const boat = await boatFor(env, r.boat_org ?? orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
     await boat.driver.deleteSandbox(r.sandbox_id);
   } catch (e) {
     console.error("codex: could not delete the sign-in sandbox", messageOf(e));
@@ -236,7 +246,7 @@ const fail = async (env: RuntimeEnv, orgId: string, attempt: string, error: stri
  * The Sign in button (POST /api/codex/sign-in): a sandbox runs Codex's sign-in and the view carries OpenAI's link. One sign-in per
  * org: one already waiting is returned as it is. Takes as long as the sandbox needs to start (seconds to a minute).
  */
-export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string): Promise<SignInView | null> {
+export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string, boatOrg = orgId): Promise<SignInView | null> {
   if (await getSecret(env, orgId, CODEX_AUTH)) return null;
   const now = Date.now();
   const current = await rowOf(env, orgId);
@@ -246,23 +256,25 @@ export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string
   // Claimed with a compare-and-set on the attempt seen, so two presses start one sandbox.
   const claim = current
     ? await env.DB.prepare(
-        "update codex_sign_ins set attempt = ?, state = 'installing', provider = null, sandbox_id = null, url = null, error = null, started_by = ?, started_at = ? where org_id = ? and attempt = ?",
+        "update codex_sign_ins set attempt = ?, state = 'installing', provider = null, sandbox_id = null, url = null, error = null, started_by = ?, started_at = ?, boat_org = ? where org_id = ? and attempt = ?",
       )
-        .bind(attempt, userId, now, orgId, current.attempt)
+        .bind(attempt, userId, now, boatOrg, orgId, current.attempt)
         .run()
-    : await env.DB.prepare("insert or ignore into codex_sign_ins (org_id, attempt, state, started_by, started_at) values (?, ?, 'installing', ?, ?)").bind(orgId, attempt, userId, now).run();
+    : await env.DB.prepare("insert or ignore into codex_sign_ins (org_id, attempt, state, started_by, started_at, boat_org) values (?, ?, 'installing', ?, ?, ?)")
+        .bind(orgId, attempt, userId, now, boatOrg)
+        .run();
   if (claim.meta.changes !== 1) return viewOf(await rowOf(env, orgId));
   if (current) await dropSandbox(env, orgId, current);
 
   try {
-    const boat = await boatFor(env, orgId);
+    const boat = await boatFor(env, boatOrg);
     if (!boat.base) throw new CodexError(409, "not_configured", boat.provider === "cloud" ? "Cloud sandboxes are not configured on this server (CLOUD_BOAT_SNAPSHOT)." : NO_BASE);
     if (boat.provider === "cloud") {
-      const g = await grantSandbox(env, orgId);
+      const g = await grantSandbox(env, boatOrg);
       if (!g.ok) throw new CodexError(409, g.code, g.message);
     }
     const { id } = await boat.driver.createBuildSandbox({ name: "dorks-codex-sign-in", label: orgId, labelKey: "dorks-codex-sign-in", key: `dorks-codex-${attempt}`, from: boat.base });
-    if (boat.provider === "cloud") await recordCloudSandboxes(env, orgId, [id]);
+    if (boat.provider === "cloud") await recordCloudSandboxes(env, boatOrg, [id]);
     const kept = await env.DB.prepare("update codex_sign_ins set sandbox_id = ?, provider = ? where org_id = ? and attempt = ?").bind(id, boat.provider, orgId, attempt).run();
     if (kept.meta.changes !== 1) {
       await boat.driver.deleteSandbox(id).catch(() => {});
@@ -302,7 +314,7 @@ export async function finishSignIn(env: RuntimeEnv, orgId: string, userId: strin
   if (!r || r.state !== "signing_in" || !r.url || !r.sandbox_id || Date.now() - r.started_at > SIGN_IN_TTL_MS)
     throw new CodexError(409, "invalid", "No ChatGPT sign-in is waiting. Press Sign in again.");
   const callback = checkCallback(r.url, pasted);
-  const boat = await boatFor(env, orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
+  const boat = await boatFor(env, r.boat_org ?? orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
   const sandbox = r.sandbox_id;
   let saved: string;
   try {

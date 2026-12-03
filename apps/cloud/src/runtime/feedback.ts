@@ -3,6 +3,7 @@ import { GithubAppError, mintRepoToken, type GithubAppEnv } from "../github/app"
 import type { RuntimeEnv } from "./env";
 import type { SessionRow } from "./lifecycle";
 import { getSecret, secretNames } from "./secrets";
+import { ownSignInValues } from "./agentAccounts";
 
 // `feedback`: a cloud session's feedback_send (handlemotion/dorks docs/feedback.md). The agent reports a problem with Dorks itself, and
 // this files it as an issue in the Dorks repository as the Dorks GitHub App (dorks-agents[bot]), with a token narrowed to that one
@@ -25,8 +26,8 @@ export class FeedbackError extends Error {
 type FeedbackEnv = RuntimeEnv & GithubAppEnv & { DORKS_FEEDBACK_REPO?: string };
 
 /** The org's secret values, longest first, replaced before anything leaves. */
-async function orgScrubber(env: RuntimeEnv, orgId: string): Promise<(s: string) => string> {
-  const values: string[] = [];
+async function orgScrubber(env: RuntimeEnv, orgId: string, own: string[]): Promise<(s: string) => string> {
+  const values: string[] = own.filter((v) => v.length >= MIN_SECRET);
   for (const { name } of await secretNames(env, orgId)) {
     const v = await getSecret(env, orgId, name).catch(() => undefined);
     if (v && v.length >= MIN_SECRET) values.push(v);
@@ -49,7 +50,7 @@ export async function feedbackOp(env: FeedbackEnv, s: SessionRow, args: Record<s
   const row = await env.DB.prepare("select provider, mode, model, agent_model from runtime_sessions where id = ?")
     .bind(s.id)
     .first<{ provider: string; mode: string | null; model: string | null; agent_model: string | null }>();
-  const issue = feedbackIssue(scrubFeedback(parsed.data, await orgScrubber(env, s.org_id)), {
+  const issue = feedbackIssue(scrubFeedback(parsed.data, await orgScrubber(env, s.org_id, await ownSignInValues(env, s.org_id, s.account_user_id))), {
     via: "dork",
     provider: row?.provider ?? s.provider,
     model: row?.agent_model ?? row?.model ?? undefined,

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CheckIcon, CopyIcon, LoaderCircleIcon } from 'lucide-react'
 import { useDorksClient } from '@dorks/client/react'
-import type { Settings } from '@dorks/client'
+import type { AccountScope, Settings } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { Input } from '@dorks/ui/input'
 import { browserOnServer } from '../lib/connection'
@@ -84,8 +84,8 @@ function SignInButton({ label, disabled, onClick, error }: { label: string; disa
   )
 }
 
-/** Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts). */
-export function AntigravitySignIn({ settings, signOut }: { settings: Settings; signOut?: boolean }) {
+/** Antigravity's Google sign-in (dorks-cloud src/runtime/antigravity.ts); `account="personal"`: the reader's own, from a team. */
+export function AntigravitySignIn({ settings, signOut, account }: { settings: Settings; signOut?: boolean; account?: AccountScope }) {
   const { actions } = useDorksClient()
   return (
     <CliSignIn
@@ -94,9 +94,9 @@ export function AntigravitySignIn({ settings, signOut }: { settings: Settings; s
       label="Sign in with Google"
       installing="Getting the Antigravity CLI…"
       remoteStarting="Starting the Google sign-in…"
-      start={actions.signInAntigravity}
-      finish={actions.finishAntigravitySignIn}
-      onSignOut={signOut ? () => actions.updateSettings({ antigravityToken: '' }) : undefined}
+      start={() => actions.signInAntigravity(account)}
+      finish={(url) => actions.finishAntigravitySignIn(url, account)}
+      onSignOut={signOut ? () => actions.updateSettings({ antigravityToken: '' }, account) : undefined}
     />
   )
 }
@@ -106,7 +106,7 @@ export function AntigravitySignIn({ settings, signOut }: { settings: Settings; s
  * computer gets OpenAI's page, which redirects to Codex's localhost listener and finishes by itself. Any other browser (a phone, a
  * preview, another computer) cannot load that redirect, so it gets OpenAI's device code instead: a link and a code to type there.
  */
-export function CodexSignIn({ settings, signOut }: { settings: Settings; signOut?: boolean }) {
+export function CodexSignIn({ settings, signOut, account }: { settings: Settings; signOut?: boolean; account?: AccountScope }) {
   const { actions } = useDorksClient()
   const view = settings.codexSignIn
   if (!settings.codexAccount && view?.state === 'signing_in' && view.url && view.userCode) return <DeviceCode url={view.url} code={view.userCode} />
@@ -115,10 +115,10 @@ export function CodexSignIn({ settings, signOut }: { settings: Settings; signOut
       signedIn={!!settings.codexAccount}
       view={view}
       label="Sign in with ChatGPT"
-      start={() => actions.signInCodex({ device: !browserOnServer() })}
-      finish={actions.finishCodexSignIn}
-      otherComputer={() => actions.signInCodex({ device: true })}
-      onSignOut={signOut ? actions.signOutCodex : undefined}
+      start={() => actions.signInCodex({ device: !browserOnServer() }, account)}
+      finish={(url) => actions.finishCodexSignIn(url, account)}
+      otherComputer={() => actions.signInCodex({ device: true }, account)}
+      onSignOut={signOut ? () => actions.signOutCodex(account) : undefined}
     />
   )
 }

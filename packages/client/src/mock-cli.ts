@@ -1,7 +1,8 @@
 // Runs the mock UI server: `pnpm --filter @dorks/client mock` (Node 24 runs the TypeScript directly).
 // Env: MOCK_PORT (default 4747), MOCK_TOKEN (default "mock-owner-token"), MOCK_CONFIGURED=1 to skip onboarding, MOCK_TICK ms, MOCK_CLOUD=1 to start signed in to the fake Dorks Cloud, MOCK_BOAT_OAUTH=1 for a Teams org's Sign in with Boat,
 // MOCK_VERIFICATION=ok|near|paused for production-like testing's usage this month on the fake Teams orgs,
-// MOCK_ORG_RUNTIME='{"url","token","orgId"}' to list a team the Worker runs, live from real s2 (mock-cloud.ts).
+// MOCK_ORG_RUNTIME='{"url","token","orgId"}' to list a team the Worker runs, live from real s2 (mock-cloud.ts), MOCK_TEAM=1 to answer as a
+// member of a Dorks Teams org (Settings › Connections' team and own subscriptions).
 import { startMockServer } from "./mock-server.ts";
 import type { MockVerificationUsage } from "./mock-cloud.ts";
 
@@ -14,6 +15,7 @@ const server = await startMockServer({
   boatOAuth: process.env.MOCK_BOAT_OAUTH === "1",
   verificationUsage: process.env.MOCK_VERIFICATION as MockVerificationUsage | undefined,
   orgRuntime: process.env.MOCK_ORG_RUNTIME ? JSON.parse(process.env.MOCK_ORG_RUNTIME) : undefined,
+  ...(process.env.MOCK_TEAM === "1" ? { me: { kind: "member" as const, role: "member" as const, plan: "teams" as const, org: "org-team", serverOrg: "org-team" } } : {}),
 });
 // One JSON line, the same shape as the real server's ready line, so a supervisor can read either.
 console.log(JSON.stringify({ ready: true, ui: server.url, mock: true }));

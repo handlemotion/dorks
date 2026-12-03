@@ -17,6 +17,7 @@ import { getSession, type SessionRow } from "./lifecycle";
 import { buildVarValues } from "./builds";
 import { mcpServerConfigs } from "./mcp";
 import { getSecret, secretNames } from "./secrets";
+import { ownSignInValues } from "./agentAccounts";
 
 export const DEBUG_ID_TTL_MS = 24 * 60 * 60_000;
 const DEBUG_ID = /^dbg_[0-9a-f]{32}$/;
@@ -117,6 +118,8 @@ async function secretValues(env: RuntimeEnv, s: Row, boatKey: string | undefined
     const v = await quiet(getSecret(env, s.org_id, name), undefined);
     if (v) out.push(v);
   }
+  // The sign-ins of the member the session runs for, when it uses their own subscriptions (src/runtime/agentAccounts.ts).
+  out.push(...(await quiet(ownSignInValues(env, s.org_id, s.account_user_id), [])));
   if (s.build_id) out.push(...Object.values(await quiet(buildVarValues(env, s.org_id, s.build_id), {} as Record<string, string>)));
   for (const m of await quiet(mcpServerConfigs(env, s.org_id), [])) out.push(...Object.values("headers" in m ? m.headers : m.env));
   if (env.BRIDGE_SECRET_KEY) out.push(await bridgeSecret(env.BRIDGE_SECRET_KEY, s.id));

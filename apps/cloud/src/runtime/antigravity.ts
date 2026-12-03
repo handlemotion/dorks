@@ -1,14 +1,14 @@
 // Antigravity (Google's agy CLI) for cloud workspaces: the Mac's one-button Google sign-in (handlemotion/dorks apps/server
 // services/antigravitySignIn.ts) adapted to the Worker, which cannot run agy. A Google sign-in is one person's Antigravity
-// entitlement, which Antigravity's terms do not let anyone share or pool: it is offered only in a personal workspace, sealed as that
-// workspace's secret, and handed only to that person's Antigravity sessions. A team runs Antigravity on a Gemini API key
-// (GEMINI_API_KEY) instead. As on the Mac, Dorks never handles Google's OAuth itself or calls Google with the token; only the
+// entitlement, which Antigravity's terms do not let anyone share or pool: it is sealed in that person's personal workspace and handed
+// only to the Antigravity sessions they start, there or in a team (src/runtime/agentAccounts.ts). A team's Gemini API key
+// (GEMINI_API_KEY) serves members without one. As on the Mac, Dorks never handles Google's OAuth itself or calls Google with the token; only the
 // unmodified agy reads it: agy's own sign-in (`agy acp`'s `authenticate`) runs in a short-lived Boat sandbox from the org's base snapshot (it has
 // agy), with the browser opener stubbed so the consent link lands in a file. agy's OAuth client only redirects to a localhost
 // port (Google's installed-app rule), so a callback on dorks.build is not possible: the person's browser ends on a page that
 // cannot load, and they paste its address (the Mac's "Other computer" path, `remote: true` in the view). The Worker relays it to
-// agy's listener inside the sandbox, reads agy's token file and seals it as the org secret ANTIGRAVITY_OAUTH_TOKEN, which every
-// Antigravity session's bridge gets in configure (handlemotion/dorks infra/bridge/src/antigravity.ts, which runs `agy acp`). It also lists the models
+// agy's listener inside the sandbox, reads agy's token file and seals it as the org secret ANTIGRAVITY_OAUTH_TOKEN, which the bridge of each
+// Antigravity session that person starts gets in configure (handlemotion/dorks infra/bridge/src/antigravity.ts, which runs `agy acp`). It also lists the models
 // the account offers (`agy models`), then deletes the sandbox. A sign-in left waiting is removed by the minute cron.
 import { recordCloudSandboxes } from "../cloud-credit/accounts";
 import { personalOwner } from "../github/member";
@@ -25,7 +25,7 @@ export const ANTIGRAVITY_TOKEN = "ANTIGRAVITY_OAUTH_TOKEN";
 export const GEMINI_API_KEY = "GEMINI_API_KEY";
 /** Org secrets that sign agy in: a personal workspace's Google sign-in (agy's token file), or a Gemini API key (the bridge picks). */
 export const ANTIGRAVITY_SECRETS = [ANTIGRAVITY_TOKEN, GEMINI_API_KEY] as const;
-const PERSONAL_ONLY = "Sign in to Antigravity from your personal workspace: a Google sign-in is one person's and cannot serve a team. A team uses a Gemini API key (GEMINI_API_KEY).";
+const PERSONAL_ONLY = "Sign in to Antigravity under Your subscriptions in Settings › Connections: a Google sign-in is one person's and cannot serve a team.";
 
 /** How long a sign-in may wait for the person to approve (agy's own limit on the Mac is 15 minutes). */
 export const SIGN_IN_TTL_MS = 15 * 60_000;
@@ -44,7 +44,17 @@ export interface SignInView {
   remote?: true;
 }
 
-type Row = { org_id: string; attempt: string; state: SignInState; provider: string | null; sandbox_id: string | null; url: string | null; error: string | null; started_at: number };
+type Row = {
+  org_id: string;
+  attempt: string;
+  state: SignInState;
+  provider: string | null;
+  sandbox_id: string | null;
+  url: string | null;
+  error: string | null;
+  started_at: number;
+  boat_org?: string | null;
+};
 
 const rowOf = (env: RuntimeEnv, orgId: string) => env.DB.prepare("select * from antigravity_sign_ins where org_id = ?").bind(orgId).first<Row>();
 
@@ -128,10 +138,10 @@ async function boatFor(env: RuntimeEnv, orgId: string, provider?: "teams" | "clo
 }
 
 /** Deletes an attempt's sandbox (best effort: Boat's lifetime limit removes it anyway). */
-async function dropSandbox(env: RuntimeEnv, orgId: string, r: Pick<Row, "sandbox_id" | "provider">) {
+async function dropSandbox(env: RuntimeEnv, orgId: string, r: Pick<Row, "sandbox_id" | "provider" | "boat_org">) {
   if (!r.sandbox_id) return;
   try {
-    const boat = await boatFor(env, orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
+    const boat = await boatFor(env, r.boat_org ?? orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
     await boat.driver.deleteSandbox(r.sandbox_id);
   } catch (e) {
     console.error("antigravity: could not delete the sign-in sandbox", messageOf(e));
@@ -146,7 +156,7 @@ const fail = async (env: RuntimeEnv, orgId: string, attempt: string, error: stri
  * The Sign in button (POST /api/antigravity/sign-in): a sandbox runs agy's sign-in and the view carries Google's link. One sign-in
  * per org: one already waiting is returned as it is. Takes as long as the sandbox needs to start (seconds to a minute).
  */
-export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string): Promise<SignInView | null> {
+export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string, boatOrg = orgId): Promise<SignInView | null> {
   await ownSignIn(env, orgId, userId);
   if (await getSecret(env, orgId, ANTIGRAVITY_TOKEN)) return null;
   const now = Date.now();
@@ -157,23 +167,25 @@ export async function startSignIn(env: RuntimeEnv, orgId: string, userId: string
   // Claimed with a compare-and-set on the attempt seen, so two presses start one sandbox.
   const claim = current
     ? await env.DB.prepare(
-        "update antigravity_sign_ins set attempt = ?, state = 'installing', provider = null, sandbox_id = null, url = null, error = null, started_by = ?, started_at = ? where org_id = ? and attempt = ?",
+        "update antigravity_sign_ins set attempt = ?, state = 'installing', provider = null, sandbox_id = null, url = null, error = null, started_by = ?, started_at = ?, boat_org = ? where org_id = ? and attempt = ?",
       )
-        .bind(attempt, userId, now, orgId, current.attempt)
+        .bind(attempt, userId, now, boatOrg, orgId, current.attempt)
         .run()
-    : await env.DB.prepare("insert or ignore into antigravity_sign_ins (org_id, attempt, state, started_by, started_at) values (?, ?, 'installing', ?, ?)").bind(orgId, attempt, userId, now).run();
+    : await env.DB.prepare("insert or ignore into antigravity_sign_ins (org_id, attempt, state, started_by, started_at, boat_org) values (?, ?, 'installing', ?, ?, ?)")
+        .bind(orgId, attempt, userId, now, boatOrg)
+        .run();
   if (claim.meta.changes !== 1) return viewOf(await rowOf(env, orgId));
   if (current) await dropSandbox(env, orgId, current);
 
   try {
-    const boat = await boatFor(env, orgId);
+    const boat = await boatFor(env, boatOrg);
     if (!boat.base) throw new AntigravityError(409, "not_configured", boat.provider === "cloud" ? "Cloud sandboxes are not configured on this server (CLOUD_BOAT_SNAPSHOT)." : NO_BASE);
     if (boat.provider === "cloud") {
-      const g = await grantSandbox(env, orgId);
+      const g = await grantSandbox(env, boatOrg);
       if (!g.ok) throw new AntigravityError(409, g.code, g.message);
     }
     const { id } = await boat.driver.createBuildSandbox({ name: "dorks-antigravity-sign-in", label: orgId, labelKey: "dorks-agy-sign-in", key: `dorks-agy-${attempt}`, from: boat.base });
-    if (boat.provider === "cloud") await recordCloudSandboxes(env, orgId, [id]);
+    if (boat.provider === "cloud") await recordCloudSandboxes(env, boatOrg, [id]);
     const kept = await env.DB.prepare("update antigravity_sign_ins set sandbox_id = ?, provider = ? where org_id = ? and attempt = ?").bind(id, boat.provider, orgId, attempt).run();
     if (kept.meta.changes !== 1) {
       await boat.driver.deleteSandbox(id).catch(() => {});
@@ -213,7 +225,7 @@ export async function finishSignIn(env: RuntimeEnv, orgId: string, userId: strin
   if (!r || r.state !== "signing_in" || !r.url || !r.sandbox_id || Date.now() - r.started_at > SIGN_IN_TTL_MS)
     throw new AntigravityError(409, "invalid", "No Google sign-in is waiting. Press Sign in again.");
   const callback = checkCallback(r.url, pasted);
-  const boat = await boatFor(env, orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
+  const boat = await boatFor(env, r.boat_org ?? orgId, (r.provider as "teams" | "cloud" | null) ?? undefined);
   const sandbox = r.sandbox_id;
   let token: string;
   try {

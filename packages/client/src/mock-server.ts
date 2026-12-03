@@ -399,6 +399,30 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     claudeModels: MOCK_MODELS,
   };
 
+  // A teammate on a Dorks Teams org's server (mock-cloud.ts): the team's subscriptions, theirs, and which one their sessions use.
+  if (opts.me?.kind === "member" && opts.me.plan === "teams")
+    settings.accounts = {
+      team: { claudeToken: true, codexAccount: { email: "team@example.com", plan: "team" }, codexSignIn: null },
+      own: { claudeToken: false, codexAccount: null, codexSignIn: { state: "signed_out" }, antigravityToken: false, antigravitySignIn: { state: "signed_out" }, devinReady: false },
+      use: { claude: "shared", codex: "shared" },
+    };
+  /** The agent fields a team member's sessions use, from `accounts` (dorks-cloud src/runtime/settings.ts teamAgents). */
+  const syncAccounts = () => {
+    const a = settings.accounts;
+    if (!a) return;
+    const codex = a.use.codex === "personal" ? a.own : a.team;
+    Object.assign(settings, {
+      claudeToken: (a.use.claude === "personal" ? a.own : a.team).claudeToken,
+      codexAccount: codex.codexAccount,
+      codexSignIn: codex.codexSignIn,
+      devinReady: a.own.devinReady,
+      antigravityToken: a.own.antigravityToken,
+      antigravityReady: a.own.antigravityToken,
+      antigravitySignIn: a.own.antigravitySignIn,
+    });
+  };
+  syncAccounts();
+
   const broadcast = (m: Record<string, unknown>) => {
     for (const r of live) r.write(`data: ${JSON.stringify(m)}\n\n`);
   };
@@ -1402,7 +1426,20 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   };
 
   /** Applies a settings PUT; returns an error message when the body is rejected. */
-  const saveSettings = (body: Record<string, unknown>): string | null => {
+  const saveSettings = (body: Record<string, unknown>, account?: string | null): string | null => {
+    const a = settings.accounts;
+    // A team member's own subscriptions (?account=personal).
+    if (a && account === "personal") {
+      if (typeof body.claudeToken === "string") a.own.claudeToken = body.claudeToken !== "";
+      if (typeof body.devinCredentials === "string") a.own.devinReady = !!body.devinCredentials.trim();
+      if (typeof body.antigravityToken === "string") {
+        a.own.antigravityToken = body.antigravityToken !== "";
+        a.own.antigravitySignIn = a.own.antigravityToken ? null : { state: "signed_out" };
+      }
+      syncAccounts();
+      return null;
+    }
+    if (a && typeof body.claudeToken === "string") a.team.claudeToken = body.claudeToken !== "";
     if (typeof body.devinCredentials === "string") settings.devinReady = !!body.devinCredentials.trim();
     if (typeof body.antigravityToken === "string") {
       settings.antigravityToken = settings.antigravityReady = body.antigravityToken !== "";
@@ -1416,6 +1453,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (typeof body.boatKey === "string") settings.boatSignIn = body.boatKey ? null : { state: "signed_out" };
     for (const k of ["boatOrg", "baseSnapshotId"] as const) if (typeof body[k] === "string") settings[k] = body[k] || null;
     savePreferences(body);
+    syncAccounts();
     return null;
   };
 
@@ -1438,9 +1476,20 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ["POST /api/dorks", createDork],
     ["GET /api/settings", ({ res }) => json(res, 200, settings)],
     [
-      "PUT /api/settings",
+      "PUT /api/agent-accounts",
       ({ body, res }) => {
-        const error = saveSettings(body);
+        const a = settings.accounts;
+        if (!a) return fail(res, "invalid", "A personal workspace uses its own connections");
+        for (const k of ["claude", "codex"] as const) if (body[k] === "shared" || body[k] === "personal") a.use[k] = body[k];
+        syncAccounts();
+        broadcast({ t: "settings" });
+        return json(res, 200, {});
+      },
+    ],
+    [
+      "PUT /api/settings",
+      ({ body, res, url }) => {
+        const error = saveSettings(body, url.searchParams.get("account"));
         if (error) return fail(res, "invalid", error);
         broadcast({ t: "settings" });
         // Like apps/server: a new Boat key starts the base-snapshot build when there is no snapshot yet.

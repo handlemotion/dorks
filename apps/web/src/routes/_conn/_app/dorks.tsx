@@ -256,16 +256,12 @@ function useNewSessionModel(local: boolean, claudeReady: boolean, codexReady: bo
 
 /** Above the box: how to connect the agent picked, when another one is connected (with none, the setup checklist asks). */
 function AgentNotice({ provider }: { provider: AgentProvider }) {
-  // A team has no Google sign-in for Antigravity (it is one person's): it runs on a Gemini API key.
-  const personal = useSettings()?.antigravityAvailable !== false
   return (
     <p className="mx-5 mb-2 text-sm text-destructive" role="status">
       {provider === 'devin' ? (
         <Link to="/settings/$page" params={{ page: 'connections' }} className="font-medium underline underline-offset-4">
           Connect Devin in Settings
         </Link>
-      ) : provider === 'antigravity' && !personal ? (
-        <>A team runs Antigravity on a Gemini API key: add it as the GEMINI_API_KEY variable. A Google sign-in works in your personal workspace.</>
       ) : provider === 'antigravity' ? (
         <>
           <Link to="/settings/$page" params={{ page: 'connections' }} className="font-medium underline underline-offset-4">
@@ -276,7 +272,7 @@ function AgentNotice({ provider }: { provider: AgentProvider }) {
       ) : (
         <>
           Add a{' '}
-          <Link to="/settings" className="font-medium underline underline-offset-4">
+          <Link to="/settings/$page" params={{ page: 'connections' }} className="font-medium underline underline-offset-4">
             Claude token in settings
           </Link>{' '}
           to use Claude Code.
