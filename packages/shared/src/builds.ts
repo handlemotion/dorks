@@ -112,6 +112,18 @@ export const buildVerification = z.object({
 });
 export type BuildVerification = z.infer<typeof buildVerification>;
 
+/** An agent's observation of behavior it exercised in the running candidate. */
+export const verificationObservation = z.object({
+  expected: z.string().trim().min(1).max(500),
+  observed: z.string().trim().min(1).max(1000),
+  evidence: z.string().trim().min(1).max(500),
+  outcome: z.enum(["passed", "failed", "blocked"]),
+});
+export type VerificationObservation = z.infer<typeof verificationObservation>;
+export const verificationObservations = z.array(verificationObservation).min(1).max(12);
+
+export const candidateVerificationStages = ["Environment", "Build", "Migrations", "Server", "Verification"] as const;
+
 /** A step of a Verification A/B run as the chat shows it: what it does, where it is, one short line of detail. */
 export const verificationStep = z.object({
   label: z.string().min(1).max(120),
@@ -130,6 +142,7 @@ export const verificationRun = z.object({
   id: z.string(),
   status: z.enum(["running", "done", "failed"]),
   baseSha: z.string(),
+  observations: verificationObservations.optional(),
   headSha: z.string(),
   /** Head was the working tree with uncommitted changes: compared, no check posted. */
   draft: z.boolean().optional(),

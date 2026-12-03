@@ -25,6 +25,7 @@ import { NO_BASE, teamBase } from "./baseSnapshot";
 import { BoatAuthError, teamBoatFetch, teamBoatKey } from "./boatAuth";
 import { forgetImage, runBuildMessage, type BuildMessage } from "./buildRuns";
 import { dropBranch, ensureBranch } from "../prodlike/store";
+import { dropCandidateVerificationBranches } from "../prodlike/candidateVerification";
 import { runBuild as runProdlikeBuild, type ProdlikeMessage } from "../prodlike/setup";
 
 /** What the runtime's Queue carries: a box job, or a build run's next step and a deleted build's image (src/runtime/buildRuns.ts). */
@@ -270,6 +271,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
     for (const b of boxes) await box.delete(b);
   }
   if (replaced.length) await env.DB.batch(replaced.map((r) => env.DB.prepare("update runtime_jobs set done_at = ?, error = 'superseded by destroy' where id = ?").bind(Date.now(), r.id)));
+  await dropCandidateVerificationBranches(env, id);
   await dropBranch(env, orgId, id); // its database branch (src/prodlike); throws to retry, like a box Boat could not delete
   const rt = realtimeFromEnv(env);
   if (rt) await rt.deleteSession(orgId, id);
