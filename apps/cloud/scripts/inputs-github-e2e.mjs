@@ -108,6 +108,8 @@ const gh = createServer((req, res) => {
           base: { ref: "main", repo: { default_branch: "main" } },
         });
       }
+      // GitHub slow to answer a read (as right after a PR opens): subscribing must not wait for it.
+      if (req.method === "GET" && path === "/repos/acme/widgets/pulls/15") return void setTimeout(() => json(200, { ...pr12(), number: 15 }), 9_000);
       if (req.method === "PUT" && path === "/repos/acme/widgets/pulls/12/merge") {
         const b = JSON.parse(body || "{}");
         if (b.sha && b.sha !== HEAD) return json(409, { message: "Head branch was modified" });
@@ -527,16 +529,30 @@ async function main() {
   // A chat can start watching a merge without reading the PR panel or receiving another GitHub webhook.
   for (let i = 0; i < 2; i++) await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 13, source: "agent" }), "late subscribe");
   await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 14, source: "agent" }), "historical subscribe");
-  const lateShips = (await asBridge.read(g.streams.commands, { seqNum: 0 })).records
-    .map((r) => JSON.parse(r.body ?? "null"))
-    .filter((b) => b?.t === "note")
-    .flatMap((b) => b.events)
-    .filter((e) => e.type === "ship" && e.ship.number === 13);
+  // subscribe_pr answers once the row is saved; its read of the PR (which starts the card) runs after the answer.
+  const shipsOf13 = async () =>
+    (await asBridge.read(g.streams.commands, { seqNum: 0 })).records
+      .map((r) => JSON.parse(r.body ?? "null"))
+      .filter((b) => b?.t === "note")
+      .flatMap((b) => b.events)
+      .filter((e) => e.type === "ship" && e.ship.number === 13);
+  let lateShips = await shipsOf13();
+  for (let i = 0; i < 40 && !lateShips.length; i++) {
+    await sleep(250);
+    lateShips = await shipsOf13();
+  }
   assert.deepEqual(
     lateShips.map((e) => [e.ship.status, e.ship.sha]),
     [["watching", MERGE]],
   );
   check("Late PR subscription starts one shipping card", { status: lateShips[0].ship.status });
+
+  const slowAt = Date.now();
+  await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 15, source: "auto" }), "subscribe while GitHub is slow");
+  const slowMs = Date.now() - slowAt;
+  assert.ok(slowMs < 3_000, "subscribe_pr waited " + slowMs + " ms on GitHub's read");
+  assert.equal(d1("select count(*) n from runtime_pr_subscriptions where session_id = '" + id + "' and number = 15")[0].n, 1);
+  check("subscribe_pr answers once the subscription is saved, without waiting on GitHub's read of the PR", { ms: slowMs });
 
   // --- deleting the session removes its requests, values and subscriptions
   await rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 9 });

@@ -3,6 +3,7 @@
 // else an installation token and the App's bot. The PRs a session follows (subscribe_pr)
 // turn the App's webhooks about them into notify commands for that session, as apps/server's poller does
 // (handlemotion/dorks docs/autonomy.md).
+import { waitUntil } from "cloudflare:workers";
 import { getGithubBot, GithubAppError, installationFor, mintInstallationToken, userCanPush, type GithubAppEnv } from "../github/app";
 import { gitCommitEnv, memberGrant, memberLogin, ownGrant, personalOwner } from "../github/member";
 import { workspaceRole } from "../teams";
@@ -110,27 +111,36 @@ const prArgs = (a: Record<string, unknown>) => {
   return { repo, number };
 };
 
+/** How long subscribe_pr waits for GitHub to mint the token that proves access: well inside the bridge's 10 s wait (infra/bridge/src/prs.ts). */
+const ACCESS_CHECK_MS = 5_000;
+
 /**
  * subscribe_pr {repo, number, source}: the session follows the PR until it closes (then its subscription stays, ended, with how
  * the PR ended) or the session goes. Only a repository the
  * org's App installation can reach: minting a token for it is the proof (GitHub refuses a repository outside the installation).
+ * It answers once the subscription is recorded; the first read of the PR's state runs after the answer.
  */
 export async function subscribePr(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>) {
   const { repo, number } = prArgs(a);
   try {
-    await mintInstallationToken(env as GithubAppEnv, s.org_id, repo);
+    await mintInstallationToken(env as GithubAppEnv, s.org_id, repo, { signal: AbortSignal.timeout(ACCESS_CHECK_MS) });
   } catch (e) {
     if (e instanceof GithubAppError) throw new GithubOpError("The Dorks GitHub App has no access to " + repo + " for this team: " + e.message);
+    if (e instanceof Error && e.name === "TimeoutError") throw new GithubOpError("GitHub did not answer while checking that the Dorks GitHub App can reach " + repo + ". Subscribe again in a moment.");
     throw e;
   }
   const source = a.source === "agent" || a.source === "user" ? a.source : "auto";
   await env.DB.prepare("insert into runtime_pr_subscriptions (session_id, org_id, repo, number, source, created_at) values (?, ?, ?, ?, ?, ?) on conflict do nothing")
     .bind(s.id, s.org_id, repo, number, source, Date.now())
     .run();
-  // The merge webhook may have arrived before this subscription. Read the current state without making the follow depend on GitHub's read budget.
-  await refreshPr(env, s.org_id, repo, number).catch((e) => {
-    console.error("pr subscribe: could not read " + repo + "#" + number, e instanceof Error ? e.message : e);
-  });
+  // The merge webhook may have arrived before this subscription. Read the current state after answering: those reads go through the
+  // installation's gate (a token mint, then up to 10 s per read), so waiting on them could outlast the bridge's wait while the
+  // subscription itself is already saved. The recorded state reaches the bridge as a `subscriptions` feed update (prStore.ts).
+  waitUntil(
+    refreshPr(env, s.org_id, repo, number).catch((e) => {
+      console.error("pr subscribe: could not read " + repo + "#" + number, e instanceof Error ? e.message : e);
+    }),
+  );
   return {};
 }
 
