@@ -1,5 +1,15 @@
 # @dorks/desktop
 
+## 0.35.1
+
+### Patch Changes
+
+- [#638](https://github.com/handlemotion/dorks/pull/638) [`4131be6`](https://github.com/handlemotion/dorks/commit/4131be6fbafbc306568e1aaafba356fabbdb7ce6) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The iPhone chat composer stays above the keyboard instead of hiding behind it.
+
+- [#632](https://github.com/handlemotion/dorks/pull/632) [`93d24f2`](https://github.com/handlemotion/dorks/commit/93d24f24369b1060f71c2a1de8d4b2978999429c) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, the session list draws nearby rows first, and chats fetch recent messages while the conversation opens. Older messages draw in smaller batches as you scroll.
+
+- [#636](https://github.com/handlemotion/dorks/pull/636) [`865e95c`](https://github.com/handlemotion/dorks/commit/865e95c45bcecf376b88ddbd450cbb39a70ab6cc) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - On iPhone, chat and pull request tabs share one width, with pull request tabs showing the number and title, and cards inside a collapsed "Worked for" group are no longer cropped at the sides.
+
 ## 0.35.0
 
 ### Minor Changes
