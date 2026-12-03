@@ -383,6 +383,11 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   font-size: 15px;
 }
 
+/* Measure older messages when they are prepended. Otherwise WebKit can expand their placeholder heights during the next swipe. */
+[data-phone-thread] [data-slot='message-scroller-item'] {
+  content-visibility: visible;
+}
+
 /* The phone thread ends at the visible area above the keyboard (phone/viewport.ts sets the height only while a keyboard covers it). The document is pinned so WebKit's reveal scroll has nowhere to go. */
 html[data-phone-thread] {
   position: fixed;
