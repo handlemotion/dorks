@@ -505,11 +505,12 @@ class AnsweredMorph extends Component<AnsweredMorphProps> {
 /**
  * One of the agent's messages: unbubbled markdown with its hover toolbar once it has finished streaming. Every message can be copied
  * and replied to; only a final answer is rated. A long final answer the bridge condensed (yapgate, `condensed`) shows that version
- * first, with a line under it that swaps in the agent's full text and back.
+ * first, with a button in its toolbar that swaps in the agent's full text and back (in a work group, the "Worked for" line holds it).
  */
 function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
   const { onReply } = useReply()
   const group = useContext(GroupAnswerLength)
+  const pauseFollow = useContext(PauseAnswerFollow)
   const [ownFull, setFull] = useState(false)
   const full = group ? group.full : ownFull
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
@@ -528,35 +529,26 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
     )
   return (
     <AnswerRewrite id={block.id} rewritten={Boolean(condensed)} full={full}>
-      <HoverActions text={text} sentAt={block.at ? new Date(block.at) : undefined} rate={block.final} onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}>
+      <HoverActions
+        text={text}
+        sentAt={block.at ? new Date(block.at) : undefined}
+        rate={block.final}
+        onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}
+        length={
+          condensed && !group
+            ? {
+                full,
+                onToggle: () => {
+                  pauseFollow?.()
+                  setFull(!full)
+                },
+              }
+            : undefined
+        }
+      >
         {markdown}
       </HoverActions>
-      {condensed && !group && (
-        <Trace data-testid="answer-length" className="mt-1.5">
-          <AnswerLengthToggle full={full} onToggle={() => setFull(!full)} />
-        </Trace>
-      )}
     </AnswerRewrite>
-  )
-}
-
-/** Swaps a condensed final answer for the agent's full text and back. */
-function AnswerLengthToggle({ full, onToggle }: { full: boolean; onToggle: () => void }) {
-  const pauseFollow = useContext(PauseAnswerFollow)
-  return (
-    <button
-      type="button"
-      aria-expanded={full}
-      onClick={() => {
-        pauseFollow?.()
-        onToggle()
-      }}
-    >
-      <TraceLine className="text-(length:--text-message) select-none in-[button:hover]:text-foreground/65">
-        <TraceTitle>{full ? 'Show short answer' : 'Show full answer'}</TraceTitle>
-        <ChevronRightIcon aria-hidden className={`-ml-1 size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${full ? '-rotate-90' : 'rotate-90'}`} />
-      </TraceLine>
-    </button>
   )
 }
 
