@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { REPO_URL } from "@dorks/release";
 import { getLenis } from "#/lib/lenis";
 import { AppReplica } from "./AppReplica";
-import { APP, CHAPTERS, type Scene, type Section } from "./scene";
+import { APP, CHAPTERS, viewing, type Scene, type Section } from "./scene";
 import "./walkthrough.css";
 
 // The landing page's guided walk: one replica of the app pinned to the screen while the page scrolls past it. Each chapter takes about one screen of scroll and plays its beats on the app. Chapters come in threes, one per part of the app (the
@@ -146,11 +146,14 @@ export function Walkthrough({
   }, []);
 
   const shownView = useRef(-1);
-  const show = useCallback((i: number) => {
-    if (i === shownView.current) return;
-    shownView.current = i;
-    go(i);
-  }, [go]);
+  const show = useCallback(
+    (i: number) => {
+      if (i === shownView.current) return;
+      shownView.current = i;
+      go(i);
+    },
+    [go],
+  );
 
   useEffect(() => {
     const onScroll = () => {
@@ -191,7 +194,17 @@ export function Walkthrough({
     if (control) control.current = { jump };
   });
 
-  const cam = size.w ? place(LAYOUT[section], size.w, size.h, size.wide, section === "end" ? (size.wide ? 72 : 110) : 0) : null;
+  let cam = size.w ? place(LAYOUT[section], size.w, size.h, size.wide, section === "end" ? (size.wide ? 72 : 110) : 0) : null;
+  if (cam && viewing(scene, "ship")) {
+    if (size.wide) {
+      // Frame the sidebar, Nerd chat, and the first 220px of its Sessions panel.
+      cam.scale = Math.min(cam.scale, (size.w - cam.x - 12) / (280 + 440 + 220));
+    } else {
+      // Bring the Nerd's chat into the phone crop, as the app does when details are hidden.
+      cam.scale = Math.min(0.9, size.w / 440);
+      cam.x = -280 * cam.scale;
+    }
+  }
 
   return (
     <section ref={track} id="why" className="wt-track" style={{ height: ((INTRO + TOTAL) * UNIT + 1) * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
@@ -219,21 +232,23 @@ export function Walkthrough({
           return (
             <div key={part} className="wt-copy" data-layout={LAYOUT[part]} data-visible={visible || undefined} inert={!visible} aria-live="polite">
               <ol className="wt-chapters">
-                {CHAPTERS.map((c, i) => c.section === part ? (
-                  <li key={c.id} data-on={i === scene.view || undefined} data-done={i < scene.view || undefined}>
-                    <button type="button" onClick={() => jump(i)} className="wt-chapter-title" aria-current={i === scene.view ? "step" : undefined}>
-                      <span className="wt-chapter-n">{String(i + 1).padStart(2, "0")}</span>
-                      {c.title}
-                    </button>
-                    <div className="wt-chapter-body" inert={i !== scene.view}>
-                      <div>
-                        <p>{c.body}</p>
-                        {"note" in c ? <Note text={c.note} /> : null}
-                        {c.id === "end" ? end : null}
+                {CHAPTERS.map((c, i) =>
+                  c.section === part ? (
+                    <li key={c.id} data-on={i === scene.view || undefined} data-done={i < scene.view || undefined}>
+                      <button type="button" onClick={() => jump(i)} className="wt-chapter-title" aria-current={i === scene.view ? "step" : undefined}>
+                        <span className="wt-chapter-n">{String(i + 1).padStart(2, "0")}</span>
+                        {c.title}
+                      </button>
+                      <div className="wt-chapter-body" inert={i !== scene.view}>
+                        <div>
+                          <p>{c.body}</p>
+                          {"note" in c ? <Note text={c.note} /> : null}
+                          {c.id === "end" ? end : null}
+                        </div>
                       </div>
-                    </div>
-                  </li>
-                ) : null)}
+                    </li>
+                  ) : null,
+                )}
               </ol>
             </div>
           );
