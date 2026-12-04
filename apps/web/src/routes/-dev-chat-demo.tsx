@@ -37,6 +37,18 @@ const demoUsage: Usage = {
 }
 
 const demoBlocks: Block[] = [
+  // An answer with no work before it: no "Worked for" line, so its short/full switch sits in its hover toolbar.
+  { kind: 'user', id: 'u0', text: 'Why do queued messages get lost after a wake?', at: Date.now() - 40 * 60_000 },
+  {
+    kind: 'assistant',
+    id: 'aq0',
+    final: true,
+    condensed: 'The box resumes before the bridge finishes its handshake, so messages flushed in that gap are dropped.',
+    text: 'The box resumes before the bridge finishes its handshake. The reconnect flushes the queue right after the resume, so any message that leaves in that gap reaches a bridge that is not listening yet and is dropped.\n\n- The resume and the handshake race; on a warm box the handshake usually wins, on a cold one it loses.\n- Nothing retries a flushed message, so the loss is silent.\n\nWaiting for the handshake before the flush would close the gap.',
+    streaming: false,
+    at: Date.now() - 39.5 * 60_000,
+  },
+  { kind: 'turn', id: 'tn0', outcome: 'done', finalId: 'aq0', durationMs: 6_000, at: Date.now() - 39.5 * 60_000 },
   {
     kind: 'user',
     id: 'u1',

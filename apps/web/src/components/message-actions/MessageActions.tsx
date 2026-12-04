@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { usePhoneThread } from '../../phone/context'
 import { Tip } from '../Tip'
 import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
@@ -7,7 +8,7 @@ import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
  * A message's hover toolbar, ported from aicss's Message Actions (https://www.aicss.dev/components/message-actions): same behaviour,
  * geometry and motion, its CSS module rewritten as Tailwind on the app's tokens. Where the app's rules differ, the rules win: the
  * app's own Tip tooltip, 12px text, 6px controls, no shadow (the hairline border is the reference's, kept on request). Rate (a final
- * answer only), copy and reply: no reactions, no More menu. `HoverActions` places it on a message, led by its time.
+ * answer only), the short/full switch (a condensed answer outside a work group), copy and reply: no reactions, no More menu. `HoverActions` places it on a message, led by its time.
  */
 
 const BUTTON =
@@ -45,6 +46,7 @@ export function MessageActions({
   onVote,
   onReply,
   lead,
+  length,
 }: {
   /** What Copy puts on the clipboard. */
   text: string
@@ -55,6 +57,8 @@ export function MessageActions({
   onCopy?: (text: string) => void
   onVote?: (vote: Vote) => void
   onReply?: () => void
+  /** A condensed answer's switch between its short version and the agent's full text. */
+  length?: { full: boolean; onToggle: () => void }
 }) {
   const [vote, setVote] = useState<Vote>(null)
   const [copied, setCopied] = useState(false)
@@ -93,6 +97,20 @@ export function MessageActions({
   return (
     <div data-testid="message-actions" className="relative inline-flex items-center gap-0.5 rounded-(--control-radius) border border-border bg-surface p-px">
       {lead && <span className="flex items-center pr-0.5 pl-1.5">{lead}</span>}
+      {length && (
+        <Tip label={length.full ? 'Show short answer' : 'Show full answer'}>
+          <button
+            type="button"
+            data-testid="answer-length"
+            className={BUTTON}
+            aria-label={length.full ? 'Show short answer' : 'Show full answer'}
+            aria-expanded={length.full}
+            onClick={length.onToggle}
+          >
+            {length.full ? <FoldVerticalIcon aria-hidden className={GLYPH} /> : <UnfoldVerticalIcon aria-hidden className={GLYPH} />}
+          </button>
+        </Tip>
+      )}
       {rate && (
         <>
           <Tip label="Good response">
