@@ -57,7 +57,11 @@ function subscribeToDesktopWidth(onChange: () => void) {
 
 export function Landing({ release }: { release: MacRelease | null }) {
   // Unmount the walkthrough on resize so it releases any scroll hold.
-  const desktop = useSyncExternalStore(subscribeToDesktopWidth, () => window.matchMedia(DESKTOP_WALKTHROUGH).matches, () => true);
+  const desktop = useSyncExternalStore(
+    subscribeToDesktopWidth,
+    () => window.matchMedia(DESKTOP_WALKTHROUGH).matches,
+    () => true,
+  );
   return desktop ? <DesktopLanding release={release} /> : null;
 }
 
