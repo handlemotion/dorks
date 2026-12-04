@@ -1,6 +1,6 @@
 /* The landing page's walkthrough (Walkthrough.tsx) and its replica of the app (AppReplica.tsx). The replica's tokens are the app's light
    theme (packages/ui/src/theme.css): Geist, 13px UI and 14px conversation, #737373 muted text, 6% hairlines, the user bubble's
-   oklch(0.961 0 0), 6px controls and 30px rows; no shadow but the dropdown menu's. */
+   oklch(0.961 0 0), 6px controls and 30px rows; and no drop shadows. */
 
 /* ---------------------------------------------------------------------------------------------------------------------------- */
 /* The walk                                                                                                                        */
@@ -16,18 +16,64 @@
   overflow: hidden;
 }
 
-/* The chapters. The window keeps clear of them. */
+/* The window: one whole object that glides between layouts (Walkthrough.tsx moves it). */
+.wt-camera {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* A three's copy. It fades in once the window has made room for it, and out before the window moves again. */
 .wt-copy {
   position: absolute;
   z-index: 2;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 400px;
-  display: flex;
-  flex-direction: column;
+  animation: wt-copy-in 0.5s ease-out 0.55s both;
+}
+
+.wt-copy[data-leaving] {
+  animation: wt-copy-out 0.3s ease-in both;
+}
+
+@keyframes wt-copy-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes wt-copy-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.wt-copy[data-layout="top"] {
+  top: 104px;
+  left: 48px;
+  right: 48px;
+}
+
+.wt-copy[data-layout="top"] .wt-chapters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 340px));
   justify-content: center;
-  padding: 88px 40px 48px 48px;
+  gap: 48px;
+}
+
+.wt-copy[data-layout="right"],
+.wt-copy[data-layout="left"] {
+  top: 64px;
+  bottom: 0;
+  width: 300px;
+  display: flex;
+  align-items: center;
+}
+
+.wt-copy[data-layout="right"] {
+  right: 48px;
+}
+
+.wt-copy[data-layout="left"] {
+  left: 48px;
 }
 
 .wt-chapters {
@@ -92,8 +138,8 @@
 
 .wt-chapter-body p {
   margin: 0;
-  font-size: 17px;
-  line-height: 24px;
+  font-size: 15px;
+  line-height: 22px;
   color: #737373;
 }
 
@@ -111,59 +157,29 @@
   transition-delay: 0.15s;
 }
 
-.wt-copy-compact {
-  display: none;
-}
-
-/* The stage: the whole screen. The window is one object on it that glides, grows and shrinks to bring each beat to the middle. */
-.wt-view {
-  position: absolute;
-  inset: 0;
-}
-
-.wt-camera {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-  border-radius: 12px;
-  box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.16);
-  transition: transform 1.3s cubic-bezier(0.65, 0, 0.35, 1);
-}
-
 @media (max-width: 1023px) {
-  .wt-copy {
-    width: auto;
-    right: 0;
+  .wt-copy[data-layout] {
+    top: 80px;
     bottom: auto;
-    padding: 80px 20px 16px;
-    justify-content: flex-start;
-  }
-  .wt-chapters {
-    display: none;
-  }
-  .wt-copy-compact {
+    left: 20px;
+    right: 20px;
+    width: auto;
     display: block;
   }
-  .wt-compact-title {
-    margin: 6px 0 4px;
-    font-size: 20px;
-    line-height: 26px;
-    color: #0a0a0a;
+  .wt-copy[data-layout] .wt-chapters {
+    display: block;
   }
-  .wt-compact-body {
-    margin: 0;
-    font-size: 15px;
-    line-height: 21px;
-    color: #737373;
-    min-height: 84px;
+  .wt-chapters li:not([data-on]) {
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wt-camera,
+  .wt-copy,
+  .wt-copy[data-leaving],
   .wt-chapter-body,
   .wt-chapter-body > div {
+    animation: none;
     transition: none;
   }
 }
@@ -423,6 +439,7 @@
   display: inline-flex;
   width: 16px;
   height: 16px;
+  object-fit: cover;
   align-items: center;
   justify-content: center;
   border-radius: 4px;
@@ -580,6 +597,7 @@
 .wt-face {
   display: inline-flex;
   flex: none;
+  object-fit: cover;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
@@ -954,10 +972,7 @@
   padding: 4px;
   border-radius: 8px;
   background: #fff;
-  outline: 1px solid rgb(0 0 0 / 0.06);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.04),
-    0 8px 24px rgb(0 0 0 / 0.08);
+  outline: 1px solid rgb(0 0 0 / 0.1);
   opacity: 0;
   transform: translateY(6px) scale(0.98);
   transform-origin: bottom left;

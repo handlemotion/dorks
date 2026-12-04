@@ -1,46 +1,30 @@
+import { motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getLenis } from "#/lib/lenis";
 import { AppReplica } from "./AppReplica";
-import { ALL, APP, CHAPTERS, type Focus, type Scene, type Shot } from "./scene";
+import { APP, CHAPTERS, type Scene, type Section } from "./scene";
 import "./walkthrough.css";
 
 // The landing page's guided walk: one replica of the app pinned to the screen while the page scrolls past it. Each chapter of
-// CHAPTERS takes one screen of scroll; on entering one, its beats play on the app. The window is one whole object on the stage:
-// each beat moves it, larger or smaller, so the one or two things the beat is about land in the middle of the free space beside the
-// chapter list. Scrolling back shows a chapter's end state rather than replaying it.
+// CHAPTERS takes one screen of scroll and plays its beats on the app. Chapters come in threes, one three per part of the app (the
+// chat, the details panel, the sidebar), and a three's copy sits beside its part: above the window for the chat, right of it for
+// the details, left of it for the sidebar. The window is always whole; between threes it glides to make room for the copy, and
+// the copy fades out and back in on its new side. Scrolling back shows a chapter's end state rather than replaying it.
 
 const N = CHAPTERS.length;
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** Below this width the copy sits above the app instead of beside it. */
+/** Below this width the copy always sits above the app. */
 const WIDE = 1024;
-/** Margin around what a shot frames, and the smallest region it frames, in app pixels. */
-const PAD = 28;
-const MIN = { w: 460, h: 300 };
+/** The page header's height, the copy column's width on wide screens, and the copy band's height above the window. */
+const HEADER = 64;
+const COLUMN = 380;
+const BAND = 210;
+const MARGIN = 40;
 
-/** The region of the app a shot frames: a fixed region, or the union of the elements its selector matches, measured where they are now. */
-function measure(shot: Shot, root: HTMLElement | null | undefined): Focus {
-  if (typeof shot !== "string") return shot;
-  if (!root) return ALL;
-  const rr = root.getBoundingClientRect();
-  const k = rr.width / APP.width || 1;
-  let x0 = Infinity,
-    y0 = Infinity,
-    x1 = -Infinity,
-    y1 = -Infinity;
-  for (const el of root.querySelectorAll(shot)) {
-    const r = el.getBoundingClientRect();
-    if (r.height < 2 || r.width < 2) continue;
-    x0 = Math.min(x0, (r.left - rr.left) / k);
-    y0 = Math.min(y0, (r.top - rr.top) / k);
-    x1 = Math.max(x1, (r.right - rr.left) / k);
-    y1 = Math.max(y1, (r.bottom - rr.top) / k);
-  }
-  if (x0 === Infinity) return ALL;
-  const w = Math.max(MIN.w, x1 - x0 + 2 * PAD);
-  const h = Math.max(MIN.h, y1 - y0 + 2 * PAD);
-  return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
-}
+/** Where the copy sits for a section: above the window, or in a column on its right or left. */
+type Layout = "top" | "right" | "left";
+const LAYOUT: Record<Section | "intro", Layout> = { intro: "top", chat: "top", details: "right", sidebar: "left", end: "top" };
 
 function useScene() {
   const [scene, setScene] = useState<Scene>({ ch: -1, beat: 0 });
@@ -63,59 +47,40 @@ function useScene() {
   return [scene, go] as const;
 }
 
-type Area = { x: number; y: number; w: number; h: number };
-
-/** Air the window keeps from the copy and the header, which it never slides under. */
-const GAP = 28;
-
-/**
- * Where the window goes to show `f` in `area` (the screen beside or under the copy). The window is one whole object: its top-left
- * corner stays in the area, so it is never cut by the copy or the header, and it may run off the screen's right and bottom edges.
- * It is scaled so `f` fills most of the area (never smaller than the whole window fitting it, nor larger than `max`, nor so large
- * that `f` leaves the screen) and moved so `f` sits as near the area's middle as that allows.
- */
-function place(f: Focus, a: Area, max: number, wide: boolean) {
-  const fit = Math.min((a.w - 2 * GAP) / APP.width, (a.h - 2 * GAP) / APP.height);
-  const whole = f === ALL;
-  // On narrow screens nothing sits beside the window, so it may also run off the left edge.
-  const visible = Math.min(wide ? (a.w - 2 * GAP) / (f.x + f.w) : Infinity, (a.h - 2 * GAP) / (f.y + f.h));
-  const scale = whole ? fit : Math.max(fit, Math.min((a.w * 0.8) / f.w, (a.h * 0.78) / f.h, max, visible));
-  const axis = (start: number, size: number, span: number, centre: number, pinned = true) => {
-    const s = span * scale;
-    // A window that fits this way is centred on it, so it only travels where it has to.
-    if (whole || s <= size - 2 * GAP) return start + (size - s) / 2;
-    const at = start + size / 2 - centre * scale;
-    if (!pinned) return Math.min(start + size * 0.12, Math.max(start + size * 0.88 - s, at));
-    const far = Math.max(start + size - s - GAP, start + size * 0.4);
-    return Math.min(far, Math.max(start + GAP, at));
-  };
-  return { scale, x: axis(a.x, a.w, APP.width, f.x + f.w / 2, wide), y: axis(a.y, a.h, APP.height, f.y + f.h / 2) };
+/** The whole window, fitted to what the layout leaves of a `w` × `h` screen. */
+function place(layout: Layout, w: number, h: number, wide: boolean) {
+  if (!wide) {
+    // Narrow screens: the copy on top, the window under it at full width.
+    const scale = (w - 32) / APP.width;
+    return { scale, x: 16, y: HEADER + 190 };
+  }
+  const box =
+    layout === "top"
+      ? { x: MARGIN, y: HEADER + BAND, w: w - 2 * MARGIN, h: h - HEADER - BAND - MARGIN }
+      : { x: layout === "left" ? COLUMN + MARGIN : MARGIN, y: HEADER + 24, w: w - COLUMN - 2 * MARGIN, h: h - HEADER - 24 - MARGIN };
+  const scale = Math.min(box.w / APP.width, box.h / APP.height, 1);
+  const ww = APP.width * scale;
+  const wh = APP.height * scale;
+  // Centred across a band; against the copy's side in a column layout, so the copy and the part it talks about sit together.
+  const x = layout === "top" ? box.x + (box.w - ww) / 2 : layout === "right" ? box.x + box.w - ww : box.x;
+  const y = layout === "top" ? box.y : box.y + (box.h - wh) / 2;
+  return { scale, x, y };
 }
 
 /** `end`: what the last chapter offers under its words (the page's download button). */
 export function Walkthrough({ end }: { end?: ReactNode }) {
   const [scene, go] = useScene();
   const track = useRef<HTMLDivElement>(null);
-  const view = useRef<HTMLDivElement>(null);
-  const copyRef = useRef<HTMLDivElement>(null);
-  const [area, setArea] = useState<Area & { wide: boolean }>({ x: 0, y: 0, w: 0, h: 0, wide: true });
+  const stage = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0, wide: true });
 
   useLayoutEffect(() => {
-    const el = view.current;
-    const copy = copyRef.current;
-    if (!el || !copy) return;
-    const size = () => {
-      const wide = window.innerWidth >= WIDE;
-      const W = el.clientWidth;
-      const H = el.clientHeight;
-      // Wide: the space right of the chapter list, under the page header. Compact: the space under the copy.
-      if (wide) setArea({ x: copy.offsetWidth, y: 64, w: W - copy.offsetWidth, h: H - 64, wide });
-      else setArea({ x: 0, y: copy.offsetHeight, w: W, h: H - copy.offsetHeight, wide });
-    };
-    size();
-    const ro = new ResizeObserver(size);
+    const el = stage.current;
+    if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight, wide: window.innerWidth >= WIDE });
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    ro.observe(copy);
     return () => ro.disconnect();
   }, []);
 
@@ -148,58 +113,54 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
     else window.scrollTo({ top: y, behavior: "smooth" });
   };
 
-  const ch = Math.max(0, scene.ch);
-  const chapter = CHAPTERS[ch]!;
-  const shot: Shot = scene.ch < 0 ? ALL : chapter.shots[Math.min(scene.beat, chapter.shots.length - 1)]!;
+  const section: Section | "intro" = scene.ch < 0 ? "intro" : CHAPTERS[scene.ch]!.section;
 
-  // Measured once the beat's changes land, and again once they have finished opening, so the window settles on where they end up.
-  const [focus, setFocus] = useState<Focus>(ALL);
+  // The copy on screen trails the section: when the section changes, the old copy fades out, then the new one fades in on its side.
+  const [shown, setShown] = useState(section);
+  const leaving = shown !== section;
   useEffect(() => {
-    const root = () => view.current?.querySelector<HTMLElement>(".wt-app");
-    const raf = requestAnimationFrame(() => setFocus(measure(shot, root())));
-    const t = setTimeout(() => setFocus(measure(shot, root())), 700);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(t);
-    };
-  }, [shot, area.w, area.h]);
+    if (shown === section) return;
+    const t = setTimeout(() => setShown(section), prefersReducedMotion() ? 0 : 320);
+    return () => clearTimeout(t);
+  }, [section, shown]);
 
-  const cam = area.w ? place(shot === ALL ? ALL : focus, area, area.wide ? 1.15 : 0.8, area.wide) : { scale: 0.5, x: 0, y: 0 };
+  const cam = size.w ? place(LAYOUT[section], size.w, size.h, size.wide) : null;
+  const group = CHAPTERS.map((c, i) => ({ ...c, i })).filter((c) => c.section === shown);
 
   return (
     <section ref={track} className="wt-track" style={{ height: N * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
-      <div className="wt-sticky">
-        <div ref={view} className="wt-view">
-          <div className="wt-camera" style={{ width: APP.width, height: APP.height, transform: "translate(" + cam.x + "px, " + cam.y + "px) scale(" + cam.scale + ")" }}>
+      <div ref={stage} className="wt-sticky">
+        {cam ? (
+          <motion.div
+            className="wt-camera"
+            style={{ width: APP.width, height: APP.height, originX: 0, originY: 0 }}
+            initial={false}
+            animate={{ x: cam.x, y: cam.y, scale: cam.scale }}
+            transition={prefersReducedMotion() ? { duration: 0 } : { type: "spring", visualDuration: 1.1, bounce: 0 }}
+          >
             <AppReplica s={scene} />
-          </div>
-        </div>
-        <div ref={copyRef} className="wt-copy">
-          <ol className="wt-chapters">
-            {CHAPTERS.map((c, i) => (
-              <li key={c.id} data-on={i === ch || undefined} data-done={i < ch || undefined}>
-                <button type="button" onClick={() => jump(i)} className="wt-chapter-title">
-                  <span className="wt-chapter-n">{String(i + 1).padStart(2, "0")}</span>
-                  {c.title}
-                </button>
-                <div className="wt-chapter-body">
-                  <div>
-                    <p>{c.body}</p>
-                    {c.id === "end" ? end : null}
+          </motion.div>
+        ) : null}
+        {shown === "intro" ? null : (
+          <div key={shown} className="wt-copy" data-layout={LAYOUT[shown]} data-leaving={leaving || undefined} aria-live="polite">
+            <ol className="wt-chapters">
+              {group.map((c) => (
+                <li key={c.id} data-on={c.i === scene.ch || undefined} data-done={c.i < scene.ch || undefined}>
+                  <button type="button" onClick={() => jump(c.i)} className="wt-chapter-title">
+                    <span className="wt-chapter-n">{String(c.i + 1).padStart(2, "0")}</span>
+                    {c.title}
+                  </button>
+                  <div className="wt-chapter-body">
+                    <div>
+                      <p>{c.body}</p>
+                      {c.id === "end" ? end : null}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div className="wt-copy-compact" aria-live="polite">
-            <span className="wt-chapter-n">
-              {String(ch + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
-            </span>
-            <p className="wt-compact-title">{chapter.title}</p>
-            <p className="wt-compact-body">{chapter.body}</p>
-            {chapter.id === "end" ? end : null}
+                </li>
+              ))}
+            </ol>
           </div>
-        </div>
+        )}
       </div>
     </section>
   );

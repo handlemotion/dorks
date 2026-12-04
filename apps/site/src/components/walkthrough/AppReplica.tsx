@@ -46,7 +46,7 @@ import { LOGOS } from "@dorks/ui/logo";
 import { DorksMark } from "#/components/DorksMark";
 import { Collapse } from "#/components/stageshow/kit/motion/Collapse";
 import { VerificationScene, type SceneStep } from "#/components/features/VerificationScene";
-import { at, type Scene } from "./scene";
+import { at, on, type Scene } from "./scene";
 
 // A 1:1 replica of the Dorks desktop app at 1440 × 900 (apps/web: AppSidebar, SessionChat, ChatBlock, ShipCard, AgentStatus,
 // ChatComposer, ChatDetails with ProgressPanel, PreviewBrowser and PullRequestPanel), drawn from the scene alone: one chat about
@@ -103,8 +103,8 @@ function PrNumber({ n, state }: { n: number; state: "open" | "merged" }) {
 }
 
 function Sidebar({ s }: { s: Scene }) {
-  const shipped = at(s, 5, 3);
-  const apiWorking = at(s, 6, 0) && !at(s, 6, 2);
+  const shipped = at(s, "ship", 3);
+  const apiWorking = at(s, "dorks", 0) && !at(s, "dorks", 2);
   return (
     <aside className="wt-sidebar">
       <div className="wt-titlebar">
@@ -119,7 +119,7 @@ function Sidebar({ s }: { s: Scene }) {
         <ArrowRightIcon className="wt-bar-icon wt-bar-icon--off" />
       </div>
       <div className="wt-side-top">
-        <SideRow icon={<span className="wt-org">A</span>}>
+        <SideRow icon={<img className="wt-org" src="/walkthrough/acme.jpg" alt="" width={16} height={16} draggable={false} />}>
           Acme <ChevronDownIcon className="wt-caret-icon" />
         </SideRow>
         <SideRow icon={<PlusIcon />}>New session</SideRow>
@@ -134,7 +134,7 @@ function Sidebar({ s }: { s: Scene }) {
         </span>
         <span className="wt-nerd wt-nerd--web" title="web">
           <DorksMark size={14} />
-          <i className={"wt-nerd-dot wt-nerd-dot--" + (shipped || !at(s, 0, 1) ? "awake" : "working")} />
+          <i className={"wt-nerd-dot wt-nerd-dot--" + (shipped || !at(s, "ask", 1) ? "awake" : "working")} />
         </span>
         <span className="wt-nerd wt-nerd--add">
           <PlusIcon />
@@ -144,23 +144,23 @@ function Sidebar({ s }: { s: Scene }) {
         <div className="wt-group-head">
           acme/web <ChevronDownIcon className="wt-caret-icon" />
         </div>
-        <Collapse open={at(s, 8, 1)} reveal="clip" className="wt-auto">
+        <Collapse open={at(s, "automations", 1)} reveal="clip" className="wt-auto">
           <SideRow icon={<Dork tone="asleep" />} end={<ClockIcon className="wt-row-clock" />}>
             Update dependencies
           </SideRow>
         </Collapse>
-        <Collapse open={at(s, 8, 0)} reveal="clip" className="wt-auto">
-          <SideRow icon={<Dork tone={at(s, 8, 0) && s.ch === 8 ? "working" : "awake"} />} end={<ClockIcon className="wt-row-clock" />}>
+        <Collapse open={at(s, "automations", 0)} reveal="clip" className="wt-auto">
+          <SideRow icon={<Dork tone={on(s, "automations") ? "working" : "awake"} />} end={<ClockIcon className="wt-row-clock" />}>
             Triage new Sentry errors
           </SideRow>
         </Collapse>
         <SideRow
           selected
           id="selected-row"
-          icon={<Dork tone={!at(s, 0, 1) ? "asleep" : shipped ? "awake" : "working"} />}
-          end={at(s, 4, 0) ? <PrNumber n={418} state={at(s, 5, 0) ? "merged" : "open"} /> : undefined}
+          icon={<Dork tone={!at(s, "ask", 1) ? "asleep" : shipped ? "awake" : "working"} />}
+          end={at(s, "pr", 0) ? <PrNumber n={418} state={at(s, "ship", 0) ? "merged" : "open"} /> : undefined}
         >
-          {at(s, 0, 1) ? "Speed up invoice search" : "New session"}
+          {at(s, "ask", 1) ? "Speed up invoice search" : "New session"}
         </SideRow>
         <SideRow icon={<Dork tone="asleep" />} end={<PrNumber n={412} state="merged" />}>
           Add CSV export to invoices
@@ -191,19 +191,16 @@ function Sidebar({ s }: { s: Scene }) {
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* Chat                                                                                                                             */
 
+// Photos from Unsplash (unsplash.com/license), cropped to the face and saved in public/walkthrough.
 const PEOPLE = {
-  maya: { name: "Maya", initial: "M", bg: "#f4c7a1", ink: "#7a3d10" },
-  sam: { name: "Sam", initial: "S", bg: "#b9d6f7", ink: "#123f73" },
-  you: { name: "You", initial: "J", bg: "#d9cdf3", ink: "#45307a" },
+  maya: { name: "Maya", photo: "/walkthrough/maya.jpg" },
+  sam: { name: "Sam", photo: "/walkthrough/sam.jpg" },
+  you: { name: "You", photo: "/walkthrough/you.jpg" },
 };
 
 function Face({ who, size = 16, away }: { who: keyof typeof PEOPLE; size?: number; away?: boolean }) {
   const p = PEOPLE[who];
-  return (
-    <span className="wt-face" data-away={away || undefined} style={{ width: size, height: size, background: p.bg, color: p.ink, fontSize: size * 0.45 }}>
-      {p.initial}
-    </span>
-  );
+  return <img className="wt-face" data-away={away || undefined} src={p.photo} alt={p.name} width={size} height={size} draggable={false} />;
 }
 
 function Notice({ icon: Icon, tone, children }: { icon: LucideIcon; tone?: "red" | "green" | "violet"; children: ReactNode }) {
@@ -238,7 +235,7 @@ const VERIFY_STEPS = ["Prod data", "Checkout", "Setup", "Base", "Your change", "
 
 function verifySteps(s: Scene): SceneStep[] {
   // How many steps have passed at each beat of the servers chapter.
-  const passed = at(s, 3, 5) ? 7 : at(s, 3, 4) ? 5 : at(s, 3, 3) ? 3 : 1;
+  const passed = at(s, "servers", 5) ? 7 : at(s, "servers", 4) ? 5 : at(s, "servers", 3) ? 3 : 1;
   return VERIFY_STEPS.map((_, i) => (i < passed ? "passed" : i === passed ? "running" : "pending"));
 }
 
@@ -251,14 +248,14 @@ const STEP_ICON: Record<SceneStep, { icon: LucideIcon; cls: string }> = {
 
 function VerificationCard({ s }: { s: Scene }) {
   const steps = verifySteps(s);
-  const verified = at(s, 3, 5);
+  const verified = at(s, "servers", 5);
   const running = steps.findIndex((x) => x === "running");
   return (
     <section className="wt-card wt-verify">
       <div className="wt-card-head">
         <span className={verified ? "wt-tone-greentext" : undefined}>{verified ? "Verified, no regressions" : "Verifying"}</span>
         <span className="wt-muted wt-tabular">
-          <span className="wt-mono">4e1a2c9 → b7f03d1</span> · {verified ? "3m 08s" : at(s, 3, 4) ? "2m 31s" : at(s, 3, 3) ? "1m 22s" : "12s"}
+          <span className="wt-mono">4e1a2c9 → b7f03d1</span> · {verified ? "3m 08s" : at(s, "servers", 4) ? "2m 31s" : at(s, "servers", 3) ? "1m 22s" : "12s"}
         </span>
       </div>
       <div className="wt-verify-body">
@@ -284,7 +281,7 @@ function VerificationCard({ s }: { s: Scene }) {
 type Stage = { name: string; state: SceneStep; time?: string };
 
 function ShipCard({ s }: { s: Scene }) {
-  const b = s.ch > 5 ? 3 : s.beat;
+  const b = at(s, "dorks") ? 3 : s.beat;
   const st = (passedAt: number, runAt: number): SceneStep => (b >= passedAt ? "passed" : b >= runAt ? "running" : "pending");
   const stages: Stage[] = [
     { name: "Checks", state: st(1, 0), time: b >= 1 ? "2m 41s" : undefined },
@@ -337,17 +334,16 @@ function ShipCard({ s }: { s: Scene }) {
 }
 
 function statusOf(s: Scene): { tone: Tone; text: string; time?: string } | null {
-  if (!at(s, 0, 1)) return null;
-  if (at(s, 7, 2) && s.ch === 7) return { tone: "awake", text: "Dork is waiting for your next message" };
-  if (at(s, 6, 1) && !at(s, 6, 2)) return { tone: "working", text: "Reading the message from api", time: "2s" };
-  if (at(s, 5, 3)) return { tone: "awake", text: "Dork is waiting for your next message" };
-  if (at(s, 5, 0)) return { tone: "working", text: at(s, 5, 2) ? "Opening app.acme.com/invoices" : "Watching the deploy of #418", time: at(s, 5, 1) ? "2m 47s" : "4s" };
-  if (at(s, 4, 3)) return { tone: "working", text: "Waiting for a merge on #418", time: "8s" };
-  if (at(s, 4, 1) && !at(s, 4, 2)) return { tone: "working", text: "Reading the CI log", time: "3s" };
-  if (at(s, 4, 0)) return { tone: "working", text: "Waiting for checks on #418", time: "1m 04s" };
-  if (at(s, 3, 2)) return { tone: "working", text: "Replaying 600 requests on base and change", time: "1m 22s" };
-  if (at(s, 3, 0)) return { tone: "working", text: "Starting web on :3000 and api on :4747", time: "6s" };
-  if (at(s, 1, 2)) return { tone: "working", text: at(s, 1, 3) ? "Writing a benchmark for 50k invoices" : "Running pnpm test", time: "14s" };
+  if (!at(s, "ask", 1)) return null;
+  if (at(s, "dorks", 1) && !at(s, "dorks", 2)) return { tone: "working", text: "Reading the message from api", time: "2s" };
+  if (at(s, "ship", 3)) return { tone: "awake", text: "Dork is waiting for your next message" };
+  if (at(s, "ship", 0)) return { tone: "working", text: at(s, "ship", 2) ? "Opening app.acme.com/invoices" : "Watching the deploy of #418", time: at(s, "ship", 1) ? "2m 47s" : "4s" };
+  if (at(s, "pr", 3)) return { tone: "working", text: "Waiting for a merge on #418", time: "8s" };
+  if (at(s, "pr", 1) && !at(s, "pr", 2)) return { tone: "working", text: "Reading the CI log", time: "3s" };
+  if (at(s, "pr", 0)) return { tone: "working", text: "Waiting for checks on #418", time: "1m 04s" };
+  if (at(s, "servers", 2)) return { tone: "working", text: "Replaying 600 requests on base and change", time: "1m 22s" };
+  if (at(s, "servers", 0)) return { tone: "working", text: "Starting web on :3000 and api on :4747", time: "6s" };
+  if (at(s, "harness", 2)) return { tone: "working", text: at(s, "harness", 3) ? "Writing a benchmark for 50k invoices" : "Running pnpm test", time: "14s" };
   return { tone: "working", text: "Reading src/invoices/search.ts", time: "3s" };
 }
 
@@ -396,56 +392,68 @@ function Thread({ s }: { s: Scene }) {
   return (
     <div className="wt-thread" ref={box}>
       <div className="wt-thread-content" ref={content}>
-        <Item id="ask" open={at(s, 0, 1)}>
+        <Item id="ask" open={at(s, "ask", 1)}>
           <div className="wt-bubble-row">
             <div className="wt-bubble">{ASK}</div>
           </div>
         </Item>
-        <Item id="first" open={at(s, 0, 2)}>
+        <Item id="first" open={at(s, "ask", 2)}>
           <p className="wt-text">I’ll look at how the invoices page searches first.</p>
         </Item>
-        <Item id="tool1" open={at(s, 1, 0)}>
+        <Item id="sam" open={at(s, "team", 1)}>
+          <div className="wt-sender wt-sender--end">
+            <Face who="sam" />
+            Sam
+          </div>
+          <div className="wt-bubble-row">
+            <div className="wt-bubble">Can we turn the new search on for Northwind first?</div>
+          </div>
+        </Item>
+        <Item id="sam-reply" open={at(s, "team", 2)}>
+          <p className="wt-text">Sure. It’ll ship behind a search-v2 flag, on for Northwind first.</p>
+        </Item>
+        <Item id="tool1" open={at(s, "harness", 0)}>
           <ToolLine>Read 6 files, ran 2 commands</ToolLine>
         </Item>
-        <Item id="ilike" open={at(s, 1, 1)}>
+        <Item id="ilike" open={at(s, "harness", 1)}>
           <p className="wt-text">
             Search scans every invoice with <code>ILIKE</code>. I’m adding a trigram index and a test that times it on 50k invoices.
           </p>
         </Item>
-        <Item id="tool2" open={at(s, 1, 2)}>
+        <Item id="tool2" open={at(s, "harness", 2)}>
           <ToolLine>Edited 3 files, ran pnpm test</ToolLine>
         </Item>
-        <Item id="servers" open={at(s, 3, 0)}>
+        <Item id="servers" open={at(s, "servers", 0)}>
           <p className="wt-text">Tests pass. Starting web and api on a scrubbed copy of production to check it for real.</p>
         </Item>
-        <Item id="verify" open={at(s, 3, 2)}>
+        <Item id="verify" open={at(s, "servers", 2)}>
           <VerificationCard s={s} />
         </Item>
-        <Item id="pr" open={at(s, 4, 0)}>
+        <Item id="pr" open={at(s, "pr", 0)}>
           <Notice icon={GitPullRequestIcon}>Opened PR #418</Notice>
         </Item>
-        <Item id="ci" open={at(s, 4, 1)}>
+        <Item id="ci" open={at(s, "pr", 1)}>
           <Notice icon={CircleXIcon} tone="red">
             CI failed on #418: test (invoices.spec.ts)
           </Notice>
         </Item>
-        <Item id="fix" open={at(s, 4, 2)}>
+        <Item id="fix" open={at(s, "pr", 2)}>
           <p className="wt-text">A fixture still used the old column name. Fixed it and pushed; CI is green.</p>
         </Item>
-        <Item id="approved" open={at(s, 4, 3)}>
+        <Item id="approved" open={at(s, "pr", 3)}>
           <Notice icon={CircleCheckIcon} tone="green">
             Maya approved #418
           </Notice>
         </Item>
-        <Item id="merged" open={at(s, 5, 0)}>
+        <Item id="merged" open={at(s, "ship", 0)}>
           <Notice icon={GitMergeIcon} tone="violet">
             #418 merged
           </Notice>
         </Item>
-        <Item id="ship" open={at(s, 5, 0)}>
+        <Item id="ship" open={at(s, "ship", 0)}>
           <ShipCard s={s} />
         </Item>
-        <Item id="peer" open={at(s, 6, 1)}>
+        <Item id="peer" open={at(s, "dorks", 1)}>
           <div className="wt-sender">
             <span className="wt-sender-dork">
               <DorksMark size={10} />
@@ -455,20 +463,8 @@ function Thread({ s }: { s: Scene }) {
           </div>
           <div className="wt-bubble wt-bubble--peer">Heads up: /invoices pages by cursor since #77. Offset paging goes away Friday.</div>
         </Item>
-        <Item id="reply" open={at(s, 6, 2)}>
+        <Item id="reply" open={at(s, "dorks", 2)}>
           <p className="wt-text">Thanks. Search pages by cursor now too, and I told api it can drop offsets.</p>
-        </Item>
-        <Item id="sam" open={at(s, 7, 1)}>
-          <div className="wt-sender wt-sender--end">
-            <Face who="sam" />
-            Sam
-          </div>
-          <div className="wt-bubble-row">
-            <div className="wt-bubble">Can we turn the new search on for Northwind first?</div>
-          </div>
-        </Item>
-        <Item id="sam-reply" open={at(s, 7, 2)}>
-          <p className="wt-text">Done. It’s behind the search-v2 flag, on for Northwind only.</p>
         </Item>
         <AgentStatus s={s} />
       </div>
@@ -498,10 +494,10 @@ function MenuItem({ icon, children, end, checked, sub }: { icon?: ReactNode; chi
 }
 
 function Composer({ s }: { s: Scene }) {
-  const typing = s.ch === 0 && s.beat === 0;
-  const working = at(s, 0, 1) && !at(s, 5, 3);
-  const envOpen = s.ch === 2 && s.beat === 0;
-  const modelOpen = s.ch === 2 && s.beat >= 1;
+  const typing = on(s, "ask") && s.beat === 0;
+  const working = at(s, "ask", 1) && !at(s, "ship", 3);
+  const envOpen = on(s, "machine") && s.beat === 0;
+  const modelOpen = on(s, "machine") && s.beat >= 1;
   return (
     <div className="wt-composer-wrap">
       <Menu open={envOpen} className="wt-menu--env">
@@ -532,9 +528,7 @@ function Composer({ s }: { s: Scene }) {
         <MenuItem icon={<img src={LOGOS.openai.light} alt="" className="wt-gpt" />}>GPT-5.5 Codex</MenuItem>
       </Menu>
       <div className="wt-composer">
-        <div className={"wt-composer-text" + (typing ? "" : " wt-muted")}>
-          {typing ? <Typed text={ASK} play /> : at(s, 7, 0) && s.ch === 7 ? "Message the chat" : "Ask the agent to change your code…"}
-        </div>
+        <div className={"wt-composer-text" + (typing ? "" : " wt-muted")}>{typing ? <Typed text={ASK} play /> : on(s, "team") ? "Message the chat" : "Ask the agent to change your code…"}</div>
         <div className="wt-composer-row">
           <span className="wt-attach">
             <PlusIcon />
@@ -562,12 +556,12 @@ function Composer({ s }: { s: Scene }) {
 }
 
 function Chat({ s }: { s: Scene }) {
-  const team = at(s, 7, 0);
+  const team = at(s, "team", 0);
   return (
     <section className="wt-chat">
       <header className="wt-header">
         <MenuIcon className="wt-bar-icon" />
-        <span className="wt-header-title">{at(s, 0, 1) ? "Speed up invoice search" : "New session"}</span>
+        <span className="wt-header-title">{at(s, "ask", 1) ? "Speed up invoice search" : "New session"}</span>
         <span className="wt-grow" />
         {team ? (
           <span className="wt-people">
@@ -581,7 +575,7 @@ function Chat({ s }: { s: Scene }) {
             <UserPlusIcon className="wt-bar-icon" />
           </span>
         ) : null}
-        {at(s, 4, 0) ? <span className="wt-header-pr">{at(s, 5, 0) ? <GitMergeIcon className="wt-tone-violet" /> : <GitPullRequestIcon className="wt-tone-green" />}1</span> : null}
+        {at(s, "pr", 0) ? <span className="wt-header-pr">{at(s, "ship", 0) ? <GitMergeIcon className="wt-tone-violet" /> : <GitPullRequestIcon className="wt-tone-green" />}1</span> : null}
         <InfoIcon className="wt-bar-icon" />
       </header>
       <Thread s={s} />
@@ -639,17 +633,17 @@ function NewTab() {
 type Step = { icon: LucideIcon; text: string; mono?: boolean; dot: "blue" | "green" | "red" | "grey"; ago: string; show: boolean };
 
 function Progress({ s }: { s: Scene }) {
-  const testsDone = at(s, 1, 3);
+  const testsDone = at(s, "harness", 3);
   const steps: Step[] = [
     { icon: FileCodeIcon, text: "src/invoices/search.ts", mono: true, dot: "green", ago: "1m", show: true },
     { icon: FileCodeIcon, text: "src/invoices/InvoiceTable.tsx", mono: true, dot: "green", ago: "1m", show: true },
     { icon: TerminalIcon, text: 'rg -n "ILIKE" src db', mono: true, dot: "green", ago: "58s", show: true },
     { icon: TerminalIcon, text: 'psql -c "EXPLAIN ANALYZE …"', mono: true, dot: "green", ago: "51s", show: true },
-    { icon: MessageSquareIcon, text: "Search scans every invoice with ILIKE.", dot: "grey", ago: "44s", show: at(s, 1, 1) },
-    { icon: FilePenIcon, text: "db/migrations/0042_invoice_trgm.sql", mono: true, dot: "green", ago: "38s", show: at(s, 1, 2) },
-    { icon: FilePenIcon, text: "src/invoices/search.ts", mono: true, dot: "green", ago: "31s", show: at(s, 1, 2) },
-    { icon: FilePenIcon, text: "src/invoices/search.bench.ts", mono: true, dot: "green", ago: "22s", show: at(s, 1, 2) },
-    { icon: TerminalIcon, text: "pnpm test", mono: true, dot: testsDone ? "green" : "blue", ago: testsDone ? "14s" : "now", show: at(s, 1, 2) },
+    { icon: MessageSquareIcon, text: "Search scans every invoice with ILIKE.", dot: "grey", ago: "44s", show: at(s, "harness", 1) },
+    { icon: FilePenIcon, text: "db/migrations/0042_invoice_trgm.sql", mono: true, dot: "green", ago: "38s", show: at(s, "harness", 2) },
+    { icon: FilePenIcon, text: "src/invoices/search.ts", mono: true, dot: "green", ago: "31s", show: at(s, "harness", 2) },
+    { icon: FilePenIcon, text: "src/invoices/search.bench.ts", mono: true, dot: "green", ago: "22s", show: at(s, "harness", 2) },
+    { icon: TerminalIcon, text: "pnpm test", mono: true, dot: testsDone ? "green" : "blue", ago: testsDone ? "14s" : "now", show: at(s, "harness", 2) },
   ];
   return (
     <div className="wt-progress">
@@ -686,8 +680,8 @@ function Progress({ s }: { s: Scene }) {
         <div className="wt-pd-section">
           <div className="wt-muted">Output</div>
           <pre className="wt-mono">
-            {at(s, 1, 2) ? " ✓ invoices/search.spec.ts (12 tests)\n" : ""}
-            {testsDone ? " ✓ invoices/search.bench.ts  50k rows  84ms\n\n Test Files  14 passed (14)\n      Tests  212 passed (212)" : at(s, 1, 2) ? " ⠋ invoices/search.bench.ts" : ""}
+            {at(s, "harness", 2) ? " ✓ invoices/search.spec.ts (12 tests)\n" : ""}
+            {testsDone ? " ✓ invoices/search.bench.ts  50k rows  84ms\n\n Test Files  14 passed (14)\n      Tests  212 passed (212)" : at(s, "harness", 2) ? " ⠋ invoices/search.bench.ts" : ""}
           </pre>
         </div>
       </div>
@@ -704,7 +698,7 @@ const INVOICES = [
 ];
 
 function Preview({ s }: { s: Scene }) {
-  const searched = at(s, 3, 1);
+  const searched = at(s, "servers", 1);
   return (
     <div className="wt-preview">
       <div className="wt-preview-bar">
@@ -736,7 +730,7 @@ function Preview({ s }: { s: Scene }) {
           <div className="wt-page-title">Invoices</div>
           <div className="wt-page-search">
             <SearchIcon />
-            {searched ? <Typed text="northwind" play={s.ch === 3 && s.beat === 1} /> : <span className="wt-muted">Search invoices</span>}
+            {searched ? <Typed text="northwind" play={on(s, "servers") && s.beat === 1} /> : <span className="wt-muted">Search invoices</span>}
             <span className="wt-grow" />
             {searched ? <span className="wt-muted wt-tabular">1,204 results · 84 ms</span> : null}
           </div>
@@ -759,14 +753,14 @@ function Preview({ s }: { s: Scene }) {
 type Check = { name: string; state: "running" | "passed" | "failed"; time: string };
 
 function PullRequest({ s }: { s: Scene }) {
-  const merged = at(s, 5, 0);
-  const failed = at(s, 4, 1) && !at(s, 4, 2);
-  const green = at(s, 4, 2);
+  const merged = at(s, "ship", 0);
+  const failed = at(s, "pr", 1) && !at(s, "pr", 2);
+  const green = at(s, "pr", 2);
   const checks: Check[] = [
-    { name: "ci / typecheck", state: at(s, 4, 1) ? "passed" : "running", time: "41s" },
+    { name: "ci / typecheck", state: at(s, "pr", 1) ? "passed" : "running", time: "41s" },
     { name: "ci / test", state: green ? "passed" : failed ? "failed" : "running", time: green ? "2m 02s" : failed ? "1m 48s" : "" },
     { name: "ci / e2e", state: green ? "passed" : "running", time: green ? "2m 41s" : "" },
-    { name: "Cloudflare Pages", state: at(s, 4, 1) ? "passed" : "running", time: "1m 10s" },
+    { name: "Cloudflare Pages", state: at(s, "pr", 1) ? "passed" : "running", time: "1m 10s" },
   ];
   return (
     <div className="wt-pr">
@@ -810,7 +804,7 @@ function PullRequest({ s }: { s: Scene }) {
             <GitMergeIcon /> Merged
           </span>
         ) : (
-          <span className={"wt-merge" + (at(s, 4, 3) ? "" : " wt-merge--off")}>
+          <span className={"wt-merge" + (at(s, "pr", 3) ? "" : " wt-merge--off")}>
             <GitMergeIcon /> Squash and merge
           </span>
         )}
@@ -830,7 +824,7 @@ function PullRequest({ s }: { s: Scene }) {
           </li>
         ))}
       </ul>
-      <Collapse open={at(s, 4, 3)} reveal="clip">
+      <Collapse open={at(s, "pr", 3)} reveal="clip">
         <div className="wt-review">
           <Face who="maya" size={20} />
           <div>
@@ -846,7 +840,7 @@ function PullRequest({ s }: { s: Scene }) {
 }
 
 function Details({ s }: { s: Scene }) {
-  const tab: TabId = at(s, 4, 0) ? "pr" : at(s, 3, 0) ? "artifacts" : at(s, 1, 0) ? "progress" : "new";
+  const tab: TabId = at(s, "pr", 0) ? "pr" : at(s, "servers", 0) ? "artifacts" : at(s, "harness", 0) ? "progress" : "new";
   return (
     <section className="wt-details">
       <div className="wt-tabs">
@@ -855,18 +849,18 @@ function Details({ s }: { s: Scene }) {
             New tab
           </Tab>
         ) : null}
-        {at(s, 1, 0) ? (
+        {at(s, "harness", 0) ? (
           <Tab icon={ActivityIcon} on={tab === "progress"}>
             Progress
           </Tab>
         ) : null}
-        {at(s, 3, 0) ? (
+        {at(s, "servers", 0) ? (
           <Tab icon={LayersIcon} on={tab === "artifacts"}>
             Artifacts
           </Tab>
         ) : null}
-        {at(s, 4, 0) ? (
-          <Tab icon={at(s, 5, 0) ? MergedTabIcon : PrTabIcon} on={tab === "pr"}>
+        {at(s, "pr", 0) ? (
+          <Tab icon={at(s, "ship", 0) ? MergedTabIcon : PrTabIcon} on={tab === "pr"}>
             #418
           </Tab>
         ) : null}
