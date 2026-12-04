@@ -136,6 +136,44 @@ const FILE_COMPONENTS: Components = {
 // The paragraph hook can see its images before or after the image hook has made them islands (it depends on the options): match both.
 const IMAGE_ISLANDS = new RegExp(`<img data-markdown="img"[^>]*>|<span data-words-island="${IMAGE}"[^>]*><span data-words-island-content></span><span data-words-island-fallback></span></span>`, "g")
 
+// A line of nothing but images, and a fence's opening or closing line (its marker, so only the same kind and length closes it).
+const IMAGE_LINE = /^ {0,3}(?:!\[[^\]]*\]\([^)]*\)[ \t]*)+$/
+const FENCE = /^ {0,3}(`{3,}|~{3,})/
+
+/**
+ * Images on lines of their own with only blank lines between them (an agent sharing screenshots one per paragraph) become one
+ * paragraph, so they sit side by side and wrap like a row of images instead of stacking. Fenced code is left as written.
+ */
+function joinImageRuns(text: string): string {
+  if (!text.includes("![")) return text
+  const lines = text.split("\n")
+  const out: string[] = []
+  let fence = ""
+  let blanks: string[] = []
+  let afterImage = false
+  for (const line of lines) {
+    const marker = FENCE.exec(line)?.[1]
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = ""
+    } else if (marker) fence = marker
+    else if (!line.trim()) {
+      blanks.push(line)
+      continue
+    } else if (IMAGE_LINE.test(line)) {
+      if (!afterImage) out.push(...blanks)
+      blanks = []
+      out.push(line)
+      afterImage = true
+      continue
+    }
+    out.push(...blanks, line)
+    blanks = []
+    afterImage = false
+  }
+  out.push(...blanks)
+  return out.join("\n")
+}
+
 const str = (value: unknown) => (typeof value === "string" ? value : "")
 
 // Words renders into the container itself (no ref, no children) and uses the animation callbacks for its stream.
@@ -173,9 +211,9 @@ function Markdown({ className, children = "", isAnimating = false, codeBlock: Co
       className={cn("cn-markdown w-full min-w-0 space-y-4 overflow-hidden whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
       {...props}
     >
-      {children}
+      {joinImageRuns(children)}
     </Words>
   )
 }
 
-export { Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps }
+export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps }
