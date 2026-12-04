@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { REPO_URL } from "@dorks/release";
 import { getLenis } from "#/lib/lenis";
 import { AppReplica } from "./AppReplica";
@@ -15,10 +15,10 @@ import "./walkthrough.css";
 const N = CHAPTERS.length;
 
 /**
- * How much scroll each chapter gets, in units of 0.9 screen. The first chapter of a three gets more: the window glides and the copy
- * changes sides as it starts, and without the extra room a quick scroll passes it before its copy has faded in.
+ * How much scroll each chapter gets, in units of 0.9 screen. The first chapter of a three gets a little more: the page holds still while
+ * the window glides and the copy changes sides (HOLD), and the extra room keeps it from feeling cut short once the copy is in.
  */
-const WEIGHT = CHAPTERS.map((c, i) => (i > 0 && CHAPTERS[i - 1]!.section !== c.section ? 1.8 : 1));
+const WEIGHT = CHAPTERS.map((c, i) => (i > 0 && CHAPTERS[i - 1]!.section !== c.section ? 1.15 : 1));
 const STARTS = WEIGHT.map((_, i) => WEIGHT.slice(0, i).reduce((a, b) => a + b, 0));
 const TOTAL = STARTS[N - 1]! + WEIGHT[N - 1]!;
 /** The scroll before the first chapter, in the same units: the hero, whose window glides down into the walk as soon as the page scrolls. */
@@ -47,6 +47,18 @@ const LAYOUT: Record<Section | "intro", Layout> = { intro: "hero", chat: "top", 
 
 /** How long each beat takes while catching up to a chapter the visitor scrolled past. */
 const CATCH_UP = 220;
+
+/** Stops or restarts the page's scroll, for the hold. */
+function freeze(on: boolean) {
+  const lenis = getLenis();
+  if (lenis) {
+    if (on) lenis.stop();
+    else lenis.start();
+  } else document.documentElement.style.overflow = on ? "hidden" : "";
+}
+
+/** How long the page holds still while the window moves to a new layout and the copy fades over: the move is a step of its own. */
+const HOLD = 1300;
 
 /**
  * The story and the chapter in view. The story only moves forward: when the visitor is ahead of it, it plays every beat up to
@@ -124,7 +136,23 @@ function Note({ text }: { text: string }) {
  * `hero`: what the page opens on, drawn over its own background behind the window until the walk starts. `onIntro`: told when
  * the page enters or leaves the hero, so the header can switch to its light-on-dark look over it.
  */
-export function Walkthrough({ end, hero, onIntro }: { end?: ReactNode; hero?: ReactNode; onIntro?: (intro: boolean) => void }) {
+/** What the page outside the walk can do with it: jump to a chapter (the header's section navigator). */
+export type WalkControl = { jump: (chapter: number) => void };
+
+export function Walkthrough({
+  end,
+  hero,
+  onIntro,
+  onView,
+  control,
+}: {
+  end?: ReactNode;
+  hero?: ReactNode;
+  onIntro?: (intro: boolean) => void;
+  /** Told the chapter in view (-1 on the hero) whenever it changes. */
+  onView?: (chapter: number) => void;
+  control?: RefObject<WalkControl | null>;
+}) {
   const [scene, go] = useScene();
   const track = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -140,20 +168,70 @@ export function Walkthrough({ end, hero, onIntro }: { end?: ReactNode; hero?: Re
     return () => ro.disconnect();
   }, []);
 
+  // A move between layouts is a step of its own: when the chapter in view would cross into another part of the app, the walk stops
+  // on that part's first chapter (its last, going back), holds the page still while the window glides and the copy changes sides,
+  // and pulls the scroll back into that chapter if a quick flick ran past it. The stage is pinned, so the pull back isn't seen.
+  const lock = useRef(false);
+  const shownView = useRef(-1);
+  const unlock = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const direct = useRef(false);
+  const directTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
+    const sectionOf = (i: number) => (i < 0 ? "intro" : CHAPTERS[i]!.section);
+    /** The page's scroll position `f` of the way into chapter `i`. */
+    const yOf = (el: HTMLElement, i: number, f: number) =>
+      el.getBoundingClientRect().top + window.scrollY + ((INTRO + STARTS[i]! + f * WEIGHT[i]!) / (INTRO + TOTAL)) * (el.offsetHeight - window.innerHeight);
+    const show = (i: number) => {
+      shownView.current = i;
+      go(i);
+    };
     const onScroll = () => {
       const el = track.current;
-      if (!el) return;
+      if (!el || lock.current) return;
       const r = el.getBoundingClientRect();
-      const span = r.height - window.innerHeight;
-      const p = -r.top / span;
+      const p = -r.top / (r.height - window.innerHeight);
       const x = Math.max(0, p) * (INTRO + TOTAL) - INTRO;
-      go(x < 0 ? -1 : chapterAtUnits(x));
+      const target = x < 0 ? -1 : chapterAtUnits(x);
+      const cur = shownView.current;
+      if (target === cur) return;
+      // A jump from the header's navigator goes straight there: the visitor asked for that chapter.
+      if (direct.current || sectionOf(target) === sectionOf(cur) || prefersReducedMotion()) return show(target);
+      // Crossing into another part: stop at its edge chapter for the length of the move.
+      let edge = cur;
+      if (target > cur)
+        do edge++;
+        while (sectionOf(edge) === sectionOf(cur));
+      else
+        do edge--;
+        while (edge >= 0 && sectionOf(edge) === sectionOf(cur));
+      show(edge);
+      if (edge >= 0) {
+        const y = window.scrollY;
+        const lo = yOf(el, edge, 0.1);
+        const hi = yOf(el, edge, 0.9);
+        if (y < lo || y > hi) {
+          const to = yOf(el, edge, target > cur ? 0.2 : 0.8);
+          const lenis = getLenis();
+          if (lenis) lenis.scrollTo(to, { immediate: true, force: true });
+          else window.scrollTo(0, to);
+        }
+      }
+      lock.current = true;
+      freeze(true);
+      clearTimeout(unlock.current);
+      unlock.current = setTimeout(() => {
+        lock.current = false;
+        freeze(false);
+        onScroll();
+      }, HOLD);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
+      clearTimeout(unlock.current);
+      if (lock.current) freeze(false);
+      lock.current = false;
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
@@ -162,6 +240,13 @@ export function Walkthrough({ end, hero, onIntro }: { end?: ReactNode; hero?: Re
   const jump = (i: number) => {
     const el = track.current;
     if (!el) return;
+    // Straight there, past any layouts in between, even mid-hold.
+    clearTimeout(unlock.current);
+    if (lock.current) freeze(false);
+    lock.current = false;
+    direct.current = true;
+    clearTimeout(directTimer.current);
+    directTimer.current = setTimeout(() => (direct.current = false), 1400);
     const top = el.getBoundingClientRect().top + window.scrollY;
     const y = top + ((INTRO + STARTS[i]! + WEIGHT[i]! / 2) / (INTRO + TOTAL)) * (el.offsetHeight - window.innerHeight);
     const lenis = getLenis();
@@ -182,6 +267,10 @@ export function Walkthrough({ end, hero, onIntro }: { end?: ReactNode; hero?: Re
 
   // The last chapter has a second line and the download button, so its band is taller.
   useEffect(() => onIntro?.(section === "intro"), [section, onIntro]);
+  useEffect(() => onView?.(scene.view), [scene.view, onView]);
+  useEffect(() => {
+    if (control) control.current = { jump };
+  });
 
   const cam = size.w ? place(LAYOUT[section], size.w, size.h, size.wide, section === "end" ? (size.wide ? 72 : 110) : 0) : null;
   const group = CHAPTERS.map((c, i) => ({ ...c, i })).filter((c) => c.section === shown);

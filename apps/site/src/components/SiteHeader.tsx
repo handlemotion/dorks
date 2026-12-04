@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import { REPO_URL } from "@dorks/release";
 import { cn } from "@dorks/ui/cn";
 import { DorksMark } from "#/components/DorksMark";
@@ -57,7 +58,9 @@ function handleScrollToTop(event: React.MouseEvent<HTMLAnchorElement>) {
   }
 }
 
-export function SiteHeader({ release, light: onLightSurface }: { release: MacRelease | null; light: boolean }) {
+/** `middle`: a control for the page under the bar (the landing page's section navigator); it sits between Pricing and Docs in place of Why. */
+export function SiteHeader({ release, light: onLightSurface, middle }: { release: MacRelease | null; light: boolean; middle?: ReactNode }) {
+  const items = middle ? navItems.filter((item) => item.label !== "Why") : navItems;
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex h-16 w-full items-center justify-between bg-transparent px-4 sm:px-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-32">
@@ -87,10 +90,13 @@ export function SiteHeader({ release, light: onLightSurface }: { release: MacRel
       </a>
 
       <nav aria-label="Primary" className="relative z-10 hidden items-center gap-2.5 sm:absolute sm:left-1/2 sm:flex sm:-translate-x-1/2">
-        {navItems.map((item) => (
-          <Button key={item.label} variant={onLightSurface ? "navLight" : "nav"} size="sm" nativeButton={false} render={<a href={item.href} />}>
-            {item.label}
-          </Button>
+        {items.map((item, i) => (
+          <Fragment key={item.label}>
+            {middle && i === 1 ? middle : null}
+            <Button variant={onLightSurface ? "navLight" : "nav"} size="sm" nativeButton={false} render={<a href={item.href} />}>
+              {item.label}
+            </Button>
+          </Fragment>
         ))}
       </nav>
 

@@ -16,9 +16,11 @@
   overflow: hidden;
 }
 
-/* The window: one whole object that glides between layouts (Walkthrough.tsx moves it). */
+/* The window: one whole object that glides between layouts (Walkthrough.tsx moves it). It sits over the copy, so where the two meet
+   on a small screen the app covers the words rather than the words running across the app. */
 .wt-camera {
   position: absolute;
+  z-index: 3;
   top: 0;
   left: 0;
 }
@@ -95,7 +97,7 @@
 
 .wt-fade {
   position: absolute;
-  z-index: 1;
+  z-index: 4;
   left: 0;
   right: 0;
   bottom: 0;
