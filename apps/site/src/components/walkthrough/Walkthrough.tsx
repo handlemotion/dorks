@@ -128,7 +128,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
   const group = CHAPTERS.map((c, i) => ({ ...c, i })).filter((c) => c.section === shown);
 
   return (
-    <section ref={track} className="wt-track" style={{ height: N * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
+    <section ref={track} id="why" className="wt-track" style={{ height: N * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
       <div ref={stage} className="wt-sticky">
         {cam ? (
           <motion.div
