@@ -62,7 +62,8 @@ export const clientEvent = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("status"), state: dorkState }),
   // The end of an agent turn. `finalMessageId` names the turn's final answer: the last assistant message with no tool call after it,
   // stamped by the server from the agent's stream (clients never guess it from position). `outcome` is how the turn ended: `stopped`
-  // after the user's Stop, `failed` when the agent reported an error. Both are absent on events stored before they existed.
+  // after the user's Stop, `failed` when the agent reported an error. Both are absent on events stored before they existed, and
+  // `outcome` on a turn that made way for the user's next message (sent mid-turn, it cut short an answer still being written).
   z.object({
     ...base,
     type: z.literal("turn_complete"),

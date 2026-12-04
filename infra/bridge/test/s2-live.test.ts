@@ -206,6 +206,47 @@ describe.skipIf(!token || !basin)("a real bridge on real s2", () => {
     );
   });
 
+  // Same session, bridge C still running: the user's message sent while Claude is still writing its answer is steered with priority
+  // "now", and Claude Code cuts that answer short (an error_during_execution result, terminal_reason aborted_streaming) to read it.
+  // The cut turn made way for the message: it must not read as failed, and the message is answered in the next turn.
+  it.skipIf(!claudeToken)("a message sent before the answer shows cuts the turn short without failing it", { timeout: 300_000 }, async () => {
+    const after = async (cid: string) => {
+      const all = await items();
+      const at = all.findIndex((i) => i.kind === "command" && i.cid === cid);
+      return at < 0 ? [] : all.slice(at + 1).flatMap((i) => (i.kind === "event" ? (JSON.parse(i.body) as { type: string; [k: string]: unknown }[]) : []));
+    };
+    const ends = async (cid: string) => (await after(cid)).filter((e) => e.type === "turn_complete");
+    // The secure-input test's turn may still run: start once the transcript ends on a finished turn and stays quiet.
+    let seen = -1;
+    await waitFor(
+      async () => {
+        const all = await items();
+        const last = all.findLast((i) => i.kind === "event");
+        const quiet = all.length === seen && !!last && last.body.includes('"turn_complete"');
+        seen = all.length;
+        if (!quiet) await sleep(3000);
+        return quiet;
+      },
+      "the agent idle",
+      120_000,
+    );
+    await worker.sendCommand("msg-0010", { t: "user_message", id: "msg-0010", text: "Without using any tools, write a 600-word story about a lighthouse keeper." });
+    // Before any output, as in the chat that showed the failure (Claude still thinking): right as the bridge takes the first message.
+    await waitFor(async () => (await items()).some((i) => i.kind === "command" && i.cid === "msg-0010"), "msg-0010 taken", 60_000);
+    await worker.sendCommand("msg-0011", { t: "user_message", id: "msg-0011", text: "Forget the story. Reply with exactly the word: steered" });
+    await waitFor(async () => (await ends("msg-0010")).length >= 2, "the cut turn and the steered one", 120_000);
+    const turn = await after("msg-0010");
+    if (process.env.S2_LIVE_LOGS || process.env.S2_LIVE_STEER_LOG)
+      console.log("steered turns:", JSON.stringify(turn.filter((e) => e.type !== "assistant_delta").map((e) => (e.type === "assistant_message" ? { ...e, text: String(e.text).slice(0, 60) } : e))));
+    const [cut, next] = await ends("msg-0010");
+    expect(cut!.outcome).not.toBe("failed"); // no outcome when Claude aborted it, done when it let the turn end first
+    expect(next).toMatchObject({ outcome: "done", finalMessageId: expect.any(String) });
+    expect(turn.some((e) => e.type === "error")).toBe(false);
+    const answer = turn.find((e) => e.type === "assistant_message" && e.messageId === next!.finalMessageId);
+    expect(String(answer?.text).toLowerCase()).toContain("steered");
+    console.log("s2-live steer:", JSON.stringify({ cut, next: { outcome: next!.outcome }, errors: turn.filter((e) => e.type === "error").length }));
+  });
+
   // The secure-input tools on a cloud session: the Worker returns the transcript events, the bridge writes them as notes, once each.
   it.skipIf(!claudeToken)("writes a secure input's request and answer to the transcript", { timeout: 300_000 }, async () => {
     const req = { type: "input_request", requestId: "rq-live", title: "Demo key", fields: [{ name: "DEMO_KEY", label: "Demo key" }] };

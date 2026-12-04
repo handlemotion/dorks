@@ -97,19 +97,26 @@ export function prepare(raw: unknown): Json | null {
       return capSize({ ...rest, message: { ...msg, content } });
     }
     case "result":
-      return {
-        type: "result",
-        subtype: m.subtype,
-        is_error: m.is_error,
-        duration_ms: m.duration_ms,
-        result: typeof m.result === "string" ? clipTo(m.result, CLIP) : undefined,
-        session_id: m.session_id,
-      };
+      return slimResult(m);
     case "rate_limit_event":
       return capSize(m);
     default:
       return null;
   }
+}
+
+/** A turn's result, without the usage and cost the backend never reads. */
+function slimResult(m: Json): Json {
+  return {
+    type: "result",
+    subtype: m.subtype,
+    is_error: m.is_error,
+    duration_ms: m.duration_ms,
+    result: typeof m.result === "string" ? clipTo(m.result, CLIP) : undefined,
+    session_id: m.session_id,
+    // Why the turn ended: an aborted one (a Stop, or the user's next message cutting it short) is not a failure (s2/normalize.ts).
+    ...(typeof m.terminal_reason === "string" ? { terminal_reason: m.terminal_reason } : {}),
+  };
 }
 
 /**

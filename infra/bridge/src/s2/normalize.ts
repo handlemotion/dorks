@@ -18,6 +18,17 @@ export type StateFrame =
 /** A finished turn's final answer, as the agent wrote it. */
 export type FinalAnswer = { messageId: string; text: string };
 
+/**
+ * Claude's `terminal_reason` on the result of a turn its abort signal ended: a Stop, a pause's flush, or the user's own message sent
+ * mid-turn with priority "now" (claude.ts, STEER_NOW), which cuts short an answer still being written and runs next. The result is
+ * an `error_during_execution`, but nothing failed: the turn made way.
+ */
+const ABORTED = new Set(["aborted_streaming", "aborted_tools"]);
+const abortedResult = (raw: unknown) => {
+  const r = raw as { type?: unknown; terminal_reason?: unknown } | null;
+  return r?.type === "result" && typeof r.terminal_reason === "string" && ABORTED.has(r.terminal_reason);
+};
+
 export class SessionNormalizer {
   private normalize = createNormalizer();
   private finalMsgId = "";
@@ -31,6 +42,7 @@ export class SessionNormalizer {
     const state: StateFrame[] = [];
     let final: FinalAnswer | undefined;
     let stopped = false;
+    let madeWay = false;
     for (const n of this.normalize(raw)) {
       if (n.kind === "session") state.push({ t: "session", sessionId: n.sessionId, ...(n.model ? { model: n.model } : {}) });
       else if (n.kind === "idle") state.push({ t: "turn_idle" });
@@ -41,9 +53,11 @@ export class SessionNormalizer {
         if (body.type === "tool_use") this.finalMsgId = "";
         if (body.type === "turn_complete") {
           stopped = this.interruptRequested && body.outcome === "failed";
-          ({ body, final } = this.endTurn(body, stopped));
+          // Aborted without the user's Stop: their next message took its place (or the box paused). It ends with no outcome.
+          madeWay = !stopped && body.outcome === "failed" && abortedResult(raw);
+          ({ body, final } = this.endTurn(body, stopped, madeWay));
         }
-        if (stopped && body.type === "error" && body.error?.code === "turn_failed") continue;
+        if ((stopped || madeWay) && body.type === "error" && body.error?.code === "turn_failed") continue;
         events.push(body);
         if (body.type === "assistant_message") state.push({ t: "preview", text: body.text.slice(0, 140) });
       }
@@ -51,15 +65,19 @@ export class SessionNormalizer {
     return { events, state, ...(final ? { final } : {}) };
   }
 
-  /** A turn_complete with its outcome and final message stamped, and that final answer; the turn's state starts over. */
-  private endTurn(body: Extract<ClientEventBody, { type: "turn_complete" }>, stopped: boolean): { body: ClientEventBody; final?: FinalAnswer } {
-    const outcome = stopped ? "stopped" : body.outcome;
+  /**
+   * A turn_complete with its outcome and final message stamped, and that final answer; the turn's state starts over. A turn that
+   * made way for the next one has no outcome: it neither failed nor was stopped.
+   */
+  private endTurn(body: Extract<ClientEventBody, { type: "turn_complete" }>, stopped: boolean, madeWay = false): { body: ClientEventBody; final?: FinalAnswer } {
+    const outcome = stopped ? "stopped" : madeWay ? undefined : body.outcome;
     const id = outcome === "done" ? this.finalMsgId : "";
     const final = id ? { messageId: id, text: this.finalText } : undefined;
     this.finalMsgId = "";
     this.finalText = "";
     this.interruptRequested = false;
-    return { body: { ...body, outcome, ...(id ? { finalMessageId: id } : {}) }, ...(final ? { final } : {}) };
+    const { outcome: _, ...rest } = body;
+    return { body: { ...rest, ...(outcome ? { outcome } : {}), ...(id ? { finalMessageId: id } : {}) }, ...(final ? { final } : {}) };
   }
 
   /** The client events the server writes for a control frame (the bridge's stderr tail is already scrubbed of known secrets). */
