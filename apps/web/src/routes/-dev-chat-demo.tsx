@@ -21,6 +21,7 @@ import { Composer, type AgentProvider } from '../components/ChatComposer'
 import { PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
 import demoChatShot from '../assets/demo-chat.png'
+import demoChatNarrowShot from '../assets/demo-chat-narrow.png'
 
 /** Static usage for the composer's usage menu, so the demo needs no live client. */
 const demoUsage: Usage = {
@@ -100,9 +101,9 @@ const demoBlocks: Block[] = [
     condensed: 'The reconnect now waits for the bridge handshake before it flushes the queue, and the bridge tests pass.',
     text:
       'The box resumed before the bridge was ready, so queued messages could arrive during that gap. The reconnect now waits for the bridge handshake before it flushes the queue, and the bridge tests pass.\n\n![Before the fix](' +
-      demoChatShot +
-      ') ![After the fix](' +
-      demoChatShot +
+      demoChatNarrowShot +
+      ')\n\n![After the fix](' +
+      demoChatNarrowShot +
       ')\n\n- Wait for the bridge handshake before flushing\n- Back off between attempts, up to 30s\n\n```ts\nexport async function reconnect(bridge: Bridge) {\n  await box.resume()\n  await bridge.ready()\n  await queue.flush()\n}\n```',
     streaming: false,
     at: Date.now() - 24 * 60_000,
