@@ -23,7 +23,7 @@ export default defineConfig({
       "vite-plus/prefer-vite-plus-imports": "error",
       "shadcn/no-unknown-classes": [
         "error",
-        { allow: ["app-main", "app-backdrop", "ma-play", "cn-markdown", "toaster", "dialog-body", "dorks-mark-*", "dork-flap", "animate-in", "fade-in-*", "slide-in-from-*", "fs", "fs-*"] },
+        { allow: ["app-main", "app-backdrop", "ma-play", "cn-markdown", "toaster", "dialog-body", "dorks-mark-*", "dork-flap", "animate-in", "fade-in-*", "slide-in-from-*", "fs", "fs-*", "wt-*"] },
       ],
     },
     overrides: [
@@ -41,7 +41,8 @@ export default defineConfig({
       { files: ["apps/web/src/effect/EffectIsland.tsx", "apps/web/src/effect/lazyIsland.tsx"], rules: { "no-restricted-imports": "off" } },
       // React Native has no Tailwind; the shadcn files stay as published.
       { files: ["apps/mobile/**", "packages/ui/src/components/ui/**"], rules: { "shadcn/no-unknown-classes": "off" } },
-      // The site's copy of the Stageshow kit (its own plain CSS, as published); the feature pictures on it style themselves with fs-* in features.css.
+      // The site's copy of the Stageshow kit (its own plain CSS, as published); the feature pictures on it style themselves with fs-* in features.css,
+      // and the landing page's walkthrough and its replica of the app with wt-* in walkthrough.css.
       { files: ["apps/site/src/components/stageshow/**"], rules: { "shadcn/no-unknown-classes": "off", complexity: "off" } },
       {
         // The settings kit (apps/web/src/components/settings/README.md): pages built on it (Settings, Builds) compose its rows and never
