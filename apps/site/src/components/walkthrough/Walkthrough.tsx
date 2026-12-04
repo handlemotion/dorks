@@ -68,7 +68,11 @@ const HOLD = 1300;
 function useScene() {
   const [view, setView] = useState(-1);
   const [story, setStory] = useState({ ch: -1, beat: 0 });
-  const go = useCallback((ch: number) => setView(ch), []);
+  /** `skip`: the visitor jumped (the section navigator, an in-page link): land on `ch` with what came before already done, rather than replaying it fast. */
+  const go = useCallback((ch: number, skip?: boolean) => {
+    if (skip) setStory((s) => (ch > s.ch ? { ch, beat: 0 } : s));
+    setView(ch);
+  }, []);
   useEffect(() => {
     if (view <= story.ch && !(view === story.ch && story.beat < (CHAPTERS[view]?.beats.length ?? 0))) return;
     if (prefersReducedMotion()) {
@@ -181,9 +185,9 @@ export function Walkthrough({
     /** The page's scroll position `f` of the way into chapter `i`. */
     const yOf = (el: HTMLElement, i: number, f: number) =>
       el.getBoundingClientRect().top + window.scrollY + ((INTRO + STARTS[i]! + f * WEIGHT[i]!) / (INTRO + TOTAL)) * (el.offsetHeight - window.innerHeight);
-    const show = (i: number) => {
+    const show = (i: number, skip?: boolean) => {
       shownView.current = i;
-      go(i);
+      go(i, skip);
     };
     const onScroll = () => {
       const el = track.current;
@@ -195,7 +199,8 @@ export function Walkthrough({
       const cur = shownView.current;
       if (target === cur) return;
       // A jump from the header's navigator goes straight there: the visitor asked for that chapter.
-      if (direct.current || sectionOf(target) === sectionOf(cur) || prefersReducedMotion()) return show(target);
+      if (direct.current) return show(target, true);
+      if (sectionOf(target) === sectionOf(cur) || prefersReducedMotion()) return show(target);
       // Crossing into another part: stop at its edge chapter for the length of the move.
       let edge = cur;
       if (target > cur)
@@ -225,6 +230,18 @@ export function Walkthrough({
         onScroll();
       }, HOLD);
     };
+    // An in-page link (the header's Pricing) glides past the walk: no holds on the way, and no replaying what it passes.
+    const onLink = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href^="#"]');
+      if (!a) return;
+      clearTimeout(unlock.current);
+      if (lock.current) freeze(false);
+      lock.current = false;
+      direct.current = true;
+      clearTimeout(directTimer.current);
+      directTimer.current = setTimeout(() => (direct.current = false), 2500);
+    };
+    document.addEventListener("click", onLink, true);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
@@ -232,6 +249,7 @@ export function Walkthrough({
       clearTimeout(unlock.current);
       if (lock.current) freeze(false);
       lock.current = false;
+      document.removeEventListener("click", onLink, true);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };

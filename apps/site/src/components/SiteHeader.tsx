@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { REPO_URL } from "@dorks/release";
 import { cn } from "@dorks/ui/cn";
 import { DorksMark } from "#/components/DorksMark";
@@ -89,16 +89,34 @@ export function SiteHeader({ release, light: onLightSurface, middle }: { release
         <DorksMark size={24} flapsOnHover className="pointer-events-none" />
       </a>
 
-      <nav aria-label="Primary" className="relative z-10 hidden items-center gap-2.5 sm:absolute sm:left-1/2 sm:flex sm:-translate-x-1/2">
-        {items.map((item, i) => (
-          <Fragment key={item.label}>
-            {middle && i === 1 ? middle : null}
-            <Button variant={onLightSurface ? "navLight" : "nav"} size="sm" nativeButton={false} render={<a href={item.href} />}>
+      {middle ? (
+        // The middle control sits on the screen's centre line; Pricing and Docs hang off either side of it, whatever their widths.
+        <nav aria-label="Primary" className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-16 grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:grid">
+          <span className="flex justify-end">
+            {items[0] ? (
+              <Button className="pointer-events-auto" variant={onLightSurface ? "navLight" : "nav"} size="sm" nativeButton={false} render={<a href={items[0].href} />}>
+                {items[0].label}
+              </Button>
+            ) : null}
+          </span>
+          <span className="pointer-events-auto">{middle}</span>
+          <span className="flex justify-start">
+            {items[1] ? (
+              <Button className="pointer-events-auto" variant={onLightSurface ? "navLight" : "nav"} size="sm" nativeButton={false} render={<a href={items[1].href} />}>
+                {items[1].label}
+              </Button>
+            ) : null}
+          </span>
+        </nav>
+      ) : (
+        <nav aria-label="Primary" className="relative z-10 hidden items-center gap-2.5 sm:absolute sm:left-1/2 sm:flex sm:-translate-x-1/2">
+          {items.map((item) => (
+            <Button key={item.label} variant={onLightSurface ? "navLight" : "nav"} size="sm" nativeButton={false} render={<a href={item.href} />}>
               {item.label}
             </Button>
-          </Fragment>
-        ))}
-      </nav>
+          ))}
+        </nav>
+      )}
 
       <div className="relative z-10 flex items-center gap-2.5">
         <Button variant={onLightSurface ? "navLight" : "nav"} size="icon-sm" aria-label="GitHub" nativeButton={false} render={<a href={REPO_URL} target="_blank" rel="noreferrer" />}>
