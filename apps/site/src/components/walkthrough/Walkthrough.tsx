@@ -6,10 +6,10 @@ import { APP, CHAPTERS, type Scene, type Section } from "./scene";
 import "./walkthrough.css";
 
 // The landing page's guided walk: one replica of the app pinned to the screen while the page scrolls past it. Each chapter of
-// CHAPTERS takes one screen of scroll and plays its beats on the app. Chapters come in threes, one three per part of the app (the
+// CHAPTERS takes one screen of scroll and plays its beats on the app; the story only moves forward (see useScene). Chapters come in threes, one three per part of the app (the
 // chat, the details panel, the sidebar), and a three's copy sits beside its part: above the window for the chat, right of it for
 // the details, left of it for the sidebar. The window is always whole; between threes it glides to make room for the copy, and
-// the copy fades out and back in on its new side. Scrolling back shows a chapter's end state rather than replaying it.
+// the copy fades out and back in on its new side.
 
 const N = CHAPTERS.length;
 
@@ -26,24 +26,31 @@ const MARGIN = 40;
 type Layout = "top" | "right" | "left";
 const LAYOUT: Record<Section | "intro", Layout> = { intro: "top", chat: "top", details: "right", sidebar: "left", end: "top" };
 
+/** How long each beat takes while catching up to a chapter the visitor scrolled past. */
+const CATCH_UP = 220;
+
+/**
+ * The story and the chapter in view. The story only moves forward: when the visitor is ahead of it, it plays every beat up to
+ * the chapter in view (fast through the ones they skipped), then that chapter's beats at their own pace. Scrolling back changes
+ * only what is being read.
+ */
 function useScene() {
-  const [scene, setScene] = useState<Scene>({ ch: -1, beat: 0 });
-  const ref = useRef(scene);
-  ref.current = scene;
-  const go = useCallback((ch: number) => {
-    const cur = ref.current;
-    if (ch === cur.ch) return;
-    const last = ch >= 0 ? CHAPTERS[ch]!.beats.length : 0;
-    // Forward plays the chapter from its first beat; backward (or reduced motion) lands on its last.
-    setScene({ ch, beat: ch < cur.ch || prefersReducedMotion() ? last : 0 });
-  }, []);
+  const [view, setView] = useState(-1);
+  const [story, setStory] = useState({ ch: -1, beat: 0 });
+  const go = useCallback((ch: number) => setView(ch), []);
   useEffect(() => {
-    if (scene.ch < 0) return;
-    const beats = CHAPTERS[scene.ch]!.beats;
-    if (scene.beat >= beats.length) return;
-    const t = setTimeout(() => setScene((s) => (s.ch === scene.ch ? { ch: s.ch, beat: s.beat + 1 } : s)), beats[scene.beat]);
+    if (view <= story.ch && !(view === story.ch && story.beat < (CHAPTERS[view]?.beats.length ?? 0))) return;
+    if (prefersReducedMotion()) {
+      if (view > story.ch) setStory({ ch: view, beat: CHAPTERS[view]!.beats.length });
+      return;
+    }
+    const beats: readonly number[] = story.ch >= 0 ? CHAPTERS[story.ch]!.beats : [];
+    const next = story.ch >= 0 && story.beat < beats.length ? { ch: story.ch, beat: story.beat + 1 } : { ch: story.ch + 1, beat: 0 };
+    const wait = story.ch < view ? (story.ch < 0 ? 0 : CATCH_UP) : beats[story.beat]!;
+    const t = setTimeout(() => setStory(next), wait);
     return () => clearTimeout(t);
-  }, [scene]);
+  }, [view, story]);
+  const scene: Scene = { ...story, view };
   return [scene, go] as const;
 }
 
@@ -111,7 +118,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
     else window.scrollTo({ top: y, behavior: "smooth" });
   };
 
-  const section: Section | "intro" = scene.ch < 0 ? "intro" : CHAPTERS[scene.ch]!.section;
+  const section: Section | "intro" = scene.view < 0 ? "intro" : CHAPTERS[scene.view]!.section;
 
   // The copy on screen trails the section: when the section changes, the old copy fades out, then the new one fades in on its side.
   const [shown, setShown] = useState(section);
@@ -143,7 +150,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
           <div key={shown} className="wt-copy" data-layout={LAYOUT[shown]} data-leaving={leaving || undefined} aria-live="polite">
             <ol className="wt-chapters">
               {group.map((c) => (
-                <li key={c.id} data-on={c.i === scene.ch || undefined} data-done={c.i < scene.ch || undefined}>
+                <li key={c.id} data-on={c.i === scene.view || undefined} data-done={c.i < scene.view || undefined}>
                   <button type="button" onClick={() => jump(c.i)} className="wt-chapter-title">
                     <span className="wt-chapter-n">{String(c.i + 1).padStart(2, "0")}</span>
                     {c.title}

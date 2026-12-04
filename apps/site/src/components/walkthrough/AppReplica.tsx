@@ -46,7 +46,7 @@ import { LOGOS } from "@dorks/ui/logo";
 import { DorksMark } from "#/components/DorksMark";
 import { Collapse } from "#/components/stageshow/kit/motion/Collapse";
 import { VerificationScene, type SceneStep } from "#/components/features/VerificationScene";
-import { at, on, type Scene } from "./scene";
+import { at, on, viewing, type Scene } from "./scene";
 
 // A 1:1 replica of the Dorks desktop app at 1440 × 900 (apps/web: AppSidebar, SessionChat, ChatBlock, ShipCard, AgentStatus,
 // ChatComposer, ChatDetails with ProgressPanel, PreviewBrowser and PullRequestPanel), drawn from the scene alone: one chat about
@@ -496,50 +496,21 @@ function MenuItem({ icon, children, end, checked, sub }: { icon?: ReactNode; chi
 function Composer({ s }: { s: Scene }) {
   const typing = on(s, "ask") && s.beat === 0;
   const working = at(s, "ask", 1) && !at(s, "ship", 3);
-  const envOpen = on(s, "machine") && s.beat === 0;
-  const modelOpen = on(s, "machine") && s.beat >= 1;
   return (
     <div className="wt-composer-wrap">
-      <Menu open={envOpen} className="wt-menu--env">
-        <div className="wt-menu-label">Builds</div>
-        <MenuItem icon={<BoxIcon />} checked sub="web, api, postgres, redis">
-          acme-web
-        </MenuItem>
-        <MenuItem icon={<BoxIcon />} sub="api, postgres">
-          acme-api
-        </MenuItem>
-        <div className="wt-menu-sep" />
-        <div className="wt-menu-label">Runs on</div>
-        <MenuItem icon={<span className="wt-cloud wt-cloud--aws">aws</span>} checked sub="us-east-1, your account">
-          Acme AWS
-        </MenuItem>
-        <MenuItem icon={<span className="wt-cloud">D</span>}>Daytona</MenuItem>
-        <MenuItem icon={<MonitorIcon />}>This Mac</MenuItem>
-      </Menu>
-      <Menu open={modelOpen} className="wt-menu--model">
-        <div className="wt-menu-label">Claude · your Max plan</div>
-        <MenuItem icon={<img src={LOGOS.claude.light} alt="" />} checked>
-          Opus 5.5
-        </MenuItem>
-        <MenuItem icon={<img src={LOGOS.claude.light} alt="" />}>Sonnet 5.5</MenuItem>
-        <div className="wt-menu-sep" />
-        <div className="wt-menu-label">ChatGPT · your Pro plan</div>
-        <MenuItem icon={<img src={LOGOS.openai.light} alt="" className="wt-gpt" />}>GPT-5.5</MenuItem>
-        <MenuItem icon={<img src={LOGOS.openai.light} alt="" className="wt-gpt" />}>GPT-5.5 Codex</MenuItem>
-      </Menu>
       <div className="wt-composer">
         <div className={"wt-composer-text" + (typing ? "" : " wt-muted")}>{typing ? <Typed text={ASK} play /> : on(s, "team") ? "Message the chat" : "Ask the agent to change your code…"}</div>
         <div className="wt-composer-row">
           <span className="wt-attach">
             <PlusIcon />
           </span>
-          <span className={"wt-chip" + (envOpen ? " wt-chip--on" : "")}>
+          <span className="wt-chip">
             <BoxIcon />
             acme-web
             <ChevronDownIcon className="wt-caret-icon" />
           </span>
           <span className="wt-grow" />
-          <span className={"wt-chip wt-chip--model" + (modelOpen ? " wt-chip--on" : "")}>
+          <span className="wt-chip wt-chip--model">
             <img src={LOGOS.claude.light} alt="" />
             Opus 5.5
           </span>
@@ -557,6 +528,8 @@ function Composer({ s }: { s: Scene }) {
 
 function Chat({ s }: { s: Scene }) {
   const team = at(s, "team", 0);
+  // The chat's info menu says where it runs and which agents it uses; it opens while the visitor reads about machines.
+  const info = on(s, "machine");
   return (
     <section className="wt-chat">
       <header className="wt-header">
@@ -576,7 +549,28 @@ function Chat({ s }: { s: Scene }) {
           </span>
         ) : null}
         {at(s, "pr", 0) ? <span className="wt-header-pr">{at(s, "ship", 0) ? <GitMergeIcon className="wt-tone-violet" /> : <GitPullRequestIcon className="wt-tone-green" />}1</span> : null}
-        <InfoIcon className="wt-bar-icon" />
+        <span className={"wt-bar-button" + (info ? " wt-bar-button--on" : "")}>
+          <InfoIcon className="wt-bar-icon" />
+        </span>
+        <Menu open={info} className="wt-menu--info">
+          <div className="wt-menu-label">This chat runs on</div>
+          <MenuItem icon={<span className="wt-cloud wt-cloud--aws">aws</span>} sub="us-east-1, your account">
+            Acme AWS
+          </MenuItem>
+          <MenuItem icon={<BoxIcon />} sub="web, api, postgres, redis">
+            acme-web build
+          </MenuItem>
+          <Collapse open={at(s, "machine", 1)} reveal="clip">
+            <div className="wt-menu-sep" />
+            <div className="wt-menu-label">Agent</div>
+            <MenuItem icon={<img src={LOGOS.claude.light} alt="" />} sub="Claude, on your Max plan">
+              Opus 5.5
+            </MenuItem>
+            <MenuItem icon={<img src={LOGOS.openai.light} alt="" className="wt-gpt" />} sub="ChatGPT, on your Pro plan">
+              GPT-5.5 for review
+            </MenuItem>
+          </Collapse>
+        </Menu>
       </header>
       <Thread s={s} />
       <Composer s={s} />
@@ -840,7 +834,9 @@ function PullRequest({ s }: { s: Scene }) {
 }
 
 function Details({ s }: { s: Scene }) {
-  const tab: TabId = at(s, "pr", 0) ? "pr" : at(s, "servers", 0) ? "artifacts" : at(s, "harness", 0) ? "progress" : "new";
+  // The newest tab, unless the visitor scrolled back to a chapter about an older one: then that one, as you would click back to it.
+  const latest: TabId = at(s, "pr") ? "pr" : at(s, "servers") ? "artifacts" : at(s, "harness") ? "progress" : "new";
+  const tab: TabId = viewing(s, "harness") && at(s, "harness") ? "progress" : viewing(s, "servers") && at(s, "servers") ? "artifacts" : viewing(s, "pr") && at(s, "pr") ? "pr" : latest;
   return (
     <section className="wt-details">
       <div className="wt-tabs">
