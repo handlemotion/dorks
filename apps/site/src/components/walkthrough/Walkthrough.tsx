@@ -21,8 +21,8 @@ const N = CHAPTERS.length;
 const WEIGHT = CHAPTERS.map((c, i) => (i > 0 && CHAPTERS[i - 1]!.section !== c.section ? 1.8 : 1));
 const STARTS = WEIGHT.map((_, i) => WEIGHT.slice(0, i).reduce((a, b) => a + b, 0));
 const TOTAL = STARTS[N - 1]! + WEIGHT[N - 1]!;
-/** The scroll before the first chapter, in the same units: the hero, whose window glides down into the walk. */
-const INTRO = 1.2;
+/** The scroll before the first chapter, in the same units: the hero, whose window glides down into the walk as soon as the page scrolls. */
+const INTRO = 0.02;
 const UNIT = 0.9;
 
 /** The chapter at `x` units into the walk. */
