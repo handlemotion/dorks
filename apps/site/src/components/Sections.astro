@@ -6,7 +6,7 @@
 import ChowWordmark from "../assets/customers/chow.svg";
 import CrosswayWordmark from "../assets/customers/crossway.svg";
 import TransitiveWordmark from "../assets/customers/transitive.svg";
-import { FeatureShot } from "./features/FeatureShots";
+import FeatureCards from "./FeatureCards.astro";
 import { Pricing } from "./Pricing";
 
 /**
@@ -17,33 +17,6 @@ const LOGOS = [
   { name: "Transitive", href: "https://transitive.app", Wordmark: TransitiveWordmark, height: 16.9 },
   { name: "Crossway", href: "https://crossway.handlemotion.com", Wordmark: CrosswayWordmark, height: 16.95 },
   { name: "Chow Mein", href: "https://chowmein.tv", Wordmark: ChowWordmark, height: 13.65 },
-] as const;
-
-const FEATURES = [
-  {
-    shot: "verify",
-    title: "Checked against production",
-    body: "Before it opens a pull request, the agent runs main and its change on fresh copies of your scrubbed production data, sends both the same requests and compares them.",
-    side: "right",
-  },
-  {
-    shot: "events",
-    title: "Hears what happens next",
-    body: "Most harnesses only hear from you. Dorks agents hear when CI fails, a reviewer asks for changes, the branch conflicts or the deploy goes live, and get back to work on their own.",
-    side: "left",
-  },
-  {
-    shot: "team",
-    title: "One chat for the whole team",
-    body: "Teammates join the same session, talk to the agent and to each other, and see every agent's work and who started it.",
-    side: "right",
-  },
-  {
-    shot: "model",
-    title: "Every agent, your own accounts",
-    body: "Pick Claude, GPT, Gemini or Devin for each session, signed in with the AI plans you already pay for. Every box runs in your team's own cloud account.",
-    side: "left",
-  },
 ] as const;
 ---
 
@@ -92,47 +65,7 @@ const FEATURES = [
   </div>
 </section>
 
-<section class="w-full px-6 pt-[100px] pb-[60px]">
-  <h2 class="text-center font-serif text-[32px] leading-[1.3] text-black sm:text-[40px]">
-    Agents that see it through{" "}
-    <br class="hidden sm:block" />
-    to production.
-  </h2>
-</section>
-
-<section aria-label="What Dorks gives your agents" class="w-full border-y border-[#eaeaea] px-5 sm:px-12 xl:px-[clamp(64px,6.6vw,140px)]">
-  <div class="mx-auto grid w-full max-w-[1310px] auto-rows-fr border-x border-[#eaeaea]">
-    {
-      FEATURES.map((feature, index) => (
-        <article class="relative flex flex-col overflow-hidden border-[#eaeaea] not-last:border-b xl:block xl:aspect-[1310/520]">
-          <div
-            class:list={[
-              "relative z-10 flex max-w-[420px] flex-col gap-4 px-6 pt-10 xl:absolute xl:top-[10.8%] xl:w-[calc(32.4%-96px)] xl:p-0",
-              feature.side === "right" ? "xl:left-12" : "xl:left-[calc(67.6%+48px)]",
-            ]}
-          >
-            <span class="mb-1 text-sm text-[#afafaf] tabular-nums" aria-hidden="true">
-              {String(index + 1).padStart(2, "0")}
-            </span>
-            <h3 class="text-[17px] leading-[22px] text-black">{feature.title}</h3>
-            <p class="text-[17px] leading-[22px] text-neutral-500">{feature.body}</p>
-          </div>
-          <div
-            aria-hidden="true"
-            class:list={[
-              "@container relative mt-auto select-none max-sm:pt-8 max-sm:pl-6 xl:absolute xl:inset-y-0 xl:w-[67.6%]",
-              feature.side === "right" ? "xl:right-0" : "xl:left-0",
-            ]}
-          >
-            <div class="aspect-[886/520] overflow-hidden @max-[560px]:aspect-[358/440] xl:aspect-auto xl:h-full">
-              <FeatureShot client:visible name={feature.shot} />
-            </div>
-          </div>
-        </article>
-      ))
-    }
-  </div>
-</section>
+<FeatureCards />
 
 <Pricing client:visible />
 
