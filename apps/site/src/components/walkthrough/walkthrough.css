@@ -149,7 +149,8 @@
 
 /* The number matches its title's size, a step dimmer. */
 .wt-chapter-n {
-  min-width: 22px;
+  min-width: 17px;
+  font-size: 13px;
   color: #d4d4d4;
   font-variant-numeric: tabular-nums;
   flex: none;
@@ -169,7 +170,7 @@
 .wt-chapter-body > div {
   min-height: 0;
   overflow: hidden;
-  padding-left: 38px;
+  padding-left: 33px;
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -740,6 +741,68 @@
   gap: 4px;
   font-size: 14px;
   color: var(--muted);
+}
+
+/* A running line shimmers, as the app's TraceLine does. */
+.wt-toolline--running {
+  background: linear-gradient(90deg, var(--muted) 35%, #d4d4d4 50%, var(--muted) 65%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: wt-shimmer 1.8s linear infinite;
+}
+
+.wt-toolline--running svg {
+  color: var(--muted);
+}
+
+@keyframes wt-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.wt-rule {
+  border-top: 1px solid var(--card-line);
+}
+
+.wt-deck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--muted);
+}
+
+.wt-deck-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wt-deck-dots svg {
+  width: 14px;
+  height: 14px;
+}
+
+.wt-deck-dots .wt-deck-off {
+  opacity: 0.4;
+}
+
+.wt-deck-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(115 115 115 / 0.4);
+}
+
+.wt-deck-dots i[data-on] {
+  background: #0a0a0a;
 }
 .wt-toolline svg {
   width: 14px;

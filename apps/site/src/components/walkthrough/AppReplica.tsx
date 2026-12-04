@@ -7,6 +7,7 @@ import {
   BoxIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -203,18 +204,10 @@ function Face({ who, size = 16, away }: { who: keyof typeof PEOPLE; size?: numbe
   return <img className="wt-face" data-away={away || undefined} src={p.photo} alt={p.name} width={size} height={size} draggable={false} />;
 }
 
-function Notice({ icon: Icon, tone, children }: { icon: LucideIcon; tone?: "red" | "green" | "violet"; children: ReactNode }) {
+/** A run of tool calls as one dim line ("Ran 2 commands, read a file"), shimmering while one of them runs. */
+function ToolLine({ children, running }: { children: ReactNode; running?: boolean }) {
   return (
-    <div className="wt-notice">
-      <Icon className={"wt-notice-icon" + (tone ? " wt-tone-" + tone : "")} />
-      <span>{children}</span>
-    </div>
-  );
-}
-
-function ToolLine({ children }: { children: ReactNode }) {
-  return (
-    <div className="wt-toolline">
+    <div className={"wt-toolline" + (running ? " wt-toolline--running" : "")}>
       {children}
       <ChevronRightIcon />
     </div>
@@ -292,9 +285,6 @@ function ShipCard({ s }: { s: Scene }) {
   const done = b >= 3;
   return (
     <div>
-      <div className="wt-card-label">
-        <span>Ship</span>
-      </div>
       <section className="wt-card wt-ship">
         <div className="wt-card-head">
           <span>{done ? "Shipped #418" : "Shipping #418"}</span>
@@ -387,8 +377,51 @@ function useStickToEnd() {
 
 const ASK = "Search on the invoices page times out for big accounts. Make it fast.";
 
+/** The "Worked for" line a finished turn folds its work into (ChatBlock's WorkGroup): dim, at the messages' size, with a chevron. */
+function Worked({ children }: { children: ReactNode }) {
+  return (
+    <div className="wt-toolline">
+      Worked for {children}
+      <ChevronRightIcon />
+    </div>
+  );
+}
+
+/** The hairline between a folded turn's work and its answer (ChatBlock's AnswerRule). */
+const Rule = () => <div className="wt-rule" role="separator" />;
+
+/**
+ * A finished turn's cards, one at a time under its answers (ChatBlock's CardDeck): the latest, with dots for the others once
+ * there are two.
+ */
+function Deck({ s }: { s: Scene }) {
+  if (!at(s, "ship", 3)) return <VerificationCard s={s} />;
+  return (
+    <div>
+      <div className="wt-deck-head">
+        <span>Ship</span>
+        <span className="wt-deck-dots">
+          <ChevronLeftIcon />
+          <i />
+          <i data-on />
+          <ChevronRightIcon className="wt-deck-off" />
+        </span>
+      </div>
+      <ShipCard s={s} />
+    </div>
+  );
+}
+
+/**
+ * The thread the way the app draws it: while a turn runs, the agent's words and one line per run of tools; when it ends, the work
+ * folds into "Worked for …" over a hairline and the final answer, with one card under it. Teammates and other dorks write on the
+ * left, outlined. PR events (opened, CI, a review, the merge) are part of the work, not lines of their own.
+ */
 function Thread({ s }: { s: Scene }) {
   const { box, content } = useStickToEnd();
+  const foldA = at(s, "team", 1);
+  const foldB = at(s, "pr", 0);
+  const workedB = at(s, "ship", 3) ? "11m 40s" : at(s, "pr", 2) ? "7m 03s" : "6m 12s";
   return (
     <div className="wt-thread" ref={box}>
       <div className="wt-thread-content" ref={content}>
@@ -397,60 +430,67 @@ function Thread({ s }: { s: Scene }) {
             <div className="wt-bubble">{ASK}</div>
           </div>
         </Item>
+        <Item open={foldA}>
+          <Worked>38s</Worked>
+        </Item>
+        <Item open={foldA}>
+          <Rule />
+        </Item>
         <Item id="first" open={at(s, "ask", 2)}>
           <p className="wt-text">I’ll look at how the invoices page searches first.</p>
         </Item>
-        <Item id="sam" open={at(s, "team", 1)}>
-          <div className="wt-sender wt-sender--end">
-            <Face who="sam" />
-            Sam
-          </div>
-          <div className="wt-bubble-row">
-            <div className="wt-bubble">Can we turn the new search on for Northwind first?</div>
-          </div>
+        <Item open={at(s, "ask", 2) && !foldA}>
+          <ToolLine running>Read 4 files, searched the code</ToolLine>
         </Item>
-        <Item id="sam-reply" open={at(s, "team", 2)}>
+        <Item id="sam" open={at(s, "team", 1)}>
+          <div className="wt-sender">
+            <Face who="sam" size={20} />
+            <b>Sam</b>
+          </div>
+          <div className="wt-bubble wt-bubble--peer">Can we turn the new search on for Northwind first?</div>
+        </Item>
+        <Item open={foldB}>
+          <Worked>{workedB}</Worked>
+        </Item>
+        <Item open={foldB}>
+          <Rule />
+        </Item>
+        <Item id="sam-reply" open={at(s, "team", 2) && !foldB}>
           <p className="wt-text">Sure. It’ll ship behind a search-v2 flag, on for Northwind first.</p>
         </Item>
-        <Item id="tool1" open={at(s, "harness", 0)}>
+        <Item id="tool1" open={at(s, "harness", 0) && !foldB}>
           <ToolLine>Read 6 files, ran 2 commands</ToolLine>
         </Item>
-        <Item id="ilike" open={at(s, "harness", 1)}>
+        <Item id="ilike" open={at(s, "harness", 1) && !foldB}>
           <p className="wt-text">
-            Search scans every invoice with <code>ILIKE</code>. I’m adding a trigram index and a test that times it on 50k invoices.
+            Search scans every invoice with <code>ILIKE</code>. I’m adding a trigram index and a benchmark on 50k invoices.
           </p>
         </Item>
-        <Item id="tool2" open={at(s, "harness", 2)}>
-          <ToolLine>Edited 3 files, ran pnpm test</ToolLine>
+        <Item id="tool2" open={at(s, "harness", 2) && !foldB}>
+          <ToolLine running={!at(s, "harness", 3)}>Edited 3 files, ran a command</ToolLine>
         </Item>
-        <Item id="servers" open={at(s, "servers", 0)}>
-          <p className="wt-text">Tests pass. Starting web and api on a scrubbed copy of production to check it for real.</p>
+        <Item id="servers" open={at(s, "servers", 0) && !foldB}>
+          <ToolLine running={!at(s, "servers", 5)}>Ran 2 commands, opened a preview</ToolLine>
         </Item>
-        <Item id="verify" open={at(s, "servers", 2)}>
+        <Item id="verify" open={at(s, "servers", 2) && !foldB}>
           <VerificationCard s={s} />
         </Item>
-        <Item id="pr" open={at(s, "pr", 0)}>
-          <Notice icon={GitPullRequestIcon}>Opened PR #418</Notice>
-        </Item>
-        <Item id="ci" open={at(s, "pr", 1)}>
-          <Notice icon={CircleXIcon} tone="red">
-            CI failed on #418: test (invoices.spec.ts)
-          </Notice>
+        <Item id="answer" open={foldB}>
+          <p className="wt-text">Search uses a trigram index now: p95 went from 1.9 s to 84 ms on 50k invoices. It ships behind search-v2, on for Northwind first, in #418.</p>
         </Item>
         <Item id="fix" open={at(s, "pr", 2)}>
-          <p className="wt-text">A fixture still used the old column name. Fixed it and pushed; CI is green.</p>
+          <p className="wt-text">CI caught a fixture that still used the old column name. Fixed and pushed; checks are green.</p>
         </Item>
-        <Item id="approved" open={at(s, "pr", 3)}>
-          <Notice icon={CircleCheckIcon} tone="green">
-            Maya approved #418
-          </Notice>
+        <Item id="shipped" open={at(s, "ship", 3)}>
+          <p className="wt-text">Shipped. On app.acme.com search p95 is 91 ms, with no new errors in Sentry.</p>
         </Item>
-        <Item id="merged" open={at(s, "ship", 0)}>
-          <Notice icon={GitMergeIcon} tone="violet">
-            #418 merged
-          </Notice>
+        <Item id="deck" open={foldB}>
+          <Deck s={s} />
         </Item>
-        <Item id="ship" open={at(s, "ship", 0)}>
+        <Item id="ci" open={at(s, "pr", 1) && !at(s, "pr", 2)}>
+          <ToolLine running>Read the CI log, edited a file</ToolLine>
+        </Item>
+        <Item id="ship" open={at(s, "ship", 0) && !at(s, "ship", 3)}>
           <ShipCard s={s} />
         </Item>
         <Item id="peer" open={at(s, "dorks", 1)}>
@@ -458,13 +498,19 @@ function Thread({ s }: { s: Scene }) {
             <span className="wt-sender-dork">
               <DorksMark size={10} />
             </span>
-            api
+            <b>api</b>
             <span className="wt-muted">· dork in acme/api</span>
           </div>
           <div className="wt-bubble wt-bubble--peer">Heads up: /invoices pages by cursor since #77. Offset paging goes away Friday.</div>
         </Item>
+        <Item open={at(s, "dorks", 2)}>
+          <Worked>52s</Worked>
+        </Item>
+        <Item open={at(s, "dorks", 2)}>
+          <Rule />
+        </Item>
         <Item id="reply" open={at(s, "dorks", 2)}>
-          <p className="wt-text">Thanks. Search pages by cursor now too, and I told api it can drop offsets.</p>
+          <p className="wt-text">Search pages by cursor now too. I told api it can drop offset paging.</p>
         </Item>
         <AgentStatus s={s} />
       </div>
