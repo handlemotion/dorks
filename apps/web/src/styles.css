@@ -58,7 +58,6 @@
   --app-sidebar-selection: #ffffff;
   --app-sidebar-hover: rgb(255 255 255 / 54%);
   --app-sidebar-nerd-badge: #d3d3d1;
-  --app-sidebar-unread: var(--brand);
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
@@ -68,7 +67,6 @@
   --app-sidebar-selection: #414141;
   --app-sidebar-hover: rgb(255 255 255 / 8%);
   --app-sidebar-nerd-badge: #505050;
-  --app-sidebar-unread: var(--link);
   --muted-foreground: #b6b6b6;
 }
 
@@ -344,6 +342,12 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
        compositor, so every update restyles and repaints on the main thread; WebKit schedules a steps() animation only at its step
        boundaries, which cuts that work to a third of a 60 Hz sweep (and further on 120 Hz displays) with the same soft band. */
     animation: status-shimmer 2.4s steps(48) infinite;
+  }
+  /* A working chat's title in a list (ChatList, SessionsPage, CrewDetails): the same sweep on the title's own colour, so the row does
+     not dim while it works. */
+  .title-shimmer {
+    --shimmer-base: var(--foreground);
+    --shimmer-peak: color-mix(in oklab, var(--foreground) 35%, var(--muted-foreground));
   }
   .dork-flap-1 {
     animation: dork-flap-cycle 6.4s linear 0s infinite;

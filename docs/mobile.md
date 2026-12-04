@@ -107,8 +107,8 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
   (your picture, else your GitHub avatar, for the personal one; a team's logo, else its initial) and opens a native menu of
   workspaces and Invitations. Under it come Automations (a team's), Plugins and Settings, then the
   nerds, then the code sessions grouped by build or repository, newest first. A composer sits at the bottom of home: sending
-  starts a new chat and opens it. A group folds from its label, and its + points the composer at its repository or build. Each row has the dork mark in its state (blue with moving flaps while it works, yellow with moving flaps when it needs
-  your answer, still grey while it is awake and idle, an outline asleep, red on error), a dot when a finished turn is unread, and its pull requests. A chat and every page open pushed on top of home, so the back chevron
+  starts a new chat and opens it. A group folds from its label, and its + points the composer at its repository or build. Each row has the dork mark in its state (grey with moving flaps while it works, yellow when it needs your answer,
+  its flaps moving while the turn still runs, blue when a finished turn is unread, still grey once read, an outline asleep, red on error) and its pull requests. A chat and every page open pushed on top of home, so the back chevron
   and the edge swipe return to it. A chat's top rail is the same native header, in the thread's colour with no hairline: Back, the
   chat's title and New tab at the opposite edge, so New tab stays in reach while the tab strip scrolls below. The thread tab shows the
   chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content

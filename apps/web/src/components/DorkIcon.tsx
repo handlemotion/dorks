@@ -1,26 +1,35 @@
 import { useId } from 'react'
 import type { DorkState } from '@dorks/shared'
-import { cn } from '@dorks/ui/cn'
 import { DORKS_MARK_PATH } from '@dorks/ui/logo'
 
-export type DorkIconState = 'working' | 'awake' | 'asleep' | 'attention' | 'error'
+export type DorkIconState = 'working' | 'unread' | 'awake' | 'asleep' | 'attention' | 'asking' | 'error'
 
-export const DORK_ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', awake: 'Awake', error: 'Error', asleep: 'Asleep' }
+export const DORK_ICON_LABEL: Record<DorkIconState, string> = {
+  attention: 'Needs attention',
+  asking: 'Needs attention, still working',
+  working: 'Working…',
+  unread: 'Unread',
+  awake: 'Awake',
+  error: 'Error',
+  asleep: 'Asleep',
+}
 
 /** The fill for a state, one flat colour, never a gradient. Grey is the foreground colour (`tone`) at one opacity. */
 type Fill = { color: string; opacity?: number; tone: string }
 
-/** Awake, and the still mark with no status (the nerd mark in the mode menu): a light grey, the foreground colour at one opacity. */
+/** Working (moving) and awake (still): a light grey, the foreground colour at one opacity. Also the plain mark (the nerd mark). */
 const GREY: Fill = { color: 'currentColor', opacity: 0.32, tone: 'text-foreground' }
-/** The working mark uses a brighter blue. */
-export const WORKING_COLOR = '#0e6fff'
-const BLUE: Fill = { color: WORKING_COLOR, tone: '' }
+/** Unread: a finished turn the owner has not opened yet. Blue means only this. */
+export const UNREAD_COLOR = '#0e6fff'
+const BLUE: Fill = { color: UNREAD_COLOR, tone: '' }
 /** Attention: the dork waits on the owner's permission or answer. Yellow means only this. */
 export const ATTENTION_COLOR = '#ffb000'
 const YELLOW: Fill = { color: ATTENTION_COLOR, tone: '' }
 
 const TONE: Partial<Record<DorkIconState, string>> = { asleep: 'text-muted-foreground/70', error: 'text-destructive' }
-const FILL: Partial<Record<DorkIconState, Fill>> = { working: BLUE, awake: GREY, attention: YELLOW }
+const FILL: Partial<Record<DorkIconState, Fill>> = { working: GREY, awake: GREY, unread: BLUE, attention: YELLOW, asking: YELLOW }
+/** The states whose flaps move: the agent's turn is running. */
+const MOVING: ReadonlySet<DorkIconState> = new Set(['working', 'asking'])
 
 function fill(state: DorkIconState): Fill {
   return FILL[state] ?? { color: 'currentColor', tone: TONE[state] ?? '' }
@@ -40,35 +49,28 @@ function DorkOutline({ id, size }: { id: string; size: number }) {
   )
 }
 
+/** The mark each lifecycle state shows when nothing else (attention, unread) takes over. */
+const BY_STATE: Partial<Record<DorkState, DorkIconState>> = { creating: 'working', waking: 'working', working: 'working', idle: 'awake', sleeping: 'asleep', error: 'error' }
+
 /**
- * Maps a dork's lifecycle state (and connection and attention state when relevant) to the icon's visual state. Attention comes
- * first, then movement. Unread is not a state of the mark: rows show it as an `UnreadDot` at their end.
+ * Maps a dork's lifecycle state (and connection, attention and unread state when relevant) to the icon's visual state. Attention
+ * comes first (moving while the turn still runs), then movement; an unread finished turn shows on an awake or sleeping dork alike.
  */
-export function dorkIconState(state: DorkState | undefined, opts?: { working?: boolean; live?: string; attention?: boolean }): DorkIconState {
-  if (opts?.attention) return 'attention'
-  if (opts?.live === 'offline' || opts?.live === 'connecting') return 'working'
-  switch (state) {
-    case 'creating':
-    case 'waking':
-    case 'working':
-      return 'working'
-    case 'idle':
-      return 'awake'
-    case 'sleeping':
-      return 'asleep'
-    case 'error':
-      return 'error'
-    default:
-      return opts?.working ? 'working' : 'asleep'
-  }
+export function dorkIconState(state: DorkState | undefined, opts: { working?: boolean; live?: string; attention?: boolean; unread?: boolean } = {}): DorkIconState {
+  const base = (state && BY_STATE[state]) ?? (opts.working ? 'working' : 'asleep')
+  if (opts.attention) return base === 'working' ? 'asking' : 'attention'
+  if (opts.live === 'offline' || opts.live === 'connecting') return 'working'
+  if (opts.unread && (base === 'awake' || base === 'asleep')) return 'unread'
+  return base
 }
 
 /**
  * The dork status mark: three stacked lobes, always one flat colour (no gradients).
- * - `working`: flat blue with animated flaps. Blue means only this.
- * - `attention`: flat amber with animated flaps when waiting on the owner (computer access, build approval, prompts).
- *   Yellow means only this, so a dork that is blocked on the owner never reads like one that is merely idle.
- * - `awake`: flat light grey, still: the turn is over and the dork takes the next message before it sleeps.
+ * - `working`: light grey with animated flaps. A row also shimmers the chat's title (`title-shimmer` in styles.css).
+ * - `asking`: amber with animated flaps: the dork needs the owner's answer while its turn still runs.
+ * - `attention`: amber, still: the dork stopped and waits on the owner (computer access, build approval, prompts).
+ * - `unread`: blue, still: a finished turn the owner has not opened yet. Opening the chat turns it grey.
+ * - `awake`: light grey, still: the turn is over and read, and the dork takes the next message before it sleeps.
  * - `asleep`: the shape's outline only, in muted grey, no fill, still.
  * - `error`: the same shape in destructive red, still.
  * `still` draws the mark without motion and without a status colour, in light grey or `accent` (the nerd mark, a subagent).
@@ -93,8 +95,8 @@ export function DorkIcon({
   className?: string
 }) {
   const uid = useId().replace(/:/g, '')
-  const animated = !still && (state === 'working' || state === 'attention')
-  const { color, opacity, tone } = state === 'working' && accent ? { color: accent, opacity: undefined, tone: '' } : still && state === 'working' ? GREY : fill(state)
+  const animated = !still && MOVING.has(state)
+  const { color, opacity, tone } = state === 'working' && accent ? { color: accent, opacity: undefined, tone: '' } : fill(state)
   const a11y = { 'data-dork-icon': state, role: label ? 'img' : undefined, 'aria-label': label, 'aria-hidden': label ? undefined : true } as const
 
   if (animated) {
@@ -115,12 +117,4 @@ export function DorkIcon({
       {state === 'asleep' ? <DorkOutline id={`dork-clip-${uid}`} size={size} /> : <path d={DORKS_MARK_PATH} fill={color} fillOpacity={opacity} />}
     </svg>
   )
-}
-
-/**
- * A finished turn the owner has not opened yet: a small dot at the end of a chat's row, beside its pull requests. Unread is not a
- * colour of the status mark, so a chat that waits and one that works never read alike.
- */
-export function UnreadDot({ className }: { className?: string }) {
-  return <span role="img" aria-label="Unread" data-unread className={cn('size-1.5 shrink-0 rounded-full bg-foreground', className)} />
 }

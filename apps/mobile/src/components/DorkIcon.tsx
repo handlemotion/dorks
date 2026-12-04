@@ -6,33 +6,36 @@ import { useColors } from "@/lib/theme";
 // The desktop's dork status mark (apps/web/src/components/DorkIcon.tsx) drawn with views: three stacked lobes, one flat colour.
 // The mark is the union of three ellipses (160 by 80 in a 206.186 box, 60 apart), so overlapping views draw it exactly.
 
-export type DorkIconState = "working" | "awake" | "asleep" | "attention" | "error";
+export type DorkIconState = "working" | "unread" | "awake" | "asleep" | "attention" | "asking" | "error";
 
-export const DORK_ICON_LABEL: Record<DorkIconState, string> = { attention: "Needs attention", working: "Working", awake: "Awake", error: "Error", asleep: "Asleep" };
+export const DORK_ICON_LABEL: Record<DorkIconState, string> = {
+  attention: "Needs attention",
+  asking: "Needs attention, still working",
+  working: "Working",
+  unread: "Unread",
+  awake: "Awake",
+  error: "Error",
+  asleep: "Asleep",
+};
 
-/** Attention first, then movement (the desktop's rule). Unread is not a state of the mark: a row shows it as an `UnreadDot` at its end. */
-export function dorkIconState(state: DorkState | undefined, opts?: { attention?: boolean }): DorkIconState {
-  if (opts?.attention) return "attention";
-  switch (state) {
-    case "creating":
-    case "waking":
-    case "working":
-      return "working";
-    case "idle":
-      return "awake";
-    case "error":
-      return "error";
-    default:
-      return "asleep";
-  }
+/** The mark each lifecycle state shows when nothing else (attention, unread) takes over. */
+const BY_STATE: Partial<Record<DorkState, DorkIconState>> = { creating: "working", waking: "working", working: "working", idle: "awake", error: "error" };
+
+/** Attention first (moving while the turn still runs), then movement, then an unread finished turn on an awake or sleeping dork (the desktop's rule). */
+export function dorkIconState(state: DorkState | undefined, opts: { attention?: boolean; unread?: boolean } = {}): DorkIconState {
+  const base = (state && BY_STATE[state]) ?? "asleep";
+  if (opts.attention) return base === "working" ? "asking" : "attention";
+  if (opts.unread && (base === "awake" || base === "asleep")) return "unread";
+  return base;
 }
 
 const BOX = 206.186;
 const PAD = 3.093;
 const LOBE = { left: (20 + PAD) / BOX, width: 160 / BOX, height: 80 / BOX, tops: [PAD / BOX, (60 + PAD) / BOX, (120 + PAD) / BOX] };
-/** Blue means only working; yellow means only that the dork needs the owner's answer. */
-const WORKING = "#0e6fff";
+/** Blue means only unread; yellow means only that the dork needs the owner's answer. */
+const UNREAD = "#0e6fff";
 const ATTENTION = "#ffb000";
+const STILL_COLOR: Partial<Record<DorkIconState, string>> = { unread: UNREAD, attention: ATTENTION };
 
 const ease = cubicBezier(0.4, 0, 0.2, 1);
 /** The desktop's dork-flap-cycle: a lobe grows in at the bottom, rises one lobe at a time and shrinks away at the top. */
@@ -59,7 +62,8 @@ function Lobes({ size, color, inset = 0 }: { size: number; color: string; inset?
 }
 
 /**
- * The status mark beside a chat. Working: blue with moving flaps; attention: amber with moving flaps (it needs the owner's answer);
+ * The status mark beside a chat. Working: light grey with moving flaps; asking: amber with moving flaps (it needs the owner's answer
+ * while its turn still runs); attention: still amber (it stopped for the owner); unread: still blue (a finished turn not opened yet);
  * awake: still light grey (it takes the next message); asleep: the outline in muted grey; error: red. `surface` is the fill behind the mark, which
  * the asleep outline's inside takes.
  */
@@ -68,11 +72,11 @@ export function DorkIcon({ state, size = 16, surface }: { state: DorkIconState; 
   const reduced = useReducedMotion();
   const label = DORK_ICON_LABEL[state];
   const box = { width: size, height: size };
-  if (state === "working" || state === "attention") {
-    const color = state === "attention" ? ATTENTION : WORKING;
+  if (state === "working" || state === "asking") {
+    const color = state === "asking" ? ATTENTION : c.text;
     const flap = { left: LOBE.left * size, top: LOBE.tops[1] * size, width: LOBE.width * size, height: LOBE.height * size, backgroundColor: color };
     return (
-      <View accessibilityRole="image" accessibilityLabel={label} style={[box, s.clip]}>
+      <View accessibilityRole="image" accessibilityLabel={label} style={[box, s.clip, state === "working" && s.grey]}>
         {STILL.map((still, i) => (
           <Animated.View
             key={i}
@@ -98,7 +102,7 @@ export function DorkIcon({ state, size = 16, surface }: { state: DorkIconState; 
   }
   return (
     <View accessibilityRole="image" accessibilityLabel={label} style={[box, state === "awake" && s.grey]}>
-      <Lobes size={size} color={state === "awake" ? c.text : c.danger} />
+      <Lobes size={size} color={STILL_COLOR[state] ?? (state === "awake" ? c.text : c.danger)} />
     </View>
   );
 }
@@ -107,12 +111,5 @@ const s = StyleSheet.create({
   lobe: { position: "absolute", borderRadius: "50%" },
   clip: { overflow: "hidden" },
   grey: { opacity: 0.32 },
-  dot: { width: 7, height: 7, borderRadius: 3.5 },
   dim: { opacity: 0.7 },
 });
-
-/** A finished turn the owner has not opened yet: a small dot at the end of a chat's row, beside its pull requests (the desktop's). */
-export function UnreadDot() {
-  const c = useColors();
-  return <View accessibilityRole="image" accessibilityLabel="Unread" style={[s.dot, { backgroundColor: c.text }]} />;
-}
