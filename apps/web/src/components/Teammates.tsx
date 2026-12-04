@@ -67,21 +67,6 @@ export function useTeamMembers(): Person[] {
   return (detail?.members ?? []).map((m) => ({ id: m.userId, name: m.user.name || m.user.email })).sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/**
- * The name over a teammate's message. Pending messages and older unattributed messages have no `by`.
- * Wait for the viewer's identity so their own name cannot flash on a returning transcript.
- */
-export function SenderName({ by }: { by?: Person }) {
-  const { team, identityKnown, isSelf } = useTeamView()
-  if (!team || !identityKnown || !by?.name || by.name === 'Owner' || isSelf(by.id)) return null
-  return (
-    <span className="inline-flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-      <PersonAvatar person={by} size="xs" />
-      {by.name}
-    </span>
-  )
-}
-
 /** A teammate's picture, round and small, or their initials on the muted fill while it loads or when they have none. */
 export function PersonAvatar({ person, size = 'sm', className }: { person: Person; size?: 'sm' | 'xs'; className?: string }) {
   const picture = usePictures()(person.id)

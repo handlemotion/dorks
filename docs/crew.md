@@ -68,8 +68,9 @@ owner's sidebar, on the same build, with no parent and no reports.
 | No reports, no wake-ups for the starter | A thread is not a coordinator: it checks on what it started with `dork_get` (or `dork_wait` when it needs the result now) |
 | `threads` is its own configure field, not a third `role` | A bridge from before it still parses the configure (an unknown role would fail it) |
 
-A note arrives as a `<dorks-event source="thread">` turn naming the sender's title and id. Both chats get a crew card ("Note to …",
-"Note from …", with Open session), which the Worker adds to each transcript as a `note` command.
+A note arrives as a `<dorks-event source="thread">` turn naming the sender's title and id. The Worker adds it to each transcript as a `note` command. The sender's chat shows a folded "Note to …" line; the
+recipient's shows it as a message from the sender, on the left in an outlined bubble under its mark, title (a link to its chat) and
+repository, the way a teammate's or a coordinator's message shows. Your own messages stay on the right, filled.
 
 **Mentions.** The composer's `@` menu offers the other live chats on the session's build above its files. Picking one inserts
 `@[title](dork:id)` (`chatMention` in `packages/shared/src/mentions.ts`): the agent reads the id for its `dork_*` tools, and the user
@@ -78,7 +79,7 @@ bubble shows it as a link to that chat (`splitChatMentions`).
 ## Web
 
 - **Sidebar:** nerds have their own group ([modes](modes.md)); workers have no rows, they live inside their nerd.
-- **The nerd's chat** is a normal chat (`SessionChat`); crew reports and notes are folded lines ("Report from …") that open on the whole text.
+- **The nerd's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text; notes it receives are messages (above).
 - **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: **Sessions** (the workers grouped Needs you, In
   progress, In review, Failed and Done), **Artifacts** (the screenshots and previews of the nerd and every worker) and one tab per worker
   pull request. A worker opens in place inside Sessions, with its chat, or full screen with a crumb back to the nerd.

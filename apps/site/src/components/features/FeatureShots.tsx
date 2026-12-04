@@ -27,7 +27,7 @@ import daytonaLogo from "./logos/daytona.svg?url";
 import "./features.css";
 
 // The landing page's feature pictures (Sections.astro), each built from what the app really draws, with its copy, sizes and icons
-// (apps/web: VerificationCard, hooks.ts's notice lines, ShipCard, SenderName and ChatPeople, the settings kit), played once as it
+// (apps/web: VerificationCard, hooks.ts's notice lines, ShipCard, ChatBlock's sender lines and ChatPeople, the settings kit), played once as it
 // scrolls into view. Only the first sits in an app window; the others are the thread or the rows on their own, and the agents' marks
 // turn in rings. 886 × 520 is the picture slot beside the copy at the page's widest; under 560px wide each has a compact design at a
 // phone column's width.
