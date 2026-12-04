@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { DorksMark } from "#/components/DorksMark";
 import { AppleIcon } from "#/components/icons";
 import { Button as PressScale } from "#/components/animate-ui/primitives/buttons/button";
@@ -13,6 +13,62 @@ import { LOGIN_URL, SiteHeader } from "./SiteHeader";
 
 /** A barely-there float: up a hair and a touch larger on hover, settles back and slightly in on press. */
 const FLOAT = { whileHover: { scale: 1.006, y: -1 }, whileTap: { scale: 0.992, y: 0 } };
+
+/** The hero's words and buttons: the mark, the headline, Download for Mac with its menu, Log In, and the build's details. */
+export function HeroCopy({ release, copyRef, className }: { release: MacRelease | null; copyRef?: Ref<HTMLDivElement>; className?: string }) {
+  return (
+    <div ref={copyRef} className={"relative z-0 flex w-full max-w-[568px] shrink-0 flex-col items-center gap-8 will-change-[transform,opacity] " + (className ?? "")}>
+      <div className="flex w-full flex-col items-center gap-4 text-center">
+        <DorksMark size={36} className="text-white" />
+        <h1 className="font-serif text-[36px] font-normal leading-[1.3] tracking-normal text-white sm:text-[45px]">
+          Dorks is the last ADE
+          <br />
+          you&rsquo;ll ever install.
+        </h1>
+      </div>
+
+      <div className="flex flex-col items-center gap-5">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <PressScale asChild {...FLOAT}>
+            <div className="inline-flex h-9 items-center rounded-full bg-white outline-2 outline-offset-2 outline-transparent transition-[outline-color] duration-150 has-[:focus-visible]:outline-white/80">
+              <Button variant="splitPrimary" size="splitMain" nativeButton={false} title={downloadTitle(release)} render={<a href={DOWNLOAD_URL} />}>
+                <AppleIcon className="-mt-0.5" />
+                <span>Download for Mac</span>
+              </Button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="splitTrigger" size="splitEnd" aria-label="More download options" />}>
+                  <ChevronDown className="size-3.5 stroke-[1.75]" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={8}>
+                  <DropdownMenuItem render={<a href={DOWNLOAD_URL} />}>
+                    <span>Apple silicon (.dmg)</span>
+                    <span className="text-xs text-neutral-400 tabular-nums">{release ? formatSize(release.size) : "macOS"}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem render={<a href={RELEASES_URL} target="_blank" rel="noreferrer" />}>
+                    <span>All releases</span>
+                    <span className="text-xs text-neutral-400">GitHub</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem render={<a href="/docs/quickstart" />}>
+                    <span>Quickstart guide</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </PressScale>
+
+          <PressScale asChild {...FLOAT}>
+            <Button variant="glass" size="default" nativeButton={false} render={<a href={LOGIN_URL} />}>
+              Log In
+            </Button>
+          </PressScale>
+        </div>
+        <DownloadDetails release={release} short className="text-sm text-white/90" />
+      </div>
+    </div>
+  );
+}
 
 export function Hero({ release: built }: { release: MacRelease | null }) {
   const release = useMacRelease(built);
@@ -81,56 +137,7 @@ export function Hero({ release: built }: { release: MacRelease | null }) {
         />
 
         <main className="relative z-10 mx-auto flex w-full flex-1 flex-col items-center px-5 pt-28 sm:px-12 sm:pt-[120px] lg:px-[clamp(64px,6.6vw,140px)]">
-          <div ref={copyRef} className="relative z-0 flex w-full max-w-[568px] shrink-0 flex-col items-center gap-8 will-change-[transform,opacity]">
-            <div className="flex w-full flex-col items-center gap-4 text-center">
-              <DorksMark size={36} className="text-white" />
-              <h1 className="font-serif text-[36px] font-normal leading-[1.3] tracking-normal text-white sm:text-[45px]">
-                Dorks is the last ADE
-                <br />
-                you&rsquo;ll ever install.
-              </h1>
-            </div>
-
-            <div className="flex flex-col items-center gap-5">
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                <PressScale asChild {...FLOAT}>
-                  <div className="inline-flex h-9 items-center rounded-full bg-white outline-2 outline-offset-2 outline-transparent transition-[outline-color] duration-150 has-[:focus-visible]:outline-white/80">
-                    <Button variant="splitPrimary" size="splitMain" nativeButton={false} title={downloadTitle(release)} render={<a href={DOWNLOAD_URL} />}>
-                      <AppleIcon className="-mt-0.5" />
-                      <span>Download for Mac</span>
-                    </Button>
-
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="splitTrigger" size="splitEnd" aria-label="More download options" />}>
-                        <ChevronDown className="size-3.5 stroke-[1.75]" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" sideOffset={8}>
-                        <DropdownMenuItem render={<a href={DOWNLOAD_URL} />}>
-                          <span>Apple silicon (.dmg)</span>
-                          <span className="text-xs text-neutral-400 tabular-nums">{release ? formatSize(release.size) : "macOS"}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem render={<a href={RELEASES_URL} target="_blank" rel="noreferrer" />}>
-                          <span>All releases</span>
-                          <span className="text-xs text-neutral-400">GitHub</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem render={<a href="/docs/quickstart" />}>
-                          <span>Quickstart guide</span>
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </PressScale>
-
-                <PressScale asChild {...FLOAT}>
-                  <Button variant="glass" size="default" nativeButton={false} render={<a href={LOGIN_URL} />}>
-                    Log In
-                  </Button>
-                </PressScale>
-              </div>
-              <DownloadDetails release={release} short className="text-sm text-white/90" />
-            </div>
-          </div>
+          <HeroCopy release={release} copyRef={copyRef} />
 
           <div ref={graphicRef} className="relative z-10 mt-14 flex w-full flex-1 pb-10 will-change-transform sm:mt-[80px] lg:min-h-0 lg:pb-0">
             <img

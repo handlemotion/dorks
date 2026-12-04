@@ -2,19 +2,25 @@ import Lenis from "lenis";
 
 type ScrollListener = (scroll: number) => void;
 
-let instance: Lenis | null = null;
-const listeners = new Set<ScrollListener>();
-let initialized = false;
+/**
+ * The page's one Lenis, kept on `window`: the layout's script and each React island bundle their own copy of this module, and a
+ * second instance would smooth the same scroll twice and ignore the other's `stop()`.
+ */
+type Shared = { instance: Lenis | null };
+const KEY = "__dorksLenis";
+const shared = (): Shared | undefined => (window as unknown as Record<string, Shared | undefined>)[KEY];
 
 export function getLenis(): Lenis | null {
   if (typeof window === "undefined") return null;
-  if (initialized) return instance;
-  initialized = true;
+  const known = shared();
+  if (known) return known.instance;
+  const state: Shared = { instance: null };
+  (window as unknown as Record<string, Shared | undefined>)[KEY] = state;
 
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (prefersReducedMotion) return null;
 
-  instance = new Lenis({
+  state.instance = new Lenis({
     autoRaf: true,
     lerp: 0.1,
     // In-page links (the header's Why and Pricing) glide to their section. Lenis stops it at html's scroll-padding-top
@@ -22,29 +28,17 @@ export function getLenis(): Lenis | null {
     anchors: true,
   });
 
-  instance.on("scroll", ({ scroll }) => {
-    for (const listener of listeners) {
-      listener(scroll);
-    }
-  });
-
   window.addEventListener("pagehide", () => {
-    instance?.destroy();
-    instance = null;
-    initialized = false;
+    state.instance?.destroy();
+    (window as unknown as Record<string, Shared | undefined>)[KEY] = undefined;
   });
 
-  return instance;
+  return state.instance;
 }
 
 export function subscribeLenisScroll(listener: ScrollListener): () => void {
   const lenis = getLenis();
   if (!lenis) return () => {};
-
-  listeners.add(listener);
   listener(lenis.scroll);
-
-  return () => {
-    listeners.delete(listener);
-  };
+  return lenis.on("scroll", ({ scroll }) => listener(scroll));
 }

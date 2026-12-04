@@ -16,9 +16,11 @@
   overflow: hidden;
 }
 
-/* The window: one whole object that glides between layouts (Walkthrough.tsx moves it). */
+/* The window: one whole object that glides between layouts (Walkthrough.tsx moves it). It sits over the copy, so where the two meet
+   on a small screen the app covers the words rather than the words running across the app. */
 .wt-camera {
   position: absolute;
+  z-index: 3;
   top: 0;
   left: 0;
 }
@@ -59,6 +61,57 @@
   gap: 48px;
 }
 
+/* Above the window the columns' text is centred in them: left-aligned, the short titles left the band's ink to the left. */
+@media (min-width: 1024px) {
+  .wt-copy[data-layout="top"] .wt-chapter-title {
+    justify-content: center;
+  }
+  .wt-copy[data-layout="top"] .wt-chapter-body > div {
+    padding-left: 0;
+    text-align: center;
+  }
+}
+
+.wt-copy[data-layout="top"] .wt-chapter-end {
+  align-items: center;
+}
+
+/* The page's opening: the hero's background and words behind the window. It fades and lifts away as the walk starts, while the
+   window glides from under the headline to its first place in the walk. */
+.wt-hero {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(-24px);
+  pointer-events: none;
+  transition:
+    opacity 0.6s ease,
+    transform 0.9s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.wt-hero[data-on] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.wt-fade {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 200px;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0), #fff);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+
+.wt-fade[data-on] {
+  opacity: 1;
+}
+
 .wt-copy[data-layout="right"],
 .wt-copy[data-layout="left"] {
   top: 64px;
@@ -90,7 +143,7 @@
   box-sizing: border-box;
   display: flex;
   align-items: baseline;
-  gap: 14px;
+  gap: 16px;
   width: 100%;
   padding: 7px 0;
   font-size: 17px;
@@ -115,11 +168,18 @@
   border-radius: 4px;
 }
 
+/* The number matches its title's size, a step dimmer. */
 .wt-chapter-n {
+  min-width: 17px;
   font-size: 13px;
-  color: #b4b4b4;
+  color: #d4d4d4;
   font-variant-numeric: tabular-nums;
   flex: none;
+  transition: color 0.25s ease;
+}
+
+.wt-chapters li[data-on] .wt-chapter-n {
+  color: #b4b4b4;
 }
 
 .wt-chapter-body {
@@ -131,7 +191,7 @@
 .wt-chapter-body > div {
   min-height: 0;
   overflow: hidden;
-  padding-left: 31px;
+  padding-left: 33px;
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -702,6 +762,68 @@
   gap: 4px;
   font-size: 14px;
   color: var(--muted);
+}
+
+/* A running line shimmers, as the app's TraceLine does. */
+.wt-toolline--running {
+  background: linear-gradient(90deg, var(--muted) 35%, #d4d4d4 50%, var(--muted) 65%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: wt-shimmer 1.8s linear infinite;
+}
+
+.wt-toolline--running svg {
+  color: var(--muted);
+}
+
+@keyframes wt-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.wt-rule {
+  border-top: 1px solid var(--card-line);
+}
+
+.wt-deck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--muted);
+}
+
+.wt-deck-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wt-deck-dots svg {
+  width: 14px;
+  height: 14px;
+}
+
+.wt-deck-dots .wt-deck-off {
+  opacity: 0.4;
+}
+
+.wt-deck-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(115 115 115 / 0.4);
+}
+
+.wt-deck-dots i[data-on] {
+  background: #0a0a0a;
 }
 .wt-toolline svg {
   width: 14px;
