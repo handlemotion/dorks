@@ -261,7 +261,7 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
     background-position: 100% 0;
   }
   100% {
-    background-position: -100% 0;
+    background-position: var(--shimmer-end, -100%) 0;
   }
 }
 
@@ -343,11 +343,12 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
        boundaries, which cuts that work to a third of a 60 Hz sweep (and further on 120 Hz displays) with the same soft band. */
     animation: status-shimmer 2.4s steps(48) infinite;
   }
-  /* A working chat's title in a list (ChatList, SessionsPage, CrewDetails): the same sweep on the title's own colour, so the row does
-     not dim while it works. */
+  /* Keep the sweep visible across the title for most of the cycle, with room for the highlight to clear both edges. */
   .title-shimmer {
     --shimmer-base: var(--foreground);
-    --shimmer-peak: color-mix(in oklab, var(--foreground) 35%, var(--muted-foreground));
+    --shimmer-peak: var(--muted-foreground);
+    --shimmer-end: 0%;
+    background-size: 270% 100%;
   }
   .dork-flap-1 {
     animation: dork-flap-cycle 6.4s linear 0s infinite;
