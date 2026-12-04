@@ -268,7 +268,7 @@ const demoBlocks: Block[] = [
   {
     kind: 'assistant',
     id: 'a2',
-    text: 'I added a regression test for a message arriving while the box is waking. I’m checking the dispatch order now.',
+    text: `I added a regression test for a message arriving while the box is waking. I’m checking the dispatch order now.\n\n![Queued before the handshake](${demoChatNarrowShot})\n\n![Delivered after it](${demoChatNarrowShot})`,
     streaming: true,
     at: Date.now() - 16 * 60_000,
   },

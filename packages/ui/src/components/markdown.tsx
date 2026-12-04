@@ -216,4 +216,4 @@ function Markdown({ className, children = "", isAnimating = false, codeBlock: Co
   )
 }
 
-export { Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps }
+export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps }
