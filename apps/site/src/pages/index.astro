@@ -1,18 +1,19 @@
 ---
 import Base from "../layouts/Base.astro";
 import { Footer } from "../components/Footer";
-import { Hero } from "../components/Hero";
-import Sections from "../components/Sections.astro";
+import { Pricing } from "../components/Pricing";
+import { Landing } from "../components/walkthrough/Landing";
 import { builtRelease } from "../lib/built-release";
 
+// The landing page is a guided walk through one chat in the app. The previous landing page is at /classic.
 const release = await builtRelease();
 ---
 
 <Base
-  title="Dorks — The last ADE you'll ever install."
-  description="Dorks is the last ADE you'll ever install."
+  title="Dorks — Coding agents that see it through to production."
+  description="Dorks gives every coding agent its own machine, a way to test its work on real servers, and the job of getting it to production."
 >
-  <Hero client:load release={release} />
-  <Sections />
+  <Landing client:load release={release} />
+  <Pricing client:visible />
   <Footer client:visible release={release} />
 </Base>
