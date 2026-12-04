@@ -117,7 +117,7 @@ async function runTurn(text) {
     await sleep(GAP);
   }
   if (aborted) {
-    out({ type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 5, result: "interrupted", uuid: randomUUID() });
+    out({ type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 5, result: "interrupted", terminal_reason: "aborted_streaming", uuid: randomUUID() });
   } else {
     out({ type: "stream_event", event: { type: "content_block_stop", index: 0 }, parent_tool_use_id: null });
     out({

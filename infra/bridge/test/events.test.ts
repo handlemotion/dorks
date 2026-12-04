@@ -64,6 +64,11 @@ describe("EventPipeline", () => {
     expect(init).toEqual({ type: "system", subtype: "init", session_id: "s1" });
   });
 
+  it("slims a result but keeps why the turn ended (an aborted turn is not a failure)", () => {
+    const raw = { type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 481, terminal_reason: "aborted_streaming", errors: ["[ede_diagnostic] …"], usage: {} };
+    expect(prepare(raw)).toEqual({ type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 481, terminal_reason: "aborted_streaming" });
+  });
+
   it("clips huge tool results but never assistant text", () => {
     const big = "x".repeat(100_000);
     const r = prepare({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t", content: big }] } }) as any;

@@ -137,6 +137,28 @@ describe("S2Transport", () => {
     expect((await worker.rawEvents()).filter((r) => r.headers?.[0]?.[1] === "ev")).toHaveLength(1);
   });
 
+  it("ends a turn the user's next message cut short with no outcome and no error; a Stop reads stopped, a real failure failed", async () => {
+    const { worker, bridge } = setup();
+    const a = bridge();
+    await a.t.connect();
+    // As Claude Code ends a turn whose answer a priority "now" message cut short: an error result, aborted while streaming.
+    const aborted = { type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 33_532, terminal_reason: "aborted_streaming" };
+    await a.t.push([ev(1, { type: "assistant", message: { id: "m1", content: [{ type: "text", text: "Let me look" }] } }), ev(2, aborted)]);
+    await a.t.push([ev(3, { type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 5, result: "API Error: overloaded", terminal_reason: "api_error" })]);
+    await worker.sendCommand("int-0001", { t: "interrupt" });
+    await waitFor(() => a.latest().some((c) => c.cid === "int-0001"), "the Stop delivered");
+    await a.t.push([ack("int-0001"), ev(4, aborted)]);
+    const events = (await worker.transcript()).filter((i) => i.kind === "event").flatMap((i) => JSON.parse(i.body));
+    expect(events.map((e: { type: string; outcome?: string }) => (e.type === "turn_complete" ? `turn:${e.outcome ?? "-"}` : e.type))).toEqual([
+      "assistant_message",
+      "turn:-",
+      "turn:failed",
+      "error",
+      "turn:stopped",
+    ]);
+    expect(events[1]).not.toHaveProperty("finalMessageId");
+  });
+
   it("keeps a failed push's normalization for the replay: the final message is still named, state is not lost", async () => {
     const { fake, worker, bridge } = setup();
     const a = bridge();
