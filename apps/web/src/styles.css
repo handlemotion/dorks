@@ -334,7 +334,7 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
     --shimmer-base: var(--muted-foreground);
     --shimmer-peak: color-mix(in oklab, var(--foreground) 65%, var(--muted-foreground));
     color: transparent;
-    background-image: linear-gradient(90deg, var(--shimmer-base) 0%, var(--shimmer-base) 38%, var(--shimmer-peak) 50%, var(--shimmer-base) 62%, var(--shimmer-base) 100%);
+    background-image: linear-gradient(90deg, var(--shimmer-base) 0%, var(--shimmer-base) 38%, var(--shimmer-peak) var(--shimmer-peak-stops, 50%), var(--shimmer-base) 62%, var(--shimmer-base) 100%);
     background-size: 220% 100%;
     background-clip: text;
     -webkit-background-clip: text;
@@ -347,6 +347,7 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   .title-shimmer {
     --shimmer-base: var(--foreground);
     --shimmer-peak: var(--muted-foreground);
+    --shimmer-peak-stops: 47% 53%;
     --shimmer-end: 0%;
     background-size: 270% 100%;
   }
