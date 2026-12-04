@@ -48,7 +48,8 @@ import { LOGOS } from "@dorks/ui/logo";
 import { DorksMark } from "#/components/DorksMark";
 import { Collapse } from "#/components/stageshow/kit/motion/Collapse";
 import { VerificationScene, type SceneStep } from "#/components/features/VerificationScene";
-import { at, on, viewing, type Scene } from "./scene";
+import "./walkthrough.css";
+import { CHAPTERS, chapterAt, at, on, viewing, type Scene } from "./scene";
 
 // A 1:1 replica of the Dorks desktop app at 1440 × 900 (apps/web: AppSidebar, SessionChat, ChatBlock, ShipCard, AgentStatus,
 // ChatComposer, ChatDetails with ProgressPanel, PreviewBrowser and PullRequestPanel), drawn from the scene alone: one chat about
@@ -997,6 +998,18 @@ function CrewDetails({ s }: { s: Scene }) {
         })}
       </div>
     </section>
+  );
+}
+
+/** The relevant pane of a walkthrough chapter, held at its final beat for the phone cards. */
+export function ChapterPreview({ id }: { id: "team" | "servers" | "pr" | "ship" }) {
+  const ch = chapterAt(id);
+  const s = { ch, view: ch, beat: CHAPTERS[ch]!.beats.length };
+
+  return (
+    <div className="wt-app wt-card-preview" data-chapter={id} aria-hidden="true" inert>
+      {id === "team" ? <Chat s={s} /> : id === "ship" ? <NerdChat s={s} /> : <Details s={s} />}
+    </div>
   );
 }
 

@@ -19,9 +19,7 @@ const release = await builtRelease();
   </div>
   <div class="lg:hidden">
     <Hero client:media="(width < 64rem)" release={release} />
-    <div id="why">
-      <FeatureCards />
-    </div>
+    <FeatureCards />
   </div>
   <Pricing client:visible />
   <Footer client:visible release={release} />

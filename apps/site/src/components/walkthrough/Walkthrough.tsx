@@ -4,7 +4,6 @@ import { REPO_URL } from "@dorks/release";
 import { getLenis } from "#/lib/lenis";
 import { AppReplica } from "./AppReplica";
 import { APP, CHAPTERS, viewing, type Scene, type Section } from "./scene";
-import "./walkthrough.css";
 
 // The landing page's guided walk: one replica of the app pinned to the screen while the page scrolls past it. Each chapter takes about one screen of scroll and plays its beats on the app. Chapters come in threes, one per part of the app (the
 // chat, the details panel, the sidebar), and a three's copy sits beside its part: above the window for the chat, right of it for

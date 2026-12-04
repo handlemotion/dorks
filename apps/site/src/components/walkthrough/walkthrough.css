@@ -1688,3 +1688,70 @@
 .wt-menu.wt-menu--info[data-open] {
   transform: none;
 }
+
+/* The phone cards show one pane at its own width. */
+.wt-card-preview {
+  width: 100%;
+  height: auto;
+  background: white;
+}
+
+.wt-card-preview .wt-chat {
+  width: 100%;
+}
+
+.wt-card-preview .wt-thread-content {
+  padding: 8px 14px;
+}
+
+.wt-card-preview .wt-composer-wrap {
+  padding: 0 10px 10px;
+}
+
+.wt-card-preview .wt-composer-row,
+.wt-card-preview .wt-tabs {
+  flex-wrap: wrap;
+}
+
+.wt-card-preview .wt-tabs {
+  height: auto;
+  min-height: 48px;
+  padding-block: 4px;
+}
+
+.wt-card-preview .wt-details {
+  border-left: none;
+}
+
+.wt-card-preview .wt-preview-field {
+  padding: 8px;
+}
+
+.wt-card-preview .wt-page {
+  padding-inline: 8px;
+}
+
+.wt-card-preview .wt-page-nav,
+.wt-card-preview .wt-page-row,
+.wt-card-preview .wt-pr-meta,
+.wt-card-preview .wt-pr-tabs {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wt-card-preview .wt-page-nav,
+.wt-card-preview .wt-page-row {
+  height: auto;
+  min-height: 36px;
+}
+
+.wt-card-preview .wt-pr-meta .wt-tabular {
+  margin-left: 0;
+}
+
+.wt-card-preview *,
+.wt-card-preview *::before,
+.wt-card-preview *::after {
+  animation: none;
+  transition: none;
+}
