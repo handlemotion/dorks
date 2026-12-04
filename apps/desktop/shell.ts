@@ -42,6 +42,9 @@ export type UpdateStatus =
 /** `supervisor.rs`'s `Status`: the server sidecar. */
 export type ServerStatus = { state: "stopped" | "starting" | "running" } | { state: "restarting"; attempt: number; reason: string } | { state: "failed"; reason: string };
 
+/** The menu bar items the page carries out (`menu.rs`'s `page.*` ids), sent as `dorks://menu`. */
+export type MenuCommand = "settings" | "new-session" | "new-nerd" | "toggle-sidebar" | "back" | "forward" | "builds" | "plugins";
+
 /** The UI routes `deep_link.rs`'s `route_for` maps `dorks://` links to. */
 export type DeepLinkRoute = `/invite/${string}` | `/auth?${string}` | "/settings/organization" | "/settings/verification" | "/dorks";
 
@@ -80,6 +83,8 @@ export interface Events {
   "dorks://runtime-config": WindowConfig;
   "dorks://update": UpdateStatus;
   "dorks://server-status": ServerStatus;
+  /** A menu bar item was chosen; the shell has shown the window. */
+  "dorks://menu": MenuCommand;
 }
 
 interface TauriMenu {

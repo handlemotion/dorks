@@ -89,7 +89,8 @@ fn set(app: &AppHandle, status: UpdateStatus) {
     };
     if changed {
         let _ = app.emit(EVENT_UPDATE, &status);
-        crate::tray::refresh_update(app, &status);
+        #[cfg(target_os = "macos")]
+        crate::menu::refresh_update(app, &status);
     }
 }
 
@@ -186,7 +187,9 @@ async fn download_in_background(app: &AppHandle, update: &tauri_plugin_updater::
     }
 }
 
+/// Only the Mac menu bar's Check for Updates… asks for a check.
 #[cfg(not(feature = "updater"))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub async fn check(_app: &AppHandle) -> Result<UpdateStatus, String> {
     Ok(UpdateStatus::Unsupported)
 }
