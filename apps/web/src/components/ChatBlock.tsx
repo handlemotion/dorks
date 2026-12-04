@@ -9,7 +9,7 @@ import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { openContextMenu } from '../lib/contextMenu'
 import { HoverActions } from './message-actions/MessageActions'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
-import { VerificationCard } from './VerificationCard'
+import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import { DorkIcon } from './DorkIcon'
 import { useOptionalDorksClient } from '@dorks/client/react'
@@ -1105,6 +1105,8 @@ export function ChatMessages({
   const everything = useMemo(() => (all === raw ? blocks : resolveSharedImages(all, imageUrl).blocks), [all, raw, blocks, imageUrl])
   const images = useStableImages(useMemo(() => transcriptImages(everything, refs), [everything, refs]))
   const snapshots = useTaskSnapshots(all)
+  // Over the whole transcript, not the drawn window: a run is past when any newer one exists.
+  const latestRun = useMemo(() => latestVerification(all), [all])
   const reply = useMemo<ReplyHandlers>(() => ({ onReply, onSend: onReplySend, agent, refOf: (src) => refs.get(src) }), [onReply, onReplySend, agent, refs])
   const keys = useRef(new Map<string, string>())
   const messages = useMemo(() => {
@@ -1130,9 +1132,11 @@ export function ChatMessages({
     <ReplyContext.Provider value={reply}>
       <SendQuestionReply.Provider value={onQuestionReply}>
         <TaskSnapshots.Provider value={snapshots}>
-          <ImageLightbox images={images} label="Images in this chat">
-            {messages}
-          </ImageLightbox>
+          <LatestVerification.Provider value={latestRun}>
+            <ImageLightbox images={images} label="Images in this chat">
+              {messages}
+            </ImageLightbox>
+          </LatestVerification.Provider>
         </TaskSnapshots.Provider>
       </SendQuestionReply.Provider>
       <SelectionReply />
