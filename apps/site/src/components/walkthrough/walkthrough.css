@@ -142,6 +142,18 @@
   line-height: 22px;
   color: #737373;
 }
+.wt-chapter-body .wt-chapter-note {
+  margin-top: 10px;
+}
+.wt-chapter-note a {
+  color: #171717;
+  text-decoration: underline;
+  text-decoration-color: rgb(0 0 0 / 0.25);
+  text-underline-offset: 3px;
+}
+.wt-chapter-note a:hover {
+  text-decoration-color: currentColor;
+}
 
 .wt-chapter-end {
   margin-top: 18px;

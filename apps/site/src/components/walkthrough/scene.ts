@@ -19,6 +19,8 @@ export type Chapter = {
   section: Section;
   title: string;
   body: string;
+  /** A second, smaller line under the body. */
+  note?: string;
   /** The wait before each beat after the first, in ms; the chapter has `beats.length + 1` beats. */
   beats: number[];
 };
@@ -92,8 +94,9 @@ export const CHAPTERS = [
   {
     id: "end",
     section: "end",
-    title: "That's Dorks",
-    body: "One chat from the request to production, on your cloud, your models and your repos.",
+    title: "Why Dorks?",
+    body: "It takes the best of every other ADE. If you’ve worked with Devin, Capy, Claude Code or Conductor, you’ll love Dorks.",
+    note: "Not quite your style? Fork it and make it your own.",
     beats: [],
   },
 ] as const satisfies readonly Chapter[];

@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { REPO_URL } from "@dorks/release";
 import { getLenis } from "#/lib/lenis";
 import { AppReplica } from "./AppReplica";
 import { APP, CHAPTERS, type Scene, type Section } from "./scene";
@@ -59,17 +60,35 @@ function useScene() {
  * screen's bottom and its far side rather than floating in white: under a band of copy it is centred and runs off the bottom;
  * beside a column it sits against the column and runs off the opposite edge and the bottom.
  */
-function place(layout: Layout, w: number, h: number, wide: boolean) {
+function place(layout: Layout, w: number, h: number, wide: boolean, extra = 0) {
   if (!wide) {
     // Narrow screens: the copy on top, the window under it, running off the right and bottom.
-    const y = HEADER + 190;
+    const y = HEADER + 190 + extra;
     return { scale: Math.max(0.5, (h - y + 24) / APP.height), x: 16, y };
   }
   const scale = Math.max(0.78, Math.min(1.1, w / 1560));
   const ww = APP.width * scale;
-  if (layout === "top") return { scale, x: (w - ww) / 2, y: HEADER + BAND };
+  if (layout === "top") return { scale, x: (w - ww) / 2, y: HEADER + BAND + extra };
   const y = HEADER + 40;
   return { scale, x: layout === "right" ? w - COLUMN - MARGIN - ww : COLUMN + MARGIN, y };
+}
+
+/** A chapter's second line; its "Fork it" links to the repository. */
+function Note({ text }: { text: string }) {
+  const [before, after] = text.split("Fork it");
+  return (
+    <p className="wt-chapter-note">
+      {before}
+      {after === undefined ? null : (
+        <>
+          <a href={REPO_URL} target="_blank" rel="noreferrer">
+            Fork it
+          </a>
+          {after}
+        </>
+      )}
+    </p>
+  );
 }
 
 /** `end`: what the last chapter offers under its words (the page's download button). */
@@ -129,7 +148,8 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
     return () => clearTimeout(t);
   }, [section, shown]);
 
-  const cam = size.w ? place(LAYOUT[section], size.w, size.h, size.wide) : null;
+  // The last chapter has a second line and the download button, so its band is taller.
+  const cam = size.w ? place(LAYOUT[section], size.w, size.h, size.wide, section === "end" ? (size.wide ? 72 : 110) : 0) : null;
   const group = CHAPTERS.map((c, i) => ({ ...c, i })).filter((c) => c.section === shown);
 
   return (
@@ -158,6 +178,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
                   <div className="wt-chapter-body">
                     <div>
                       <p>{c.body}</p>
+                      {"note" in c ? <Note text={c.note} /> : null}
                       {c.id === "end" ? end : null}
                     </div>
                   </div>
