@@ -5,22 +5,22 @@ import { DORKS_MARK_PATH } from '@dorks/ui/logo'
 
 export type DorkIconState = 'working' | 'awake' | 'asleep' | 'attention' | 'error'
 
-export const DORK_ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', awake: 'Waiting for you', error: 'Error', asleep: 'Asleep' }
+export const DORK_ICON_LABEL: Record<DorkIconState, string> = { attention: 'Needs attention', working: 'Working…', awake: 'Awake', error: 'Error', asleep: 'Asleep' }
 
 /** The fill for a state, one flat colour, never a gradient. Grey is the foreground colour (`tone`) at one opacity. */
 type Fill = { color: string; opacity?: number; tone: string }
 
-/** The still mark with no status (the nerd mark in the mode menu): a light grey, the foreground colour at one opacity. */
+/** Awake, and the still mark with no status (the nerd mark in the mode menu): a light grey, the foreground colour at one opacity. */
 const GREY: Fill = { color: 'currentColor', opacity: 0.32, tone: 'text-foreground' }
 /** The working mark uses a brighter blue. */
 export const WORKING_COLOR = '#0e6fff'
 const BLUE: Fill = { color: WORKING_COLOR, tone: '' }
-/** Waiting on the owner: their permission or answer (attention), or their next message (awake). */
+/** Attention: the dork waits on the owner's permission or answer. Yellow means only this. */
 export const ATTENTION_COLOR = '#ffb000'
 const YELLOW: Fill = { color: ATTENTION_COLOR, tone: '' }
 
 const TONE: Partial<Record<DorkIconState, string>> = { asleep: 'text-muted-foreground/70', error: 'text-destructive' }
-const FILL: Partial<Record<DorkIconState, Fill>> = { working: BLUE, awake: YELLOW, attention: YELLOW }
+const FILL: Partial<Record<DorkIconState, Fill>> = { working: BLUE, awake: GREY, attention: YELLOW }
 
 function fill(state: DorkIconState): Fill {
   return FILL[state] ?? { color: 'currentColor', tone: TONE[state] ?? '' }
@@ -67,8 +67,8 @@ export function dorkIconState(state: DorkState | undefined, opts?: { working?: b
  * The dork status mark: three stacked lobes, always one flat colour (no gradients).
  * - `working`: flat blue with animated flaps. Blue means only this.
  * - `attention`: flat amber with animated flaps when waiting on the owner (computer access, build approval, prompts).
- * - `awake`: flat amber, still: the turn is over and the dork waits for the next message before it sleeps. Yellow means the
- *   dork waits on the owner; the flaps tell an answer it needs from a message it would take.
+ *   Yellow means only this, so a dork that is blocked on the owner never reads like one that is merely idle.
+ * - `awake`: flat light grey, still: the turn is over and the dork takes the next message before it sleeps.
  * - `asleep`: the shape's outline only, in muted grey, no fill, still.
  * - `error`: the same shape in destructive red, still.
  * `still` draws the mark without motion and without a status colour, in light grey or `accent` (the nerd mark, a subagent).
