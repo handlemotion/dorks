@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const desktop = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tauri = join(desktop, "src-tauri");
 const { version } = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
+const check = process.argv.includes("--check");
 
 // Each file's version line is replaced in place, so the rest keeps its formatting (`pnpm check` passes on the release PR).
 const files = {
@@ -23,6 +24,12 @@ for (const [file, pattern] of Object.entries(files)) {
     console.error(`sync-version: no version line in ${file}`);
     process.exit(1);
   }
-  writeFileSync(path, text.replace(pattern, `$1"${version}"`));
+  const expected = text.replace(pattern, `$1"${version}"`);
+  if (check && expected !== text) {
+    console.error(`sync-version: ${file} must match apps/desktop/package.json (${version}); run pnpm release:version`);
+    process.exitCode = 1;
+  } else if (!check) {
+    writeFileSync(path, expected);
+  }
 }
-console.log(`sync-version: Dorks ${version}`);
+if (!process.exitCode) console.log(`sync-version: Dorks ${version}`);

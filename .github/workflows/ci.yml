@@ -35,6 +35,8 @@ jobs:
         run: pnpm --filter @dorks/cloud types
       - name: Lint and formatting
         run: pnpm check
+      - name: Check desktop version metadata
+        run: node apps/desktop/scripts/sync-version.mjs --check
       - name: Typecheck
         run: pnpm -r typecheck
       - name: Unit tests

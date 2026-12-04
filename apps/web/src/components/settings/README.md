@@ -4,47 +4,8 @@ Settings, Builds and every page like them are built from this kit and nothing el
 look lives in `kit.tsx` and `kit/`, the only files allowed to style a `@dorks/ui` control. When a page needs something the kit lacks,
 add it to the kit (and to this file), then use it. Never style it in place.
 
-The rules below came from review. Each says what to do, what not to do, and what enforces it.
-
-## Anatomy
-
-```
-Page (settings/$page.tsx: RailPage, the 24px title on the 768px column as on Builds and Automations, SettingsFormsProvider)
-└─ SettingsSections                     sections 32px apart
-   └─ SettingsSection title count?      title row: words only
-      └─ SettingsGroup                  one raised surface, rows split by hairlines
-         ├─ SettingsInputRow …          label left, one control right
-         ├─ SettingsButtonRow …
-         └─ SettingsAddRow              a list's last row: + Add a …
-```
-
-## Parts
-
-| Need | Use | File |
-| --- | --- | --- |
-| An empty page or standalone section | `SettingsEmptyState` | `kit/empty.tsx` |
-| A page's stack of sections | `SettingsSections` | `kit.tsx` |
-| A titled set of groups, with an optional count and one-line description | `SettingsSection` | `kit.tsx` |
-| A raised column of rows | `SettingsGroup` | `kit.tsx` |
-| A group that does one thing with what is typed (Connect, Copy) | `SettingsFormGroup` + `SettingsButtonRow submit` | `kit.tsx` |
-| Any row (label, description, one control) | `SettingsRow` | `kit.tsx` |
-| Text edited in place | `SettingsInputRow` | `kit.tsx` |
-| One choice from a short list | `SettingsSelectRow` | `kit.tsx` |
-| A read-only fact or state | `SettingsValueRow` (`tone` for states) | `kit.tsx` |
-| One action on the row's subject, or on the whole group | `SettingsButtonRow` | `kit.tsx` |
-| Adding to a list (opens a dialog) | `SettingsAddRow` + `SettingsDialog` | `kit.tsx` |
-| Adding from another list (a repository) | `SettingsAddPicker` | `kit/picker.tsx` |
-| Saving typed values | `useSettingsForm` (the toast is `SettingsSaveBar`, already mounted) | `kit.tsx` |
-| A dialog's title and description | `SettingsDialogHeader` | `kit/dialog.tsx` |
-| Code in a dialog: names, commands, paths, URLs | `SettingsCodeInput`, `SettingsCodeTextarea` | `kit/fields.tsx` |
-| A whole script edited in place | `SettingsScriptEditor` | `kit/fields.tsx` |
-| A checkbox's sentence label | `SettingsCheckboxLabel` | `kit/fields.tsx` |
-| A picture or logo | `PictureRow` (the picture is the control) | `kit/picture.tsx` |
-| Used of a limit | `SettingsMeterRow` | `kit/meter.tsx` |
-| One card explaining the page, at its top: graphic left, title, a line or two, one action (the docs) | `SettingsFeatureCard` | `kit/feature.tsx` |
-| Plans side by side | `SettingsPlanGrid`, `SettingsPlanCard`, `SettingsSegmented`, `SettingsCardState` | `kit/plan.tsx` |
-| Loading, failure | `SettingsSkeleton…`, `SettingsLoadError` | `kit.tsx` |
-| Width of anything with text inside | `SETTINGS_CONTROL_WIDTH` (224px) | `kit.tsx` |
+The shared [kit](kit.tsx) exports the rows, sections and groups. [Specialized controls](kit/) cover use cases such as
+plan cards, pictures and dialogs.
 
 ## Rules
 
@@ -79,20 +40,10 @@ the page uses `SettingsEmptyState` with that action.
 **Say less.** Use a description only when the row cannot be read without one. A state (*Signed in as octocat*, *Not set*) is fine;
 a sentence explaining a simple action (sign out) is not.
 
-**One width.** Every control with text inside (inputs and selects) is `SETTINGS_CONTROL_WIDTH`, 224px, alone in its row. Only
-buttons size to their label. Number inputs drop the browser's spinner.
-
-**Pictures.** `PictureRow`: label on the left, the 30px picture on the right as the control. With none set, it uploads; once one is
-set, it opens *Upload new picture* / *Remove picture*. A person's is round, an org's logo a 6px square. Both fall back to an initial
-on the light `foreground/6` tint, never a dark fill.
-
 **Only what works here, only what helps.** Leave out a control the server ignores where the app is (an org Dorks runs in the cloud
 sets its own sleep), rather than show one that does nothing.
 - Not: rows that only print a terminal command, or a list that repeats the sidebar (the org switcher).
 - Not: a table of contents.
-
-**Plan cards** (`kit/plan.tsx`): the strip on top, the name, the price at 32px with `/mo` and how
-it's billed, check marks, a full-width action at the foot. 8px card, 6px strip, 4px segments, no shadow.
 
 ## Enforcement
 
