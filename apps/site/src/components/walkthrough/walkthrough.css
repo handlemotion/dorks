@@ -74,6 +74,25 @@
   align-items: center;
 }
 
+/* The page's opening: the hero's background and words behind the window. It fades and lifts away as the walk starts, while the
+   window glides from under the headline to its first place in the walk. */
+.wt-hero {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(-24px);
+  pointer-events: none;
+  transition:
+    opacity 0.6s ease,
+    transform 0.9s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.wt-hero[data-on] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
 .wt-fade {
   position: absolute;
   z-index: 1;

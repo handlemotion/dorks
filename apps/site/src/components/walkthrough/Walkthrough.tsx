@@ -21,6 +21,8 @@ const N = CHAPTERS.length;
 const WEIGHT = CHAPTERS.map((c, i) => (i > 0 && CHAPTERS[i - 1]!.section !== c.section ? 1.8 : 1));
 const STARTS = WEIGHT.map((_, i) => WEIGHT.slice(0, i).reduce((a, b) => a + b, 0));
 const TOTAL = STARTS[N - 1]! + WEIGHT[N - 1]!;
+/** The scroll before the first chapter, in the same units: the hero, whose window glides down into the walk. */
+const INTRO = 1.2;
 const UNIT = 0.9;
 
 /** The chapter at `x` units into the walk. */
@@ -40,8 +42,8 @@ const BAND = 240;
 const MARGIN = 40;
 
 /** Where the copy sits for a section: above the window, or in a column on its right or left. */
-type Layout = "top" | "right" | "left";
-const LAYOUT: Record<Section | "intro", Layout> = { intro: "top", chat: "top", details: "right", sidebar: "left", end: "top" };
+type Layout = "hero" | "top" | "right" | "left";
+const LAYOUT: Record<Section | "intro", Layout> = { intro: "hero", chat: "top", details: "right", sidebar: "left", end: "top" };
 
 /** How long each beat takes while catching up to a chapter the visitor scrolled past. */
 const CATCH_UP = 220;
@@ -77,6 +79,16 @@ function useScene() {
  * beside a column it sits against the column and runs off the opposite edge and the bottom.
  */
 function place(layout: Layout, w: number, h: number, wide: boolean, extra = 0) {
+  if (layout === "hero") {
+    // Where the old hero's screenshot sat: under the headline and buttons, as wide as the hero's padding allows, off the bottom.
+    if (!wide) {
+      // On a phone, at the walk's own size and running off the right, as it will be a moment later.
+      const y = HEADER + 360;
+      return { scale: Math.max(0.5, (h - y + 24) / APP.height), x: 20, y };
+    }
+    const pad = Math.max(64, Math.min(140, w * 0.066));
+    return { scale: Math.min(1.1, (w - pad * 2) / APP.width), x: pad, y: Math.min(h - 220, HEADER + 400) };
+  }
   if (!wide) {
     // Narrow screens: the copy on top, the window under it, running off the right and bottom.
     const y = HEADER + 190 + extra;
@@ -108,7 +120,11 @@ function Note({ text }: { text: string }) {
 }
 
 /** `end`: what the last chapter offers under its words (the page's download button). */
-export function Walkthrough({ end }: { end?: ReactNode }) {
+/**
+ * `hero`: what the page opens on, drawn over its own background behind the window until the walk starts. `onIntro`: told when
+ * the page enters or leaves the hero, so the header can switch to its light-on-dark look over it.
+ */
+export function Walkthrough({ end, hero, onIntro }: { end?: ReactNode; hero?: ReactNode; onIntro?: (intro: boolean) => void }) {
   const [scene, go] = useScene();
   const track = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -131,8 +147,8 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
       const r = el.getBoundingClientRect();
       const span = r.height - window.innerHeight;
       const p = -r.top / span;
-      if (r.top > window.innerHeight * 0.35) return go(-1);
-      go(chapterAtUnits(Math.max(0, p) * TOTAL));
+      const x = Math.max(0, p) * (INTRO + TOTAL) - INTRO;
+      go(x < 0 ? -1 : chapterAtUnits(x));
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -147,7 +163,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
     const el = track.current;
     if (!el) return;
     const top = el.getBoundingClientRect().top + window.scrollY;
-    const y = top + ((STARTS[i]! + WEIGHT[i]! / 2) / TOTAL) * (el.offsetHeight - window.innerHeight);
+    const y = top + ((INTRO + STARTS[i]! + WEIGHT[i]! / 2) / (INTRO + TOTAL)) * (el.offsetHeight - window.innerHeight);
     const lenis = getLenis();
     if (lenis) lenis.scrollTo(y, { duration: 1.1 });
     else window.scrollTo({ top: y, behavior: "smooth" });
@@ -165,12 +181,19 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
   }, [section, shown]);
 
   // The last chapter has a second line and the download button, so its band is taller.
+  useEffect(() => onIntro?.(section === "intro"), [section, onIntro]);
+
   const cam = size.w ? place(LAYOUT[section], size.w, size.h, size.wide, section === "end" ? (size.wide ? 72 : 110) : 0) : null;
   const group = CHAPTERS.map((c, i) => ({ ...c, i })).filter((c) => c.section === shown);
 
   return (
-    <section ref={track} id="why" className="wt-track" style={{ height: (TOTAL * UNIT + 1) * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
+    <section ref={track} id="why" className="wt-track" style={{ height: ((INTRO + TOTAL) * UNIT + 1) * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
       <div ref={stage} className="wt-sticky">
+        {hero ? (
+          <div className="wt-hero" data-on={section === "intro" || undefined} aria-hidden={section !== "intro"}>
+            {hero}
+          </div>
+        ) : null}
         {cam ? (
           <motion.div
             className="wt-camera"
