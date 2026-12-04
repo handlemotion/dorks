@@ -1,5 +1,17 @@
 # @dorks/desktop
 
+## 0.38.1
+
+### Patch Changes
+
+- [#705](https://github.com/handlemotion/dorks/pull/705) [`b94ab9b`](https://github.com/handlemotion/dorks/commit/b94ab9b39c71cbbbd37770779ebaf5ba3b6703c8) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Make the shimmer on working chat titles easier to see.
+
+- [#707](https://github.com/handlemotion/dorks/pull/707) [`92b1a30`](https://github.com/handlemotion/dorks/commit/92b1a304c58108b47b4be9aab30733c0086cb9e0) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The marketing homepage’s phone cards now show the same product scenes as the desktop walkthrough. The classic landing page has been retired.
+
+- [#704](https://github.com/handlemotion/dorks/pull/704) [`a834e4c`](https://github.com/handlemotion/dorks/commit/a834e4c062f77952d29ad27cd175012cb7313b11) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The Dorks homepage shows a static app preview and scrollable feature cards on phones, with the animated walkthrough on desktop.
+
+- [#703](https://github.com/handlemotion/dorks/pull/703) [`6567bac`](https://github.com/handlemotion/dorks/commit/6567bace7939eabde7ecc9882760db0335d9ae1d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The marketing walkthrough switches chapters more smoothly and shows a Nerd building, deploying, and verifying a change in production.
+
 ## 0.38.0
 
 ### Minor Changes
