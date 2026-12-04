@@ -4,6 +4,9 @@ mod boot;
 mod commands;
 mod deep_link;
 mod login;
+// The menu bar is the Mac's; elsewhere a menu set on the app would be drawn inside the window.
+#[cfg(target_os = "macos")]
+mod menu;
 mod state;
 mod tray;
 mod updater;
@@ -62,6 +65,8 @@ pub fn run() {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
             tray::build(app.handle())?;
+            #[cfg(target_os = "macos")]
+            menu::install(app.handle())?;
             deep_link::start(app.handle());
             updater::start_background_checks(app.handle());
             let handle = app.handle().clone();

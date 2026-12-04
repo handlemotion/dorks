@@ -1,4 +1,4 @@
-import { invoke, isDesktop, listen, type Commands, type DeepLinkRoute, type UpdateStatus, type WindowMode } from '@dorks/desktop/shell'
+import { invoke, isDesktop, listen, type Commands, type DeepLinkRoute, type MenuCommand, type UpdateStatus, type WindowMode } from '@dorks/desktop/shell'
 
 /**
  * The page's side of the desktop shell (the contract is `@dorks/desktop/shell`). Everything here is a no-op or `undefined` in a plain
@@ -135,6 +135,9 @@ export function onOpenRoute(handler: (route: DeepLinkRoute) => void): () => void
     if (i >= 0) routeListeners.splice(i, 1)
   }
 }
+
+/** Calls `handler` with each menu bar item the page carries out (New Session, Settings…, Toggle Sidebar…). Returns an unsubscribe. */
+export const onMenuCommand = (handler: (command: MenuCommand) => void) => listen('dorks://menu', handler)
 
 /** Calls `handler` when the shell replaces `window.__DORKS__` (after the window chrome changed). Returns an unsubscribe. */
 export const onRuntimeConfig = (handler: () => void) => listen('dorks://runtime-config', handler)

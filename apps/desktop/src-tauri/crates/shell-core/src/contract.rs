@@ -44,7 +44,9 @@ pub const EVENT_OPEN_ROUTE: &str = "dorks://open-route";
 pub const EVENT_RUNTIME_CONFIG: &str = "dorks://runtime-config";
 pub const EVENT_UPDATE: &str = "dorks://update";
 pub const EVENT_SERVER_STATUS: &str = "dorks://server-status";
-pub const EVENTS: &[&str] = &[EVENT_OPEN_ROUTE, EVENT_RUNTIME_CONFIG, EVENT_UPDATE, EVENT_SERVER_STATUS];
+/// A menu bar item the page carries out (a new session, Settings, the sidebar…); the payload names it (`menu.rs`).
+pub const EVENT_MENU: &str = "dorks://menu";
+pub const EVENTS: &[&str] = &[EVENT_OPEN_ROUTE, EVENT_RUNTIME_CONFIG, EVENT_UPDATE, EVENT_SERVER_STATUS, EVENT_MENU];
 
 #[cfg(test)]
 mod tests {

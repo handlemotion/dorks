@@ -13,9 +13,10 @@ Dorks.app
 
 - **First run:** creates `~/Library/Application Support/Dorks` (0700; override with `DORKS_APP_DIR`), generates the owner token (`owner-token`, 0600), picks the UI port (tries 4747, then a free one, and remembers it in `settings.json`).
 - **Supervises the server:** spawns it with the environment below, polls `GET /api/health`, restarts it when it exits or stops answering (exponential backoff, gives up after 5 failures in 2 minutes and shows "failed" until you choose Restart Server), stops it with SIGTERM and then SIGKILL after 5 s on quit. Its output goes to `logs/server.log`. A server orphaned by a killed shell is stopped on the next start (`server.pid`).
-- **Menu bar:** server status, Open Dorks, Open Data Folder, Open Server Log, Restart Server, Quit. Closing the window leaves the app running in the menu bar.
+- **Menu bar icon:** server status, Open Dorks, Open Data Folder, Open Server Log, Restart Server, Quit. Closing the window leaves the app running in the menu bar.
+- **App menus** (macOS, `src/menu.rs`): Dorks (About, Check for Updates…, Settings… `⌘,`, Hide, Quit), File (New Session `⌘N`, New Nerd `⇧⌘N`, Close Window), Edit, View (Toggle Sidebar `⌘B`, Full Screen), Go (Back `⌘[`, Forward `⌘]`, Builds, Plugins), Window, and Help (Docs, What's New, Report a Problem, Open Data Folder, Show Server Log, Restart Server). Items that act on the page show the window and send it `dorks://menu` with the command (`MenuCommand` in `shell.ts`); `MenuCommands` in the web app carries it out. The page handles `⌘,` and `⌘B` itself first, so those keys never run twice.
 - **Workspaces:** Dorks Cloud manages sessions, builds and automations. Each organization connects its own Boat account.
-- **Updates:** checks GitHub Releases shortly after launch and every 15 minutes, offers a newer version in the sidebar and the menu bar, and installs it in place (see [Updates](#updates)).
+- **Updates:** checks GitHub Releases shortly after launch and every 15 minutes, offers a newer version in the sidebar and the Dorks menu, and installs it in place (see [Updates](#updates)).
 On upgrade, Dorks removes the login item previously registered for local schedules if its settings record that it created the entry.
 
 ## Contract with the server
@@ -141,12 +142,12 @@ Release builds update themselves from GitHub Releases with Tauri's updater (`src
   |---|---|---|
   | `unsupported` | | nothing (a build that cannot update, or a plain browser) |
   | `idle` | `checking` | nothing |
-  | `available` | `version`, `notes`, `ready` | the sidebar prompt: "Update ready" with Restart when `ready`, else "Update available" with Update; the menu bar's "Restart to Update to Dorks x" or "Update to Dorks x…" |
+  | `available` | `version`, `notes`, `ready` | the sidebar prompt: "Update ready" with Restart when `ready`, else "Update available" with Update; the Dorks menu's "Restart to Update to Dorks x" or "Update to Dorks x…" |
   | `downloading` | `version`, `downloaded`, `total` | the prompt with a progress bar; "Downloading Update… n%" |
   | `installing` | `version` | "Installing update, Dorks will restart" |
   | `failed` | `version`, `message` | "Update failed" with Try again (the message is the prompt's tooltip) |
 
-- **Install.** Restart (or Update) in the sidebar (`UpdatePrompt`, a solid brand-blue block above Settings) or in the menu bar installs the downloaded bundle (downloading it first when it is not `ready`), checks its signature again, replaces `Dorks.app`, stops the server like Quit does, and relaunches. On macOS the relaunch waits for the old process to exit and then opens `Dorks.app` normally; Tauri's own restart runs `open -n` while the old process is alive, which leaves a second Dorks icon in the Dock. The menu bar item reads "Check for Updates…" otherwise, and says "Dorks Is Up to Date" for a few seconds after a check it started finds nothing.
+- **Install.** Restart (or Update) in the sidebar (`UpdatePrompt`, a solid brand-blue block above Settings) or in the Dorks menu installs the downloaded bundle (downloading it first when it is not `ready`), checks its signature again, replaces `Dorks.app`, stops the server like Quit does, and relaunches. On macOS the relaunch waits for the old process to exit and then opens `Dorks.app` normally; Tauri's own restart runs `open -n` while the old process is alive, which leaves a second Dorks icon in the Dock. The Dorks menu's item reads "Check for Updates…" otherwise, and says "Dorks Is Up to Date" for a few seconds after a check it started finds nothing.
 - **Trying the prompt without a release:** the web app's `UpdatePromptView` takes a status as a prop; in a browser, a stand-in `window.__TAURI__` whose `invoke('update_status')` returns one of the states above shows it.
 
 Ship an update: merge the **Release Dorks** PR ([releasing.md](releasing.md)). The release workflow builds, signs and publishes it, and installed apps pick it up within 15 minutes. The version must be newer than the installed one, or the updater never offers it; Changesets only ever bumps it up.

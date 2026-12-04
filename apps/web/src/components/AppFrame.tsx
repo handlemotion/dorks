@@ -9,6 +9,7 @@ import { TITLEBAR_START, WindowControls } from './WindowControls'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
 import { useEscape } from '../lib/useEscape'
 import { setSidebarGlass } from '../lib/desktop'
+import { MenuCommands } from './MenuCommands'
 
 /**
  * The sidebar and the page are split by a full-height divider that is also the resize handle (react-resizable-panels, through
@@ -21,6 +22,7 @@ export function FrameLayout({ sidebar, children }: { sidebar: ReactNode; childre
     <SidebarProvider data-app-frame className="relative h-svh min-h-0 bg-background">
       <Panels sidebar={sidebar}>{children}</Panels>
       <Frame sidebar={sidebar} />
+      <MenuCommands />
     </SidebarProvider>
   )
 }
