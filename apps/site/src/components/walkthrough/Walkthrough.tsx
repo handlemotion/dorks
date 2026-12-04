@@ -1,18 +1,47 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getLenis } from "#/lib/lenis";
 import { AppReplica } from "./AppReplica";
-import { APP, CHAPTERS, type Focus, type Scene } from "./scene";
+import { ALL, APP, CHAPTERS, type Focus, type Scene, type Shot } from "./scene";
 import "./walkthrough.css";
 
 // The landing page's guided walk: one replica of the app pinned to the screen while the page scrolls past it. Each chapter of
 // CHAPTERS takes one screen of scroll; on entering one, the camera frames its part of the app and its beats play, so every section
 // explains one thing the app does, shown on the app itself. Scrolling back shows a chapter's end state rather than replaying it.
+// On wide screens the copy alternates sides, and the app is framed in the other side: the window stays whole and solid, cut only by
+// the edge of its own half, and the camera pans and zooms across it to the one or two things each beat is about.
 
 const N = CHAPTERS.length;
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Below this width the copy sits above the app instead of beside it. */
 const WIDE = 1024;
+/** Margin around what a shot frames, and the smallest region it frames, in app pixels. */
+const PAD = 28;
+const MIN = { w: 420, h: 260 };
+
+/** The region of the app a shot frames: a fixed region, or the union of the elements its selector matches, measured where they are now. */
+function measure(shot: Shot, root: HTMLElement | null | undefined): Focus {
+  if (typeof shot !== "string") return shot;
+  if (!root) return ALL;
+  const rr = root.getBoundingClientRect();
+  const k = rr.width / APP.width || 1;
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const el of root.querySelectorAll(shot)) {
+    const r = el.getBoundingClientRect();
+    if (r.height < 2 || r.width < 2) continue;
+    x0 = Math.min(x0, (r.left - rr.left) / k);
+    y0 = Math.min(y0, (r.top - rr.top) / k);
+    x1 = Math.max(x1, (r.right - rr.left) / k);
+    y1 = Math.max(y1, (r.bottom - rr.top) / k);
+  }
+  if (x0 === Infinity) return ALL;
+  const w = Math.max(MIN.w, x1 - x0 + 2 * PAD);
+  const h = Math.max(MIN.h, y1 - y0 + 2 * PAD);
+  return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
+}
 
 function useScene() {
   const [scene, setScene] = useState<Scene>({ ch: -1, beat: 0 });
@@ -36,7 +65,7 @@ function useScene() {
 }
 
 /** Air the camera may leave past the window's edge. */
-const EDGE = 40;
+const EDGE = 32;
 
 /**
  * The transform that frames `f` in a box of `w` × `h`, the app never scaled past `max`. The window then covers the box: it may
@@ -101,38 +130,41 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
 
   const ch = Math.max(0, scene.ch);
   const chapter = CHAPTERS[ch]!;
-  const focuses = (!box.wide && chapter.compact) || chapter.focus;
-  const focus = focuses[Math.min(scene.ch < 0 ? 0 : scene.beat, focuses.length - 1)]!;
-  const cam = box.w ? frame(focus, box.w, box.h, box.wide ? 1.15 : 0.9) : { scale: 0.5, x: 0, y: 0 };
+  // The copy takes the left on even chapters and the right on odd ones; before the walk starts the whole app shows.
+  const copyLeft = scene.ch < 1 || ch % 2 === 0 || chapter.id === "end";
+  const shot: Shot = scene.ch < 0 ? ALL : chapter.shots[Math.min(scene.beat, chapter.shots.length - 1)]!;
+
+  // Measured once the beat's changes land, and again once they have finished opening, so the camera settles on where they end up.
+  const [focus, setFocus] = useState<Focus>(ALL);
+  useEffect(() => {
+    const root = () => view.current?.querySelector<HTMLElement>(".wt-app");
+    const raf = requestAnimationFrame(() => setFocus(measure(shot, root())));
+    const t = setTimeout(() => setFocus(measure(shot, root())), 700);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+  }, [shot, box.w, box.h]);
+
+  const cam = box.w ? frame(focus, box.w, box.h, box.wide ? (shot === ALL ? 1 : 1.8) : 1.3) : { scale: 0.5, x: 0, y: 0 };
 
   return (
     <section ref={track} className="wt-track" style={{ height: N * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
-      <div className="wt-sticky">
-        <div className="wt-copy">
-          <ol className="wt-chapters">
-            {CHAPTERS.map((c, i) => (
-              <li key={c.id} data-on={i === ch || undefined} data-done={i < ch || undefined}>
-                <button type="button" onClick={() => jump(i)} className="wt-chapter-title">
-                  <span className="wt-chapter-n">{String(i + 1).padStart(2, "0")}</span>
-                  {c.title}
-                </button>
-                <div className="wt-chapter-body">
-                  <div>
-                    <p>{c.body}</p>
-                    {c.id === "end" ? end : null}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div className="wt-copy-compact" aria-live="polite">
+      <div className="wt-sticky" data-copy={copyLeft ? "left" : "right"}>
+        <div className="wt-copy" aria-live="polite">
+          <div key={ch} className="wt-copy-inner">
             <span className="wt-chapter-n">
               {String(ch + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
             </span>
-            <p className="wt-compact-title">{chapter.title}</p>
-            <p className="wt-compact-body">{chapter.body}</p>
+            <h2 className="wt-copy-title">{chapter.title}</h2>
+            <p className="wt-copy-body">{chapter.body}</p>
             {chapter.id === "end" ? end : null}
           </div>
+          <nav className="wt-dots" aria-label="Chapters">
+            {CHAPTERS.map((c, i) => (
+              <button key={c.id} type="button" onClick={() => jump(i)} aria-label={c.title} aria-current={i === ch || undefined} className="wt-dot" />
+            ))}
+          </nav>
         </div>
         <div ref={view} className="wt-view">
           <div className="wt-camera" style={{ width: APP.width, height: APP.height, transform: "translate(" + cam.x + "px, " + cam.y + "px) scale(" + cam.scale + ")" }}>

@@ -88,9 +88,9 @@ function Typed({ text, play }: { text: string; play: boolean }) {
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* Sidebar                                                                                                                          */
 
-function SideRow({ icon, children, end, selected, muted }: { icon: ReactNode; children: ReactNode; end?: ReactNode; selected?: boolean; muted?: boolean }) {
+function SideRow({ icon, children, end, selected, muted, id }: { icon: ReactNode; children: ReactNode; end?: ReactNode; selected?: boolean; muted?: boolean; id?: string }) {
   return (
-    <div className={"wt-row" + (selected ? " wt-row--selected" : "") + (muted ? " wt-row--muted" : "")}>
+    <div className={"wt-row" + (selected ? " wt-row--selected" : "") + (muted ? " wt-row--muted" : "")} data-wt={id}>
       <span className="wt-row-icon">{icon}</span>
       <span className="wt-row-label">{children}</span>
       {end ? <span className="wt-row-end">{end}</span> : null}
@@ -104,7 +104,7 @@ function PrNumber({ n, state }: { n: number; state: "open" | "merged" }) {
 
 function Sidebar({ s }: { s: Scene }) {
   const shipped = at(s, 5, 3);
-  const apiWorking = at(s, 6, 0) && !at(s, 6, 1);
+  const apiWorking = at(s, 6, 0) && !at(s, 6, 2);
   return (
     <aside className="wt-sidebar">
       <div className="wt-titlebar">
@@ -144,17 +144,22 @@ function Sidebar({ s }: { s: Scene }) {
         <div className="wt-group-head">
           acme/web <ChevronDownIcon className="wt-caret-icon" />
         </div>
-        <Collapse open={at(s, 8, 1)} reveal="clip">
+        <Collapse open={at(s, 8, 1)} reveal="clip" className="wt-auto">
           <SideRow icon={<Dork tone="asleep" />} end={<ClockIcon className="wt-row-clock" />}>
             Update dependencies
           </SideRow>
         </Collapse>
-        <Collapse open={at(s, 8, 0)} reveal="clip">
+        <Collapse open={at(s, 8, 0)} reveal="clip" className="wt-auto">
           <SideRow icon={<Dork tone={at(s, 8, 0) && s.ch === 8 ? "working" : "awake"} />} end={<ClockIcon className="wt-row-clock" />}>
             Triage new Sentry errors
           </SideRow>
         </Collapse>
-        <SideRow selected icon={<Dork tone={!at(s, 0, 1) ? "asleep" : shipped ? "awake" : "working"} />} end={at(s, 4, 0) ? <PrNumber n={418} state={at(s, 5, 0) ? "merged" : "open"} /> : undefined}>
+        <SideRow
+          selected
+          id="selected-row"
+          icon={<Dork tone={!at(s, 0, 1) ? "asleep" : shipped ? "awake" : "working"} />}
+          end={at(s, 4, 0) ? <PrNumber n={418} state={at(s, 5, 0) ? "merged" : "open"} /> : undefined}
+        >
           {at(s, 0, 1) ? "Speed up invoice search" : "New session"}
         </SideRow>
         <SideRow icon={<Dork tone="asleep" />} end={<PrNumber n={412} state="merged" />}>
@@ -168,7 +173,7 @@ function Sidebar({ s }: { s: Scene }) {
         <div className="wt-group-head">
           acme/api <ChevronDownIcon className="wt-caret-icon" />
         </div>
-        <SideRow icon={<Dork tone={apiWorking ? "working" : "asleep"} />} end={<PrNumber n={77} state="merged" />}>
+        <SideRow id="api-row" icon={<Dork tone={apiWorking ? "working" : "asleep"} />} end={<PrNumber n={77} state="merged" />}>
           Page invoices by cursor
         </SideRow>
         <SideRow icon={<Dork tone="asleep" />}>Rotate webhook secrets</SideRow>
@@ -219,10 +224,12 @@ function ToolLine({ children }: { children: ReactNode }) {
   );
 }
 
-function Item({ open, children }: { open: boolean; children: ReactNode }) {
+function Item({ open, children, id }: { open: boolean; children: ReactNode; id?: string }) {
   return (
     <Collapse open={open} reveal="drop" from="below">
-      <div className="wt-item">{children}</div>
+      <div className="wt-item" data-wt={id}>
+        {children}
+      </div>
     </Collapse>
   );
 }
@@ -332,7 +339,7 @@ function ShipCard({ s }: { s: Scene }) {
 function statusOf(s: Scene): { tone: Tone; text: string; time?: string } | null {
   if (!at(s, 0, 1)) return null;
   if (at(s, 7, 2) && s.ch === 7) return { tone: "awake", text: "Dork is waiting for your next message" };
-  if (at(s, 6, 0) && !at(s, 6, 1)) return { tone: "working", text: "Reading the message from api", time: "2s" };
+  if (at(s, 6, 1) && !at(s, 6, 2)) return { tone: "working", text: "Reading the message from api", time: "2s" };
   if (at(s, 5, 3)) return { tone: "awake", text: "Dork is waiting for your next message" };
   if (at(s, 5, 0)) return { tone: "working", text: at(s, 5, 2) ? "Opening app.acme.com/invoices" : "Watching the deploy of #418", time: at(s, 5, 1) ? "2m 47s" : "4s" };
   if (at(s, 4, 3)) return { tone: "working", text: "Waiting for a merge on #418", time: "8s" };
@@ -348,7 +355,7 @@ function AgentStatus({ s }: { s: Scene }) {
   const st = statusOf(s);
   if (!st) return null;
   return (
-    <div className={"wt-status" + (st.tone === "working" ? " wt-status--working" : "")}>
+    <div className={"wt-status" + (st.tone === "working" ? " wt-status--working" : "")} data-wt="status">
       <Dork tone={st.tone} size={15} />
       <span className="wt-status-text">{st.text}</span>
       {st.time ? (
@@ -389,56 +396,56 @@ function Thread({ s }: { s: Scene }) {
   return (
     <div className="wt-thread" ref={box}>
       <div className="wt-thread-content" ref={content}>
-        <Item open={at(s, 0, 1)}>
+        <Item id="ask" open={at(s, 0, 1)}>
           <div className="wt-bubble-row">
             <div className="wt-bubble">{ASK}</div>
           </div>
         </Item>
-        <Item open={at(s, 0, 2)}>
+        <Item id="first" open={at(s, 0, 2)}>
           <p className="wt-text">I’ll look at how the invoices page searches first.</p>
         </Item>
-        <Item open={at(s, 1, 0)}>
+        <Item id="tool1" open={at(s, 1, 0)}>
           <ToolLine>Read 6 files, ran 2 commands</ToolLine>
         </Item>
-        <Item open={at(s, 1, 1)}>
+        <Item id="ilike" open={at(s, 1, 1)}>
           <p className="wt-text">
             Search scans every invoice with <code>ILIKE</code>. I’m adding a trigram index and a test that times it on 50k invoices.
           </p>
         </Item>
-        <Item open={at(s, 1, 2)}>
+        <Item id="tool2" open={at(s, 1, 2)}>
           <ToolLine>Edited 3 files, ran pnpm test</ToolLine>
         </Item>
-        <Item open={at(s, 3, 0)}>
+        <Item id="servers" open={at(s, 3, 0)}>
           <p className="wt-text">Tests pass. Starting web and api on a scrubbed copy of production to check it for real.</p>
         </Item>
-        <Item open={at(s, 3, 2)}>
+        <Item id="verify" open={at(s, 3, 2)}>
           <VerificationCard s={s} />
         </Item>
-        <Item open={at(s, 4, 0)}>
+        <Item id="pr" open={at(s, 4, 0)}>
           <Notice icon={GitPullRequestIcon}>Opened PR #418</Notice>
         </Item>
-        <Item open={at(s, 4, 1)}>
+        <Item id="ci" open={at(s, 4, 1)}>
           <Notice icon={CircleXIcon} tone="red">
             CI failed on #418: test (invoices.spec.ts)
           </Notice>
         </Item>
-        <Item open={at(s, 4, 2)}>
+        <Item id="fix" open={at(s, 4, 2)}>
           <p className="wt-text">A fixture still used the old column name. Fixed it and pushed; CI is green.</p>
         </Item>
-        <Item open={at(s, 4, 3)}>
+        <Item id="approved" open={at(s, 4, 3)}>
           <Notice icon={CircleCheckIcon} tone="green">
             Maya approved #418
           </Notice>
         </Item>
-        <Item open={at(s, 5, 0)}>
+        <Item id="merged" open={at(s, 5, 0)}>
           <Notice icon={GitMergeIcon} tone="violet">
             #418 merged
           </Notice>
         </Item>
-        <Item open={at(s, 5, 0)}>
+        <Item id="ship" open={at(s, 5, 0)}>
           <ShipCard s={s} />
         </Item>
-        <Item open={at(s, 6, 0)}>
+        <Item id="peer" open={at(s, 6, 1)}>
           <div className="wt-sender">
             <span className="wt-sender-dork">
               <DorksMark size={10} />
@@ -448,10 +455,10 @@ function Thread({ s }: { s: Scene }) {
           </div>
           <div className="wt-bubble wt-bubble--peer">Heads up: /invoices pages by cursor since #77. Offset paging goes away Friday.</div>
         </Item>
-        <Item open={at(s, 6, 1)}>
+        <Item id="reply" open={at(s, 6, 2)}>
           <p className="wt-text">Thanks. Search pages by cursor now too, and I told api it can drop offsets.</p>
         </Item>
-        <Item open={at(s, 7, 1)}>
+        <Item id="sam" open={at(s, 7, 1)}>
           <div className="wt-sender wt-sender--end">
             <Face who="sam" />
             Sam
@@ -460,7 +467,7 @@ function Thread({ s }: { s: Scene }) {
             <div className="wt-bubble">Can we turn the new search on for Northwind first?</div>
           </div>
         </Item>
-        <Item open={at(s, 7, 2)}>
+        <Item id="sam-reply" open={at(s, 7, 2)}>
           <p className="wt-text">Done. It’s behind the search-v2 flag, on for Northwind only.</p>
         </Item>
         <AgentStatus s={s} />

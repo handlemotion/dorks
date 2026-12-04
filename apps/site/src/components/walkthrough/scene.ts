@@ -12,110 +12,95 @@ export function at(s: Scene, c: number, b = 0): boolean {
 /** A region of the 1440 × 900 app, in app pixels, for the camera to frame. */
 export type Focus = { x: number; y: number; w: number; h: number };
 
+/**
+ * What the camera frames at a beat: the elements a CSS selector matches in the replica (their union, with a margin), or a fixed region.
+ * One or two things at a time, so each beat is close on what just changed.
+ */
+export type Shot = string | Focus;
+
 export type Chapter = {
   id: string;
   title: string;
   body: string;
   /** The wait before each beat after the first, in ms; the chapter has `beats.length + 1` beats. */
   beats: number[];
-  /** What the camera frames at each beat (the last holds for later beats); `compact` on narrow screens. */
-  focus: Focus[];
-  compact?: Focus[];
+  /** What the camera frames at each beat (the last holds for later beats). */
+  shots: Shot[];
 };
 
 export const APP = { width: 1440, height: 900 };
-// The whole app from its top-left corner, running off the right and the bottom on most screens.
-const ALL: Focus = { x: -40, y: -40, w: 1300, h: 1000 };
-const CHAT: Focus = { x: 280, y: 0, w: 560, h: 900 };
+/** The whole app, with a little air around it. */
+export const ALL: Focus = { x: -40, y: -40, w: 1520, h: 980 };
 
 export const CHAPTERS: Chapter[] = [
   {
     id: "ask",
     title: "Ask for a change",
     body: "Say what you want in plain words. An agent picks it up in its own machine, with your repo checked out.",
-    beats: [1500, 1100],
-    focus: [ALL],
-    compact: [CHAT],
+    beats: [1700, 1300],
+    shots: [".wt-composer", "[data-wt=ask]", "[data-wt=ask], [data-wt=first], .wt-status"],
   },
   {
     id: "harness",
     title: "A harness that shows its work",
     body: "Every command and edit lands in Progress. The agent isn’t done when the code is written: only when it’s tested and shipped.",
-    beats: [1300, 1300, 1200],
-    focus: [{ x: 280, y: 0, w: 1160, h: 620 }],
-    compact: [CHAT, { x: 840, y: 0, w: 600, h: 620 }],
+    beats: [1500, 1400, 1500],
+    shots: [".wt-progress-head, .wt-pstep", "[data-wt=ilike]", "[data-wt=tool2], .wt-status", ".wt-progress-detail"],
   },
   {
     id: "machine",
     title: "Your machine, your accounts",
     body: "Each chat runs on a machine built from your repos and services, in your own cloud, on the Claude or ChatGPT plan you already pay for.",
-    beats: [1500],
-    focus: [{ x: 280, y: 420, w: 580, h: 480 }],
-    compact: [{ x: 280, y: 440, w: 560, h: 460 }],
+    beats: [1800],
+    shots: [".wt-menu--env, .wt-composer-row", ".wt-menu--model, .wt-composer-row"],
   },
   {
     id: "servers",
     title: "Tested on running servers",
     body: "It starts your app and uses it. Then it replays real traffic from a scrubbed copy of production against main and its change.",
-    beats: [1100, 1300, 1000, 1000, 1000],
-    focus: [
-      { x: 840, y: 0, w: 600, h: 620 },
-      { x: 840, y: 0, w: 600, h: 620 },
-      { x: 280, y: 300, w: 560, h: 600 },
-    ],
-    compact: [
-      { x: 840, y: 0, w: 600, h: 620 },
-      { x: 840, y: 0, w: 600, h: 620 },
-      { x: 280, y: 330, w: 560, h: 570 },
-    ],
+    beats: [1300, 1500, 1100, 1100, 1100],
+    shots: [".wt-preview", ".wt-page-search, .wt-page-table", "[data-wt=verify]", "[data-wt=verify]", "[data-wt=verify]", "[data-wt=verify], .wt-status"],
   },
   {
     id: "pr",
     title: "It owns the pull request",
     body: "CI failures, review comments and conflicts come back to the agent, and it fixes them without being asked.",
-    beats: [1400, 1300, 1400],
-    focus: [{ x: 280, y: 0, w: 1160, h: 900 }],
-    compact: [
-      { x: 840, y: 0, w: 600, h: 600 },
-      { x: 280, y: 330, w: 560, h: 570 },
-    ],
+    beats: [1500, 1500, 1500],
+    shots: [".wt-pr-head, .wt-pr-tabs", "[data-wt=ci], .wt-status", "[data-wt=fix], .wt-checks", ".wt-review, .wt-pr-tabs"],
   },
   {
     id: "ship",
     title: "Followed to production",
     body: "After the merge it watches the deploy, then checks the change on the live site and tells you what it saw.",
-    beats: [1300, 1300, 1300],
-    focus: [{ x: 280, y: 330, w: 560, h: 570 }],
+    beats: [1400, 1400, 1400],
+    shots: ["[data-wt=merged], [data-wt=ship]", "[data-wt=ship]", "[data-wt=ship]", "[data-wt=ship], .wt-status"],
   },
   {
     id: "dorks",
     title: "Dorks talk to each other",
     body: "One dork can ask another for what it needs and hand work across repos, machines and teams.",
-    beats: [1600],
-    focus: [{ x: 0, y: 180, w: 840, h: 720 }],
-    compact: [{ x: 280, y: 330, w: 560, h: 570 }],
+    beats: [1500, 1500],
+    shots: [".wt-strip, [data-wt=api-row]", "[data-wt=peer]", "[data-wt=peer], [data-wt=reply]"],
   },
   {
     id: "team",
     title: "One chat for the whole team",
     body: "Teammates join the same chat, talk to the agent and to each other, and see who started what.",
-    beats: [1100, 1300],
-    focus: [{ x: 280, y: 0, w: 560, h: 900 }],
+    beats: [1300, 1400],
+    shots: [".wt-header", "[data-wt=sam]", "[data-wt=sam], [data-wt=sam-reply]"],
   },
   {
     id: "automations",
     title: "Work that starts itself",
     body: "Automations open chats on a schedule or an event: triage new errors every morning, update dependencies every Monday.",
-    beats: [1200, 1000],
-    focus: [{ x: 0, y: 0, w: 520, h: 560 }],
-    compact: [{ x: 0, y: 0, w: 300, h: 560 }],
+    beats: [1300, 1100],
+    shots: [".wt-auto, [data-wt=selected-row]", ".wt-auto, [data-wt=selected-row]"],
   },
   {
     id: "end",
     title: "That’s Dorks",
     body: "One chat, from the ask to production. Bring your repos, your cloud and your agents.",
     beats: [],
-    focus: [ALL],
-    compact: [CHAT],
+    shots: [ALL],
   },
 ];
