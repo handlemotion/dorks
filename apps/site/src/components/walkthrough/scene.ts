@@ -46,14 +46,14 @@ export const CHAPTERS = [
     id: "team",
     section: "chat",
     title: "Everyone is here!",
-    body: "Dorks is multiplayer. Your team follows tasks together, prompts the same agents and pushes to prod together, even on a Friday.",
+    body: "Dorks is multiplayer. Your team follows tasks together, prompts the same agents and pushes to prod together, especially on a Friday.",
     beats: [1300, 1400],
   },
   {
     id: "harness",
     section: "details",
-    title: "Ummm, ackshually",
-    body: "Give a nerd an outcome. It runs several agents to build it and verify it end to end, and every step shows up in Progress.",
+    title: "Suppress the yap",
+    body: "Dorks keep their messages short and still tell you everything that matters, with every step in Progress if you want it. You read less and still feel “absolutely right”.",
     beats: [1500, 1400, 1500],
   },
   {
@@ -73,8 +73,8 @@ export const CHAPTERS = [
   {
     id: "ship",
     section: "sidebar",
-    title: "Suppress the yap",
-    body: "Dorks keep their final messages short and still tell you everything that matters. You read less and still feel “absolutely right”.",
+    title: "Ummm, ackshually",
+    body: "Give a nerd an outcome. It runs several agents to build it, ship it and check it on production, end to end.",
     beats: [1400, 1400, 1400],
   },
   {
