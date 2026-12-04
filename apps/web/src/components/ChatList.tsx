@@ -36,7 +36,7 @@ export type Chat = {
   location?: DorkLocation
   /** Something is moving in this chat. */
   working: boolean
-  /** Lifecycle state of the dork, used to distinguish working (animated blue), awake (still yellow) and asleep (grey outline). */
+  /** Lifecycle state of the dork, used to distinguish working (animated blue), awake (still grey) and asleep (grey outline). */
   state?: DorkState
   /** True when the dork is waiting on the owner (computer access, build approval, etc.). */
   attention?: boolean
@@ -156,7 +156,7 @@ function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
 
 /**
  * A chat row. The leading DorkIcon (flat colours, no gradients) animates in blue while the chat is working, in yellow while the dork
- * waits on the owner's answer, is still yellow while it waits for the next message and a grey outline when asleep. The right edge
+ * waits on the owner's answer, is still grey while it waits for the next message and a grey outline when asleep. The right edge
  * shows a dot while a finished turn is unread (`UnreadDot`), the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
  * active (`data-active`, `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its edge (with
  * `onArchive`; the PRs move left of it); a right click opens the chat's menu (ChatActions' ChatRowMenuItems) in the app's own menu.
