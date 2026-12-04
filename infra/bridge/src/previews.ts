@@ -1,16 +1,25 @@
-import { verificationRun, type CrewRole } from "@dorks/shared";
+import { verificationRun, type CrewRole, type VerificationRun } from "@dorks/shared";
 import { noteShared } from "./fresh-shots";
 import { callBackend } from "./prs";
 import type { PreviewProxies } from "./preview-proxy";
 import { errTag, type Log } from "./redact";
 import { RpcError, type RpcMethods } from "./rpc";
 import type { Transport } from "./transport";
+import type { EndedRun } from "./verify";
 
 // `preview.show`: the agent's dev server is up (the `preview_show` MCP tool). The bridge puts its preview proxy in front of the port
 // (preview-proxy.ts: the page gets the element picker's overlay and loads in a frame), the backend hosts the proxy's port through the
 // box provider and keeps the URL on the dork, where the owner's Artifacts shows it as a running preview.
 
 export type ShownPreview = { port: number; url: string; title?: string };
+
+/** How a finished or aborted candidate run ended, for the gates: a pass, else blocked or failed with the first reason it gives. */
+export function endedRun(run: VerificationRun, repo?: string): EndedRun {
+  if (run.verdict === "success") return { id: run.id, outcome: "passed" };
+  const off = run.observations?.find((o) => o.outcome !== "passed");
+  const reason = (run.error ?? off?.observed ?? "The verification stopped before its checks.").replace(/\s+/g, " ").trim().slice(0, 600);
+  return { id: run.id, outcome: run.verdict === "failure" ? "failed" : "blocked", reason, ...(repo ? { repo } : {}) };
+}
 
 /** Ports the box provider uses itself (Boat: SSH, the desktop stream, its agents); the server refuses them too. */
 const reserved = (port: number) => [22, 6080, 8090, 8911].includes(port) || (port >= 47984 && port <= 48010);
@@ -26,6 +35,8 @@ export function previewMethods(
     /** A port opened in the user's Artifacts: the Stop hook asks for its URL in a visual answer (hooks.ts). */
     shown?: (p: ShownPreview) => void;
     verified?: (repo: string, tree: string, masked: boolean) => Promise<void>;
+    /** A candidate verification ended, passed or not: the gates ask for another run after one that did not pass (verify.ts). */
+    ended?: (run: EndedRun) => void;
   } = {},
 ): RpcMethods {
   const shown = new Map<number, ShownPreview>();
@@ -89,13 +100,15 @@ export function previewMethods(
     verification_candidate: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
       if (!["start", "progress", "finish", "abort", "get"].includes(p.action as string)) throw new RpcError("invalid", "unknown verification action");
-      const { repoDir, tree, ...wire } = p;
+      const { repoDir, tree, sessionEnded, ...wire } = p;
       const result = await callBackend(t, log, () => t.verification(wire), true);
-      if (p.action === "finish" && typeof repoDir === "string" && typeof tree === "string") {
-        const run = verificationRun.safeParse(result);
-        if (run.success && run.data.verdict === "success") {
+      const run = p.action === "finish" || p.action === "abort" ? verificationRun.safeParse(result) : null;
+      if (run?.success && run.data.status !== "running") {
+        if (run.data.verdict === "success" && typeof repoDir === "string" && typeof tree === "string") {
           await on.verified?.(repoDir, tree, run.data.steps[0]?.detail === "Fresh masked data").catch(() => {});
         }
+        // A run stopped because the agent's session ended says nothing about the change.
+        if (sessionEnded !== true) on.ended?.(endedRun(run.data, typeof repoDir === "string" ? repoDir : undefined));
       }
       return result;
     },

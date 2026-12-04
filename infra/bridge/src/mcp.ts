@@ -28,7 +28,7 @@ import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
 import { newestChange } from "./fresh-shots";
 import { describeTelemetry, verificationBuild } from "./verification";
-import { CandidateVerification } from "./candidate-verification";
+import { CandidateVerification, type CandidateExtras } from "./candidate-verification";
 import { PlanError } from "./verification-service";
 
 const candidateVerification = new CandidateVerification();
@@ -439,13 +439,26 @@ const TOOLS: Tool[] = [
     name: "verification_start",
     title: "Boot a candidate for live verification",
     description:
-      "Start one snapshot of the current code on an isolated verification environment. Use the returned URL to exercise the change freely with browser or HTTP tools. The app can write to its isolated data. Report what you observed with verification_finish.",
+      "Start one snapshot of the current code on an isolated verification environment. Use the returned URL to exercise the change freely with browser or HTTP tools. The app can write to its isolated data. Report what you observed with verification_finish. " +
+      "When the candidate needs something this box cannot give it as is (an outside service, untracked config), start a stand-in with service_start and point the candidate at it with env and setup instead of finishing blocked.",
     inputSchema: {
       type: "object",
       properties: {
         service: { type: "string", description: "Select a service from this build when more than one can serve the change." },
         dir: { type: "string", description: "Repository checkout. Defaults to the current directory." },
         requireMaskedData: { type: "boolean", description: "Block startup if a fresh masked database branch is unavailable." },
+        env: {
+          type: "object",
+          additionalProperties: { type: "string", maxLength: 8192 },
+          description:
+            "Variables for the candidate's setup, build and server, such as the URL of a stand-in started with service_start. They show in the chat's record of this call, so keep secrets in a file and copy it in with setup.",
+        },
+        setup: {
+          type: "string",
+          minLength: 1,
+          maxLength: 4000,
+          description: "A shell command run in the candidate checkout before its build, e.g. copying an untracked config file in: cp /tmp/rig/dev.vars apps/cloud/.dev.vars",
+        },
       },
       additionalProperties: false,
     },
@@ -458,6 +471,7 @@ const TOOLS: Tool[] = [
         typeof args.service === "string" ? args.service : undefined,
         (a) => rpcCall(sock, "verification_candidate", a, 120_000),
         args.requireMaskedData === true,
+        candidateExtras(args),
       );
       return JSON.stringify(run);
     },
@@ -495,7 +509,14 @@ const TOOLS: Tool[] = [
     },
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
     async run(args) {
-      return JSON.stringify(await candidateVerification.finish(String(args.runId), args.observations));
+      const run = await candidateVerification.finish(String(args.runId), args.observations);
+      if (run?.verdict === "success") return JSON.stringify(run);
+      // The card now says blocked or failed. Say what the agent does next, here, rather than first at the Stop or PR gate.
+      const next =
+        run?.verdict === "failure"
+          ? "Fix the change (or the check, if it was wrong) and run verification_start again."
+          : "Fix what blocked it and run verification_start again: start stand-ins with service_start, point the candidate at them with env, copy untracked config in with setup. Leave it blocked only when nothing on this box can stand in, and say what is unverified in your answer.";
+      return `${JSON.stringify(run)}\n\n${next}`;
     },
   },
   {
@@ -1447,6 +1468,24 @@ const INSTRUCTIONS =
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };
 const failure = (code: number, message: string): Reply => ({ error: { code, message } });
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** verification_start's `env` and `setup`, checked: what the agent adds to the candidate's startup recipe. */
+export function candidateExtras(args: Record<string, unknown>): CandidateExtras {
+  const out: CandidateExtras = {};
+  if (args.env !== undefined) {
+    if (!args.env || typeof args.env !== "object" || Array.isArray(args.env)) throw new ToolError("`env` must be an object of names to strings.");
+    const entries = Object.entries(args.env as Record<string, unknown>);
+    if (entries.length > 64) throw new ToolError("`env` takes at most 64 variables.");
+    for (const [k, v] of entries) if (!ENV_NAME.test(k) || typeof v !== "string") throw new ToolError(`\`env\`: ${k} must be a variable name with a string value.`);
+    if (entries.length) out.env = Object.fromEntries(entries) as Record<string, string>;
+  }
+  if (args.setup !== undefined) {
+    if (typeof args.setup !== "string" || !args.setup.trim()) throw new ToolError("`setup` must be a shell command.");
+    out.setup = args.setup;
+  }
+  return out;
+}
 
 /** A skill's files as `resources/list` entries: its SKILL.md named and described as the skill, the rest by their path in it. */
 const skillResources = (s: (typeof SKILLS)[number]) =>

@@ -207,6 +207,7 @@ export class Bridge {
       shared: () => void this.live.shown(),
       shown: (p) => void this.shownPreviews.add(p.url),
       verified: (repo, tree, masked) => this.live.verifiedCandidate(repo, tree, masked),
+      ended: (run) => this.live.candidateEnded(run),
     });
     this.services = new Services({
       workDir: this.cfg.workDir,

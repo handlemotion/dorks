@@ -607,6 +607,33 @@ describe("live-test gate", () => {
     expect(verifyPart(await prod.h.stop({ session_id: "s2" }))).not.toContain("has not run");
   });
 
+  it("sends the agent back once after a verification that ended blocked or failed, until a later run passes", async () => {
+    const g = await gated({ prStatus: async () => null });
+    // Nothing changed and nothing is open: it stops.
+    expect(await g.h.stop()).toBeNull();
+
+    g.live.candidateEnded({ id: "run-1", outcome: "blocked", reason: "No S2 streams in the candidate.", repo: g.c.dir });
+    const r = await g.h.stop({ session_id: "s2" });
+    expect(r.decision).toBe("block");
+    expect(r.reason).toMatch(/^Before you stop: your last verification was blocked, and the chat shows that card as this change's result\. It said: No S2 streams in the candidate\./);
+    expect(r.reason).toContain("verification_start's `env`");
+    // Once per run: the next stop goes through, and so does a bridge restarted from the record.
+    expect(await g.h.stop({ session_id: "s3" })).toBeNull();
+    const again = new LiveChecks({ workDir: g.c.work, env: process.env, runAs: null, file: g.file, judge: async () => null, log: () => {} });
+    expect(again.unresolvedRun()).toBeNull();
+
+    // A new run that fails is asked about at the PR gate of its repository, and not at another's.
+    g.live.candidateEnded({ id: "run-2", outcome: "failed", reason: "GET /cart answered 500.", repo: g.c.dir });
+    expect(g.live.unresolvedRun("/elsewhere")).toBeNull();
+    expect(await g.pre("gh pr create --fill")).toMatch(/^Before you open this PR: your last verification failed/);
+    expect(await g.pre("gh pr create --fill")).toBeNull();
+
+    // A pass closes it.
+    g.live.candidateEnded({ id: "run-3", outcome: "blocked", reason: "x" });
+    g.live.candidateEnded({ id: "run-4", outcome: "passed" });
+    expect(await g.h.stop({ session_id: "s4" })).toBeNull();
+  });
+
   it("holds a PR, and a push to an open PR, whose tree never ran: once per state, after the fact for agents without a pre-run hook", async () => {
     const g = await gated({ prStatus: async () => ({ state: "open" as const }) });
     expect(await g.pre("gh pr create --fill")).toBeNull(); // nothing changed

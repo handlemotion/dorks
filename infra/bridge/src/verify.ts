@@ -145,7 +145,21 @@ export function parseTier(raw: string): Verdict | null {
 /** The judge's answer for one state of the trees. */
 export type Verdict = { tier: Tier; visual: boolean; what: string };
 
-type Saved = { passed: [string, string][]; bases?: [string, string][]; ran: [string, Tier][]; asked: string[]; shown?: string[]; visual?: string[] };
+type Saved = {
+  passed: [string, string][];
+  bases?: [string, string][];
+  ran: [string, Tier][];
+  asked: string[];
+  shown?: string[];
+  visual?: string[];
+  open?: OpenRun | null;
+  askedRuns?: string[];
+};
+
+/** A candidate verification (candidate-verification.ts) that ended without passing: blocked, failed, or stopped before its checks. */
+export type OpenRun = { id: string; outcome: "blocked" | "failed"; reason: string; repo?: string };
+/** How a candidate verification ended, as previews.ts reads it from the Worker's answer. */
+export type EndedRun = OpenRun | { id: string; outcome: "passed" };
 
 export interface LiveCheckDeps extends GitCtx {
   /** Where what passed and what ran is kept: the bridge restarts whenever the box wakes from a pause. */
@@ -194,6 +208,10 @@ export class LiveChecks {
   private verdicts = new Map<string, Promise<Verdict>>();
   private stamping = new Map<string, Promise<void>>();
   private again = new Set<string>();
+  /** The last candidate verification, while it ended without passing; a later pass closes it. */
+  private open: OpenRun | null = null;
+  /** The runs the agent was already sent back for: once each. */
+  private askedRuns = new Set<string>();
 
   constructor(private d: LiveCheckDeps) {
     try {
@@ -204,6 +222,8 @@ export class LiveChecks {
       for (const k of s.asked ?? []) this.asked.add(k);
       for (const k of s.shown ?? []) this.shownAt.add(k);
       for (const k of s.visual ?? []) this.visualAt.add(k);
+      this.open = s.open ?? null;
+      for (const id of s.askedRuns ?? []) this.askedRuns.add(id);
     } catch {
       // none yet, or unreadable: nothing passed, nothing ran
     }
@@ -227,6 +247,24 @@ export class LiveChecks {
     const k = key(repo, tree);
     if (this.ran.get(k) !== "prod_like") this.ran.set(k, masked ? "prod_like" : "local");
     this.save();
+  }
+
+  /** A candidate verification ended (previews.ts): a pass closes the open run, anything else is open until a later run passes. */
+  candidateEnded(run: EndedRun) {
+    this.open = run.outcome === "passed" ? null : run;
+    this.save();
+  }
+
+  /**
+   * The run that last ended without passing, the first time a gate asks (`repo`: only one of that checkout); null when there is none or
+   * the agent was already sent back for it. A blocked card is not where a verification ends: the agent fixes what blocked it and runs again.
+   */
+  unresolvedRun(repo?: string): OpenRun | null {
+    const o = this.open;
+    if (!o || this.askedRuns.has(o.id) || (repo && o.repo && o.repo !== repo)) return null;
+    this.askedRuns.add(o.id);
+    this.save();
+    return o;
   }
 
   /** A screenshot went to the chat (`image.share`): the trees as they are now were shown. */
@@ -345,7 +383,15 @@ export class LiveChecks {
   private save() {
     const tail = <T>(xs: T[]) => xs.slice(-MAX_KEPT);
     try {
-      const s: Saved = { passed: [...this.passed], ran: tail([...this.ran]), asked: tail([...this.asked]), shown: tail([...this.shownAt]), visual: tail([...this.visualAt]) };
+      const s: Saved = {
+        passed: [...this.passed],
+        ran: tail([...this.ran]),
+        asked: tail([...this.asked]),
+        shown: tail([...this.shownAt]),
+        visual: tail([...this.visualAt]),
+        open: this.open,
+        askedRuns: tail([...this.askedRuns]),
+      };
       writeFileSync(this.d.file, JSON.stringify(s), { mode: 0o600 });
     } catch {
       this.d.log("live check: could not save the record");
@@ -396,5 +442,22 @@ export function liveTestReason(at: "stop" | "pr" | "push" | "pushed", out: Extra
       : []),
     "- Only what Dorks records counts: requests through `service_start`'s ports and screenshots shared with `screenshot_share`. A server started by hand, unit tests, e2e suites, typecheck, lint and builds do not. Any later edit needs a new run.",
     "Then report what you ran and what you saw.",
+  ].join("\n");
+}
+
+/**
+ * The last candidate verification ended without passing (`LiveChecks.unresolvedRun`): what the agent is told. Its card says blocked or
+ * failed until a later run passes, so the agent fixes what stopped it and runs again rather than leaving that card as the answer.
+ */
+export function rerunReason(at: "stop" | "pr", run: OpenRun): string {
+  const lead = at === "stop" ? "Before you stop" : "Before you open this PR";
+  const how = run.outcome === "failed" ? "failed" : "was blocked";
+  return [
+    `${lead}: your last verification ${how}, and the chat shows that card as this change's result. It said: ${run.reason}`,
+    run.outcome === "failed"
+      ? "- If the change is wrong, fix it. If the check was wrong, correct it. Then run verification_start again on the new snapshot."
+      : "- Give the candidate what it was missing and run verification_start again. Start stand-ins for what it cannot reach here (a fake for an outside API, a local store or queue) with `service_start`, pass their URLs and settings in verification_start's `env`, and copy untracked config (a .dev.vars, a .env) into the candidate with its `setup` command. The stand-ins you built to test locally are usually exactly what it needs.",
+    "- Exercise the change through the new run's URL and finish it with verification_finish, so the card shows what you found.",
+    "- Leave it blocked only when nothing on this box can stand in for what is missing, and then say in your final answer what is still unverified and why.",
   ].join("\n");
 }
