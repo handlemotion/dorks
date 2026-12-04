@@ -5,7 +5,7 @@ import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { toast } from 'sonner'
 import type { Connector } from '../connectors'
-import { SettingsButtonRow, SettingsGroup, SettingsSection, SettingsSections, SettingsStatus, SettingsValueRow, StatusDot } from '../settings/kit'
+import { SettingsButtonRow, SettingsGroup, SettingsSection, SettingsSections, SettingsValueRow, StatusDot } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ago } from '../../lib/time'
 import { CustomPluginIcon } from './CustomPluginIcon'
@@ -37,7 +37,7 @@ export function InstalledDetail({ item, onManageConnector, onEditServer, onRemov
 
 function ConnectorDetail({ connector: c, server, onManage, onRemoved }: { connector: Connector; server: McpServerView; onManage: () => void; onRemoved: () => void }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const signedOut = server.oauth === 'signed_out'
   const status = signedOut ? 'Sign in required' : 'Installed'
   return (
@@ -91,7 +91,6 @@ function ConnectorDetail({ connector: c, server, onManage, onRemoved }: { connec
                 }
               />
             </SettingsGroup>
-            <SettingsStatus error={error} />
           </SettingsSection>
         </SettingsSections>
       </div>
@@ -101,7 +100,7 @@ function ConnectorDetail({ connector: c, server, onManage, onRemoved }: { connec
 
 function ServerDetail({ server: s, onEdit, onRemoved }: { server: McpServerView; onEdit: () => void; onRemoved: () => void }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const where = s.transport === 'http' ? s.url : [s.command, ...s.args].join(' ')
   const secrets = [...s.headerNames, ...s.envNames]
   return (
@@ -165,7 +164,6 @@ function ServerDetail({ server: s, onEdit, onRemoved }: { server: McpServerView;
                 }
               />
             </SettingsGroup>
-            <SettingsStatus error={error} />
           </SettingsSection>
         </SettingsSections>
       </div>
@@ -175,7 +173,7 @@ function ServerDetail({ server: s, onEdit, onRemoved }: { server: McpServerView;
 
 function SkillDetail({ skill: s, onRemoved }: { skill: SkillView; onRemoved: () => void }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [note, setNote] = useState('')
   return (
     <div className="app-main min-h-0 flex-1 overflow-y-auto">
@@ -244,7 +242,6 @@ function SkillDetail({ skill: s, onRemoved }: { skill: SkillView; onRemoved: () 
                 }
               />
             </SettingsGroup>
-            <SettingsStatus error={error} />
           </SettingsSection>
         </SettingsSections>
       </div>

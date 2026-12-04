@@ -75,7 +75,7 @@ export async function signInMcp(actions: ReturnType<typeof useDorksClient>['acti
 /** Connect a catalog server with its one key, or, once connected, replace the key or remove it. */
 export function ConnectDialog({ connector: c, connected, onClose }: { connector: KeyConnector; connected: boolean; onClose: () => void }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [key, setKey] = useState('')
   return (
     <MountedDialog onClose={onClose}>
@@ -107,11 +107,6 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
                 . Stored encrypted and never shown again.
               </FieldDescription>
             </Field>
-            {error && (
-              <p role="alert" className="mt-4 text-xs text-destructive">
-                {error}
-              </p>
-            )}
           </div>
           <DialogFooter>
             {connected && (
@@ -145,7 +140,7 @@ export function ConnectDialog({ connector: c, connected, onClose }: { connector:
 /** Install a provider endpoint or open its browser sign-in. */
 export function RemoteConnectDialog({ connector: c, onClose }: { connector: RemoteConnector; onClose: () => void }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const connect = () =>
     void run(async () => {
       const { oauth } = await actions.putMcpServer(c.id, { transport: 'http', url: c.url, requireOAuth: true })
@@ -160,13 +155,6 @@ export function RemoteConnectDialog({ connector: c, onClose }: { connector: Remo
           <DialogTitle className="text-sm font-medium">Connect {c.name}</DialogTitle>
           <DialogDescription className="text-sm leading-5">Sign in with an account you want to share with this workspace's agents.</DialogDescription>
         </DialogHeader>
-        {error && (
-          <div data-slot="dialog-body">
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          </div>
-        )}
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
           <Button type="button" size="sm" disabled={pending} onClick={connect}>
@@ -180,7 +168,7 @@ export function RemoteConnectDialog({ connector: c, onClose }: { connector: Remo
 
 export function ServerDialog({ initial, onClose }: { initial: Draft; onClose: () => void }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [d, setD] = useState(initial)
   const set = (patch: Partial<Draft>) => setD((prev) => ({ ...prev, ...patch }))
   const http = d.transport === 'http'
@@ -250,11 +238,6 @@ export function ServerDialog({ initial, onClose }: { initial: Draft; onClose: ()
               )}
               <PairsField label={http ? 'Headers' : 'Environment'} keyPlaceholder={http ? 'Authorization' : 'API_TOKEN'} pairs={pairs} onChange={setPairs} />
             </FieldGroup>
-            {error && (
-              <p role="alert" className="mt-4 text-xs text-destructive">
-                {error}
-              </p>
-            )}
           </div>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>

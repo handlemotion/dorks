@@ -163,7 +163,7 @@ function OrgItem({ value, org, cloud, login, owner }: { value: string; org: Clou
 export function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (id: string) => void }) {
   const place = useCloudPlace()
   const [name, setName] = useState('')
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim() || !place) return
@@ -184,11 +184,6 @@ export function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boole
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-2">
             <Input aria-label="Organization name" autoFocus placeholder="Acme" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
           </div>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>

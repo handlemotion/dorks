@@ -21,7 +21,6 @@ import {
   SettingsSection,
   SettingsSections,
   SettingsSkeletonGroup,
-  SettingsStatus,
   SettingsValueRow,
   useSettingsForm,
 } from './kit'
@@ -43,14 +42,10 @@ export function CloudPage() {
 function SignIn() {
   const place = useCloudPlace()!
   const [opened, setOpened] = useState(false)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   // Signed out, the page is one action: an empty state with it, not a section holding one row.
   return (
-    <SettingsEmptyState
-      figure="dish"
-      title="Not signed in to Dorks Cloud"
-      description={error || (opened ? 'Finish signing in in your browser.' : 'For your organizations, your phone and your other Macs.')}
-    >
+    <SettingsEmptyState figure="dish" title="Not signed in to Dorks Cloud" description={opened ? 'Finish signing in in your browser.' : 'For your organizations, your phone and your other Macs.'}>
       <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
         {opened ? 'Open again' : 'Sign in'}
       </Button>
@@ -107,11 +102,10 @@ function Profile({ user }: { user: CloudUser }) {
 /** Signing this computer out: one row with the account it signs out of, no section of its own and nothing to explain. */
 function SignOutRow() {
   const place = useCloudPlace()!
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <SettingsRow
       label="Sign out of this computer"
-      description={error ? <span className="text-destructive">{error}</span> : undefined}
       control={
         <Button
           size="sm"
@@ -158,7 +152,7 @@ function Sessions() {
   const account = useStoreValue(place.home.cloudAccount())
   const sessions = account.data?.sessions ?? []
   const others = sessions.filter((s) => !s.current)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <SettingsSection title="Devices">
       {!account.data && !account.error ? (
@@ -185,7 +179,6 @@ function Sessions() {
           )}
         </SettingsGroup>
       )}
-      <SettingsStatus error={error} />
     </SettingsSection>
   )
 }
@@ -197,7 +190,7 @@ function Invitations() {
   const invitations = useCloudInvitations()
   const [entering, setEntering] = useState(false)
   const [code, setCode] = useState('')
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const answer = (id: string, orgId: string, accept: boolean) =>
     void run(async () => {
       await place.home.actions.cloudOrgAction(accept ? 'accept-invitation' : 'reject-invitation', { invitationId: id })
@@ -227,7 +220,6 @@ function Invitations() {
         ))}
         <SettingsAddRow label="Enter an invitation code" onClick={() => setEntering(true)} />
       </SettingsGroup>
-      <SettingsStatus error={error} />
       <SettingsDialog
         open={entering}
         onOpenChange={setEntering}

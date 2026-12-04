@@ -30,19 +30,7 @@ import { PictureRow } from './kit/picture'
 import { GithubInstallations } from './GithubInstallations'
 import { useSettingsWhere } from './pages'
 import { PersonAvatar } from '../Teammates'
-import {
-  SettingsAddRow,
-  SettingsDialog,
-  SettingsGroup,
-  SettingsInputRow,
-  SettingsPageSkeleton,
-  SettingsRow,
-  SettingsSection,
-  SettingsSections,
-  SettingsSkeletonGroup,
-  SettingsStatus,
-  useSettingsForm,
-} from './kit'
+import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsInputRow, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, useSettingsForm } from './kit'
 
 // Settings › Organization: the Dorks Cloud org you work in now (the sidebar switcher's), through Better Auth's organization endpoints
 // on the relay (the local server forwards them with your session). Its name, logo and plan (owners rename it, change its logo and
@@ -168,7 +156,7 @@ function CreateOrg() {
 
 /** Who is in it, with their roles (an admin changes them), invitations still waiting, and Invite for an admin. */
 function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlace; org: CloudOrg; detail: CloudOrgDetail | undefined; meId: string; myRole: string; admin: boolean }) {
-  const { run, error } = usePending()
+  const { run } = usePending()
   const cancel = usePending()
   const [inviting, setInviting] = useState(false)
   const members = detail?.members ?? []
@@ -223,7 +211,6 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
           {admin && <SettingsAddRow label="Invite someone" onClick={() => setInviting(true)} />}
         </SettingsGroup>
       )}
-      <SettingsStatus error={error || cancel.error} />
       {admin && <InviteDialog place={place} org={org} open={inviting} onOpenChange={setInviting} />}
     </SettingsSection>
   )
@@ -260,17 +247,16 @@ function MemberMenu({ member, owner, onRole, onRemove }: { member: CloudMember; 
 function InviteDialog({ place, org, open, onOpenChange }: { place: CloudPlace; org: CloudOrg; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
-  const { run, pending, error, setError } = usePending()
+  const { run, pending } = usePending()
   return (
     <SettingsDialog
       open={open}
-      onOpenChange={(o) => (onOpenChange(o), setError(''))}
+      onOpenChange={onOpenChange}
       title={`Invite to ${org.name}`}
       description="They get an email with a link to join."
       submitLabel="Invite"
       disabled={!/^[^\s@]+@[^\s@]+$/.test(email.trim())}
       pending={pending}
-      error={error}
       onSubmit={() =>
         void run(async () => {
           await place.home.actions.cloudOrgAction('invite-member', { organizationId: org.id, email: email.trim(), role })
@@ -307,7 +293,7 @@ function InviteDialog({ place, org, open, onOpenChange }: { place: CloudPlace; o
 function LeaveRows({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const gone = () => {
     place.chooseOrg(null)
     void navigate({ to: '/dorks', search: {} })
@@ -332,7 +318,6 @@ function LeaveRows({ place, org, owner }: { place: CloudPlace; org: CloudOrg; ow
           }
         />
       )}
-      {error && <SettingsRow label={<span className="text-destructive">{error}</span>} />}
       <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent>
           <SettingsDialogHeader title={<>Delete {org.name}?</>} description="Everyone loses access, and its hosted server stops. This cannot be undone." />

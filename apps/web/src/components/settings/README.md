@@ -43,7 +43,7 @@ Page (settings/$page.tsx: RailPage, the 24px title on the 768px column as on Bui
 | Used of a limit | `SettingsMeterRow` | `kit/meter.tsx` |
 | One card explaining the page, at its top: graphic left, title, a line or two, one action (the docs) | `SettingsFeatureCard` | `kit/feature.tsx` |
 | Plans side by side | `SettingsPlanGrid`, `SettingsPlanCard`, `SettingsSegmented`, `SettingsCardState` | `kit/plan.tsx` |
-| Loading, failure, outcome | `SettingsSkeleton…`, `SettingsLoadError`, `SettingsStatus` | `kit.tsx` |
+| Loading, failure | `SettingsSkeleton…`, `SettingsLoadError` | `kit.tsx` |
 | Width of anything with text inside | `SETTINGS_CONTROL_WIDTH` (224px) | `kit.tsx` |
 
 ## Rules

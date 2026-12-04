@@ -35,7 +35,7 @@ function InputForm({ block }: { block: InputBlock }) {
   const ctx = useContext(LocalAccessContext)
   const agent = ctx?.agent ?? 'The agent'
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [values, setValues] = useState<Record<string, string>>({})
   const ready = block.fields.every((f) => f.optional || (values[f.name] ?? '') !== '')
   const submit = () =>
@@ -79,11 +79,6 @@ function InputForm({ block }: { block: InputBlock }) {
             <span className="truncate">{agent} can use these but never sees them</span>
           </p>
         </div>
-      )}
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
       )}
     </form>
   )

@@ -1,6 +1,7 @@
+import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTheme } from 'next-themes'
-import { CheckIcon, ChevronDownIcon, CircleAlertIcon, GitBranchIcon, LoaderIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, GitBranchIcon, LoaderIcon } from 'lucide-react'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import type { WorkspaceFile, WorkspaceRoot, WorkspaceTree } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
@@ -70,7 +71,7 @@ export default function Files({ source }: { source: WorkspaceSource }) {
 /** A file open in the editor: the version on disk it came from and the text being edited. */
 type Doc = { file: Extract<WorkspaceFile, { kind: 'text' }>; draft: string; /** Bumped to start the editor again from `file`. */ version: number }
 type Open = { path: string; state: 'loading' } | { path: string; state: 'text'; doc: Doc } | { path: string; state: 'other'; file: WorkspaceFile } | { path: string; state: 'error'; message: string }
-type Save = { state: 'idle' } | { state: 'saving' } | { state: 'saved' } | { state: 'conflict' } | { state: 'error'; message: string }
+type Save = { state: 'idle' } | { state: 'saving' } | { state: 'saved' } | { state: 'conflict' }
 
 const failure = (e: unknown): Failure => ({ code: (e as { code?: string })?.code, message: e instanceof Error ? e.message : 'Something went wrong' })
 
@@ -120,7 +121,8 @@ function Workspace({ source, root, roots, onRoot, docs: kept }: { source: Worksp
       rerender((n) => n + 1)
     } catch (e) {
       const f = failure(e)
-      setSave(path, f.code === 'conflict' ? { state: 'conflict' } : { state: 'error', message: f.message })
+      setSave(path, { state: f.code === 'conflict' ? 'conflict' : 'idle' })
+      if (f.code !== 'conflict') toast.error(f.message)
     }
   }
 
@@ -224,12 +226,6 @@ function EditorBar({
         </>
       ) : (
         <>
-          {save.state === 'error' && (
-            <span className="flex min-w-0 shrink items-center gap-1 truncate text-xs text-red-600 dark:text-red-400" title={save.message}>
-              <CircleAlertIcon className="size-3.5 shrink-0" />
-              <span className="truncate">{save.message}</span>
-            </span>
-          )}
           {save.state === 'saved' && !dirty && (
             <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
               <CheckIcon className="size-3.5" />

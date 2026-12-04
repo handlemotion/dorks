@@ -9,7 +9,7 @@ import { usePending } from '../../lib/pending'
 import { orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { SettingsEmptyState } from './kit/empty'
 import { SettingsCardState, SettingsPlanCard, SettingsPlanGrid, SettingsSegmented } from './kit/plan'
-import { SettingsButtonRow, SettingsGroup, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsStatus, SettingsValueRow } from './kit'
+import { SettingsButtonRow, SettingsGroup, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsValueRow } from './kit'
 
 // Settings › Billing: the plan of the organization you work in now, side by side with the other one, and for a paid one what the
 // subscription is (renewal, trial, members). The owner subscribes (Stripe Checkout, monthly or yearly) and manages billing (Stripe's
@@ -112,7 +112,6 @@ function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
             )
           })}
         </SettingsPlanGrid>
-        <SettingsStatus error={checkout.error} />
       </SettingsSection>
       {current === 'teams' && <Subscription place={place} org={org} owner={owner} ent={ent.data} failed={!!ent.error && !ent.data} />}
     </SettingsSections>
@@ -121,7 +120,7 @@ function Billing({ place, org }: { place: CloudPlace; org: CloudOrg }) {
 
 /** A paid org's subscription: trial or renewal date and members, with Manage billing (Stripe's portal) for its owner. */
 function Subscription({ place, org, owner, ent, failed }: { place: CloudPlace; org: CloudOrg; owner: boolean; ent: CloudEntitlements | undefined; failed: boolean }) {
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const manage = () =>
     void run(async () => {
       const { url } = await place.home.api.cloudBillingPortal(org.id).catch(billingError)
@@ -140,7 +139,6 @@ function Subscription({ place, org, owner, ent, failed }: { place: CloudPlace; o
           {owner && <SettingsButtonRow label="Payment method and invoices" description="In Stripe" actionLabel={pending ? 'Opening…' : 'Manage billing'} disabled={pending} onAction={manage} />}
         </SettingsGroup>
       )}
-      <SettingsStatus error={error} />
     </SettingsSection>
   )
 }

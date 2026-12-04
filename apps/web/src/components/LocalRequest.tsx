@@ -50,7 +50,7 @@ export function LocalRequestCard({ block }: { block: LocalBlock }) {
 function AccessPrompt({ block, agent }: { block: LocalBlock; agent: string }) {
   const ctx = useContext(LocalAccessContext)
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const answer = (decision: LocalDecision['decision']) => ctx && void run(() => actions.decideLocal(ctx.dorkId, block.requestId, { decision }))
   // The surface fill with its hairline, as Settings raises a group; one padded block, no inner lines.
   return (
@@ -77,11 +77,6 @@ function AccessPrompt({ block, agent }: { block: LocalBlock; agent: string }) {
             Deny
           </Button>
         </div>
-      )}
-      {error && (
-        <p role="alert" className="pl-6.5 text-xs text-destructive">
-          {error}
-        </p>
       )}
     </div>
   )

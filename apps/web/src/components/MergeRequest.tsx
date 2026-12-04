@@ -43,7 +43,7 @@ function MergePrompt({ block }: { block: MergeBlock }) {
   const ctx = useContext(LocalAccessContext)
   const agent = ctx?.agent ?? 'The agent'
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const answer = (merge: boolean) => ctx && void run(() => actions.decideMerge(ctx.dorkId, block.requestId, { merge }))
   // One row on the surface fill, edged like the thread's other cards: the merge icon, the PR and its title, then Not now / Merge. The agent's note
   // (usually what it just said above) and the commit it asked about are in the row's tooltip.
@@ -73,11 +73,6 @@ function MergePrompt({ block }: { block: MergeBlock }) {
           </span>
         )}
       </div>
-      {error && (
-        <p role="alert" className="pb-1 pl-6 text-xs text-destructive">
-          {error}
-        </p>
-      )}
     </div>
   )
 }

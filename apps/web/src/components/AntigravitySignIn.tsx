@@ -1,3 +1,4 @@
+import { useErrorToast } from '../lib/errorToast'
 import { useState } from 'react'
 import { CheckIcon, CopyIcon, LoaderCircleIcon } from 'lucide-react'
 import { useDorksClient } from '@dorks/client/react'
@@ -44,7 +45,8 @@ export function CliSignIn({
   /** Other computer starts a sign-in that works from any browser (a device code) instead of offering the paste. */
   otherComputer?: () => Promise<unknown>
 }) {
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
+  useErrorToast(!signedIn && view?.state === 'failed' ? view.error : undefined)
   if (signedIn) {
     return onSignOut ? (
       <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(onSignOut)}>
@@ -59,7 +61,7 @@ export function CliSignIn({
     })
   if (starting(view, pending)) return <Starting text={view?.remote ? remoteStarting : installing} />
   if (view?.state === 'signing_in' && view.url) return <Waiting url={view.url} finish={finish} remote={!!view.remote} placeholder={pastePlaceholder} otherComputer={otherComputer} />
-  return <SignInButton label={pending ? 'Opening…' : view?.state === 'failed' ? 'Try again' : label} disabled={pending} onClick={go} error={error ?? view?.error} />
+  return <SignInButton label={pending ? 'Opening…' : view?.state === 'failed' ? 'Try again' : label} disabled={pending} onClick={go} />
 }
 
 /** The CLI is being fetched (on this computer), or a cloud org's sandbox is starting its sign-in. */
@@ -74,13 +76,12 @@ function Starting({ text }: { text: string }) {
   )
 }
 
-function SignInButton({ label, disabled, onClick, error }: { label: string; disabled: boolean; onClick: () => void; error?: string }) {
+function SignInButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
     <div className="flex flex-col items-start gap-1.5">
       <Button size="sm" variant="outline" disabled={disabled} onClick={onClick}>
         {label}
       </Button>
-      {error && <span className="text-xs text-destructive">{error}</span>}
     </div>
   )
 }
@@ -176,7 +177,7 @@ function Waiting({
   const [address, setAddress] = useState('')
   // The Mac app's companion catches the redirect on this computer (apps/server services/signInCatcher.ts): the paste is for a browser elsewhere.
   const [elsewhere, setElsewhere] = useState(remote && !browserOnServer())
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
@@ -208,7 +209,6 @@ function Waiting({
           </Button>
         </form>
       )}
-      {error && <span className="text-xs text-destructive">{error}</span>}
     </div>
   )
 }

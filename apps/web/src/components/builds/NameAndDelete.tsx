@@ -5,7 +5,7 @@ import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
-import { SettingsGroup, SettingsInputRow, SettingsRow, SettingsSection, SettingsStatus, useSettingsForm } from '../settings/kit'
+import { SettingsGroup, SettingsInputRow, SettingsRow, SettingsSection, useSettingsForm } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 
 export function NameAndDelete({ build }: { build: BuildView }) {
@@ -14,7 +14,7 @@ export function NameAndDelete({ build }: { build: BuildView }) {
   const [name, setName] = useState(build.name)
   useEffect(() => setName(build.name), [build.name])
   const [confirming, setConfirming] = useState(false)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   useSettingsForm('build-name', {
     dirty: name !== build.name,
     valid: !!name.trim(),
@@ -34,7 +34,6 @@ export function NameAndDelete({ build }: { build: BuildView }) {
           }
         />
       </SettingsGroup>
-      <SettingsStatus error={error} />
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
           <SettingsDialogHeader

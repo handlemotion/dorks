@@ -1,3 +1,4 @@
+import { useErrorToast } from '../../lib/errorToast'
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, XIcon } from 'lucide-react'
@@ -27,7 +28,8 @@ function stepStates(r: RunView): ('done' | 'live' | 'failed' | 'stopped' | 'todo
 export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
   const r = useRun(build.id, runId)
   const { actions } = useDorksClient()
-  const { run: act, pending, error } = usePending()
+  const { run: act, pending } = usePending()
+  useErrorToast(r?.status === 'failed' ? r.error : undefined)
   const live = r?.status === 'queued' || r?.status === 'running'
   const [, tick] = useState(0)
   useEffect(() => {
@@ -81,10 +83,10 @@ export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
           ]}
         />
       </div>
-      {(error || (r.status === 'failed' && r.error)) && (
+      {r.status === 'failed' && r.error && (
         <div className="border-b px-5 py-3">
-          <pre role="alert" className="font-mono text-xs whitespace-pre-wrap text-destructive">
-            {error || r.error}
+          <pre role="alert" className="font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+            {r.error}
           </pre>
         </div>
       )}

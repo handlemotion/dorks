@@ -1,3 +1,4 @@
+import { useErrorToast } from '../../../lib/errorToast'
 import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
@@ -79,6 +80,11 @@ function Notice({ children }: { children: React.ReactNode }) {
   )
 }
 
+function SessionUnavailable({ message }: { message: string }) {
+  useErrorToast(message)
+  return <p className="mx-auto mt-6 text-sm text-muted-foreground">{message}</p>
+}
+
 function LoadingSession({ error }: { error?: string }) {
   const phone = usePhoneThread()
   if (phone && error)
@@ -116,14 +122,7 @@ function Dorks() {
         </Notice>
       )}
       {selected ? (
-        <CatchBoundary
-          getResetKey={() => selected}
-          errorComponent={() => (
-            <p className="mx-auto mt-6 text-sm text-destructive" role="alert">
-              That session could not be opened.
-            </p>
-          )}
-        >
+        <CatchBoundary getResetKey={() => selected} errorComponent={() => <SessionUnavailable message="That session could not be opened." />}>
           <Thread key={selected} dorkId={selected} />
         </CatchBoundary>
       ) : (
@@ -259,7 +258,7 @@ function useNewSessionModel(local: boolean, claudeReady: boolean, codexReady: bo
 /** Above the box: how to connect the agent picked, when another one is connected (with none, the setup checklist asks). */
 function AgentNotice({ provider }: { provider: AgentProvider }) {
   return (
-    <p className="mx-5 mb-2 text-sm text-destructive" role="status">
+    <p className="mx-5 mb-2 text-sm text-muted-foreground" role="status">
       {provider === 'devin' ? (
         <Link to="/settings/$page" params={{ page: 'connections' }} className="font-medium underline underline-offset-4">
           Connect Devin in Settings
@@ -330,7 +329,7 @@ function NewDork({
   const devinReady = !!settings?.devinReady
   const devinAvailable = !!settings?.devinAvailable
   const { provider, choice, setProvider } = useNewSessionModel(local, claudeReady, codexReady, antigravityReady, devinReady, devinAvailable)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   // A local session's agent uses its CLI's own login on this computer, so none of Dorks' sign-ins gate it.
   const agent = sessionAgentGate(local, provider, claudeReady, codexReady, antigravityReady, devinReady)
   const mode = newSessionMode(initialRepo, initialMode)
@@ -354,7 +353,6 @@ function NewDork({
         devinEnabled={devinAvailable}
         pending={pending}
         disabled={(local ? !localReady : disabled) || agent.missing}
-        error={error}
         picker={picker}
         catalog={{ claude: claudeModelChoices(settings?.claudeModels), antigravity: settings?.antigravityModels, codex: settings?.codexModels }}
         upload={actions.uploadImage}
@@ -524,11 +522,6 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
       <Button type="submit" size="sm" disabled={dork.state !== 'error' || modelChoice.pending || !choice}>
         {modelChoice.pending ? 'Starting…' : 'Use this model'}
       </Button>
-      {modelChoice.error && (
-        <p className="text-sm text-destructive" role="alert">
-          {modelChoice.error}
-        </p>
-      )}
     </form>
   )
 }
@@ -621,12 +614,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     [setDetailsOpen],
   )
   if (dork === undefined) return <LoadingSession error={dorkError?.message} />
-  if (dork === null)
-    return (
-      <p className="mt-4 px-6 text-sm text-destructive" role="alert">
-        That session could not be found.
-      </p>
-    )
+  if (dork === null) return <SessionUnavailable message="That session could not be found." />
   const crew = dork.mode === 'nerd'
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>

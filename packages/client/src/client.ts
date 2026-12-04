@@ -859,9 +859,17 @@ export class DorksClient {
     },
     /** Takes a message out of the queue; `send` sends it now instead: a running turn stops and the message goes out next. */
     takeQueued: async (id: string, queuedId: string, send: boolean) => {
-      await (send ? this.api.sendQueued(id, queuedId) : this.api.removeQueued(id, queuedId));
-      this.invalidate(`dork:${id}`);
-      if (send) this.events(id).requestTail();
+      try {
+        await (send ? this.api.sendQueued(id, queuedId) : this.api.removeQueued(id, queuedId));
+        return true;
+      } catch (e) {
+        // Older servers report a queue item released between rendering and clicking as a 404.
+        if (!(e instanceof ApiError && e.status === 404 && e.code === "not_found" && /^that message is no longer queued\.?$/i.test(e.message))) throw e;
+        return false;
+      } finally {
+        this.invalidate(`dork:${id}`);
+        if (send) this.events(id).requestTail();
+      }
     },
     /** Puts the queue in this order (the composer's drag handle). */
     reorderQueue: async (id: string, ids: string[]) => {

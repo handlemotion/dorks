@@ -75,12 +75,12 @@ function Connected({ place, children }: { place: CloudPlace; children: ReactNode
 }
 
 function SignIn({ place }: { place: CloudPlace }) {
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [opened, setOpened] = useState(false)
   useEffect(() => setWindowMode('onboarding'), [])
   return (
     <GateScreen>
-      <EmptyState figure="padlock" title="Sign in to Dorks" description={error || (opened ? 'Finish signing in in your browser.' : 'Open your hosted workspace with your Dorks account.')}>
+      <EmptyState figure="padlock" title="Sign in to Dorks" description={opened ? 'Finish signing in in your browser.' : 'Open your hosted workspace with your Dorks account.'}>
         <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
           {opened ? 'Open again' : 'Sign in'}
         </Button>

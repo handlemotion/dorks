@@ -18,7 +18,7 @@ import { Tip } from '../../../components/Tip'
 import { DAYS, EVENTS, EVERY, GithubMark, SENTRY_EVENTS, SentryMark, TriggerList, TriggerMark } from '../../../components/automations/TriggerEditor'
 import { localTimeZone, TEMPLATES, type AutomationTemplate } from '../../../components/automations/templates'
 import { isTeamOrg, useCloudPlace, useIsTeamOrg } from '../../../components/CloudPlace'
-import { SettingsFacts, SettingsGroup, SettingsGroupBody, SettingsInputRow, SettingsSection, SettingsSections, SettingsStatus, StatusDot, TONE_TEXT, type Tone } from '../../../components/settings/kit'
+import { SettingsFacts, SettingsGroup, SettingsGroupBody, SettingsInputRow, SettingsSection, SettingsSections, StatusDot, TONE_TEXT, type Tone } from '../../../components/settings/kit'
 import { usePending } from '../../../lib/pending'
 import { ago, upcoming } from '../../../lib/time'
 
@@ -323,7 +323,7 @@ function NewAutomation({ template }: { template?: AutomationTemplate }) {
     template ? draftOf(template.input) : { name: '', triggers: [{ kind: 'github', event: 'pr_opened', repo: '', authors: [] }], instructions: '', model: null, effort: null, buildId: null },
   )
   const [enabled, setEnabled] = useState(true)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const create = () =>
     run(async () => {
       const { id } = await actions.createAutomation({ ...draft, enabled })
@@ -352,7 +352,6 @@ function NewAutomation({ template }: { template?: AutomationTemplate }) {
               <SettingsGroup label="overview">
                 <NameRow value={draft.name} onChange={(name) => setDraft({ ...draft, name })} autoFocus />
               </SettingsGroup>
-              <SettingsStatus error={error} />
             </div>
           }
         />
@@ -404,12 +403,6 @@ function AutomationDetails({ automation: a }: { automation: AutomationView }) {
       const r = await actions.runAutomation(a.id)
       toast.success('Run started', r.dork ? { action: { label: 'Open session', onClick: () => void navigate({ to: '/dorks', search: { dork: r.dork!.id } }) } } : undefined)
     })
-  useEffect(() => {
-    if (trying.error) toast.error(trying.error)
-  }, [trying.error])
-  useEffect(() => {
-    if (toggling.error) toast.error(toggling.error)
-  }, [toggling.error])
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
@@ -451,7 +444,6 @@ function AutomationDetails({ automation: a }: { automation: AutomationView }) {
                 <Notices automation={a} />
                 <NameRow value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
               </SettingsGroup>
-              <SettingsStatus error={save.error} />
             </div>
           }
         />
@@ -535,7 +527,7 @@ function Notices({ automation: a }: { automation: AutomationView }) {
 function DeleteDialog({ automation: a, open, onOpenChange }: { automation: AutomationView; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { actions } = useDorksClient()
   const navigate = useNavigate()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -543,11 +535,6 @@ function DeleteDialog({ automation: a, open, onOpenChange }: { automation: Autom
           <DialogTitle className="text-sm font-medium">Delete {a.name}?</DialogTitle>
           <DialogDescription className="text-sm leading-5">It stops running and its history is gone. Sessions it started stay in the sidebar.</DialogDescription>
         </DialogHeader>
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
-        )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>
           <Button

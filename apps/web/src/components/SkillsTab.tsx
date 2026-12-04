@@ -81,7 +81,7 @@ function PopularCard({ name, source, description, installed, onOpen }: { name: s
 
 function SkillRow({ skill: s }: { skill: SkillView }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [note, setNote] = useState('')
   return (
     <SettingsRow
@@ -98,7 +98,6 @@ function SkillRow({ skill: s }: { skill: SkillView }) {
             </a>
           )}
           {note && <span> · {note}</span>}
-          {error && <span className="text-destructive"> · {error}</span>}
         </span>
       }
       control={
@@ -136,7 +135,7 @@ const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024)
 export function AddSkillDialog({ initial, onClose }: { initial?: string; onClose: () => void }) {
   const { actions } = useDorksClient()
   const skills = useSkills()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [source, setSource] = useState(initial ?? '')
   const [found, setFound] = useState<SkillResolution | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -195,11 +194,6 @@ export function AddSkillDialog({ initial, onClose }: { initial?: string; onClose
                 />
                 <FieldDescription>An npx skills add command, a GitHub URL (a folder or a SKILL.md link works too) or owner/repo.</FieldDescription>
               </Field>
-            )}
-            {error && (
-              <p role="alert" className="mt-4 text-xs text-destructive">
-                {error}
-              </p>
             )}
           </div>
           <DialogFooter>

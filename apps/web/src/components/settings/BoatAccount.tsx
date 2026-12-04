@@ -6,13 +6,13 @@ import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
-import { SettingsDialog, SettingsGroup, SettingsRow, SettingsStatus } from './kit'
+import { SettingsDialog, SettingsGroup, SettingsRow } from './kit'
 
 export function BoatAccount({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const [manual, setManual] = useState(false)
   const [waiting, setWaiting] = useState(false)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const oauth = settings.boatOAuth
   const signIn = () =>
     void run(async () => {
@@ -48,7 +48,6 @@ export function BoatAccount({ settings }: { settings: Settings }) {
           )
         }
       />
-      <SettingsStatus error={error} />
       {manual && <BoatKey org={settings.boatOrg ?? ''} onClose={() => setManual(false)} />}
     </SettingsGroup>
   )
@@ -58,7 +57,7 @@ function BoatKey({ org, onClose }: { org: string; onClose: () => void }) {
   const { actions } = useDorksClient()
   const [key, setKey] = useState('')
   const [organization, setOrganization] = useState(org)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <SettingsDialog
       open
@@ -69,7 +68,6 @@ function BoatKey({ org, onClose }: { org: string; onClose: () => void }) {
       submitLabel="Connect"
       disabled={!key.trim()}
       pending={pending}
-      error={error}
       onSubmit={() =>
         void run(async () => {
           await actions.updateSettings({ boatKey: key.trim(), boatOrg: organization.trim() })

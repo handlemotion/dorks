@@ -29,21 +29,13 @@ export function PictureRow({
   onRemove?: () => Promise<unknown>
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const shown = <Picture image={image} shape={shape} fallback={fallback} />
   const button = 'flex cursor-pointer rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-default disabled:opacity-60'
   return (
     <SettingsRow
       label={label}
-      description={
-        error ? (
-          <span role="alert" className="text-destructive">
-            {error}
-          </span>
-        ) : pending ? (
-          'Uploading…'
-        ) : undefined
-      }
+      description={pending ? 'Uploading…' : undefined}
       control={
         !onUpload ? (
           shown

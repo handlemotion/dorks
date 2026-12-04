@@ -19,7 +19,7 @@ export function VarDialog({ build, variable, onClose }: { build: BuildView; vari
   const [value, setValue] = useState(variable && !variable.secret ? (variable.value ?? '') : '')
   const [secret, setSecret] = useState(variable?.secret ?? true)
   const [buildTime, setBuildTime] = useState(variable?.buildTime ?? false)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <MountedDialog onClose={onClose}>
       <DialogContent>
@@ -62,11 +62,6 @@ export function VarDialog({ build, variable, onClose }: { build: BuildView; vari
                   <Checkbox checked={buildTime} onCheckedChange={(c) => setBuildTime(c === true)} /> Needed while building
                 </label>
               </div>
-            )}
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
             )}
           </div>
           <DialogFooter>

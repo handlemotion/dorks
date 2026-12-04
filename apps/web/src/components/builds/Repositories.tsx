@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { BuildRepo, BuildView } from '@dorks/client'
 import { useDorks, useDorksClient, useGithubRepos } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { SettingsGroup, SettingsGroupBody, SettingsSection } from '../settings/kit'
+import { SettingsGroup, SettingsSection } from '../settings/kit'
 import { RepoCommand } from '../EnvironmentPicker'
 import { OwnerAvatar, ownerOf } from '../RepoAvatar'
 import { usePending } from '../../lib/pending'
@@ -17,7 +17,7 @@ const MAX_REPOS = 10
 export function Repositories({ build }: { build: BuildView }) {
   const [editing, setEditing] = useState<BuildRepo | null>(null)
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const add = (repo: string) => run(() => actions.updateBuild(build.id, { repos: [...build.repos, { repo }] }))
   return (
     <SettingsSection title="Repositories">
@@ -46,13 +46,6 @@ export function Repositories({ build }: { build: BuildView }) {
           </div>
         ))}
         {build.repos.length < MAX_REPOS && <AddRepository build={build} disabled={pending} onPick={(repo) => void add(repo)} />}
-        {error && (
-          <SettingsGroupBody>
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          </SettingsGroupBody>
-        )}
       </SettingsGroup>
       {editing && <RepoDialog build={build} repo={editing} onClose={() => setEditing(null)} />}
     </SettingsSection>

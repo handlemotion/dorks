@@ -87,7 +87,7 @@ function DecidedState({ block, state }: { block: DraftBlock; state: string }) {
 function Decide({ buildId, draftId }: { buildId: string; draftId: string }) {
   const { actions } = useDorksClient()
   const draft = useBuild(buildId)?.drafts.find((d) => d.id === draftId && d.status === 'submitted')
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const approve = () =>
     draft &&
     void run(async () => {
@@ -104,11 +104,6 @@ function Decide({ buildId, draftId }: { buildId: string; draftId: string }) {
           Approve
         </Button>
       </div>
-      {error && (
-        <p role="alert" className="text-right text-xs text-destructive">
-          {error}
-        </p>
-      )}
     </div>
   )
 }

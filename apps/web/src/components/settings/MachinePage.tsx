@@ -1,3 +1,4 @@
+import { useErrorToast } from '../../lib/errorToast'
 import { useState } from 'react'
 import type { Settings, SnapshotStatus } from '@dorks/client'
 import { useDorksClient, useSnapshotState, useStoreValue } from '@dorks/client/react'
@@ -21,7 +22,6 @@ import {
   SettingsSkeletonGroup,
   SettingsSkeletonRows,
   SETTINGS_TONE,
-  SettingsStatus,
   useSettingsForm,
 } from './kit'
 
@@ -46,7 +46,7 @@ function Variables() {
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const add = usePending()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <SettingsSection title="Shared variables" description="Every session gets these as environment variables.">
       {names.data === undefined && names.status !== 'error' ? (
@@ -68,16 +68,14 @@ function Variables() {
           <SettingsAddRow label="Add a variable" onClick={() => setAdding(true)} />
         </SettingsGroup>
       )}
-      <SettingsStatus error={error} />
       <SettingsDialog
         open={adding}
-        onOpenChange={(o) => (setAdding(o), add.setError(''))}
+        onOpenChange={setAdding}
         title="Add a shared variable"
         description="Every new session gets it as an environment variable. Its value is never shown again."
         submitLabel="Add"
         disabled={!name.trim() || !value}
         pending={add.pending}
-        error={add.error}
         onSubmit={() =>
           void add.run(async () => {
             await actions.setSecret(name.trim(), value)
@@ -126,7 +124,7 @@ function snapshotAction(snap: SnapshotStatus): { label: string; force?: boolean;
 function Snapshot({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const snap = useSnapshotState()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const build = (force = false) => void run(async () => void (await actions.buildSnapshot(force)))
   // A snapshot built some other way, entered by name or share code: only from people you trust, it runs with your tokens.
   const stored = settings.baseSnapshotId ?? ''
@@ -157,7 +155,6 @@ function Snapshot({ settings }: { settings: Settings }) {
           placeholder="dorks-base-20260101"
         />
       </SettingsGroup>
-      <SettingsStatus error={error} />
     </SettingsSection>
   )
 }
@@ -204,11 +201,12 @@ function SnapshotRows({ snap, inUse, pending, build }: { snap: SnapshotStatus; i
 
 /** What the snapshot in use needs said, when no build is running: why it failed, that it is out of date, or that it was entered by hand. */
 function SnapshotNotes({ snap, inUse }: { snap: SnapshotStatus; inUse: string | null }) {
+  useErrorToast(snap.state === 'failed' ? snap.error || 'The build failed' : undefined)
   const keeps = snap.snapshot && inUse === snap.snapshot ? ` Sessions keep using ${snap.snapshot}.` : ''
   return (
     <>
       {snap.state === 'failed' && (
-        <SettingsGroupBody role="alert" data-testid="snapshot-error" className="text-destructive">
+        <SettingsGroupBody role="alert" data-testid="snapshot-error" className="text-muted-foreground">
           <p>
             The build failed: {snap.error}
             {/[.!?]$/.test(snap.error ?? '') ? '' : '.'}

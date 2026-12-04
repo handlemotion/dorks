@@ -8,7 +8,7 @@ import { Input } from '@dorks/ui/input'
 import { LOGOS, Logo } from '@dorks/ui/logo'
 import { AntigravitySignIn, CliSignIn, CodexSignIn } from '../AntigravitySignIn'
 import { usePending } from '../../lib/pending'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsStatus, type SettingsOption } from './kit'
+import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, type SettingsOption } from './kit'
 import { SettingsDialogHeader } from './kit/dialog'
 
 /**
@@ -35,7 +35,7 @@ const SOURCES: readonly SettingsOption<AgentSource>[] = [
 function TeamConnections({ settings, accounts }: { settings: Settings; accounts: AgentAccounts }) {
   const { actions } = useDorksClient()
   const { team, own, use } = accounts
-  const { run, error } = usePending()
+  const { run } = usePending()
   const missing = (agent: 'claude' | 'codex') => {
     const from = use[agent] === 'personal' ? own : team
     return (agent === 'claude' ? from.claudeToken : !!from.codexAccount) ? undefined : 'Not connected'
@@ -48,7 +48,6 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
           <SettingsSelectRow icon={MARKS.claude} label="Claude Code" description={missing('claude')} value={use.claude} options={SOURCES} onValueChange={pick('claude')} />
           <SettingsSelectRow icon={MARKS.codex} label="Codex" description={missing('codex')} value={use.codex} options={SOURCES} onValueChange={pick('codex')} />
         </SettingsGroup>
-        <SettingsStatus error={error} />
       </SettingsSection>
       <SettingsSection title="Team subscriptions" description="Everyone on the team can use these. Owners and admins connect them.">
         <SettingsGroup>
@@ -133,7 +132,7 @@ function Account({ name, provider, connected, email, children }: { name: string;
 function ClaudeToken({ connected, account }: { connected: boolean; account?: AccountScope }) {
   const { actions } = useDorksClient()
   const [token, setToken] = useState('')
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const save = (value: string) =>
     void run(async () => {
       await actions.updateSettings({ claudeToken: value }, account)
@@ -164,7 +163,6 @@ function ClaudeToken({ connected, account }: { connected: boolean; account?: Acc
           Save token
         </Button>
       </div>
-      <SettingsStatus error={error} />
     </form>
   )
 }
@@ -213,7 +211,6 @@ function DevinSignIn({ connected, account }: { connected: boolean; account?: Acc
           Start over
         </Button>
       )}
-      <SettingsStatus error={restart.error} />
       {!connected && !view && !fallback && (
         <Button type="button" size="sm" variant="outline" className="self-start" onClick={() => setFallback(true)}>
           Use credentials file
@@ -227,7 +224,7 @@ function DevinSignIn({ connected, account }: { connected: boolean; account?: Acc
 function DevinCredentials({ account }: { account?: AccountScope }) {
   const { actions } = useDorksClient()
   const [file, setFile] = useState<File>()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <form
       className="flex flex-col gap-4"
@@ -252,7 +249,6 @@ function DevinCredentials({ account }: { account?: AccountScope }) {
       <Button type="submit" size="sm" variant="outline" className="self-end" disabled={!file || pending}>
         Save credentials
       </Button>
-      <SettingsStatus error={error} />
     </form>
   )
 }
