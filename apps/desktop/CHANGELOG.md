@@ -1,5 +1,31 @@
 # @dorks/desktop
 
+## 0.38.0
+
+### Minor Changes
+
+- [#693](https://github.com/handlemotion/dorks/pull/693) [`e02bc1a`](https://github.com/handlemotion/dorks/commit/e02bc1aa08d18a831be6f0e8f09e5cb1f59728ad) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Check for Updates… moves to the Dorks menu, next to About and a new Settings… item. The menu bar now has working File, View, Go and Help menus: New Session (⌘N), New Nerd (⇧⌘N), Toggle Sidebar (⌘B), Back and Forward (⌘[ and ⌘]), Builds, Plugins, the docs, What's New, Report a Problem, and the server's data folder, log and restart.
+
+- [#691](https://github.com/handlemotion/dorks/pull/691) [`abdeae2`](https://github.com/handlemotion/dorks/commit/abdeae2e5e4d36d3b056a73045a3ebd8d78c5de7) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A note another dork sends your chat now shows as a message from it, on the left in an outlined bubble under its name and repository, the way a teammate's or a coordinator's message does. Your own messages stay on the right.
+
+### Patch Changes
+
+- [#701](https://github.com/handlemotion/dorks/pull/701) [`429d5a9`](https://github.com/handlemotion/dorks/commit/429d5a91b8fb69cd336b4e77c6f34d476be5a912) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - When the agent answers with no work before it, the switch between its short and full answer sits in the answer's toolbar next to Copy and the ratings, instead of a "Show full answer" line under it. Answers under a "Worked for" line keep the switch on that line.
+
+- [#694](https://github.com/handlemotion/dorks/pull/694) [`8ea864b`](https://github.com/handlemotion/dorks/commit/8ea864b838590a2210363320518b127285063d67) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Refresh the chat queue when a message has already left it. Show action errors in toasts, including message sending, settings, and build controls.
+
+- [#700](https://github.com/handlemotion/dorks/pull/700) [`8ae8a50`](https://github.com/handlemotion/dorks/commit/8ae8a50852e4b190eb64ed4f1b445788d6bace73) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Screenshots an agent shares one after another now sit side by side in its message and wrap to the next line when they run out of room, instead of stacking one per row.
+
+- [#699](https://github.com/handlemotion/dorks/pull/699) [`8be04ed`](https://github.com/handlemotion/dorks/commit/8be04ed28979c758bc81046ed19034d0a66d7b28) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - When an agent verifies again, its earlier verification cards fold into one line each: the top of the stack, the result and what stopped the run. Click one to open it again.
+
+- [#697](https://github.com/handlemotion/dorks/pull/697) [`ebdf9d8`](https://github.com/handlemotion/dorks/commit/ebdf9d82b966360e823e04273d93355936797b7f) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A cloud chat whose sandbox woke up with its agent still running no longer gets stuck on "waking up" and put back to sleep 10 minutes later in the middle of its work. Messages you send right after a wake now reach it.
+
+- [#690](https://github.com/handlemotion/dorks/pull/690) [`4264909`](https://github.com/handlemotion/dorks/commit/4264909e896b3416dca995ff0e5589b72b2b64c7) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A working session's mark is grey and moving and its title shimmers, an unread session's mark is blue (no more dot), and a session that needs you is yellow, moving while it keeps working. On desktop and iPhone; the title shimmer is desktop only.
+
+- [#695](https://github.com/handlemotion/dorks/pull/695) [`b1da00f`](https://github.com/handlemotion/dorks/commit/b1da00f00516f8c3e0cdb7aa64f59eb59c5459ee) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A message you send while the agent is still thinking no longer marks its turn as failed with "error_during_execution": the agent reads your message and carries on.
+
+- [#698](https://github.com/handlemotion/dorks/pull/698) [`5a561ce`](https://github.com/handlemotion/dorks/commit/5a561ceb42a9179ec4d59de49bbad8dc64932e61) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A verification the agent could not complete now shows as blocked in grey instead of failed in red. The agent no longer stops there: it fixes what blocked the run and verifies again, or says in its answer what it could not check.
+
 ## 0.37.0
 
 ### Minor Changes
