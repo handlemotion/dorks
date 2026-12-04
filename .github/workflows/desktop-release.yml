@@ -104,8 +104,7 @@ jobs:
           EXPECTED: ${{ inputs.version }}
         run: |
           version="$(node -p 'require("./apps/desktop/package.json").version')"
-          tauri="$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
-          [ "$version" = "$tauri" ] || { echo "::error::apps/desktop/package.json says $version, tauri.conf.json says $tauri (run pnpm release:version)"; exit 1; }
+          node apps/desktop/scripts/sync-version.mjs --check
           [ -z "$EXPECTED" ] || [ "$EXPECTED" = "$version" ] || { echo "::error::asked to release $EXPECTED, but the commit is $version"; exit 1; }
           tag="$(cd apps/desktop && node --input-type=module -e 'import { releaseTag } from "@dorks/release"; console.log(releaseTag(process.argv[1]))' "$version")"
           case "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo missing)" in

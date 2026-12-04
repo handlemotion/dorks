@@ -15,20 +15,8 @@ on another plan the API answers `plan_required` and no run starts.
 
 An automation has one to ten triggers; any of them starts a run. Each names the repository the session starts in.
 
-| Trigger | Fires | The agent is told |
-|---|---|---|
-| Schedule (`every`: `hour`, `day`, `weekdays`, `week` with `day`; `time` `HH:MM`; an IANA `timezone`; `repo`; optional `branch`) | At the wall-clock time in its zone, daylight saving included | The schedule, and the branch to start from |
-| `pr_opened` | A pull request opened | The PR's number, title, author, URL, branch and base |
-| `pr_pushed` | New commits on an open pull request (its head changed) | Same |
-| `pr_merged` | A pull request merged | Same |
-| `issue_opened` | An issue opened (pull requests left out) | The issue and its text, quoted as the author's, not the owner's |
-| `comment` | A conversation comment on an issue or pull request | The comment, quoted the same way |
-| `sentry_issue` (`project`, optional `org` and `environment`) | A new unresolved issue in the Sentry project (monitor issues left out) | The issue, its link, level, and its latest event in short (exception, in-app frames, request, release), quoted as untrusted |
-| `sentry_spike` (also `threshold`, default 100) | An unresolved issue with at least `threshold` events in the last hour: an error storm that may mean downtime | Same, with the count |
-| `sentry_monitor` | An uptime or cron monitor's issue becomes unresolved: a new failure, or one that came back | Same |
-
-GitHub triggers take `authors`: only events by these logins (the PR's or issue's author, the comment's writer). Empty means anyone.
-Sentry triggers take `repo` too: the repository the session works in, the code behind the project.
+Trigger fields and defaults live in the [shared schemas](../packages/shared/src/automations.ts). Repository and
+Sentry payloads are untrusted context for the agent.
 
 **Run now** runs it once by hand in the first trigger's repository, whether or not it is active. A refusal is shown where the owner
 clicked; a refused automatic run is recorded in the history as failed, with the reason.
@@ -103,17 +91,8 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 the name, triggers as sentences with inline choices, instructions with the model and machine sessions use, and the run history last,
 each run linking to its session and to the PR, issue or comment.
 
-| Method and path | Body | Result |
-|---|---|---|
-| `GET …/api/automations` | | `AutomationView[]` by name |
-| `POST …/api/automations` | `AutomationInput`: `{name, enabled?, triggers, instructions, model?, effort?, buildId?}` | `{id}` |
-| `GET …/api/automations/:id` | | `AutomationView`: the definition, `nextRunAt`, `lastRun`, `recentRuns` (7 days), `problems`, `publicRepos` |
-| `PATCH …/api/automations/:id` | any of `AutomationInput`, merged over the saved one (`{enabled}` pauses or resumes) | `{}` |
-| `DELETE …/api/automations/:id` | | `{}` |
-| `GET …/api/automations/:id/runs` | | the last 50 `AutomationRunView`s, newest first, each with its session (`null` once deleted) |
-| `POST …/api/automations/:id/runs` | | `AutomationRunView`: Run now |
-
-Live: `{"t":"automations"}` on the org's feed whenever an automation, a run or a watched repository's state changes; refetch what you show.
+The [Worker routes](../apps/cloud/src/automations/routes.ts) define the API. The org feed invalidates the client's
+automation view when definitions or runs change.
 
 Members read; owners and admins create, edit, delete and Run now. The paths are under the org's API on the Worker
 (`/v1/orgs/:org/api/automations*`), so `@dorks/client` and the page work unchanged.

@@ -2,8 +2,6 @@
 
 Dorks ships as a signed, notarized macOS app for Apple silicon, published as a GitHub release. Installed apps check for a newer release shortly after launch and every 15 minutes and offer it in the sidebar's blue update bar ([desktop.md](desktop.md#updates)). There is no Intel build for now.
 
-Versions are kept with [Changesets](https://github.com/changesets/changesets). The version that ships is `apps/desktop/package.json`'s; the release step copies it to `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`.
-
 ## The flow
 
 1. **A PR that changes what users get adds a changeset.** Run `pnpm changeset`, pick `@dorks/desktop`, choose the bump (`patch` for fixes, `minor` for features; no `major` before 1.0) and write one or two sentences for the release notes, in the user's words. This adds a file under `.changeset/`; commit it with the PR. Internal changes (CI, docs, refactors) need none.
@@ -40,11 +38,6 @@ Merge to published release takes about 5 minutes, nearly all of it on the macOS 
 
 - Signing and notarization secrets and the updater key: [desktop.md](desktop.md#release).
 - Repository settings > Actions > General > Workflow permissions: **Allow GitHub Actions to create and approve pull requests**, so the workflow can open the release PR. The release PR is opened with the workflow's token, so CI does not run on it; it only changes versions and the changelog.
-
-## Notes
-
-- 0.0.1 had the updater but never checked for updates, so 0.0.1 users download 0.1.0 by hand once. From 0.1.0 on, updates arrive in the app.
-- The release PR is the only place versions change. Do not edit the version fields by hand; `pnpm release:version` does what the workflow does if you need it locally.
 
 ## Signing secrets
 
