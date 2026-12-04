@@ -41,6 +41,7 @@ import {
   ActivityIcon,
   GitCompareIcon,
   UserPlusIcon,
+  UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 import { LOGOS } from "@dorks/ui/logo";
@@ -105,6 +106,7 @@ function PrNumber({ n, state }: { n: number; state: "open" | "merged" }) {
 
 function Sidebar({ s }: { s: Scene }) {
   const shipped = at(s, "ship", 3);
+  const nerdWorking = viewing(s, "ship") && !shipped;
   const apiWorking = at(s, "dorks", 0) && !at(s, "dorks", 2);
   return (
     <aside className="wt-sidebar">
@@ -128,14 +130,14 @@ function Sidebar({ s }: { s: Scene }) {
         <SideRow icon={<BoxIcon />}>Builds</SideRow>
         <SideRow icon={<BlocksIcon />}>Plugins</SideRow>
       </div>
-      <div className="wt-strip" aria-label="Dorks">
+      <div className="wt-strip" aria-label="Nerds">
         <span className={"wt-nerd wt-nerd--api" + (apiWorking ? " wt-nerd--working" : "")} title="api">
           <DorksMark size={14} />
           <i className={"wt-nerd-dot wt-nerd-dot--" + (apiWorking ? "working" : "asleep")} />
         </span>
-        <span className="wt-nerd wt-nerd--web" title="web">
-          <DorksMark size={14} />
-          <i className={"wt-nerd-dot wt-nerd-dot--" + (shipped || !at(s, "ask", 1) ? "awake" : "working")} />
+        <span className="wt-nerd wt-nerd--web" data-selected={viewing(s, "ship") || undefined} title="Invoice Search Nerd">
+          {viewing(s, "ship") ? <Dork tone={nerdWorking ? "working" : "awake"} /> : <DorksMark size={14} />}
+          {!viewing(s, "ship") ? <i className={"wt-nerd-dot wt-nerd-dot--" + (shipped || !at(s, "ask", 1) ? "awake" : "working")} /> : null}
         </span>
         <span className="wt-nerd wt-nerd--add">
           <PlusIcon />
@@ -156,10 +158,10 @@ function Sidebar({ s }: { s: Scene }) {
           </SideRow>
         </Collapse>
         <SideRow
-          selected
+          selected={!viewing(s, "ship")}
           id="selected-row"
           icon={<Dork tone={!at(s, "ask", 1) ? "asleep" : shipped ? "awake" : "working"} />}
-          end={at(s, "pr", 0) ? <PrNumber n={418} state={at(s, "ship", 0) ? "merged" : "open"} /> : undefined}
+          end={at(s, "pr", 0) ? <PrNumber n={418} state={at(s, "ship", 1) ? "merged" : "open"} /> : undefined}
         >
           {at(s, "ask", 1) ? "Speed up invoice search" : "New session"}
         </SideRow>
@@ -327,7 +329,8 @@ function statusOf(s: Scene): { tone: Tone; text: string; time?: string } | null 
   if (!at(s, "ask", 1)) return null;
   if (at(s, "dorks", 1) && !at(s, "dorks", 2)) return { tone: "working", text: "Reading the message from api", time: "2s" };
   if (at(s, "ship", 3)) return { tone: "awake", text: "Dork is waiting for your next message" };
-  if (at(s, "ship", 0)) return { tone: "working", text: at(s, "ship", 2) ? "Opening app.acme.com/invoices" : "Watching the deploy of #418", time: at(s, "ship", 1) ? "2m 47s" : "4s" };
+  if (at(s, "ship", 2)) return { tone: "working", text: "Opening app.acme.com/invoices", time: "2s" };
+  if (at(s, "ship", 1)) return { tone: "working", text: "Watching the deploy of #418", time: "2m 47s" };
   if (at(s, "pr", 3)) return { tone: "working", text: "Waiting for a merge on #418", time: "8s" };
   if (at(s, "pr", 1) && !at(s, "pr", 2)) return { tone: "working", text: "Reading the CI log", time: "3s" };
   if (at(s, "pr", 0)) return { tone: "working", text: "Waiting for checks on #418", time: "1m 04s" };
@@ -490,7 +493,7 @@ function Thread({ s }: { s: Scene }) {
         <Item id="ci" open={at(s, "pr", 1) && !at(s, "pr", 2)}>
           <ToolLine running>Read the CI log, edited a file</ToolLine>
         </Item>
-        <Item id="ship" open={at(s, "ship", 0) && !at(s, "ship", 3)}>
+        <Item id="ship" open={at(s, "ship", 1) && !at(s, "ship", 3)}>
           <ShipCard s={s} />
         </Item>
         <Item id="peer" open={at(s, "dorks", 1)}>
@@ -539,20 +542,20 @@ function MenuItem({ icon, children, end, checked, sub }: { icon?: ReactNode; chi
   );
 }
 
-function Composer({ s }: { s: Scene }) {
+function Composer({ s, nerd = false }: { s: Scene; nerd?: boolean }) {
   const typing = on(s, "ask") && s.beat === 0;
   const working = at(s, "ask", 1) && !at(s, "ship", 3);
   return (
     <div className="wt-composer-wrap">
       <div className="wt-composer">
-        <div className={"wt-composer-text" + (typing ? "" : " wt-muted")}>{typing ? <Typed text={ASK} play /> : on(s, "team") ? "Message the chat" : "Ask the agent to change your code…"}</div>
+        <div className={"wt-composer-text" + (typing ? "" : " wt-muted")}>{typing ? <Typed text={ASK} play /> : nerd || on(s, "team") ? "Message the chat" : "Ask the agent to change your code…"}</div>
         <div className="wt-composer-row">
           <span className="wt-attach">
             <PlusIcon />
           </span>
           <span className="wt-chip">
             <BoxIcon />
-            acme-web
+            {nerd ? "Base machine" : "acme-web"}
             <ChevronDownIcon className="wt-caret-icon" />
           </span>
           <span className="wt-grow" />
@@ -594,7 +597,7 @@ function Chat({ s }: { s: Scene }) {
             <UserPlusIcon className="wt-bar-icon" />
           </span>
         ) : null}
-        {at(s, "pr", 0) ? <span className="wt-header-pr">{at(s, "ship", 0) ? <GitMergeIcon className="wt-tone-violet" /> : <GitPullRequestIcon className="wt-tone-green" />}1</span> : null}
+        {at(s, "pr", 0) ? <span className="wt-header-pr">{at(s, "ship", 1) ? <GitMergeIcon className="wt-tone-violet" /> : <GitPullRequestIcon className="wt-tone-green" />}1</span> : null}
         <span className={"wt-bar-button" + (info ? " wt-bar-button--on" : "")}>
           <InfoIcon className="wt-bar-icon" />
         </span>
@@ -793,7 +796,7 @@ function Preview({ s }: { s: Scene }) {
 type Check = { name: string; state: "running" | "passed" | "failed"; time: string };
 
 function PullRequest({ s }: { s: Scene }) {
-  const merged = at(s, "ship", 0);
+  const merged = at(s, "ship", 1);
   const failed = at(s, "pr", 1) && !at(s, "pr", 2);
   const green = at(s, "pr", 2);
   const checks: Check[] = [
@@ -902,7 +905,7 @@ function Details({ s }: { s: Scene }) {
           </Tab>
         ) : null}
         {at(s, "pr", 0) ? (
-          <Tab icon={at(s, "ship", 0) ? MergedTabIcon : PrTabIcon} on={tab === "pr"}>
+          <Tab icon={at(s, "ship", 1) ? MergedTabIcon : PrTabIcon} on={tab === "pr"}>
             #418
           </Tab>
         ) : null}
@@ -915,14 +918,102 @@ function Details({ s }: { s: Scene }) {
   );
 }
 
+const CREW_SESSIONS = [
+  { title: "Build invoice search", working: "Running checks for #418", done: "Checks passed" },
+  { title: "Deploy invoice search", working: "Watching the production deploy", done: "Deployed #418" },
+  { title: "Verify invoice search", working: "Checking production latency", done: "91 ms p95 on production" },
+] as const;
+
+function NerdChat({ s }: { s: Scene }) {
+  const done = at(s, "ship", 3);
+  return (
+    <section className="wt-chat wt-crew-chat">
+      <header className="wt-header">
+        <MenuIcon className="wt-bar-icon" />
+        <span className="wt-header-title">Invoice Search Nerd</span>
+        <span className="wt-grow" />
+        <InfoIcon className="wt-bar-icon" />
+      </header>
+      <div className="wt-thread">
+        <div className="wt-thread-content">
+          <div className="wt-item wt-bubble-row">
+            <div className="wt-bubble">Ship faster invoice search and check it on production.</div>
+          </div>
+          <div className="wt-item">
+            <p className="wt-text">I’ll start sessions to build, deploy, and verify it.</p>
+          </div>
+          {CREW_SESSIONS.map((worker, i) => (
+            <Item key={worker.title} open={at(s, "ship", i + 1)}>
+              <div className="wt-toolline">
+                <UsersIcon className="wt-step-icon" />
+                <span>Report from {worker.title}</span>
+                <ChevronRightIcon className="wt-caret-icon" />
+              </div>
+            </Item>
+          ))}
+          <Item open={done}>
+            <p className="wt-text">Shipped #418. Invoice search is at 91 ms p95 on production.</p>
+          </Item>
+        </div>
+      </div>
+      <Composer s={s} nerd />
+    </section>
+  );
+}
+
+function CrewDetails({ s }: { s: Scene }) {
+  return (
+    <section className="wt-details">
+      <div className="wt-tabs">
+        <Tab icon={UsersIcon} on>
+          Sessions
+        </Tab>
+        <Tab icon={LayersIcon}>Artifacts</Tab>
+        <PlusIcon className="wt-bar-icon" />
+        <span className="wt-grow" />
+        <PanelRightIcon className="wt-bar-icon" />
+      </div>
+      <div className="wt-details-body wt-crew-sessions">
+        {[false, true].map((done) => {
+          const workers = CREW_SESSIONS.filter((_, i) => at(s, "ship", i) && at(s, "ship", i + 1) === done);
+          return (
+            <Collapse key={String(done)} open={workers.length > 0} reveal="clip">
+              <div className="wt-crew-group">
+                <ChevronDownIcon className="wt-caret-icon" />
+                {done ? "Done" : "In progress"}
+                <span className="wt-muted">{workers.length}</span>
+              </div>
+              {workers.map((worker) => (
+                <div key={worker.title} className="wt-crew-session">
+                  <Dork tone={done ? "awake" : "working"} />
+                  <div>
+                    <div>{worker.title}</div>
+                    <div className="wt-muted">{done ? worker.done : worker.working}</div>
+                  </div>
+                </div>
+              ))}
+            </Collapse>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /** The whole app at 1440 × 900, drawn from the scene. */
 export function AppReplica({ s }: { s: Scene }) {
   return (
     <div className="wt-app" aria-hidden>
       <Sidebar s={s} />
-      <div className="wt-page-split">
-        <Chat s={s} />
-        <Details s={s} />
+      <div className="wt-workspace" data-crew={viewing(s, "ship") || undefined}>
+        <div className="wt-page-split">
+          <Chat s={s} />
+          <Details s={s} />
+        </div>
+        <div className="wt-page-split wt-crew">
+          <NerdChat s={s} />
+          <CrewDetails s={s} />
+        </div>
       </div>
     </div>
   );

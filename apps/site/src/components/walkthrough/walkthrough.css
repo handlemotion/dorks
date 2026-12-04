@@ -25,27 +25,23 @@
   left: 0;
 }
 
-/* A three's copy. It fades in once the window has made room for it, and out before the window moves again. */
+/* Keep each section in place so a reversal can retarget its fade from the current opacity. */
 .wt-copy {
   position: absolute;
   z-index: 2;
-  animation: wt-copy-in 0.5s ease-out 0.55s both;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.18s cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 0s 0.18s;
 }
 
-.wt-copy[data-leaving] {
-  animation: wt-copy-out 0.3s ease-in both;
-}
-
-@keyframes wt-copy-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes wt-copy-out {
-  to {
-    opacity: 0;
-  }
+.wt-copy[data-visible] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.28s cubic-bezier(0.23, 1, 0.32, 1) 0.15s,
+    visibility 0s;
 }
 
 .wt-copy[data-layout="top"] {
@@ -185,7 +181,7 @@
 .wt-chapter-body {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.5s cubic-bezier(0.2, 0, 0, 1);
+  transition: grid-template-rows 0.28s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .wt-chapter-body > div {
@@ -193,7 +189,7 @@
   overflow: hidden;
   padding-left: 33px;
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.18s ease;
 }
 
 .wt-chapter-body p {
@@ -225,8 +221,13 @@
 
 .wt-chapters li[data-on] .wt-chapter-body > div {
   opacity: 1;
-  padding-bottom: 14px;
-  transition-delay: 0.15s;
+  transition-delay: 0.06s;
+}
+
+.wt-chapter-body > div::after {
+  content: "";
+  display: block;
+  height: 14px;
 }
 
 @media (max-width: 1023px) {
@@ -248,7 +249,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wt-copy,
-  .wt-copy[data-leaving],
+  .wt-copy[data-visible],
+  .wt-hero,
+  .wt-fade,
   .wt-chapter-body,
   .wt-chapter-body > div {
     animation: none;
@@ -559,6 +562,9 @@
   background: #e0ecff;
   color: #2563eb;
 }
+.wt-nerd[data-selected] {
+  background: #fff;
+}
 .wt-nerd--working {
   outline-color: var(--blue);
 }
@@ -579,6 +585,7 @@
   height: 10px;
   border-radius: 50%;
   border: 2px solid #ececec;
+  transition: background-color 0.18s ease;
 }
 .wt-nerd-dot--working {
   background: var(--blue);
@@ -614,6 +621,58 @@
 }
 
 /* Chat --------------------------------------------------------------------------------------------------------------------------- */
+
+.wt-workspace {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.wt-workspace > .wt-page-split {
+  grid-area: 1 / 1;
+  min-height: 0;
+  transition: opacity 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.wt-crew,
+.wt-workspace[data-crew] > .wt-page-split:not(.wt-crew) {
+  opacity: 0;
+}
+.wt-workspace[data-crew] > .wt-crew {
+  opacity: 1;
+}
+.wt-crew .wt-crew-chat {
+  width: 440px;
+}
+.wt-crew-sessions {
+  padding: 8px;
+}
+.wt-crew-group,
+.wt-crew-session {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+}
+.wt-crew-group {
+  border-radius: 6px;
+  background: var(--bubble);
+}
+.wt-crew-session {
+  align-items: flex-start;
+  font-size: 14px;
+}
+.wt-crew-session .wt-dork {
+  flex: none;
+  margin-top: 3px;
+}
+.wt-crew-session .wt-muted {
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wt-workspace > .wt-page-split {
+    transition: none;
+  }
+}
 
 .wt-page-split {
   display: flex;
@@ -891,6 +950,14 @@
   border-radius: 6px;
   border: 1px solid var(--card-line);
   background: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wt-app .ss-collapse,
+  .wt-app .wt-check,
+  .wt-app [class^="dork-flap-"] {
+    animation: none;
+    transition: none;
+  }
 }
 .wt-card-label {
   margin-bottom: 8px;
@@ -1462,7 +1529,7 @@
   gap: 16px;
   height: 40px;
   border-bottom: 1px solid #f0f0f0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.18s ease;
 }
 .wt-page-row .wt-mono {
   width: 82px;
@@ -1556,7 +1623,7 @@
   border-radius: 6px;
   background: #059669;
   color: #fff;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.18s ease;
 }
 .wt-merge svg,
 .wt-merged-pill svg {

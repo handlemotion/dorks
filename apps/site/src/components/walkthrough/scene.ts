@@ -1,8 +1,4 @@
-/**
- * The walkthrough's script: which chapter the visitor is on and how far its beats have played. Everything the app replica draws is a
- * function of this. The story only plays forward: scrolling on plays every beat up to the chapter in view (quickly for the ones
- * skipped), and scrolling back leaves the app as it is.
- */
+/** The chapter in view and the furthest beat reached in the demo. */
 export type Scene = {
   /** How far the story has played: chapter and beat. It only moves forward, so what the app shows never goes back in time. */
   ch: number;
