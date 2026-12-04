@@ -9,7 +9,7 @@
     "dev:desktop": "pnpm --filter @dorks/desktop dev",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",
-    "check": "pnpm --filter @dorks/cloud types && vp check",
+    "check": "node scripts/check-companion-env.mjs && pnpm --filter @dorks/cloud types && vp check",
     "lint": "pnpm --filter @dorks/cloud types && vp lint",
     "fmt": "vp fmt",
     "changeset": "changeset",

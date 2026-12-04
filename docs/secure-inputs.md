@@ -51,11 +51,4 @@ residual risk, as with any credential an agent can use. Values shorter than 4 ch
 
 ## API
 
-| Where | What |
-|---|---|
-| Bridge op `input` | `{action: "request", title, description?, fields}` → `{requestId, status}`; `{action: "wait", requestId, waitMs?}` → `{requestId, status, names?, refs?}`; `{action: "values"}` → `{values: {name: value}}` (the bridge only). `status`: `pending`, `provided`, `dismissed`, `expired`. Errors `conflict` (one already waiting), `invalid` (not Claude, bad fields) |
-| `GET /v1/orgs/:org/api/dorks/:id/inputs` | The requests still pending (never values) |
-| `POST /v1/orgs/:org/api/dorks/:id/inputs/:requestId` | `{values: {name: value}}` or `{dismiss: true}` → `{}`. `invalid` for a missing required field or an unknown one, `conflict` once answered or expired |
-
-Events: `input_request` (`requestId, title, description?, fields`), `input_response` (`requestId, status, names?`). A pending request
-counts as the session needing attention.
+Schemas live in [shared inputs](../packages/shared/src/inputs.ts) and handlers in [the Worker](../apps/cloud/src/runtime/inputs-api.ts). Pending requests count as waiting for the owner. Bridge-only values are kept out of the user-facing listing and transcript.

@@ -94,12 +94,7 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 
 ## Data model
 
-D1 (dorks-cloud migration 0007 and later): `automations` (per org: `name`, `enabled`, `triggers` JSON, `instructions`, `model`,
-`effort`, `build_id`, `sched_from`, `next_fire_at`), `automation_runs` (`source`, `event_key`, `summary`, `url`, `repo`, `number`,
-`dork_id`, `status` `started`/`failed`/`skipped`, `error`; the last 100 per automation are kept), `automation_repos` and
-`sentry_watch`. Deleting an automation deletes its runs; the sessions they started stay.
-
-Limits: 50 automations, 10 triggers each, 20 logins per trigger, 20,000 characters of instructions.
+[Migrations](../apps/cloud/migrations) own the storage layout. [Shared schemas](../packages/shared/src/automations.ts) own the trigger shapes and limits. Deleting an automation deletes its run history. The sessions it started stay.
 
 ## UI and API
 

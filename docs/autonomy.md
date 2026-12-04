@@ -58,45 +58,11 @@ box: gh shim / dorks CLI / hooks ──unix socket──▶ dorks-bridge ──s
 
 ### Shared (`packages/shared`)
 
-- `src/autonomy.ts` defines the wire types: `prRef`, `subscriptionView`, `notifyKind`, `commentPolicy`, `CI_FIX_MAX_ATTEMPTS` and `NOTIFY_TAG`.
-- `src/bridge.ts` has the frame `{ t: "notify", id, text, kinds, prs }` in both `toBridge` and `commandFrame`.
-  - It is delivered and acked like `user_message`: same dedupe by id, and an unacked notify counts as `queued`.
-  - The bridge writes `text` to stdin verbatim as a user turn.
-- `src/events.ts` has two client events: `notify` (the transcript card) and `subscription` (subscribed, ended, stalled).
-
-Lifecycle machine (`packages/core/src/machine.ts`, driven by dorks-cloud `src/runtime/lifecycle.ts`), input `notify`, by state:
-
-| State | Effect |
-|---|---|
-| `sleeping` / `error` | wake, the same as `user_message` |
-| `idle` | deliver |
-| `working` | the command goes out at once; the bridge writes it into the running turn (see below) |
-| `creating` / `waking` | deliver on ready |
-
-Other rules:
-
-- `turn_started` (the CLI's `session_state_changed: running`) moves an `idle` dork to `working`. Claude Code starts turns on its own when a background task or subagent finishes; without it those turns would run while the dork reads `idle` and the sleep timer could pause the box under them.
-- Pending user messages are always delivered before notifications.
-- An unacked notify counts as `queued`, so the dork neither idles nor sleeps under it, and a pause that lands wakes it again.
-- The Worker appends a notify command to the session's command stream as soon as it is persisted, in any awake state (a sleeping box is woken first). When it reaches the agent is the bridge's call ("Bridge" below): into the running turn for an agent that steers, at the next idle otherwise.
+[Shared autonomy types](../packages/shared/src/autonomy.ts) define PR refs, subscription views and notification kinds. [Lifecycle](../packages/core/src/machine.ts) keeps pending messages ahead of notifications. An unacknowledged notification prevents the session from going idle or sleeping under it. A provider can also start a turn when a background task completes, so its running-state event must reach the Worker.
 
 ### The Worker (dorks-cloud)
 
-- **Subscriptions** (`src/runtime/github.ts`, `prState.ts`, `prStore.ts`): `runtime_pr_subscriptions`, one row per session, repo
-  (lowercase) and PR number, with `source`, `status`, state, CI, review, mergeability, title, refs and head SHA; it maps to
-  `subscriptionView`. `subscribe_pr` first mints an installation token for the repo, which proves the App reaches it.
-- **Webhooks** give `review`, `comment`, `ci_failed` and `closed` directly (`prEventOf`). Each followed session gets one
-  `notify` command rendered by core's `notifyRender` (`notifySession`); the delivery id makes the command id, so a redelivered
-  webhook is one notification. There is no debounce: one webhook, one notification.
-- **Reads** fill in what webhooks do not say (`refreshPr`, `src/runtime/pullRequest.ts`): a push to or merge into a base reads the
-  open PRs on it, a PR's own push reads it, a completed suite reads the head's CI. A state move then wakes the agent
-  (`transitionsOf`): `conflict` (once per head), `base_changed`, and `ready` (all CI passed and approved, once per head). The
-  minute cron re-reads every open followed PR (`prTick`).
-- **A closed PR** ends its subscriptions (kept, marked merged or closed). A merge into the default branch starts a **ship**
-  (`src/runtime/ships.ts`, [shipping](shipping.md)), which wakes the agent with `deployed` or `ship_failed`.
-- **Not in the Worker:** a lead among several followers (every follower is notified), CI-fix counting and stalls (`POST
-  .../subscriptions/resume` does nothing), the `commentPolicy` allowlist, merge requests, and the `pushed_after_merge` watch of a
-  merged branch.
+[The PR runtime](../apps/cloud/src/runtime/github.ts) persists subscriptions and sends notifications. Webhook delivery IDs identify notifications so a retry does not wake the session twice. [GitHub reads](../apps/cloud/src/runtime/pullRequest.ts) supply state the webhook lacks. A default-branch merge ends PR following and starts [ship tracking](shipping.md).
 
 ### One chat per PR
 

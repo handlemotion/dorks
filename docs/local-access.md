@@ -85,11 +85,4 @@ reaches that Mac's companion through the relay, as that person (an identity toke
 
 ## API
 
-| Where | What |
-|---|---|
-| Bridge op `local` | `{action: "request", kind: "run"\|"read"\|"computer", command?, cwd?, path?, tool?, args?, reason, timeoutSeconds?}` → `{requestId, kind, status}`; `{action: "wait", requestId, waitMs?}` → `{requestId, kind, status, exitCode?, output?, truncated?, error?, images?}`, answered by the Worker |
-| `GET /api/local-access` | `{enabled, sessions: []}` (the companion keeps no sessions: each session's answer is the Worker's) |
-| `PUT /api/local-access` | `{enabled}` |
-| `GET/PUT /api/settings` | `localAlwaysAllow` (Always allow) |
-
-Switch changes publish the `settings` live message on the companion's `/api/live`.
+Use the [Worker bridge handler](../apps/cloud/src/runtime/local.ts) and [Mac companion router](../apps/server/src/http/ui.ts). Per-session admission lives on the Worker. Local switch changes invalidate settings on the companion's live stream.
