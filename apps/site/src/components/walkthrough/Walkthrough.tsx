@@ -19,7 +19,7 @@ const WIDE = 1024;
 /** The page header's height, the copy column's width on wide screens, and the copy band's height above the window. */
 const HEADER = 64;
 const COLUMN = 380;
-const BAND = 210;
+const BAND = 240;
 const MARGIN = 40;
 
 /** Where the copy sits for a section: above the window, or in a column on its right or left. */

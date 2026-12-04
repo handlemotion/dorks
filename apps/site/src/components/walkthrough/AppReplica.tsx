@@ -554,8 +554,8 @@ function Chat({ s }: { s: Scene }) {
         </span>
         <Menu open={info} className="wt-menu--info">
           <div className="wt-menu-label">This chat runs on</div>
-          <MenuItem icon={<span className="wt-cloud wt-cloud--aws">aws</span>} sub="us-east-1, your account">
-            Acme AWS
+          <MenuItem icon={<span className="wt-cloud">B</span>} sub="Acme’s own account">
+            Boat
           </MenuItem>
           <MenuItem icon={<BoxIcon />} sub="web, api, postgres, redis">
             acme-web build
