@@ -103,8 +103,48 @@ function PrNumber({ n, state }: { n: number; state: "open" | "merged" }) {
   return <span className={"wt-prnum wt-prnum--" + state}>#{n}</span>;
 }
 
+const NERD_WORK = ["Build invoice search", "Deploy to production", "Verify on production"] as const;
+
+function NerdRun({ s }: { s: Scene }) {
+  const done = at(s, "ship", 3);
+  return (
+    <Collapse open={viewing(s, "ship")} reveal="drop">
+      <section className="wt-nerd-run wt-card">
+        <div className="wt-card-head">
+          <span>Invoice Search Nerd</span>
+          <span className={done ? "wt-tone-greentext" : "wt-muted"}>{done ? "Complete" : "Running"}</span>
+        </div>
+        <ul className="wt-ship-stages">
+          {NERD_WORK.map((task, i) => {
+            const started = at(s, "ship", i);
+            const finished = at(s, "ship", i + 1);
+            return (
+              <li key={task}>
+                {finished ? (
+                  <span className="wt-check">
+                    <CheckIcon />
+                  </span>
+                ) : started ? (
+                  <Dork tone="working" />
+                ) : (
+                  <CircleDashedIcon className="wt-step-icon wt-muted" />
+                )}
+                <span className={started ? undefined : "wt-muted"}>{task}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <Collapse open={done} reveal="clip">
+          <p className="wt-ship-note">Production verified · 91 ms p95</p>
+        </Collapse>
+      </section>
+    </Collapse>
+  );
+}
+
 function Sidebar({ s }: { s: Scene }) {
   const shipped = at(s, "ship", 3);
+  const nerdWorking = viewing(s, "ship") && !shipped;
   const apiWorking = at(s, "dorks", 0) && !at(s, "dorks", 2);
   return (
     <aside className="wt-sidebar">
@@ -128,19 +168,20 @@ function Sidebar({ s }: { s: Scene }) {
         <SideRow icon={<BoxIcon />}>Builds</SideRow>
         <SideRow icon={<BlocksIcon />}>Plugins</SideRow>
       </div>
-      <div className="wt-strip" aria-label="Dorks">
+      <div className="wt-strip" aria-label="Nerds">
         <span className={"wt-nerd wt-nerd--api" + (apiWorking ? " wt-nerd--working" : "")} title="api">
           <DorksMark size={14} />
           <i className={"wt-nerd-dot wt-nerd-dot--" + (apiWorking ? "working" : "asleep")} />
         </span>
-        <span className="wt-nerd wt-nerd--web" title="web">
-          <DorksMark size={14} />
+        <span className="wt-nerd wt-nerd--web" data-selected={viewing(s, "ship") || undefined} title="Invoice Search Nerd">
+          {nerdWorking ? <Dork tone="working" /> : <DorksMark size={14} />}
           <i className={"wt-nerd-dot wt-nerd-dot--" + (shipped || !at(s, "ask", 1) ? "awake" : "working")} />
         </span>
         <span className="wt-nerd wt-nerd--add">
           <PlusIcon />
         </span>
       </div>
+      <NerdRun s={s} />
       <div className="wt-group">
         <div className="wt-group-head">
           acme/web <ChevronDownIcon className="wt-caret-icon" />
@@ -159,7 +200,7 @@ function Sidebar({ s }: { s: Scene }) {
           selected
           id="selected-row"
           icon={<Dork tone={!at(s, "ask", 1) ? "asleep" : shipped ? "awake" : "working"} />}
-          end={at(s, "pr", 0) ? <PrNumber n={418} state={at(s, "ship", 0) ? "merged" : "open"} /> : undefined}
+          end={at(s, "pr", 0) ? <PrNumber n={418} state={at(s, "ship", 1) ? "merged" : "open"} /> : undefined}
         >
           {at(s, "ask", 1) ? "Speed up invoice search" : "New session"}
         </SideRow>
@@ -327,7 +368,8 @@ function statusOf(s: Scene): { tone: Tone; text: string; time?: string } | null 
   if (!at(s, "ask", 1)) return null;
   if (at(s, "dorks", 1) && !at(s, "dorks", 2)) return { tone: "working", text: "Reading the message from api", time: "2s" };
   if (at(s, "ship", 3)) return { tone: "awake", text: "Dork is waiting for your next message" };
-  if (at(s, "ship", 0)) return { tone: "working", text: at(s, "ship", 2) ? "Opening app.acme.com/invoices" : "Watching the deploy of #418", time: at(s, "ship", 1) ? "2m 47s" : "4s" };
+  if (at(s, "ship", 2)) return { tone: "working", text: "Opening app.acme.com/invoices", time: "2s" };
+  if (at(s, "ship", 1)) return { tone: "working", text: "Watching the deploy of #418", time: "2m 47s" };
   if (at(s, "pr", 3)) return { tone: "working", text: "Waiting for a merge on #418", time: "8s" };
   if (at(s, "pr", 1) && !at(s, "pr", 2)) return { tone: "working", text: "Reading the CI log", time: "3s" };
   if (at(s, "pr", 0)) return { tone: "working", text: "Waiting for checks on #418", time: "1m 04s" };
@@ -490,7 +532,7 @@ function Thread({ s }: { s: Scene }) {
         <Item id="ci" open={at(s, "pr", 1) && !at(s, "pr", 2)}>
           <ToolLine running>Read the CI log, edited a file</ToolLine>
         </Item>
-        <Item id="ship" open={at(s, "ship", 0) && !at(s, "ship", 3)}>
+        <Item id="ship" open={at(s, "ship", 1) && !at(s, "ship", 3)}>
           <ShipCard s={s} />
         </Item>
         <Item id="peer" open={at(s, "dorks", 1)}>
@@ -594,7 +636,7 @@ function Chat({ s }: { s: Scene }) {
             <UserPlusIcon className="wt-bar-icon" />
           </span>
         ) : null}
-        {at(s, "pr", 0) ? <span className="wt-header-pr">{at(s, "ship", 0) ? <GitMergeIcon className="wt-tone-violet" /> : <GitPullRequestIcon className="wt-tone-green" />}1</span> : null}
+        {at(s, "pr", 0) ? <span className="wt-header-pr">{at(s, "ship", 1) ? <GitMergeIcon className="wt-tone-violet" /> : <GitPullRequestIcon className="wt-tone-green" />}1</span> : null}
         <span className={"wt-bar-button" + (info ? " wt-bar-button--on" : "")}>
           <InfoIcon className="wt-bar-icon" />
         </span>
@@ -793,7 +835,7 @@ function Preview({ s }: { s: Scene }) {
 type Check = { name: string; state: "running" | "passed" | "failed"; time: string };
 
 function PullRequest({ s }: { s: Scene }) {
-  const merged = at(s, "ship", 0);
+  const merged = at(s, "ship", 1);
   const failed = at(s, "pr", 1) && !at(s, "pr", 2);
   const green = at(s, "pr", 2);
   const checks: Check[] = [
@@ -902,7 +944,7 @@ function Details({ s }: { s: Scene }) {
           </Tab>
         ) : null}
         {at(s, "pr", 0) ? (
-          <Tab icon={at(s, "ship", 0) ? MergedTabIcon : PrTabIcon} on={tab === "pr"}>
+          <Tab icon={at(s, "ship", 1) ? MergedTabIcon : PrTabIcon} on={tab === "pr"}>
             #418
           </Tab>
         ) : null}
