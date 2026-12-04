@@ -9,11 +9,12 @@ import { creditCredentials, CreditError, hasCloudCredit } from "../cloud-credit/
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { inEnvironment } from "./boatEnv";
 import { boatBox, bridgeSecret, isBoxNotFound, type BoatOptions, type BoxProvider } from "./core";
+import { DEFAULT_BASE_URL } from "@dorks/core/boatHttp";
 import { boxEnv } from "./boxEnv";
 import { workerBridge } from "./bridgeAsset";
 import { macBox, MacOffline } from "./macBox";
 import type { RuntimeEnv } from "./env";
-import { dispatch, getSession, publishChange, type BoxJob, type JobKind } from "./lifecycle";
+import { dispatch, getSession, publishChange, sendCommands, type BoxJob, type JobKind } from "./lifecycle";
 import { deleteSessionInputs } from "./inputs";
 import { deleteSessionLocal } from "./local";
 import { deleteSessionMergeRequests } from "./mergeRequests";
@@ -92,7 +93,15 @@ export async function boatOptionsFor(env: RuntimeEnv, orgId: string, provider?: 
   const apiKey = await teamBoatKey(env, orgId).catch((e) => Promise.reject(e instanceof BoatAuthError ? new JobRefused(e.message) : e));
   if (!apiKey) throw new JobRefused("The team has not connected Boat: an owner or admin connects it in Settings.");
   const org = (await getSecret(env, orgId, "BOAT_ORG")) || undefined;
-  return { apiKey, scope, org, fetch: await teamBoatFetch(env, orgId), bridge: workerBridge };
+  return { apiKey, scope, org, fetch: devSessionBoat(env, await teamBoatFetch(env, orgId)), bridge: workerBridge };
+}
+
+/** DEV=1 with DEV_SESSION_BOAT_URL: a team's session boxes go to that fake Boat instead (as debugging.ts reads one with BOAT_API_URL). */
+function devSessionBoat(env: RuntimeEnv, base: typeof fetch | undefined): typeof fetch | undefined {
+  const to = env.DEV === "1" ? env.DEV_SESSION_BOAT_URL?.replace(/\/$/, "") : undefined;
+  if (!to) return base;
+  const send = base ?? fetch;
+  return (input, init) => send((typeof input === "string" ? input : input instanceof URL ? input.href : input.url).replace(DEFAULT_BASE_URL, to), init);
 }
 
 const finish = (env: RuntimeEnv, id: string, error: string | null = null) => env.DB.prepare("update runtime_jobs set done_at = ?, error = ? where id = ?").bind(Date.now(), error, id).run();
@@ -225,10 +234,28 @@ async function resume(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provid
   try {
     await box.resume(boxId);
     console.log(`runtime ${id.slice(0, 8)}: box ${boxId} resumed`);
+    await askReady(env, id, orgId);
   } catch (e) {
     if (!isBoxNotFound(e)) throw e;
     await dispatch(env, id, { t: "wake_failed" }, {}, job.gen);
   }
+}
+
+/**
+ * After a resume, asks the bridge to fetch its configuration again, which it answers with `ready`. A box that kept its memory through
+ * the pause wakes with its old bridge still running: Boat's `flock -n dorks-bridge` exits at once, and the old bridge may never see
+ * its connection drop, so it never connects again (connect is what queues a fetch_configure). Without this the session stays
+ * `waking` with the agent working, messages sent meanwhile wait for a ready that never comes, and the 10-minute watchdog fails
+ * it and pauses the box. A fresh bridge gets one from its connect too; a second configure with the same settings only says ready.
+ */
+async function askReady(env: RuntimeEnv, sessionId: string, orgId: string) {
+  if (!realtimeFromEnv(env)) return;
+  // A "cfg-" cid: the bridge's state route treats the ack of any other cid as a consumed user message.
+  const cid = `cfg-${crypto.randomUUID().replaceAll("-", "")}`;
+  await env.DB.prepare("insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at) values (?, ?, ?, ?, 'worker', ?)")
+    .bind(cid, sessionId, orgId, JSON.stringify({ t: "fetch_configure" }), Date.now())
+    .run();
+  await sendCommands(env, [cid]); // a failed append is sent again by the cron
 }
 
 /**
