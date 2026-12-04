@@ -11,7 +11,7 @@ import type { IndexPr } from './chat-details/prStack'
 import type { Artifact } from './chat-details/types'
 import { useOpenTabs, type TabsConfig } from './chat-details/useOpenTabs'
 import { EmptyState } from './EmptyState'
-import { DorkIcon, dorkIconState, UnreadDot } from './DorkIcon'
+import { DorkIcon, dorkIconState } from './DorkIcon'
 import { BAR_BUTTON, PreviewBrowser, type PreviewServer } from './PreviewBrowser'
 import { PrIcon, prStatus } from './PrStatus'
 import { PullRequestPanel, type PullRequestPanelData } from './PullRequestPanel'
@@ -266,10 +266,9 @@ function SessionRow({ worker: w, onOpen }: { worker: Worker; onOpen: () => void 
       data-state={w.state}
       className="grid w-full min-w-0 grid-cols-[14px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-0.5 rounded-[6px] px-2.5 py-2 text-left outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05]"
     >
-      <DorkIcon size={14} state={dorkIconState(w.state, { attention: w.needsAttention })} label={stateLabel} className="mt-[3px]" />
-      <span className="min-w-0 truncate text-sm">{w.title}</span>
+      <DorkIcon size={14} state={dorkIconState(w.state, { attention: w.needsAttention, unread: w.unread })} label={stateLabel} className="mt-[3px]" />
+      <span className={`min-w-0 truncate text-sm ${w.state === 'working' ? 'status-shimmer title-shimmer' : ''}`}>{w.title}</span>
       <span className="flex shrink-0 items-center justify-end gap-1.5 text-xs text-muted-foreground tabular-nums">
-        {w.unread && <UnreadDot />}
         {w.prUrl ? (
           <span data-pr={w.prState} className={prStatus(w.prState).className}>
             #{prNumber(w.prUrl)}

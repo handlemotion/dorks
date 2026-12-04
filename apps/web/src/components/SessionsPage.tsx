@@ -5,7 +5,7 @@ import type { Dork } from '@dorks/client'
 import { useDorks, useGithubRepos } from '@dorks/client/react'
 import { Button, buttonVariants } from '@dorks/ui/button'
 import { ago } from '../lib/time'
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState, UnreadDot } from './DorkIcon'
+import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
 import { EmptyState } from './EmptyState'
 import { SettingsEmptyState } from './settings/kit/empty'
 import { LOCATION_ICONS } from './LocationMenu'
@@ -125,7 +125,7 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
 }
 
 function SessionRow({ dork }: { dork: Dork }) {
-  const state = dorkIconState(dork.state, { attention: dork.needsAttention })
+  const state = dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread })
   const location = dork.location ?? 'cloud'
   const Location = LOCATION_ICONS[location]
   const activity = new Date(dork.lastActivityAt)
@@ -140,7 +140,7 @@ function SessionRow({ dork }: { dork: Dork }) {
           {dork.archived ? <ArchiveIcon aria-label="Archived" role="img" className="size-3.5 text-muted-foreground" /> : <DorkIcon state={state} label={DORK_ICON_LABEL[state]} />}
         </span>
         <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] @lg:items-center">
-          <span className="truncate" title={dork.title}>
+          <span className={`truncate ${dork.state === 'working' ? 'status-shimmer title-shimmer' : ''}`} title={dork.title}>
             {dork.title}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
@@ -149,7 +149,6 @@ function SessionRow({ dork }: { dork: Dork }) {
             <span className="truncate">{dork.repo || 'No repository'}</span>
           </span>
         </span>
-        {dork.unread && <UnreadDot />}
         <time className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums" dateTime={activity.toISOString()} title={activity.toLocaleString()}>
           <span className="sr-only">Last activity: </span>
           {ago(dork.lastActivityAt)}
