@@ -56,7 +56,7 @@ function subscribeToDesktopWidth(onChange: () => void) {
 }
 
 export function Landing({ release }: { release: MacRelease | null }) {
-  // Unmount the walkthrough on resize so it releases any scroll hold.
+  // Stop the walkthrough when the layout switches to feature cards.
   const desktop = useSyncExternalStore(
     subscribeToDesktopWidth,
     () => window.matchMedia(DESKTOP_WALKTHROUGH).matches,
