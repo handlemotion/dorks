@@ -1,3 +1,4 @@
+import { useErrorToast } from '../../lib/errorToast'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage, useDorksClient, useOptionalDorksClient } from '@dorks/client/react'
 import type { Block, SideChatSummary, SideChatView } from '@dorks/shared'
@@ -44,6 +45,7 @@ export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatP
   const send = usePending()
   const stop = usePending()
   const request = useRef<{ id: string; text: string }>(null)
+  useErrorToast(chat?.error)
   const running = Boolean(chat?.running && awake)
   const submit = () =>
     send.run(async () => {
@@ -67,7 +69,6 @@ export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatP
         focusKey={chatId}
         pending={send.pending || stop.pending}
         disabled={!awake || (!draft && !chat) || running}
-        error={firstError(send.error, stop.error, chat?.error)}
         status={
           running && (
             <p className="text-sm text-muted-foreground" role="status">
@@ -88,10 +89,6 @@ export function SideChat({ parent, chatId, draft, onSaved }: { parent: SideChatP
       />
     </>
   )
-}
-
-function firstError(...errors: (string | undefined)[]) {
-  return errors.find(Boolean) ?? ''
 }
 
 function useSideChatView(id: string, chatId: string, enabled: boolean) {

@@ -73,7 +73,7 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
   const [service, setService] = useState(t.service ?? runnable[0]?.name ?? '')
   const [ready, setReady] = useState(t.ready ?? '')
   const [migrations, setMigrations] = useState(t.migrations ?? '')
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const save = (next: BuildVerification | null) =>
     run(async () => {
       await actions.updateBuild(build.id, { previewEnv: next })
@@ -125,11 +125,6 @@ function VerificationDialog({ build, onClose }: { build: BuildView; onClose: () 
                 {(t.envVar || t.orm) && <SettingsRow label="Database" description={[t.envVar, t.orm].filter(Boolean).join(' · ')} />}
                 {t.seed && <SettingsRow label="Seed command" description={<code className="font-mono">{t.seed}</code>} />}
               </SettingsGroup>
-            )}
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
             )}
           </div>
           <DialogFooter>

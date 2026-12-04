@@ -3,7 +3,7 @@ import { DorksProvider, useDorksClient, useLocalAccess, usePhone, useSettings } 
 import { Switch } from '@dorks/ui/switch'
 import { usePending } from '../../lib/pending'
 import { useCloudPlace } from '../CloudPlace'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeleton, SettingsStatus, StatusDot, type Tone } from './kit'
+import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeleton, StatusDot, type Tone } from './kit'
 
 // Settings › This computer: local access (docs/local-access.md): whether agents may ask to use this computer, whether every session
 // may without asking (Always allow, also set from a chat's access card), and the computer's link to Dorks Cloud, which carries cloud
@@ -35,7 +35,7 @@ function ComputerSettings() {
   const access = useLocalAccess()
   const settings = useSettings()
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   if (!access || !settings)
     return (
       <SettingsSections>
@@ -55,7 +55,6 @@ function ComputerSettings() {
           />
           <CloudLink />
         </SettingsGroup>
-        <SettingsStatus error={error} />
       </SettingsSection>
     </SettingsSections>
   )

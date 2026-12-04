@@ -1,12 +1,12 @@
 import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
-import { SettingsGroup, SettingsSelectRow, SettingsStatus } from '../settings/kit'
+import { SettingsGroup, SettingsSelectRow } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { SIZES, sizeOf } from './format'
 
 export function MachineSize({ build }: { build: BuildView }) {
   const { actions } = useDorksClient()
-  const { run, error } = usePending()
+  const { run } = usePending()
   return (
     <>
       <SettingsGroup label="machine">
@@ -18,7 +18,6 @@ export function MachineSize({ build }: { build: BuildView }) {
           onValueChange={(v) => void run(() => actions.updateBuild(build.id, { machineType: v }))}
         />
       </SettingsGroup>
-      <SettingsStatus error={error} />
     </>
   )
 }

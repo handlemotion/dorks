@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
 import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
@@ -161,7 +162,6 @@ function useAttachments(upload: ((file: File) => Promise<string>) | undefined, d
   const key = draftKey ?? ownKey
   const files = useSyncExternalStore(subscribeDrafts, () => attachmentDrafts.get(key) ?? NO_FILES)
   const setFiles = (next: (current: Pending[]) => Pending[]) => updateDraft(key, next)
-  const [attachError, setAttachError] = useState('')
   // Without a draft key nothing outlives the composer.
   useEffect(
     () =>
@@ -178,13 +178,17 @@ function useAttachments(upload: ((file: File) => Promise<string>) | undefined, d
     if (!upload) return
     const images = list.filter((f) => IMAGE_TYPES.includes(f.type))
     const tooBig = images.filter((f) => f.size > MAX_IMAGE)
-    setAttachError(images.length < list.length ? 'Only PNG, JPEG, WebP and GIF images can be attached.' : tooBig.length ? 'Images can be at most 8 MB.' : '')
+    if (images.length < list.length) toast.error('Only PNG, JPEG, WebP and GIF images can be attached.')
+    if (tooBig.length) toast.error('Images can be at most 8 MB.')
     for (const file of images.filter((f) => f.size <= MAX_IMAGE)) {
       const key = crypto.randomUUID()
       setFiles((current) => [...current, { key, name: file.name || 'Pasted image', preview: URL.createObjectURL(file), state: 'uploading' }])
       upload(file).then(
         (imageId) => setFiles((current) => current.map((f) => (f.key === key ? { ...f, state: 'done', imageId } : f))),
-        () => setFiles((current) => current.map((f) => (f.key === key ? { ...f, state: 'error' } : f))),
+        () => {
+          toast.error('Could not upload the image')
+          setFiles((current) => current.map((f) => (f.key === key ? { ...f, state: 'error' } : f)))
+        },
       )
     }
   }
@@ -199,11 +203,10 @@ function useAttachments(upload: ((file: File) => Promise<string>) | undefined, d
   const clearSent = (sent: Pending[]) => {
     setFiles((current) => current.filter((f) => !sent.includes(f)))
     sent.forEach((f) => URL.revokeObjectURL(f.preview))
-    setAttachError('')
   }
   const ready = files.filter((f) => f.state === 'done' && f.imageId)
   const uploading = files.some((f) => f.state === 'uploading')
-  return { files, attachError, attach, remove, clearSent, ready, uploading }
+  return { files, attach, remove, clearSent, ready, uploading }
 }
 
 /**
@@ -938,7 +941,6 @@ export function Composer({
   onSubmit,
   pending,
   disabled,
-  error,
   repo,
   build,
   environment,
@@ -976,7 +978,6 @@ export function Composer({
   onSubmit: (images: AttachedImage[]) => void | Promise<unknown>
   pending: boolean
   disabled?: boolean
-  error: string
   repo?: string
   /** An existing session's build, shown in the bar: its name, or null on the base machine. Undefined: unknown, the repository shows. */
   build?: string | null
@@ -1037,7 +1038,7 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const phone = usePhoneThread()
-  const { files, attachError, attach, remove, clearSent, ready, uploading } = useAttachments(upload, draftKey)
+  const { files, attach, remove, clearSent, ready, uploading } = useAttachments(upload, draftKey)
   const menu = useComposerMenu({ text, setText, textRef, mentions })
   useComposerFocus(textRef, reply, focusKey, disabled, typeToFocus)
   const isNewSession = environment !== undefined
@@ -1056,7 +1057,6 @@ export function Composer({
     }
     clearSent(sent)
   }
-  const shownError = error || attachError
   // A running chat keeps its controls inside the box; the new session form keeps them in a bar under it.
   const inline = !isNewSession
   // The text and attached images align 14px in under the attach icon in a running chat, or 44px in past the attach button in a new session.
@@ -1208,11 +1208,6 @@ export function Composer({
           </div>
         )}
       </form>
-      {shownError && (
-        <p className="px-3 text-sm text-destructive" role="alert">
-          {shownError}
-        </p>
-      )}
     </div>
   )
 }

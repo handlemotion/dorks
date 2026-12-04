@@ -18,7 +18,7 @@ function InvitePage() {
   const navigate = useNavigate()
   const [invitation, setInvitation] = useState<CloudInvitation | null>()
   const [readError, setReadError] = useState('')
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const signedIn = !!place?.cloud?.user
   useEffect(() => {
     if (!place || !signedIn) return
@@ -58,14 +58,7 @@ function InvitePage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title="Invitation" />
-      <div className="app-main flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto p-6">
-        {body}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
+      <div className="app-main flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto p-6">{body}</div>
     </div>
   )
 }

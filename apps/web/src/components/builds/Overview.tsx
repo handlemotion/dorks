@@ -1,9 +1,10 @@
+import { useErrorToast } from '../../lib/errorToast'
 import { Link } from '@tanstack/react-router'
 import { cn } from '@dorks/ui/cn'
 import type { BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Switch } from '@dorks/ui/switch'
-import { SettingsGroup, SettingsGroupBody, SettingsRow, SettingsStatus } from '../settings/kit'
+import { SettingsGroup, SettingsGroupBody, SettingsRow } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { sizeOf, status, TONE_TEXT, runStatus, runTook, missingVars } from './format'
 import { Dot, Facts } from './shared'
@@ -13,13 +14,14 @@ function Notices({ build }: { build: BuildView }) {
   const missing = missingVars(build)
   const stale = build.image?.stale ? build.image.staleReason : null
   const failed = !build.activeRun && build.lastRun?.status === 'failed' ? build.lastRun.error : null
+  useErrorToast(failed)
   if (!stale && missing.length === 0 && !failed) return null
   return (
     <SettingsGroupBody>
       {stale && <p>{stale.endsWith('.') ? stale : `${stale}.`}</p>}
       {missing.length > 0 && <p className="text-amber-700 dark:text-amber-400">Fill in {missing.join(', ')} below to build.</p>}
       {failed && (
-        <pre role="alert" className="font-mono text-xs whitespace-pre-wrap text-destructive">
+        <pre role="alert" className="font-mono text-xs whitespace-pre-wrap text-muted-foreground">
           {failed}
         </pre>
       )}
@@ -29,7 +31,7 @@ function Notices({ build }: { build: BuildView }) {
 
 export function Overview({ build }: { build: BuildView }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const s = status(build)
   const last = build.lastRun
   return (
@@ -81,7 +83,6 @@ export function Overview({ build }: { build: BuildView }) {
           />
         )}
       </SettingsGroup>
-      <SettingsStatus error={error} />
     </div>
   )
 }

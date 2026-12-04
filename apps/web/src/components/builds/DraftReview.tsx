@@ -10,7 +10,7 @@ import { Button } from '@dorks/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
 import { Input } from '@dorks/ui/input'
 import { PageHeader } from '../PageHeader'
-import { SettingsGroup, SettingsGroupBody, SettingsSection, SettingsStatus } from '../settings/kit'
+import { SettingsGroup, SettingsGroupBody, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { sizeOf, ago, firstLine, runStatus, runTook } from './format'
 import { Tag, ROW, RowText, Page, BuildCrumb, RunIcon } from './shared'
@@ -116,7 +116,7 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
   const navigate = useNavigate()
   const [reason, setReason] = useState('')
   const [rejecting, setRejecting] = useState(false)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const s = draft.spec
   const waiting = draft.status === 'editing'
   const script = s.setupScript !== build.setupScript ? diffLines(build.setupScript, s.setupScript) : null
@@ -256,8 +256,6 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
             </SettingsGroup>
           </SettingsSection>
         )}
-
-        <SettingsStatus error={error} />
       </Page>
       <Dialog open={rejecting} onOpenChange={setRejecting}>
         <DialogContent>
@@ -275,11 +273,6 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
             <SettingsDialogHeader title="Reject this change?" description="The agent reads your reason and tries again." />
             <div data-slot="dialog-body" className="flex flex-col gap-4">
               <Input autoFocus aria-label="reason to reject" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
-              {error && (
-                <p role="alert" className="text-xs text-destructive">
-                  {error}
-                </p>
-              )}
             </div>
             <DialogFooter>
               <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>

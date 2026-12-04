@@ -1,3 +1,4 @@
+import { useErrorToast } from '../../lib/errorToast'
 import { useMemo, useSyncExternalStore } from 'react'
 import { BotIcon } from 'lucide-react'
 import type { Block } from '@dorks/shared'
@@ -42,6 +43,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
   const thread = useMemo(() => (agent ? subagentThread(blocks, agent) : []), [blocks, agent])
   const running = agent?.status === 'running'
   const now = useSeconds(running)
+  useErrorToast(agent?.status === 'failed' ? `${agent.title} failed.` : undefined)
   if (!agent) return <EmptyState figure="query" title="This agent is not loaded" description="Its chat shows here once the part of the transcript that ran it is loaded." />
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
@@ -57,7 +59,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
               </p>
             )}
             {!running && agent.status === 'failed' && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-muted-foreground">
                 The agent failed.
               </p>
             )}

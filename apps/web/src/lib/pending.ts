@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { errorMessage } from '@dorks/client/react'
 
 /**
@@ -8,22 +9,20 @@ import { errorMessage } from '@dorks/client/react'
 export function usePending() {
   const busy = useRef(false)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
   const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
     if (busy.current) return false
     busy.current = true
     setPending(true)
-    setError('')
     try {
       await fn()
       return true
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e))
       return false
     } finally {
       busy.current = false
       setPending(false)
     }
   }
-  return { run, pending, error, setError }
+  return { run, pending }
 }

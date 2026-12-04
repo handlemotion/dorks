@@ -15,7 +15,7 @@ export function RepoDialog({ build, repo, onClose }: { build: BuildView; repo: B
   const { actions } = useDorksClient()
   const [branch, setBranch] = useState(repo.branch ?? '')
   const [script, setScript] = useState(repo.setupScript ?? '')
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const save = (repos: BuildRepo[]) =>
     run(async () => {
       await actions.updateBuild(build.id, { repos })
@@ -43,11 +43,6 @@ export function RepoDialog({ build, repo, onClose }: { build: BuildView; repo: B
               <SettingsCodeTextarea id="repo-setup" aria-label="repository setup" rows={3} placeholder="pnpm install" value={script} onChange={(e) => setScript(e.target.value)} />
               <FieldDescription>Optional. Runs in the clone after the setup script.</FieldDescription>
             </Field>
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            )}
           </div>
           <DialogFooter>
             <Button

@@ -40,7 +40,7 @@ export function ServiceDialog({ build, service, onClose }: { build: BuildView; s
   const [form, setForm] = useState(() => formOf(build, service))
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
   const { name, command, cwd, port, preview } = form
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const save = (services: BuildService[]) =>
     run(async () => {
       await actions.updateBuild(build.id, { services })
@@ -91,11 +91,6 @@ export function ServiceDialog({ build, service, onClose }: { build: BuildView; s
               <Checkbox id="service-preview" aria-label="show as a preview" checked={preview} onCheckedChange={(v) => set({ preview: v === true })} />
               <SettingsCheckboxLabel htmlFor="service-preview">Show it to me as a running preview when an agent starts it</SettingsCheckboxLabel>
             </Field>
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            )}
           </div>
           <DialogFooter>
             {service && (

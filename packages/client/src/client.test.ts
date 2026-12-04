@@ -80,6 +80,23 @@ describe("live stream holders", () => {
   });
 });
 
+describe("composer queue", () => {
+  it.each([true, false])("refreshes a stale queue after taking an already released item (send=%s)", async (send) => {
+    // No live stream, so the queue row stays stale until the action refreshes it.
+    const c = (client = createClient({ baseUrl: server.url, token: server.token }));
+    const { id } = await c.api.createDork({ repo: "acme/demo", message: "Check login" });
+    expect(await c.api.queueMessage(id, "Check the changelog")).toEqual({ queued: true });
+    const dork = watch(c.dork(id));
+    const item = await waitFor(() => dork.getSnapshot().data?.queue?.[0], "queued message");
+    await c.api.removeQueued(id, item.id);
+
+    expect(dork.getSnapshot().data?.queue).toHaveLength(1);
+    expect(await c.actions.takeQueued(id, item.id, send)).toBe(false);
+    await waitFor(() => dork.getSnapshot().data?.queue?.length === 0, "queue refreshed");
+    await expect(c.actions.takeQueued("missing-session", item.id, send)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
 describe("events feed", () => {
   const settled = (c: DorksClient, id: string) =>
     waitFor(() => {

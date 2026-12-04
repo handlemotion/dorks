@@ -105,7 +105,6 @@ function useSteps(settings: Settings, snap: SnapshotStatus | undefined): Step[] 
     </Button>
   )
   const snapshot = snapshotStep(snap, d.boat, d.snapshot, buildButton)
-  if (build.error) snapshot.detail = build.error
 
   const agents: Step = d.agents
     ? { id: 'agents', title: 'Connect an agent', state: 'done' }
@@ -143,10 +142,9 @@ function boatStep(signIn: BoatSignIn | null | undefined): Step {
 
 function BoatSignInButton({ label }: { label: string }) {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {error && <span className="text-xs text-destructive">{error}</span>}
       <Button
         size="sm"
         variant="outline"
@@ -184,14 +182,9 @@ function cloudGithubStep(github: CloudGithub): Step {
 
 function CloudGithubButton() {
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {error && (
-        <span className="max-w-60 truncate text-xs text-destructive" title={error}>
-          {error}
-        </span>
-      )}
       <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => connectGithub(actions, 'new'))}>
         {pending ? 'Opening…' : 'Connect'}
       </Button>

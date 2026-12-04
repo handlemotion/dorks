@@ -25,7 +25,6 @@ import {
   SettingsSections,
   SettingsSelectRow,
   SettingsSkeletonRows,
-  SettingsStatus,
   SettingsValueRow,
 } from './kit'
 
@@ -41,7 +40,7 @@ export function VerificationPage() {
   const { api } = useDorksClient()
   const [view, setView] = useState<VerificationView | null>(null)
   const [missing, setMissing] = useState(false)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const load = useCallback(async () => {
     try {
       setView(await api.verification())
@@ -58,16 +57,15 @@ export function VerificationPage() {
   if (missing || (view && !view.allowed)) return <UpgradePrompt />
   if (!view) return <SettingsPageSkeleton />
   const act = (fn: () => Promise<unknown>) => void run(async () => (await fn(), await load()))
-  return <VerificationBody view={view} act={act} pending={pending} error={error} />
+  return <VerificationBody view={view} act={act} pending={pending} />
 }
 
-function VerificationBody({ view, act, pending, error }: { view: VerificationView; error: string } & Act) {
+function VerificationBody({ view, act, pending }: { view: VerificationView } & Act) {
   const chosen = view.mode === 'hosted' || view.neon.connected
   return (
     <SettingsSections>
       <Privacy view={view} />
       {chosen ? <Copies view={view} act={act} pending={pending} /> : <Choose view={view} act={act} pending={pending} />}
-      <SettingsStatus error={error} />
       {view.allowance && <Allowance allowance={view.allowance} />}
     </SettingsSections>
   )

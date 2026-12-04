@@ -1,3 +1,4 @@
+import { useErrorToast } from '../lib/errorToast'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
@@ -49,7 +50,6 @@ function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith,
   const busy = canReply && (dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking')
   const queue = dork.queue ?? []
   return {
-    error: action.error,
     placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to steer, ${SEND_KEY} Enter to queue`) : undefined,
     onQueue: busy ? sendWith((message) => actions.queueMessage(dork.id, message)) : undefined,
     queued:
@@ -58,7 +58,11 @@ function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith,
           queue={queue}
           disabled={action.pending || !canReply}
           onSend={(id) => void action.run(() => actions.takeQueued(dork.id, id, true))}
-          onRemove={(q) => void action.run(() => actions.takeQueued(dork.id, q.id, false)).then((ok) => ok && restore(q.text))}
+          onRemove={(q) =>
+            void action.run(async () => {
+              if (await actions.takeQueued(dork.id, q.id, false)) restore(q.text)
+            })
+          }
           onReorder={(ids) => void action.run(() => actions.reorderQueue(dork.id, ids))}
         />
       ) : undefined,
@@ -326,7 +330,7 @@ function useSessionControls(dork: DorkView, canReply: boolean) {
       }),
   )
   const onStop = dork.state === 'working' && !stop.pending && canReply ? () => void stop.run(() => actions.interrupt(dork.id)) : undefined
-  return { picker, onStop, stopError: stop.error, modelError: modelSwitch.error }
+  return { picker, onStop }
 }
 
 const SIDE_CHAT_COMMAND = { name: 'btw', description: 'Ask a side question in a side chat' }
@@ -364,7 +368,6 @@ const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dor
 export function SessionChat({
   dork,
   compact,
-  error: extraError,
   onOpenSteps,
   onOpenAgent,
   onOpenPreview,
@@ -373,8 +376,6 @@ export function SessionChat({
   dork: DorkView
   onSendSideChat?: (text: string) => Promise<void>
   compact?: boolean
-  /** Another action's failure to show over the composer (archive, the page's own controls). */
-  error?: string
   /**
    * Opens Progress on these steps (none: just Progress). The thread's tool lines and the status line call it; without it (a worker in
    * a dork's panel, a narrow window) they are plain text.
@@ -391,9 +392,10 @@ export function SessionChat({
   const { view, canLoadMore, loadingMore, loadMore, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
   // picked element). Only the composer reads it as it changes: a keystroke does not redraw the transcript.
+  useErrorToast(eventsError ? `Could not load messages: ${eventsError.message}. Retrying…` : undefined)
   const setText = useDraftSetter(dorkId)
   const [reply, setReply] = useState<Reply>()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const builds = useBuilds()
   const { live } = useConnection()
   const agent = AGENT_NAMES[dork.provider]
@@ -419,7 +421,6 @@ export function SessionChat({
         if (prompt === undefined) {
           await deliver(withReply(quoted, withImages(sent, images)))
         } else {
-          // A side chat's refusals are toasts, not the composer's error line: the message stays in the box to send again.
           try {
             if (!prompt) throw new SideChatRefusal('Add a question after /btw', 'Type what you want to ask, like “/btw why is this test slow?”')
             if (!onSendSideChat) throw new SideChatRefusal('Side chats are not available here', 'Open the chat on its own page to ask a side question.')
@@ -473,7 +474,6 @@ export function SessionChat({
   const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
   const controls = useSessionControls(dork, canReply)
   const { picker, onStop } = controls
-  const composerError = [error, controls.stopError, queueing.error, extraError, controls.modelError].find(Boolean) ?? ''
   const previews = useMemo(
     () => ({
       servers: (dork.previews ?? []).map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })),
@@ -512,11 +512,6 @@ export function SessionChat({
                   </PauseAnswerFollow.Provider>
                 </ShownPreviews.Provider>
               </LocalAccessProvider>
-              {eventsError && (
-                <p role="alert" className="text-sm text-destructive">
-                  Could not load messages: {eventsError.message}. Retrying…
-                </p>
-              )}
               <AgentStatus
                 state={dork.state}
                 live={live}
@@ -542,7 +537,6 @@ export function SessionChat({
           transcript={viewport}
           placeholder={queueing.placeholder ?? MODE_HINTS[modeOf(dork)]}
           disabled={!canReply}
-          error={composerError}
           provider={dork.provider ?? 'claude'}
           picker={picker}
           reply={reply}
@@ -562,7 +556,6 @@ export function SessionChat({
           provider={dork.provider ?? 'claude'}
           pending={pending}
           disabled={dork.archived}
-          error={composerError}
           agentLabel={dork.codexModel?.model}
           picker={picker}
           upload={actions.uploadImage}

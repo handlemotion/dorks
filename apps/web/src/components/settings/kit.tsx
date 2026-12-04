@@ -243,7 +243,6 @@ export function SettingsDialog({
   submitLabel,
   disabled,
   pending,
-  error,
   onSubmit,
   children,
 }: {
@@ -254,7 +253,6 @@ export function SettingsDialog({
   submitLabel: string
   disabled?: boolean
   pending?: boolean
-  error?: string
   onSubmit: () => void
   children: ReactNode
 }) {
@@ -272,11 +270,6 @@ export function SettingsDialog({
           <SettingsDialogHeader title={title} description={description} />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             {children}
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            )}
           </div>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
@@ -457,23 +450,6 @@ export function SettingsSelectRow<V extends string>({
       }
     />
   )
-}
-
-/** The outcome of a save, under a group: `Saved.` or the error. */
-export function SettingsStatus({ saved, error }: { saved?: boolean; error?: string }) {
-  if (error)
-    return (
-      <p role="alert" className="px-4 text-xs text-destructive">
-        {error}
-      </p>
-    )
-  if (saved)
-    return (
-      <p role="status" className="px-4 text-xs text-muted-foreground">
-        Saved.
-      </p>
-    )
-  return null
 }
 
 /** Where something stands, for a status dot and its words. */

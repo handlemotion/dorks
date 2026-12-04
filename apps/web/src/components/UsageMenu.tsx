@@ -1,3 +1,4 @@
+import { useErrorToast } from '../lib/errorToast'
 import { ArrowUpRightIcon } from 'lucide-react'
 import { useUsage } from '@dorks/client/react'
 import type { Usage, UsageWindow } from '@dorks/client'
@@ -99,6 +100,7 @@ export const usedPercent = pct
 /** The usage menu's body: the agent's model limits, then Boat's. Shared by the composer's ring and the sidebar's account menu. */
 export function UsageSections({ usage, provider }: { usage: Usage; provider: AgentProvider }) {
   const { plan, modelLimits, cloud, machine } = limitsOf(usage, provider)
+  useErrorToast(cloud?.blocked)
   return (
     <>
       {modelLimits.length > 0 && plan && (
@@ -111,7 +113,7 @@ export function UsageSections({ usage, provider }: { usage: Usage; provider: Age
       {cloud && (
         <Section title="Boat" href={BOAT_USAGE} divided={modelLimits.length > 0}>
           {cloud.blocked && (
-            <p role="alert" className="text-destructive">
+            <p role="alert" className="text-muted-foreground">
               {cloud.blocked}
             </p>
           )}

@@ -3,7 +3,7 @@ import type { BuildView } from '@dorks/client'
 import { useDorksClient, useRuns } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { SettingsEmptyState } from '../settings/kit/empty'
-import { SettingsButtonRow, SettingsGroup, SettingsSection, SettingsStatus } from '../settings/kit'
+import { SettingsButtonRow, SettingsGroup, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { ago, runStatus, runTook, byWhom } from './format'
 import { LINK_ROW, Chevron, RunIcon } from './shared'
@@ -11,7 +11,7 @@ import { LINK_ROW, Chevron, RunIcon } from './shared'
 export function Runs({ build }: { build: BuildView }) {
   const runs = useRuns(build.id)
   const { actions } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const trySetup = () => void run(() => actions.startRun(build.id, 'trial'))
   const disabled = pending || !!build.activeRun
   return (
@@ -41,7 +41,6 @@ export function Runs({ build }: { build: BuildView }) {
           <SettingsButtonRow label="Run the setup on a fresh machine, without saving an image" actionLabel="Try the setup" variant="outline" disabled={disabled} onAction={trySetup} />
         </SettingsGroup>
       )}
-      <SettingsStatus error={error} />
     </SettingsSection>
   )
 }

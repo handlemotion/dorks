@@ -6,7 +6,7 @@ import { useDorksClient } from '@dorks/client/react'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../../lib/pending'
-import { SettingsButtonRow, SettingsFormGroup, SettingsGroup, SettingsInputRow, SettingsRow, SettingsSelectRow, SettingsSkeletonRows, SettingsStatus, SettingsValueRow } from '../settings/kit'
+import { SettingsButtonRow, SettingsFormGroup, SettingsGroup, SettingsInputRow, SettingsRow, SettingsSelectRow, SettingsSkeletonRows, SettingsValueRow } from '../settings/kit'
 
 import { SettingsDialogHeader } from '../settings/kit/dialog'
 
@@ -88,7 +88,7 @@ export function ProductionDatabase({ build }: { build: BuildView }) {
 
 function ProductionSettings({ build, view, setView }: { build: BuildView; view: BuildProductionView; setView: (view: BuildProductionView) => void }) {
   const { api } = useDorksClient()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [url, setUrl] = useState('')
   const [showMasking, setShowMasking] = useState(false)
   const act = (fn: () => Promise<BuildProductionView>) => void run(async () => setView(await fn()))
@@ -155,7 +155,6 @@ function ProductionSettings({ build, view, setView }: { build: BuildView; view: 
           {showMasking && <MaskingRules rules={view.rules} pending={pending} onSave={(rules) => run(async () => setView(await api.buildProductionRules(build.id, rules)))} />}
         </SettingsGroup>
       )}
-      <SettingsStatus error={error} />
     </>
   )
 }

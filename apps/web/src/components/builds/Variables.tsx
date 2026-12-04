@@ -4,7 +4,7 @@ import { cn } from '@dorks/ui/cn'
 import type { BuildVarView, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { SettingsAddRow, SettingsGroup, SettingsSection, SettingsStatus } from '../settings/kit'
+import { SettingsAddRow, SettingsGroup, SettingsSection } from '../settings/kit'
 import { usePending } from '../../lib/pending'
 import { Tag, ROW } from './shared'
 import { VarDialog } from './VarDialog'
@@ -13,7 +13,7 @@ export function Variables({ build }: { build: BuildView }) {
   const { actions } = useDorksClient()
   const [adding, setAdding] = useState(false)
   const [filling, setFilling] = useState<BuildVarView | null>(null)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   return (
     <SettingsSection title="Variables">
       <SettingsGroup label="variables">
@@ -35,7 +35,6 @@ export function Variables({ build }: { build: BuildView }) {
         ))}
         <SettingsAddRow label="Add a variable" onClick={() => setAdding(true)} />
       </SettingsGroup>
-      <SettingsStatus error={error} />
       {adding && <VarDialog build={build} onClose={() => setAdding(false)} />}
       {filling && <VarDialog build={build} variable={filling} onClose={() => setFilling(null)} />}
     </SettingsSection>

@@ -723,7 +723,6 @@ export function Demo() {
                   setProvider={setProvider}
                   onSubmit={() => send()}
                   pending={false}
-                  error=""
                 />
               </div>
             </div>
@@ -769,7 +768,6 @@ export function Demo() {
                 reply={reply}
                 onClearReply={() => setReply(undefined)}
                 pending={false}
-                error=""
                 usage={<UsageMenuView usage={demoUsage} provider="claude" />}
                 onStop={stopped ? undefined : stop}
               />

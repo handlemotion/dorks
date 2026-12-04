@@ -36,7 +36,7 @@ export function setupBrief(buildName: string, repo: string, notes: string): stri
 export function SetupDialog({ build, open, onOpenChange }: { build: BuildView; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { actions } = useDorksClient()
   const navigate = useNavigate()
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const github = useGithubRepos()
   const dorks = useDorks()
   const repos = [...new Set([...build.repos.map((r) => r.repo), ...(dorks ?? []).map((d) => d.repo).filter(Boolean), ...(github?.repos ?? [])])]
@@ -72,11 +72,6 @@ export function SetupDialog({ build, open, onOpenChange }: { build: BuildView; o
             <FieldLabel htmlFor="setup-notes">Notes for the agent</FieldLabel>
             <Textarea id="setup-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Optional: tools you use, e.g. the Doppler CLI for secrets" />
           </Field>
-          {error && (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
         </div>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>

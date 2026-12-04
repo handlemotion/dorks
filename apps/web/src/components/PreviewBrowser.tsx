@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   ArrowLeftIcon,
@@ -469,7 +470,6 @@ export function PreviewBrowser({
   const [active, setActive] = useState<string | null>(null)
   const [showComments, setShowComments] = useState(true)
   const [rulers, setRulers] = useState(false)
-  const [problem, setProblem] = useState('')
   const closeDraft = () => setDraft(null)
   const stopDrawing = () => setDrawing(false)
 
@@ -504,7 +504,6 @@ export function PreviewBrowser({
   const capture = async (rect: Rect) => {
     stopDrawing()
     setCapturing(true)
-    setProblem('')
     try {
       const shot = await overlay.capture(rect)
       const image = client ? await client.actions.uploadImage(await (await fetch(shot.data)).blob()) : undefined
@@ -512,7 +511,7 @@ export function PreviewBrowser({
       setActive(null)
       setDraft({ anchor: { kind: 'area', path: overlay.path, selector: '', label: 'area', rect: doc, ...(image ? { image } : {}) }, box: rect })
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'The area could not be captured.')
+      toast.error(e instanceof Error ? e.message : 'The area could not be captured.')
     } finally {
       setCapturing(false)
     }
@@ -591,11 +590,6 @@ export function PreviewBrowser({
             onRulers={() => setRulers((r) => !r)}
           />
         </div>
-        {problem && (
-          <p role="alert" className="absolute inset-x-0 bottom-12 text-center text-xs text-destructive">
-            {problem}
-          </p>
-        )}
       </div>
     </>
   )

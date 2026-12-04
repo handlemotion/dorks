@@ -37,7 +37,7 @@ export function QuestionCard({ block }: { block: QuestionBlock }) {
 
 function QuestionForm({ block }: { block: QuestionBlock }) {
   const send = useContext(SendQuestionReply)
-  const { run, pending, error } = usePending()
+  const { run, pending } = usePending()
   const [submitted, setSubmitted] = useState(false)
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<string[][]>([])
@@ -167,11 +167,6 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
             </Button>
           )}
         </div>
-      )}
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
       )}
     </form>
   )

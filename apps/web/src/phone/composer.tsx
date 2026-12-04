@@ -21,7 +21,7 @@ const DISMISS_DRAG = 12
 
 /**
  * A chat's composer in the iPhone app. The box itself is native, under the thread (the app's own field rides the keyboard); this keeps
- * the session's side of it: it tells the app what the box offers (Stop, the queue, the model menu, the error), keeps the chat's draft in
+ * the session's side of it: it tells the app what the box offers (Stop, the queue, the model menu), keeps the chat's draft in
  * step with the native field both ways, and sends through the chat's own logic (`onSend`, `onQueue`: replies, `/btw`, steering).
  * What sat on top of the box stays here, at the bottom of the thread: the queued messages and the reply being written.
  */
@@ -30,7 +30,6 @@ export function PhoneComposer({
   transcript,
   placeholder,
   disabled,
-  error,
   provider,
   picker,
   reply,
@@ -45,7 +44,6 @@ export function PhoneComposer({
   transcript: RefObject<HTMLElement | null>
   placeholder: string
   disabled: boolean
-  error: string
   provider: string
   picker?: ModelPicker
   reply?: Reply
@@ -64,7 +62,6 @@ export function PhoneComposer({
     visible,
     disabled,
     placeholder,
-    error: error || undefined,
     busy: !!onQueue,
     stop: !!onStop,
     sendEmpty: !!reply?.note?.trim(),
