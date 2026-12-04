@@ -59,6 +59,38 @@
   gap: 48px;
 }
 
+/* Above the window the columns' text is centred in them: left-aligned, the short titles left the band's ink to the left. */
+@media (min-width: 1024px) {
+  .wt-copy[data-layout="top"] .wt-chapter-title {
+    justify-content: center;
+  }
+  .wt-copy[data-layout="top"] .wt-chapter-body > div {
+    padding-left: 0;
+    text-align: center;
+  }
+}
+
+.wt-copy[data-layout="top"] .wt-chapter-end {
+  align-items: center;
+}
+
+.wt-fade {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 200px;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0), #fff);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+
+.wt-fade[data-on] {
+  opacity: 1;
+}
+
 .wt-copy[data-layout="right"],
 .wt-copy[data-layout="left"] {
   top: 64px;

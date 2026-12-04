@@ -14,6 +14,22 @@ import "./walkthrough.css";
 
 const N = CHAPTERS.length;
 
+/**
+ * How much scroll each chapter gets, in units of 0.9 screen. The first chapter of a three gets more: the window glides and the copy
+ * changes sides as it starts, and without the extra room a quick scroll passes it before its copy has faded in.
+ */
+const WEIGHT = CHAPTERS.map((c, i) => (i > 0 && CHAPTERS[i - 1]!.section !== c.section ? 1.8 : 1));
+const STARTS = WEIGHT.map((_, i) => WEIGHT.slice(0, i).reduce((a, b) => a + b, 0));
+const TOTAL = STARTS[N - 1]! + WEIGHT[N - 1]!;
+const UNIT = 0.9;
+
+/** The chapter at `x` units into the walk. */
+const chapterAtUnits = (x: number) => {
+  let i = 0;
+  while (i < N - 1 && STARTS[i + 1]! <= x) i++;
+  return i;
+};
+
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Below this width the copy always sits above the app. */
 const WIDE = 1024;
@@ -116,7 +132,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
       const span = r.height - window.innerHeight;
       const p = -r.top / span;
       if (r.top > window.innerHeight * 0.35) return go(-1);
-      go(Math.max(0, Math.min(N - 1, Math.floor(p * N))));
+      go(chapterAtUnits(Math.max(0, p) * TOTAL));
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -131,7 +147,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
     const el = track.current;
     if (!el) return;
     const top = el.getBoundingClientRect().top + window.scrollY;
-    const y = top + ((i + 0.5) / N) * (el.offsetHeight - window.innerHeight);
+    const y = top + ((STARTS[i]! + WEIGHT[i]! / 2) / TOTAL) * (el.offsetHeight - window.innerHeight);
     const lenis = getLenis();
     if (lenis) lenis.scrollTo(y, { duration: 1.1 });
     else window.scrollTo({ top: y, behavior: "smooth" });
@@ -153,7 +169,7 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
   const group = CHAPTERS.map((c, i) => ({ ...c, i })).filter((c) => c.section === shown);
 
   return (
-    <section ref={track} id="why" className="wt-track" style={{ height: N * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
+    <section ref={track} id="why" className="wt-track" style={{ height: (TOTAL * UNIT + 1) * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
       <div ref={stage} className="wt-sticky">
         {cam ? (
           <motion.div
@@ -166,6 +182,8 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
             <AppReplica s={scene} />
           </motion.div>
         ) : null}
+        {/* In the last chapter the window runs off the bottom just as the page scrolls on, so its cut edge fades out. */}
+        <div className="wt-fade" data-on={section === "end" || undefined} aria-hidden="true" />
         {shown === "intro" ? null : (
           <div key={shown} className="wt-copy" data-layout={LAYOUT[shown]} data-leaving={leaving || undefined} aria-live="polite">
             <ol className="wt-chapters">
