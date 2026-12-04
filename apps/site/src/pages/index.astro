@@ -1,11 +1,12 @@
 ---
 import Base from "../layouts/Base.astro";
+import FeatureCards from "../components/FeatureCards.astro";
+import { Hero } from "../components/Hero";
 import { Footer } from "../components/Footer";
 import { Pricing } from "../components/Pricing";
-import { Landing } from "../components/walkthrough/Landing";
+import { DESKTOP_WALKTHROUGH, Landing } from "../components/walkthrough/Landing";
 import { builtRelease } from "../lib/built-release";
 
-// The landing page is a guided walk through one chat in the app. The previous landing page is at /classic.
 const release = await builtRelease();
 ---
 
@@ -13,7 +14,15 @@ const release = await builtRelease();
   title="Dorks — Coding agents that see it through to production."
   description="Dorks gives every coding agent its own machine, a way to test its work on real servers, and the job of getting it to production."
 >
-  <Landing client:load release={release} />
+  <div class="hidden lg:block">
+    <Landing client:media={DESKTOP_WALKTHROUGH} release={release} />
+  </div>
+  <div class="lg:hidden">
+    <Hero client:media="(width < 64rem)" release={release} />
+    <div id="why">
+      <FeatureCards />
+    </div>
+  </div>
   <Pricing client:visible />
   <Footer client:visible release={release} />
 </Base>

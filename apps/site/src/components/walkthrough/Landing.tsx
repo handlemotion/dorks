@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { ArrowDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { AppleIcon } from "#/components/icons";
 import { Button } from "#/components/ui/button";
@@ -47,7 +47,25 @@ function SectionNav({ view, light, onJump }: { view: number; light: boolean; onJ
 
 // The landing page: the hero, whose app window then glides down into a walk through one chat in the app (Walkthrough.tsx).
 
-export function Landing({ release: built }: { release: MacRelease | null }) {
+export const DESKTOP_WALKTHROUGH = "(min-width: 64rem)";
+
+function subscribeToDesktopWidth(onChange: () => void) {
+  const media = window.matchMedia(DESKTOP_WALKTHROUGH);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+export function Landing({ release }: { release: MacRelease | null }) {
+  // Stop the walkthrough when the layout switches to feature cards.
+  const desktop = useSyncExternalStore(
+    subscribeToDesktopWidth,
+    () => window.matchMedia(DESKTOP_WALKTHROUGH).matches,
+    () => true,
+  );
+  return desktop ? <DesktopLanding release={release} /> : null;
+}
+
+function DesktopLanding({ release: built }: { release: MacRelease | null }) {
   const release = useMacRelease(built);
   const [intro, setIntro] = useState(true);
   const [view, setView] = useState(-1);
