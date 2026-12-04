@@ -47,24 +47,22 @@ function useScene() {
   return [scene, go] as const;
 }
 
-/** The whole window, fitted to what the layout leaves of a `w` × `h` screen. */
+/**
+ * Where the window goes for a layout on a `w` × `h` screen. It is drawn large and anchored to the copy, so it runs off the
+ * screen's bottom and its far side rather than floating in white: under a band of copy it is centred and runs off the bottom;
+ * beside a column it sits against the column and runs off the opposite edge and the bottom.
+ */
 function place(layout: Layout, w: number, h: number, wide: boolean) {
   if (!wide) {
-    // Narrow screens: the copy on top, the window under it at full width.
-    const scale = (w - 32) / APP.width;
-    return { scale, x: 16, y: HEADER + 190 };
+    // Narrow screens: the copy on top, the window under it, running off the right and bottom.
+    const y = HEADER + 190;
+    return { scale: Math.max(0.5, (h - y + 24) / APP.height), x: 16, y };
   }
-  const box =
-    layout === "top"
-      ? { x: MARGIN, y: HEADER + BAND, w: w - 2 * MARGIN, h: h - HEADER - BAND - MARGIN }
-      : { x: layout === "left" ? COLUMN + MARGIN : MARGIN, y: HEADER + 24, w: w - COLUMN - 2 * MARGIN, h: h - HEADER - 24 - MARGIN };
-  const scale = Math.min(box.w / APP.width, box.h / APP.height, 1);
+  const scale = Math.max(0.78, Math.min(1.1, w / 1560));
   const ww = APP.width * scale;
-  const wh = APP.height * scale;
-  // Centred across a band; against the copy's side in a column layout, so the copy and the part it talks about sit together.
-  const x = layout === "top" ? box.x + (box.w - ww) / 2 : layout === "right" ? box.x + box.w - ww : box.x;
-  const y = layout === "top" ? box.y : box.y + (box.h - wh) / 2;
-  return { scale, x, y };
+  if (layout === "top") return { scale, x: (w - ww) / 2, y: HEADER + BAND };
+  const y = HEADER + 40;
+  return { scale, x: layout === "right" ? w - COLUMN - MARGIN - ww : COLUMN + MARGIN, y };
 }
 
 /** `end`: what the last chapter offers under its words (the page's download button). */
