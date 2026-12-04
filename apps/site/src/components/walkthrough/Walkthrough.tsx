@@ -5,10 +5,9 @@ import { ALL, APP, CHAPTERS, type Focus, type Scene, type Shot } from "./scene";
 import "./walkthrough.css";
 
 // The landing page's guided walk: one replica of the app pinned to the screen while the page scrolls past it. Each chapter of
-// CHAPTERS takes one screen of scroll; on entering one, the camera frames its part of the app and its beats play, so every section
-// explains one thing the app does, shown on the app itself. Scrolling back shows a chapter's end state rather than replaying it.
-// On wide screens the copy alternates sides, and the app is framed in the other side: the window stays whole and solid, cut only by
-// the edge of its own half, and the camera pans and zooms across it to the one or two things each beat is about.
+// CHAPTERS takes one screen of scroll; on entering one, its beats play on the app. The window is one whole object on the stage:
+// each beat moves it, larger or smaller, so the one or two things the beat is about land in the middle of the free space beside the
+// chapter list. Scrolling back shows a chapter's end state rather than replaying it.
 
 const N = CHAPTERS.length;
 
@@ -17,7 +16,7 @@ const prefersReducedMotion = () => typeof window !== "undefined" && window.match
 const WIDE = 1024;
 /** Margin around what a shot frames, and the smallest region it frames, in app pixels. */
 const PAD = 28;
-const MIN = { w: 420, h: 260 };
+const MIN = { w: 460, h: 300 };
 
 /** The region of the app a shot frames: a fixed region, or the union of the elements its selector matches, measured where they are now. */
 function measure(shot: Shot, root: HTMLElement | null | undefined): Focus {
@@ -64,22 +63,33 @@ function useScene() {
   return [scene, go] as const;
 }
 
-/** Air the camera may leave past the window's edge. */
-const EDGE = 32;
+type Area = { x: number; y: number; w: number; h: number };
+
+/** Air the window keeps from the copy and the header, which it never slides under. */
+const GAP = 28;
 
 /**
- * The transform that frames `f` in a box of `w` × `h`, the app never scaled past `max`. The window then covers the box: it may
- * leave EDGE of air past its own edge, never more, so a focus near a corner doesn't float the window in white.
+ * Where the window goes to show `f` in `area` (the screen beside or under the copy). The window is one whole object: its top-left
+ * corner stays in the area, so it is never cut by the copy or the header, and it may run off the screen's right and bottom edges.
+ * It is scaled so `f` fills most of the area (never smaller than the whole window fitting it, nor larger than `max`, nor so large
+ * that `f` leaves the screen) and moved so `f` sits as near the area's middle as that allows.
  */
-function frame(f: Focus, w: number, h: number, max: number) {
-  const scale = Math.min(w / f.w, h / f.h, max);
-  const fit = (box: number, size: number, centre: number) => {
-    const at = box / 2 - centre * scale;
-    const span = size * scale;
-    if (span + 2 * EDGE <= box) return (box - span) / 2;
-    return Math.min(EDGE, Math.max(box - span - EDGE, at));
+function place(f: Focus, a: Area, max: number, wide: boolean) {
+  const fit = Math.min((a.w - 2 * GAP) / APP.width, (a.h - 2 * GAP) / APP.height);
+  const whole = f === ALL;
+  // On narrow screens nothing sits beside the window, so it may also run off the left edge.
+  const visible = Math.min(wide ? (a.w - 2 * GAP) / (f.x + f.w) : Infinity, (a.h - 2 * GAP) / (f.y + f.h));
+  const scale = whole ? fit : Math.max(fit, Math.min((a.w * 0.8) / f.w, (a.h * 0.78) / f.h, max, visible));
+  const axis = (start: number, size: number, span: number, centre: number, pinned = true) => {
+    const s = span * scale;
+    // A window that fits this way is centred on it, so it only travels where it has to.
+    if (whole || s <= size - 2 * GAP) return start + (size - s) / 2;
+    const at = start + size / 2 - centre * scale;
+    if (!pinned) return Math.min(start + size * 0.12, Math.max(start + size * 0.88 - s, at));
+    const far = Math.max(start + size - s - GAP, start + size * 0.4);
+    return Math.min(far, Math.max(start + GAP, at));
   };
-  return { scale, x: fit(w, APP.width, f.x + f.w / 2), y: fit(h, APP.height, f.y + f.h / 2) };
+  return { scale, x: axis(a.x, a.w, APP.width, f.x + f.w / 2, wide), y: axis(a.y, a.h, APP.height, f.y + f.h / 2) };
 }
 
 /** `end`: what the last chapter offers under its words (the page's download button). */
@@ -87,15 +97,25 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
   const [scene, go] = useScene();
   const track = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ w: 0, h: 0, wide: true });
+  const copyRef = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState<Area & { wide: boolean }>({ x: 0, y: 0, w: 0, h: 0, wide: true });
 
   useLayoutEffect(() => {
     const el = view.current;
-    if (!el) return;
-    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight, wide: window.innerWidth >= WIDE });
-    measure();
-    const ro = new ResizeObserver(measure);
+    const copy = copyRef.current;
+    if (!el || !copy) return;
+    const size = () => {
+      const wide = window.innerWidth >= WIDE;
+      const W = el.clientWidth;
+      const H = el.clientHeight;
+      // Wide: the space right of the chapter list, under the page header. Compact: the space under the copy.
+      if (wide) setArea({ x: copy.offsetWidth, y: 64, w: W - copy.offsetWidth, h: H - 64, wide });
+      else setArea({ x: 0, y: copy.offsetHeight, w: W, h: H - copy.offsetHeight, wide });
+    };
+    size();
+    const ro = new ResizeObserver(size);
     ro.observe(el);
+    ro.observe(copy);
     return () => ro.disconnect();
   }, []);
 
@@ -130,11 +150,9 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
 
   const ch = Math.max(0, scene.ch);
   const chapter = CHAPTERS[ch]!;
-  // The copy takes the left on even chapters and the right on odd ones; before the walk starts the whole app shows.
-  const copyLeft = scene.ch < 1 || ch % 2 === 0 || chapter.id === "end";
   const shot: Shot = scene.ch < 0 ? ALL : chapter.shots[Math.min(scene.beat, chapter.shots.length - 1)]!;
 
-  // Measured once the beat's changes land, and again once they have finished opening, so the camera settles on where they end up.
+  // Measured once the beat's changes land, and again once they have finished opening, so the window settles on where they end up.
   const [focus, setFocus] = useState<Focus>(ALL);
   useEffect(() => {
     const root = () => view.current?.querySelector<HTMLElement>(".wt-app");
@@ -144,31 +162,42 @@ export function Walkthrough({ end }: { end?: ReactNode }) {
       cancelAnimationFrame(raf);
       clearTimeout(t);
     };
-  }, [shot, box.w, box.h]);
+  }, [shot, area.w, area.h]);
 
-  const cam = box.w ? frame(focus, box.w, box.h, box.wide ? (shot === ALL ? 1 : 1.8) : 1.3) : { scale: 0.5, x: 0, y: 0 };
+  const cam = area.w ? place(shot === ALL ? ALL : focus, area, area.wide ? 1.15 : 0.8, area.wide) : { scale: 0.5, x: 0, y: 0 };
 
   return (
     <section ref={track} className="wt-track" style={{ height: N * 100 + "svh" }} aria-label="A walk through one chat in Dorks">
-      <div className="wt-sticky" data-copy={copyLeft ? "left" : "right"}>
-        <div className="wt-copy" aria-live="polite">
-          <div key={ch} className="wt-copy-inner">
-            <span className="wt-chapter-n">
-              {String(ch + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
-            </span>
-            <h2 className="wt-copy-title">{chapter.title}</h2>
-            <p className="wt-copy-body">{chapter.body}</p>
-            {chapter.id === "end" ? end : null}
-          </div>
-          <nav className="wt-dots" aria-label="Chapters">
-            {CHAPTERS.map((c, i) => (
-              <button key={c.id} type="button" onClick={() => jump(i)} aria-label={c.title} aria-current={i === ch || undefined} className="wt-dot" />
-            ))}
-          </nav>
-        </div>
+      <div className="wt-sticky">
         <div ref={view} className="wt-view">
           <div className="wt-camera" style={{ width: APP.width, height: APP.height, transform: "translate(" + cam.x + "px, " + cam.y + "px) scale(" + cam.scale + ")" }}>
             <AppReplica s={scene} />
+          </div>
+        </div>
+        <div ref={copyRef} className="wt-copy">
+          <ol className="wt-chapters">
+            {CHAPTERS.map((c, i) => (
+              <li key={c.id} data-on={i === ch || undefined} data-done={i < ch || undefined}>
+                <button type="button" onClick={() => jump(i)} className="wt-chapter-title">
+                  <span className="wt-chapter-n">{String(i + 1).padStart(2, "0")}</span>
+                  {c.title}
+                </button>
+                <div className="wt-chapter-body">
+                  <div>
+                    <p>{c.body}</p>
+                    {c.id === "end" ? end : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="wt-copy-compact" aria-live="polite">
+            <span className="wt-chapter-n">
+              {String(ch + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
+            </span>
+            <p className="wt-compact-title">{chapter.title}</p>
+            <p className="wt-compact-body">{chapter.body}</p>
+            {chapter.id === "end" ? end : null}
           </div>
         </div>
       </div>

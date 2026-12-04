@@ -9,60 +9,88 @@
   position: relative;
 }
 
-/* The copy alternates sides on wide screens; the app is framed in the other side, clipped by its edge, never faded. */
 .wt-sticky {
   position: sticky;
   top: 0;
   height: 100svh;
-  padding-top: 64px;
   overflow: hidden;
 }
 
+/* The chapters. The window keeps clear of them. */
 .wt-copy {
   position: absolute;
-  top: 64px;
+  z-index: 2;
+  top: 0;
   bottom: 0;
   left: 0;
-  width: 420px;
+  width: 400px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 40px;
-  padding: 24px 48px 48px;
-  transition: transform 1.1s cubic-bezier(0.65, 0, 0.35, 1);
+  padding: 88px 40px 48px 48px;
 }
 
-.wt-sticky[data-copy="right"] .wt-copy {
-  transform: translateX(calc(100vw - 420px));
+.wt-chapters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.wt-copy-inner {
-  animation: wt-copy-in 0.6s cubic-bezier(0.2, 0, 0, 1) 0.25s both;
+.wt-chapter-title {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  padding: 7px 0;
+  font-size: 17px;
+  line-height: 22px;
+  color: #b4b4b4;
+  cursor: pointer;
+  transition: color 0.25s ease;
 }
 
-@keyframes wt-copy-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
+.wt-chapter-title:hover,
+.wt-chapters li[data-done] .wt-chapter-title {
+  color: #8a8a8a;
+}
+
+.wt-chapters li[data-on] .wt-chapter-title {
+  color: #0a0a0a;
+}
+
+.wt-chapter-title:focus-visible {
+  outline: 2px solid #0e6fff;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .wt-chapter-n {
   font-size: 13px;
   color: #b4b4b4;
   font-variant-numeric: tabular-nums;
+  flex: none;
 }
 
-.wt-copy-title {
-  margin: 10px 0 12px;
-  font-family: var(--font-serif);
-  font-size: 34px;
-  line-height: 1.15;
-  font-weight: 400;
-  color: #0a0a0a;
+.wt-chapter-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.5s cubic-bezier(0.2, 0, 0, 1);
 }
 
-.wt-copy-body {
+.wt-chapter-body > div {
+  min-height: 0;
+  overflow: hidden;
+  padding-left: 31px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.wt-chapter-body p {
   margin: 0;
   font-size: 17px;
   line-height: 24px;
@@ -70,46 +98,27 @@
 }
 
 .wt-chapter-end {
-  margin-top: 24px;
+  margin-top: 18px;
 }
 
-.wt-dots {
-  display: flex;
-  gap: 6px;
+.wt-chapters li[data-on] .wt-chapter-body {
+  grid-template-rows: 1fr;
 }
 
-.wt-dot {
-  all: unset;
-  width: 6px;
-  height: 6px;
-  padding: 5px;
-  background: #d9d9d9;
-  background-clip: content-box;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: background-color 0.25s ease;
+.wt-chapters li[data-on] .wt-chapter-body > div {
+  opacity: 1;
+  padding-bottom: 14px;
+  transition-delay: 0.15s;
 }
 
-.wt-dot[aria-current] {
-  background-color: #0a0a0a;
+.wt-copy-compact {
+  display: none;
 }
 
-.wt-dot:focus-visible {
-  outline: 2px solid #0e6fff;
-}
-
+/* The stage: the whole screen. The window is one object on it that glides, grows and shrinks to bring each beat to the middle. */
 .wt-view {
   position: absolute;
-  top: 64px;
-  bottom: 0;
-  left: 420px;
-  width: calc(100% - 420px);
-  overflow: hidden;
-  transition: left 1.1s cubic-bezier(0.65, 0, 0.35, 1);
-}
-
-.wt-sticky[data-copy="right"] .wt-view {
-  left: 0;
+  inset: 0;
 }
 
 .wt-camera {
@@ -117,47 +126,45 @@
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  transition: transform 1.1s cubic-bezier(0.65, 0, 0.35, 1);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.16);
+  transition: transform 1.3s cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 @media (max-width: 1023px) {
-  .wt-copy,
-  .wt-sticky[data-copy="right"] .wt-copy {
-    position: relative;
-    top: 0;
+  .wt-copy {
     width: auto;
-    height: 180px;
-    padding: 16px 20px 0;
-    gap: 12px;
+    right: 0;
+    bottom: auto;
+    padding: 80px 20px 16px;
     justify-content: flex-start;
-    transform: none;
   }
-  .wt-copy-title {
-    font-size: 24px;
-    margin: 6px 0 6px;
-  }
-  .wt-copy-body {
-    font-size: 15px;
-    line-height: 21px;
-  }
-  .wt-dots {
+  .wt-chapters {
     display: none;
   }
-  .wt-view,
-  .wt-sticky[data-copy="right"] .wt-view {
-    top: 244px;
-    left: 0;
-    width: 100%;
+  .wt-copy-compact {
+    display: block;
+  }
+  .wt-compact-title {
+    margin: 6px 0 4px;
+    font-size: 20px;
+    line-height: 26px;
+    color: #0a0a0a;
+  }
+  .wt-compact-body {
+    margin: 0;
+    font-size: 15px;
+    line-height: 21px;
+    color: #737373;
+    min-height: 84px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .wt-camera,
-  .wt-copy,
-  .wt-view,
-  .wt-copy-inner {
+  .wt-chapter-body,
+  .wt-chapter-body > div {
     transition: none;
-    animation: none;
   }
 }
 
