@@ -258,10 +258,21 @@ try {
 
   // The existing box can wake and be deleted after the org removes its snapshot override.
   if (BOAT_SNAPSHOT) await ok(call("DELETE", `/v1/orgs/${org}/runtime/secrets/BOAT_SNAPSHOT`, { token: owner.token }), "remove snapshot");
+  // Each resume asks the bridge for its configuration again (jobs.ts askReady): a bridge that slept through the pause says ready.
+  const configures = async () => {
+    const key = S2.kek ? await sessionKey(S2.kek, org, id) : undefined;
+    const cmds = await s2Get(`/streams/${encodeURIComponent(sessionStreams(org, id).commands)}/records?seq_num=0&count=100`, key);
+    return cmds.body.records.map((r) => JSON.parse(r.body)).filter((f) => f.t === "fetch_configure").length;
+  };
+  const configuresBefore = S2 ? await configures() : 0;
   await input("user_message", { queued: true });
   v = await until("the resume", (x) => x.jobs.some((j) => j.kind === "resume" && j.gen === x.session.op_gen && j.done_at) || x.session.state === "error", 5 * 60_000);
   assert.equal(v.session.state, "waking", JSON.stringify(v));
   log(`user_message -> waking -> resume job -> Boat says ${await boatState(box)}`);
+  if (S2) {
+    assert.equal(await configures(), configuresBefore + 1, "the resume put a fetch_configure on the command stream");
+    log("the resume put {t: fetch_configure} on the command stream: a bridge that kept running through the pause answers ready");
+  }
   await input("agent_ready");
   await input("turn_idle", { queued: false });
   v = await view();

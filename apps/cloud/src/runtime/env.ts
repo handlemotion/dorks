@@ -14,4 +14,6 @@ export type RuntimeEnv = Env &
     /** Dorks Teams' base snapshot: CLOUD_BOAT_SNAPSHOT's Boat share code (a var), which any team's Boat key creates sandboxes from. */
     BOAT_BASE_SHARE?: string;
     DEV?: string;
+    /** DEV=1 only: a fake Boat for session boxes (create, pause, resume), so their lifecycle runs locally without real sandboxes. */
+    DEV_SESSION_BOAT_URL?: string;
   };
