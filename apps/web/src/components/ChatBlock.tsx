@@ -1,5 +1,5 @@
 import { SessionImage } from './SessionImage'
-import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
@@ -10,7 +10,9 @@ import { openContextMenu } from '../lib/contextMenu'
 import { HoverActions } from './message-actions/MessageActions'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
 import { VerificationCard } from './VerificationCard'
-import { SenderName } from './Teammates'
+import { PersonAvatar, useTeamView } from './Teammates'
+import { DorkIcon } from './DorkIcon'
+import { useOptionalDorksClient } from '@dorks/client/react'
 import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type ReplyHandlers } from './Reply'
 import { parseReply, quoteText } from '../lib/reply'
 import { ImageLightbox, ImageTrigger, useLightboxImages, type LightboxImage } from './ImageLightbox'
@@ -36,7 +38,10 @@ import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigg
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>
 type UserBlock = Extract<Block, { kind: 'user' }>
-type Entry = { kind: 'user'; block: UserBlock } | { kind: 'agent'; id: string; blocks: AgentBlock[] }
+type CrewBlock = Extract<Block, { kind: 'crew' }>
+/** A message in the chat's thread that is not the agent's work: yours, a teammate's or a coordinator's, or another dork's note. */
+type MessageBlock = UserBlock | CrewBlock
+type Entry = { kind: 'user'; block: UserBlock } | { kind: 'peer'; block: CrewBlock } | { kind: 'agent'; id: string; blocks: AgentBlock[] }
 
 /** Markdown images (`![alt](src)`), the way agents and users put images in a message. */
 const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
@@ -192,12 +197,17 @@ export function AgentMarkdown({ children, className, streaming, fileLinks }: { c
   )
 }
 
-/** User messages and the shown part of the agent's work between them. */
+/** A note another dork left this chat (docs/crew.md): a message in the thread, like a teammate's. */
+const isPeerNote = (block: Block): block is CrewBlock => block.kind === 'crew' && block.note && block.direction === 'in'
+
+/** User messages, other dorks' notes and the shown part of the agent's work between them. */
 function entries(blocks: Block[]): Entry[] {
   const result: Entry[] = []
   for (const block of blocks) {
     if (block.kind === 'user') {
       result.push({ kind: 'user', block })
+    } else if (isPeerNote(block)) {
+      result.push({ kind: 'peer', block })
     } else {
       const last = result.at(-1)
       if (last?.kind === 'agent') last.blocks.push(block)
@@ -216,7 +226,7 @@ function entries(blocks: Block[]): Entry[] {
 function entryKeys(list: Entry[], known: Map<string, string>): string[] {
   const used = new Set<string>()
   return list.map((entry) => {
-    if (entry.kind === 'user') return entry.block.id
+    if (entry.kind !== 'agent') return entry.block.id
     const kept = entry.blocks.map((b) => known.get(b.id)).find((k) => k !== undefined && !used.has(k))
     const key = kept ?? entry.id
     used.add(key)
@@ -887,11 +897,33 @@ function MentionedText({ text }: { text: string }) {
   )
 }
 
-/** One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. */
+/**
+ * One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. Yours sit on the
+ * right on the composer's fill; a teammate's (docs/cloud.md) or a coordinator's (docs/crew.md) sit on the left, outlined, under who
+ * sent them, the way another dork's note does.
+ */
 const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string }) {
+  const { team, identityKnown, isSelf } = useTeamView()
   const { reply: quoted, body } = parseReply(block.text)
   const text = body.replace(IMAGE, '').trim()
   const own = transcriptImages([block], NO_REFS)
+  // Wait for the viewer's identity so their own message cannot flash on the left on a returning transcript. Pending messages and
+  // older unattributed ones have no `by`.
+  const teammate = team && identityKnown && block.by?.name && block.by.name !== 'Owner' && !isSelf(block.by.id) ? block.by : undefined
+  if (block.from || teammate) {
+    return (
+      <OtherMessage id={block.id} at={block.at} text={text} sender={block.from ? <DorkSender dork={block.from} /> : <PersonSender person={teammate!} />}>
+        {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
+        {own.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {own.map((image) => (
+              <ChatImage key={image.id} src={image.src} alt={image.alt} />
+            ))}
+          </div>
+        )}
+      </OtherMessage>
+    )
+  }
   return (
     // A user message gets 12px more air on each side than the transcript's 24px gap, so turns read apart from the agent's work.
     // `pt-10 -mt-7` is that 12px on top plus 28px of paint room for the hover toolbar above the bubble, which the item would
@@ -900,8 +932,6 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
     <MessageScrollerItem messageId={block.id} className="-mt-7 pt-10 pb-3">
       <Message align="end">
         <MessageContent className="items-end">
-          {/* Who sent it, on a team server (docs/cloud.md): nothing for your own messages. */}
-          <SenderName by={block.by} />
           {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
           {own.length > 0 && (
             <div className="flex flex-wrap justify-end gap-2">
@@ -927,12 +957,79 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
   )
 })
 
+/** Another dork's note to this chat (docs/crew.md), as a message from it. */
+const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
+  return <OtherMessage id={block.id} at={block.at} text={block.text.trim()} sender={<DorkSender dork={block.peer} />} />
+})
+
+/**
+ * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined with no fill, under
+ * who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
+ */
+function OtherMessage({ id, at, text, sender, children }: { id: string; at?: number; text: string; sender: ReactNode; children?: ReactNode }) {
+  return (
+    // The same air and toolbar room as your own messages (UserEntry).
+    <MessageScrollerItem messageId={id} className="-mt-7 pt-10 pb-3" data-testid="other-message">
+      <Message>
+        <MessageContent className="items-start gap-1.5">
+          {sender}
+          {children}
+          {text && (
+            <HoverActions className="flex w-fit max-w-[80%] flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
+              <Bubble variant="outline" className="max-w-full">
+                <BubbleContent className="rounded-[10px]! border-border! bg-transparent! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
+                  <MentionedText text={text} />
+                </BubbleContent>
+              </Bubble>
+            </HoverActions>
+          )}
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
+  )
+}
+
+/** A teammate over their message: picture and name. */
+function PersonSender({ person }: { person: { id: string; name: string } }) {
+  return (
+    <span className="inline-flex items-center gap-2 px-0.5 text-sm">
+      <PersonAvatar person={person} />
+      <span className="font-medium text-foreground">{person.name}</span>
+    </span>
+  )
+}
+
+/** Another dork over its message: its mark, its title (a link to its chat) and the repository it works in, when this client knows it. */
+function DorkSender({ dork }: { dork: { id: string; title: string } }) {
+  const store = useOptionalDorksClient()?.dork(dork.id)
+  const repo = useSyncExternalStore(
+    store?.subscribe ?? noSubscribe,
+    () => store?.getSnapshot().data?.repo,
+    () => store?.getSnapshot().data?.repo,
+  )
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2 px-0.5 text-sm">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
+        <DorkIcon state="awake" still size={12} />
+      </span>
+      <span className="inline-flex min-w-0 items-baseline gap-1">
+        <Link to="/dorks" search={{ dork: dork.id }} className="truncate font-medium text-foreground hover:underline">
+          {dork.title}
+        </Link>
+        <span className="shrink-0 text-muted-foreground">· {repo ? `dork in ${repo}` : 'dork'}</span>
+      </span>
+    </span>
+  )
+}
+
+const noSubscribe = () => () => {}
+
 /**
  * The agent's work between two user messages. Redrawn only when one of its blocks changes: while the agent streams, only the newest
  * entry does, however long the transcript.
  */
 const AgentEntry = memo(
-  function AgentEntry({ id, blocks, startAt, nextMessage, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: UserBlock; onOpenSteps?: (keys: string[]) => void }) {
+  function AgentEntry({ id, blocks, startAt, nextMessage, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: MessageBlock; onOpenSteps?: (keys: string[]) => void }) {
     const { parts, durationMs, live } = groupWork(blocks, startAt, nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
     if (!parts.length && !live.length) return null
@@ -1015,13 +1112,15 @@ export function ChatMessages({
     const keyOf = entryKeys(list, keys.current)
     // When the user messages around an agent entry were sent: a work group's time runs from the one before, and the one after, sent
     // while the agent worked, ends the group there.
-    const userAt = (index: number) => {
+    const userAt = (index: number): MessageBlock | undefined => {
       const entry = list[index]
-      return entry?.kind === 'user' ? entry.block : undefined
+      return entry && entry.kind !== 'agent' ? entry.block : undefined
     }
     return list.map((entry, i) =>
       entry.kind === 'user' ? (
         <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
+      ) : entry.kind === 'peer' ? (
+        <PeerEntry key={keyOf[i]} block={entry.block} />
       ) : (
         <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
       ),
@@ -1053,7 +1152,8 @@ function resolveRef(ref: string, imageUrl?: (id: string) => string) {
  */
 function CrewCard({ block }: { block: Extract<Block, { kind: 'crew' }> }) {
   const peer = block.peer.title
-  const title = block.note ? (block.direction === 'in' ? `Note from ${peer}` : `Note to ${peer}`) : block.direction === 'in' ? `Report from ${peer}` : `Reported to ${peer}`
+  // A note received is a message of its own (PeerEntry); one sent stays a line in the agent's work.
+  const title = block.note ? `Note to ${peer}` : block.direction === 'in' ? `Report from ${peer}` : `Reported to ${peer}`
   return (
     <Trace data-crew={block.note ? 'note' : 'report'} className="my-1.5">
       <TraceCollapsible>

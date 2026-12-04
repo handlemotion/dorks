@@ -83,7 +83,7 @@ The Worker enforces roles on every request (`workspaceRole` and `can` in dorks-c
 ### Attribution
 
 A message carries who sent it as `by: {id, name}` (`messageCommand` in dorks-cloud `src/runtime/lifecycle.ts`), and a
-session keeps `created_by`; the web app shows the sender's name over a teammate's bubble and the starter's initials in the sidebar.
+session keeps `created_by`; the web app shows a teammate's message on the left in an outlined bubble under their picture and name and the starter's initials in the sidebar.
 An automation run's messages carry no `by`.
 
 ### Presence
