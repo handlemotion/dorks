@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { waitsOnOwner } from '../lib/chatWork'
 import { Link } from '@tanstack/react-router'
 import { BoxIcon, HammerIcon } from 'lucide-react'
@@ -12,6 +12,7 @@ import { usePending } from '../lib/pending'
 import { workedFor } from '../lib/duration'
 import { CARD_BLEED, STAGE_ICON, useNow } from './ShipCard'
 import { sizeOf, STEP_NAMES } from './builds/format'
+import { AutoHeight } from './AutoHeight'
 
 // Builds in the thread (docs/builds.md), cards on the surface fill like the to-dos and the ship card, told apart by the icon heading
 // them: the machine change an agent submitted (its note, Review and Approve), which becomes the image build it set off once approved,
@@ -103,26 +104,6 @@ function Decide({ buildId, draftId }: { buildId: string; draftId: string }) {
         <Button size="sm" disabled={!draft || pending} onClick={approve}>
           Approve
         </Button>
-      </div>
-    </div>
-  )
-}
-
-/** Eases its height to its content's, so a card that changes what it shows grows or shrinks instead of jumping. */
-function AutoHeight({ children }: { children: ReactNode }) {
-  const inner = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState<number>()
-  useLayoutEffect(() => {
-    const el = inner.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setHeight(el.offsetHeight))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return (
-    <div style={{ height }} className="overflow-hidden transition-[height] duration-300 ease-out motion-reduce:transition-none">
-      <div ref={inner} className="flow-root">
-        {children}
       </div>
     </div>
   )
