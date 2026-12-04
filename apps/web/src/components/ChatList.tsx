@@ -275,7 +275,7 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
 function RowText({ title, starter, working }: { title: string; starter?: Chat['createdBy']; working: boolean }) {
   return (
     <>
-      <span className={`min-w-0 flex-1 truncate ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
+      <span className={`mr-auto min-w-0 truncate ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
       {starter && <PersonAvatar person={starter} size="xs" />}
     </>
   )
