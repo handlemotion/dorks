@@ -138,6 +138,8 @@ dorks-cloud `src/prodlike/`:
 
 Use the verification URL to exercise the change with the browser, HTTP, or another client. The proxy records traffic, and the agent chooses what behavior to check. `verification_finish` records the expected and observed behavior, evidence, and outcome. The card shows the environment, build, migrations and server stages underneath the agent checks. The Worker associates the GitHub check with the committed candidate. Draft runs keep evidence in chat.
 
+A check the agent reports as blocked leaves the run without a verdict: a grey card and a neutral GitHub check, not a failure. It is still not an answer. `verification_start` takes `env` (variables for the candidate's setup, build and server) and `setup` (a command run in its checkout before the build), so the agent can point the candidate at stand-ins it runs with `service_start` and copy in untracked config. When the last run ended blocked or failed and no later run passed, the Stop and PR gates send the agent back once per run to fix what stopped it and run again (`verify.ts` `rerunReason`); it may leave a run blocked only by saying in its answer what is still unverified.
+
 Dorks Teams includes the monthly production-like testing allowance described in [Plans](cloud.md#plans). Telemetry pauses when its allowance is exhausted. An exhausted hosted data allowance blocks provisioning a fresh branch.
 
 The Verification skill covers the startup recipe, data isolation, testing integrations, and how to report a result. Use `dorks verification status [run-id]` to inspect a run or `telemetry_query` with its ID to inspect its traces.

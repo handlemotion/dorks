@@ -52,7 +52,8 @@ function view(run: Run) {
     repo: run.repo,
     branch: run.branch,
     draft: Boolean(run.draft),
-    status: run.state === "blocked" ? "failed" : run.state === "done" ? "done" : "running",
+    // A run that could not start (an error) failed; one the agent finished as blocked is done, with no verdict on the change.
+    status: run.state === "blocked" && report?.error ? "failed" : run.state === "done" || run.state === "blocked" ? "done" : "running",
     verdict: result === "passed" ? "success" : result === "failed" ? "failure" : result === "blocked" ? "neutral" : null,
     error: report?.error,
     observations: report?.observations.length ? report.observations : undefined,
@@ -86,7 +87,8 @@ async function publish(env: RuntimeEnv, run: Run) {
   const title = result === "passed" ? "Verified" : result === "failed" ? "Verification failed" : "Verification blocked";
   const summary = report.error ?? report.observations.map((o) => `- ${o.outcome.toUpperCase()} · ${o.expected}\n  Observed: ${o.observed}\n  Evidence: ${o.evidence}`).join("\n");
   const check = await pendingCheckRun(env, run.org_id, run.repo, run.sha, { externalId: run.id, title, summary });
-  const published = await postCheckRun(env, run.org_id, run.repo, run.sha, { title, summary, conclusion: result === "passed" ? "success" : "failure" }, check.id);
+  const conclusion = result === "passed" ? "success" : result === "failed" ? "failure" : "neutral";
+  const published = await postCheckRun(env, run.org_id, run.repo, run.sha, { title, summary, conclusion }, check.id);
   run.check_url = published.url;
   await env.DB.prepare("update candidate_verifications set check_url = ? where id = ?").bind(published.url, run.id).run();
 }

@@ -51,7 +51,7 @@ function hull(pts: Pt[]): Pt[] {
 
 const d = (pts: Pt[]) => 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + 'Z'
 
-type Tone = 'blue' | 'green' | 'red' | 'white'
+type Tone = 'blue' | 'green' | 'red' | 'gray' | 'white'
 
 /** The fill of finished floors: blue while the run goes, the verdict's colour once it is compared. Both themes. */
 const TONES: Record<Tone, string> = {
@@ -60,12 +60,15 @@ const TONES: Record<Tone, string> = {
     '[--sc-top:var(--color-emerald-200)] [--sc-a:var(--color-emerald-500)] [--sc-b:var(--color-emerald-400)] [--sc-edge:var(--color-emerald-600)] [--sc-wash:var(--color-emerald-500)] dark:[--sc-top:var(--color-emerald-300)] dark:[--sc-a:var(--color-emerald-700)] dark:[--sc-b:var(--color-emerald-600)] dark:[--sc-edge:var(--color-emerald-300)]',
   /** White floors with green edges, for the graphic on a green fill (Settings › Verification's card). One look in both themes. */
   white: '[--sc-top:var(--color-white)] [--sc-a:var(--color-emerald-50)] [--sc-b:var(--color-emerald-100)] [--sc-edge:var(--color-emerald-700)]',
+  /** A run the agent finished as blocked: no verdict on the change, so neither green nor red. */
+  gray: '[--sc-top:var(--color-neutral-200)] [--sc-a:var(--color-neutral-400)] [--sc-b:var(--color-neutral-300)] [--sc-edge:var(--color-neutral-500)] [--sc-wash:var(--color-neutral-400)] dark:[--sc-top:var(--color-neutral-400)] dark:[--sc-a:var(--color-neutral-600)] dark:[--sc-b:var(--color-neutral-500)] dark:[--sc-edge:var(--color-neutral-300)]',
   red: '[--sc-top:var(--color-red-200)] [--sc-a:var(--color-red-500)] [--sc-b:var(--color-red-400)] [--sc-edge:var(--color-red-600)] [--sc-wash:var(--color-red-500)] dark:[--sc-top:var(--color-red-300)] dark:[--sc-a:var(--color-red-700)] dark:[--sc-b:var(--color-red-600)] dark:[--sc-edge:var(--color-red-300)]',
 }
 
 export function toneOf(run: VerificationRun): Tone {
   if (run.status === 'failed' || run.verdict === 'failure') return 'red'
   if (run.status === 'done' && run.verdict === 'success') return 'green'
+  if (run.status === 'done' && run.verdict === 'neutral') return 'gray'
   return 'blue'
 }
 

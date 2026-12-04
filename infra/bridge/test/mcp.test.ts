@@ -5,7 +5,8 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { claudeMcpConfig, userMcpServers } from "../src/hooks";
-import { McpServer } from "../src/mcp";
+import { candidateExtras, McpServer } from "../src/mcp";
+import { endedRun } from "../src/previews";
 import { McpOAuthProxy } from "../src/mcp-proxy";
 import { RpcError } from "../src/rpc";
 import { builtCli, closeBridges, fakeBridge, fakeView, tmp } from "./helpers";
@@ -343,5 +344,33 @@ describe("OAuth MCP proxy", () => {
     const { config, env } = userMcpServers([{ name: "omni", transport: "http", url: "https://omni.example/mcp", headers: { "x-key": "k" }, oauth: true }], () => "http://127.0.0.1:1/secret/omni");
     expect(config.omni).toEqual({ type: "http", url: "${DORKS_MCP_0_URL}" });
     expect(env).toEqual({ DORKS_MCP_0_URL: "http://127.0.0.1:1/secret/omni" });
+  });
+});
+
+describe("candidate verification", () => {
+  it("takes env and setup for the candidate's startup recipe, checked", () => {
+    expect(candidateExtras({})).toEqual({});
+    expect(candidateExtras({ env: { S2_URL: "http://127.0.0.1:8796" }, setup: "cp /tmp/rig/dev.vars apps/cloud/.dev.vars" })).toEqual({
+      env: { S2_URL: "http://127.0.0.1:8796" },
+      setup: "cp /tmp/rig/dev.vars apps/cloud/.dev.vars",
+    });
+    expect(() => candidateExtras({ env: { "BAD NAME": "x" } })).toThrow(/variable name/);
+    expect(() => candidateExtras({ env: { PORT: 3000 } })).toThrow(/string value/);
+    expect(() => candidateExtras({ env: ["A=1"] })).toThrow(/object/);
+    expect(() => candidateExtras({ setup: "  " })).toThrow(/shell command/);
+  });
+
+  it("reads how a run ended: a pass, a failed check, a blocked check, a run that could not start", () => {
+    const run = { id: "r", headSha: "a".repeat(40), steps: [], status: "done" as const, startedAt: 0 };
+    const check = (outcome: "passed" | "failed" | "blocked", observed: string) => ({ expected: "It works", observed, evidence: "GET /", outcome });
+    expect(endedRun({ ...run, verdict: "success", observations: [check("passed", "ok")] })).toEqual({ id: "r", outcome: "passed" });
+    expect(endedRun({ ...run, verdict: "failure", observations: [check("passed", "ok"), check("failed", "It answered 500.")] }, "/w/acme/demo")).toEqual({
+      id: "r",
+      outcome: "failed",
+      reason: "It answered 500.",
+      repo: "/w/acme/demo",
+    });
+    expect(endedRun({ ...run, verdict: "neutral", observations: [check("blocked", "No S2  streams\nhere.")] })).toMatchObject({ outcome: "blocked", reason: "No S2 streams here." });
+    expect(endedRun({ ...run, status: "failed", verdict: "neutral", error: "The candidate could not start." })).toMatchObject({ outcome: "blocked", reason: "The candidate could not start." });
   });
 });

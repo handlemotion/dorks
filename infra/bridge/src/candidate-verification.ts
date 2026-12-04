@@ -18,23 +18,25 @@ type Started = {
 };
 
 const COMMAND_TIMEOUT = 4 * 60_000;
+/** What the agent adds to a run's startup recipe: variables for the candidate's process and a command run in its checkout before the build. */
+export type CandidateExtras = { env?: Record<string, string>; setup?: string };
 const SYSTEM_ENV = ["PATH", "LANG", "LC_ALL", "TERM", "TZ", "USER", "LOGNAME"];
 
 export class CandidateVerification {
   private run: ActiveRun | undefined;
   private busy = false;
 
-  async start(dir: string, build: BuildContext | null, service: string | undefined, call: Call, requireMaskedData = false) {
+  async start(dir: string, build: BuildContext | null, service: string | undefined, call: Call, requireMaskedData = false, extras: CandidateExtras = {}) {
     if (this.busy || this.run) throw new PlanError("Finish or cancel the current verification before starting another.");
     this.busy = true;
     try {
-      return await this.boot(dir, build, service, call, requireMaskedData);
+      return await this.boot(dir, build, service, call, requireMaskedData, extras);
     } finally {
       this.busy = false;
     }
   }
 
-  private async boot(dir: string, build: BuildContext | null, service: string | undefined, call: Call, requireMaskedData = false) {
+  private async boot(dir: string, build: BuildContext | null, service: string | undefined, call: Call, requireMaskedData: boolean, extras: CandidateExtras) {
     const git = new BoxGit(process.env);
     const repo = (await git.read(["rev-parse", "--show-toplevel"], dir))?.trim();
     if (!repo) throw new PlanError("Start verification from a Git checkout.");
@@ -45,7 +47,7 @@ export class CandidateVerification {
     const origin = await git.origin(repo);
     const branch = (await git.read(["symbolic-ref", "--quiet", "--short", "HEAD"], repo))?.trim();
     const started = (await call({ action: "start", sha, draft, repo: origin, branch, requireMaskedData })) as Started;
-    const run = new ActiveRun(repo, tree, started, call);
+    const run = new ActiveRun(repo, tree, started, call, extras);
     this.run = run;
     try {
       const result = await run.boot(git, sha, draft, build, service, origin);
@@ -89,7 +91,7 @@ export class CandidateVerification {
   }
 
   async shutdown() {
-    await this.run?.abort("The agent session ended.").catch(() => {});
+    await this.run?.abort("The agent session ended.", true).catch(() => {});
     this.run = undefined;
   }
 
@@ -116,6 +118,7 @@ class ActiveRun {
     private tree: string,
     private started: Started,
     private call: Call,
+    private extras: CandidateExtras = {},
   ) {
     this.id = started.runId;
   }
@@ -136,7 +139,8 @@ class ActiveRun {
     await this.stage(0, "passed", data);
     await this.stage(1, "running");
     if (plan.setup) await runVerificationCommand(plan.setup, source, env, COMMAND_TIMEOUT, () => {});
-    await this.stage(1, "passed", plan.setup ? undefined : "Candidate source");
+    if (this.extras.setup) await runVerificationCommand(this.extras.setup, source, env, COMMAND_TIMEOUT, () => {});
+    await this.stage(1, "passed", plan.setup || this.extras.setup ? undefined : "Candidate source");
     await this.stage(2, "running");
     for (const command of [plan.migrate, plan.seed]) {
       if (command) await runVerificationCommand(command, source, env, COMMAND_TIMEOUT, () => {});
@@ -162,6 +166,7 @@ class ActiveRun {
     const { database, telemetry } = this.started;
     return {
       ...env,
+      ...this.extras.env,
       HOME: this.root,
       TMPDIR: this.root,
       ...(database ? { [database.envVar]: database.url } : {}),
@@ -193,7 +198,9 @@ class ActiveRun {
       if (passed && this.source && (await workingTree({ env: process.env, workDir: this.source, runAs: null }, this.source)) !== this.tree)
         throw new PlanError("The candidate source changed while it was running. Cancel it and verify a fresh snapshot.");
       const reported = observations.map((o, index) => (index === 0 && this.requests ? { ...o, evidence: `${o.evidence} · Recorded ${this.requests} HTTP requests`.slice(0, 500) } : o));
-      this.steps[4] = { label: candidateVerificationStages[4], state: passed ? "passed" : "failed", detail: `${observations.length} ${observations.length === 1 ? "check" : "checks"}` };
+      // A blocked check is not a failure of the change: the step is left undecided, and only a failed check marks it failed.
+      const state = passed ? "passed" : observations.some((o) => o.outcome === "failed") ? "failed" : "skipped";
+      this.steps[4] = { label: candidateVerificationStages[4], state, detail: `${observations.length} ${observations.length === 1 ? "check" : "checks"}` };
       this.report = { action: "finish", runId: this.id, steps: this.steps, requests: this.requests, observations: reported, repoDir: this.repo, tree: this.tree };
     }
     await this.stop();
@@ -212,11 +219,11 @@ class ActiveRun {
     this.timer.unref();
   }
 
-  async abort(error: string) {
+  async abort(error: string, sessionEnded = false) {
     const active = this.steps.find((step) => step.state === "running");
     if (active) active.state = "failed";
     await this.stop();
-    await this.call({ action: "abort", runId: this.id, error, steps: this.steps });
+    await this.call({ action: "abort", runId: this.id, error, steps: this.steps, repoDir: this.repo, ...(sessionEnded ? { sessionEnded } : {}) });
   }
 
   private stop() {

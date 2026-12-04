@@ -11,7 +11,7 @@ import { brevityReason } from "./guidance";
 import { errTag, type Log } from "./redact";
 import type { RpcMethods } from "./rpc";
 import type { Identity } from "./runas";
-import { commitTree, liveTestReason, treeFiles, treeState, type LiveChecks, type ServiceSummary, type Trees } from "./verify";
+import { commitTree, liveTestReason, rerunReason, treeFiles, treeState, type LiveChecks, type ServiceSummary, type Trees } from "./verify";
 import { scanWork, type BranchPrStatus, type Finding } from "./work-scan";
 import { PushGuard } from "./push-guard";
 import type { SecretInputs } from "./inputs";
@@ -253,7 +253,7 @@ export class HookService {
     const present = new Set(found.map(conditionKey));
     const fresh = found.filter((f) => !raised.has(conditionKey(f)));
     this.saveRaised(session, [...raised].filter((k) => present.has(k)).concat(fresh.map(conditionKey)));
-    const verify = await verifying;
+    const verify = [await verifying, this.rerun("stop")].filter(Boolean).join("\n\n") || null;
     const old = await stale;
     // A live-test reason already asks for a screenshot when one is missing; the preview link it does not ask for, so that still goes along.
     const shots = old.length ? staleReason(old.length) : await this.unshown(trees, turnFiles, changedAt, finalMessage, !!verify);
@@ -306,6 +306,19 @@ export class HookService {
     if (out.ok || out.asked) return null;
     this.d.log(`hook ${at}: live test needed (${out.tier})`);
     return liveTestReason(at, out, this.d.services?.() ?? [], prodLike);
+  }
+
+  /**
+   * The last candidate verification ended blocked or failed and no later run passed: what to tell the agent, once per run. `repo`: only a
+   * run of that checkout (the PR gate's).
+   */
+  private rerun(at: "stop" | "pr", repo?: string): string | null {
+    const live = this.d.live;
+    if (!live || this.d.skipVerify?.()) return null;
+    const run = live.unresolvedRun(repo);
+    if (!run) return null;
+    this.d.log(`hook ${at}: verification ${run.id} ended ${run.outcome}, asking for another run`);
+    return rerunReason(at, run);
   }
 
   /** The files this turn changed, relative to the work directory; none when the turn's starting trees are missing. */
@@ -365,7 +378,8 @@ export class HookService {
     const dir = await this.repoAt(cwd);
     if (!dir) return null;
     const trees = await treeState(this.git());
-    return trees.has(dir) ? this.liveTest("pr", trees, [dir]) : null;
+    const untested = trees.has(dir) ? await this.liveTest("pr", trees, [dir]) : null;
+    return [untested, this.rerun("pr", dir)].filter(Boolean).join("\n\n") || null;
   }
 
   private async preToolUse(input: HookInput): Promise<HookOutput> {
