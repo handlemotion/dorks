@@ -214,7 +214,15 @@ const demoBlocks: Block[] = [
   { kind: 'user', id: 'u3', text: 'Also check the dispatch order after a reconnect.', at: Date.now() - 10 * 60_000 },
   { kind: 'assistant', id: 'a2a', text: 'Got it: I’ll check the dispatch order after a reconnect too, once the tests are running.', streaming: false, at: Date.now() - 9.5 * 60_000 },
   // Another thread's note (docs/crew.md): a message from it on the left, like a teammate's.
-  { kind: 'crew', id: 'cn1', direction: 'in', peer: { id: 'demo-api', title: 'api' }, note: true, text: 'Heads up: /invoices pages by cursor since #77. Offset paging goes away Friday.', at: Date.now() - 9.2 * 60_000 },
+  {
+    kind: 'crew',
+    id: 'cn1',
+    direction: 'in',
+    peer: { id: 'demo-api', title: 'api' },
+    note: true,
+    text: 'Heads up: /invoices pages by cursor since #77. Offset paging goes away Friday.',
+    at: Date.now() - 9.2 * 60_000,
+  },
   { kind: 'assistant', id: 'acn1', text: 'Thanks. Search pages by cursor now too, so nothing here depends on offsets.', streaming: false, at: Date.now() - 9 * 60_000 },
   // Subagents: one done, two running (one in the background, each with a call of its own running).
   {

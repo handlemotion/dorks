@@ -1002,7 +1002,11 @@ function PersonSender({ person }: { person: { id: string; name: string } }) {
 /** Another dork over its message: its mark, its title (a link to its chat) and the repository it works in, when this client knows it. */
 function DorkSender({ dork }: { dork: { id: string; title: string } }) {
   const store = useOptionalDorksClient()?.dork(dork.id)
-  const repo = useSyncExternalStore(store?.subscribe ?? noSubscribe, () => store?.getSnapshot().data?.repo, () => store?.getSnapshot().data?.repo)
+  const repo = useSyncExternalStore(
+    store?.subscribe ?? noSubscribe,
+    () => store?.getSnapshot().data?.repo,
+    () => store?.getSnapshot().data?.repo,
+  )
   return (
     <span className="inline-flex min-w-0 items-center gap-2 px-0.5 text-sm">
       <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
