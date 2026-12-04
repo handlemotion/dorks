@@ -1,5 +1,35 @@
 # @dorks/desktop
 
+## 0.37.0
+
+### Minor Changes
+
+- [#676](https://github.com/handlemotion/dorks/pull/676) [`10e321f`](https://github.com/handlemotion/dorks/commit/10e321f1ac86fcbde2fddb796c529832462318cb) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Builds now notice when a merged pull request changes a lockfile or toolchain file and rebuild their image by themselves (at most once a day), so new sessions and verification start without installing what changed. Turn it off per build with "Rebuild when setup files change".
+
+- [#672](https://github.com/handlemotion/dorks/pull/672) [`013f51e`](https://github.com/handlemotion/dorks/commit/013f51e59e6a4f7af8a3ec08b37a70f85b919f55) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The chat card shows the agent’s live verification checklist, with startup progress below it. Pull requests show the verification for their current commit and flag results from older commits.
+
+### Patch Changes
+
+- [#685](https://github.com/handlemotion/dorks/pull/685) [`6ce3fc3`](https://github.com/handlemotion/dorks/commit/6ce3fc34a1777f672dd5a29097f0539504705abe) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - `/btw` works while the agent is working: the side chat branches from the conversation so far and answers while the main turn keeps running.
+
+- [#687](https://github.com/handlemotion/dorks/pull/687) [`c2e727b`](https://github.com/handlemotion/dorks/commit/c2e727b38733c20d4b9fcf95abb6e978911255a4) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Shorten the built-in verification and production-like data skills and remove guidance for an unavailable traffic replay tool.
+
+- [#679](https://github.com/handlemotion/dorks/pull/679) [`51958a4`](https://github.com/handlemotion/dorks/commit/51958a499fc3d352fa7ca8e3aeee3ce9f37a5b4b) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Image builds check for secrets much faster: the check no longer reads the machine's disk several times over through the sandbox's own mounts.
+
+- [#689](https://github.com/handlemotion/dorks/pull/689) [`558401e`](https://github.com/handlemotion/dorks/commit/558401e96472fdf5b889f523df2104f791d9f733) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - An idle session's mark is grey again, so yellow only marks a session that needs your answer, on desktop and iPhone.
+
+- [#677](https://github.com/handlemotion/dorks/pull/677) [`fe70508`](https://github.com/handlemotion/dorks/commit/fe70508f6acaed5129151452a0b4de2da10b120d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - A machine change in the chat now shows what it does to services, repositories, Verification, variables and size, not only the setup script. Approving one eases the card into its build instead of jumping.
+
+- [#684](https://github.com/handlemotion/dorks/pull/684) [`d32b8c6`](https://github.com/handlemotion/dorks/commit/d32b8c6e2d7084622e74c7bfb9bd8de7719e86ba) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The live-test check before a PR judges only the branch's own changes when it starts from a newer main, not the commits main gained from other merged PRs.
+
+- [#683](https://github.com/handlemotion/dorks/pull/683) [`d425f5c`](https://github.com/handlemotion/dorks/commit/d425f5c25148501dea90bdc2e5fb327332a7be00) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Following a pull request no longer times out when GitHub is slow right after the PR opens, and a refused follow says why.
+
+- [#681](https://github.com/handlemotion/dorks/pull/681) [`c784b5f`](https://github.com/handlemotion/dorks/commit/c784b5f480ab2c5876d7bac94e5cf638b92513ed) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - When you send a message while the agent works, the agent's last message before it stays visible under “Worked for” instead of folding away with the work.
+
+- [#686](https://github.com/handlemotion/dorks/pull/686) [`f8f9475`](https://github.com/handlemotion/dorks/commit/f8f9475f93a85facad7c5a76cb630f781198ecbc) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Stop now also ends commands a Claude session left running in the background, so a finished command no longer starts the agent again after you stopped it.
+
+- [#675](https://github.com/handlemotion/dorks/pull/675) [`3f5150d`](https://github.com/handlemotion/dorks/commit/3f5150d47d07255ad06d92566783d286f34f351d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Make Chat details wider by default and align the sidebar’s new-session plus with the Mark done check.
+
 ## 0.36.0
 
 ### Minor Changes

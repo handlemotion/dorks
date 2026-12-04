@@ -1,5 +1,13 @@
 # @dorks/mobile
 
+## 0.1.4
+
+### Patch Changes
+
+- [#678](https://github.com/handlemotion/dorks/pull/678) [`68e34a6`](https://github.com/handlemotion/dorks/commit/68e34a6701710f61b0ca801e4fb5dac47da2511a) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Chats on iPhone use the home page's composer and the system back button, with New tab beside the title. Threads fill the screen with phone-sized margins, the build picker matches the model picker, and dictation moves to the keyboard's own.
+
+- [#682](https://github.com/handlemotion/dorks/pull/682) [`ebfe9d7`](https://github.com/handlemotion/dorks/commit/ebfe9d72dfa6e016ebd476c14f216d722e929f08) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The iPhone home page opens again when a chat has no repository, instead of failing to render.
+
 ## 0.1.3
 
 ### Patch Changes
