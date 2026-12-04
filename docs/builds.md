@@ -73,29 +73,9 @@ branch, without a pull request, are not seen.
 
 ## API
 
-Under `/v1/orgs/:org/api` on the Worker; members read, owners and admins change. Wire types: `BuildView`, `RunView`, `DraftView`
-(`packages/shared/src/builds.ts`). A `BuildView` carries plain variable values only; a secret is a name and flags.
+Use the [Worker routes](../apps/cloud/src/runtime/buildRoutes.ts) and [shared schemas](../packages/shared/src/builds.ts). Build variables expose secret names and flags only. Draft approval checks the revision the owner reviewed so a changed draft cannot be approved by a stale screen.
 
-| Method and path | Body / query | Result |
-|---|---|---|
-| `GET /builds` | | `BuildView[]` |
-| `POST /builds` | `{name, machineType?, setupScript?, repos?, services?}` | `201 {id}`, approved |
-| `GET /builds/:id` | | `BuildView` |
-| `PATCH /builds/:id` | any of `{name, machineType, setupScript, repos, services, previewEnv, autoRefresh}` | `{}`; a spec change is approved with it. `autoRefresh` is outside the spec ([drift](#drift)) |
-| `DELETE /builds/:id` | | `{}` |
-| `PUT /builds/:id/default` | `{default?: false}` | `{}`: the build new sessions start on (`defaultBuildId` in settings). Needs an image |
-| `PUT /builds/:id/vars/:name` | `{value?, secret?, buildTime?}` | `{}`; `value` omitted keeps the stored one. Secret values are write-only |
-| `DELETE /builds/:id/vars/:name` | | `{}` |
-| `POST /builds/:id/runs` | `{kind: "image"\|"trial"}` | `202 RunView`. `conflict` while this build has a run; `not_configured` without Boat or a base snapshot, or when a value needed while building is missing |
-| `GET /builds/:id/runs` | | `RunView[]`, newest first |
-| `GET /builds/:id/runs/:runId/log` | `?after=<byte offset>` | `{text, next, done, run}` from the stored, redacted log |
-| `POST /builds/:id/runs/:runId/cancel` | | `{}`: kills the setup and deletes the sandbox |
-| `POST /builds/:id/drafts/:draftId/approve` | `{reviewed, run?: boolean}` (`reviewed`: the draft's `updatedAt` as seen) | `{run, missing}`: the draft becomes the build; an image run starts unless `run: false` or a build-time value is `missing`. `conflict` if the draft changed since `reviewed` |
-| `POST /builds/:id/drafts/:draftId/reject` | `{reason?}` | `{}` |
-
-`POST /api/dorks` takes `buildId` (default: the org's default build once it has an image) and `setup`. A build with no image is refused
-unless `setup: true`; a setup session needs `buildId` and may omit `repo` (dorks-cloud `src/runtime/engine.ts`). The box is created
-`from` the session's build image at the build's size; rebuilding never touches existing boxes.
+Setup sessions can start on a build without an image. Ordinary sessions wait for a ready image. Rebuilding leaves existing boxes alone.
 
 ## Agent tooling
 

@@ -29,6 +29,16 @@ export default defineConfig({
     overrides: [
       // Report inherited Worker complexity during the migration. The existing limit still applies throughout the rest of the workspace.
       { files: ["apps/cloud/**"], rules: { complexity: "warn" } },
+      {
+        files: ["apps/web/src/effect/**/*.ts", "apps/web/src/effect/**/*.tsx"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            { patterns: [{ group: ["react", "react-dom", "react/**", "react-dom/**"], message: "Use Effect UI here. React owns the adapters in EffectIsland.tsx and lazyIsland.tsx." }] },
+          ],
+        },
+      },
+      { files: ["apps/web/src/effect/EffectIsland.tsx", "apps/web/src/effect/lazyIsland.tsx"], rules: { "no-restricted-imports": "off" } },
       // React Native has no Tailwind; the shadcn files stay as published.
       { files: ["apps/mobile/**", "packages/ui/src/components/ui/**"], rules: { "shadcn/no-unknown-classes": "off" } },
       // The site's copy of the Stageshow kit (its own plain CSS, as published); the feature pictures on it style themselves with fs-* in features.css.

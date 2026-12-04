@@ -32,11 +32,6 @@ After the replacement, scan every remaining text value. Any of these is a findin
 - a JWT (`eyJ….….…`), a `Bearer …` value, a known key prefix (`sk_live_`, `ghp_`, `xoxb-`, `AKIA`)
 - a long run of mixed letters and digits (20 or more): a token or a session id
 
-```sh
-# A quick scan of a text export; any output is a finding
-grep -EnoI '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.|sk_live_|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}' /tmp/export.csv | cut -c1-40 | head
-```
-
 Allow `@example.com`, `@example.org` and `@test` addresses only when you wrote them in step 2.
 
 ## 4. Load it, then check the database

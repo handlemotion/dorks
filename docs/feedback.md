@@ -13,16 +13,8 @@ The bridge forwards the call as the op `feedback`. It also serves the **`send-fe
 
 ## The report
 
-`kind` (`setup`, `hook`, `tool`, `bug`, `mismatch`, `suggestion`, `user`), `title` and `summary` are required; `expected`, `actual`,
-`steps`, `userWords` (the user's words, for `user`), `suggestion`, `impact` (`blocking`, `workaround`, `minor`) and `context` are
-optional. The issue has the labels `feedback` and `feedback:<kind>` and a footer that says which kind of agent sent it (provider,
-model, mode), never the repository the session works in: it may be private.
+The [shared tool schema](../packages/shared/src/feedback.ts) defines the report. Feedback goes to a public issue. Its authoring context can name the provider, model and mode, while the repository the session works in may be private.
 
 ## Rules the Worker enforces
 
-- Every text field is scrubbed before it leaves: the org's secret values and well-known token shapes. The issue is public.
-- At most 5 reports an hour per session (`runtime_feedback`; `rate_limited` with the wait).
-- Filed as the Dorks GitHub App (`dorks-agents[bot]`) with a token narrowed to the Dorks repository and `issues: write`, whichever
-  org's agent sent it; when the App cannot reach that repository, `not_configured`.
-- The Worker variable `DORKS_FEEDBACK_REPO` names another repository (development: a scratch repository, so testing files nothing in
-  the real one).
+The [Worker](../apps/cloud/src/runtime/feedback.ts) scrubs and rate-limits reports. When exercising the filing path, set `DORKS_FEEDBACK_REPO` to a scratch repository.

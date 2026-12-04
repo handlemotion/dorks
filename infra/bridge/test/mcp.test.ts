@@ -65,6 +65,22 @@ describe("MCP protocol", () => {
     expect((await rpc(server(), "resources/list")).result.resources[0]).toMatchObject({ uri: entry.uri, name: "machine-setup" });
   });
 
+  it("serves every skill file linked from its resources", async () => {
+    const meta = { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } };
+    const s = server();
+    const { skills } = (await rpc(s, "skills/list", meta)).result as { skills: { resources: { uri: string }[] }[] };
+
+    for (const { resources } of skills) {
+      for (const { uri } of resources) {
+        const { text } = (await rpc(s, "resources/read", { ...meta, uri })).result.contents[0] as { text: string };
+        const links = Array.from(text.matchAll(/\bskill:\/\/[\w-]+\/[\w./-]+\.md\b|\]\((references\/[\w./-]+\.md)\)/g), ([link, path]) => (path ? new URL(path, uri).href : link));
+        for (const link of links) {
+          expect((await rpc(s, "resources/read", { ...meta, uri: link })).result?.contents[0].uri, `${uri} → ${link}`).toBe(link);
+        }
+      }
+    }
+  });
+
   it("rejects malformed input with a JSON-RPC error", async () => {
     expect(((await server().handle("{not json")) as any).error.code).toBe(-32700);
     expect(((await server().handle("[1]")) as any).error.code).toBe(-32600);
