@@ -148,10 +148,29 @@ const authorizeMember = async (c: Context<GEnv>) => {
   return c.json({ url: await memberOAuthUrl(env, state) });
 };
 
+/** {code, state} -> {account}: the desktop app finishes the member authorization GitHub sent back to it (see memberCallback). */
+const finishAuthorizeMember = async (c: Context<GEnv>) => {
+  const env = genv(c);
+  const userId = c.get("userId");
+  const body = (await c.req.json().catch(() => ({}))) as { code?: unknown; state?: unknown };
+  if (typeof body.code !== "string" || !body.code || typeof body.state !== "string" || !body.state) return fail(400, "invalid", "Expected {code, state}");
+  const who = await readState(env, body.state);
+  if (!who?.member) return fail(400, "expired", "This GitHub authorization expired. Start again from Settings.");
+  if (who.userId !== userId || (await personalOwner(env, who.orgId)) !== userId) return fail(403, "forbidden", "This GitHub authorization was started by another Dorks account.");
+  c.header("Cache-Control", "no-store");
+  try {
+    return c.json({ account: await finishMember(c, who, body.state, body.code) });
+  } catch (e) {
+    if (e instanceof GithubAppError) return fail(502, "github_error", e.message);
+    throw e;
+  }
+};
+
 for (const base of ["/v1/orgs/:orgId/github", "/v1/orgs/:orgId/api/github"]) {
   githubRoutes.get(base, session, member, connection);
   githubRoutes.post(`${base}/install`, session, member, admin, install);
   githubRoutes.post(`${base}/authorize`, session, member, authorizeMember);
+  githubRoutes.post(`${base}/authorize/finish`, session, member, finishAuthorizeMember);
 }
 
 githubRoutes.delete("/v1/orgs/:orgId/github/installations/:id", session, member, admin, async (c) => {
@@ -185,21 +204,42 @@ const back = (returnTo: string, result: "connected" | "error", account?: string)
 };
 const backLink = (returnTo: string | undefined) => (returnTo ? { href: back(returnTo, "error"), label: "Back to Dorks" } : undefined);
 
+/** Redeems a member's authorization code (state signed by `authorizeMember`) and saves the grant in their personal workspace. */
+async function finishMember(c: Context<GEnv>, who: { orgId: string; userId: string }, state: string, code: string) {
+  const env = genv(c);
+  const account = await saveMemberGrant(env, who.orgId, who.userId, code, await memberVerifier(env, state));
+  const reload = reloadGithubIdentity(env, who.orgId, who.userId).catch(() => console.error("github: could not reload session identities"));
+  try {
+    c.executionCtx.waitUntil(reload);
+  } catch {
+    void reload; // no execution context (tests): it runs on its own
+  }
+  return account;
+}
+
+/**
+ * GitHub's way back from a member's authorization. The desktop app (returnTo `dorks://github`) is signed in to Dorks but this browser
+ * usually is not, so the page hands the code and state to the app (`dorks://github?…&code&state`), which finishes with its own session
+ * (`authorize/finish`): only the member who started it can redeem it. A web page finishes here, with this browser's Dorks session.
+ */
 async function memberCallback(c: Context<GEnv>, who: { orgId: string; userId: string; returnTo?: string }, state: string, code: string | undefined) {
   const env = genv(c);
   const link = backLink(who.returnTo);
+  if (!code) return page(400, "GitHub authorization canceled", "You can start again from Settings.", link);
+  if (who.returnTo?.startsWith("dorks:")) {
+    const to = new URL(who.returnTo);
+    to.searchParams.set("code", code);
+    to.searchParams.set("state", state);
+    return page(200, "Finish in Dorks", "Dorks finishes connecting your GitHub account. Dorks didn’t open? Use the button below.", { href: to.href, label: "Open Dorks", open: true });
+  }
   const browser = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (browser?.user.id !== who.userId || (await personalOwner(env, who.orgId)) !== who.userId)
     return page(403, "Sign in to Dorks", "Sign in to your Dorks account in this browser, then start GitHub authorization again from Settings.", link);
-  if (!code) return page(400, "GitHub authorization canceled", "You can start again from Settings.", link);
   try {
-    const account = await saveMemberGrant(env, who.orgId, who.userId, code, await memberVerifier(env, state));
-    c.executionCtx.waitUntil(reloadGithubIdentity(env, who.orgId, who.userId).catch(() => console.error("github: could not reload session identities")));
+    const account = await finishMember(c, who, state, code);
     const message = `Your sessions can now commit and open pull requests as @${account}.`;
     if (!who.returnTo) return page(200, "GitHub account connected", message);
-    const to = back(who.returnTo, "connected", account);
-    if (who.returnTo.startsWith("dorks:")) return page(200, "GitHub account connected", message, { href: to, label: "Open Dorks", open: true });
-    return c.redirect(to, 302);
+    return c.redirect(back(who.returnTo, "connected", account), 302);
   } catch (e) {
     if (e instanceof GithubAppError) return page(502, "GitHub authorization failed", e.message, link);
     throw e;

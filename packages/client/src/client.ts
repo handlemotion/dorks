@@ -972,6 +972,13 @@ export class DorksClient {
     /** A cloud org: GitHub's page to install the Dorks Agents app (or add repositories to it); its round trip ends at `returnTo`. */
     githubInstallUrl: async (returnTo: string) => (await this.api.githubInstallUrl(returnTo)).url,
     githubAuthorizeUrl: async (returnTo: string) => (await this.api.githubAuthorizeUrl(returnTo)).url,
+    /** Finishes authorizing the member's own GitHub account from the code GitHub sent back to the desktop app; returns its login. */
+    finishGithubAuthorization: async (code: string, state: string) => {
+      const { account } = await this.api.finishGithubAuthorization(code, state);
+      this.invalidate("github-connection");
+      this.invalidate("settings");
+      return account;
+    },
     cancelDevinSignIn: (account?: AccountScope) => this.api.cancelDevinSignIn(account),
     signInDevin: async (account?: AccountScope) => ({ state: "signing_in" as const, remote: true, ...(await this.api.signInDevin(account)) }),
     finishDevinSignIn: async (url: string, account?: AccountScope) => {

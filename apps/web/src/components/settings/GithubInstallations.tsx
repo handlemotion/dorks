@@ -1,7 +1,7 @@
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { openExternal } from '../../lib/desktop'
-import { authorizeGithub, connectGithub, useCloudGithub } from '../../lib/githubApp'
+import { authorizeGithub, connectGithub, useCloudGithub, useFinishGithubAuthorization } from '../../lib/githubApp'
 import { usePending } from '../../lib/pending'
 import { OwnerAvatar } from '../RepoAvatar'
 import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSkeletonGroup } from './kit'
@@ -14,6 +14,7 @@ export function GithubInstallations() {
   const github = useCloudGithub()
   const { actions } = useDorksClient()
   const { run, pending } = usePending()
+  useFinishGithubAuthorization(actions, !!github)
   if (!github)
     return (
       <SettingsSection title="GitHub installations">
