@@ -143,6 +143,27 @@ try {
   assert.equal((await call("GET", `/v1/orgs/${org}/api/github`, { token: alice })).body.memberAccount, "ada");
   check("a member's GitHub authorization, started from a team, is saved in their personal workspace and shown in both");
 
+  // 5. An app that finishes on its own (handoff=1): the callback hands GitHub's code back unredeemed, and only the member who
+  // started the install can finish it, which links the installation and makes the same authorization their own GitHub account.
+  const carol = await signUp("carol");
+  const carolTeam = (await call("POST", "/api/auth/organization/create", { token: carol.token, body: { name: "Carol", slug: `carol-${crypto.randomUUID().slice(0, 8)}` } })).body.id;
+  const { body: inst5 } = await call("POST", `/v1/orgs/${carolTeam}/api/github/install`, { token: carol.token, body: { returnTo: "dorks://github?from=new&handoff=1" } });
+  const p5 = await browse(inst5.url);
+  const a5 = await browse(`${GH}/apps/dorks-agents/installations`, { state: hidden(p5.html, "state"), repo: "acme/api" });
+  assert.match(hidden(a5.html, "challenge"), /^[A-Za-z0-9_-]{43}$/, "the install's authorization is PKCE-bound");
+  const d5 = await browse(`${GH}/login/oauth/authorize`, { state: hidden(a5.html, "state"), challenge: hidden(a5.html, "challenge") });
+  const handed = new URL(d5.html.match(/location\.href="([^"]+)"/)[1]);
+  assert.deepEqual([handed.protocol, handed.host, handed.searchParams.get("from"), handed.searchParams.has("handoff")], ["dorks:", "github", "new", false]);
+  assert.deepEqual((await call("GET", `/v1/orgs/${carolTeam}/api/github`, { token: carol.token })).body.installations, [], "nothing linked before the app finishes");
+  const finish = { code: handed.searchParams.get("code"), state: handed.searchParams.get("state") };
+  assert.equal((await call("POST", `/v1/orgs/${org}/api/github/authorize/finish`, { token: alice, body: finish })).status, 403, "another member cannot finish it");
+  const finished = await call("POST", `/v1/orgs/${carolTeam}/api/github/authorize/finish`, { token: carol.token, body: finish });
+  assert.deepEqual([finished.status, finished.body], [200, { account: "ada", installation: "acme" }]);
+  const carolConn = await call("GET", `/v1/orgs/${carolTeam}/api/github`, { token: carol.token });
+  assert.deepEqual([carolConn.body.installations.map((i) => i.account), carolConn.body.memberAccount], [["acme"], "ada"]);
+  assert.equal((await call("POST", `/v1/orgs/${carolTeam}/api/github/authorize/finish`, { token: carol.token, body: finish })).status, 502, "a code is redeemed once");
+  check("handoff: the app finishes the install with its own session, which links it and authorizes the installer's GitHub account");
+
   // Optional bridge verification with a local D1 state directory and throwaway bridge key.
   if (process.env.GITHUB_E2E_STATE && process.env.BRIDGE_SECRET_KEY) {
     const d1 = (sql) => execFileSync("wrangler", ["d1", "execute", "dorks-cloud", "--local", "--persist-to", process.env.GITHUB_E2E_STATE, "--command", sql], { stdio: "ignore" });
