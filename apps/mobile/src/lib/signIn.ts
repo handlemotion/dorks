@@ -17,6 +17,19 @@ export async function signInWithGoogle() {
   if (error) throw new Error(error.message || "Could not sign in with google");
 }
 
+/**
+ * GitHub through the Dorks Agents App's OAuth client, the same way as Google: signing in also authorizes the GitHub account the
+ * member's sessions commit and open pull requests as.
+ */
+export async function signInWithGithub() {
+  const { error } = await authClient.signIn.social({
+    provider: "github",
+    callbackURL: Linking.createURL("/"),
+    errorCallbackURL: Linking.createURL("/sign-in", { queryParams: { error: "github" } }),
+  });
+  if (error) throw new Error(error.message || "Could not sign in with GitHub");
+}
+
 /** Sign in with Apple, natively: Apple's ID token goes to Better Auth on the relay, which makes the session. Cancelling is not an error. */
 export async function signInWithApple() {
   let credential: AppleAuthentication.AppleAuthenticationCredential;
@@ -53,6 +66,7 @@ export async function verifyEmailOtp(email: string, otp: string) {
 
 export interface SignInMethods {
   google: boolean;
+  github?: boolean;
   apple: boolean;
   email: boolean;
 }

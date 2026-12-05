@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { bearer, emailOTP, jwt, organization } from "better-auth/plugins";
 import { billing } from "./billing";
 import { sendSignInCode } from "./email";
+import { adoptGithubSignIn, githubSignIn } from "./github/signIn";
 import { jwtOptions, organizationOptions, teamsDatabaseHooks } from "./teams";
 
 export const APP_BUNDLE_ID = "build.dorks.ios";
@@ -10,11 +11,13 @@ export const APP_BUNDLE_ID = "build.dorks.ios";
 const google = (env: Env) => (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : undefined);
 
 /**
- * Which sign-in methods the app may offer (`GET /v1/sign-in-methods`): Apple always, Google and email codes once configured.
- * appleWeb: Apple's web redirect flow (dorks.build), which needs APPLE_CLIENT_SECRET; native sign-in does not.
+ * Which sign-in methods the app may offer (`GET /v1/sign-in-methods`): Apple always, Google, GitHub and email codes once configured.
+ * appleWeb: Apple's web redirect flow (dorks.build), which needs APPLE_CLIENT_SECRET; native sign-in does not. GitHub is the Dorks
+ * Agents App's OAuth client, so signing in with it also authorizes the account sessions commit as (src/github/signIn.ts).
  */
 export const signInMethods = (env: Env) => ({
   google: google(env) !== undefined,
+  github: githubSignIn(env) !== undefined,
   apple: true,
   email: !!env.EMAIL_FROM,
   appleWeb: !!env.APPLE_CLIENT_SECRET,
@@ -26,6 +29,7 @@ export const webOrigins = (env: Env) => [...(env.DORKS_WEB_ORIGIN ? [env.DORKS_W
 function createAuth(env: Env) {
   const dev = env.DEV === "1";
   const googleProvider = google(env);
+  const githubProvider = githubSignIn(env);
   return betterAuth({
     database: env.DB,
     secret: env.BETTER_AUTH_SECRET,
@@ -43,9 +47,18 @@ function createAuth(env: Env) {
       },
       // Web OAuth: the app opens it in an ASWebAuthenticationSession and the expo plugin returns to dorks://.
       ...(googleProvider ? { google: { ...googleProvider, prompt: "select_account" as const } } : {}),
+      // The Dorks Agents App's OAuth client: signing in also authorizes the member's GitHub account (src/github/signIn.ts).
+      ...(githubProvider ? { github: githubProvider } : {}),
     },
-    // Personal org on sign-up, and it is the new session's active org (src/teams.ts).
-    databaseHooks: teamsDatabaseHooks(env),
+    // Personal org on sign-up, and it is the new session's active org (src/teams.ts). A GitHub sign-in's token becomes the
+    // member's own GitHub grant and leaves the account row.
+    databaseHooks: {
+      ...teamsDatabaseHooks(env),
+      account: {
+        create: { after: (account) => adoptGithubSignIn(env, account) },
+        update: { after: (account) => adoptGithubSignIn(env, account as never) },
+      },
+    },
     // One plugin per entry, so adding one stays a one-line change.
     plugins: [
       bearer(),

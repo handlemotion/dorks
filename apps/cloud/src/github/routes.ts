@@ -32,7 +32,7 @@ import {
   webUrl,
   type GithubAppEnv,
 } from "./app";
-import { adoptInstallerGrant, memberLogin, personalOwner, saveMemberGrant } from "./member";
+import { adoptGrant, memberLogin, personalOwner, saveMemberGrant } from "./member";
 import { personalOrgId } from "../personal-org";
 
 type GEnv = AppEnv & { Variables: { role: string } };
@@ -245,7 +245,7 @@ async function finishInstall(c: Context<GEnv>, who: { orgId: string; userId: str
   let account: string | null = null;
   if (adopt && grant) {
     try {
-      const own = await adoptInstallerGrant(env, who.userId, grant);
+      const own = await adoptGrant(env, who.userId, grant);
       account = own.account;
       if (own.saved) reloadIdentities(c, (await personalOrgId(env.DB, who.userId))!, who.userId);
     } catch (e) {

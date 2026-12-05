@@ -13,10 +13,14 @@ export const authClient = createAuthClient({
 
 export interface SignInMethods {
   google: boolean;
+  /** The Dorks Agents GitHub App's OAuth client: signing in also authorizes the account sessions commit as. */
+  github?: boolean;
   /** Sign in with Apple on the web (a Services ID and client secret on the relay). `apple` alone is the app's native sign-in. */
   appleWeb?: boolean;
   email: boolean;
 }
+
+export type SocialProvider = "google" | "github" | "apple";
 
 /** Which methods the relay has configured (`GET /v1/sign-in-methods`). */
 export async function fetchSignInMethods(): Promise<SignInMethods> {
@@ -69,8 +73,8 @@ export async function verifyEmailOtp(email: string, otp: string) {
   if (error) throw new Error(OTP_ERRORS[error.code ?? ""] ?? (error.message || "Invalid code"));
 }
 
-/** Google or Apple: Better Auth redirects to the provider, which comes back to `returnTo` (this page, with its ?next=). */
-export async function signInSocial(provider: "google" | "apple", returnTo: string) {
+/** Google, GitHub or Apple: Better Auth redirects to the provider, which comes back to `returnTo` (this page, with its ?next=). */
+export async function signInSocial(provider: SocialProvider, returnTo: string) {
   const error = new URL(returnTo);
   error.searchParams.set("error", provider);
   const r = await authClient.signIn.social({ provider, callbackURL: returnTo, errorCallbackURL: error.href });
