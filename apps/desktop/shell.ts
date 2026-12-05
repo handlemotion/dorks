@@ -46,7 +46,7 @@ export type ServerStatus = { state: "stopped" | "starting" | "running" } | { sta
 export type MenuCommand = "settings" | "new-session" | "new-nerd" | "toggle-sidebar" | "back" | "forward" | "builds" | "plugins";
 
 /** The UI routes `deep_link.rs`'s `route_for` maps `dorks://` links to. */
-export type DeepLinkRoute = `/invite/${string}` | `/auth?${string}` | "/settings/organization" | "/settings/verification" | "/dorks";
+export type DeepLinkRoute = `/invite/${string}` | `/auth?${string}` | "/settings/organization" | `/settings/organization?${string}` | "/settings/verification" | "/dorks";
 
 /** `dorks://` links the page hands to Dorks Cloud as the place to come back to; `route_for` opens each. */
 export const RETURN_LINKS = {

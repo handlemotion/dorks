@@ -1,4 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
+import { toast } from 'sonner'
+import { errorMessage } from '@dorks/client/react'
 import type { DorksClient, GithubConnection } from '@dorks/client'
 import { useDorksClient, useGithubConnection } from '@dorks/client/react'
 import { useCloudPlace } from '../components/CloudPlace'
@@ -25,6 +28,29 @@ export async function connectGithub(actions: DorksClient['actions'], from: Githu
 export async function authorizeGithub(actions: DorksClient['actions']) {
   const target = isDesktop() ? RETURN_LINKS.github('settings') : window.location.origin + window.location.pathname
   openExternal(await actions.githubAuthorizeUrl(target))
+}
+
+/**
+ * The desktop app's end of authorizing the member's own GitHub account: Dorks Cloud's callback page opens
+ * `dorks://github?from=settings&code&state`, the shell opens Settings › Organization with both, and this finishes with the app's
+ * session (the browser has none), then drops them from the address.
+ */
+export function useFinishGithubAuthorization(actions: DorksClient['actions'], ready: boolean) {
+  const search = useRouterState({ select: (s) => s.location.searchStr })
+  const navigate = useNavigate()
+  const sent = useRef('')
+  useEffect(() => {
+    const params = new URLSearchParams(search)
+    const code = params.get('code')
+    const state = params.get('state')
+    if (!ready || !code || !state || sent.current === state) return
+    sent.current = state
+    void navigate({ to: '.', search: {}, replace: true })
+    actions.finishGithubAuthorization(code, state).then(
+      (account) => toast.success(`Committing and opening pull requests as @${account}`),
+      (e: unknown) => toast.error(errorMessage(e)),
+    )
+  }, [search, ready, actions, navigate])
 }
 
 /** Where to add repositories: GitHub's settings page of the org's first working installation. */

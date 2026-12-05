@@ -11,6 +11,9 @@
 /// - `dorks://github?from=<settings|new>&github=connected` ends a cloud org's GitHub App install (Dorks Cloud's callback page opens
 ///   it): back to where it started, Settings › Organization (`/settings/organization`) or a new session (`/dorks`). Nothing else
 ///   in it is carried; the UI reads the connection again when the window comes to the front.
+/// - `dorks://github?from=settings&code=<code>&state=<state>` ends authorizing the member's own GitHub account: Dorks Cloud's
+///   callback page hands GitHub's code and its signed state to the app, which opens Settings › Organization with both
+///   (`/settings/organization?code=...&state=...`) and finishes there with its own session.
 /// - `dorks://prodlike` ends connecting Neon from Settings › Verification (`/settings/verification`).
 pub fn route_for(url: &str) -> Option<String> {
     let rest = strip_scheme(url.trim())?;
@@ -23,7 +26,13 @@ pub fn route_for(url: &str) -> Option<String> {
     let args: Vec<&str> = parts.filter(|p| !p.is_empty()).collect();
     match (action.as_str(), args.as_slice()) {
         ("invite", [id]) if valid_id(id) => Some(format!("/invite/{id}")),
-        ("github", []) => Some(if query.and_then(|q| param(q, "from")) == Some("settings") { "/settings/organization" } else { "/dorks" }.to_string()),
+        ("github", []) => {
+            let settings = query.and_then(|q| param(q, "from")) == Some("settings");
+            match query.and_then(|q| Some((param(q, "code")?, state_param(q)?))) {
+                Some((code, state)) if settings => Some(format!("/settings/organization?code={code}&state={state}")),
+                _ => Some(if settings { "/settings/organization" } else { "/dorks" }.to_string()),
+            }
+        }
         ("prodlike", []) => Some("/settings/verification".to_string()),
         ("auth", []) => {
             let (code, state) = (param(query?, "code")?, param(query?, "state")?);
@@ -37,6 +46,13 @@ pub fn route_for(url: &str) -> Option<String> {
 fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
     let value = query.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='))?;
     (!value.is_empty() && value.len() <= 256 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then_some(value)
+}
+
+/// Dorks Cloud's signed GitHub state: two base64url parts joined by a dot (at most 1024).
+fn state_param(query: &str) -> Option<&str> {
+    let value = query.split('&').find_map(|kv| kv.strip_prefix("state="))?;
+    let ok = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.';
+    (!value.is_empty() && value.len() <= 1024 && value.bytes().all(ok)).then_some(value)
 }
 
 fn strip_scheme(url: &str) -> Option<&str> {
@@ -65,6 +81,12 @@ mod tests {
         assert_eq!(route_for("dorks://github?from=settings&github=connected&account=acme").as_deref(), Some("/settings/organization"));
         assert_eq!(route_for("dorks://github?from=new&github=connected").as_deref(), Some("/dorks"));
         assert_eq!(route_for("dorks://github").as_deref(), Some("/dorks"));
+        assert_eq!(
+            route_for("dorks://github?from=settings&code=8bf9970a&state=eyJv_x-1.bi_vZk").as_deref(),
+            Some("/settings/organization?code=8bf9970a&state=eyJv_x-1.bi_vZk")
+        );
+        assert_eq!(route_for("dorks://github?from=settings&code=8bf9&state=a%26b").as_deref(), Some("/settings/organization"));
+        assert_eq!(route_for("dorks://github?from=new&code=8bf9&state=s.t").as_deref(), Some("/dorks"));
         assert_eq!(route_for("dorks://github/../settings?from=settings").as_deref(), None);
         assert_eq!(route_for("dorks://prodlike?neon=connected").as_deref(), Some("/settings/verification"));
     }
