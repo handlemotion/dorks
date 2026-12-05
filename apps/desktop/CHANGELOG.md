@@ -1,5 +1,17 @@
 # @dorks/desktop
 
+## 0.38.2
+
+### Patch Changes
+
+- [#708](https://github.com/handlemotion/dorks/pull/708) [`17b62ad`](https://github.com/handlemotion/dorks/commit/17b62ad393cde8f6b3a1b2f1c462445bcf398436) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The phone homepage uses the classic numbered card layout with animated illustrations and copy from the desktop walkthrough. The desktop walkthrough window has a continuous outer border.
+
+- [#709](https://github.com/handlemotion/dorks/pull/709) [`38cf220`](https://github.com/handlemotion/dorks/commit/38cf22025825dcea25c89103669f5f34f689574d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Working chat titles now shimmer with a higher-contrast band that sweeps across the text more often.
+
+- [#712](https://github.com/handlemotion/dorks/pull/712) [`753ef8e`](https://github.com/handlemotion/dorks/commit/753ef8e9eec594591e7ebf3ec87e8eaac10886fd) Thanks [@handlemotion](https://github.com/handlemotion)! - Authorizing your GitHub account now returns to Dorks and finishes there, so sessions can commit as you without signing in to Dorks in the browser.
+
+- [#711](https://github.com/handlemotion/dorks/pull/711) [`3128b09`](https://github.com/handlemotion/dorks/commit/3128b0958eefee94e7790ef842bbe70879bc03cb) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Team sessions commit and open pull requests only as the member they run for. A member who has not authorized GitHub is asked to before a repository session starts, instead of the agent working as the Dorks GitHub App.
+
 ## 0.38.1
 
 ### Patch Changes
