@@ -173,6 +173,8 @@ try {
     const privateSession = await seed(personal);
     const sharedSession = await seed(org);
     const memberSession = await seed(org, aliceId);
+    // Before configure records the member's account, a member session's token is never the bot's.
+    await rpc(memberSession, "gh_token", { status: 412 });
     await rpc(privateSession, "gh_token", { status: 412 });
     const [config, parallel] = await Promise.all([rpc(privateSession, "configure"), rpc(privateSession, "configure")]);
     await rpc(privateSession, "gh_token", { args: { authorEmail: "dorks@users.noreply.github.com" }, status: 412 });
@@ -188,12 +190,15 @@ try {
     const member = await rpc(memberSession, "configure");
     assert.deepEqual([member.ghToken, member.env.GIT_AUTHOR_EMAIL], [state.userToken, "235+ada@users.noreply.github.com"]);
     assert.equal((await rpc(memberSession, "gh_token", { args: { authorEmail: member.env.GIT_AUTHOR_EMAIL } })).token, state.userToken);
-    // One who cannot push to the repository: the bot.
+    // One who cannot push to the repository is still themselves: GitHub refuses the push, the bot never makes it for them.
     state.userPush = false;
     const noPush = await rpc(await seed(org, aliceId), "configure");
     state.userPush = true;
-    assert.deepEqual([noPush.ghToken, noPush.env.GIT_AUTHOR_EMAIL], ["ghs_standin", "4712+dorks-agents[bot]@users.noreply.github.com"]);
-    check("team sessions commit and open PRs as the member they run for; automations and members without push access as the bot");
+    assert.deepEqual([noPush.ghToken, noPush.env.GIT_AUTHOR_EMAIL], [state.userToken, "235+ada@users.noreply.github.com"]);
+    // Run for someone with no GitHub authorization in this workspace: asked to connect, never the bot.
+    const bobId = (await call("GET", "/api/auth/get-session", { token: bob })).body.user.id;
+    await rpc(await seed(org, bobId), "configure", { status: 412 });
+    check("team sessions commit and open PRs only as the member they run for; only automations use the bot");
 
     const repo = mkdtempSync(join(tmpdir(), "dorks-attribution-"));
     try {

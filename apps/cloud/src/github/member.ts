@@ -84,6 +84,15 @@ export async function memberGrant(env: GithubAppEnv, orgId: string, userId: stri
   }
 }
 
+/** Why a member's team repository session cannot start or configure: it commits and opens PRs only as them, never as the bot. */
+export const CONNECT_GITHUB = "Authorize your GitHub account in Settings › Organization so your sessions commit and open pull requests as you.";
+
+/** Whether a member has authorized their own GitHub account (saved in their personal workspace), without refreshing it. */
+export async function hasOwnGithub(env: GithubAppEnv, userId: string): Promise<boolean> {
+  const own = await personalOrgId(env.DB, userId);
+  return !!own && !!(await memberLogin(env, own, userId));
+}
+
 /**
  * A member's own GitHub authorization, which lives in their personal workspace, for their sessions in a team: null when they have
  * none (never authorized, or GitHub revoked it).

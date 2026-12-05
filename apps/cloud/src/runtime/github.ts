@@ -1,11 +1,11 @@
 // GitHub for cloud sessions: personal sessions use the workspace owner's GitHub authorization. A team session uses the authorization
-// of the member it runs for (account_user_id, saved in their personal workspace) when they have one that can push to the repository,
-// else an installation token and the App's bot. The PRs a session follows (subscribe_pr)
+// of the member it runs for (account_user_id, saved in their personal workspace), and asks them to authorize when they have none;
+// only a session run for nobody (an automation's) uses an installation token and the App's bot. The PRs a session follows (subscribe_pr)
 // turn the App's webhooks about them into notify commands for that session, as apps/server's poller does
 // (handlemotion/dorks docs/autonomy.md).
 import { waitUntil } from "cloudflare:workers";
-import { getGithubBot, GithubAppError, installationFor, mintInstallationToken, userCanPush, type GithubAppEnv } from "../github/app";
-import { gitCommitEnv, memberGrant, memberLogin, ownGrant, personalOwner } from "../github/member";
+import { getGithubBot, GithubAppError, installationFor, mintInstallationToken, type GithubAppEnv } from "../github/app";
+import { CONNECT_GITHUB, gitCommitEnv, memberGrant, memberLogin, ownGrant, personalOwner } from "../github/member";
 import { workspaceRole } from "../teams";
 import type { RuntimeEnv } from "./env";
 import { sendCommands, type SessionRow } from "./lifecycle";
@@ -38,9 +38,9 @@ export async function reloadGithubIdentity(env: GithubAppEnv, orgId: string, use
 }
 
 /**
- * Git and gh use the same authorization, with its matching commit identity when it belongs to a user. A team session's identity is
- * decided at configure (github_user_id: the member's GitHub account, or null for the bot); token refreshes keep to it, and fall back
- * to the bot's token when the member's authorization is gone.
+ * Git and gh use the same authorization, with its matching commit identity when it belongs to a user. A team session run for a member
+ * is always that member (github_user_id, recorded at configure); token refreshes keep to it and never fall back to the bot. Only a
+ * session run for nobody gets the bot.
  */
 export async function sessionGithub(
   env: GithubAppEnv,
@@ -81,9 +81,10 @@ export async function sessionGithub(
 }
 
 /**
- * A team session run for a member who authorized their own GitHub account: their token and commit identity, so the commits, pushes
- * and PRs are theirs. Null (the bot) for an automation's session, a member who left or never authorized, a repository they cannot
- * push to, or a session configured as the bot.
+ * A team session run for a member (account_user_id): always their own GitHub authorization and commit identity, so its commits,
+ * pushes and PRs are theirs. Never the App's bot: without an authorization the session asks them to connect GitHub (412), and a
+ * repository they cannot push to is GitHub's refusal on push, not a reason to push as someone else. Null only for a session run for
+ * nobody (an automation's), which uses the bot.
  */
 async function teamMemberGithub(
   env: GithubAppEnv,
@@ -92,15 +93,20 @@ async function teamMemberGithub(
   userId: string | null,
   options: { configure?: boolean; authorEmail?: unknown },
 ): Promise<{ token: string; commitEnv: Record<string, string> } | null> {
-  if (!options.configure && !s.github_user_id) return null;
-  const grant = userId && (await workspaceRole(env, s.org_id, userId)) ? await ownGrant(env, userId) : null;
+  if (!userId) return null;
+  const reconfigure = () => new GithubAppError(412, "This session needs to load your GitHub account. Wake the session again to continue.");
+  if (!options.configure && !s.github_user_id) throw reconfigure();
+  if (!(await workspaceRole(env, s.org_id, userId))) throw new GithubAppError(412, "The member this session runs for is no longer in this workspace.");
+  if (!(await installationFor(env, s.org_id, repo.split("/")[0]!))) throw new GithubAppError(404, "Connect the Dorks GitHub App to this repository first.");
+  const grant = await ownGrant(env, userId);
+  if (!grant) throw new GithubAppError(412, CONNECT_GITHUB);
+  const commitEnv = gitCommitEnv(grant.profile);
   if (options.configure) {
-    const usable = grant && (await installationFor(env, s.org_id, repo.split("/")[0]!)) && (await userCanPush(env, grant.token, repo)) ? grant : null;
-    const id = usable?.profile.id ?? null;
-    if ((s.github_user_id ?? null) !== id) await env.DB.prepare("update runtime_sessions set github_user_id = ? where id = ?").bind(id, s.id).run();
-    return usable ? { token: usable.token, commitEnv: gitCommitEnv(usable.profile) } : null;
+    if (s.github_user_id !== grant.profile.id) await env.DB.prepare("update runtime_sessions set github_user_id = ? where id = ?").bind(grant.profile.id, s.id).run();
+  } else if (s.github_user_id !== grant.profile.id || (options.authorEmail !== undefined && options.authorEmail !== commitEnv.GIT_AUTHOR_EMAIL)) {
+    throw reconfigure();
   }
-  return grant && grant.profile.id === s.github_user_id ? { token: grant.token, commitEnv: gitCommitEnv(grant.profile) } : null;
+  return { token: grant.token, commitEnv };
 }
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;

@@ -12,7 +12,7 @@ import { codexReady } from "./codex";
 import { defaultBuildId, getBuild } from "./builds";
 import { currentBase } from "./buildRuns";
 import { NO_BASE, teamBase } from "./baseSnapshot";
-import { memberLogin, personalOwner } from "../github/member";
+import { CONNECT_GITHUB, hasOwnGithub, memberLogin, personalOwner } from "../github/member";
 
 export class SessionRefused extends Error {}
 
@@ -97,6 +97,8 @@ export function runtimeEngine(env: RuntimeEnv): SessionEngine {
       if (req.repo) {
         const owner = await personalOwner(env, org);
         if (owner && !(await memberLogin(env, org, owner))) throw new SessionRefused("Authorize your GitHub account in Settings › Organization before starting a repository session.");
+        // A team session run for a member commits and opens PRs as them, never as the App's bot (src/runtime/github.ts).
+        if (!owner && req.accountUser && !(await hasOwnGithub(env, req.accountUser))) throw new SessionRefused(CONNECT_GITHUB);
       }
       await preflight(env, org, req);
       const { setup, ...rest } = req;
