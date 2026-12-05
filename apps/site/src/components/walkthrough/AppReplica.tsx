@@ -48,6 +48,7 @@ import { LOGOS } from "@dorks/ui/logo";
 import { DorksMark } from "#/components/DorksMark";
 import { Collapse } from "#/components/stageshow/kit/motion/Collapse";
 import { VerificationScene, type SceneStep } from "#/components/features/VerificationScene";
+import { Stage } from "#/components/stageshow/kit/stage";
 import "./walkthrough.css";
 import { CHAPTERS, chapterAt, at, on, viewing, type Scene } from "./scene";
 
@@ -367,7 +368,8 @@ function useStickToEnd() {
     const c = content.current;
     if (!b || !c) return;
     const sync = () => {
-      const over = c.scrollHeight - b.clientHeight;
+      // Closed chapter items can overflow their zero-height rows while animating.
+      const over = c.offsetHeight - b.clientHeight;
       c.style.transform = over > 0 ? "translateY(" + -over + "px)" : "";
     };
     sync();
@@ -1001,15 +1003,33 @@ function CrewDetails({ s }: { s: Scene }) {
   );
 }
 
-/** The relevant pane of a walkthrough chapter, held at its final beat for the phone cards. */
+/** Play the desktop chapter's beats in the classic card's illustration slot. */
 export function ChapterPreview({ id }: { id: "team" | "servers" | "pr" | "ship" }) {
   const ch = chapterAt(id);
-  const s = { ch, view: ch, beat: CHAPTERS[ch]!.beats.length };
-
+  const { beats } = CHAPTERS[ch]!;
+  const initial = { ch, view: ch, beat: 0 };
   return (
-    <div className="wt-app wt-card-preview" data-chapter={id} aria-hidden="true" inert>
-      {id === "team" ? <Chat s={s} /> : id === "ship" ? <NerdChat s={s} /> : <Details s={s} />}
-    </div>
+    <Stage
+      width={886}
+      height={520}
+      compact={{ below: 560, width: 358, height: 440 }}
+      fill
+      play="once"
+      initial={initial}
+      poster={{ ...initial, beat: beats.length }}
+      script={async (act) => {
+        for (const [index, delay] of beats.entries()) {
+          await act.wait(delay);
+          await act.set({ beat: index + 1 });
+        }
+      }}
+    >
+      {(s) => (
+        <div className="wt-app wt-card-preview" data-chapter={id} data-beat={s.beat} aria-hidden="true" inert>
+          {id === "team" ? <Chat s={s} /> : id === "ship" ? <NerdChat s={s} /> : <Details s={s} />}
+        </div>
+      )}
+    </Stage>
   );
 }
 

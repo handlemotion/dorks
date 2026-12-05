@@ -291,6 +291,11 @@
   text-align: left;
 }
 
+.wt-camera > .wt-app {
+  border: 1px solid #d4d4d4;
+  outline: none;
+}
+
 .wt-app svg {
   flex: none;
 }
@@ -1692,7 +1697,7 @@
 /* The phone cards show one pane at its own width. */
 .wt-card-preview {
   width: 100%;
-  height: auto;
+  height: 100%;
   background: white;
 }
 
@@ -1749,9 +1754,8 @@
   margin-left: 0;
 }
 
-.wt-card-preview *,
-.wt-card-preview *::before,
-.wt-card-preview *::after {
-  animation: none;
-  transition: none;
+.wt-card-preview .wt-crew-chat .wt-thread {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
