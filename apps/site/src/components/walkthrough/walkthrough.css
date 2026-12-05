@@ -1688,29 +1688,68 @@
   transform: none;
 }
 
-/* Crop the same desktop window the walkthrough draws. Offsets are in its native pixels. */
+/* The phone cards show one pane at its own width. */
 .wt-card-preview {
   width: 100%;
-  height: 100%;
-  overflow: hidden;
-  --window-scale: 0.95;
-  --window-x: -120px;
+  height: calc(100% - 12px);
+  background: white;
 }
 
-.wt-card-preview:is([data-chapter="servers"], [data-chapter="pr"]) {
-  --window-x: -480px;
+.wt-card-preview .wt-chat {
+  width: 100%;
 }
 
-.ss-stage[data-layout="compact"] .wt-card-preview {
-  --window-scale: 0.72;
-  --window-x: -258px;
+.wt-card-preview .wt-thread-content {
+  padding: 8px 14px;
 }
 
-.ss-stage[data-layout="compact"] .wt-card-preview:is([data-chapter="servers"], [data-chapter="pr"]) {
-  --window-x: -820px;
+.wt-card-preview .wt-composer-wrap {
+  padding: 0 10px 10px;
 }
 
-.wt-card-preview > .wt-app {
-  transform-origin: top left;
-  transform: scale(var(--window-scale)) translateX(var(--window-x));
+.wt-card-preview .wt-composer-row,
+.wt-card-preview .wt-tabs {
+  flex-wrap: wrap;
+}
+
+.wt-card-preview .wt-tabs {
+  height: auto;
+  min-height: 48px;
+  padding-block: 4px;
+}
+
+.wt-card-preview .wt-details {
+  border-left: none;
+}
+
+.wt-card-preview .wt-preview-field {
+  padding: 8px;
+}
+
+.wt-card-preview .wt-page {
+  padding-inline: 8px;
+}
+
+.wt-card-preview .wt-page-nav,
+.wt-card-preview .wt-page-row,
+.wt-card-preview .wt-pr-meta,
+.wt-card-preview .wt-pr-tabs {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wt-card-preview .wt-page-nav,
+.wt-card-preview .wt-page-row {
+  height: auto;
+  min-height: 36px;
+}
+
+.wt-card-preview .wt-pr-meta .wt-tabular {
+  margin-left: 0;
+}
+
+.wt-card-preview .wt-crew-chat .wt-thread {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
