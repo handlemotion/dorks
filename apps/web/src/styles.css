@@ -346,10 +346,12 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   /* Keep the sweep visible across the title for most of the cycle, with room for the highlight to clear both edges. */
   .title-shimmer {
     --shimmer-base: var(--foreground);
-    --shimmer-peak: var(--muted-foreground);
-    --shimmer-peak-stops: 47% 53%;
+    --shimmer-peak: color-mix(in oklab, var(--background) 78%, var(--foreground));
+    --shimmer-peak-stops: 46% 54%;
     --shimmer-end: 0%;
-    background-size: 270% 100%;
+    background-size: 250% 100%;
+    animation-duration: 1.6s;
+    animation-timing-function: steps(32);
   }
   .dork-flap-1 {
     animation: dork-flap-cycle 6.4s linear 0s infinite;
