@@ -104,7 +104,7 @@ the UI and refuses everything else:
 | `dorks://invite/<id>` (a Dorks Cloud invitation email) | `#/invite/<id>`: Join or Decline |
 | `dorks://auth?code=...&state=...` (the website, after a Dorks Cloud sign-in) | `#/auth`: the companion redeems the code ([mobile](mobile.md), "Desktop: Dorks Cloud") |
 | `dorks://github?from=settings\|new` (Dorks Cloud, after a cloud org's GitHub App install) | Settings, Organization (`from=settings`), else a new session; the app reads the org's GitHub connection again |
-| `dorks://github?from=settings&code=...&state=...` (Dorks Cloud, after authorizing your own GitHub account) | Settings, Organization: the app finishes the authorization with its own session |
+| `dorks://github?from=settings\|new&code=...&state=...` (Dorks Cloud, after authorizing your own GitHub account, or an install the app asked to finish with `handoff=1`) | `from`'s screen: the app finishes with its own session (an install links the installation and authorizes the installer too) |
 | `dorks://prodlike` (Dorks Cloud, after connecting Neon) | Settings, Verification |
 
 The shell keeps the route until the UI takes it (`take_open_route`, called once the UI has loaded, so a link that launched the app is
