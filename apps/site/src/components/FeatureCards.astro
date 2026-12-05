@@ -39,8 +39,10 @@ const cards = ["team", "servers", "pr", "ship"] as const;
                 index % 2 === 0 ? "xl:right-0" : "xl:left-0",
               ]}
             >
-              <div class="aspect-[886/520] overflow-hidden @max-[560px]:aspect-[358/440] xl:aspect-auto xl:h-full">
-                <ChapterPreview client:visible id={id} />
+              <div class="relative aspect-[886/520] @max-[560px]:aspect-[358/440] xl:aspect-auto xl:h-full">
+                <div class="absolute inset-0">
+                  <ChapterPreview client:visible id={id} />
+                </div>
               </div>
             </div>
           </article>

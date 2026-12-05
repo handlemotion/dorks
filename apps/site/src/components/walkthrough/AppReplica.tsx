@@ -1010,6 +1010,7 @@ export function ChapterPreview({ id }: { id: "team" | "servers" | "pr" | "ship" 
   const initial = { ch, view: ch, beat: 0 };
   return (
     <Stage
+      className="wt-card-stage"
       width={886}
       height={520}
       compact={{ below: 560, width: 358, height: 440 }}
