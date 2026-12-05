@@ -26,16 +26,28 @@ const withHandoff = (url: string) => {
   u.searchParams.set('handoff', '1')
   return u.href
 }
-const returnTo = (from: GithubFrom) => withHandoff(isDesktop() ? RETURN_LINKS.github(from) : window.location.href)
+
+/**
+ * Where GitHub's round trip can end in this app, which then finishes it with its own session: the desktop by its `dorks://` link,
+ * a plain browser in this same tab (a new tab would not have this tab's connection, kept in its sessionStorage). The phone opens
+ * GitHub in the system browser, which cannot come back to it, so it asks for no handoff: Dorks Cloud links the install itself.
+ */
+function roundTrip(desktopLink: string, here: string) {
+  if (isDesktop()) return { returnTo: withHandoff(desktopLink), open: openExternal }
+  if (window.__DORKS_PHONE__) return { returnTo: here, open: openExternal }
+  return { returnTo: withHandoff(here), open: (url: string) => window.location.assign(url) }
+}
 
 /** Opens GitHub's page to install the Dorks Agents app for the org (or pick more repositories in it). */
 export async function connectGithub(actions: DorksClient['actions'], from: GithubFrom) {
-  openExternal(await actions.githubInstallUrl(returnTo(from)))
+  const trip = roundTrip(RETURN_LINKS.github(from), window.location.href)
+  trip.open(await actions.githubInstallUrl(trip.returnTo))
 }
 
 /** Opens GitHub's page to authorize the member's own GitHub account, which their sessions commit and open pull requests as. */
 export async function authorizeGithub(actions: DorksClient['actions']) {
-  openExternal(await actions.githubAuthorizeUrl(withHandoff(isDesktop() ? RETURN_LINKS.github('settings') : window.location.origin + window.location.pathname)))
+  const trip = roundTrip(RETURN_LINKS.github('settings'), window.location.origin + window.location.pathname)
+  trip.open(await actions.githubAuthorizeUrl(trip.returnTo))
 }
 
 /**
