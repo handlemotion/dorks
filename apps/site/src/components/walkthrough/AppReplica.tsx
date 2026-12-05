@@ -1025,8 +1025,8 @@ export function ChapterPreview({ id }: { id: "team" | "servers" | "pr" | "ship" 
       }}
     >
       {(s) => (
-        <div className="wt-app wt-card-preview" data-chapter={id} data-beat={s.beat} aria-hidden="true" inert>
-          {id === "team" ? <Chat s={s} /> : id === "ship" ? <NerdChat s={s} /> : <Details s={s} />}
+        <div className="wt-card-preview" data-chapter={id} data-beat={s.beat} aria-hidden="true" inert>
+          <AppReplica s={s} />
         </div>
       )}
     </Stage>

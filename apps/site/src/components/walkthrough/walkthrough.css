@@ -279,8 +279,7 @@
   height: 900px;
   overflow: hidden;
   border-radius: 12px;
-  outline: 1px solid rgb(0 0 0 / 0.1);
-  outline-offset: -1px;
+  border: 1px solid #d4d4d4;
   background: #ececec;
   color: var(--fg);
   font-family: var(--font-sans);
@@ -289,11 +288,6 @@
   -webkit-font-smoothing: antialiased;
   user-select: none;
   text-align: left;
-}
-
-.wt-camera > .wt-app {
-  border: 1px solid #d4d4d4;
-  outline: none;
 }
 
 .wt-app svg {
@@ -1694,74 +1688,29 @@
   transform: none;
 }
 
-/* The stage crops the window at its right and bottom edges. */
+/* Crop the same desktop window the walkthrough draws. Offsets are in its native pixels. */
 .wt-card-preview {
-  width: calc(100% + 32px);
-  height: calc(100% + 64px);
-  background: white;
-}
-
-@media (min-width: 40rem) {
-  .wt-card-preview {
-    border-radius: 0;
-  }
-}
-
-.wt-card-preview .wt-chat {
   width: 100%;
+  height: 100%;
+  overflow: hidden;
+  --window-scale: 0.95;
+  --window-x: -120px;
 }
 
-.wt-card-preview .wt-thread-content {
-  padding: 8px 14px;
+.wt-card-preview:is([data-chapter="servers"], [data-chapter="pr"]) {
+  --window-x: -480px;
 }
 
-.wt-card-preview .wt-composer-wrap {
-  padding: 0 10px 10px;
+.ss-stage[data-layout="compact"] .wt-card-preview {
+  --window-scale: 0.72;
+  --window-x: -258px;
 }
 
-.wt-card-preview .wt-composer-row,
-.wt-card-preview .wt-tabs {
-  flex-wrap: wrap;
+.ss-stage[data-layout="compact"] .wt-card-preview:is([data-chapter="servers"], [data-chapter="pr"]) {
+  --window-x: -820px;
 }
 
-.wt-card-preview .wt-tabs {
-  height: auto;
-  min-height: 48px;
-  padding-block: 4px;
-}
-
-.wt-card-preview .wt-details {
-  border-left: none;
-}
-
-.wt-card-preview .wt-preview-field {
-  padding: 8px;
-}
-
-.wt-card-preview .wt-page {
-  padding-inline: 8px;
-}
-
-.wt-card-preview .wt-page-nav,
-.wt-card-preview .wt-page-row,
-.wt-card-preview .wt-pr-meta,
-.wt-card-preview .wt-pr-tabs {
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.wt-card-preview .wt-page-nav,
-.wt-card-preview .wt-page-row {
-  height: auto;
-  min-height: 36px;
-}
-
-.wt-card-preview .wt-pr-meta .wt-tabular {
-  margin-left: 0;
-}
-
-.wt-card-preview .wt-crew-chat .wt-thread {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+.wt-card-preview > .wt-app {
+  transform-origin: top left;
+  transform: scale(var(--window-scale)) translateX(var(--window-x));
 }
