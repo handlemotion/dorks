@@ -1,5 +1,13 @@
 # @dorks/desktop
 
+## 0.38.2
+
+### Patch Changes
+
+- [#708](https://github.com/handlemotion/dorks/pull/708) [`17b62ad`](https://github.com/handlemotion/dorks/commit/17b62ad393cde8f6b3a1b2f1c462445bcf398436) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - The phone homepage uses the classic numbered card layout with animated illustrations and copy from the desktop walkthrough. The desktop walkthrough window has a continuous outer border.
+
+- [#709](https://github.com/handlemotion/dorks/pull/709) [`38cf220`](https://github.com/handlemotion/dorks/commit/38cf22025825dcea25c89103669f5f34f689574d) Thanks [@dorks-agents](https://github.com/apps/dorks-agents)! - Working chat titles now shimmer with a higher-contrast band that sweeps across the text more often.
+
 ## 0.38.1
 
 ### Patch Changes
