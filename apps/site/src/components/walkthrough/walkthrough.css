@@ -279,8 +279,7 @@
   height: 900px;
   overflow: hidden;
   border-radius: 12px;
-  outline: 1px solid rgb(0 0 0 / 0.1);
-  outline-offset: -1px;
+  border: 1px solid #d4d4d4;
   background: #ececec;
   color: var(--fg);
   font-family: var(--font-sans);
@@ -1689,10 +1688,14 @@
   transform: none;
 }
 
-/* The phone cards show one pane at its own width. */
+/* The article clips the part of the window below its divider. */
+.wt-card-stage > .ss-stage {
+  overflow: visible;
+}
+
 .wt-card-preview {
   width: 100%;
-  height: auto;
+  height: calc(100% + 24px);
   background: white;
 }
 
@@ -1705,12 +1708,21 @@
 }
 
 .wt-card-preview .wt-composer-wrap {
-  padding: 0 10px 10px;
+  padding: 0 10px 20px;
 }
 
-.wt-card-preview .wt-composer-row,
-.wt-card-preview .wt-tabs {
-  flex-wrap: wrap;
+.wt-card-preview .wt-composer-row {
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.wt-card-preview .wt-chip {
+  gap: 3px;
+  padding-inline: 3px;
+}
+
+.wt-card-preview .wt-usage {
+  margin-inline: 2px;
 }
 
 .wt-card-preview .wt-tabs {
@@ -1732,7 +1744,6 @@
 }
 
 .wt-card-preview .wt-page-nav,
-.wt-card-preview .wt-page-row,
 .wt-card-preview .wt-pr-meta,
 .wt-card-preview .wt-pr-tabs {
   flex-wrap: wrap;
@@ -1749,9 +1760,18 @@
   margin-left: 0;
 }
 
-.wt-card-preview *,
-.wt-card-preview *::before,
-.wt-card-preview *::after {
-  animation: none;
-  transition: none;
+.wt-card-preview .wt-crew-chat .wt-thread {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.ss-stage[data-layout="compact"] .wt-card-preview .wt-page-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content 48px;
+  gap: 4px;
+}
+
+.ss-stage[data-layout="compact"] .wt-page-row :is(.wt-mono, .wt-pill) {
+  width: auto;
 }

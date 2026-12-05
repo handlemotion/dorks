@@ -5,22 +5,45 @@ import { CHAPTERS, chapterAt } from "./walkthrough/scene";
 const cards = ["team", "servers", "pr", "ship"] as const;
 ---
 
-<section id="why" aria-labelledby="features-heading" class="mx-auto max-w-[640px] px-4 py-16 sm:px-6">
-  <h2 id="features-heading" class="mb-8 text-center font-serif text-[32px] leading-tight text-black">
-    Agents that see it through to production.
+<section id="why" class="w-full px-6 pt-[100px] pb-[60px]">
+  <h2 class="text-center font-serif text-[32px] leading-[1.3] text-black sm:text-[40px]">
+    Agents that see it through{" "}
+    <br class="hidden sm:block" />
+    to production.
   </h2>
-  <div class="grid gap-5">
+</section>
+
+<section aria-label="What Dorks gives your agents" class="w-full border-y border-[#eaeaea] px-5 sm:px-12 xl:px-[clamp(64px,6.6vw,140px)]">
+  <div class="mx-auto grid w-full max-w-[1310px] auto-rows-fr border-x border-[#eaeaea]">
     {
-      cards.map((id) => {
-        const { title, body } = CHAPTERS[chapterAt(id)]!;
+      cards.map((id, index) => {
+        const chapter = CHAPTERS[chapterAt(id)]!;
         return (
-          <article class="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-            <div class="px-5 py-5 sm:px-6">
-              <h3 class="font-medium text-neutral-950">{title}</h3>
-              <p class="mt-2 text-[15px] leading-relaxed text-neutral-600">{body}</p>
+          <article class="relative flex flex-col overflow-hidden border-[#eaeaea] not-last:border-b xl:block xl:aspect-[1310/520]">
+            <div
+              class:list={[
+                "relative z-10 flex max-w-[420px] flex-col gap-4 px-6 pt-10 xl:absolute xl:top-[10.8%] xl:w-[calc(32.4%-96px)] xl:p-0",
+                index % 2 === 0 ? "xl:left-12" : "xl:left-[calc(67.6%+48px)]",
+              ]}
+            >
+              <span class="mb-1 text-sm text-[#afafaf] tabular-nums" aria-hidden="true">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <h3 class="text-[17px] leading-[22px] text-black">{chapter.title}</h3>
+              <p class="text-[17px] leading-[22px] text-neutral-500">{chapter.body}</p>
             </div>
-            <div class="border-t border-neutral-200 bg-neutral-50 p-2.5 sm:p-4">
-              <ChapterPreview id={id} />
+            <div
+              aria-hidden="true"
+              class:list={[
+                "@container relative mt-auto select-none px-6 pt-8 xl:absolute xl:inset-y-0 xl:w-[67.6%]",
+                index % 2 === 0 ? "xl:right-0" : "xl:left-0",
+              ]}
+            >
+              <div class="relative aspect-[886/520] @max-[560px]:aspect-[358/440] xl:aspect-auto xl:h-full">
+                <div class="absolute inset-0">
+                  <ChapterPreview client:visible id={id} />
+                </div>
+              </div>
             </div>
           </article>
         );
