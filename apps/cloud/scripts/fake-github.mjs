@@ -121,7 +121,8 @@ h1{font-size:20px;margin:0 0 8px}p{color:#59636e}label{display:block;padding:6px
         return json(res, 200, { id: 4712, login: slug + "[bot]", name: null, type: "Bot" });
       }
       if (req.method === "GET" && p === "/user/installations") {
-        if (req.headers.authorization !== "Bearer ghu_standin") return json(res, 401, { message: "Bad credentials" });
+        // The install's authorization is the member's own (PKCE, an expiring token); an older Worker's is the plain one.
+        if (req.headers.authorization !== "Bearer ghu_standin" && req.headers.authorization !== `Bearer ${st.userToken}`) return json(res, 401, { message: "Bad credentials" });
         return json(res, 200, { total_count: st.installed ? 1 : 0, installations: st.installed ? [{ id: installationId }] : [] });
       }
       if (req.method === "GET" && p === `/app/installations/${installationId}`) {
