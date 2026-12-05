@@ -1,5 +1,15 @@
 # @dorks/desktop
 
+## 0.39.0
+
+### Minor Changes
+
+- [#718](https://github.com/handlemotion/dorks/pull/718) [`9d01a05`](https://github.com/handlemotion/dorks/commit/9d01a05009836a54e57484edd59b282eb21c5787) Thanks [@handlemotion](https://github.com/handlemotion)! - You can sign in to Dorks with GitHub. Signing in this way also connects your GitHub account, so your team sessions commit and open pull requests as you right away.
+
+### Patch Changes
+
+- [#714](https://github.com/handlemotion/dorks/pull/714) [`212d913`](https://github.com/handlemotion/dorks/commit/212d913b9577b328745242750f86c7cda3149480) Thanks [@handlemotion](https://github.com/handlemotion)! - Connecting GitHub to a team now also authorizes your own GitHub account, so your sessions commit and open pull requests as you without a second step. When a session still needs your account, the error offers Authorize right there.
+
 ## 0.38.2
 
 ### Patch Changes
