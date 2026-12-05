@@ -314,8 +314,11 @@ export function createApi(config: ApiConfig) {
     getGithubConnection: () => request<GithubConnection>("GET", "/api/github"),
     githubInstallUrl: (returnTo: string) => request<{ url: string }>("POST", "/api/github/install", { returnTo }),
     githubAuthorizeUrl: (returnTo: string) => request<{ url: string }>("POST", "/api/github/authorize", { returnTo }),
-    /** The desktop app finishes the member authorization GitHub sent back to it (`dorks://github?…&code&state`). */
-    finishGithubAuthorization: (code: string, state: string) => request<{ account: string }>("POST", "/api/github/authorize/finish", { code, state }),
+    /**
+     * The app finishes a GitHub authorization sent back to it (`…&code&state`): the member's own account, or an install, which links the
+     * installation (`installation`, its account) and authorizes the installer too. `account`: the login their sessions now use.
+     */
+    finishGithubAuthorization: (code: string, state: string) => request<{ account: string | null; installation?: string }>("POST", "/api/github/authorize/finish", { code, state }),
     getGithubRepos: (fresh = false) => request<GithubRepos>("GET", fresh ? "/api/github/repos?fresh=1" : "/api/github/repos"),
     listSecrets: () => request<string[]>("GET", "/api/secrets"),
     setSecret: (name: string, value: string) => request<object>("PUT", `/api/secrets/${enc(name)}`, { value }),

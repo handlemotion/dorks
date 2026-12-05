@@ -13,7 +13,24 @@ const reconnect = () => new GithubAppError(412, "Connect your GitHub account in 
 
 export async function saveMemberGrant(env: GithubAppEnv, orgId: string, userId: string, code: string, verifier: string): Promise<string> {
   const tokens = await exchangeUserGrant(env, { code, code_verifier: verifier });
+  return storeGrant(env, orgId, userId, tokens, await getGithubUser(env, tokens.token));
+}
+
+/**
+ * The installer's authorization from an install becomes their own GitHub account (in their personal workspace), so they need no
+ * second round trip: unless they already authorized another GitHub account, which stays. -> the login their sessions now use, and
+ * whether it was saved now.
+ */
+export async function adoptInstallerGrant(env: GithubAppEnv, userId: string, tokens: GithubUserGrant): Promise<{ account: string | null; saved: boolean }> {
+  const own = await personalOrgId(env.DB, userId);
+  if (!own) return { account: null, saved: false };
   const profile = await getGithubUser(env, tokens.token);
+  const current = await memberLogin(env, own, userId);
+  if (current && current.toLowerCase() !== profile.login.toLowerCase()) return { account: current, saved: false };
+  return { account: await storeGrant(env, own, userId, tokens, profile), saved: true };
+}
+
+async function storeGrant(env: GithubAppEnv, orgId: string, userId: string, tokens: GithubUserGrant, profile: Profile): Promise<string> {
   const sealed = await sealOrg(env, orgId, PURPOSE, JSON.stringify({ ...tokens, profile }));
   await env.DB.prepare(
     `insert into github_member_auth (org_id, user_id, login, grant_enc) values (?, ?, ?, ?)

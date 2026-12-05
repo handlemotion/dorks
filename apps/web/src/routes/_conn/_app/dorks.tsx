@@ -57,6 +57,7 @@ import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
 import { useDraft, useDraftSetter } from '../../../lib/draft'
 import { THUMB_WIDTH } from '../../../lib/images'
+import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
 export const Route = createFileRoute('/_conn/_app/dorks')({
@@ -330,6 +331,7 @@ function NewDork({
   const devinAvailable = !!settings?.devinAvailable
   const { provider, choice, setProvider } = useNewSessionModel(local, claudeReady, codexReady, antigravityReady, devinReady, devinAvailable)
   const { run, pending } = usePending()
+  const github = useCloudGithub()
   // A local session's agent uses its CLI's own login on this computer, so none of Dorks' sign-ins gate it.
   const agent = sessionAgentGate(local, provider, claudeReady, codexReady, antigravityReady, devinReady)
   const mode = newSessionMode(initialRepo, initialMode)
@@ -363,21 +365,25 @@ function NewDork({
         typeToFocus
         onSubmit={(images) =>
           run(async () => {
-            onCreated(
-              (
-                await actions.createDork({
-                  mode,
-                  // Only a code session works in a repository; the others start on the chosen build's machine with none.
-                  // A chat or a nerd has no repository, so the repository chooser's build does not apply: it starts on the owner's default
-                  // build (the server's fallback when buildId is omitted, a build without repositories included).
-                  ...(mode === 'code' ? { repo: repo.trim(), buildId: local ? null : buildId } : {}),
-                  ...(local ? { location: 'local' as const } : {}),
-                  message: withImages(message, images),
-                  provider,
-                  ...startChoice(provider, picker),
-                })
-              ).id,
-            )
+            const created = await actions
+              .createDork({
+                mode,
+                // Only a code session works in a repository; the others start on the chosen build's machine with none.
+                // A chat or a nerd has no repository, so the repository chooser's build does not apply: it starts on the owner's default
+                // build (the server's fallback when buildId is omitted, a build without repositories included).
+                ...(mode === 'code' ? { repo: repo.trim(), buildId: local ? null : buildId } : {}),
+                ...(local ? { location: 'local' as const } : {}),
+                message: withImages(message, images),
+                provider,
+                ...startChoice(provider, picker),
+              })
+              .catch((e: unknown) => {
+                // A repository session needs the member's own GitHub account: offer to authorize it right here.
+                if (showAuthorizeGithub(e, github, actions)) return null
+                throw e
+              })
+            if (!created) return
+            onCreated(created.id)
             if (mode === 'code') rememberEnvironment({ buildId: local ? null : buildId, repo: repo.trim() })
             setMessage('')
           })

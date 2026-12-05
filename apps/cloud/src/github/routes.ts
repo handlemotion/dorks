@@ -1,8 +1,10 @@
 // The Dorks GitHub App's routes: its webhook (signed with GITHUB_WEBHOOK_SECRET), and linking installations to an org. A member
 // asks for the install URL (signed state: org, member, 30 minutes); GitHub sends them back to /v1/github/setup with the
-// installation, which sends them on to authorize the App (OAuth); /v1/github/callback links the installation only if that
-// member can see it on GitHub (GET /user/installations), so nobody links an installation they do not have. The install link may name
-// where to go afterwards (returnTo: the desktop's dorks://github, dorks.build's onboarding), signed into the state with the rest.
+// installation, which sends them on to authorize the App as themselves (OAuth, PKCE); /v1/github/callback links the installation
+// only if that member can see it on GitHub (GET /user/installations), so nobody links an installation they do not have. The same
+// authorization becomes the installer's own GitHub account (what their sessions commit and open PRs as), so installing needs no
+// second round trip. The install link may name where to go afterwards (returnTo: the desktop's dorks://github, dorks.build's
+// onboarding), signed into the state with the rest.
 // The app reaches the connection under the org's UI API too (/v1/orgs/:orgId/api/github*), which the Mac's server forwards.
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -17,10 +19,10 @@ import { getAuth, webOrigins } from "../auth";
 import {
   configured,
   getInstallation,
-  oauthUrl,
   GithubAppError,
   installationsOfUser,
   installState,
+  redeemInstallCode,
   linkInstallation,
   manageUrl,
   memberOAuthUrl,
@@ -30,7 +32,7 @@ import {
   webUrl,
   type GithubAppEnv,
 } from "./app";
-import { memberLogin, personalOwner, saveMemberGrant } from "./member";
+import { adoptInstallerGrant, memberLogin, personalOwner, saveMemberGrant } from "./member";
 import { personalOrgId } from "../personal-org";
 
 type GEnv = AppEnv & { Variables: { role: string } };
@@ -148,20 +150,28 @@ const authorizeMember = async (c: Context<GEnv>) => {
   return c.json({ url: await memberOAuthUrl(env, state) });
 };
 
-/** {code, state} -> {account}: the desktop app finishes the member authorization GitHub sent back to it (see memberCallback). */
-const finishAuthorizeMember = async (c: Context<GEnv>) => {
+/**
+ * {code, state} -> {account, installation?}: the app finishes an authorization GitHub sent back to it (see `handOff`) with its own
+ * session, which must be the member who started it. A member authorization saves their own GitHub account; an install's links the
+ * installation and saves the installer's account too. `account` is the login their sessions now use (null: none).
+ */
+const finishAuthorize = async (c: Context<GEnv>) => {
   const env = genv(c);
   const userId = c.get("userId");
   const body = (await c.req.json().catch(() => ({}))) as { code?: unknown; state?: unknown };
   if (typeof body.code !== "string" || !body.code || typeof body.state !== "string" || !body.state) return fail(400, "invalid", "Expected {code, state}");
   const who = await readState(env, body.state);
-  if (!who?.member) return fail(400, "expired", "This GitHub authorization expired. Start again from Settings.");
-  if (who.userId !== userId || (await personalOwner(env, who.orgId)) !== userId) return fail(403, "forbidden", "This GitHub authorization was started by another Dorks account.");
+  if (!who?.member && !who?.installationId) return fail(400, "expired", "This GitHub authorization expired. Start again from Settings.");
+  if (who.userId !== userId) return fail(403, "forbidden", "This GitHub authorization was started by another Dorks account.");
+  if (who.member && (await personalOwner(env, who.orgId)) !== userId) return fail(403, "forbidden", "This GitHub authorization was started by another Dorks account.");
+  if (who.installationId && !(await workspaceRole(env, who.orgId, userId))) return fail(403, "forbidden", "You are no longer a member of this team.");
   c.header("Cache-Control", "no-store");
   try {
-    return c.json({ account: await finishMember(c, who, body.state, body.code) });
+    if (who.member) return c.json({ account: await finishMember(c, who, body.state, body.code) });
+    const { installation, account } = await finishInstall(c, { ...who, installationId: who.installationId! }, body.state, body.code, true);
+    return c.json({ account, installation });
   } catch (e) {
-    if (e instanceof GithubAppError) return fail(502, "github_error", e.message);
+    if (e instanceof GithubAppError) return fail(e.status === 403 ? 403 : 502, e.status === 403 ? "forbidden" : "github_error", e.message);
     throw e;
   }
 };
@@ -170,7 +180,7 @@ for (const base of ["/v1/orgs/:orgId/github", "/v1/orgs/:orgId/api/github"]) {
   githubRoutes.get(base, session, member, connection);
   githubRoutes.post(`${base}/install`, session, member, admin, install);
   githubRoutes.post(`${base}/authorize`, session, member, authorizeMember);
-  githubRoutes.post(`${base}/authorize/finish`, session, member, finishAuthorizeMember);
+  githubRoutes.post(`${base}/authorize/finish`, session, member, finishAuthorize);
 }
 
 githubRoutes.delete("/v1/orgs/:orgId/github/installations/:id", session, member, admin, async (c) => {
@@ -204,34 +214,81 @@ const back = (returnTo: string, result: "connected" | "error", account?: string)
 };
 const backLink = (returnTo: string | undefined) => (returnTo ? { href: back(returnTo, "error"), label: "Back to Dorks" } : undefined);
 
-/** Redeems a member's authorization code (state signed by `authorizeMember`) and saves the grant in their personal workspace. */
-async function finishMember(c: Context<GEnv>, who: { orgId: string; userId: string }, state: string, code: string) {
-  const env = genv(c);
-  const account = await saveMemberGrant(env, who.orgId, who.userId, code, await memberVerifier(env, state));
-  const reload = reloadGithubIdentity(env, who.orgId, who.userId).catch(() => console.error("github: could not reload session identities"));
+const reloadIdentities = (c: Context<GEnv>, orgId: string, userId: string) => {
+  const reload = reloadGithubIdentity(genv(c), orgId, userId).catch(() => console.error("github: could not reload session identities"));
   try {
     c.executionCtx.waitUntil(reload);
   } catch {
     void reload; // no execution context (tests): it runs on its own
   }
+};
+
+/** Redeems a member's authorization code (state signed by `authorizeMember`) and saves the grant in their personal workspace. */
+async function finishMember(c: Context<GEnv>, who: { orgId: string; userId: string }, state: string, code: string) {
+  const env = genv(c);
+  const account = await saveMemberGrant(env, who.orgId, who.userId, code, await memberVerifier(env, state));
+  reloadIdentities(c, who.orgId, who.userId);
   return account;
 }
 
 /**
- * GitHub's way back from a member's authorization. The desktop app (returnTo `dorks://github`) is signed in to Dorks but this browser
- * usually is not, so the page hands the code and state to the app (`dorks://github?…&code&state`), which finishes with its own session
- * (`authorize/finish`): only the member who started it can redeem it. A web page finishes here, with this browser's Dorks session.
+ * Redeems an install's authorization code (state signed by `/v1/github/setup`, PKCE), links the installation if that GitHub account
+ * can see it (403 otherwise), and, when `adopt` (the finisher is proven to be the member who started it), saves the same grant as the
+ * installer's own GitHub account. -> the installation's account and the login the installer's sessions now use.
+ */
+async function finishInstall(c: Context<GEnv>, who: { orgId: string; userId: string; installationId: number }, state: string, code: string, adopt: boolean) {
+  const env = genv(c);
+  const { token, grant } = await redeemInstallCode(env, code, await memberVerifier(env, state));
+  if (!(await installationsOfUser(env, token)).includes(who.installationId)) throw new GithubAppError(403, "Your GitHub account cannot see this installation.");
+  const inst = await getInstallation(env, who.installationId);
+  await linkInstallation(env, who.orgId, inst, who.userId);
+  let account: string | null = null;
+  if (adopt && grant) {
+    try {
+      const own = await adoptInstallerGrant(env, who.userId, grant);
+      account = own.account;
+      if (own.saved) reloadIdentities(c, (await personalOrgId(env.DB, who.userId))!, who.userId);
+    } catch (e) {
+      // The installation is linked either way; the member can still authorize their account from Settings.
+      console.error("github: could not save the installer's account", e instanceof Error ? e.message : e);
+    }
+  }
+  return { installation: inst.account?.login, account };
+}
+
+/**
+ * Whether GitHub's round trip ends in the app, which finishes it with its own session (`authorize/finish`) because this browser is
+ * usually not signed in to Dorks: a client that can asks with `handoff=1` in its returnTo (signed into the state); the desktop's
+ * member authorization always could. Only the member who started it can finish it: the code is bound to the state's PKCE verifier,
+ * which only this Worker derives, and the finish needs that member's Dorks session.
+ */
+const handsOff = (returnTo: string | undefined, member: boolean) => {
+  if (!returnTo) return false;
+  if (member && returnTo.startsWith("dorks:")) return true;
+  return new URL(returnTo).searchParams.get("handoff") === "1";
+};
+
+/** The return target with GitHub's code and state for the app to finish: the desktop app by its dorks:// link, a page by redirect. */
+const handOff = (c: Context<GEnv>, returnTo: string, code: string, state: string) => {
+  const to = new URL(returnTo);
+  to.searchParams.delete("handoff");
+  to.searchParams.set("code", code);
+  to.searchParams.set("state", state);
+  if (to.protocol === "dorks:") return page(200, "Finish in Dorks", "Dorks finishes connecting GitHub. Dorks didn’t open? Use the button below.", { href: to.href, label: "Open Dorks", open: true });
+  c.header("Cache-Control", "no-store");
+  c.header("Referrer-Policy", "no-referrer");
+  return c.redirect(to.href, 302);
+};
+
+/**
+ * GitHub's way back from a member's authorization. The app hands it off (`handsOff`). A web page that does not finishes here, with
+ * this browser's Dorks session.
  */
 async function memberCallback(c: Context<GEnv>, who: { orgId: string; userId: string; returnTo?: string }, state: string, code: string | undefined) {
   const env = genv(c);
   const link = backLink(who.returnTo);
   if (!code) return page(400, "GitHub authorization canceled", "You can start again from Settings.", link);
-  if (who.returnTo?.startsWith("dorks:")) {
-    const to = new URL(who.returnTo);
-    to.searchParams.set("code", code);
-    to.searchParams.set("state", state);
-    return page(200, "Finish in Dorks", "Dorks finishes connecting your GitHub account. Dorks didn’t open? Use the button below.", { href: to.href, label: "Open Dorks", open: true });
-  }
+  if (who.returnTo && handsOff(who.returnTo, true)) return handOff(c, who.returnTo, code, state);
   const browser = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (browser?.user.id !== who.userId || (await personalOwner(env, who.orgId)) !== who.userId)
     return page(403, "Sign in to Dorks", "Sign in to your Dorks account in this browser, then start GitHub authorization again from Settings.", link);
@@ -257,14 +314,16 @@ githubRoutes.get("/v1/github/setup", async (c) => {
   const who = await readState(env, state);
   if (!who || who.member) return page(400, "This link has expired", "Start again from the Dorks app.");
   if (!env.GITHUB_APP_CLIENT_ID || !env.GITHUB_APP_CLIENT_SECRET) return page(503, "GitHub is not set up here yet", "The Dorks GitHub App is not configured on this server.", backLink(who.returnTo));
-  // Next: prove on GitHub that this member can see the installation.
-  return c.redirect(oauthUrl(env, await installState(env, who.orgId, who.userId, Date.now(), id, who.returnTo)), 302);
+  // Next: prove on GitHub that this member can see the installation, as the GitHub account that becomes their own.
+  return c.redirect(await memberOAuthUrl(env, await installState(env, who.orgId, who.userId, Date.now(), id, who.returnTo)), 302);
 });
 
 /**
- * The App's OAuth callback: ?code, state (with the installation from the setup step). Linked, it sends the member back to where they
- * started (the state's returnTo, with ?github=connected): a web page by redirect, the desktop app by its dorks:// link from a page that
- * opens it and keeps a button for it. Without a returnTo it ends on a page.
+ * The App's OAuth callback: ?code, state (with the installation from the setup step). An app that finishes on its own gets the code
+ * (`handOff`). Otherwise it links here and sends the member back to where they started (the state's returnTo, with
+ * ?github=connected): a web page by redirect, the desktop app by its dorks:// link from a page that opens it and keeps a button for
+ * it. Without a returnTo it ends on a page. Here the grant becomes the installer's own only when this browser is signed in to Dorks
+ * as them: otherwise anyone who got a member to click through could make that member's GitHub account theirs.
  */
 githubRoutes.get("/v1/github/callback", async (c) => {
   const env = genv(c);
@@ -276,17 +335,19 @@ githubRoutes.get("/v1/github/callback", async (c) => {
   const fail_ = backLink(who.returnTo);
   if (!code) return page(400, "GitHub did not sign you in", "Start again from the Dorks app, and authorize Dorks Agents on GitHub when asked.", fail_);
   if (!(await workspaceRole(env, who.orgId, who.userId))) return page(403, "Not your team", "You are no longer a member of this team.", fail_);
+  if (who.returnTo && handsOff(who.returnTo, false)) return handOff(c, who.returnTo, code, state!);
   try {
-    if (!(await installationsOfUser(env, code)).includes(who.installationId)) return page(403, "Not your installation", "Your GitHub account cannot see this installation.", fail_);
-    const inst = await getInstallation(env, who.installationId);
-    await linkInstallation(env, who.orgId, inst, who.userId);
-    const account = inst.account?.login;
+    const browser = await getAuth(c.env)
+      .api.getSession({ headers: c.req.raw.headers })
+      .catch(() => null);
+    const { installation: account } = await finishInstall(c, { ...who, installationId: who.installationId }, state!, code, browser?.user.id === who.userId);
     const text = `Dorks can now see the repositories of ${account ?? "the account"} you chose.`;
     if (!who.returnTo) return page(200, "GitHub is connected", `${text} You can close this page.`);
     const to = back(who.returnTo, "connected", account);
     if (who.returnTo.startsWith("dorks:")) return page(200, "GitHub is connected", `${text} Dorks didn’t open? Use the button below.`, { href: to, label: "Open Dorks", open: true });
     return c.redirect(to, 302);
   } catch (e) {
+    if (e instanceof GithubAppError && e.status === 403) return page(403, "Not your installation", e.message, fail_);
     if (e instanceof GithubAppError) return page(e.status >= 500 ? 502 : e.status, "GitHub could not be reached", e.message, fail_);
     throw e;
   }

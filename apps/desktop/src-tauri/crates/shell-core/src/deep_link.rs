@@ -11,9 +11,10 @@
 /// - `dorks://github?from=<settings|new>&github=connected` ends a cloud org's GitHub App install (Dorks Cloud's callback page opens
 ///   it): back to where it started, Settings › Organization (`/settings/organization`) or a new session (`/dorks`). Nothing else
 ///   in it is carried; the UI reads the connection again when the window comes to the front.
-/// - `dorks://github?from=settings&code=<code>&state=<state>` ends authorizing the member's own GitHub account: Dorks Cloud's
-///   callback page hands GitHub's code and its signed state to the app, which opens Settings › Organization with both
-///   (`/settings/organization?code=...&state=...`) and finishes there with its own session.
+/// - `dorks://github?from=<settings|new>&code=<code>&state=<state>` ends authorizing the member's own GitHub account, or an install
+///   (which authorizes the installer too): Dorks Cloud's callback page hands GitHub's code and its signed state to the app, which
+///   opens `from`'s screen with both (`/settings/organization?code=...&state=...`, `/dorks?code=...&state=...`) and finishes there
+///   with its own session.
 /// - `dorks://prodlike` ends connecting Neon from Settings › Verification (`/settings/verification`).
 pub fn route_for(url: &str) -> Option<String> {
     let rest = strip_scheme(url.trim())?;
@@ -28,9 +29,10 @@ pub fn route_for(url: &str) -> Option<String> {
         ("invite", [id]) if valid_id(id) => Some(format!("/invite/{id}")),
         ("github", []) => {
             let settings = query.and_then(|q| param(q, "from")) == Some("settings");
+            let screen = if settings { "/settings/organization" } else { "/dorks" };
             match query.and_then(|q| Some((param(q, "code")?, state_param(q)?))) {
-                Some((code, state)) if settings => Some(format!("/settings/organization?code={code}&state={state}")),
-                _ => Some(if settings { "/settings/organization" } else { "/dorks" }.to_string()),
+                Some((code, state)) => Some(format!("{screen}?code={code}&state={state}")),
+                None => Some(screen.to_string()),
             }
         }
         ("prodlike", []) => Some("/settings/verification".to_string()),
@@ -86,7 +88,8 @@ mod tests {
             Some("/settings/organization?code=8bf9970a&state=eyJv_x-1.bi_vZk")
         );
         assert_eq!(route_for("dorks://github?from=settings&code=8bf9&state=a%26b").as_deref(), Some("/settings/organization"));
-        assert_eq!(route_for("dorks://github?from=new&code=8bf9&state=s.t").as_deref(), Some("/dorks"));
+        assert_eq!(route_for("dorks://github?from=new&code=8bf9&state=s.t").as_deref(), Some("/dorks?code=8bf9&state=s.t"));
+        assert_eq!(route_for("dorks://github?from=new&code=8bf9&state=a%26b").as_deref(), Some("/dorks"));
         assert_eq!(route_for("dorks://github/../settings?from=settings").as_deref(), None);
         assert_eq!(route_for("dorks://prodlike?neon=connected").as_deref(), Some("/settings/verification"));
     }

@@ -256,12 +256,17 @@ export async function readState(env: GithubAppEnv, state: string, now = Date.now
 export const manageUrl = (env: GithubAppEnv, inst: { id: number; account: string; accountType: string | null }) =>
   inst.accountType === "Organization" ? `${webUrl(env)}/organizations/${inst.account}/settings/installations/${inst.id}` : `${webUrl(env)}/settings/installations/${inst.id}`;
 
-/** Where a member authorizes the App, to prove which installations they can see; back to /v1/github/callback. */
+/** GitHub's authorize page for the App's OAuth client, back to /v1/github/callback. */
 export const oauthUrl = (env: GithubAppEnv, state: string) => `${webUrl(env)}/login/oauth/authorize?client_id=${encodeURIComponent(env.GITHUB_APP_CLIENT_ID ?? "")}&state=${encodeURIComponent(state)}`;
 
 /** The PKCE verifier is derived from the signed, random state with a server-only key. */
 export const memberVerifier = async (env: GithubAppEnv, state: string) => b64url(await crypto.subtle.sign("HMAC", await stateKey(env), enc.encode(`github-member:${state}`)));
 
+/**
+ * Where a member authorizes the App as their own GitHub account (an expiring user grant, PKCE bound to the signed state, the account
+ * picker always shown). Both round trips use it: authorizing in Settings, and the authorization that follows an install, which both
+ * proves the installer can see the installation and becomes their own grant.
+ */
 export async function memberOAuthUrl(env: GithubAppEnv, state: string) {
   const url = new URL(oauthUrl(env, state));
   url.searchParams.set("scope", "offline_access");
@@ -284,12 +289,27 @@ async function tokenExchange(env: GithubAppEnv, grant: Record<string, string>) {
 
 export type GithubUserGrant = { token: string; refresh: string; expiresAt: number };
 export type GithubProfile = { id: number; login: string; name: string | null; type: string };
+const userGrantOf = (t: Awaited<ReturnType<typeof tokenExchange>>): GithubUserGrant | null =>
+  t.access_token?.startsWith("ghu_") && t.refresh_token && t.expires_in && Number.isFinite(t.expires_in) && t.expires_in >= 1
+    ? { token: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + t.expires_in * 1000 }
+    : null;
+
 export async function exchangeUserGrant(env: GithubAppEnv, params: { code: string; code_verifier: string } | { grant_type: "refresh_token"; refresh_token: string }): Promise<GithubUserGrant> {
   const t = await tokenExchange(env, params);
   if (t.error === "bad_refresh_token") throw new GithubAppError(401, "GitHub revoked this authorization.");
-  if (!t.access_token?.startsWith("ghu_") || !t.refresh_token || !t.expires_in || !Number.isFinite(t.expires_in) || t.expires_in < 1)
-    throw new GithubAppError(502, "GitHub did not return an expiring user credential.");
-  return { token: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + t.expires_in * 1000 };
+  const grant = userGrantOf(t);
+  if (!grant) throw new GithubAppError(502, "GitHub did not return an expiring user credential.");
+  return grant;
+}
+
+/**
+ * Redeems the code GitHub sends after an install's authorization (PKCE): its token, and the grant when it is an expiring user
+ * credential that can become the installer's own (null otherwise: the install still links).
+ */
+export async function redeemInstallCode(env: GithubAppEnv, code: string, verifier: string): Promise<{ token: string; grant: GithubUserGrant | null }> {
+  const t = await tokenExchange(env, { code, code_verifier: verifier });
+  if (!t.access_token) throw new GithubAppError(400, "GitHub did not accept the sign-in code");
+  return { token: t.access_token, grant: userGrantOf(t) };
 }
 
 export async function getGithubUser(env: GithubAppEnv, token: string) {
@@ -320,13 +340,11 @@ export async function getGithubBot(env: GithubAppEnv, token: string) {
   return bot;
 }
 
-/** Exchanges the OAuth code GitHub sends after an install and lists the installations that member can see. */
-export async function installationsOfUser(env: GithubAppEnv, code: string): Promise<number[]> {
-  const t = await tokenExchange(env, { code });
-  if (!t.access_token) throw new GithubAppError(400, "GitHub did not accept the sign-in code");
+/** The installations a member can see on GitHub, read with their user token (redeemInstallCode). */
+export async function installationsOfUser(env: GithubAppEnv, token: string): Promise<number[]> {
   const ids: number[] = [];
   for (let page = 1; page <= 5; page++) {
-    const r = await gh<{ installations: { id: number }[] }>(env, "GET", `/user/installations?per_page=100&page=${page}`, `Bearer ${t.access_token}`);
+    const r = await gh<{ installations: { id: number }[] }>(env, "GET", `/user/installations?per_page=100&page=${page}`, `Bearer ${token}`);
     ids.push(...r.installations.map((i) => i.id));
     if (r.installations.length < 100) break;
   }
