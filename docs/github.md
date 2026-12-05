@@ -15,10 +15,11 @@ The Worker hands the bridge one token in `configure` (and again on the `gh_token
   owner's. A repository session needs it (`412` until authorized), and the repository's owner must have the App installed.
 - **Team workspace**: the authorization of the member the session runs for (`account_user_id`, its starter). A member authorizes
   their GitHub account once, from any workspace's Settings › Organization; it is saved in their personal workspace and used for
-  their sessions everywhere. `configure` uses it when the repository is in the team's installation and the account can push to it
-  (`GET /repos/{repo}`), and records the account in `github_user_id`; token refreshes keep to that account. Otherwise (an
-  automation's session, a member who has not authorized, or one without push access) the session gets an installation token
-  minted per `configure` (one hour, never stored) and the App's bot as the commit identity. The PR panel's merges and comments in
+  their sessions everywhere. A member's repository session never falls back to the App's bot: it does not start (and an existing
+  one does not configure, `412`) until they authorize, and one without push access pushes as them and gets GitHub's refusal.
+  `configure` records the account in `github_user_id`; token refreshes keep to that account, and ask for a reconfigure when the
+  authorization is gone. Only a session run for nobody (an automation's) gets an installation token minted per `configure` (one
+  hour, never stored) and the App's bot as the commit identity. The PR panel's merges and comments in
   a team are likewise the acting member's when they have authorized.
 
 A local session ([local sessions](local-dorks.md)) gets the same token as a cloud one.
