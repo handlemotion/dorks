@@ -1,9 +1,9 @@
 import { ChevronLeft, Mail } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DorksMark } from "#/components/DorksMark";
-import { AppleIcon, GoogleIcon } from "#/components/icons";
+import { AppleIcon, GithubIcon, GoogleIcon } from "#/components/icons";
 import { Button } from "#/components/ui/button";
-import { appNext, authClient, fetchSignInMethods, safeNext, sendEmailOtp, signInSocial, verifyEmailOtp, type SignInMethods } from "#/lib/cloud";
+import { appNext, authClient, fetchSignInMethods, safeNext, sendEmailOtp, signInSocial, verifyEmailOtp, type SignInMethods, type SocialProvider } from "#/lib/cloud";
 import { cn } from "@dorks/ui/cn";
 import { LATEST_RELEASE_URL } from "@dorks/release";
 
@@ -12,7 +12,7 @@ const RESEND_AFTER_S = 30;
 type Step = { kind: "choose" } | { kind: "email" } | { kind: "code"; email: string };
 
 /**
- * Sign-in to Dorks Cloud, the iPhone app's: Apple, Google, then email (address, then a 6-digit code). Signed in, it goes to
+ * Sign-in to Dorks Cloud, the iPhone app's: Apple, Google, GitHub, then email (address, then a 6-digit code). Signed in, it goes to
  * ?next= (dorks.build or api.dorks.build only), or accepts the invitation on /invite/<id>, or says which account this is.
  */
 export function SignIn({ invitationId }: { invitationId?: string }) {
@@ -39,14 +39,16 @@ export function SignIn({ invitationId }: { invitationId?: string }) {
   return <Choose invite={!!invitationId} providerError={params.get("error")} onEmail={() => setStep({ kind: "email" })} />;
 }
 
+const PROVIDER_NAMES: Record<SocialProvider, string> = { google: "Google", github: "GitHub", apple: "Apple" };
+
 function Choose({ invite, providerError, onEmail }: { invite: boolean; providerError: string | null; onEmail: () => void }) {
   const [methods, setMethods] = useState<SignInMethods>();
-  const [pending, setPending] = useState<"google" | "apple" | null>(null);
-  const [error, setError] = useState(providerError ? `Could not sign in with ${providerError === "apple" ? "Apple" : "Google"}.` : "");
+  const [pending, setPending] = useState<SocialProvider | null>(null);
+  const [error, setError] = useState(providerError ? `Could not sign in with ${PROVIDER_NAMES[providerError as SocialProvider] ?? "Google"}.` : "");
   useEffect(() => {
     fetchSignInMethods().then(setMethods, () => setMethods(undefined));
   }, []);
-  const social = (provider: "google" | "apple") => {
+  const social = (provider: SocialProvider) => {
     setPending(provider);
     setError("");
     const back = new URL(window.location.href);
@@ -75,6 +77,10 @@ function Choose({ invite, providerError, onEmail }: { invite: boolean; providerE
       <Button variant="outline" size="lg" disabled={!!pending || methods?.google !== true} onClick={() => social("google")}>
         <Lead>{pending === "google" ? <Spinner /> : <GoogleIcon />}</Lead>
         Continue with Google
+      </Button>
+      <Button variant="outline" size="lg" disabled={!!pending || methods?.github !== true} onClick={() => social("github")}>
+        <Lead>{pending === "github" ? <Spinner /> : <GithubIcon />}</Lead>
+        Continue with GitHub
       </Button>
       <Button variant="outline" size="lg" disabled={!!pending || methods?.email === false} onClick={onEmail}>
         <Lead>

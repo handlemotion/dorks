@@ -21,7 +21,7 @@ export async function saveMemberGrant(env: GithubAppEnv, orgId: string, userId: 
  * second round trip: unless they already authorized another GitHub account, which stays. -> the login their sessions now use, and
  * whether it was saved now.
  */
-export async function adoptInstallerGrant(env: GithubAppEnv, userId: string, tokens: GithubUserGrant): Promise<{ account: string | null; saved: boolean }> {
+export async function adoptGrant(env: GithubAppEnv, userId: string, tokens: GithubUserGrant): Promise<{ account: string | null; saved: boolean }> {
   const own = await personalOrgId(env.DB, userId);
   if (!own) return { account: null, saved: false };
   const profile = await getGithubUser(env, tokens.token);

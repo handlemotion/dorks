@@ -164,6 +164,21 @@ try {
   assert.equal((await call("POST", `/v1/orgs/${carolTeam}/api/github/authorize/finish`, { token: carol.token, body: finish })).status, 502, "a code is redeemed once");
   check("handoff: the app finishes the install with its own session, which links it and authorizes the installer's GitHub account");
 
+  // 6. Sign in with GitHub is the App's own OAuth client: GitHub's account picker, PKCE, back to Better Auth's callback.
+  const social = await call("POST", "/api/auth/sign-in/social", { body: { provider: "github", callbackURL: "http://localhost:4321/" } });
+  const signInUrl = new URL(social.body.url);
+  assert.deepEqual(
+    [
+      signInUrl.origin + signInUrl.pathname,
+      signInUrl.searchParams.get("client_id"),
+      signInUrl.searchParams.get("prompt"),
+      signInUrl.searchParams.get("code_challenge_method"),
+      new URL(signInUrl.searchParams.get("redirect_uri")).pathname,
+    ],
+    ["https://github.com/login/oauth/authorize", "Iv1.standin", "select_account", "S256", "/api/auth/callback/github"],
+  );
+  check("sign in with GitHub starts at the App's authorize page", { redirect_uri: signInUrl.searchParams.get("redirect_uri") });
+
   // Optional bridge verification with a local D1 state directory and throwaway bridge key.
   if (process.env.GITHUB_E2E_STATE && process.env.BRIDGE_SECRET_KEY) {
     const d1 = (sql) => execFileSync("wrangler", ["d1", "execute", "dorks-cloud", "--local", "--persist-to", process.env.GITHUB_E2E_STATE, "--command", sql], { stdio: "ignore" });

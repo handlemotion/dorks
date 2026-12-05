@@ -5,18 +5,18 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
-import { AppleLogo, Icon } from "@/components/Icon";
+import { AppleLogo, GithubLogo, Icon } from "@/components/Icon";
 import { authClient } from "@/lib/auth";
-import { signInWithApple, signInWithGoogle, useAction, useSignInMethods } from "@/lib/signIn";
+import { signInWithApple, signInWithGithub, signInWithGoogle, useAction, useSignInMethods } from "@/lib/signIn";
 import { useSplashDone } from "@/lib/splash";
 import { fonts, useColors, useIsDark } from "@/lib/theme";
 
-type Social = "google" | "apple";
+type Social = "google" | "github" | "apple";
 
 const mark = { light: require("../../assets/splash.png"), dark: require("../../assets/splash-dark.png") };
 const google = require("../../assets/sign-in/google.png");
 
-/** Sign-in: Apple first (filled black, Apple's logo at the leading edge like the others), then Google and email; email pushes the email and code pages. */
+/** Sign-in: Apple first (filled black, Apple's logo at the leading edge like the others), then Google, GitHub and email; email pushes the email and code pages. */
 export default function SignIn() {
   const c = useColors();
   const dark = useIsDark();
@@ -26,7 +26,7 @@ export default function SignIn() {
   const social = useAction(
     (provider: Social) => {
       setActiveSocial(provider);
-      return provider === "google" ? signInWithGoogle() : signInWithApple();
+      return provider === "google" ? signInWithGoogle() : provider === "github" ? signInWithGithub() : signInWithApple();
     },
     { onError: () => setActiveSocial(null), onSuccess: () => setActiveSocial(null) },
   );
@@ -68,6 +68,15 @@ export default function SignIn() {
             isPending={pending === "google"}
             disabled={finishing || methods?.google === false}
             onPress={() => social.run("google")}
+          />
+          <Button
+            intent="outline"
+            size="lg"
+            icon={({ size, color }) => <GithubLogo size={size} color={color} />}
+            label="Continue with GitHub"
+            isPending={pending === "github"}
+            disabled={finishing || methods?.github !== true}
+            onPress={() => social.run("github")}
           />
           <Button
             intent="outline"
