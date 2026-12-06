@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.39.0
+
+### Minor Changes
+
+- [#718](https://github.com/handlemotion/dorks/pull/718) [`9d01a05`](https://github.com/handlemotion/dorks/commit/9d01a05009836a54e57484edd59b282eb21c5787) Thanks [@handlemotion](https://github.com/handlemotion)! - You can sign in to Dorks with GitHub. Signing in this way also connects your GitHub account, so your team sessions commit and open pull requests as you right away.
+
+### Patch Changes
+
+- [#714](https://github.com/handlemotion/dorks/pull/714) [`212d913`](https://github.com/handlemotion/dorks/commit/212d913b9577b328745242750f86c7cda3149480) Thanks [@handlemotion](https://github.com/handlemotion)! - Connecting GitHub to a team now also authorizes your own GitHub account, so your sessions commit and open pull requests as you without a second step. When a session still needs your account, the error offers Authorize right there.
+
+- [#725](https://github.com/handlemotion/dorks/pull/725) [`fb6e450`](https://github.com/handlemotion/dorks/commit/fb6e45051104cd994a54f1fedcc74c6875a86453) Thanks [@handlemotion](https://github.com/handlemotion)! - Merging from the pull request panel takes one click: the Confirm merge step is gone, and the button spins until GitHub has merged.
+
+- [#723](https://github.com/handlemotion/dorks/pull/723) [`4e02eae`](https://github.com/handlemotion/dorks/commit/4e02eae751c2bb5f8aaf8ad42d0a06c2babd818e) Thanks [@handlemotion](https://github.com/handlemotion)! - Merging from the pull request panel or a Merge card no longer stops on pushes that only brought the base branch in, such as Update branch or the agent merging main. Dorks still refuses commits that change the pull request itself. A branch that falls behind a base requiring up-to-date branches no longer needs Update branch: Merge brings the base in and turns on GitHub's auto-merge, and the panel shows "Merges when checks pass".
+
+- [#721](https://github.com/handlemotion/dorks/pull/721) [`c7d3523`](https://github.com/handlemotion/dorks/commit/c7d3523b06a1cb91dbe92bce9f3554f39f4a4d1c) Thanks [@handlemotion](https://github.com/handlemotion)! - Fix a pull request tab that could stay on the loading screen after its details became unavailable.
+
+- [#722](https://github.com/handlemotion/dorks/pull/722) [`f9ab231`](https://github.com/handlemotion/dorks/commit/f9ab2318b679b6b3f16bb29b5da9614a69f6e257) Thanks [@handlemotion](https://github.com/handlemotion)! - Resolve waiting merge cards when their pull request merges from GitHub or the PR panel.
+
 ## 0.38.2
 
 ### Patch Changes
