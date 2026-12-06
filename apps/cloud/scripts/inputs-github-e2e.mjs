@@ -85,6 +85,13 @@ const pr12 = () => ({
   mergeable_state: "clean",
   user: { login: "dork" },
 });
+// PR #16: behind a base that requires up-to-date branches. Update branch moves its head (as GitHub does, a moment later); GitHub
+// then merges it by itself (auto-merge) once checks pass. Its changes are the same at both heads (the base came in, nothing else).
+const BASE16 = "b".repeat(40);
+const FIRST16 = "1".repeat(40);
+const UPDATED16 = "2".repeat(40);
+const pr16 = { head: FIRST16, updates: [], autoMerge: [], merges: [], clean: false };
+const W_PATCH = { filename: "w.ts", status: "modified", changes: 2, sha: "a".repeat(40), patch: "@@ -1 +1 @@\n-a\n+b" };
 const gh = createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
@@ -117,9 +124,43 @@ const gh = createServer((req, res) => {
         return json(200, { sha: MERGE, merged: true, message: "Pull Request successfully merged" });
       }
       if (req.method === "PUT" && path === "/repos/acme/widgets/pulls/12/update-branch") return json(202, { message: "Updating pull request branch." });
+      if (req.method === "GET" && path === "/repos/acme/widgets/pulls/16")
+        return json(200, {
+          ...pr12(),
+          number: 16,
+          title: "Widgets v3",
+          html_url: "https://github.com/acme/widgets/pull/16",
+          node_id: "PR_16",
+          head: { ref: "v3", sha: pr16.head },
+          base: { ref: "main", sha: BASE16 },
+          mergeable_state: pr16.head === FIRST16 ? "behind" : pr16.clean ? "clean" : "blocked",
+          auto_merge: pr16.autoMerge.length && !pr16.clean ? { merge_method: "squash" } : null,
+        });
+      if (req.method === "PUT" && path === "/repos/acme/widgets/pulls/16/merge") {
+        const b = JSON.parse(body || "{}");
+        if (pr16.head === FIRST16) return json(405, { message: "Head branch is not up to date with the base branch" });
+        if (b.sha && b.sha !== pr16.head) return json(409, { message: "Head branch was modified" });
+        pr16.merges.push(b);
+        return json(200, { sha: MERGE, merged: true });
+      }
+      if (req.method === "PUT" && path === "/repos/acme/widgets/pulls/16/update-branch") {
+        const b = JSON.parse(body || "{}");
+        if (b.expected_head_sha !== pr16.head) return json(422, { message: "expected head sha didn't match current head ref." });
+        pr16.updates.push(b);
+        setTimeout(() => (pr16.head = UPDATED16), 1_500);
+        return json(202, { message: "Updating pull request branch." });
+      }
+      // The PR's changes from where it forks off main: the same at #16's heads and #12's; a different change at "e…" (a new commit).
+      const cmp = /^\/repos\/acme\/widgets\/compare\/([^.]+)\.\.\.([0-9a-f]{40})$/.exec(path);
+      if (req.method === "GET" && cmp)
+        return json(200, { files: [cmp[2] === "e".repeat(40) ? { ...W_PATCH, patch: "@@ -1 +1 @@\n-a\n+c" } : { ...W_PATCH, patch: cmp[2] === UPDATED16 ? "@@ -7 +7 @@\n-a\n+b" : W_PATCH.patch }] });
       if (req.method === "GET" && path === "/repos/acme/widgets") return json(200, { allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: true });
       if (req.method === "GET") return json(200, path.endsWith("/check-runs") ? { check_runs: [] } : path.endsWith("/status") ? { statuses: [] } : []);
       return json(404, { message: "Not Found" });
+    }
+    if ((req.headers.authorization ?? "").startsWith("Bearer ghs_standin_") && req.method === "POST" && req.url === "/graphql" && body.includes("enablePullRequestAutoMerge")) {
+      pr16.autoMerge.push(JSON.parse(body).variables);
+      return json(200, { data: { enablePullRequestAutoMerge: { clientMutationId: null } } });
     }
     const m = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(req.url ?? "");
     const jwt = (req.headers.authorization ?? "").replace(/^Bearer /, "");
@@ -486,13 +527,34 @@ async function main() {
     "closed 12",
   );
   assert.deepEqual([late.notified, late.ships], [1, 0]);
-  check("PR panel: update branch, merge pinned to the head (stale head refused), merged at once in the panel, subscription and dork", {
+  check("PR panel: update branch, merge pinned to the head (a head with new changes refused), merged at once in the panel, subscription and dork", {
     merged: merged.merged,
     staleHead: stale.status,
     panelAfter: afterMerge.state,
     subscription: sub12.state,
     prState: dork12.prState,
     closedWebhookNotified: late.notified,
+  });
+
+  // --- merging a PR whose head moved only by bringing the base in, and one behind a base that requires up-to-date branches
+  await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 16, source: "agent" }), "subscribe 16");
+  const url16 = "https://github.com/acme/widgets/pull/16";
+  const behind16 = await ok(call("GET", P + "?url=" + encodeURIComponent(url16), { token: bob.token }), "panel read 16");
+  const queued16 = await ok(call("POST", P + "/merge", { token: bob.token, body: { method: "squash", sha: FIRST16, url: url16 } }), "merge 16 behind");
+  const waiting16 = await ok(call("GET", P + "?url=" + encodeURIComponent(url16), { token: bob.token }), "panel read 16 waiting");
+  pr16.clean = true;
+  const later16 = await ok(call("POST", P + "/merge", { token: bob.token, body: { method: "squash", sha: FIRST16, url: url16 } }), "merge 16 after the base came in");
+  assert.deepEqual([behind16.mergeableState, behind16.autoMerge], ["behind", undefined]);
+  assert.deepEqual(queued16, { merged: false, queued: true });
+  assert.deepEqual(pr16.updates, [{ expected_head_sha: FIRST16 }]);
+  assert.deepEqual(pr16.autoMerge, [{ id: "PR_16", method: "SQUASH", oid: UPDATED16 }]);
+  assert.deepEqual([waiting16.headSha, waiting16.autoMerge], [UPDATED16, true]);
+  assert.deepEqual([later16.merged, pr16.merges], [true, [{ merge_method: "squash", sha: UPDATED16 }]]);
+  check("Merging: behind brings the base in and turns on auto-merge at the new head; a head moved only by the base merges", {
+    queued: queued16.queued,
+    autoMerge: pr16.autoMerge[0],
+    panel: { autoMerge: waiting16.autoMerge },
+    mergedAt: pr16.merges[0].sha.slice(0, 7),
   });
 
   // --- another org cannot follow a repository its installation does not reach, nor receive another installation's events

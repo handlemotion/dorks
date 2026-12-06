@@ -50,7 +50,6 @@ export type PullRequestPanelData = {
   /** Why GitHub could not be read (the last good read stays shown). */
   error?: string
   merge?: (method: MergeMethod, sha: string) => Promise<void>
-  updateBranch?: (sha: string) => Promise<void>
   /** Marks a draft ready for review. */
   markReady?: () => Promise<void>
   refresh?: () => void
@@ -394,7 +393,7 @@ const BLOCKER_BUTTON = 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 d
 function PrActions({ view, data, stack, onAsk }: { view: PullRequestView; data?: PullRequestPanelData; stack?: PrStackEntry[]; onAsk?: (text: string) => void }) {
   const [method, setMethod] = useMergeMethod(view.mergeMethods)
   const [confirming, setConfirming] = useState(false)
-  const [busy, setBusy] = useState<'merge' | 'update' | 'ready'>()
+  const [busy, setBusy] = useState<'merge' | 'ready'>()
   const [error, setError] = useState<string>()
   // A new head (a push) or state cancels a pending confirm: the owner confirms what they see.
   useEffect(() => {
@@ -402,7 +401,7 @@ function PrActions({ view, data, stack, onAsk }: { view: PullRequestView; data?:
     setError(undefined)
   }, [view.headSha, view.state])
   if (view.state !== 'open') return null
-  const run = async (kind: 'merge' | 'update' | 'ready', f: () => Promise<void>) => {
+  const run = async (kind: 'merge' | 'ready', f: () => Promise<void>) => {
     setBusy(kind)
     setError(undefined)
     try {
@@ -438,8 +437,8 @@ type Step = {
   setMethod: (m: MergeMethod) => void
   confirming: boolean
   setConfirming: (c: boolean) => void
-  busy?: 'merge' | 'update' | 'ready'
-  run: (kind: 'merge' | 'update' | 'ready', f: () => Promise<void>) => Promise<void>
+  busy?: 'merge' | 'ready'
+  run: (kind: 'merge' | 'ready', f: () => Promise<void>) => Promise<void>
   merging: StackMerge
 }
 
@@ -470,7 +469,7 @@ function stackMerge(stack?: PrStackEntry[]): StackMerge {
 
 /** The buttons for the PR's next step: unblock it, or merge it (with the confirm). */
 function nextStep({ view, data, onAsk, method, setMethod, confirming, setConfirming, busy, run, merging }: Step): ReactNode {
-  const { merge, updateBranch } = data ?? {}
+  const { merge } = data ?? {}
   const { checks, baseRef } = view
   if (view.mergeableState === 'dirty')
     return (
@@ -481,15 +480,15 @@ function nextStep({ view, data, onAsk, method, setMethod, confirming, setConfirm
         </Button>
       )
     )
-  if (view.mergeableState === 'behind')
+  // GitHub merges it once its checks pass (a merge behind the base turns this on after bringing the base in).
+  if (view.autoMerge)
     return (
-      updateBranch && (
-        <Button size="xs" variant="outline" className={ACTION_BUTTON} disabled={busy === 'update'} onClick={() => void run('update', () => updateBranch(view.headSha))}>
-          {busy === 'update' ? <LoaderIcon className="animate-spin" /> : <RefreshCwIcon />}
-          Update branch
-        </Button>
-      )
+      <span className="flex h-7 items-center gap-1.5 px-1 text-[13px] text-muted-foreground">
+        <LoaderIcon className="size-3.5 animate-spin" />
+        Merges when checks pass
+      </span>
     )
+  // Behind the base is no step of its own: the merge brings the base in first when the repository requires it.
   if (!merge || view.mergeable === false) return null
   return (
     <>
@@ -592,7 +591,7 @@ function MergeButton({
   setMethod: (m: MergeMethod) => void
   merging: StackMerge
   confirming: boolean
-  busy?: 'merge' | 'update' | 'ready'
+  busy?: 'merge' | 'ready'
   onMerge: () => void
   onCancel: () => void
 }) {

@@ -83,6 +83,8 @@ export interface PullRequestView {
   /** null: GitHub has not computed it yet. */
   mergeable: boolean | null;
   mergeableState: MergeableState;
+  /** GitHub merges it by itself once its checks pass (auto-merge is on). */
+  autoMerge?: boolean;
   additions: number;
   deletions: number;
   changedFiles: number;

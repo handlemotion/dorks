@@ -669,10 +669,10 @@ export function Demo() {
     refresh: () => {},
     merge: async (method) => {
       await new Promise((r) => setTimeout(r, 600))
-      setDemoPr((p) => ({ ...p, state: 'merged', mergedAt: Date.now(), mergedBy: p.author }))
+      // Behind a base that requires up-to-date branches: the base comes in and GitHub merges once the checks pass.
+      setDemoPr((p) => (p.mergeableState === 'behind' ? { ...p, mergeableState: 'blocked', autoMerge: true } : { ...p, state: 'merged', mergedAt: Date.now(), mergedBy: p.author }))
       console.info('demo merge', method)
     },
-    updateBranch: async () => setDemoPr((p) => ({ ...p, mergeableState: 'clean' })),
     markReady: async () => {
       await new Promise((r) => setTimeout(r, 600))
       setDemoPr((p) => ({ ...p, draft: false, mergeableState: 'clean' }))
