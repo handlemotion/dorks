@@ -1,5 +1,13 @@
 # @dorks/core
 
+## 0.2.2
+
+### Patch Changes
+
+- [#720](https://github.com/handlemotion/dorks/pull/720) [`26949c2`](https://github.com/handlemotion/dorks/commit/26949c2d682719041d60ddfe852dfa7f649262ab) Thanks [@handlemotion](https://github.com/handlemotion)! - Give Boat sessions a 30-minute auto-stop deadline and renew it while the agent is working. Retry failed idle pauses and keep automatic bridge recovery from waking a stopped machine.
+- Updated dependencies [[`4e02eae`](https://github.com/handlemotion/dorks/commit/4e02eae751c2bb5f8aaf8ad42d0a06c2babd818e)]:
+  - @dorks/shared@0.3.1
+
 ## 0.2.1
 
 ### Patch Changes
