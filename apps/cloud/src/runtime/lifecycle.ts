@@ -378,6 +378,8 @@ export async function deleteSession(env: RuntimeEnv, id: string) {
     // Only the first delete queues the destruction: the job is inserted only if this call's own marker landed.
     env.DB.prepare("update runtime_sessions set deleting = 1, version = version + 1, op_gen = op_gen + 1, last_op = ? where id = ? and deleting = 0").bind(jobId, id),
     env.DB.prepare("delete from runtime_timers where session_id = ?").bind(id),
+    // A deleted nerd's threads stay: they come back to the sidebar instead of hiding inside a nerd that is gone.
+    env.DB.prepare("update runtime_sessions set parent_id = null, version = version + 1 where parent_id = ?").bind(id),
     env.DB.prepare("insert into runtime_jobs (id, session_id, kind, gen, box_id, created_at) select ?, ?, 'destroy', op_gen, box_id, ? from runtime_sessions where id = ? and last_op = ?").bind(
       jobId,
       id,
