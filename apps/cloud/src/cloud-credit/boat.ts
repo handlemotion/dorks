@@ -1,3 +1,4 @@
+import { SESSION_LIFETIME_SECONDS } from "@dorks/core/boatHttp";
 // A minimal Boat API client (https://docs.boat.dev/api) on Dorks' own Boat account: BOAT_API_KEY (admin) for environments,
 // scoped keys and the meter, or an org's scoped key (`new Boat(env, key)`) for that org's sandboxes. Errors carry the operation, HTTP status and Boat's error code, never a response body, so nothing a
 // sandbox printed can reach our logs.
@@ -16,13 +17,13 @@ export class BoatError extends Error {
 
 export const isNotFound = (e: unknown) => e instanceof BoatError && e.status === 404;
 
-export type SandboxState = "init" | "provisioning" | "provisioned" | "cloning" | "ready" | "idle" | "running" | "archiving" | "archived" | "error" | "cancelled";
+export type SandboxState = "init" | "provisioning" | "provisioned" | "cloning" | "ready" | "idle" | "running" | "stopping" | "stopped" | "archiving" | "archived" | "error" | "cancelled";
 
 /** Boat's GET /sandboxes/:id answer, the sandbox itself or wrapped in `sandbox`. */
 const unwrap = (s: Sandbox & { sandbox?: Sandbox }) => s.sandbox ?? s;
 
 export const READY_STATES = new Set<string>(["ready", "idle", "running"]);
-export const STOPPED_STATES = new Set<string>(["archiving", "archived"]);
+export const STOPPED_STATES = new Set<string>(["stopping", "stopped", "archiving", "archived"]);
 
 export type Sandbox = { id: string; name?: string; state: SandboxState; dataExpiredAt?: string | null };
 export type SandboxUsage = { seconds: number; running: boolean; billingMultiplier?: number };
@@ -141,7 +142,7 @@ export class Boat {
 
   async createSandbox(body: Record<string, unknown>, idempotencyKey: string) {
     const res = await this.call<{ sandbox: Sandbox }>("create sandbox", "POST", "/sandboxes", {
-      body,
+      body: { ...body, ttlSeconds: Math.min(typeof body.ttlSeconds === "number" && body.ttlSeconds > 0 ? body.ttlSeconds : SESSION_LIFETIME_SECONDS, SESSION_LIFETIME_SECONDS) },
       headers: { "idempotency-key": idempotencyKey },
     });
     return res.sandbox;
@@ -161,7 +162,7 @@ export class Boat {
   }
 
   async resumeSandbox(id: string) {
-    await this.call("resume sandbox", "POST", `/sandboxes/${encodeURIComponent(id)}/resume`, { body: { ttlSeconds: null } });
+    await this.call("resume sandbox", "POST", `/sandboxes/${encodeURIComponent(id)}/resume`, { body: { ttlSeconds: SESSION_LIFETIME_SECONDS } });
   }
 
   async deleteSandbox(id: string) {

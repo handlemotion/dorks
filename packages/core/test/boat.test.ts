@@ -98,7 +98,7 @@ describe("Boat sandbox provider", () => {
     expect(after(mark).some((r) => r.path.endsWith("/files"))).toBe(false);
     expect(after(mark).some((r) => r.body?.detached)).toBe(true);
   });
-  it("creates from a saved snapshot without account secrets or an auto-stop, and starts the bridge without putting secrets in commands", async () => {
+  it("creates from a saved snapshot with a two-hour auto-stop and without account secrets, and starts the bridge without putting secrets in commands", async () => {
     const f = fake();
     const { id } = await f.provider.createFromSnapshot("dorks-base", CREATE);
     const post = f.requests.find((r) => r.method === "POST" && r.path === "/api/v1/sandboxes")!;
@@ -108,7 +108,7 @@ describe("Boat sandbox provider", () => {
       labels: { dorks: expect.stringMatching(/^[a-f0-9]{64}$/), "dorks-generation": post.headers["Idempotency-Key"] },
       env: CREATE.env,
       noEnv: true,
-      ttlSeconds: null,
+      ttlSeconds: 7200,
     });
     expect(post.headers.Authorization).toBe(`Bearer ${KEY}`);
     expect(post.headers["Idempotency-Key"]).toBeTruthy();
@@ -186,7 +186,11 @@ describe("Boat sandbox provider", () => {
     expect(f.boxes.get(id)?.state).toBe("archived");
     await f.provider.pause(id);
     expect(f.requests.filter((r) => r.path.endsWith("/stop"))).toHaveLength(1);
+    f.boxes.get(id)!.state = "stopped";
+    await f.provider.pause(id);
+    await expect(f.provider.resume(id, { onlyIfRunning: true })).rejects.toThrow("sandbox is offline");
     await f.provider.resume(id);
+    expect(f.requests.find((r) => r.path.endsWith("/resume"))?.body).toEqual({ ttlSeconds: 7200 });
     await f.provider.resume(id);
     expect(f.requests.filter((r) => r.path.endsWith("/resume"))).toHaveLength(1);
     expect(f.requests.filter((r) => r.path.endsWith("/commands") && r.body.detached)).toHaveLength(3);
