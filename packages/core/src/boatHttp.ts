@@ -7,7 +7,7 @@ import { Clock, Data, Effect, Option, Schema } from "effect";
 export const DEFAULT_BASE_URL = "https://boat.dev/api/v1";
 export const BOX_ID = /^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
 export const READY = new Set(["ready", "idle", "running"]);
-export const SESSION_LIFETIME_SECONDS = 2 * 60 * 60;
+export const SESSION_LIFETIME_SECONDS = 30 * 60;
 export const POLL_MS = 2_000;
 
 /** A failed Boat call. Carries the HTTP status and Boat's error code, never the response body. */

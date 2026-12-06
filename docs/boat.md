@@ -91,6 +91,9 @@ Queue consumer runs with the driver (`apps/cloud/src/runtime/jobs.ts`):
   uses the command endpoint's readiness wait to start the bridge under `flock -n /tmp/dorks-bridge.lock`. A box handed back warm
   still runs its old bridge, so that start exits at once and the old bridge may never reconnect: after each resume the Worker queues
   a `fetch_configure`, which the bridge answers with `ready`. Without it the session stays waking until its watchdog pauses it.
+- **Auto-stop** gives Boat a 30-minute deadline on create and resume. While an agent is working, its authenticated bridge heartbeat
+  extends that deadline every five minutes. Idle sessions normally pause after five minutes. If Dorks loses contact or cannot renew
+  for the rest of the deadline, Boat can stop the box even if the agent was still working.
 - **Recovery** keeps the recorded sandbox when bridge startup fails or a wake times out, so a retry can recover the same workspace
   and agent files. If Boat confirms the sandbox is missing or its disk expired, the Worker can provision a replacement. The
   transcript remains in Dorks' realtime storage.

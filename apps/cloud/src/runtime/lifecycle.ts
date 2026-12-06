@@ -24,6 +24,7 @@ export type SessionRow = {
   bridge_connected_at?: number | null;
   /** The bridge's last authenticated call (migration 0027): its 30 s heartbeat keeps it fresh while the box is up. */
   bridge_seen_at?: number | null;
+  boat_renewed_at?: number | null;
   op_gen: number;
   preview: string | null;
   last_error: string | null;
