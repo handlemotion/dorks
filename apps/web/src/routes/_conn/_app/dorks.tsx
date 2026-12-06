@@ -436,7 +436,6 @@ function useSessionPullRequest(dorkId: string, url: string): PullRequestPanelDat
     error: pr.error?.message,
     refresh,
     merge: async (method, sha) => void (await actions.mergePullRequest(dorkId, method, sha, url)),
-    updateBranch: (sha) => actions.updatePullRequestBranch(dorkId, sha, url),
     markReady: () => actions.markPullRequestReady(dorkId, url),
   }
 }

@@ -396,7 +396,6 @@ function WorkerPr({ worker, url, state, onAsk }: { worker: Worker; url: string; 
     error: pr.error?.message,
     refresh,
     merge: async (method, sha) => void (await actions.mergePullRequest(worker.id, method, sha, url)),
-    updateBranch: (sha) => actions.updatePullRequestBranch(worker.id, sha, url),
     markReady: () => actions.markPullRequestReady(worker.id, url),
   }
   return (

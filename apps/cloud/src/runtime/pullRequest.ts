@@ -9,6 +9,7 @@ import { githubReader, resetsIn, type GateRead, type Priority } from "../github/
 import { memberGrant, ownGrant, personalOwner } from "../github/member";
 import type { RuntimeEnv } from "./env";
 import { patchOfPr, reviewOf, type CiState, type PrPatch } from "./prState";
+import { changeSet } from "./prChanges";
 import { applyPrPatch } from "./prStore";
 
 export class PrError extends Error {
@@ -300,6 +301,7 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     mergedBy: pr.merged_by ? person(pr.merged_by) : undefined,
     mergeable: typeof pr.mergeable === "boolean" ? pr.mergeable : null,
     mergeableState: MERGEABLE_STATES.has(state) ? state : "unknown",
+    ...(pr.auto_merge ? { autoMerge: true } : {}),
     additions: n(pr.additions),
     deletions: n(pr.deletions),
     changedFiles: n(pr.changed_files),
@@ -397,6 +399,26 @@ async function recordMerged(env: RuntimeEnv, orgId: string, repo: string, number
 }
 
 /**
+ * The open PR a merge request is for, and the head to pin the merge to: `pin` (the head the owner looked at), or the head it moved
+ * to when only the base came in since (Update branch, the agent merging main, a rebase). Refuses one that is merged, closed or has
+ * new changes of its own, so they are not merged unseen.
+ */
+async function mergeTarget(env: RuntimeEnv, orgId: string, token: string, repo: string, number: number, pin: string | undefined) {
+  // GitHub answers a merge of an already merged PR with success, and checks `sha` only loosely: look first.
+  const pr = obj(await get(env, token, `/repos/${repo}/pulls/${number}`));
+  if (pr.merged === true || pr.merged_at) {
+    await recordMerged(env, orgId, repo, number);
+    return fail(409, "conflict", "This pull request is already merged.");
+  }
+  if (pr.state === "closed") return fail(409, "conflict", "This pull request is closed.");
+  const head = s(obj(pr.head).sha);
+  // A head that moved only by bringing the base in (Update branch, the agent merging main, a rebase) still holds the changes the
+  // owner looked at: merge it. New changes of the PR's own are refused, so they are not merged unseen.
+  if (pin && head !== pin && !(await sameChanges(env, token, repo, s(obj(pr.base).sha) || s(obj(pr.base).ref), pin, head))) return fail(409, "conflict", HEAD_MOVED);
+  return { pr, head, at: pin ? head : undefined };
+}
+
+/**
  * POST /api/dorks/:id/pr/merge {method, sha?, url?}: merges with `method`, pinned to `sha` (the head the owner looked at) so a push
  * that lands in between is not merged unseen. GitHub's reason for a refusal is passed on. A stacked PR goes through the
  * asynchronous merge, which merges every open PR below it too.
@@ -407,24 +429,95 @@ export async function mergePullRequest(env: RuntimeEnv, orgId: string, sessionId
   const pin = typeof sha === "string" ? sha : undefined;
   const { repo, number } = await prRef(env, sessionId, url);
   const token = await mutationTokenOf(env, orgId, repo, userId);
-  // GitHub answers a merge of an already merged PR with success, and checks `sha` only loosely: look first.
-  const pr = obj(await get(env, token, `/repos/${repo}/pulls/${number}`));
-  if (pr.merged === true || pr.merged_at) {
-    await recordMerged(env, orgId, repo, number);
-    return fail(409, "conflict", "This pull request is already merged.");
-  }
-  if (pr.state === "closed") return fail(409, "conflict", "This pull request is closed.");
-  if (pin && s(obj(pr.head).sha) !== pin) return fail(409, "conflict", "New commits landed on the branch. Look them over, then merge again.");
-  if (pr.stack) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, pin);
-  const r = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: method, ...(pin ? { sha: pin } : {}) });
+  const { pr, head, at } = await mergeTarget(env, orgId, token, repo, number, pin);
+  if (pr.stack) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, at);
+  const r = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: method, ...(at ? { sha: at } : {}) });
   const message = ghMessage(r.json);
   if (r.status === 200) {
     await recordMerged(env, orgId, repo, number);
     const merged = obj(r.json).sha;
     return { merged: true, sha: typeof merged === "string" ? merged : undefined };
   }
-  if (r.status === 403 && /stacked/i.test(message ?? "")) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, pin);
+  if (r.status === 403 && /stacked/i.test(message ?? "")) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, at);
+  // The base requires an up-to-date branch: bring the base in, then let GitHub merge once the checks pass on it.
+  if (r.status === 405 && (s(pr.mergeable_state) === "behind" || /not up to date/i.test(message ?? "")))
+    return mergeWhenUpdated(env, orgId, token, repo, number, method as MergeMethod, head, s(pr.node_id));
   return mergeRefused(r.status, message);
+}
+
+const HEAD_MOVED = "New commits changed this pull request. Look them over, then merge again.";
+
+/**
+ * Whether `head` is `pin` with only the base brought in: it descends from `pin`, every commit since is a merge of a commit the base
+ * already holds, and the PR's own changes (lines and their context) are the same at both, so no merge carried an edit of its own.
+ */
+async function sameChanges(env: RuntimeEnv, token: string, repo: string, base: string, pin: string, head: string): Promise<boolean> {
+  if (!base || !head) return false;
+  const since = await call(env, token, "GET", `/repos/${repo}/compare/${pin}...${head}`);
+  const json = obj(since.json);
+  const commits = arr(json.commits);
+  if (since.status !== 200 || json.status !== "ahead" || !commits.length || commits.length !== Number(json.total_commits)) return false;
+  const merged = commits.map((c) => arr(c.parents).map((p) => s(p.sha)));
+  if (merged.some((parents) => parents.length < 2)) return false;
+  // Each merge's other parents are in the base: the base came in, not another branch.
+  const inBase = async (sha: string) => {
+    const r = await call(env, token, "GET", `/repos/${repo}/compare/${sha}...${encodeURIComponent(base)}`);
+    return r.status === 200 && ["ahead", "identical"].includes(s(obj(r.json).status));
+  };
+  const others = [...new Set(merged.flatMap((parents) => parents.slice(1)))];
+  if (others.length > 10 || !(await Promise.all(others.map(inBase))).every(Boolean)) return false;
+  const of = async (sha: string) => {
+    const r = await call(env, token, "GET", `/repos/${repo}/compare/${encodeURIComponent(base)}...${sha}`);
+    return r.status === 200 ? changeSet(obj(r.json).files) : undefined;
+  };
+  const [a, b] = await Promise.all([of(pin), of(head)]);
+  return a !== undefined && a === b;
+}
+
+const UPDATE_WAIT_MS = 15_000;
+
+/**
+ * A PR behind a base that requires branches to be up to date: merges the base in (GitHub's Update branch), waits for the new head,
+ * and turns on GitHub's auto-merge pinned to it, so the PR merges by itself once its checks pass there. Merges at once when GitHub
+ * says it already can.
+ */
+async function mergeWhenUpdated(env: RuntimeEnv, orgId: string, token: string, repo: string, number: number, method: MergeMethod, head: string, nodeId: string): Promise<MergeResult> {
+  const u = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/update-branch`, { expected_head_sha: head });
+  if (u.status !== 202 && u.status !== 200) return fail(409, "conflict", ghMessage(u.json) ?? "GitHub could not bring the base branch in. It may have conflicts.");
+  let next = head;
+  let base = "";
+  for (const deadline = Date.now() + UPDATE_WAIT_MS; next === head && Date.now() < deadline;) {
+    await new Promise((done) => setTimeout(done, ASYNC_POLL_MS));
+    const pr = obj(await get(env, token, `/repos/${repo}/pulls/${number}`));
+    next = s(obj(pr.head).sha) || head;
+    base = s(obj(pr.base).sha) || s(obj(pr.base).ref);
+  }
+  if (next === head) return fail(409, "conflict", "GitHub is still bringing the base branch in. Merge again in a moment.");
+  // A push that landed on top of the update is not the owner's to merge unseen: the new head must be the update alone.
+  if (!(await sameChanges(env, token, repo, base, head, next))) return fail(409, "conflict", HEAD_MOVED);
+  const r = await call(env, token, "POST", "/graphql", {
+    query:
+      "mutation($id: ID!, $method: PullRequestMergeMethod!, $oid: GitObjectID) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $oid }) { clientMutationId } }",
+    variables: { id: nodeId, method: method.toUpperCase(), oid: next },
+  });
+  const error = s(arr(obj(r.json).errors)[0]?.message);
+  if (r.status === 200 && !error) return { merged: false, queued: true };
+  // Nothing left to wait for (no required checks): merge now.
+  if (/clean status/i.test(error)) {
+    const m = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: method, sha: next });
+    if (m.status === 200) {
+      await recordMerged(env, orgId, repo, number);
+      return { merged: true, sha: s(obj(m.json).sha) || undefined };
+    }
+    return mergeRefused(m.status, ghMessage(m.json));
+  }
+  return fail(
+    409,
+    "conflict",
+    /auto.?merge/i.test(error)
+      ? "Brought the base branch in. Merge again once the checks pass, or allow auto-merge in the repository's settings so it merges by itself."
+      : `Brought the base branch in, but GitHub would not merge it by itself${error ? `: ${error.slice(0, 200)}` : "."} Merge again once the checks pass.`,
+  );
 }
 
 const ASYNC_POLL_MS = 1_000;
@@ -463,7 +556,7 @@ function asyncMessage(json: unknown): string | undefined {
 
 /** Why GitHub refused a merge, as the owner should read it. */
 function mergeRefused(status: number, message: string | undefined): never {
-  if (status === 409) return fail(409, "conflict", "New commits landed on the branch. Look them over, then merge again.");
+  if (status === 409) return fail(409, "conflict", HEAD_MOVED);
   if (status === 405) return fail(409, "conflict", message ?? "GitHub says this pull request cannot be merged yet.");
   if (status === 401) return fail(502, "github_error", "GitHub rejected the Dorks GitHub App's token. Try again in a moment.");
   if (status === 403 || status === 404) return fail(502, "github_error", message ? `GitHub refused the merge: ${message}` : "The Dorks GitHub App cannot merge into this repository.");
