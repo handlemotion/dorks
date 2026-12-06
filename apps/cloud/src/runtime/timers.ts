@@ -2,7 +2,7 @@
 import type { RuntimeEnv } from "./env";
 import { finishOrgDeletions } from "./cleanup";
 import { refreshDriftedBuilds, resendBuildJobs } from "./buildRuns";
-import { dispatch, getSession, sendCommands, sendJobs } from "./lifecycle";
+import { dispatch, getSession, sendCommands, sendJobs, sleepMs } from "./lifecycle";
 import { COMMENTS_TIMER, foldComments } from "./comments";
 import { diagnoseStall } from "./stall";
 import { shipTick } from "./ships";
@@ -33,6 +33,15 @@ export async function fireTimer(env: RuntimeEnv, sessionId: string, name: string
 }
 
 export async function runtimeTick(env: RuntimeEnv, now = Date.now()) {
+  // Repair a lost sleep timer, including sessions left idle before this version.
+  await env.DB.prepare(
+    `insert or ignore into runtime_timers (session_id, name, due_at)
+     select id, 'sleep', ? from runtime_sessions s where state = 'idle' and queued = 0 and deleting = 0 and box_id is not null
+       and last_activity_at <= ? and not exists (select 1 from runtime_timers t where t.session_id = s.id and t.name = 'sleep')
+       and not exists (select 1 from runtime_jobs j where j.session_id = s.id and j.done_at is null) limit 100`,
+  )
+    .bind(now, now - sleepMs(env))
+    .run();
   const { results } = await env.DB.prepare("select session_id, name, due_at from runtime_timers where due_at <= ? order by due_at limit 200")
     .bind(now)
     .all<{ session_id: string; name: string; due_at: number }>();

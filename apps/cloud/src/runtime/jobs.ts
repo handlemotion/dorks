@@ -128,12 +128,11 @@ export async function runJob(env: RuntimeEnv, { jobId }: BoxJob, lastAttempt: bo
     await finish(env, job.id);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    if (job.kind === "destroy") {
-      // Never dropped: the session row stays (deleting) and the job stays pending with its error, so the cron sends it again
-      // (runtime/timers.ts) until the box is really gone, e.g. once the team restores its Boat key.
+    if (job.kind === "destroy" || job.kind === "pause") {
+      // Keep cleanup pending until the provider confirms it or a newer operation supersedes it.
       await env.DB.prepare("update runtime_jobs set error = ? where id = ?").bind(message.slice(0, 500), job.id).run();
       if (!lastAttempt) throw e;
-      console.error(`runtime destroy ${job.session_id.slice(0, 8)} failed, the cron retries: ${message.slice(0, 200)}`);
+      console.error(`runtime ${job.kind} ${job.session_id.slice(0, 8)} failed, the cron retries: ${message.slice(0, 200)}`);
       return;
     }
     // A Mac that is not connected is a refusal: the session says to open Dorks rather than retrying for minutes.
@@ -147,10 +146,11 @@ export async function runJob(env: RuntimeEnv, { jobId }: BoxJob, lastAttempt: bo
 async function perform(env: RuntimeEnv, job: JobRow, orgId: string) {
   const id = job.session_id;
   // The provider of the session's existing box (the one that made it), whatever the org's plan is now.
-  const made = ((await getSession(env, id)) as { box_provider?: Provider | null } | null)?.box_provider ?? undefined;
+  const session = await getSession(env, id);
+  const made = (session as { box_provider?: Provider | null } | null)?.box_provider ?? undefined;
   if (job.kind === "destroy") return destroy(env, job, orgId, made);
   if (job.kind === "pause") return pause(env, job, orgId, made);
-  if (job.kind === "resume") return resume(env, job, orgId, made);
+  if (job.kind === "resume") return resume(env, job, orgId, made, session?.state !== "waking");
   const target = await boxFor(env, orgId, id);
   if (job.kind === "replace" && job.box_id) {
     const oldBox = made && made !== target.provider ? await boatForExisting(env, orgId, made) : target.box;
@@ -220,7 +220,7 @@ async function attachBox(env: RuntimeEnv, job: JobRow, orgId: string, box: BoxPr
   return false;
 }
 
-async function resume(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provider) {
+async function resume(env: RuntimeEnv, job: JobRow, orgId: string, made: Provider | undefined, onlyIfRunning: boolean) {
   const id = job.session_id;
   const boxId = job.box_id;
   if (!boxId) throw new JobRefused("no box to resume");
@@ -232,7 +232,7 @@ async function resume(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provid
     return;
   }
   try {
-    await box.resume(boxId);
+    await box.resume(boxId, { onlyIfRunning });
     console.log(`runtime ${id.slice(0, 8)}: box ${boxId} resumed`);
     await askReady(env, id, orgId);
   } catch (e) {

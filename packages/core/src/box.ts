@@ -15,7 +15,7 @@ export interface BoxProvider {
     },
   ): Promise<{ id: string }>;
   /** Idempotent: resuming a running box is not an error. Throws BoxNotFoundError if the box no longer exists. */
-  resume(boxId: string): Promise<void>;
+  resume(boxId: string, options?: { onlyIfRunning?: boolean }): Promise<void>;
   /** Idempotent. Boat stops waiting for archival if the caller's pause has been superseded. */
   pause(boxId: string, isCurrent?: () => Promise<boolean>): Promise<void>;
   /** Idempotent: deleting a missing box is not an error. */

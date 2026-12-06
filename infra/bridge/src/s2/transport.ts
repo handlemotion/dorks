@@ -336,18 +336,18 @@ export class S2Transport implements Transport {
    * Sends the queued state frames, one drain at a time (a heartbeat and a push may overlap: each sends and removes only what it
    * sent). Only the last preview of a batch matters.
    */
-  private flushState(always = false): Promise<void> {
-    const run = this.draining.catch(() => {}).then(() => this.drainState(always));
+  private flushState(always = false, agentWorking?: boolean): Promise<void> {
+    const run = this.draining.catch(() => {}).then(() => this.drainState(always, agentWorking));
     this.draining = run;
     return run;
   }
 
-  private async drainState(always: boolean) {
-    if (!this.stateQueue.length && always) return void (await this.worker("state", { frames: [] }));
+  private async drainState(always: boolean, agentWorking?: boolean) {
+    if (!this.stateQueue.length && always) return void (await this.worker("state", { frames: [], agentWorking }));
     while (this.stateQueue.length) {
       const batch = this.stateQueue.slice(0, STATE_BATCH);
       const lastPreview = batch.findLastIndex((f) => f.t === "preview");
-      await this.worker("state", { frames: batch.filter((f, i) => f.t !== "preview" || i === lastPreview) });
+      await this.worker("state", { agentWorking, frames: batch.filter((f, i) => f.t !== "preview" || i === lastPreview) });
       this.stateQueue.splice(0, batch.length);
     }
   }
@@ -362,7 +362,7 @@ export class S2Transport implements Transport {
     this.previewTimer.unref?.();
   }
 
-  heartbeat = () => this.flushState(true);
+  heartbeat = (agentWorking?: boolean) => this.flushState(true, agentWorking);
 
   configure = async () => ((await this.rpc("configure")) ?? null) as Extract<ToBridge, { t: "configure" }> | null;
 

@@ -272,7 +272,7 @@ export class Bridge {
       ),
     );
     this.hb = setInterval(() => {
-      this.t.heartbeat().catch((e) => this.t.isFatal(e) && this.fatal());
+      this.t.heartbeat(!!this.agent?.alive && !this.agent.idle).catch((e) => this.t.isFatal(e) && this.fatal());
     }, this.cfg.heartbeatMs);
     this.hb.unref();
   }

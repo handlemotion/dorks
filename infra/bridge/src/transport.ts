@@ -14,7 +14,7 @@ export interface Transport {
   /** Handshake. Resolves with the last bseq the backend stored; rejects with `{ data: { code: "sleeping" } }` when the box should not run. */
   connect(): Promise<{ afterBridgeSeq: number }>;
   push(frames: FromBridge[]): Promise<PushResult>;
-  heartbeat(): Promise<void>;
+  heartbeat(agentWorking?: boolean): Promise<void>;
   /** The only way secrets are obtained (a signed rpc to the Worker; never part of the commands stream). */
   configure(): Promise<Extract<ToBridge, { t: "configure" }> | null>;
   ghToken(authorEmail?: string | null): Promise<string | null>;

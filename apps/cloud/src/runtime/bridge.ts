@@ -10,6 +10,9 @@
 // Auth: `authorization: DorksBridge <ts>.<proof>`, the per-session secret (bridgeSecret(BRIDGE_SECRET_KEY, id), handed to the box
 // at create) over the method, path and body (packages/shared/src/bridgeProof.ts). Refusals are AppError bodies: `forbidden` stops the bridge (bad proof,
 // session gone), `sleeping` makes it exit (the session sleeps or is archived: its box is about to pause).
+import { Effect } from "effect";
+import { BOX_ID, makeBoatCall, SESSION_LIFETIME_SECONDS } from "@dorks/core/boatHttp";
+import { boatOptionsFor, type Provider } from "./jobs";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { realtimeFromEnv, S2Error } from "../realtime/index.ts";
@@ -159,7 +162,7 @@ const isWorkerCommand = (id: string) => id.startsWith("cfg-");
 bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
   const env = renv(c);
   const s = c.get("session");
-  const body = json<{ frames?: unknown }>(c);
+  const body = json<{ frames?: unknown; agentWorking?: unknown }>(c);
   if (!body || !Array.isArray(body.frames)) return fail(400, "invalid", "Expected {frames: [...]}");
   const frames = body.frames as Frame[];
   let changed = false;
@@ -230,9 +233,21 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
   if (consumedMessage) {
     await dispatch(env, s.id, { t: "turn_started" }, { queued: false });
   }
+  // Older bridges send an empty heartbeat without agentWorking. Their authenticated heartbeat
+  // plus the lifecycle's working state keeps an in-flight turn alive during rollout.
+  if (body.agentWorking === true || (body.agentWorking === undefined && !frames.length))
+    await renewWorkingSandbox(env, s).catch(() => console.error("Boat active session renewal failed; retrying on the next heartbeat"));
   if (changed) await publish(env, s);
   return c.json({});
 });
+
+async function renewWorkingSandbox(env: RuntimeEnv, s: SessionRow & { box_provider?: Provider }) {
+  const now = Date.now();
+  if (s.state !== "working" || s.archived || !s.box_id || !BOX_ID.test(s.box_id) || now - (s.boat_renewed_at ?? 0) < 5 * 60_000) return;
+  const call = makeBoatCall(await boatOptionsFor(env, s.org_id, s.box_provider));
+  await Effect.runPromise(call("renew active sandbox", "PATCH", `/sandboxes/${s.box_id}`, { body: { ttlSeconds: SESSION_LIFETIME_SECONDS } }));
+  await env.DB.prepare("update runtime_sessions set boat_renewed_at = ? where id = ? and box_id = ?").bind(now, s.id, s.box_id).run();
+}
 
 /** Tells members' clients the session changed (the org feed). Best effort: a lost invalidation only delays a refetch. */
 async function publish(env: RuntimeEnv, s: SessionRow) {
