@@ -119,19 +119,25 @@ export function PullRequestPanel({
     return () => window.clearInterval(t)
   }, [refresh, view, failed])
 
-  if (!view) {
-    const loading = pullRequest && view === undefined && !pullRequest.error
-    // A PR on its way from GitHub: the page's shape, not the plain file list (whose empty state says there are no changes).
-    if (loading && pr) return <PullRequestSkeleton />
-    return (
-      <div className="flex min-h-full flex-col text-sm">
-        <FilesBar pr={pr} loading={loading} error={pullRequest?.error} onRetry={pullRequest?.refresh} changes={changes} emptyLabel={emptyLabel} />
-        {/* A PR GitHub could not be read for: the error above says so, not "No changes yet". */}
-        {(!pr || !pullRequest?.error || changes.length > 0) && <FileList changes={changes} />}
-      </div>
-    )
-  }
+  if (!view) return <PrFallback changes={changes} pr={pr} pullRequest={pullRequest} emptyLabel={emptyLabel} />
   return <PullRequestView view={view} data={pullRequest} now={now} stack={stack} verifications={verifications} onOpenPr={onOpenPr} onAsk={onAsk} />
+}
+
+function PrFallback({ changes, pr, pullRequest, emptyLabel }: Pick<Parameters<typeof PullRequestPanel>[0], 'changes' | 'pr' | 'pullRequest' | 'emptyLabel'>) {
+  const loading = pullRequest && pullRequest.view === undefined && !pullRequest.error
+  // A PR on its way from GitHub: the page's shape, not the plain file list (whose empty state says there are no changes).
+  if (loading && pr) return <PullRequestSkeleton />
+  return (
+    <div className="flex min-h-full flex-col text-sm">
+      <FilesBar pr={pr} loading={loading} error={pullRequest?.error} onRetry={pullRequest?.refresh} changes={changes} emptyLabel={emptyLabel} />
+      {/* A PR GitHub could not be read for: the error above says so, not "No changes yet". */}
+      {pr && pullRequest && !loading && !pullRequest.error && changes.length === 0 ? (
+        <EmptyState figure="branches" title="Pull request details unavailable" description="Open the pull request on GitHub to see its details." />
+      ) : (
+        (!pr || !pullRequest?.error || changes.length > 0) && <FileList changes={changes} />
+      )}
+    </div>
+  )
 }
 
 /** The pull request page while its first read is on its way: the header, the tabs and a description, as grey bars where they will be. */
