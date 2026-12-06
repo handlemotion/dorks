@@ -1,6 +1,5 @@
 ---
-"@dorks/cloud": patch
-"@dorks/web": patch
+"@dorks/desktop": patch
 "@dorks/shared": patch
 ---
 
