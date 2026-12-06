@@ -22,7 +22,6 @@ import {
   RefreshCwIcon,
   WrapTextIcon,
   WrenchIcon,
-  XIcon,
 } from 'lucide-react'
 import { PatchDiff } from './diffs'
 import { useTheme } from 'next-themes'
@@ -385,28 +384,23 @@ const MERGE_BUTTON = 'bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-eme
 const BLOCKER_BUTTON = 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500'
 
 /**
- * The PR's one next step, on the right of its tabs, GitHub's way: the green merge button when it can merge (a click asks once more
- * in place, since a merge cannot be taken back), or the button that unblocks it, which names the problem itself ("Resolve
+ * The PR's one next step, on the right of its tabs, GitHub's way: the green merge button when it can merge (one click merges), or
+ * the button that unblocks it, which names the problem itself ("Resolve
  * conflicts", "Update branch", "Fix checks"). A draft's one step is "Ready for review"; a merged or closed PR has none. GitHub's
  * reason shows under the title when it refuses.
  */
 function PrActions({ view, data, stack, onAsk }: { view: PullRequestView; data?: PullRequestPanelData; stack?: PrStackEntry[]; onAsk?: (text: string) => void }) {
   const [method, setMethod] = useMergeMethod(view.mergeMethods)
-  const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState<'merge' | 'ready'>()
   const [error, setError] = useState<string>()
-  // A new head (a push) or state cancels a pending confirm: the owner confirms what they see.
-  useEffect(() => {
-    setConfirming(false)
-    setError(undefined)
-  }, [view.headSha, view.state])
+  // A new head (a push) or state clears an error about the old one.
+  useEffect(() => setError(undefined), [view.headSha, view.state])
   if (view.state !== 'open') return null
   const run = async (kind: 'merge' | 'ready', f: () => Promise<void>) => {
     setBusy(kind)
     setError(undefined)
     try {
       await f()
-      setConfirming(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
     } finally {
@@ -415,7 +409,7 @@ function PrActions({ view, data, stack, onAsk }: { view: PullRequestView; data?:
   }
   const action = view.draft
     ? data?.markReady && <ReadyButton busy={busy === 'ready'} onClick={() => void run('ready', data.markReady!)} />
-    : nextStep({ view, data, onAsk, method, setMethod, confirming, setConfirming, busy, run, merging: stackMerge(stack) })
+    : nextStep({ view, data, onAsk, method, setMethod, busy, run, merging: stackMerge(stack) })
   if (!action && !error && !data?.error) return null
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1.5 pr-[1px]">
@@ -435,8 +429,6 @@ type Step = {
   onAsk?: (text: string) => void
   method: MergeMethod
   setMethod: (m: MergeMethod) => void
-  confirming: boolean
-  setConfirming: (c: boolean) => void
   busy?: 'merge' | 'ready'
   run: (kind: 'merge' | 'ready', f: () => Promise<void>) => Promise<void>
   merging: StackMerge
@@ -467,8 +459,8 @@ function stackMerge(stack?: PrStackEntry[]): StackMerge {
   return { count: downstack.length, whole: downstack.length > 1 && stack.filter(open).length === downstack.length }
 }
 
-/** The buttons for the PR's next step: unblock it, or merge it (with the confirm). */
-function nextStep({ view, data, onAsk, method, setMethod, confirming, setConfirming, busy, run, merging }: Step): ReactNode {
+/** The buttons for the PR's next step: unblock it, or merge it. */
+function nextStep({ view, data, onAsk, method, setMethod, busy, run, merging }: Step): ReactNode {
   const { merge } = data ?? {}
   const { checks, baseRef } = view
   if (view.mergeableState === 'dirty')
@@ -502,16 +494,7 @@ function nextStep({ view, data, onAsk, method, setMethod, confirming, setConfirm
           Fix checks
         </Button>
       )}
-      <MergeButton
-        view={view}
-        method={method}
-        setMethod={setMethod}
-        merging={merging}
-        confirming={confirming}
-        busy={busy}
-        onMerge={() => (confirming ? void run('merge', () => merge(method, view.headSha)) : setConfirming(true))}
-        onCancel={() => setConfirming(false)}
-      />
+      <MergeButton view={view} method={method} setMethod={setMethod} merging={merging} busy={busy} onMerge={() => void run('merge', () => merge(method, view.headSha))} />
     </>
   )
 }
@@ -572,72 +555,45 @@ function Checks({ view }: { view: PullRequestView }) {
   )
 }
 
-/**
- * The merge button, its method behind the chevron (remembered per browser). A click asks once more in place, in the same two
- * buttons: the big one turns into the confirm, at the same width (both labels share one grid cell), and the chevron into a grey X that cancels.
- */
+/** The merge button, its method behind the chevron (remembered per browser). One click merges; it spins until GitHub has merged. */
 function MergeButton({
   view,
   method,
   setMethod,
   merging,
-  confirming,
   busy,
   onMerge,
-  onCancel,
 }: {
   view: PullRequestView
   method: MergeMethod
   setMethod: (m: MergeMethod) => void
   merging: StackMerge
-  confirming: boolean
   busy?: 'merge' | 'ready'
   onMerge: () => void
-  onCancel: () => void
 }) {
-  const cell = (shown: boolean) => `col-start-1 row-start-1 flex items-center justify-center gap-1.5 ${shown ? '' : 'invisible'}`
   return (
     <div className="flex items-center">
-      <Button size="xs" className={`${ACTION_BUTTON} grid rounded-r-none ${MERGE_BUTTON}`} disabled={busy !== undefined} onClick={onMerge}>
-        <span className={cell(!confirming)} aria-hidden={confirming}>
-          <GitMergeIcon />
-          {merging.count < 2 ? METHOD_BUTTON[method] : merging.whole ? 'Merge stack' : `Merge ${merging.count} PRs`}
-        </span>
-        <span className={cell(confirming)} aria-hidden={!confirming}>
-          {busy === 'merge' ? <LoaderIcon className="animate-spin" /> : <CheckIcon />}
-          {merging.count < 2 ? 'Confirm merge' : `Confirm ${merging.count} merges`}
-        </span>
+      <Button size="xs" className={`${ACTION_BUTTON} rounded-r-none ${MERGE_BUTTON}`} disabled={busy !== undefined} onClick={onMerge}>
+        {busy === 'merge' ? <LoaderIcon className="animate-spin" /> : <GitMergeIcon />}
+        {merging.count < 2 ? METHOD_BUTTON[method] : merging.whole ? 'Merge stack' : `Merge ${merging.count} PRs`}
       </Button>
-      {confirming ? (
-        <Button
-          size="xs"
-          variant="secondary"
-          className="h-7 rounded-l-none bg-foreground/10 px-2 text-foreground hover:bg-foreground/15 dark:bg-foreground/15 dark:hover:bg-foreground/20"
-          disabled={busy === 'merge'}
-          aria-label="Cancel merge"
-          onClick={onCancel}
-        >
-          <XIcon />
-        </Button>
-      ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button size="xs" className={`h-7 rounded-l-none border-l border-l-white/25 px-2 ${MERGE_BUTTON}`} disabled={busy !== undefined} aria-label="Merge method" />}>
-            <ChevronDownIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-max">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Merge method</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={method} onValueChange={(v) => setMethod(v as MergeMethod)}>
-                {view.mergeMethods.map((m) => (
-                  <DropdownMenuRadioItem key={m} value={m}>
-                    {METHOD_LABEL[m]}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size="xs" className={`h-7 rounded-l-none border-l border-l-white/25 px-2 ${MERGE_BUTTON}`} disabled={busy !== undefined} aria-label="Merge method" />}>
+          <ChevronDownIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-max">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Merge method</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={method} onValueChange={(v) => setMethod(v as MergeMethod)}>
+              {view.mergeMethods.map((m) => (
+                <DropdownMenuRadioItem key={m} value={m}>
+                  {METHOD_LABEL[m]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
