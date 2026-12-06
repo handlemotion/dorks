@@ -279,6 +279,12 @@ const HANDLERS: Handlers = {
   },
   pr_merged(v, e) {
     v.prUrl = e.url;
+    const url = e.url.toLowerCase();
+    for (const [i, block] of v.blocks.entries()) {
+      if (block.kind === "merge" && (block.status === "pending" || block.status === "queued") && block.url.toLowerCase() === url) {
+        v.blocks[i] = { ...block, status: "merged" };
+      }
+    }
     notice(v, e, "info", `PR merged: ${e.url}`, { type: "pr_merged", url: e.url, number: e.number });
   },
   ship(v, e) {
@@ -345,7 +351,10 @@ const HANDLERS: Handlers = {
   merge_decision(v, e) {
     const i = findLast(v.blocks, (b) => b.kind === "merge" && b.requestId === e.requestId);
     if (i < 0) return;
-    v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "merge" }>), status: e.status, method: e.method, reason: e.reason };
+    const block = v.blocks[i] as Extract<Block, { kind: "merge" }>;
+    // GitHub may confirm the merge before the card receives the result of its own merge attempt.
+    if (block.status === "merged" && e.status !== "merged") return;
+    v.blocks[i] = { ...block, status: e.status, method: e.method, reason: e.reason };
   },
   local_request(v, e) {
     v.blocks.push({ kind: "local", id: `l${e.seq}`, requestId: e.requestId, request: e.kind, command: e.command, cwd: e.cwd, path: e.path, reason: e.reason, status: "pending", at: e.ts });
