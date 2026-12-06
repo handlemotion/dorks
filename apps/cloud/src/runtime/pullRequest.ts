@@ -447,9 +447,25 @@ export async function mergePullRequest(env: RuntimeEnv, orgId: string, sessionId
 
 const HEAD_MOVED = "New commits changed this pull request. Look them over, then merge again.";
 
-/** Whether `pin` and `head` hold the same changes of the PR's own, compared to `base`. */
+/**
+ * Whether `head` is `pin` with only the base brought in: it descends from `pin`, every commit since is a merge of a commit the base
+ * already holds, and the PR's own changes (lines and their context) are the same at both, so no merge carried an edit of its own.
+ */
 async function sameChanges(env: RuntimeEnv, token: string, repo: string, base: string, pin: string, head: string): Promise<boolean> {
   if (!base || !head) return false;
+  const since = await call(env, token, "GET", `/repos/${repo}/compare/${pin}...${head}`);
+  const json = obj(since.json);
+  const commits = arr(json.commits);
+  if (since.status !== 200 || json.status !== "ahead" || !commits.length || commits.length !== Number(json.total_commits)) return false;
+  const merged = commits.map((c) => arr(c.parents).map((p) => s(p.sha)));
+  if (merged.some((parents) => parents.length < 2)) return false;
+  // Each merge's other parents are in the base: the base came in, not another branch.
+  const inBase = async (sha: string) => {
+    const r = await call(env, token, "GET", `/repos/${repo}/compare/${sha}...${encodeURIComponent(base)}`);
+    return r.status === 200 && ["ahead", "identical"].includes(s(obj(r.json).status));
+  };
+  const others = [...new Set(merged.flatMap((parents) => parents.slice(1)))];
+  if (others.length > 10 || !(await Promise.all(others.map(inBase))).every(Boolean)) return false;
   const of = async (sha: string) => {
     const r = await call(env, token, "GET", `/repos/${repo}/compare/${encodeURIComponent(base)}...${sha}`);
     return r.status === 200 ? changeSet(obj(r.json).files) : undefined;
@@ -469,11 +485,16 @@ async function mergeWhenUpdated(env: RuntimeEnv, orgId: string, token: string, r
   const u = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/update-branch`, { expected_head_sha: head });
   if (u.status !== 202 && u.status !== 200) return fail(409, "conflict", ghMessage(u.json) ?? "GitHub could not bring the base branch in. It may have conflicts.");
   let next = head;
+  let base = "";
   for (const deadline = Date.now() + UPDATE_WAIT_MS; next === head && Date.now() < deadline;) {
     await new Promise((done) => setTimeout(done, ASYNC_POLL_MS));
-    next = s(obj(obj(await get(env, token, `/repos/${repo}/pulls/${number}`)).head).sha) || head;
+    const pr = obj(await get(env, token, `/repos/${repo}/pulls/${number}`));
+    next = s(obj(pr.head).sha) || head;
+    base = s(obj(pr.base).sha) || s(obj(pr.base).ref);
   }
   if (next === head) return fail(409, "conflict", "GitHub is still bringing the base branch in. Merge again in a moment.");
+  // A push that landed on top of the update is not the owner's to merge unseen: the new head must be the update alone.
+  if (!(await sameChanges(env, token, repo, base, head, next))) return fail(409, "conflict", HEAD_MOVED);
   const r = await call(env, token, "POST", "/graphql", {
     query:
       "mutation($id: ID!, $method: PullRequestMergeMethod!, $oid: GitObjectID) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $oid }) { clientMutationId } }",

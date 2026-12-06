@@ -3,8 +3,9 @@ const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 
 /**
- * A PR's own changes as of `head`, against where it forks from `base`: each file's added and removed lines, without hunk positions or
- * context (both move when the base moves). Undefined when GitHub cannot say in full (a file with no patch, too many files).
+ * A PR's own changes as of `head`, against where it forks from the base: each file's lines, added, removed and around them, without
+ * hunk positions (they move when the base adds or removes lines above). Undefined when GitHub cannot say in full (a file with no
+ * patch, too many files).
  */
 export function changeSet(files: unknown): string | undefined {
   const list = Array.isArray(files) ? files : [];
@@ -20,7 +21,7 @@ export function changeSet(files: unknown): string | undefined {
           : `blob ${s(f.sha)}`
         : patch
             .split("\n")
-            .filter((l) => /^[+-]/.test(l))
+            .filter((l) => !l.startsWith("@@"))
             .join("\n");
     if (body === undefined) return undefined;
     out.push(`${s(f.status)} ${s(f.previous_filename)} ${s(f.filename)}\n${body}`);

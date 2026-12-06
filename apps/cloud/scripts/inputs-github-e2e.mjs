@@ -150,6 +150,10 @@ const gh = createServer((req, res) => {
         setTimeout(() => (pr16.head = UPDATED16), 1_500);
         return json(202, { message: "Updating pull request branch." });
       }
+      // Between #16's heads: one merge of main (what Update branch makes); main's tip is in main.
+      if (req.method === "GET" && path === "/repos/acme/widgets/compare/" + FIRST16 + "..." + UPDATED16)
+        return json(200, { status: "ahead", total_commits: 1, commits: [{ sha: UPDATED16, parents: [{ sha: FIRST16 }, { sha: BASE16 }] }] });
+      if (req.method === "GET" && path === "/repos/acme/widgets/compare/" + BASE16 + "..." + BASE16) return json(200, { status: "identical", files: [] });
       // The PR's changes from where it forks off main: the same at #16's heads and #12's; a different change at "e…" (a new commit).
       const cmp = /^\/repos\/acme\/widgets\/compare\/([^.]+)\.\.\.([0-9a-f]{40})$/.exec(path);
       if (req.method === "GET" && cmp)
