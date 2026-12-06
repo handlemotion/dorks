@@ -3,8 +3,10 @@
 Every session has a **mode** that decides what kind of session it is: its instructions and the crew tools it is offered. One table
 (`packages/shared/src/modes.ts`) declares what each mode changes; the bridge and the app read it.
 
-**Cloud sessions are code sessions.** Crews are not in cloud sessions yet ([crews](crew.md)): the Worker starts a session asked for
-as `nerd` as a code session without a repository, and refuses a switch to `nerd` (dorks-cloud `src/runtime/api.ts`).
+**Cloud nerds run as threads.** Crews are not in cloud sessions yet ([crews](crew.md)): the Worker keeps a session asked for as
+`nerd` a nerd, so the app lists it with the nerds, but it runs as a thread without a repository. The threads it starts are its children
+(`parent_id`, the view's `parentId`): the app lists them inside the nerd, not in the sidebar. The Worker refuses a switch to `nerd`
+on a live session (dorks-cloud `src/runtime/api.ts`).
 
 | | **Code** | **Nerd** |
 |---|---|---|

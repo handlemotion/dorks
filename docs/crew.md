@@ -4,7 +4,7 @@ A **coordinator** (in the app, a **nerd**, see [modes](modes.md)) is a session t
 tasks, hands each to a **worker** session (its own box, repository, branch and PRs), follows them and reports to the owner. Together
 they are a **crew**.
 
-**Cloud sessions do not run crews yet; they do run threads (below).** The Worker starts a session asked for as a nerd as a code session without a repository,
+**Cloud sessions do not run crews yet; they do run threads (below).** The Worker keeps a session asked for as a nerd a nerd, run as a thread without a repository ([modes](modes.md)),
 refuses a switch to nerd mode (`POST /api/dorks/:id/mode` in dorks-cloud `src/runtime/api.ts`) and answers the bridge's `crew` op as a later phase (`LATER_OPS` in `src/runtime/bridge.ts`). What exists is
 the shared tool table, the bridge's side and the app's views, described below. There is no MCP endpoint for the owner's other agents.
 
@@ -50,7 +50,8 @@ Transcript events (`packages/shared/src/events.ts`): `user_message` has an optio
 A plain session (code or chat, no crew) is a **thread**. On a runtime that offers them (the dorks-cloud Worker's configure sends
 `threads: true`; the bridge then reports the role `peer`), a thread reaches the other threads on **its own build**: it can start one,
 list them, read one and leave one a note. These are parallel sessions, never subagents: a thread it starts is an ordinary session in the
-owner's sidebar, on the same build, with no parent and no reports.
+owner's sidebar, on the same build, with no parent and no reports. One a cloud nerd starts is its child instead: listed inside the
+nerd (`parentId`), still with no reports.
 
 | Tool | Thread (`peer`) |
 |---|---|
@@ -86,5 +87,5 @@ bubble shows it as a link to that chat (`splitChatMentions`).
 
 ## Not yet
 
-- The Worker's crew runtime: the `crew` op, nerd mode, the inbox that wakes coordinators.
+- The Worker's crew runtime: the coordinator's `crew` op and tools, the inbox that wakes coordinators.
 - Per-worker budgets, a shared task list, structured output schemas on `dork_create`.
