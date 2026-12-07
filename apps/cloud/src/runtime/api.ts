@@ -57,6 +57,8 @@ type Row = SessionRow & {
   fast?: number;
   // Migration 0044: 'local' runs on its starter's Mac (src/runtime/macBox.ts).
   location?: string;
+  // Migration 0055: the nerd that started it (src/runtime/crew.ts).
+  parent_id?: string | null;
 };
 
 const list = <T>(s: string | null | undefined): T[] | undefined => {
@@ -106,7 +108,7 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   buildId: r.build_id,
   mode: r.mode,
   location: r.location === "local" ? ("local" as const) : ("cloud" as const),
-  parentId: null,
+  parentId: r.parent_id ?? null,
   ...prFields(subs),
   ...(r.created_by ? { createdBy: { id: r.created_by, name: r.created_by_name ?? "" } } : {}),
   ...(r.last_error && r.state === "error" ? { error: r.last_error } : {}),
@@ -195,7 +197,10 @@ api.post("/dorks", async (c) => {
   if (b.buildId !== undefined && b.buildId !== null && typeof b.buildId !== "string") return fail(400, "invalid", "buildId must be a string");
   if (typeof b.message !== "string" || !b.message.trim()) return fail(400, "invalid", "message is required");
   if (new TextEncoder().encode(b.message).length > MAX_MESSAGE_BYTES) return fail(400, "invalid", "message is too long");
-  const mode = b.mode === "chat" || b.mode === "code" ? b.mode : b.repo ? "code" : "chat";
+  // A nerd (the app's Nerds strip) keeps its mode, so the app lists it with the nerds. Crews are not in cloud sessions yet: it runs
+  // as a thread (src/runtime/crew.ts), like a chat, reaching the other threads on its build.
+  if (b.mode === "nerd" && b.repo) return fail(400, "invalid", "a nerd works in no repository");
+  const mode = b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
   try {
     const { id } = await runtimeEngine(renv(c)).startSession(c.req.param("orgId")!, {
       mode,

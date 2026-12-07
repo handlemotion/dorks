@@ -22,7 +22,7 @@ export interface SessionEngine {
   startSession(
     org: string,
     req: {
-      mode: "code" | "chat";
+      mode: "code" | "chat" | "nerd";
       repo?: string;
       branch?: string;
       instructions: string;
@@ -40,6 +40,8 @@ export interface SessionEngine {
       local?: { macId: string } | null;
       /** The member whose own subscriptions the agent may use (src/runtime/agentAccounts.ts); absent (an automation): the team's. */
       accountUser?: string | null;
+      /** The nerd that started it (src/runtime/crew.ts). */
+      parentId?: string | null;
     },
   ): Promise<{ id: string }>;
   /** The org's sessions among `ids` (others, and deleted ones, are absent). */

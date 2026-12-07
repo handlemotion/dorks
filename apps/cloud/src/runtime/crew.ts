@@ -1,6 +1,6 @@
 // Threads (handlemotion/dorks docs/crew.md, "Threads"): the bridge op `crew` for a plain cloud session. A thread reaches the other
-// threads on its own build: it starts one (an ordinary session with no parent: it shows in the sidebar and reports to nobody), lists
-// them, reads one, waits on some, and leaves one a note. A note is a `notify` turn, held for the recipient's turn boundary and waking
+// threads on its own build: it starts one (an ordinary session that reports to nobody: it shows in the sidebar, or inside its starter
+// when that is a nerd), lists them, reads one, waits on some, and leaves one a note. A note is a `notify` turn, held for the recipient's turn boundary and waking
 // it if it sleeps, read as information from a peer, never as the owner's instruction. Notes and starts have hourly caps
 // (@dorks/shared crew.ts), so two agents cannot keep each other busy. Crews (coordinators and workers) are not in cloud sessions yet.
 import {
@@ -44,6 +44,7 @@ type Row = SessionRow & {
   location?: string | null;
   created_by: string | null;
   created_by_name: string | null;
+  parent_id?: string | null;
 };
 
 const HOUR = 3_600_000;
@@ -75,14 +76,14 @@ function crewDork(r: Row, me: Row, subs: Parameters<typeof prFields>[0] = []): C
   return {
     id: r.id,
     title: r.title,
-    mode: "code",
+    mode: r.mode === "nerd" ? "nerd" : "code",
     ...(r.id === me.id ? { role: "you" as const } : {}),
     state: r.state as CrewDork["state"],
     settled: settled(r),
     archived: !!r.archived,
     repo: r.repo ?? "",
     branch: r.branch ?? "",
-    parentId: null,
+    parentId: r.parent_id ?? null,
     ...prFields(subs),
     // The list's answer is the session's preview (the start of its last answer); dork_get reads the whole one.
     ...(r.preview ? { lastAnswer: { outcome: null, text: r.preview, at: r.replied_at ?? r.last_activity_at } } : {}),
@@ -146,6 +147,8 @@ async function create(env: RuntimeEnv, me: Row, a: Record<string, unknown>): Pro
       by: me.created_by ? { id: me.created_by, name: me.created_by_name ?? "" } : undefined,
       // A thread runs on the subscriptions its caller runs on.
       accountUser: me.account_user_id ?? null,
+      // A nerd's thread is its child: the app lists it inside the nerd, not in the sidebar.
+      ...(me.mode === "nerd" ? { parentId: me.id } : {}),
     }));
   } catch (e) {
     if (e instanceof SessionRefused || e instanceof RangeError) throw new CrewError(412, "refused", e.message);

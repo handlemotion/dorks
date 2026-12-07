@@ -263,8 +263,11 @@ function runInline(env: RuntimeEnv, jobId: string) {
 }
 
 export type StartInput = {
-  /** `code` works in `repo` (required); `chat` in an empty work directory. Default: code with a repo, else chat. */
-  mode?: "code" | "chat";
+  /**
+   * `code` works in `repo` (required); `chat` in an empty work directory; `nerd` too, listed with the app's nerds (handlemotion/dorks
+   * docs/modes.md). Default: code with a repo, else chat.
+   */
+  mode?: "code" | "chat" | "nerd";
   /** `owner/name`. */
   repo?: string | null;
   /** The branch the agent works on; default `agent/<8 hex of the id>`. */
@@ -285,6 +288,8 @@ export type StartInput = {
   local?: { macId: string } | null;
   /** The member whose own subscriptions the agent may sign in with (src/runtime/agentAccounts.ts); absent: the workspace's. */
   accountUser?: string | null;
+  /** The nerd that started it (dork_create, src/runtime/crew.ts): the app lists it inside that nerd, not in the sidebar. */
+  parentId?: string | null;
 };
 
 export class RuntimeNotConfigured extends Error {}
@@ -306,6 +311,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   if (input.repo != null && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repo)) throw new RangeError("repo must be owner/name");
   const mode = input.mode ?? (input.repo ? "code" : "chat");
   if (mode === "code" && !input.repo) throw new RangeError("a code session needs a repo");
+  if (mode === "nerd" && input.repo) throw new RangeError("a nerd works in no repository");
   if (input.branch != null && !/^[A-Za-z0-9._/-]{1,200}$/.test(input.branch)) throw new RangeError("not a branch name");
   const rt = realtimeFromEnv(env);
   if (!rt && env.DEV !== "1") throw new RuntimeNotConfigured("Realtime (s2) is not configured");
@@ -333,8 +339,8 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   // Code Mode is the org's setting when the session starts (Settings › Sessions); the session keeps it.
   const codeMode = provider === "claude" && (await claudeCodeMode(env, orgId)) ? 1 : 0;
   await env.DB.prepare(
-    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id, account_user_id)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id, account_user_id, parent_id)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -356,6 +362,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
       input.local ? "local" : "cloud",
       input.local?.macId ?? null,
       input.accountUser ?? null,
+      input.parentId ?? null,
     )
     .run();
   await dispatch(env, id, { t: "start" });
@@ -371,6 +378,8 @@ export async function deleteSession(env: RuntimeEnv, id: string) {
     // Only the first delete queues the destruction: the job is inserted only if this call's own marker landed.
     env.DB.prepare("update runtime_sessions set deleting = 1, version = version + 1, op_gen = op_gen + 1, last_op = ? where id = ? and deleting = 0").bind(jobId, id),
     env.DB.prepare("delete from runtime_timers where session_id = ?").bind(id),
+    // A deleted nerd's threads stay: they come back to the sidebar instead of hiding inside a nerd that is gone.
+    env.DB.prepare("update runtime_sessions set parent_id = null, version = version + 1 where parent_id = ?").bind(id),
     env.DB.prepare("insert into runtime_jobs (id, session_id, kind, gen, box_id, created_at) select ?, ?, 'destroy', op_gen, box_id, ? from runtime_sessions where id = ? and last_op = ?").bind(
       jobId,
       id,
