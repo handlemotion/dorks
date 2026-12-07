@@ -1,5 +1,11 @@
 # @dorks/desktop
 
+## 0.39.1
+
+### Patch Changes
+
+- [#726](https://github.com/handlemotion/dorks/pull/726) [`3988d48`](https://github.com/handlemotion/dorks/commit/3988d48ad418193fde5a2e42ca257a28b41d3a02) Thanks [@handlemotion](https://github.com/handlemotion)! - Nerds started in Dorks Cloud show in the Nerds strip again, and the sessions a nerd starts are listed inside it instead of the sidebar.
+
 ## 0.39.0
 
 ### Minor Changes
