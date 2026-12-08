@@ -1,5 +1,13 @@
 # @dorks/bridge
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [[`2a2cdb9`](https://github.com/handlemotion/dorks/commit/2a2cdb92ed595f9fca43b1a45892510d14c4c6a2), [`45f8cd6`](https://github.com/handlemotion/dorks/commit/45f8cd6955589c20c8e3bd50d50fc486555a98ba)]:
+  - @dorks/shared@0.3.2
+  - @dorks/core@0.2.3
+
 ## 0.1.4
 
 ### Patch Changes
