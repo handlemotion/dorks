@@ -76,11 +76,17 @@ export function fakeBoat(port = 8789) {
       return send(200, { ok: true, type: "api_key.usage", id: key.id, createdResources });
     }
 
+    // A session's box (src/runtime/jobs.ts createBox): its create first lists the sandboxes carrying its generation label.
+    if (req.method === "GET" && path === "/sandboxes") {
+      const [k, v] = (url.searchParams.get("label") ?? "").split("=");
+      const sandboxes = [...state.sandboxes.values()].filter((s) => !k || s.labels?.[k] === v).map((s) => ({ id: s.id, state: s.state, labels: s.labels ?? {} }));
+      return send(200, { ok: true, sandboxes, pageInfo: {} });
+    }
     if (req.method === "POST" && path === "/sandboxes") {
       const k = req.headers["idempotency-key"];
       if (k && idem.has(k)) return send(202, { ok: true, sandbox: state.sandboxes.get(idem.get(k)) });
       const id = boxId();
-      const sandbox = { id, name: body.name, state: "provisioning", body, usage: [] };
+      const sandbox = { id, name: body.name, state: "provisioning", labels: body.labels, body, usage: [] };
       state.sandboxes.set(id, sandbox);
       if (k) idem.set(k, id);
       setTimeout(() => sandbox.state === "provisioning" && (sandbox.state = "ready"), 300);
@@ -90,7 +96,10 @@ export function fakeBoat(port = 8789) {
       const s = state.sandboxes.get(m[1]);
       if (!s) return err(404, "not_found");
       const action = m[2];
-      if (req.method === "GET" && !action) return send(200, { id: s.id, name: s.name, state: s.state });
+      if (req.method === "GET" && !action) return send(200, { id: s.id, name: s.name, state: s.state, sandbox: { id: s.id, state: s.state, labels: s.labels ?? {} } });
+      // A session box's bridge check, update and start: every command succeeds and runs nothing (whoever drives the fake runs the bridge).
+      if (req.method === "POST" && action === "/commands") return send(200, { ok: true, exitCode: 0, stdout: "", stderr: "" });
+      if (req.method === "PUT" && action === "/files") return send(200, { ok: true });
       if (req.method === "DELETE" && !action) {
         if (req.headers["x-ascii-confirm-delete"] !== s.id) return err(409, "confirm_required");
         state.sandboxes.delete(s.id);

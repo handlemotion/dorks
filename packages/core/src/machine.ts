@@ -100,7 +100,8 @@ const onAgentReady: Handler = (c, { stay, go }) => {
     // A fresh agent is between turns, so a notify that was held for the previous one can go out now.
     return c.queued ? go("working", ["cancel_watchdog", ...(c.notifyHeld ? ["release_notify" as const] : []), "deliver_outbox"]) : go("idle", ["cancel_watchdog", "arm_sleep"]);
   }
-  // bridge reconnected after a blip: redeliver anything unacked
+  // bridge reconnected after a blip: redeliver anything unacked. A bridge that restarted under a turn has no turn left: it follows ready
+  // with turn_idle (infra/bridge sayReady), which ends this one.
   if (c.state === "working" || c.state === "idle") return stay(["cancel_watchdog", "deliver_outbox"]);
   return stay();
 };

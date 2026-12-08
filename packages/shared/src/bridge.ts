@@ -144,6 +144,9 @@ export const fromBridge = z.discriminatedUnion("t", [
   // listing changes; `truncated` when there were more than fit.
   z.object({ t: z.literal("files"), paths: z.array(filePath).max(MAX_FILE_PATHS), truncated: z.boolean() }),
   z.object({ t: z.literal("ready") }), // repo cloned + claude running
+  // The agent is between turns where its stream will not say so: a fresh agent (the bridge restarted, maybe under a turn it cut short),
+  // or a Stop that found no turn. The Worker takes it as the stream's own turn_idle, so a session never stays working with nothing running.
+  z.object({ t: z.literal("turn_idle") }),
   z.object({ t: z.literal("ack"), id: z.string() }), // user_message id received
   z.object({ t: z.literal("agent_exited"), code: z.number().nullable(), stderrTail: z.string() }),
   // `cid` is the cid of the `flush` command this answers (the same id the bridge acks). Optional for compatibility: a `flushed`

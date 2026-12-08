@@ -3,11 +3,14 @@
 // Boat (the session's create job makes a sandbox, so the session is live; the bridge itself runs locally where we can kill it).
 // It checks: proofs (a bad, stale or replayed request is refused), connect (fence, grant, fetch_configure), configure with the
 // org's secrets, the agent answering the session's first message and a member's second one, lifecycle frames in D1 (state,
-// preview, agent session id, the generated title), a kill -9 and a new bridge that resumes the agent's session, members reading the transcript and
+// preview, agent session id, the generated title), a kill -9 and a new bridge that resumes the agent's session, a bridge stopped mid-turn
+// (as an app update stops it) whose successor leaves the session idle, members reading the transcript and
 // the org feed, and deletion: box, streams and tokens gone and the bridge told `forbidden`. About a cent. Never prints a secret.
 //
 //   doppler run -p dorks -c dev_live -- doppler run -p dorks-cloud -c dev -- sh -c \
 //     'S2_ADMIN_TOKEN=$S2_ACCESS_TOKEN BOAT_SNAPSHOT=my-dorks-base BRIDGE_CLI=../../infra/bridge/dist/cli.mjs node scripts/bridge-e2e.mjs'
+//
+// Without a base snapshot, E2E_FAKE_BOAT=1 (in place of BOAT_SNAPSHOT) gives the session a fake Boat box instead.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -17,7 +20,13 @@ import { join, resolve } from "node:path";
 import { StreamReader } from "@dorks/shared/s2Reader";
 import { S2 } from "@dorks/shared/s2";
 
-const { S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_ORG = "", BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI } = process.env;
+// E2E_FAKE_BOAT=1: the session's box is a fake Boat's (scripts/fake-boat.mjs, through the Worker's DEV_SESSION_BOAT_URL). The bridge
+// runs here either way, so this needs no real sandbox and no base snapshot.
+const FAKE_BOAT = process.env.E2E_FAKE_BOAT === "1";
+const BOAT_PORT = Number(process.env.E2E_BOAT_PORT ?? 8794);
+const BOAT_API = FAKE_BOAT ? `http://127.0.0.1:${BOAT_PORT}/api/v1` : "https://boat.dev/api/v1";
+const fake = FAKE_BOAT ? { BOAT_API_KEY: "boat_fake_local", BOAT_ORG: "", BOAT_SNAPSHOT: "fake-snapshot" } : {};
+const { S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_ORG = "", BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI } = { ...process.env, ...fake };
 for (const [k, v] of Object.entries({ S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI })) if (!v) throw new Error(`${k} is required`);
 const PORT = Number(process.env.E2E_PORT ?? 8793);
 const BASE = `http://localhost:${PORT}`;
@@ -77,7 +86,7 @@ const bridgeCall = (id, op, body, opts) => {
 };
 
 async function boatState(id) {
-  const res = await fetch(`https://boat.dev/api/v1/sandboxes/${id}`, { headers: { authorization: `Bearer ${BOAT_API_KEY}`, ...(BOAT_ORG ? { "x-boat-org": BOAT_ORG } : {}) } });
+  const res = await fetch(`${BOAT_API}/sandboxes/${id}`, { headers: { authorization: `Bearer ${BOAT_API_KEY}`, ...(BOAT_ORG ? { "x-boat-org": BOAT_ORG } : {}) } });
   if (res.status === 404) return 404;
   return (await res.json()).sandbox?.state ?? `HTTP ${res.status}`;
 }
@@ -108,6 +117,7 @@ function startBridge(id) {
       DORKS_CLAUDE_ARGS: "--model haiku",
     },
     stdio: ["ignore", "pipe", "pipe"],
+    detached: true, // its own process group, as the app's companion starts it (apps/server macBoxes.ts)
   });
   const n = bridges.length + 1;
   child.stdout.on("data", (d) => bridgeLogs.push(`[bridge ${n}] ${d}`));
@@ -151,7 +161,8 @@ async function main() {
   writeFileSync(
     ENV_FILE,
     `${vars}\nORG_SECRETS_KEK=${randomBytes(32).toString("base64")}\nBRIDGE_SECRET_KEY=${BRIDGE_SECRET_KEY}\nRUNTIME_SLEEP_MS=3600000\n` +
-      `S2_ACCESS_TOKEN=${workerToken}\nS2_BASIN=${S2_BASIN}\nS2_ENCRYPTION_KEK=${randomBytes(32).toString("base64")}\n`,
+      `S2_ACCESS_TOKEN=${workerToken}\nS2_BASIN=${S2_BASIN}\nS2_ENCRYPTION_KEK=${randomBytes(32).toString("base64")}\n` +
+      (FAKE_BOAT ? `DEV_SESSION_BOAT_URL=${BOAT_API}\n` : ""),
     { mode: 0o600 },
   );
   if (
@@ -286,6 +297,31 @@ async function main() {
     oldBridge: await Promise.race([old.exited, sleep(100).then(() => "still running?")]),
   });
 
+  // --- an app update stops the bridge mid-turn (the companion SIGTERMs it): the new bridge's fresh agent has no turn, so the session
+  //     goes idle. It read working forever, and a Stop found nothing to stop ---
+  const long = { t: "user_message", text: "Run this Bash command exactly: sleep 300   Then reply with exactly the word slept." };
+  await ok(call("POST", `/v1/realtime/orgs/${teamId}/sessions/${id}/commands`, { token: bob.token, body: { cid: "e2e-msg-long", command: long } }), "long message");
+  const events = () => items.filter((i) => i.kind === "event").flatMap((i) => JSON.parse(i.body));
+  await waitFor("the long command running", () => events().some((e) => e.type === "tool_use" && /sleep 300/.test(JSON.stringify(e))), 180_000);
+  assert.equal((await row()).state, "working");
+  const busy = bridges.at(-1);
+  process.kill(-busy.pid, "SIGTERM"); // the companion stops the bridge's whole group: the agent CLI dies with it
+  log(`bridge ${bridges.length} stopped mid-turn: ${JSON.stringify(await busy.exited)}`);
+  await sleep(2000);
+  const cut = await row();
+  assert.equal(cut.state, "working", `nothing ended the turn the stop cut short (${cut.state}: ${cut.last_error ?? ""})`);
+  startBridge(id);
+  const healed = await waitFor("idle after the restart", async () => ((await row()).state === "idle" ? row() : null), 90_000);
+  check("stopped mid-turn, new bridge: the session goes idle instead of working forever", { state: healed.state, queued: healed.queued });
+
+  // --- Stop on a session that reads working while its agent has no turn (what a bridge from before this left behind): the bridge says
+  //     the agent is idle, so the Stop ends it ---
+  await ok(call("POST", `/v1/dev/runtime/orgs/${teamId}/sessions/${id}/input`, { token: alice.token, body: { t: "turn_started" } }), "turn_started");
+  assert.equal((await row()).state, "working");
+  await ok(call("POST", `/v1/orgs/${teamId}/api/dorks/${id}/interrupt`, { token: alice.token }), "stop");
+  const ended = await waitFor("idle after the Stop", async () => ((await row()).state === "idle" ? row() : null), 60_000);
+  check("Stop on a session working with no turn: it goes idle", { state: ended.state });
+
   // --- secure inputs (dorks#277 + src/runtime/inputs.ts): the agent asks for a secret, the starter answers, the agent uses it
   //     without seeing it (the bridge swaps the reference in), and the transcript shows the card but never the value ---
   if (process.env.E2E_INPUTS !== "0") {
@@ -368,6 +404,7 @@ async function main() {
 }
 
 let failed = false;
+const fakeBoatServer = FAKE_BOAT ? await (await import("./fake-boat.mjs")).fakeBoat(BOAT_PORT) : null;
 try {
   await main();
 } catch (e) {
@@ -385,7 +422,7 @@ try {
   try {
     for (const b of bridges) b.kill("SIGKILL");
     if (boxId)
-      await fetch(`https://boat.dev/api/v1/sandboxes/${boxId}`, {
+      await fetch(`${BOAT_API}/sandboxes/${boxId}`, {
         method: "DELETE",
         headers: { authorization: `Bearer ${BOAT_API_KEY}`, "x-ascii-confirm-delete": boxId, ...(BOAT_ORG ? { "x-boat-org": BOAT_ORG } : {}) },
       }).catch(() => {});
@@ -393,6 +430,7 @@ try {
     if (workerTokenId) await admin.revokeToken(workerTokenId).catch(() => {});
   } finally {
     wrangler?.kill();
+    fakeBoatServer?.close();
     rmSync(ENV_FILE, { force: true });
     rmSync(STATE, { recursive: true, force: true });
     rmSync(home, { recursive: true, force: true });
