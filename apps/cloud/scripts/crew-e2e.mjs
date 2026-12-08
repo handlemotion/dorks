@@ -165,6 +165,9 @@ void runE2E("crew", async (h) => {
     assert.equal(nested.status, 403);
     await ok(crew(nerd.id, "dork_archive", { id: worker.id }), "dork_archive");
     await waitFor("the archived worker", async () => (await h.row(worker.id)).archived === 1, 30_000);
+    // Under the live-worker cap, an archived worker comes back.
+    await ok(crew(nerd.id, "dork_archive", { id: worker.id, archived: false }), "unarchive");
+    await waitFor("the restored worker", async () => (await h.row(worker.id)).archived === 0, 30_000);
     const mode = await call("POST", h.api("/dorks/" + nerd.id + "/mode"), { token: h.alice.token, body: { mode: "code" } });
     assert.equal(mode.status, 400);
     check("the nerd lists, reads and archives its worker; it cannot start a nerd", {

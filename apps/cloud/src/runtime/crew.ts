@@ -217,6 +217,12 @@ async function workerBuild(env: RuntimeEnv, me: Row, repo: string | undefined): 
   return me.build_id ?? undefined;
 }
 
+/** Refuses one more live worker past MAX_LIVE_WORKERS: a start, or bringing an archived one back. */
+async function roomForWorker(env: RuntimeEnv, me: Row) {
+  const live = await env.DB.prepare("select count(*) as n from runtime_sessions where parent_id = ? and archived = 0 and deleting = 0").bind(me.id).first<{ n: number }>();
+  if ((live?.n ?? 0) >= MAX_LIVE_WORKERS) throw new CrewError(429, "limit", `You have ${MAX_LIVE_WORKERS} live workers, the most allowed. Archive finished ones with dork_archive first.`);
+}
+
 /** dork_create's message, once its other arguments are well formed. */
 function createMessage(a: Record<string, unknown>): string {
   const message = typeof a.message === "string" ? a.message.trim() : "";
@@ -236,8 +242,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   if (coordinator) {
     if (a.mode === "nerd" || a.coordinator === true) throw new CrewError(403, "forbidden", "A nerd starts workers only; it cannot start another nerd.");
     if (a.buildId !== undefined && a.buildId !== null && typeof a.buildId !== "string") throw new CrewError(400, "invalid", "buildId must be a build id from build_list");
-    const live = await env.DB.prepare("select count(*) as n from runtime_sessions where parent_id = ? and archived = 0 and deleting = 0").bind(me.id).first<{ n: number }>();
-    if ((live?.n ?? 0) >= MAX_LIVE_WORKERS) throw new CrewError(429, "limit", `You have ${MAX_LIVE_WORKERS} live workers, the most allowed. Archive finished ones with dork_archive first.`);
+    await roomForWorker(env, me);
   }
   const cap = coordinator ? MAX_WORKER_STARTS_PER_HOUR : MAX_PEER_CREATES_PER_HOUR;
   const started = await env.DB.prepare("select count(*) as n from runtime_sessions where started_by_session = ? and created_at > ?")
@@ -454,6 +459,8 @@ async function stop(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): 
 async function archive(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): Promise<CrewResult> {
   only(scope, "coordinator");
   const w = await member(env, scope, a.id);
+  // Bringing one back counts against the live workers, as starting one does.
+  if (a.archived === false && w.archived) await roomForWorker(env, scope.me);
   await dispatch(env, w.id, { t: a.archived === false ? "unarchive" : "archive" });
   return { tool: "dork_archive", id: w.id };
 }
@@ -535,19 +542,43 @@ export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string
 
 const hex = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+/** How many finished turns one report pass sends at most (turns that piled up while the bridge was cut off). */
+const MAX_REPORTS_AT_ONCE = 5;
+
+/** The finished turns after `after` (a turn_complete seq; null: only the newest), oldest first, each with its final answer. */
+async function turnsSince(env: RuntimeEnv, r: Row, after: number | null): Promise<{ end: TurnEnd; text: string }[]> {
+  const { events } = await listEvents(env, r.org_id, r.id, { limit: 300 }); // newest first
+  const ends = events.filter((e): e is TurnEnd => e.type === "turn_complete" && (after === null || e.seq > after));
+  const text = (end: TurnEnd) => {
+    const final = end.finalMessageId ? events.find((e) => e.type === "assistant_message" && e.messageId === end.finalMessageId) : undefined;
+    return final?.type === "assistant_message" ? final.text : "";
+  };
+  return ends
+    .slice(0, after === null ? 1 : MAX_REPORTS_AT_ONCE)
+    .reverse()
+    .map((end) => ({ end, text: text(end) }));
+}
+
 /**
- * A worker's turn ended (its bridge's turn_idle): its final answer goes to its nerd as a report, once per turn. The nerd reads it
- * as a `<dorks-event source="crew">` turn at its next turn boundary (waking it if it sleeps), and its chat shows a folded
- * "Report from …" line. Best effort: a report that cannot be read or sent is logged, never the bridge's failure.
+ * A worker's turn ended (its bridge's turn_idle): each finished turn's final answer goes to its nerd as a report, once. The nerd reads
+ * it as a `<dorks-event source="crew">` turn at its next turn boundary (waking it if it sleeps), and its chat shows a folded
+ * "Report from …" line. Every turn after the last one reported is sent (crew_reported_seq), so turns that ended in one batch of
+ * state frames (a bridge that was cut off) each reach the nerd. Best effort: a report that cannot be read or sent is logged, never
+ * the bridge's failure.
  */
 export async function reportTurn(env: RuntimeEnv, sessionId: string): Promise<void> {
-  const w = await env.DB.prepare("select * from runtime_sessions where id = ? and deleting = 0").bind(sessionId).first<Row>();
+  const w = await env.DB.prepare("select * from runtime_sessions where id = ? and deleting = 0").bind(sessionId).first<Row & { crew_reported_seq?: number | null }>();
   if (!w || w.archived) return;
   const nerd = await coordinatorOf(env, w);
   if (!nerd || nerd.archived) return;
-  const turn = await lastTurn(env, w);
-  if (!turn) return;
-  // One report per finished turn: the same turn_idle sent again (a retried state post) is the same command, which the outbox keeps once.
+  for (const turn of await turnsSince(env, w, w.crew_reported_seq ?? null)) {
+    await reportOne(env, w, nerd, turn);
+    await env.DB.prepare("update runtime_sessions set crew_reported_seq = ? where id = ? and (crew_reported_seq is null or crew_reported_seq < ?)").bind(turn.end.seq, w.id, turn.end.seq).run();
+  }
+}
+
+async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEnd; text: string }) {
+  // One report per finished turn: the same turn reported again (a retried state post, two passes at once) is the same command, which the outbox keeps once.
   const cid = `rep-${(await hex(`${w.id}|${turn.end.seq}`)).slice(0, 40)}`;
   if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
   const outcome = turn.end.outcome ?? "ended";
