@@ -153,7 +153,7 @@ export function transcriptEvents(dorkId: string, item: SessionItem): ClientEvent
   const seq = item.seq * SEQ_PER_RECORD;
   const ts = item.timestamp;
   if (item.kind === "command") {
-    const frame = value as { t?: unknown; text?: unknown; response?: unknown; by?: { id?: unknown; name?: unknown } } | null;
+    const frame = value as { t?: unknown; text?: unknown; response?: unknown; by?: { id?: unknown; name?: unknown }; from?: { id?: unknown; title?: unknown } } | null;
     if (frame?.t === "notify" && item.by === "question") {
       const response = questionResponse.safeParse(frame.response);
       return response.success ? [{ ...response.data, type: "question_responded", seq, dorkId, ts }] : [];
@@ -161,7 +161,9 @@ export function transcriptEvents(dorkId: string, item: SessionItem): ClientEvent
     // A person's message is the command echo. Other commands do not produce transcript rows.
     if (frame?.t !== "user_message" || typeof frame.text !== "string") return [];
     const by = frame.by && typeof frame.by.id === "string" ? { id: frame.by.id, name: typeof frame.by.name === "string" ? frame.by.name : "" } : undefined;
-    return [{ type: "user_message", text: frame.text, ...(by ? { by } : {}), seq, dorkId, ts }];
+    // `from`: a message a nerd sent its worker (docs/crew.md), shown as the nerd's.
+    const from = frame.from && typeof frame.from.id === "string" ? { id: frame.from.id, title: typeof frame.from.title === "string" ? frame.from.title : "" } : undefined;
+    return [{ type: "user_message", text: frame.text, ...(by ? { by } : {}), ...(from ? { from } : {}), seq, dorkId, ts }];
   }
   return (Array.isArray(value) ? value : [value])
     .slice(0, SEQ_PER_RECORD)

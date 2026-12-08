@@ -290,6 +290,8 @@ export type StartInput = {
   accountUser?: string | null;
   /** The nerd that started it (dork_create, src/runtime/crew.ts): the app lists it inside that nerd, not in the sidebar. */
   parentId?: string | null;
+  /** Who wrote the first message when an agent did (a nerd starting its worker): the worker's chat shows it as theirs. */
+  from?: { id: string; title: string };
 };
 
 export class RuntimeNotConfigured extends Error {}
@@ -331,7 +333,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
     // A CommandFrame (@dorks/shared): a message's id is its cid, the bridge's dedupe and ack key.
     await rt.sendCommand(orgId, id, {
       cid,
-      body: JSON.stringify({ t: "user_message", id: cid, text: instructions, ...(by ? { by: { id: by.id, name: by.name ?? "" } } : {}) }),
+      body: JSON.stringify({ t: "user_message", id: cid, text: instructions, ...(input.from ? { from: input.from } : by ? { by: { id: by.id, name: by.name ?? "" } } : {}) }),
       by: by?.id ?? "automation",
     });
   }

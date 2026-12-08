@@ -32,6 +32,10 @@ describe("cloud transcript rows", () => {
     const [m] = transcriptEvents("d1", cmd);
     expect(m).toMatchObject({ type: "user_message", text: "hi", by: { id: "u1", name: "Ada" }, seq: 3000, ts: 9 });
     expect(transcriptEvents("d1", { ...cmd, by: "worker" })).toEqual([]);
+    // A nerd's message to its worker (docs/crew.md) keeps who sent it.
+    const fromNerd = transcriptEvents("d1", { ...cmd, by: "crew", body: JSON.stringify({ t: "user_message", id: "c", text: "go", from: { id: "n1", title: "Plan" } }) });
+    expect(fromNerd[0]).toMatchObject({ type: "user_message", text: "go", from: { id: "n1", title: "Plan" } });
+    expect(fromNerd[0]).not.toHaveProperty("by");
     expect(transcriptEvents("d1", { ...cmd, kind: "ret" })).toEqual([]);
     expect(transcriptEvents("d1", { ...cmd, body: JSON.stringify({ t: "interrupt", id: "c" }) })).toEqual([]);
     expect(transcriptEvents("d1", { ...cmd, body: JSON.stringify({ t: "notify", id: "c", text: "x", kinds: [], prs: [] }) })).toEqual([]);

@@ -3,10 +3,9 @@
 Every session has a **mode** that decides what kind of session it is: its instructions and the crew tools it is offered. One table
 (`packages/shared/src/modes.ts`) declares what each mode changes; the bridge and the app read it.
 
-**Cloud nerds run as threads.** Crews are not in cloud sessions yet ([crews](crew.md)): the Worker keeps a session asked for as
-`nerd` a nerd, so the app lists it with the nerds, but it runs as a thread without a repository. The threads it starts are its children
-(`parent_id`, the view's `parentId`): the app lists them inside the nerd, not in the sidebar. The Worker refuses a switch to `nerd`
-on a live session (dorks-cloud `src/runtime/api.ts`).
+**Cloud nerds are coordinators** ([crews](crew.md)). A nerd starts with no repository; the workers it starts are its children
+(`parent_id`, the view's `parentId`): the app lists them inside the nerd, not in the sidebar, and each finished worker turn reaches
+the nerd as a report. A cloud session keeps the mode it started with: `POST /api/dorks/:id/mode` refuses a switch either way.
 
 | | **Code** | **Nerd** |
 |---|---|---|
@@ -27,7 +26,7 @@ A value other than `code` or `nerd` (an older `chat`) reads as code (`dorkModeOf
 | A mode is a field of the session, not a separate product or app | One engine (box, lifecycle, transcript, artifacts) serves both; a mode only changes what the agent is told and offered |
 | Connectors and skills are the same in every mode | The owner's own tools belong to the owner, not to a mode |
 | No model default per mode | The owner picks the model |
-| The mode can be switched on a live session | The bridge restarts the agent on the same session with the new flags once the turn ends, as for a model change |
+| The mode is set when a session starts (cloud) | A nerd's workers and a code session's branch belong to what it started as |
 
 ## Nerd reach
 

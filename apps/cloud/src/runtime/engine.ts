@@ -42,6 +42,8 @@ export interface SessionEngine {
       accountUser?: string | null;
       /** The nerd that started it (src/runtime/crew.ts). */
       parentId?: string | null;
+      /** The nerd that wrote its first message (src/runtime/crew.ts). */
+      from?: { id: string; title: string };
     },
   ): Promise<{ id: string }>;
   /** The org's sessions among `ids` (others, and deleted ones, are absent). */
