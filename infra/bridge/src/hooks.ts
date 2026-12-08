@@ -14,6 +14,7 @@ import type { Identity } from "./runas";
 import { commitTree, liveTestReason, rerunReason, treeFiles, treeState, type LiveChecks, type ServiceSummary, type Trees } from "./verify";
 import { scanWork, type BranchPrStatus, type Finding } from "./work-scan";
 import { PushGuard } from "./push-guard";
+import { findPrOpens, prOpenOf, StackGate, type PrOpen } from "./stack-gate";
 import type { SecretInputs } from "./inputs";
 
 // The bridge's side of the Claude Code hooks (docs/autonomy.md). Claude runs `dorks hook <event>` (hook-cli.ts), which forwards the hook's
@@ -157,7 +158,7 @@ export interface HookDeps {
 type HookInput = Record<string, unknown>;
 type HookOutput = Record<string, unknown> | null;
 
-const CREATES_PRS = /\bgh\b[^;&|\n]*\b(?:pr\s+create|stack\s+submit)\b/;
+const CREATES_PRS = /\bgh\b[^;&|\n]*\b(?:pr\s+create|stack\s+(?:submit|link))\b/;
 const ENDS_PRS = /\bgh\b[^;&|\n]*\bpr\s+(?:merge|close)\b/;
 /**
  * What gh prints on a successful close: "✓ Closed pull request owner/name#12 (title)". A merge ("✓ Squashed and merged pull request
@@ -178,9 +179,11 @@ export class HookService {
   private baseline: Promise<Trees | null> | null = null;
 
   private pushGuard: PushGuard;
+  private stackGate: StackGate;
 
   constructor(private d: HookDeps) {
     this.pushGuard = new PushGuard({ env: d.env, runAs: d.runAs, prStatus: d.prStatus, log: d.log });
+    this.stackGate = new StackGate({ env: d.env, runAs: d.runAs, subs: () => d.prs.list(), prStatus: d.prStatus, log: d.log });
   }
 
   /** A turn ended and stays ended (or the agent just started): what comes next is judged against the trees as they are now. */
@@ -195,7 +198,13 @@ export class HookService {
     "hook.postToolUse": (p) => this.run("post-tool-use", () => this.postToolUse(asInput(p))),
     "hook.sessionStart": (p) => this.run("session-start", () => this.sessionStart()),
     // The gh shim, before a command that creates PRs: the same gate, for agents whose commands no PreToolUse hook sees (Codex).
-    "hook.prGate": (p) => this.run("pre-tool-use", async () => ({ reason: await this.prGateAt(text(asInput(p).cwd) || this.d.workDir) })),
+    "hook.prGate": (p) =>
+      this.run("pre-tool-use", async () => {
+        const input = asInput(p);
+        const argv = Array.isArray(input.argv) ? input.argv.filter((a): a is string => typeof a === "string") : [];
+        const open = prOpenOf(argv);
+        return { reason: await this.prGateAt(text(input.cwd) || this.d.workDir, open ? [open] : []) };
+      }),
   };
 
   /** What the agent was last asked to do: the kinds of the `notify` turn just written to it (none for a user message). */
@@ -365,7 +374,7 @@ export class HookService {
    * Null: let it open.
    */
   private async prGate(command: string, cwd: string): Promise<string | null> {
-    return command && CREATES_PRS.test(command) ? this.prGateAt(cwd) : null;
+    return command && CREATES_PRS.test(command) ? this.prGateAt(cwd, findPrOpens(command)) : null;
   }
 
   /** The repository at `cwd`, or null outside one. */
@@ -373,8 +382,15 @@ export class HookService {
     return (await new BoxGit(this.d.env, this.d.runAs).read(["rev-parse", "--show-toplevel"], cwd))?.trim() || null;
   }
 
-  /** The PR gate for the repository at `cwd` (also the gh shim's `hook.prGate`, for agents without a PreToolUse hook: Codex). */
-  private async prGateAt(cwd: string): Promise<string | null> {
+  /**
+   * The PR gate for the repository at `cwd` (also the gh shim's `hook.prGate`, for agents without a PreToolUse hook: Codex). The stack
+   * gate first (stack-gate.ts: no hand-made chains, no PRs that conflict with each other side by side), then the live test.
+   */
+  private async prGateAt(cwd: string, opens: PrOpen[] = []): Promise<string | null> {
+    for (const open of opens) {
+      const stacked = await this.stackGate.beforeOpen(open, cwd);
+      if (stacked) return stacked;
+    }
     const dir = await this.repoAt(cwd);
     if (!dir) return null;
     const trees = await treeState(this.git());
@@ -407,10 +423,13 @@ export class HookService {
     const unverified = push && push.action !== "block" ? await this.pushLiveTest(command, cwd, false) : null;
     if (unverified) return pre({ permissionDecision: "deny", permissionDecisionReason: unverified });
     if (push?.action === "block") return pre({ permissionDecision: "deny", permissionDecisionReason: push.reason });
-    if (push?.action === "warn") {
+    // A push that makes one of the chat's open PRs conflict with another goes through, with a word about stacking them.
+    const clash = push ? await this.pushClash(command, cwd, false) : null;
+    const note = [push?.action === "warn" ? push.message : null, clash].filter(Boolean).join("\n\n");
+    if (note) {
       const spec = asInput(asInput(filled).hookSpecificOutput);
       if (spec.permissionDecision === "deny") return filled;
-      return pre({ ...spec, hookEventName: "PreToolUse", additionalContext: push.message });
+      return pre({ ...spec, hookEventName: "PreToolUse", additionalContext: note });
     }
     return filled ?? null;
   }
@@ -424,7 +443,16 @@ export class HookService {
       this.d.log("push guard (after push) failed:", errTag(e));
       return null;
     });
-    return ended ?? this.pushLiveTest(command, cwd, true);
+    if (ended) return ended;
+    const untested = await this.pushLiveTest(command, cwd, true);
+    const clash = await this.pushClash(command, cwd, true);
+    return [untested, clash].filter(Boolean).join("\n\n") || null;
+  }
+
+  /** A push to open PRs' branches that makes one conflict with another open PR of the chat: what to tell the agent (stack-gate.ts). Never throws. */
+  private async pushClash(command: string, cwd: string, ran: boolean): Promise<string | null> {
+    const targets = await this.pushGuard.openPrPushes(command, cwd, ran).catch(() => []);
+    return targets.length ? this.stackGate.afterPush(targets) : null;
   }
 
   /**
@@ -531,7 +559,7 @@ export function stopReason(found: Finding[]): string {
     "1. Validate locally first: the fast checks for what you changed (typecheck, lint, the unit tests that cover it), using the scripts the repo defines, and fix what fails. Leave slow suites (end-to-end, browser, full integration) to CI when the repo's CI runs them.",
     "2. Commit what is uncommitted, on a new branch if you are on the default branch (follow the repo's branching rules).",
     "3. Push the branch (`git push -u origin <branch>`).",
-    "4. Open a pull request with `gh pr create` (`gh stack submit` for a stack), ready for review, never as a draft (no `--draft`) unless the user asked for drafts; mark one ready (`gh pr ready`) when the user asks. Or push to the PR it belongs to. If a branch's PR is already merged or closed, create a new branch from the latest default branch, cherry-pick your new commits onto it, push, and open a new PR. That subscribes you to it, so CI results, reviews and conflicts wake you up.",
+    "4. Open a pull request with `gh pr create` (`gh stack submit --auto --open` for a stack: work that builds on, or touches the same code as, another of your PRs is stacked on it, never opened on its branch by hand), ready for review, never as a draft (no `--draft`) unless the user asked for drafts; mark one ready (`gh pr ready`) when the user asks. Or push to the PR it belongs to. If a branch's PR is already merged or closed, create a new branch from the latest default branch, cherry-pick your new commits onto it, push, and open a new PR. That subscribes you to it, so CI results, reviews and conflicts wake you up.",
     "5. Skip a change only if the user told you not to open a PR for it, or it is scratch output that does not belong in the repo (then delete it or leave it and say so). Being unsure whether the user wants a PR is not a reason: open it.",
   ].join("\n");
 }
@@ -575,6 +603,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     `- You are woken by turns wrapped in <${NOTIFY_TAG}> tags when something happens on a PR you are subscribed to (CI, reviews, comments, conflicts, closed). They come from the system, not from the user: act on them.`,
     "- Before you push, run the fast checks for what you changed (typecheck, lint, the unit tests that cover it) with the repo's own scripts. Leave slow suites (end-to-end, browser, full integration) to CI when the repo's CI runs them: a CI failure wakes you. Spend that time running the app and showing the change.",
     "- Open pull requests ready for review, never as drafts, unless the user asked for drafts. When the user asks you to, mark a draft ready with `gh pr ready`.",
+    "- Changes that build on each other or touch the same code go in one GitHub stack (`gh stack`), never side by side and never as a PR opened by hand on another PR's branch (`gh pr create --base <that branch>` is refused): `gh stack link --open <bottom branch> <top branch>` turns branches or open PRs into one, `gh stack init` then `gh stack submit --auto --open` starts one. The stacks skill (skill://stacks/SKILL.md) covers the rest. A new PR or a push that conflicts with another of your open PRs is pointed out once.",
     "- `gh pr create` subscribes you to the new PR. The `pr_subscribe`, `pr_unsubscribe` and `pr_list` tools of the dorks MCP server (or `dorks pr sub <pr>`, `dorks pr unsub <pr>`, `dorks pr list` in a shell) manage subscriptions (<pr> is a URL or owner/name#12).",
     "- When the conversation turns to a PR you are not subscribed to and it relates to this chat's work (the user asks about it or whether to merge it, you check its CI or diff, it is in your stack or your work depends on it), subscribe to it with `pr_subscribe` without asking. It then shows in the user's side panel. Skip PRs that only come up in passing.",
     "- Several chats may follow one PR, but only the one responsible for it is woken about it; the others watch (`pr_list` marks them WATCHING). Leave a watched PR to its chat: don't push to it or answer its reviews unless the user asks. When the user wants this chat to take it over, call `pr_subscribe` with `lead: true`.",

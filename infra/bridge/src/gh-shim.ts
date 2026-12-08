@@ -1,6 +1,6 @@
 import { spawn, type StdioOptions } from "node:child_process";
-import { accessSync, constants, realpathSync } from "node:fs";
-import { constants as osConstants } from "node:os";
+import { accessSync, constants, existsSync, realpathSync } from "node:fs";
+import { constants as osConstants, homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { isatty } from "node:tty";
 import { describeRpcError, socketOf, type Io } from "./dorks";
@@ -17,24 +17,59 @@ import { rpcCall } from "./rpc";
 const CREATES_PRS: { args: string[]; stderrToo: boolean }[] = [
   { args: ["pr", "create"], stderrToo: false },
   { args: ["stack", "submit"], stderrToo: true },
+  { args: ["stack", "link"], stderrToo: true },
 ];
+/** The `gh stack` extension (github/gh-stack) every agent's gh has: installed on first use where the machine's gh lacks it. */
+const GH_STACK = { repo: "github/gh-stack", pin: "v0.2.0" };
+const INSTALL_WAIT_MS = 120_000;
 const CAPTURE_MAX = 1024 * 1024;
 const SUB_WAIT_MS = 12_000;
 /** The PR gate may ask a small model whether the change was tested. */
 const GATE_WAIT_MS = 45_000;
 
 /** The draft flags of the commands that create PRs (`-d` is `gh pr create`'s short form). */
-const DRAFT_FLAGS: Record<string, string[]> = { "pr create": ["--draft", "-d", "--draft=true"], "stack submit": ["--draft", "--draft=true"] };
+const DRAFT_FLAGS: Record<string, string[]> = { "pr create": ["--draft", "-d", "--draft=true"], "stack submit": ["--draft", "--draft=true"], "stack link": [] };
+/** `gh stack` commands that open PRs as drafts unless told `--open` (`submit --auto`, and `submit` outside a terminal). */
+const NEEDS_OPEN = new Set(["stack submit", "stack link"]);
 
 /**
- * A PR create without its draft flag, unless the owner allows drafts. A draft waits for someone to notice and mark it ready; the
- * agent marks one ready (`gh pr ready`) only when the user asks.
+ * A PR create without its draft flag, unless the owner allows drafts; a `gh stack` one with `--open`, which it otherwise leaves out
+ * (it opens drafts then). A draft waits for someone to notice and mark it ready; the agent marks one ready (`gh pr ready`) only when
+ * the user asks.
  */
 export function withoutDraft(argv: string[], env: NodeJS.ProcessEnv): { argv: string[]; dropped: boolean } {
-  const flags = DRAFT_FLAGS[argv.slice(0, 2).join(" ")];
-  if (!flags || env.DORKS_DRAFT_PRS === "1") return { argv, dropped: false };
+  const cmd = argv.slice(0, 2).join(" ");
+  const flags = DRAFT_FLAGS[cmd];
+  if (!flags || env.DORKS_DRAFT_PRS === "1" || argv.includes("-h") || argv.includes("--help")) return { argv, dropped: false };
   const out = argv.filter((a, i) => i < 2 || !flags.includes(a));
-  return { argv: out, dropped: out.length !== argv.length };
+  const dropped = out.length !== argv.length;
+  if (NEEDS_OPEN.has(cmd) && !out.includes("--open")) out.push("--open");
+  return { argv: out, dropped };
+}
+
+/** Where gh keeps its extensions: XDG_DATA_HOME/gh/extensions, else ~/.local/share/gh/extensions (gh ignores GH_DATA_DIR for them). */
+function ghExtensionsDir(env: NodeJS.ProcessEnv) {
+  return join(env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share"), "gh", "extensions");
+}
+
+/**
+ * `gh stack …` on a machine whose gh lacks the extension (a Mac running local sessions, a build that predates it): installs the
+ * pinned release first, saying so, so stacks work wherever an agent runs. A failed install is one stderr line; gh then says what it says.
+ */
+async function ensureGhStack(gh: string, argv: string[], env: NodeJS.ProcessEnv, io: Io) {
+  if (argv[0] !== "stack" || existsSync(join(ghExtensionsDir(env), "gh-stack"))) return;
+  io.err(`dorks: installing the gh stack extension (${GH_STACK.repo} ${GH_STACK.pin}) for stacked PRs\n`);
+  const code = await new Promise<number>((resolve) => {
+    const child = spawn(gh, ["extension", "install", GH_STACK.repo, "--pin", GH_STACK.pin], { env, stdio: ["ignore", "ignore", "pipe"], timeout: INSTALL_WAIT_MS });
+    let err = "";
+    child.stderr?.on("data", (d: Buffer) => err.length < 2000 && (err += d.toString("utf8")));
+    child.on("error", () => resolve(127));
+    child.on("close", (c) => {
+      if (c !== 0 && err.trim()) io.err(`dorks: ${err.trim().split("\n").at(-1)}\n`);
+      resolve(c ?? 1);
+    });
+  });
+  if (code !== 0) io.err(`dorks: could not install gh stack; run \`gh extension install ${GH_STACK.repo}\` and try again\n`);
 }
 
 function isExecutable(path: string) {
@@ -75,13 +110,14 @@ export async function runGhShim(given: string[], env: NodeJS.ProcessEnv, self: s
     }
   }
 
+  await ensureGhStack(gh, argv, childEnv, io);
   const rule = argv.includes("-h") || argv.includes("--help") ? undefined : CREATES_PRS.find((r) => r.args.every((a, i) => argv[i] === a));
   // The PR gate (hooks.ts): tested, then verified, before a PR opens. Claude meets it in PreToolUse; this is where Codex does. It
   // fails open: a bridge that cannot answer never keeps a PR from opening.
   if (rule && sock) {
-    const gate = await rpcCall<{ reason?: string | null } | null>(sock, "hook.prGate", { cwd: process.cwd() }, GATE_WAIT_MS).catch(() => null);
+    const gate = await rpcCall<{ reason?: string | null } | null>(sock, "hook.prGate", { cwd: process.cwd(), argv }, GATE_WAIT_MS).catch(() => null);
     if (gate?.reason) {
-      io.err("dorks: not opened yet.\n" + gate.reason + "\n");
+      io.err((gate.reason.startsWith("Dorks:") ? "" : "dorks: not opened yet.\n") + gate.reason + "\n");
       return 1;
     }
   }

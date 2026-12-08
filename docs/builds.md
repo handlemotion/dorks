@@ -101,8 +101,8 @@ page only.
 
 **The `machine-setup` skill** (`infra/bridge/src/mcp-skills.ts`) says when a change is worth proposing and the loop: try in the box,
 `machine_draft`, `machine_run` (trial), `machine_logs`, fix, `machine_submit`, then the image run after approval. The `dorks` server
-serves it over the MCP Skills extension (`skill://machine-setup/SKILL.md`, also readable as a resource), beside the `verification` and
-`prod-like-data` skills ([services](services.md#skills-for-prod-like-testing)).
+serves it over the MCP Skills extension (`skill://machine-setup/SKILL.md`, also readable as a resource), beside the `verification`,
+`prod-like-data` and `stacks` skills ([services](services.md#skills-for-prod-like-testing)).
 
 ## Still open
 
