@@ -175,16 +175,8 @@ export class StackGate {
     const trunk = (await read("symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"))?.replace(/^origin\//, "") || "main";
     const branch = open.head?.replace(/^[^:]+:/, "") ?? (await read("symbolic-ref", "--short", "-q", "HEAD"));
     const subs = await this.d.subs();
-
-    if (open.kind === "pr" && open.base && open.base !== trunk) {
-      const parent = subs?.find((s) => s.state === "open" && s.repo.toLowerCase() === repo.toLowerCase() && s.headRef === open.base);
-      const status = parent ? null : await this.d.prStatus(repo, open.base, 5_000);
-      if (parent || status?.state === "open") {
-        this.d.log("stack gate: refused a PR opened by hand on another PR's branch");
-        return handChainReason(open.base, parent?.number ?? null, branch ?? "<this branch>", trunk);
-      }
-    }
-
+    const chain = await this.handChain(open, repo, trunk, branch, subs);
+    if (chain) return chain;
     if (!subs || !branch) return null;
     const sha = await read("rev-parse", "--verify", "-q", `${open.head ? branch : "HEAD"}^{commit}`);
     if (!sha) return null;
@@ -193,6 +185,16 @@ export class StackGate {
     if (!clashes.length) return null;
     this.d.log("stack gate: a new PR conflicts with", clashes.length, "open PR(s) of the chat");
     return clashReason(branch, clashes);
+  }
+
+  /** `gh pr create --base <an open PR's head>` (not the trunk): the refusal, said every time; else null. */
+  private async handChain(open: PrOpen, repo: string, trunk: string, branch: string | null, subs: SubscriptionView[] | null): Promise<string | null> {
+    if (open.kind !== "pr" || !open.base || open.base === trunk) return null;
+    const parent = subs?.find((s) => s.state === "open" && s.repo.toLowerCase() === repo.toLowerCase() && s.headRef === open.base);
+    const status = parent ? null : await this.d.prStatus(repo, open.base, 5_000);
+    if (!parent && status?.state !== "open") return null;
+    this.d.log("stack gate: refused a PR opened by hand on another PR's branch");
+    return handChainReason(open.base, parent?.number ?? null, branch ?? "<this branch>", trunk);
   }
 
   /** The chat's other open PRs on `base` that `sha` conflicts with, not told before. */
