@@ -1,4 +1,4 @@
-import { appError, commandFrame, httpProof, skillBundle, type AppErrorCode, type FromBridge, type PrRef, type ToBridge } from "@dorks/shared";
+import { appError, commandFrame, httpProof, skillBundle, skillBundles, type AppErrorCode, type FromBridge, type PrRef, type ToBridge } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import type { Command } from "@dorks/shared/s2Records";
 import { BridgeWriter, FencedError } from "@dorks/shared/s2Writer";
@@ -388,6 +388,7 @@ export class S2Transport implements Transport {
   mcpToken = (name: string, stale?: string) => this.rpc<{ authorization: string; expiresAt: number | null }>("mcp_token", { name, ...(stale ? { stale } : {}) });
   codexToken = () => this.rpc<{ accessToken: string; accountId: string; planType: string | null }>("codex_token", {});
   skill = async (name: string) => skillBundle.parse(await this.rpc<unknown>("skill", { name }));
+  skills = async (names: string[]) => skillBundles.parse(await this.rpc<unknown>("skills", { names }));
   getImage = (id: string) => this.rpc<{ mime: string; data: string } | null>("get_image", { id });
   build = (args: Record<string, unknown>) => this.rpc<unknown>("build", args);
   local = (args: Record<string, unknown>) => this.rpc<unknown>("local", args);

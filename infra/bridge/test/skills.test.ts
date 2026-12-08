@@ -55,6 +55,52 @@ describe("skill sync", () => {
     expect(existsSync(join(skills, "mine", "SKILL.md"))).toBe(true);
   });
 
+  it("fetches many skills in a few batched round trips, and one by one from a Worker without them", async () => {
+    const bundle = (n: string): SkillBundle => ({ name: n, digest: "5".repeat(64), files: [{ path: "SKILL.md", data: b64(n) }] });
+    const names = Array.from({ length: 120 }, (_, i) => `s${i}`);
+    const want = names.map((name) => ({ name, digest: "5".repeat(64) }));
+
+    // The Worker answers part of each batch and names the rest for another call (its size budget).
+    const calls: string[][] = [];
+    const single: string[] = [];
+    const configDir = join(tmp(), ".claude");
+    await syncSkills(
+      {
+        stateDir: tmp(),
+        configDir,
+        runAs: null,
+        log: () => {},
+        fetch: async (n) => (single.push(n), bundle(n)),
+        fetchMany: async (asked) => (calls.push(asked), { bundles: asked.slice(0, 30).map(bundle), rest: asked.slice(30) }),
+      },
+      want,
+    );
+    for (const n of names) expect(readFileSync(join(configDir, "skills", n, "SKILL.md"), "utf8")).toBe(n);
+    expect(single).toEqual([]);
+    expect(calls[0]!.length).toBe(50); // MAX_SKILLS_PER_FETCH names per call, the lanes asked at once
+    expect(calls.flat().filter((n, i, all) => all.indexOf(n) === i).length).toBe(120);
+    expect(calls.length).toBeLessThan(10);
+
+    // An older Worker refuses the op: every skill is still installed, one request each.
+    const fallback: string[] = [];
+    const older = join(tmp(), ".claude");
+    await syncSkills(
+      {
+        stateDir: tmp(),
+        configDir: older,
+        runAs: null,
+        log: () => {},
+        fetch: async (n) => (fallback.push(n), bundle(n)),
+        fetchMany: async () => {
+          throw Object.assign(new Error("unknown op skills"), { code: "invalid" });
+        },
+      },
+      want.slice(0, 3),
+    );
+    expect(fallback.sort()).toEqual(["s0", "s1", "s2"]);
+    expect(readFileSync(join(older, "skills", "s2", "SKILL.md"), "utf8")).toBe("s2");
+  });
+
   it("never takes over a session's skill whose name is an object property", async () => {
     const configDir = join(tmp(), ".claude");
     mkdirSync(join(configDir, "skills", "constructor"), { recursive: true });

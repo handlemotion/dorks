@@ -19,6 +19,16 @@ export type SkillFile = z.infer<typeof skillFile>;
 export const skillBundle = z.object({ name: z.string().regex(SKILL_NAME), digest: z.string(), files: z.array(skillFile).max(1000) });
 export type SkillBundle = z.infer<typeof skillBundle>;
 
+/** At most this many names in one `skills` rpc. */
+export const MAX_SKILLS_PER_FETCH = 50;
+
+/**
+ * The answer to the bridge's `skills` rpc: many skills' files in one round trip. `rest` names the skills left out to keep the answer
+ * small (ask for them again); a name the org does not have is in neither.
+ */
+export const skillBundles = z.object({ bundles: z.array(skillBundle), rest: z.array(z.string()) });
+export type SkillBundles = z.infer<typeof skillBundles>;
+
 /** Where an installed skill came from: a GitHub repository, the ref asked for (null: the default branch) and the folder in it. */
 export interface SkillSource {
   repo: string;

@@ -43,10 +43,11 @@ Skills already on the owner's computer (`~/.agents/skills`, `~/.claude/skills`) 
 
 - `configure` carries `skills: {name, digest}[]`, never the files.
 - The bridge (`infra/bridge/src/skills.ts`) compares them with `<state dir>/skills.json` (what it wrote before), asks for changed ones
-  with the `skill` rpc, writes each to a fresh folder beside `~/.claude/skills/<name>` (the run-as user's home, or
+  with the `skills` rpc (up to 50 names a call, all calls at once; the Worker answers within a size budget and names the `rest`
+  to ask for again; an older Worker refuses it, and the bridge falls back to one `skill` rpc each), writes each to a fresh folder beside `~/.claude/skills/<name>` (the run-as user's home, or
   `CLAUDE_CONFIG_DIR`; a local session's own `DORKS_SKILLS_ROOT`, see [local sessions](local-dorks.md)), owned by that user, and
-  swaps it in. Skills the owner removed are deleted. It runs before the agent starts, so
-  the first turn has them.
+  swaps it in. Skills the owner removed are deleted. It runs before the agent starts, alongside the
+  repository's clone or fetch, so the first turn has them.
 - An install, update or removal sends `fetch_configure` to every awake session of the org. Skills are not part of the agent's restart key:
   Claude Code reloads the folder, so the session keeps going.
 - A path that would leave the skill folder is dropped; a script keeps its executable bit.
