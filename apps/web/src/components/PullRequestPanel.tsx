@@ -85,6 +85,8 @@ export type PrStackEntry = {
   parent?: string
   /** A merge of the stack that takes it along is under way on GitHub. */
   merging?: boolean
+  /** A PR of the stack the session does not follow: Dorks cannot read it, so its row opens it on GitHub. */
+  unfollowed?: boolean
 }
 
 /**
@@ -94,10 +96,12 @@ export type PrStackEntry = {
 export function shownStack(view: PullRequestView, known?: PrStackEntry[]): PrStackEntry[] | undefined {
   if (!view.stack) return known
   const merged = new Set(known?.filter((p) => p.state === 'merged').map((p) => p.url.toLowerCase()))
+  const followed = new Set(known?.map((p) => p.url.toLowerCase()))
   return view.stack.prs.map((p, i, all) => {
     const current = p.number === view.number
     const state = current ? view.state : merged.has(p.url.toLowerCase()) ? 'merged' : p.state
-    return { url: p.url, number: p.number, title: p.title, state, draft: p.draft, current, parent: i ? all[i - 1].url : undefined }
+    const unfollowed = !current && !followed.has(p.url.toLowerCase())
+    return { url: p.url, number: p.number, title: p.title, state, draft: p.draft, current, parent: i ? all[i - 1].url : undefined, ...(unfollowed ? { unfollowed } : {}) }
   })
 }
 
@@ -752,7 +756,8 @@ function Overview({ view }: { view: PullRequestView }) {
 /**
  * The GitHub stack this PR is in, top first and bottom last (as `gh stack` draws it), as dots on one vertical line: each PR's dot in its
  * state's colour (pulsing violet while a stack merge takes it along), its number and title; the one shown is in the foreground, the others
- * are muted rows that bring theirs into this tab.
+ * are muted rows that bring theirs into this tab. A PR of the stack the session does not follow opens on GitHub instead (Dorks reads only
+ * the PRs a session follows).
  */
 function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url: string) => void }) {
   return (
@@ -773,20 +778,23 @@ function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url
               <span className={`shrink-0 tabular-nums ${p.current ? 'text-foreground' : ''}`}>{ref}</span>
               <span className={`min-w-0 truncate ${p.current ? 'text-foreground' : ''}`}>{p.title}</span>
               <span className="sr-only">{stateLabel}</span>
+              {p.unfollowed && <ExternalLinkIcon aria-label="Opens on GitHub" className="ml-auto size-3 shrink-0" />}
             </>
           )
+          const rowClass =
+            'flex h-7 w-full items-center gap-2 rounded-(--control-radius) px-1.5 text-left text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring'
           return (
             <li key={p.url}>
-              {p.current || !onOpenPr ? (
+              {p.unfollowed ? (
+                <a href={p.url} target="_blank" rel="noreferrer" className={rowClass} title="Open on GitHub">
+                  {row}
+                </a>
+              ) : p.current || !onOpenPr ? (
                 <div className="flex h-7 items-center gap-2 px-1.5 text-muted-foreground" aria-current={p.current || undefined}>
                   {row}
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="flex h-7 w-full items-center gap-2 rounded-(--control-radius) px-1.5 text-left text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                  onClick={() => onOpenPr(p.url)}
-                >
+                <button type="button" className={rowClass} onClick={() => onOpenPr(p.url)}>
                   {row}
                 </button>
               )}

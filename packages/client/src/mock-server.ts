@@ -207,12 +207,15 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const n = stacks.get(stackKey(dorkId, url));
     return n === undefined ? [] : (prs.get(dorkId) ?? []).filter((p) => stacks.get(stackKey(dorkId, p.url)) === n);
   };
+  /** PRs of a stack that someone else opened, which the session does not follow ("teammate" in the stacking prompt), by stack number. */
+  const foreign = new Map<number, NonNullable<PullRequestView["stack"]>["prs"]>();
   /** A PR as GitHub reads it: with its stack's PRs when it is in one. */
   const withStack = (dorkId: string, pr: PullRequestView): PullRequestView => {
     const members = stackMembers(dorkId, pr.url);
     if (!members.length) return pr;
+    const n = stacks.get(stackKey(dorkId, pr.url))!;
     const prsOf = members.map(({ number, url, title, state, draft, headRef, baseRef }) => ({ number, url, title, state, draft, headRef, baseRef }));
-    return { ...pr, stack: { number: stacks.get(stackKey(dorkId, pr.url))!, prs: prsOf } };
+    return { ...pr, stack: { number: n, prs: [...prsOf, ...(foreign.get(n) ?? [])] } };
   };
   /** The session's PR by `url` (a query param or body field), else its latest. */
   const prOf = (dorkId: string, url: unknown) => {
@@ -928,6 +931,18 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
           const n = stacks.get(stackKey(dorkId, parent.url)) ?? 100 + parent.number;
           stacks.set(stackKey(dorkId, parent.url), n);
           stacks.set(stackKey(dorkId, pr.url), n);
+          if (/\bteammate/i.test(prompt))
+            foreign.set(n, [
+              {
+                number: 40 + number,
+                url: `https://github.com/${d.repo}/pull/${40 + number}`,
+                title: "A teammate's change on top",
+                state: "open",
+                draft: false,
+                headRef: "teammate/top",
+                baseRef: pr.headRef,
+              },
+            ]);
         }
         // "conflict" opens it with merge conflicts against its base.
         if (/\bconflict/i.test(prompt)) Object.assign(pr, { mergeable: false, mergeableState: "dirty" });
