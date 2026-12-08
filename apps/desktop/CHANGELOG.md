@@ -1,5 +1,17 @@
 # @dorks/desktop
 
+## 0.40.0
+
+### Minor Changes
+
+- [#730](https://github.com/handlemotion/dorks/pull/730) [`2a2cdb9`](https://github.com/handlemotion/dorks/commit/2a2cdb92ed595f9fca43b1a45892510d14c4c6a2) Thanks [@handlemotion](https://github.com/handlemotion)! - Nerds in Dorks Cloud work as coordinators again: they start worker sessions in your repositories, hear back when each worker finishes a turn, and steer, stop and archive them, instead of answering like a plain chat in an empty folder.
+
+### Patch Changes
+
+- [#728](https://github.com/handlemotion/dorks/pull/728) [`45f8cd6`](https://github.com/handlemotion/dorks/commit/45f8cd6955589c20c8e3bd50d50fc486555a98ba) Thanks [@handlemotion](https://github.com/handlemotion)! - Cloud sessions start their agent sooner: a new sandbox gets the team's skills in a few requests instead of one each, while the repository is cloned, and the Worker reads the session's setup in parallel.
+
+- [#729](https://github.com/handlemotion/dorks/pull/729) [`01e3a43`](https://github.com/handlemotion/dorks/commit/01e3a43552a7294a1896ef406577f9b497841259) Thanks [@handlemotion](https://github.com/handlemotion)! - Chats that were running when Dorks updated or restarted no longer stay "working" forever: they go idle once their agent is back, and Stop works on them again.
+
 ## 0.39.1
 
 ### Patch Changes
