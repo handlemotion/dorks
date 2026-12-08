@@ -26,6 +26,8 @@ export const subscriptionView = prRef.extend({
   headRef: z.string().optional(),
   baseRef: z.string().optional(),
   headSha: z.string().optional(),
+  /** The GitHub stack it is in (`gh stack`): the stack's number in the repository and the PR's position (1: the bottom). Absent: none. */
+  stack: z.object({ number: z.number().int(), position: z.number().int() }).optional(),
   source: subscriptionSource,
   status: subscriptionStatus,
   ci: ciState,

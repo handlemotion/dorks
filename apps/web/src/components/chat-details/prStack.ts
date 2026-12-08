@@ -4,8 +4,9 @@ import type { PrStatusState } from '../PrStatus'
 import type { ChatDetailsData } from './types'
 
 /**
- * One of the session's pull requests. `depth`: how far down a stack it sits (0: on a branch no other PR of the session has; 1: on
- * another PR's branch, as GitHub stacked PRs are; and so on). `foreign`: in another repository than the session's PRs mostly are.
+ * One of the session's pull requests. `stack` and `position`: the GitHub stack it is in (`gh stack`) and its place there (1: the
+ * bottom), as GitHub has it; a PR opened by hand on another PR's branch is in none. `depth`: how far up its stack it sits among the
+ * session's PRs (0: the lowest, or in no stack). `parent`: the session's PR below it in its stack.
  */
 export type IndexPr = {
   url: string
@@ -18,19 +19,31 @@ export type IndexPr = {
   draft?: boolean
   headRef?: string
   baseRef?: string
+  stack?: number
+  position?: number
   depth: number
   parent?: string
 }
 
 /**
  * The session's pull requests: its subscriptions (merged and closed ones too) and its headline PR, the headline's live read
- * filling in what the subscription lacks. Ordered as stacks read: a PR, then the PRs built on its branch (by number), then the
- * next root.
+ * filling in what the subscription lacks. Ordered as stacks read: a stack's PRs together from the bottom up, where its lowest PR
+ * falls by number.
  */
 export function sessionPrs(data: ChatDetailsData): IndexPr[] {
   const byUrl = new Map<string, Omit<IndexPr, 'depth'>>()
   for (const s of data.subscriptions ?? []) {
-    byUrl.set(s.url, { url: s.url, title: s.title ?? `Pull request #${s.number}`, repo: s.repo, number: s.number, state: s.state, headRef: s.headRef, baseRef: s.baseRef })
+    byUrl.set(s.url, {
+      url: s.url,
+      title: s.title ?? `Pull request #${s.number}`,
+      repo: s.repo,
+      number: s.number,
+      state: s.state,
+      headRef: s.headRef,
+      baseRef: s.baseRef,
+      stack: s.stack?.number,
+      position: s.stack?.position,
+    })
   }
   if (data.pr) byUrl.set(data.pr.url, headlinePr(data, data.pr, byUrl.get(data.pr.url)))
   return stackOrder([...byUrl.values()].sort((a, b) => (a.number ?? 0) - (b.number ?? 0)))
@@ -41,7 +54,8 @@ function headlinePr(data: ChatDetailsData, pr: NonNullable<ChatDetailsData['pr']
   const view = data.pullRequest?.view
   if (view && view.url === pr.url) {
     const { title, repo, number, state, draft, headRef, baseRef, additions, deletions } = view
-    return { url: pr.url, title, repo, number, state, draft, headRef, baseRef, additions, deletions }
+    const at = view.stack ? view.stack.prs.findIndex((p) => p.number === number) + 1 : 0
+    return { url: pr.url, title, repo, number, state, draft, headRef, baseRef, additions, deletions, ...(view.stack && at ? { stack: view.stack.number, position: at } : {}) }
   }
   const changes = data.changes ?? []
   return {
@@ -56,23 +70,27 @@ function headlinePr(data: ChatDetailsData, pr: NonNullable<ChatDetailsData['pr']
   }
 }
 
-/** Each PR, then the PRs built on its branch (another PR of the same repo whose head is its base), depth first. */
+/**
+ * The PRs with each GitHub stack's together, from its bottom up, where its lowest PR falls in the list; each stacked PR's depth is its
+ * place among the session's PRs of that stack and its parent the one below it. Stacks are GitHub's only: branch names never make one.
+ */
 export function stackOrder(all: Omit<IndexPr, 'depth'>[]): IndexPr[] {
-  const parentOf = (p: Omit<IndexPr, 'depth'>) => (p.baseRef ? all.find((o) => o !== p && o.repo === p.repo && o.headRef === p.baseRef) : undefined)
+  const key = (p: Omit<IndexPr, 'depth'>) => (p.stack ? `${p.repo ?? ''}#${p.stack}` : undefined)
   const out: IndexPr[] = []
   const placed = new Set<string>()
-  const place = (p: Omit<IndexPr, 'depth'>, depth: number, parent?: string) => {
-    if (placed.has(p.url)) return
-    placed.add(p.url)
-    out.push({ ...p, depth, parent })
-    for (const child of all) if (parentOf(child) === p) place(child, depth + 1, p.url)
+  for (const p of all) {
+    if (placed.has(p.url)) continue
+    const k = key(p)
+    const group = k ? all.filter((o) => key(o) === k).sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || (a.number ?? 0) - (b.number ?? 0)) : [p]
+    group.forEach((g, i) => {
+      placed.add(g.url)
+      out.push({ ...g, depth: i, parent: i ? group[i - 1].url : undefined })
+    })
   }
-  for (const p of all) if (!parentOf(p)) place(p, 0)
-  for (const p of all) place(p, 0) // a cycle of branches: list what is left flat
   return out
 }
 
-/** The stack a PR belongs to, root first (the PR's whole tree, in list order); undefined when it stands alone. */
+/** The stack a PR belongs to, its bottom first (the session's PRs of it); undefined when it stands alone. */
 export function stackOf(prs: IndexPr[], url: string): PrStackEntry[] | undefined {
   const at = prs.findIndex((p) => p.url === url)
   if (at < 0) return undefined

@@ -199,6 +199,24 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const dorks = new Map<string, MockDork>();
   /** Each session's pull requests, oldest first; the last is its headline (`prUrl`). */
   const prs = new Map<string, PullRequestView[]>();
+  /** The GitHub stack (`gh stack`) each stacked PR is in, by session and url: the stack's number. */
+  const stacks = new Map<string, number>();
+  const stackKey = (dorkId: string, url: string) => `${dorkId} ${url}`;
+  /** A PR's stack, bottom first: the session's PRs GitHub lists in it. */
+  const stackMembers = (dorkId: string, url: string) => {
+    const n = stacks.get(stackKey(dorkId, url));
+    return n === undefined ? [] : (prs.get(dorkId) ?? []).filter((p) => stacks.get(stackKey(dorkId, p.url)) === n);
+  };
+  /** PRs of a stack that someone else opened, which the session does not follow ("teammate" in the stacking prompt), by stack number. */
+  const foreign = new Map<number, NonNullable<PullRequestView["stack"]>["prs"]>();
+  /** A PR as GitHub reads it: with its stack's PRs when it is in one. */
+  const withStack = (dorkId: string, pr: PullRequestView): PullRequestView => {
+    const members = stackMembers(dorkId, pr.url);
+    if (!members.length) return pr;
+    const n = stacks.get(stackKey(dorkId, pr.url))!;
+    const prsOf = members.map(({ number, url, title, state, draft, headRef, baseRef }) => ({ number, url, title, state, draft, headRef, baseRef }));
+    return { ...pr, stack: { number: n, prs: [...prsOf, ...(foreign.get(n) ?? [])] } };
+  };
   /** The session's PR by `url` (a query param or body field), else its latest. */
   const prOf = (dorkId: string, url: unknown) => {
     const list = prs.get(dorkId) ?? [];
@@ -902,12 +920,30 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       if (!alive()) return;
       append(dorkId, { type: "assistant_message", messageId: msg, text: answer });
       if (/\bpr\b/i.test(prompt)) {
-        // Every "pr" turn opens another one; "stack" stacks it on the previous PR's branch, as with GitHub stacked PRs.
+        // Every "pr" turn opens another one; "stack" stacks it on the previous PR in a GitHub stack (gh stack), "chain" only opens it on
+        // the previous PR's branch by hand (no stack, as GitHub sees it).
         const list = prs.get(dorkId) ?? [];
         const number = 7 + list.length;
         const pr = mockPullRequest(d.repo, number, list.length ? prompt.slice(0, 60) : d.title);
         const parent = list.at(-1);
-        if (parent && /\bstack/i.test(prompt)) pr.baseRef = parent.headRef;
+        if (parent && /\b(stack|chain)/i.test(prompt)) pr.baseRef = parent.headRef;
+        if (parent && /\bstack/i.test(prompt)) {
+          const n = stacks.get(stackKey(dorkId, parent.url)) ?? 100 + parent.number;
+          stacks.set(stackKey(dorkId, parent.url), n);
+          stacks.set(stackKey(dorkId, pr.url), n);
+          if (/\bteammate/i.test(prompt))
+            foreign.set(n, [
+              {
+                number: 40 + number,
+                url: `https://github.com/${d.repo}/pull/${40 + number}`,
+                title: "A teammate's change on top",
+                state: "open",
+                draft: false,
+                headRef: "teammate/top",
+                baseRef: pr.headRef,
+              },
+            ]);
+        }
         // "conflict" opens it with merge conflicts against its base.
         if (/\bconflict/i.test(prompt)) Object.assign(pr, { mergeable: false, mergeableState: "dirty" });
         prs.set(dorkId, [...list, pr]);
@@ -1368,7 +1404,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       "GET pr",
       ({ url, res }, d) => {
         const pr = prOf(d.id, url.searchParams.get("url"));
-        return pr ? json(res, 200, pr) : fail(res, "not_found", "This session has no pull request yet.");
+        return pr ? json(res, 200, withStack(d.id, pr)) : fail(res, "not_found", "This session has no pull request yet.");
       },
     ],
     [
@@ -1378,8 +1414,28 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         if (!pr) return fail(res, "not_found", "This session has no pull request yet.");
         if (pr.state !== "open") return fail(res, "conflict", "Pull Request is not mergeable");
         if (pr.mergeableState === "dirty") return fail(res, "conflict", "Pull Request is not mergeable");
-        Object.assign(pr, { state: "merged", mergedAt: Date.now(), mergedBy: pr.author, mergeableState: "unknown" });
-        append(d.id, { type: "pr_merged", url: pr.url, number: pr.number });
+        // A PR of a GitHub stack merges with every open PR below it, asynchronously (merge-async): queued now, merged a moment later.
+        const members = stackMembers(d.id, pr.url);
+        const mergeAll = (taken: PullRequestView[]) => {
+          for (const p of taken) {
+            Object.assign(p, { state: "merged", mergedAt: Date.now(), mergedBy: p.author, mergeableState: "unknown" });
+            append(d.id, { type: "pr_merged", url: p.url, number: p.number });
+          }
+        };
+        if (members.length) {
+          const taken = members.slice(0, members.indexOf(pr) + 1).filter((p) => p.state === "open");
+          later(tick * 25, () => {
+            mergeAll(taken);
+            simulateShip(d.id, pr);
+            if (taken.some((p) => p.url === d.prUrl)) d.prState = "merged";
+            syncPrs(d.id);
+            broadcast({ t: "subscriptions", dorkId: d.id });
+            broadcast({ t: "dork", dorkId: d.id });
+            broadcast({ t: "dorks" });
+          });
+          return json(res, 200, { merged: false, queued: true });
+        }
+        mergeAll([pr]);
         simulateShip(d.id, pr);
         broadcast({ t: "subscriptions", dorkId: d.id });
         if (pr.url === d.prUrl) d.prState = "merged";
@@ -1429,6 +1485,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
                 headRef: p.headRef,
                 baseRef: p.baseRef,
                 headSha: p.headSha,
+                ...(stacks.has(stackKey(d.id, p.url)) ? { stack: { number: stacks.get(stackKey(d.id, p.url))!, position: stackMembers(d.id, p.url).indexOf(p) + 1 } } : {}),
                 source: "auto",
                 status: p.state === "open" ? "active" : "ended",
                 ci: "passing",

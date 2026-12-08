@@ -73,8 +73,37 @@ export function Stat({ additions, deletions }: { additions: number; deletions: n
 
 type Section = 'overview' | 'files' | 'checks' | 'comments'
 
-/** One PR of a stack, as the overview lists it: root first, `current` the one shown. */
-export type PrStackEntry = { url: string; number?: number; title?: string; state?: PrStatusState; draft?: boolean; current: boolean; /** The PR whose branch it builds on. */ parent?: string }
+/** One PR of a GitHub stack, as the overview lists it: the bottom first, `current` the one shown. */
+export type PrStackEntry = {
+  url: string
+  number?: number
+  title?: string
+  state?: PrStatusState
+  draft?: boolean
+  current: boolean
+  /** The PR below it in the stack, whose branch it builds on. */
+  parent?: string
+  /** A merge of the stack that takes it along is under way on GitHub. */
+  merging?: boolean
+  /** A PR of the stack the session does not follow: Dorks cannot read it, so its row opens it on GitHub. */
+  unfollowed?: boolean
+}
+
+/**
+ * The stack the shown PR is in: GitHub's own list from the live read (every PR of it, the session's or not), else the session's PRs of
+ * it. A merge the session already recorded wins over a read that still says open (merges are final).
+ */
+export function shownStack(view: PullRequestView, known?: PrStackEntry[]): PrStackEntry[] | undefined {
+  if (!view.stack) return known
+  const merged = new Set(known?.filter((p) => p.state === 'merged').map((p) => p.url.toLowerCase()))
+  const followed = new Set(known?.map((p) => p.url.toLowerCase()))
+  return view.stack.prs.map((p, i, all) => {
+    const current = p.number === view.number
+    const state = current ? view.state : merged.has(p.url.toLowerCase()) ? 'merged' : p.state
+    const unfollowed = !current && !followed.has(p.url.toLowerCase())
+    return { url: p.url, number: p.number, title: p.title, state, draft: p.draft, current, parent: i ? all[i - 1].url : undefined, ...(unfollowed ? { unfollowed } : {}) }
+  })
+}
 
 export function PullRequestPanel({
   changes,
@@ -93,7 +122,7 @@ export function PullRequestPanel({
   /** The PR link alone, when the live read is not available (the design demo, older data). */
   pr?: { url: string; number?: number; state?: PrStatusState }
   pullRequest?: PullRequestPanelData
-  /** The stack this PR is part of (PRs on each other's branches), when it is in one. */
+  /** The GitHub stack this PR is in, as the session's PRs know it (the live read's own list wins), when it is in one. */
   stack?: PrStackEntry[]
   verifications?: VerificationRun[]
   /** Opens another of the session's PRs (a stack entry) in its tab. */
@@ -241,6 +270,23 @@ function PullRequestView({
   const withPatch = files.filter((c) => c.patch)
   const open = new Set(withPatch.filter((c) => !closed.has(c.path)).map((c) => c.path))
   const anyOpen = open.size > 0
+  // A stack merge GitHub is still carrying out: the PRs it takes along show as merging until each one reads merged.
+  const [merging, setMerging] = useState<ReadonlySet<string>>(() => new Set())
+  const listed = shownStack(view, stack)
+  const shown = listed?.map((p) => (merging.has(p.url) && p.state === 'open' ? { ...p, merging: true } : p))
+  const settled = listed
+    ?.filter((p) => merging.has(p.url) && p.state !== 'open')
+    .map((p) => p.url)
+    .join(' ')
+  useEffect(() => {
+    if (settled) setMerging((m) => new Set([...m].filter((u) => !settled.split(' ').includes(u))))
+  }, [settled])
+  useEffect(() => {
+    if (!merging.size) return
+    // GitHub's webhooks or the next read record each merge; past a few minutes, what it shows is what there is.
+    const t = window.setTimeout(() => setMerging(new Set()), STACK_MERGE_WAIT_MS)
+    return () => window.clearTimeout(t)
+  }, [merging])
   return (
     <div className="flex min-h-full flex-col text-sm">
       <div className="px-(--details-text) pt-5 pb-6">
@@ -257,7 +303,7 @@ function PullRequestView({
             GitHub's hourly API limit for the Dorks app is used up. Showing the last read until {new Date(view.limitedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
           </p>
         )}
-        {stack && <StackList stack={stack} onOpenPr={onOpenPr} />}
+        {shown && <StackList stack={shown} onOpenPr={onOpenPr} />}
       </div>
       <Tabs value={section} onValueChange={(v) => setSection(v as Section)} className="min-h-0 flex-1 gap-0">
         <div className="flex shrink-0 items-center gap-0.5 border-b px-(--details-edge) pb-3">
@@ -277,7 +323,7 @@ function PullRequestView({
               Comments {view.comments.length > 0 && <span className="text-muted-foreground tabular-nums">{view.comments.length}</span>}
             </TabsTrigger>
           </TabsList>
-          <PrActions view={view} data={data} stack={stack} onAsk={onAsk} />
+          <PrActions view={view} data={data} stack={shown} onAsk={onAsk} onStackMerge={(urls) => setMerging(new Set(urls))} />
         </div>
         <TabsContent value="overview">
           <PrVerificationStatus view={view} runs={verifications} />
@@ -389,7 +435,20 @@ const BLOCKER_BUTTON = 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 d
  * conflicts", "Update branch", "Fix checks"). A draft's one step is "Ready for review"; a merged or closed PR has none. GitHub's
  * reason shows under the title when it refuses.
  */
-function PrActions({ view, data, stack, onAsk }: { view: PullRequestView; data?: PullRequestPanelData; stack?: PrStackEntry[]; onAsk?: (text: string) => void }) {
+function PrActions({
+  view,
+  data,
+  stack,
+  onAsk,
+  onStackMerge,
+}: {
+  view: PullRequestView
+  data?: PullRequestPanelData
+  stack?: PrStackEntry[]
+  onAsk?: (text: string) => void
+  /** A merge that takes PRs below this one along was handed to GitHub: those PRs (this one too). */
+  onStackMerge?: (urls: string[]) => void
+}) {
   const [method, setMethod] = useMergeMethod(view.mergeMethods)
   const [busy, setBusy] = useState<'merge' | 'ready'>()
   const [error, setError] = useState<string>()
@@ -407,9 +466,14 @@ function PrActions({ view, data, stack, onAsk }: { view: PullRequestView; data?:
       setBusy(undefined)
     }
   }
-  const action = view.draft
-    ? data?.markReady && <ReadyButton busy={busy === 'ready'} onClick={() => void run('ready', data.markReady!)} />
-    : nextStep({ view, data, onAsk, method, setMethod, busy, run, merging: stackMerge(stack) })
+  const merging = stackMerge(stack)
+  const action = view.draft ? (
+    data?.markReady && <ReadyButton busy={busy === 'ready'} onClick={() => void run('ready', data.markReady!)} />
+  ) : stack?.find((p) => p.current)?.merging ? (
+    <StackMerging />
+  ) : (
+    nextStep({ view, data: tellingStackMerge(data, merging, onStackMerge), onAsk, method, setMethod, busy, run, merging })
+  )
   if (!action && !error && !data?.error) return null
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1.5 pr-[1px]">
@@ -444,19 +508,44 @@ function ReadyButton({ busy, onClick }: { busy: boolean; onClick: () => void }) 
   )
 }
 
+/** How long PRs a stack merge takes along show as merging at most, when no read shows them merged sooner. */
+const STACK_MERGE_WAIT_MS = 3 * 60_000
+
 /**
- * What merging the shown PR takes with it. GitHub merges a stacked PR together with every open PR below it (its chain of bases, not
- * sibling branches), so from the top of a single-line stack one merge lands the whole stack; from the middle, the PRs up to it.
+ * What merging the shown PR takes with it. GitHub merges a PR of a stack together with every open PR below it, so from the top one
+ * merge lands the whole stack; from the middle, the PRs up to it. `stack` is GitHub's (a PR on another PR's branch by hand is in
+ * none), so this never promises a stack merge GitHub would not make. `urls`: the PRs it merges, this one included.
  */
-type StackMerge = { count: number; whole: boolean }
-function stackMerge(stack?: PrStackEntry[]): StackMerge {
-  const current = stack?.find((p) => p.current)
-  if (!stack || !current) return { count: 1, whole: false }
+type StackMerge = { count: number; whole: boolean; urls: string[] }
+export function stackMerge(stack?: PrStackEntry[]): StackMerge {
+  const at = stack?.findIndex((p) => p.current) ?? -1
+  if (!stack || at < 0) return { count: 1, whole: false, urls: [] }
   const open = (p: PrStackEntry) => p.current || p.state === 'open' || p.state === undefined
-  const chain = new Set<string>()
-  for (let p: PrStackEntry | undefined = current; p && !chain.has(p.url); p = stack.find((o) => o.url === p!.parent)) chain.add(p.url)
-  const downstack = stack.filter((p) => chain.has(p.url) && open(p))
-  return { count: downstack.length, whole: downstack.length > 1 && stack.filter(open).length === downstack.length }
+  const downstack = stack.slice(0, at + 1).filter(open)
+  return { count: downstack.length, whole: downstack.length > 1 && stack.filter(open).length === downstack.length, urls: downstack.map((p) => p.url) }
+}
+
+/** `data` whose merge, when it takes PRs below along, says which once GitHub has it (`onStackMerge`). */
+function tellingStackMerge(data: PullRequestPanelData | undefined, merging: StackMerge, onStackMerge?: (urls: string[]) => void): PullRequestPanelData | undefined {
+  const merge = data?.merge
+  if (!merge || merging.count < 2) return data
+  return {
+    ...data,
+    merge: async (method, sha) => {
+      await merge(method, sha)
+      onStackMerge?.(merging.urls)
+    },
+  }
+}
+
+/** In place of the merge button while GitHub merges the stack this PR is in. */
+function StackMerging() {
+  return (
+    <span className="flex h-7 items-center gap-1.5 px-1 text-[13px] text-muted-foreground">
+      <LoaderIcon className="size-3.5 animate-spin" />
+      Merging stack
+    </span>
+  )
 }
 
 /** The buttons for the PR's next step: unblock it, or merge it. */
@@ -665,8 +754,10 @@ function Overview({ view }: { view: PullRequestView }) {
 }
 
 /**
- * The stack this PR is in, top first and root last (as `gh stack` draws it), as dots on one vertical line: each PR's dot in its state's colour, its number and title; the
- * one shown is in the foreground, the others are muted rows that bring theirs into this tab.
+ * The GitHub stack this PR is in, top first and bottom last (as `gh stack` draws it), as dots on one vertical line: each PR's dot in its
+ * state's colour (pulsing violet while a stack merge takes it along), its number and title; the one shown is in the foreground, the others
+ * are muted rows that bring theirs into this tab. A PR of the stack the session does not follow opens on GitHub instead (Dorks reads only
+ * the PRs a session follows).
  */
 function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url: string) => void }) {
   return (
@@ -674,32 +765,36 @@ function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url
       <h3 className="mb-1 text-xs font-normal text-muted-foreground">Stack</h3>
       <ol className="-mx-1.5 flex flex-col">
         {[...stack].reverse().map((p, i) => {
-          const { className, label: stateLabel } = prStatus(p.state, p.draft)
+          const { className, label } = p.merging ? prStatus('merged') : prStatus(p.state, p.draft)
+          const stateLabel = p.merging ? 'Merging' : label
           const ref = p.number ? `#${p.number}` : 'PR'
           const row = (
             <>
               <span aria-hidden className="relative flex w-3 shrink-0 justify-center self-stretch">
                 {i > 0 && <span className="absolute top-0 bottom-1/2 w-px bg-foreground/15" />}
                 {i < stack.length - 1 && <span className="absolute top-1/2 bottom-0 w-px bg-foreground/15" />}
-                <span className={`relative my-auto size-2 rounded-full bg-current ${className} ${p.current ? 'ring-2 ring-current/25' : ''}`} />
+                <span className={`relative my-auto size-2 rounded-full bg-current ${className} ${p.current ? 'ring-2 ring-current/25' : ''} ${p.merging ? 'animate-pulse' : ''}`} />
               </span>
               <span className={`shrink-0 tabular-nums ${p.current ? 'text-foreground' : ''}`}>{ref}</span>
               <span className={`min-w-0 truncate ${p.current ? 'text-foreground' : ''}`}>{p.title}</span>
               <span className="sr-only">{stateLabel}</span>
+              {p.unfollowed && <ExternalLinkIcon aria-label="Opens on GitHub" className="ml-auto size-3 shrink-0" />}
             </>
           )
+          const rowClass =
+            'flex h-7 w-full items-center gap-2 rounded-(--control-radius) px-1.5 text-left text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring'
           return (
             <li key={p.url}>
-              {p.current || !onOpenPr ? (
+              {p.unfollowed ? (
+                <a href={p.url} target="_blank" rel="noreferrer" className={rowClass} title="Open on GitHub">
+                  {row}
+                </a>
+              ) : p.current || !onOpenPr ? (
                 <div className="flex h-7 items-center gap-2 px-1.5 text-muted-foreground" aria-current={p.current || undefined}>
                   {row}
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="flex h-7 w-full items-center gap-2 rounded-(--control-radius) px-1.5 text-left text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                  onClick={() => onOpenPr(p.url)}
-                >
+                <button type="button" className={rowClass} onClick={() => onOpenPr(p.url)}>
                   {row}
                 </button>
               )}
