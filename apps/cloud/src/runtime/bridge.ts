@@ -50,7 +50,7 @@ import { skillBundle, SkillError, skillRefs } from "./skills";
 import { ShipError, shipOp } from "./ships";
 import { DebugError, debugOp } from "./debugging";
 import { FeedbackError, feedbackOp } from "./feedback";
-import { CrewError, crewOp } from "./crew";
+import { CrewError, crewOp, crewRoleOfSession, reportTurnLater } from "./crew";
 import { MergeRequestError, mergeOp } from "./mergeRequests";
 import { PrError } from "./pullRequest";
 import { subscriptionView } from "./prState";
@@ -220,8 +220,17 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
       const patch: Patch = {};
       if (consumedMessage) ((patch.queued = false), (consumedMessage = false));
       if (f.t === "turn_idle" && preview !== undefined) ((patch.preview = preview), (preview = undefined));
+      // A worker's status note (src/runtime/crew.ts status_set) lasts its turn; its "needs you" lasts until it takes a message.
+      if (f.t === "turn_idle" || patch.queued === false)
+        await env.DB.prepare(
+          `update runtime_sessions set ${f.t === "turn_idle" ? "status_note = null" : "needs_you = null"}, version = version + 1 where id = ? and ${f.t === "turn_idle" ? "status_note" : "needs_you"} is not null`,
+        )
+          .bind(s.id)
+          .run();
       const r = await dispatch(env, s.id, { t: INPUTS[f.t] } as Input, patch);
       if (!r) return fail(403, "forbidden", "This session was deleted"); // dispatch publishes its own feed invalidation
+      // A nerd's worker reports each finished turn to it (src/runtime/crew.ts); its transcript is durable before this frame.
+      if (f.t === "turn_idle") reportTurnLater(env, s.id);
     }
   }
   // The latest preview with no turn_idle after it in this batch (the bridge sends a turn's frames as they come): kept as is.
@@ -231,6 +240,7 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
   }
   // A message was taken and no frame after it carried that: the agent has it, so a turn is starting.
   if (consumedMessage) {
+    await env.DB.prepare("update runtime_sessions set needs_you = null, version = version + 1 where id = ? and needs_you is not null").bind(s.id).run();
     await dispatch(env, s.id, { t: "turn_started" }, { queued: false });
   }
   // Older bridges send an empty heartbeat without agentWorking. Their authenticated heartbeat
@@ -273,7 +283,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
   if (op === "configure") {
     if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
     const row = await env.DB.prepare(
-      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id from runtime_sessions where id = ?",
+      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id, parent_id from runtime_sessions where id = ?",
     )
       .bind(s.id)
       .first<{
@@ -290,6 +300,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         build_id: string | null;
         location: string | null;
         account_user_id: string | null;
+        parent_id: string | null;
       }>();
     const provider = row?.provider ?? "claude";
     // A local session (src/runtime/macBox.ts) runs on its starter's Mac: the agent uses the CLI login there, never the org's.
@@ -356,6 +367,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (!local) Object.assign(agentEnv, await tracesEnv(env, s.org_id, s.id).catch((e) => (console.error("bridge: no traces env", e instanceof Error ? e.message : e), {})));
     const verificationSetup = build?.repos.find((item) => item.repo.toLowerCase() === row?.repo?.toLowerCase())?.setupScript;
     const mcpServers = await mcpServerConfigs(env, s.org_id);
+    const role = local ? null : await crewRoleOfSession(env, { mode: row?.mode, parent_id: row?.parent_id });
+    const crew: { role?: "coordinator" | "worker"; threads?: true } = local ? {} : role ? { role } : { threads: true };
     // The org's skills (Customize, src/runtime/skills.ts) by name and digest; the bridge fetches the files it lacks with the skill op.
     const skills = await skillRefs(env, s.org_id);
     let github: Awaited<ReturnType<typeof sessionGithub>>;
@@ -401,8 +414,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         resumeSessionId: row?.agent_session_id ?? null,
         // Still titled after its first message: the bridge asks a small model for a short name and sends it back as `title`.
         ...(row?.name_from ? { nameFrom: row.name_from } : {}),
-        // A cloud session is a thread (src/runtime/crew.ts): its dorks MCP server lists the dork_* tools for the threads on its build.
-        ...(local ? {} : { threads: true }),
+        // Its crew role (src/runtime/crew.ts): a nerd is a coordinator, a nerd's child its worker; each gets that role's guidance
+        // and dork_* tools. Any other cloud session is a thread: its dorks MCP server lists the tools for the threads on its build.
+        ...crew,
       },
     });
   }

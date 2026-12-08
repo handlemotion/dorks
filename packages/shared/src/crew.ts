@@ -21,6 +21,8 @@ export const MAX_PEER_NOTES_PER_HOUR = 6;
 export const MAX_PEER_NOTES_PER_PAIR_PER_HOUR = 2;
 /** Threads one thread may start per hour. */
 export const MAX_PEER_CREATES_PER_HOUR = 5;
+/** Workers one coordinator may start per hour (with MAX_LIVE_WORKERS at a time): a start-and-archive loop stops on its own. */
+export const MAX_WORKER_STARTS_PER_HOUR = 16;
 /** One wait inside the box (the bridge gives the server 10 s per call); the in-box tool repeats it up to the agent's timeout. */
 export const CREW_WAIT_SLICE_MS = 8_000;
 /** The UI listener closes a request idle for 255 s, so one wait stays under it; call again to keep waiting. */
@@ -50,12 +52,15 @@ export const CREW_TOOLS: CrewToolDef[] = [
       "Start a new dork: an agent in its own cloud sandbox that works on `message`. It works on its own branch of `repo` and opens PRs. It runs in the background; " +
       'a coordinator hears back automatically when the worker finishes a turn (a <dorks-event source="crew"> turn), anyone else can use dork_wait. ' +
       "Write `message` as a complete, self-contained task: the goal, the boundaries (which files or area it owns), what done looks like, how to verify it, and what to report back. " +
-      "`model` is a Claude model alias such as opus or sonnet; `buildId` picks a machine setup from build_list (default: the owner's default build).",
+      "`model` is a Claude model alias such as opus or sonnet; `buildId` picks a machine setup from build_list (default: one set up for `repo`, else the owner's default build).",
     inputSchema: {
       type: "object",
       properties: {
         message: { type: "string", description: "The task, as the dork's first message." },
-        repo: { type: "string", description: "owner/name on GitHub. Required, except for a nerd, which has none." },
+        repo: {
+          type: "string",
+          description: "owner/name on GitHub (repo_list lists them). The worker clones it, works on its own branch and opens PRs. Without one it works in an empty directory (research, no PRs).",
+        },
         mode: {
           type: "string",
           enum: ["code", "nerd"],

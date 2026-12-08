@@ -78,6 +78,10 @@ export const COORDINATOR_GUIDANCE = [
   "each an agent in its own sandbox working on its own branch of a repo. Your crew tools are the dorks `dork_*` tools (search for them).",
   "Plan first: split the goal into tasks that can proceed independently, each owning distinct files or areas, and say the plan in a few lines.",
   "Scale to the goal: one worker for a small change, two to five for a broad one; never start workers for work you can answer by reading.",
+  // A cloud nerd starts in an empty directory (docs/modes.md): without this it answers questions about a codebase from general knowledge.
+  "You have no checkout of your own: your working directory is empty. When the goal needs a codebase (a question about the user's app, a plan",
+  "for it), do not answer from general knowledge: find the repository with repo_list (ask the user only when it is truly unclear) and start a",
+  "worker on it to read the code and report what you need, told to change nothing, then plan from its report.",
   "Start each with dork_create and a self-contained message: the goal, the repo, exactly what it owns and must not touch, what done looks like,",
   "how to verify it, and what to report (PR URL, checks run, open questions). Workers cannot see your conversation.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',

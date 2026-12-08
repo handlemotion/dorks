@@ -4,9 +4,9 @@ A **coordinator** (in the app, a **nerd**, see [modes](modes.md)) is a session t
 tasks, hands each to a **worker** session (its own box, repository, branch and PRs), follows them and reports to the owner. Together
 they are a **crew**.
 
-**Cloud sessions do not run crews yet; they do run threads (below).** The Worker keeps a session asked for as a nerd a nerd, run as a thread without a repository ([modes](modes.md)),
-refuses a switch to nerd mode (`POST /api/dorks/:id/mode` in dorks-cloud `src/runtime/api.ts`) and answers the bridge's `crew` op as a later phase (`LATER_OPS` in `src/runtime/bridge.ts`). What exists is
-the shared tool table, the bridge's side and the app's views, described below. There is no MCP endpoint for the owner's other agents.
+Cloud sessions run crews (`apps/cloud/src/runtime/crew.ts`). A session started as a nerd is configured as a `coordinator`; a session it starts
+with `dork_create` is its worker (`parent_id`), configured as a `worker`; every other cloud session is a thread (below). The Worker answers the
+bridge's `crew` op for each scope and sends each finished worker turn to its nerd as a report. There is no MCP endpoint for the owner's other agents.
 
 ## Design
 
@@ -18,7 +18,9 @@ the shared tool table, the bridge's side and the app's views, described below. T
 | `dork_wait` also exists: blocks up to a timeout until any or all of the named dorks settle | For short waits; the guidance says to end the turn instead |
 | Coordinator → worker messages are user turns; worker → coordinator and worker → worker messages are notes held for the recipient's turn boundary | The coordinator is its workers' user. A peer note never interrupts and never counts as the owner's consent |
 | Depth 1: only the owner creates coordinators, a coordinator creates workers, a worker creates nothing | Deeper trees multiply cost faster than they help |
-| At most 8 live workers per coordinator, 30 notes per sender per hour (`MAX_LIVE_WORKERS`, `MAX_NOTES_PER_HOUR`) | Runaway fan-out and ping-pong loops are the documented failure modes |
+| At most 8 live workers per coordinator, 16 worker starts per hour, 30 crew notes per sender per hour (`MAX_LIVE_WORKERS`, `MAX_WORKER_STARTS_PER_HOUR`, `MAX_NOTES_PER_HOUR`) | Runaway fan-out and ping-pong loops are the documented failure modes |
+| A worker starts on a build that clones its repository (the default build first), else the nerd's build | A nerd has no repository; its worker needs the machine set up for the one it works in |
+| Reports are sent from the worker's `turn_idle`, once per finished turn (the command id comes from the turn's `turn_complete`) | The bridge sends `turn_idle` after the turn's events are durable, and may send a state batch again |
 | The worker's final answer is its report | `turn_complete.finalMessageId` already names it; guidance tells workers to make it a report (outcome, PR, verification, blockers) |
 
 ## Tools
@@ -30,19 +32,20 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 
 | Tool | Coordinator | Worker |
 |---|---|---|
-| `dork_create {message, repo, title?, buildId?, model?, effort?}` | a worker | no |
+| `dork_create {message, repo?, title?, buildId?, model?, effort?}` | a worker (without `repo`, one in an empty directory) | no |
 | `dork_list {archived?, query?, all?}` | its workers (`all`: the owner's other sessions too, marked `[other]`) | its coordinator and sibling workers |
 | `dork_get {id}`, `dork_read {id, after?, limit?}` | its workers | no |
 | `dork_send {id, text}` | a user message to a worker | a note to its coordinator or a sibling |
 | `dork_wait {ids, mode: any\|all, timeoutSeconds}`, `dork_stop {id}`, `dork_archive {id, archived?}` | its workers | no |
 | `build_list`, `repo_list {query?}` | yes | no |
-| `status_set {note, needsYou?}` | no | yes: its row's second line in the owner's Sessions list, and whether it waits on the owner |
+| `status_set {note, needsYou?}` | no | yes: its row's second line in the owner's Sessions list (cleared when its turn ends), and whether it waits on the owner (cleared when it takes a message) |
 
 `dork_delete` and `build_run` are owner-only. A dork is **settled** when it is idle, sleeping or failed with no unacknowledged
 message. A nerd writes to the owner in at most 4 short lines plus one small list or table; the Stop hook (`brevityReason` in
 `infra/bridge/src/hooks.ts`) sends a longer final answer back once to be cut.
 
-Transcript events (`packages/shared/src/events.ts`): `user_message` has an optional `from {id, title}` (sent by a coordinator);
+Transcript events (`packages/shared/src/events.ts`): `user_message` has an optional `from {id, title}` (sent by a coordinator: the
+`user_message` command frame carries it, and `transcriptEvents` keeps it);
 `crew {direction, peer, kind: "report"|"note", text}` is a report or note received or sent.
 
 ## Threads
@@ -85,7 +88,11 @@ bubble shows it as a link to that chat (`splitChatMentions`).
   progress, In review, Failed and Done), **Artifacts** (the screenshots and previews of the nerd and every worker) and one tab per worker
   pull request. A worker opens in place inside Sessions, with its chat, or full screen with a crumb back to the nerd.
 
+## Checking it
+
+`apps/cloud/scripts/crew-e2e.mjs` runs a nerd and its worker end to end on real s2, Boat and Claude (the command is at its top).
+
 ## Not yet
 
-- The Worker's crew runtime: the coordinator's `crew` op and tools, the inbox that wakes coordinators.
+- A worker's PR outcomes (merged, closed, conflict) reaching its nerd; reports that arrive together folded into one turn.
 - Per-worker budgets, a shared task list, structured output schemas on `dork_create`.

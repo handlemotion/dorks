@@ -59,6 +59,9 @@ type Row = SessionRow & {
   location?: string;
   // Migration 0055: the nerd that started it (src/runtime/crew.ts).
   parent_id?: string | null;
+  // Migration 0056: a worker's status_set (src/runtime/crew.ts).
+  status_note?: string | null;
+  needs_you?: string | null;
 };
 
 const list = <T>(s: string | null | undefined): T[] | undefined => {
@@ -109,6 +112,9 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   mode: r.mode,
   location: r.location === "local" ? ("local" as const) : ("cloud" as const),
   parentId: r.parent_id ?? null,
+  // A worker's own word on what it does, and that only the owner can unblock it (status_set): its row in the nerd's Sessions list.
+  ...(r.status_note ? { statusNote: r.status_note } : {}),
+  ...(r.needs_you ? { needsAttention: true, attention: { kind: "agent" as const, text: r.needs_you } } : {}),
   ...prFields(subs),
   ...(r.created_by ? { createdBy: { id: r.created_by, name: r.created_by_name ?? "" } } : {}),
   ...(r.last_error && r.state === "error" ? { error: r.last_error } : {}),
@@ -197,8 +203,7 @@ api.post("/dorks", async (c) => {
   if (b.buildId !== undefined && b.buildId !== null && typeof b.buildId !== "string") return fail(400, "invalid", "buildId must be a string");
   if (typeof b.message !== "string" || !b.message.trim()) return fail(400, "invalid", "message is required");
   if (new TextEncoder().encode(b.message).length > MAX_MESSAGE_BYTES) return fail(400, "invalid", "message is too long");
-  // A nerd (the app's Nerds strip) keeps its mode, so the app lists it with the nerds. Crews are not in cloud sessions yet: it runs
-  // as a thread (src/runtime/crew.ts), like a chat, reaching the other threads on its build.
+  // A nerd (the app's Nerds strip) is a coordinator (src/runtime/crew.ts): no repository of its own, it runs workers in theirs.
   if (b.mode === "nerd" && b.repo) return fail(400, "invalid", "a nerd works in no repository");
   const mode = b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
   try {
@@ -523,8 +528,8 @@ api.post("/dorks/:id/codex-model", async (c) => {
 });
 
 /**
- * {mode}: code or nerd (packages/shared modes.ts). A cloud session is a code session (its `chat` is code without a repository, as
- * the bridge reads it); a nerd runs a crew, which cloud sessions do not have yet.
+ * {mode}: code or nerd (packages/shared modes.ts). A cloud session keeps the mode it started with: a nerd is started as one (the
+ * Nerds strip's +), and a code session stays code.
  */
 api.post("/dorks/:id/mode", async (c) => {
   const row = await sessionOf(c);
@@ -532,8 +537,8 @@ api.post("/dorks/:id/mode", async (c) => {
   const { mode } = await readJson<{ mode: unknown }>(c);
   if (mode !== "code" && mode !== "nerd") return fail(400, "invalid", "mode must be code or nerd");
   if (row.archived) return fail(409, "archived", "This session is archived");
-  if (mode === "nerd") return fail(400, "invalid", "Nerd mode is not in cloud sessions yet");
-  return c.json({}); // already code
+  if (mode !== (row.mode === "nerd" ? "nerd" : "code")) return fail(400, "invalid", mode === "nerd" ? "Start a nerd from the Nerds strip instead" : "A nerd stays a nerd");
+  return c.json({});
 });
 
 api.post("/dorks/:id/interrupt", async (c) => {
