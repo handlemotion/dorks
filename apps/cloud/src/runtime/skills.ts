@@ -16,7 +16,9 @@ import {
   untar,
   type FoundSkill,
   type ParsedSource,
+  MAX_SKILLS_PER_FETCH,
   type SkillBundle,
+  type SkillBundles,
   type SkillRef,
   type SkillResolution,
   type SkillView,
@@ -97,14 +99,67 @@ export async function skillBundle(env: RuntimeEnv, orgId: string, name: unknown)
     env.DB.prepare("select name, digest, chunks, files from org_skills where org_id = ? and name = ?").bind(orgId, name),
     env.DB.prepare("select data from org_skill_chunks where org_id = ? and name = ? order by idx").bind(orgId, name),
   ]);
-  const row = (meta.results as { name: string; digest: string; chunks: number; files: string }[])[0];
+  const row = (meta.results as BundleRow[])[0];
   if (!row) return no(404, "not_found", "no such skill");
+  return bundleOf(row, parts.results as ChunkRow[]);
+}
+
+/** Raw bytes one `skills` answer carries at most (one larger skill still goes alone): base64 and JSON grow it by about a third. */
+const BUNDLES_BUDGET = 6_000_000;
+
+/**
+ * The bridge's skills rpc: the files of many skills in one round trip, so a new box does not wait on one request per skill before
+ * its agent starts. Skills that would pass the budget are named in `rest` for the bridge to ask again; unknown names are left out.
+ */
+export async function skillBundles(env: RuntimeEnv, orgId: string, names: unknown): Promise<SkillBundles> {
+  if (!Array.isArray(names) || names.length > MAX_SKILLS_PER_FETCH || !names.every((n) => typeof n === "string"))
+    return no(400, "invalid", `names must be a list of at most ${MAX_SKILLS_PER_FETCH} skill names`);
+  const wanted = [...new Set(names as string[])];
+  if (!wanted.length) return { bundles: [], rest: [] };
+  const marks = wanted.map(() => "?").join(", ");
+  const { results: sizes } = await env.DB.prepare(`select name, bytes from org_skills where org_id = ? and name in (${marks})`)
+    .bind(orgId, ...wanted)
+    .all<{ name: string; bytes: number }>();
+  const bytes = new Map(sizes.map((r) => [r.name, r.bytes]));
+  const take: string[] = [];
+  const rest: string[] = [];
+  let total = 0;
+  for (const name of wanted) {
+    const size = bytes.get(name);
+    if (size === undefined) continue;
+    if (take.length && total + size > BUNDLES_BUDGET) rest.push(name);
+    else (take.push(name), (total += size));
+  }
+  if (!take.length) return { bundles: [], rest };
+  // As in skillBundle: one batch, so each digest and its chunks come from the same snapshot.
+  const in_ = take.map(() => "?").join(", ");
+  const [meta, parts] = await env.DB.batch([
+    env.DB.prepare(`select name, digest, chunks, files from org_skills where org_id = ? and name in (${in_})`).bind(orgId, ...take),
+    env.DB.prepare(`select name, data from org_skill_chunks where org_id = ? and name in (${in_}) order by name, idx`).bind(orgId, ...take),
+  ]);
+  const chunks = new Map<string, ChunkRow[]>();
+  for (const c of parts.results as (ChunkRow & { name: string })[]) chunks.set(c.name, [...(chunks.get(c.name) ?? []), c]);
+  const bundles: SkillBundle[] = [];
+  for (const row of meta.results as BundleRow[]) {
+    try {
+      bundles.push(bundleOf(row, chunks.get(row.name) ?? []));
+    } catch (e) {
+      // An incomplete one is left out: the bridge logs it and asks again on the next configure, as with skillBundle's refusal.
+      if (!(e instanceof SkillError)) throw e;
+    }
+  }
+  return { bundles, rest };
+}
+
+type BundleRow = { name: string; digest: string; chunks: number; files: string | null };
+type ChunkRow = { data: ArrayBuffer | number[] };
+
+function bundleOf(row: BundleRow, parts: ChunkRow[]): SkillBundle {
   // An imported skill (Move to cloud) keeps its files in `files` (base64 of the gzipped JSON); an installed one in chunks.
   if (row.files)
     return { name: row.name, digest: row.digest, files: JSON.parse(new TextDecoder().decode(gunzipSync(Uint8Array.from(atob(row.files), (c) => c.charCodeAt(0))))) as SkillBundle["files"] };
-  const results = parts.results as { data: ArrayBuffer | number[] }[];
-  if (results.length !== row.chunks) return no(500, "failed", "the skill's files are incomplete");
-  const gz = concat(results.map((r) => (r.data instanceof ArrayBuffer ? new Uint8Array(r.data) : Uint8Array.from(r.data))));
+  if (parts.length !== row.chunks) return no(500, "failed", "the skill's files are incomplete");
+  const gz = concat(parts.map((r) => (r.data instanceof ArrayBuffer ? new Uint8Array(r.data) : Uint8Array.from(r.data))));
   return { name: row.name, digest: row.digest, files: JSON.parse(new TextDecoder().decode(gunzipSync(gz))) as SkillBundle["files"] };
 }
 

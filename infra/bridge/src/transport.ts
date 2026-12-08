@@ -1,4 +1,4 @@
-import type { AppErrorCode, CommandFrame, FromBridge, PrRef, SkillBundle, ToBridge } from "@dorks/shared";
+import type { AppErrorCode, CommandFrame, FromBridge, PrRef, SkillBundle, SkillBundles, ToBridge } from "@dorks/shared";
 import type { FinalAnswer } from "./s2/normalize";
 
 export interface CommandEntry {
@@ -59,6 +59,8 @@ export interface Transport {
   codexToken(): Promise<{ accessToken: string; accountId: string; planType: string | null }>;
   /** One of the owner's skills (docs/skills.md): its files, fetched when `configure` lists a digest this box does not have. */
   skill(name: string): Promise<SkillBundle>;
+  /** Many of them in one round trip; `rest` names the ones left for another call. An older Worker refuses it: use `skill`. */
+  skills(names: string[]): Promise<SkillBundles>;
   /** An image the owner attached to one of this dork's messages, as base64; null when it is not this dork's. */
   getImage(id: string): Promise<{ mime: string; data: string } | null>;
   /** This dork's non-ended PR subscriptions (SubscriptionView[], validated by the caller), pushed on every change. */

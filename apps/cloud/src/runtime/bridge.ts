@@ -46,7 +46,7 @@ import { GateError } from "../prodlike/access";
 import { candidateVerificationOp } from "../prodlike/candidateVerification";
 import { getImage, ImageError, shareImage } from "./chatImages";
 import { PreviewError, showPreview } from "./previews";
-import { skillBundle, SkillError, skillRefs } from "./skills";
+import { skillBundle, skillBundles, SkillError, skillRefs } from "./skills";
 import { ShipError, shipOp } from "./ships";
 import { DebugError, debugOp } from "./debugging";
 import { FeedbackError, feedbackOp } from "./feedback";
@@ -346,39 +346,49 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         "onboarding_incomplete",
         claudeOrg === s.org_id ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)" : "Connect your own Claude Code in Settings › Connections, or use the team's",
       );
+    // Everything below reads independently (D1, decryption, GitHub): asked at once, since a new box's agent waits on this answer.
+    // Merged in the order of precedence: org secrets, then the build's variables, then the session's branch and traces.
+    const orgSecrets = async () => {
+      // The team's Claude token only as chosen above: a member on their own subscription does not get the team's.
+      const names = (await secretNames(env, s.org_id))
+        .map(({ name }) => name)
+        .filter((name) => !NOT_AGENT_ENV.has(name) && name !== "CLAUDE_CODE_OAUTH_TOKEN" && name !== ANTIGRAVITY_TOKEN && !(local && AGENT_LOGINS.has(name)));
+      return Promise.all(names.map(async (name) => [name, await getSecret(env, s.org_id, name)] as const));
+    };
+    // The session's build (docs/builds.md): its variables over the org's (the Claude token still wins), and its services.
+    const buildAndVars = async () => {
+      const build = row?.build_id ? await getBuild(env, s.org_id, row.build_id) : undefined;
+      return { build, vars: build ? await buildVarValues(env, s.org_id, build.id) : {} };
+    };
+    const [agy, secrets, { build, vars }, branch, traces, mcpServers, role, skills, github] = await Promise.all([
+      // A Google sign-in reaches only agy, and only its owner's own Antigravity sessions: no other agent's environment.
+      agyOrg ? antigravityToken(env, agyOrg) : undefined,
+      orgSecrets(),
+      buildAndVars(),
+      // Prod-like testing (src/prodlike): the session's own database branch under the data source's variable (DATABASE_URL), over any
+      // org or build value of that name. Never the data source's credential: only this branch's URL.
+      branchEnv(env, s.org_id, s.id),
+      // Prod-like traces (src/prodlike/traces.ts): the box reports to Dorks' Sentry project under its own environment. Nothing to set up.
+      local ? {} : tracesEnv(env, s.org_id, s.id).catch((e) => (console.error("bridge: no traces env", e instanceof Error ? e.message : e), {})),
+      mcpServerConfigs(env, s.org_id),
+      local ? null : crewRoleOfSession(env, { mode: row?.mode, parent_id: row?.parent_id }),
+      // The org's skills (Customize, src/runtime/skills.ts) by name and digest; the bridge fetches the files it lacks with the skills op.
+      skillRefs(env, s.org_id),
+      sessionGithub(env, { ...s, repo: row?.repo ?? null }, { configure: true }).catch((e: unknown) => {
+        if (e instanceof GithubAppError) return e;
+        if (e instanceof GithubOpError) return { token: "" } as Awaited<ReturnType<typeof sessionGithub>>;
+        throw e;
+      }),
+    ]);
+    if (github instanceof GithubAppError) return fail(412, "onboarding_incomplete", github.message);
     // The agent's environment: the Claude token plus the org's other secrets (CLI tokens and the like), never the runtime's own.
     const agentEnv: Record<string, string> = claude ? { CLAUDE_CODE_OAUTH_TOKEN: claude } : {};
-    // A Google sign-in reaches only agy, and only its owner's own Antigravity sessions: no other agent's environment.
-    const agy = agyOrg ? await antigravityToken(env, agyOrg) : undefined;
     if (agy) agentEnv[ANTIGRAVITY_TOKEN] = agy;
-    // The team's Claude token only as chosen above: a member on their own subscription does not get the team's.
-    for (const { name } of await secretNames(env, s.org_id)) {
-      if (NOT_AGENT_ENV.has(name) || name === "CLAUDE_CODE_OAUTH_TOKEN" || name in agentEnv || (local && AGENT_LOGINS.has(name))) continue;
-      const value = await getSecret(env, s.org_id, name);
-      if (value !== undefined) agentEnv[name] = value;
-    }
-    // The session's build (docs/builds.md): its variables over the org's (the Claude token still wins), and its services.
-    const build = row?.build_id ? await getBuild(env, s.org_id, row.build_id) : undefined;
-    if (build) for (const [name, value] of Object.entries(await buildVarValues(env, s.org_id, build.id))) if (name !== "CLAUDE_CODE_OAUTH_TOKEN" && name !== DEVIN_CREDENTIALS) agentEnv[name] = value;
-    // Prod-like testing (src/prodlike): the session's own database branch under the data source's variable (DATABASE_URL), over any
-    // org or build value of that name. Never the data source's credential: only this branch's URL.
-    Object.assign(agentEnv, await branchEnv(env, s.org_id, s.id));
-    // Prod-like traces (src/prodlike/traces.ts): the box reports to Dorks' Sentry project under its own environment. Nothing to set up.
-    if (!local) Object.assign(agentEnv, await tracesEnv(env, s.org_id, s.id).catch((e) => (console.error("bridge: no traces env", e instanceof Error ? e.message : e), {})));
+    for (const [name, value] of secrets) if (value !== undefined) agentEnv[name] = value;
+    for (const [name, value] of Object.entries(vars)) if (name !== "CLAUDE_CODE_OAUTH_TOKEN" && name !== DEVIN_CREDENTIALS) agentEnv[name] = value;
+    Object.assign(agentEnv, branch, traces);
     const verificationSetup = build?.repos.find((item) => item.repo.toLowerCase() === row?.repo?.toLowerCase())?.setupScript;
-    const mcpServers = await mcpServerConfigs(env, s.org_id);
-    const role = local ? null : await crewRoleOfSession(env, { mode: row?.mode, parent_id: row?.parent_id });
     const crew: { role?: "coordinator" | "worker"; threads?: true } = local ? {} : role ? { role } : { threads: true };
-    // The org's skills (Customize, src/runtime/skills.ts) by name and digest; the bridge fetches the files it lacks with the skill op.
-    const skills = await skillRefs(env, s.org_id);
-    let github: Awaited<ReturnType<typeof sessionGithub>>;
-    try {
-      github = await sessionGithub(env, { ...s, repo: row?.repo ?? null }, { configure: true });
-    } catch (e) {
-      if (e instanceof GithubAppError) return fail(412, "onboarding_incomplete", e.message);
-      if (!(e instanceof GithubOpError)) throw e;
-      github = { token: "" };
-    }
     return c.json({
       result: {
         t: "configure",
@@ -452,6 +462,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "show_preview") return c.json({ result: await showPreview(env, s, args) });
     // One of the org's skills, for a bridge that lacks it (configure lists them by digest).
     if (op === "skill") return c.json({ result: await skillBundle(env, s.org_id, args.name) });
+    // Many of them in one round trip (a new box lacks them all); `rest`: the ones to ask for again.
+    if (op === "skills") return c.json({ result: await skillBundles(env, s.org_id, args.names) });
     // The agent's ship_verify (src/runtime/ships.ts).
     if (op === "ship") return c.json({ result: await shipOp(env, s, args) });
     // The agent's debug_inspect, debug_logs and debug_transcript (src/runtime/debugging.ts): this session, or one a debug ID names.

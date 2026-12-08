@@ -1,6 +1,6 @@
 import { chownSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, sep } from "node:path";
-import type { SkillBundle, SkillRef } from "@dorks/shared";
+import { MAX_SKILLS_PER_FETCH, type SkillBundle, type SkillBundles, type SkillRef } from "@dorks/shared";
 import type { Identity } from "./runas";
 
 // The owner's skills (docs/skills.md): installed once in Customize, kept by the server, written here into the agent's
@@ -18,6 +18,8 @@ export interface SkillSyncDeps {
   configDir: string;
   runAs: Identity | null;
   fetch: (name: string) => Promise<SkillBundle>;
+  /** Many skills in one round trip (the `skills` rpc). Absent, or refused (an older Worker): one `fetch` per skill. */
+  fetchMany?: (names: string[]) => Promise<SkillBundles>;
   log: Log;
 }
 
@@ -73,15 +75,38 @@ function writeSkill(root: string, b: SkillBundle, id: Identity | null) {
   renameSync(tmp, target);
 }
 
-/** Every skill the loop below will fetch (missing, or changed), asked for at once: one Worker round trip each, not one after another. */
+/**
+ * Every skill the loop below will fetch (missing, or changed), asked for at once. A new box lacks them all and its agent waits for
+ * them, so they come in a few batched round trips (`fetchMany`), not one request each.
+ */
 function prefetch(d: SkillSyncDeps, root: string, had: Manifest, want: readonly SkillRef[]) {
+  const names = want.filter((s) => !(existsSync(join(root, s.name)) && (had[s.name] === s.digest || !had[s.name]))).map((s) => s.name);
   const fetched = new Map<string, Promise<SkillBundle>>();
-  for (const s of want) {
-    if (existsSync(join(root, s.name)) && (had[s.name] === s.digest || !had[s.name])) continue;
-    const p = d.fetch(s.name);
+  const settle = new Map<string, { resolve: (b: SkillBundle) => void; reject: (e: unknown) => void }>();
+  for (const name of names) {
+    const p = new Promise<SkillBundle>((resolve, reject) => settle.set(name, { resolve, reject }));
     p.catch(() => {}); // handled where it is awaited
-    fetched.set(s.name, p);
+    fetched.set(name, p);
   }
+  const one = (name: string) => d.fetch(name).then(settle.get(name)!.resolve, settle.get(name)!.reject);
+  const batch = async (lane: string[]) => {
+    let left = lane;
+    try {
+      while (left.length) {
+        const { bundles, rest } = await d.fetchMany!(left);
+        for (const b of bundles) settle.get(b.name)?.resolve(b);
+        const answered = new Set(bundles.map((b) => b.name));
+        // Not in the answer and not left for later: the org has no such skill (now). Asked alone, it fails with the Worker's reason.
+        for (const name of left) if (!answered.has(name) && !rest.includes(name)) void one(name);
+        if (rest.length && !bundles.length) throw new Error("skills: the Worker sent none of them");
+        left = rest.filter((n) => settle.has(n));
+      }
+    } catch {
+      for (const name of left) void one(name);
+    }
+  };
+  if (!d.fetchMany) names.forEach((n) => void one(n));
+  else for (let i = 0; i < names.length; i += MAX_SKILLS_PER_FETCH) void batch(names.slice(i, i + MAX_SKILLS_PER_FETCH));
   return fetched;
 }
 

@@ -576,12 +576,14 @@ export class Bridge {
     this.redactor.addAll(Object.values(userMcp.env));
     const provider = cfg.provider ?? "claude";
     const env = childEnv(this.d.baseEnv ?? process.env, cfg.env, this.log, this.runAs);
-    await Promise.all([
+    // Both before the agent starts, and alongside the repository's clone or fetch below: a new box waits on all three.
+    const prepared = Promise.all([
       // Values the owner gave earlier in this session (a restart or a wake forgot them): known before the agent runs a tool again.
       this.inputs.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e))),
-      // The owner's skills (docs/skills.md), before the agent starts so its first turn has them. Not in the key: the CLI reloads them.
+      // The owner's skills (docs/skills.md), so its first turn has them. Not in the key: the CLI reloads them. Never throws.
       this.syncSkills(provider, env, cfg.skills),
     ]);
+    prepared.catch(() => {}); // awaited below; marked handled meanwhile (stopForRestart can wait out a whole turn)
     const key = createHash("sha256")
       .update(
         JSON.stringify([
@@ -603,6 +605,7 @@ export class Bridge {
       .digest("hex");
     if (this.agent?.alive && key === this.agentKey) {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
+      await prepared;
       this.github.set(cfg.ghToken);
       this.pipeline.control({ t: "ack", id: cid });
       if (this.agent.ready) this.sayReady(this.agent);
@@ -612,7 +615,7 @@ export class Bridge {
     this.github.set(cfg.ghToken);
     // Whether the computer's Claude is signed in is a CLI start of its own: asked while the repository is cloned or fetched.
     const fallback = provider === "claude" && this.cfg.local && cfg.claudeFallbackToken ? this.claudeFallback(env, cfg.claudeFallbackToken) : null;
-    const dir = await this.prepareDir(cid, cfg.repo);
+    const [dir] = await Promise.all([this.prepareDir(cid, cfg.repo), prepared]);
     if (dir === null) return;
     // What the session's changes are measured from (kept across restarts): taken before the agent can change anything.
     await this.live.start().catch((e) => this.log("live check: no starting trees:", errTag(e)));
@@ -646,7 +649,10 @@ export class Bridge {
 
   private async syncSkills(provider: string, env: NodeJS.ProcessEnv, skills: readonly SkillRef[] = []) {
     // Every agent reads this one directory: Claude Code's own, Codex's extra skills root, OpenCode's and Antigravity's skills folders.
-    await syncSkills({ stateDir: this.cfg.stateDir, configDir: this.skillsParent(env), runAs: this.runAs, fetch: (n) => this.t.skill(n), log: this.log }, skills);
+    await syncSkills(
+      { stateDir: this.cfg.stateDir, configDir: this.skillsParent(env), runAs: this.runAs, fetch: (n) => this.t.skill(n), fetchMany: (names) => this.t.skills(names), log: this.log },
+      skills,
+    );
   }
 
   /** The folder that holds `skills/`: the agent's Claude config dir in a sandbox, a folder of its own for a local dork (config.ts). */
