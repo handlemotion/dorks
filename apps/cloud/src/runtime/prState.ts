@@ -1,7 +1,7 @@
 // What a cloud session knows about the PRs it follows (runtime_pr_subscriptions): the last state the GitHub App's webhooks and the
 // PR panel's reads showed, kept after the PR merges or closes (status ended) so the panel, the subscription list and the sidebar
 // show how it ended. This file is the pure part (tested in test/runtime/pr-state.test.ts); prStore.ts reads and writes D1. apps/server's poller keeps the same fields (pr_subscriptions); here they come from events, not polling.
-import type { SessionPr, SubscriptionView } from "@dorks/shared";
+import type { PullRequestStack, SessionPr, SubscriptionView } from "@dorks/shared";
 
 export type PrStateName = "open" | "closed" | "merged";
 export type CiState = "unknown" | "pending" | "passing" | "failing";
@@ -23,6 +23,9 @@ export type SubRow = {
   base_ref: string | null;
   head_sha: string | null;
   merged_at: number | null;
+  /** The GitHub stack it is in and its place there (1: the bottom); null when it is in none. */
+  stack_number: number | null;
+  stack_position: number | null;
   created_at: number;
 };
 
@@ -45,10 +48,12 @@ export type PrPatch = {
   ciHard?: boolean;
   review?: ReviewState;
   reviewSoft?: boolean;
+  /** The GitHub stack it is in (a REST read's `stack`), or null for none. Absent: the event did not say. */
+  stack?: { number: number; position: number } | null;
 };
 
-type Fields = Pick<SubRow, "status" | "state" | "ci" | "review" | "mergeable" | "title" | "head_ref" | "base_ref" | "head_sha" | "merged_at">;
-const FIELDS: (keyof Fields)[] = ["status", "state", "ci", "review", "mergeable", "title", "head_ref", "base_ref", "head_sha", "merged_at"];
+type Fields = Pick<SubRow, "status" | "state" | "ci" | "review" | "mergeable" | "title" | "head_ref" | "base_ref" | "head_sha" | "merged_at" | "stack_number" | "stack_position">;
+const FIELDS: (keyof Fields)[] = ["status", "state", "ci", "review", "mergeable", "title", "head_ref", "base_ref", "head_sha", "merged_at", "stack_number", "stack_position"];
 
 /** A subscription's fields after a patch. A merge is final: a late or stale "open" never undoes it. */
 export function nextState(row: Fields, p: PrPatch, now = Date.now()): Fields {
@@ -69,6 +74,7 @@ export function nextState(row: Fields, p: PrPatch, now = Date.now()): Fields {
   }
   if (p.ci && (p.ciHard || p.ci === "failing" || n.ci !== "failing")) n.ci = p.ci;
   if (p.review && !(p.reviewSoft && n.review !== "none")) n.review = p.review;
+  if (p.stack !== undefined) ((n.stack_number = p.stack?.number ?? null), (n.stack_position = p.stack?.position ?? null));
   return n;
 }
 
@@ -83,6 +89,8 @@ type Pr = {
   mergeable?: boolean | null;
   head?: { ref?: string; sha?: string };
   base?: { ref?: string; repo?: { default_branch?: string } };
+  /** The REST read's GitHub stack (null: in none). */
+  stack?: { number?: number; position?: number } | null;
 };
 export type PrPayload = {
   action?: string;
@@ -99,8 +107,11 @@ const ms = (v: unknown) => {
   return Number.isNaN(t) ? undefined : t;
 };
 
-/** A pull_request object (a webhook's, or the REST read's) as a patch. */
-export function patchOfPr(pr: Pr): PrPatch {
+/**
+ * A pull_request object (a webhook's, or the REST read's) as a patch. `rest`: it is the REST read, whose `stack` says which GitHub
+ * stack the PR is in (null: none). A webhook's payload is not trusted to carry it, so it leaves the recorded stack as it is.
+ */
+export function patchOfPr(pr: Pr, rest = false): PrPatch {
   const merged = pr.merged === true || !!pr.merged_at;
   const baseRef = pr.base?.ref;
   const mergeSha = merged && baseRef && baseRef === pr.base?.repo?.default_branch ? pr.merge_commit_sha || undefined : undefined;
@@ -113,7 +124,14 @@ export function patchOfPr(pr: Pr): PrPatch {
     state: merged ? "merged" : pr.state === "closed" ? "closed" : "open",
     ...(merged ? { mergedAt: ms(pr.merged_at) } : {}),
     ...(mergeSha ? { mergeSha } : {}),
+    ...(rest ? { stack: stackOf(pr.stack) } : {}),
   };
+}
+
+/** A REST read's `stack` ({ number, position, … }) as the subscription keeps it; null when the PR is in no stack. */
+export function stackOf(v: Pr["stack"] | unknown): { number: number; position: number } | null {
+  const s = v && typeof v === "object" ? (v as { number?: unknown; position?: unknown }) : null;
+  return s && typeof s.number === "number" && s.number > 0 ? { number: s.number, position: typeof s.position === "number" ? s.position : 0 } : null;
 }
 
 /** What a webhook says about the state of PRs: which ones, and the patch. Null for events that change none of it. */
@@ -218,6 +236,7 @@ export const subscriptionView = (r: SubRow): SubscriptionView => ({
   ...(r.head_ref ? { headRef: r.head_ref } : {}),
   ...(r.base_ref ? { baseRef: r.base_ref } : {}),
   ...(r.head_sha ? { headSha: r.head_sha } : {}),
+  ...(r.stack_number ? { stack: { number: r.stack_number, position: r.stack_position ?? 0 } } : {}),
   source: r.source === "agent" || r.source === "user" ? r.source : "auto",
   status: r.status === "ended" ? "ended" : r.status === "stalled" ? "stalled" : "active",
   ci: r.ci,
@@ -243,4 +262,27 @@ export function prFields(rows: SubRow[]): { prUrl?: string; prState?: PrStateNam
     ...(r.state === "open" && r.mergeable === 0 ? { conflict: true as const } : {}),
   }));
   return { prUrl: prUrl(head.repo, head.number), prState: head.state, prs };
+}
+
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
+const list = (v: unknown): Rec[] => (Array.isArray(v) ? v.map(rec) : []);
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+/** GitHub's stack (GET /repos/{owner}/{repo}/stacks/{number}) as the panel shows it: its PRs from the bottom up. Undefined when unread. */
+export function stackView(repo: string, number: number, json: unknown): PullRequestStack | undefined {
+  const prs = list(rec(json).pull_requests).map((p) => {
+    const at = str(p.merged_at);
+    return {
+      number: num(p.number),
+      url: str(p.html_url) || `https://github.com/${repo}/pull/${num(p.number)}`,
+      title: str(p.title),
+      state: at ? ("merged" as const) : p.state === "closed" ? ("closed" as const) : ("open" as const),
+      draft: p.draft === true,
+      headRef: str(rec(p.head).ref),
+      baseRef: str(rec(p.base).ref),
+    };
+  });
+  return prs.length && prs.every((p) => p.number > 0) ? { number, prs } : undefined;
 }

@@ -3,12 +3,12 @@
 // the installation's hourly budget) instead of the GitHub CLI's login. Only a PR the session follows (runtime_pr_subscriptions): the endpoint cannot be pointed at an arbitrary PR.
 // The panel's actions use the workspace owner's GitHub authorization in personal workspaces. A merge is recorded at
 // once (src/runtime/prState.ts), so the panel shows it merged without waiting for GitHub's webhook.
-import type { MergeableState, MergeMethod, PullRequestChecks, PullRequestComment, PullRequestFile, PullRequestPerson, PullRequestSection, PullRequestView } from "@dorks/shared";
+import type { MergeableState, MergeMethod, PullRequestChecks, PullRequestComment, PullRequestFile, PullRequestPerson, PullRequestSection, PullRequestStack, PullRequestView } from "@dorks/shared";
 import { GithubAppError, installationFor, mintInstallationToken, userCanPush, type GithubAppEnv } from "../github/app";
 import { githubReader, resetsIn, type GateRead, type Priority } from "../github/gate";
 import { memberGrant, ownGrant, personalOwner } from "../github/member";
 import type { RuntimeEnv } from "./env";
-import { patchOfPr, reviewOf, type CiState, type PrPatch } from "./prState";
+import { patchOfPr, reviewOf, stackOf, stackView, type CiState, type PrPatch } from "./prState";
 import { changeSet } from "./prChanges";
 import { applyPrPatch } from "./prStore";
 
@@ -245,7 +245,14 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     const sha = s(obj(pr.head).sha);
     return sha ? Promise.all([softAll(`${base}/commits/${sha}/check-runs`, "checks", (p) => obj(p).check_runs), soft(`${base}/commits/${sha}/status?per_page=${PAGE}`, "checks")]) : [[], null];
   });
-  const [pr, repoInfo, files, issueComments, reviews, reviewComments, [runs, status]] = await Promise.all([
+  // The GitHub stack it is in (gh stack), as GitHub lists it: every PR of it, with its state.
+  const readStack = readPr.then((pr) =>
+    (async () => {
+      const at = stackOf(pr.stack);
+      return at ? stackView(repo, at.number, await soft(`${base}/stacks/${at.number}`)) : undefined;
+    })(),
+  );
+  const [pr, repoInfo, files, issueComments, reviews, reviewComments, [runs, status], stack] = await Promise.all([
     readPr,
     soft(base),
     softAll(`${base}/pulls/${number}/files`, "files"),
@@ -253,6 +260,7 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     softAll(`${base}/pulls/${number}/reviews`, "comments"),
     softAll(`${base}/pulls/${number}/comments`, "comments"),
     readChecks,
+    readStack,
   ]);
   const headSha = s(obj(pr.head).sha);
   const r = obj(repoInfo);
@@ -261,7 +269,7 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
   const checks = checksOf(runs, arr(obj(status).statuses));
   // A full read is the PR's whole state: the subscriptions record it (the sidebar, the subscription list, the dork's prState).
   const patch: PrPatch = {
-    ...patchOfPr(pr as never),
+    ...patchOfPr(pr as never, true),
     ...(ciOf(checks) ? { ci: ciOf(checks), ciHard: true } : {}),
     ...(!unavailable.has("comments") ? { review: reviewOf(reviews.map((r) => ({ login: person(r.user).login, state: s(r.state), at: t(r.submitted_at) ?? 0 }))) } : {}),
   };
@@ -281,6 +289,8 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
       .bind(sessionId, repo, number)
       .first<{ state: string; merged_at: number | null }>());
   const mergedHere = known?.state === "merged" ? (known.merged_at ?? undefined) : undefined;
+  // A stack merges as one: the PRs below this one that GitHub lists as merged are recorded so too, so none is left showing open.
+  if (stack && !seen.limitedUntil) await recordStackMerges(env, orgId, repo, stack, number);
   const merged = pr.merged === true || Boolean(pr.merged_at) || mergedHere !== undefined;
   const state = s(pr.mergeable_state) as MergeableState;
   return {
@@ -311,7 +321,15 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     comments: commentsOf(issueComments, reviews, reviewComments),
     ...(unavailable.size ? { unavailable: [...unavailable] } : {}),
     ...(seen.limitedUntil ? { limitedUntil: seen.limitedUntil } : {}),
+    ...(stack ? { stack } : {}),
   };
+}
+
+/** Records every PR of `stack` that GitHub lists as merged (but `except`, recorded by its own read) on the subscriptions following it. */
+async function recordStackMerges(env: RuntimeEnv, orgId: string, repo: string, stack: PullRequestStack, except?: number) {
+  for (const p of stack.prs)
+    if (p.state === "merged" && p.number !== except)
+      await applyPrPatch(env, repo, p.number, { state: "merged" }, { orgId }).catch((e) => console.error("pr: could not record a stack merge", e instanceof Error ? e.message.slice(0, 200) : e));
 }
 
 /**
@@ -351,7 +369,7 @@ export async function refreshPr(env: RuntimeEnv, orgId: string, repo: string, nu
     const again = await known();
     if (typeof again.mergeable === "boolean") pr = again;
   }
-  const patch: PrPatch = patchOfPr(pr as never);
+  const patch: PrPatch = patchOfPr(pr as never, true);
   const headSha = s(obj(pr.head).sha);
   if (opts.checks && headSha && patch.state === "open") {
     const [runs, status] = await Promise.all([
@@ -430,7 +448,8 @@ export async function mergePullRequest(env: RuntimeEnv, orgId: string, sessionId
   const { repo, number } = await prRef(env, sessionId, url);
   const token = await mutationTokenOf(env, orgId, repo, userId);
   const { pr, head, at } = await mergeTarget(env, orgId, token, repo, number, pin);
-  if (pr.stack) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, at);
+  const stack = stackOf(pr.stack);
+  if (stack) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, at, stack);
   const r = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: method, ...(at ? { sha: at } : {}) });
   const message = ghMessage(r.json);
   if (r.status === 200) {
@@ -438,7 +457,7 @@ export async function mergePullRequest(env: RuntimeEnv, orgId: string, sessionId
     const merged = obj(r.json).sha;
     return { merged: true, sha: typeof merged === "string" ? merged : undefined };
   }
-  if (r.status === 403 && /stacked/i.test(message ?? "")) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, at);
+  if (r.status === 403 && /stacked/i.test(message ?? "")) return mergeAsync(env, orgId, token, repo, number, method as MergeMethod, at, stack);
   // The base requires an up-to-date branch: bring the base in, then let GitHub merge once the checks pass on it.
   if (r.status === 405 && (s(pr.mergeable_state) === "behind" || /not up to date/i.test(message ?? "")))
     return mergeWhenUpdated(env, orgId, token, repo, number, method as MergeMethod, head, s(pr.node_id));
@@ -523,8 +542,21 @@ async function mergeWhenUpdated(env: RuntimeEnv, orgId: string, token: string, r
 const ASYNC_POLL_MS = 1_000;
 const ASYNC_WAIT_MS = 20_000;
 
-/** GitHub's asynchronous merge (the one stacked PRs require): started, then waited on a while; queued when still pending. */
-async function mergeAsync(env: RuntimeEnv, orgId: string, token: string, repo: string, number: number, method: MergeMethod, sha?: string): Promise<MergeResult> {
+/**
+ * GitHub's asynchronous merge (the one stacked PRs require): started, then waited on a while; queued when still pending. It merges the
+ * PRs below this one in its stack too, so once it has merged they are recorded merged with it, not left showing open until their
+ * webhooks come.
+ */
+async function mergeAsync(
+  env: RuntimeEnv,
+  orgId: string,
+  token: string,
+  repo: string,
+  number: number,
+  method: MergeMethod,
+  sha?: string,
+  stack?: { number: number; position: number } | null,
+): Promise<MergeResult> {
   const r = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/merge-async`, { merge_method: method, ...(sha ? { sha } : {}) });
   if (r.status !== 200 && r.status !== 202 && r.status !== 409) {
     const message = asyncMessage(r.json) ?? ghMessage(r.json);
@@ -542,11 +574,24 @@ async function mergeAsync(env: RuntimeEnv, orgId: string, token: string, repo: s
   const status = s(result.status) || (r.status === 200 ? "merged" : "");
   if (status === "merged") {
     await recordMerged(env, orgId, repo, number);
+    if (stack) await recordDownstack(env, orgId, token, repo, number, stack);
     const merged = s(obj(result.details).sha);
     return { merged: true, sha: merged || undefined };
   }
   if (status === "failed") return fail(409, "conflict", asyncMessage(result) ? `GitHub could not merge: ${asyncMessage(result)}` : "GitHub could not merge this pull request.");
   return { merged: false, queued: true };
+}
+
+/** The PRs below `number` in its stack, which its merge took with it: recorded merged. Best effort; their webhooks catch up otherwise. */
+async function recordDownstack(env: RuntimeEnv, orgId: string, token: string, repo: string, number: number, stack: { number: number; position: number }) {
+  try {
+    const view = stackView(repo, stack.number, await get(env, token, `/repos/${repo}/stacks/${stack.number}`));
+    const at = view?.prs.findIndex((p) => p.number === number) ?? -1;
+    const below = at > 0 ? view!.prs.slice(0, at) : [];
+    for (const p of below) if (p.state !== "closed") await recordMerged(env, orgId, repo, p.number);
+  } catch (e) {
+    console.error("pr: could not record the stack's merge", e instanceof Error ? e.message.slice(0, 200) : e);
+  }
 }
 
 function asyncMessage(json: unknown): string | undefined {

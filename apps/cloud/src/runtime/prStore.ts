@@ -27,9 +27,26 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
     const n = nextState(row, patch, now);
     if (changed(row, n)) {
       await env.DB.prepare(
-        "update runtime_pr_subscriptions set status = ?, state = ?, ci = ?, review = ?, mergeable = ?, title = ?, head_ref = ?, base_ref = ?, head_sha = ?, merged_at = ?, updated_at = ? where session_id = ? and repo = ? and number = ?",
+        "update runtime_pr_subscriptions set status = ?, state = ?, ci = ?, review = ?, mergeable = ?, title = ?, head_ref = ?, base_ref = ?, head_sha = ?, merged_at = ?, stack_number = ?, stack_position = ?, updated_at = ? where session_id = ? and repo = ? and number = ?",
       )
-        .bind(n.status, n.state, n.ci, n.review, n.mergeable, n.title, n.head_ref, n.base_ref, n.head_sha, n.merged_at, now, row.session_id, repo, number)
+        .bind(
+          n.status,
+          n.state,
+          n.ci,
+          n.review,
+          n.mergeable,
+          n.title,
+          n.head_ref,
+          n.base_ref,
+          n.head_sha,
+          n.merged_at,
+          n.stack_number ?? null,
+          n.stack_position ?? null,
+          now,
+          row.session_id,
+          repo,
+          number,
+        )
         .run();
       touched.push({ ...row, ...n });
       if (n.state === "merged" && row.state !== "merged") await sessionCard(env, row.session_id, [{ type: "pr_merged", url: prUrl(repo, number), number }], `pr_merged|${repo}#${number}`);

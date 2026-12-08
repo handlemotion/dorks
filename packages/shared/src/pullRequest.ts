@@ -98,6 +98,24 @@ export interface PullRequestView {
   unavailable?: PullRequestSection[];
   /** The GitHub App's hourly API limit is used up: this is the last view read, and GitHub takes reads again then (epoch ms). */
   limitedUntil?: number;
+  /** The GitHub stack it is in (`gh stack`), as GitHub has it; absent when it is in none. */
+  stack?: PullRequestStack;
+}
+
+/** A GitHub stack (GET /repos/{owner}/{repo}/stacks/{number}): its PRs from the bottom (on the stack's base) to the top. */
+export interface PullRequestStack {
+  number: number;
+  prs: PullRequestStackEntry[];
+}
+
+export interface PullRequestStackEntry {
+  number: number;
+  url: string;
+  title: string;
+  state: PullRequestState;
+  draft: boolean;
+  headRef: string;
+  baseRef: string;
 }
 
 export type PullRequestSection = "files" | "comments" | "checks";

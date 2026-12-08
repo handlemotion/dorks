@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { nextState, prFields, prPatchOf, refreshOf, reviewOf, transitionsOf, type SubRow } from "../../src/runtime/prState.ts";
+import { nextState, patchOfPr, prFields, prPatchOf, refreshOf, reviewOf, subscriptionView, transitionsOf, type SubRow } from "../../src/runtime/prState.ts";
 
 const row = (o: Partial<SubRow> = {}): SubRow => ({
   session_id: "s",
@@ -18,6 +18,8 @@ const row = (o: Partial<SubRow> = {}): SubRow => ({
   base_ref: null,
   head_sha: null,
   merged_at: null,
+  stack_number: null,
+  stack_position: null,
   created_at: 1,
   ...o,
 });
@@ -134,4 +136,19 @@ test("which webhooks make the Worker read PRs again: a merge or push moves every
   assert.deepEqual(refreshOf("push", { ref: "refs/heads/main", repository }), { repo: "acme/web", base: "main", settle: true });
   assert.equal(refreshOf("push", { ref: "refs/tags/v1", repository }), null);
   assert.equal(refreshOf("push", { ref: "refs/heads/old", deleted: true, repository }), null);
+});
+
+test("the GitHub stack a PR is in comes from its REST read only, and the subscription view carries it", () => {
+  const stacked = patchOfPr({ number: 7, state: "open", stack: { number: 670, position: 2 } }, true);
+  const n = nextState(row(), stacked);
+  assert.deepEqual([n.stack_number, n.stack_position], [670, 2]);
+  assert.deepEqual(subscriptionView({ ...row(), ...n }).stack, { number: 670, position: 2 });
+  // A webhook's payload says nothing about stacks: what the REST read recorded stays.
+  const hook = prPatchOf("pull_request", { action: "synchronize", repository, pull_request: { number: 7, state: "open", stack: null } })!;
+  assert.equal(hook.patch.stack, undefined);
+  assert.equal(nextState({ ...row(), ...n }, hook.patch).stack_number, 670);
+  // A REST read of a PR in no stack (a hand-made chain on another PR's branch included) clears it.
+  const alone = nextState({ ...row(), ...n }, patchOfPr({ number: 7, state: "open", stack: null, base: { ref: "feature-a" } }, true));
+  assert.deepEqual([alone.stack_number, alone.stack_position], [null, null]);
+  assert.equal(subscriptionView({ ...row(), ...alone }).stack, undefined);
 });
