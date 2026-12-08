@@ -51,6 +51,15 @@ describe("MCP protocol", () => {
     expect(bad.error).toMatchObject({ code: -32022, data: { supported: ["2026-07-28"], requested: "2099-01-01" } });
   });
 
+  it("serves the stacks skill, and names it in the instructions", async () => {
+    const meta = { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } };
+    const d = (await rpc(server(), "server/discover", meta)).result;
+    expect(d.instructions).toContain("skill://stacks/SKILL.md");
+    const text = (await rpc(server(), "resources/read", { ...meta, uri: "skill://stacks/SKILL.md" })).result.contents[0].text as string;
+    expect(text).toMatch(/^---\nname: "stacks"\ndescription: ".+"\n---\n\n# Stacks/);
+    expect(text).toContain("gh stack link --open");
+  });
+
   it("serves the machine-setup skill with a manifest whose digest and size match the bytes it reads", async () => {
     const meta = { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } };
     const [entry] = (await rpc(server(), "skills/list", meta)).result.skills;

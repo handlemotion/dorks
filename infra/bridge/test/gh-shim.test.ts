@@ -1,4 +1,4 @@
-import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
@@ -36,9 +36,16 @@ function realGhDir() {
   return dir;
 }
 
+/** An XDG data home whose gh extensions include gh stack (as in a sandbox), so the shim has nothing to install. */
+function ghData() {
+  const dir = tmp("data-");
+  mkdirSync(join(dir, "gh", "extensions", "gh-stack"), { recursive: true });
+  return dir;
+}
+
 async function gh(args: string[], env: NodeJS.ProcessEnv, opts: { path?: string[]; input?: string; cwd?: string } = {}) {
   const report = join(tmp("report-"), "gh.json");
-  const r = await runAs(cli, "gh", args, { FAKE_GH_REPORT: report, ...env }, opts.path ?? [realGhDir()], opts.input, opts.cwd);
+  const r = await runAs(cli, "gh", args, { XDG_DATA_HOME: ghData(), FAKE_GH_REPORT: report, ...env }, opts.path ?? [realGhDir()], opts.input, opts.cwd);
   let seen: { argv: string[]; token: string | null; hasSocket: boolean } | null = null;
   try {
     seen = JSON.parse(readFileSync(report, "utf8"));
@@ -102,6 +109,34 @@ describe("gh shim", () => {
     expect(r.stderr).toContain("not as a draft");
     const allowed = await gh(["pr", "create", "-d", "--fill"], { ...b.env, DORKS_DRAFT_PRS: "1", FAKE_GH_STDOUT: `${PR}\n` });
     expect(allowed.seen!.argv).toEqual(["pr", "create", "-d", "--fill"]);
+  });
+
+  it("opens a stack's PRs ready for review (gh stack submit and link open drafts without --open), unless drafts are allowed", async () => {
+    const b = await fakeBridge();
+    expect((await gh(["stack", "submit", "--auto"], b.env)).seen!.argv).toEqual(["stack", "submit", "--auto", "--open"]);
+    expect((await gh(["stack", "link", "a", "b"], b.env)).seen!.argv).toEqual(["stack", "link", "a", "b", "--open"]);
+    expect((await gh(["stack", "link", "--open", "a", "b"], b.env)).seen!.argv).toEqual(["stack", "link", "--open", "a", "b"]);
+    expect((await gh(["stack", "submit", "--auto"], { ...b.env, DORKS_DRAFT_PRS: "1" })).seen!.argv).toEqual(["stack", "submit", "--auto"]);
+  });
+
+  it("hands the PR gate the command's words, so it can tell a hand-made chain from a stack", async () => {
+    const asked: unknown[] = [];
+    const b = await fakeBridge({ "hook.prGate": (p) => (asked.push(p), { reason: "Dorks: not opened. `--base feature-a` is PR #5's branch" }) });
+    const r = await gh(["pr", "create", "--base", "feature-a"], b.env);
+    expect(asked).toEqual([{ cwd: expect.any(String), argv: ["pr", "create", "--base", "feature-a"] }]);
+    expect(r.stderr).toBe("Dorks: not opened. `--base feature-a` is PR #5's branch\n"); // its own words, no second header
+    expect(r.seen).toBeNull();
+  });
+
+  it("installs the pinned gh stack extension before the first `gh stack` on a machine without it", async () => {
+    const b = await fakeBridge();
+    const empty = tmp("data-");
+    const r = await gh(["stack", "view"], { ...b.env, XDG_DATA_HOME: empty });
+    expect(r.stderr).toContain("dorks: installing the gh stack extension (github/gh-stack v0.2.0)");
+    expect(r.seen!.argv).toEqual(["stack", "view"]); // then runs the command itself
+    const has = await gh(["stack", "view"], b.env);
+    expect(has.stderr).not.toContain("installing");
+    expect((await gh(["pr", "list"], { ...b.env, XDG_DATA_HOME: empty })).stderr).not.toContain("installing");
   });
 
   it("subscribes to every PR a `gh stack submit` reports, whichever stream they are on", async () => {

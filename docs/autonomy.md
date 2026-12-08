@@ -35,6 +35,14 @@ taken since that change is sent back once to show one: the user reviews visual w
 its answer links none of the running previews the session opened in the user's Artifacts (`preview_show`, a UI service, or a
 `screenshot_share` page, below): the user also clicks through visual work, and the preview URL is how they reach it.
 
+## Stacks
+
+PRs that depend on each other, or that touch the same lines, go in one GitHub stack (`gh stack`), never in a chain made by hand. A hand chain (`gh pr create --base <another PR's branch>`) is invisible to GitHub's stacks: the panel cannot show it as one, and merging its top PR lands only in the branch below. GitHub keeps the stack (`stack` on the PR, `/repos/{o}/{r}/stacks/{n}` for its members), so the panel shows its order, and "Merge stack" merges the PR and every open PR below it at once.
+
+- **On every machine.** The gh shim installs the pinned `github/gh-stack` extension before the first `gh stack` on a machine without it, and adds `--open` to `gh stack submit` and `gh stack link` (both open drafts otherwise) unless drafts were asked for. The SessionStart context names the two commands, and the `stacks` skill (`skill://stacks/SKILL.md`, `infra/bridge/skills/stacks`) has the rest and the API.
+- **No hand chains** (`infra/bridge/src/stack-gate.ts`). `gh pr create` whose `--base` is the head branch of an open PR (a followed one, or any open PR `gh pr list --head` finds) and not the trunk is refused every time, with the `gh stack link --open` command that makes it a stack.
+- **No conflicting siblings.** Before a PR opens, and after a push to an open PR's branch, `git merge-tree` checks it against the chat's other open PRs on the same base (at most six). A conflict is said once per pair and commit, with the rebase and `gh stack link` to stack them. The PR still opens: the agent may make the two independent instead. Any failure lets the command through.
+
 ## Why the bridge is the channel
 
 Claude Code's native push-into-session feature, Channels, can't be used: it is a research preview behind an allowlist, and its development flag is ignored in `-p` / SDK mode, which is how `dorks-bridge` runs Claude. We don't need it: the bridge owns Claude's stdin (`--input-format stream-json`), and the Worker already turns commands (its outbox, appended to the session's s2 `commands` stream) into user turns and wakes a sleeping box to deliver them. A notification is one more command kind (`notify`) on that path.
@@ -94,8 +102,9 @@ The notification text: one `<dorks-event>` envelope per notification, one sectio
 - **MCP tools** (`dorks mcp`, `infra/bridge/src/mcp.ts`): the same operations as typed tools. The bridge writes `<state>/claude-mcp.json` and starts Claude with `--mcp-config`; Claude Code launches `dorks mcp` as a stdio MCP server that forwards to the bridge RPC. Tools: `mcp__dorks__pr_subscribe`, `mcp__dorks__pr_unsubscribe`, `mcp__dorks__pr_list` (all `source: "agent"`).
 - **`gh` shim** (installed ahead of the real `gh` on `PATH` in the snapshot; the real one is found through `DORKS_REAL_GH`):
   - It gets the token from the socket, sets `GH_TOKEN`, and execs the real `gh`, so everything works, including the `gh stack` extension.
-  - After a successful `gh pr create`, it parses the PR URL from stdout and calls `pr.sub` with `source: "auto"`.
-  - It never blocks or alters output.
+  - After a successful `gh pr create`, `gh stack submit` or `gh stack link`, it parses the PR URLs and calls `pr.sub` with `source: "auto"`.
+  - Before one of those, it asks `hook.prGate` (with the command's words) and refuses with its reason: an untested tree, or a hand chain ("Stacks").
+  - It installs the `gh stack` extension when a `gh stack` command finds it missing, and opens stack PRs ready for review.
 - **Multi-repo**: `configure` names the starting repo. Any other `github.com` repo the agent clones uses the same credential helper, configured globally for the Claude user (`credential.https://github.com.helper`).
 - **Hooks** are written to `<state>/claude-settings.json` and passed with `claude --settings <file>`. `--settings` sits above the user's and the project's settings and hooks from every source run, so a repo's own `.claude/settings.json` hooks still fire. All of them are command hooks running `dorks hook <stop|post-tool-use|session-start>` (through the bundle's absolute path, so they do not depend on `PATH`). The command reads the hook JSON on stdin, calls the matching method on `DORKS_SOCK` and prints the answer; **it fails open** (any error: exit 0, no output). The same file sets `attribution` to empty: Claude Code never attributes commits or PRs itself. For a dork created with Code Mode on (Settings, on by default), it also sets `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` in its `env` block, the only place `claude -p` reads it from.
 
@@ -113,5 +122,5 @@ Codex, OpenCode and Antigravity have no Claude Code settings file: the bridge ca
 1. Pushes made with the token trigger Actions and appear as check suites on the PR head.
 2. `gh run view --log-failed` works with the token's Actions read permission.
 3. Time from a CI failure to the agent's first token with a sandbox that was asleep (target under 60 s).
-4. `gh stack` behaviour through the shim.
+4. `gh stack` behaviour through the shim (`submit` and `link` against a real repository).
 5. CI that reports only through commit statuses is not covered by the `check_suite` webhook.

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import PROD_LIKE_DATA from "../skills/prod-like-data/SKILL.md?raw";
 import PROD_LIKE_DATA_SANITIZE from "../skills/prod-like-data/references/sanitize.md?raw";
 import PROD_LIKE_DATA_SHAPE from "../skills/prod-like-data/references/shape.md?raw";
+import STACKS from "../skills/stacks/SKILL.md?raw";
 import VERIFICATION from "../skills/verification/SKILL.md?raw";
 
 // Skills the `dorks` MCP server serves (the MCP Skills extension, `io.modelcontextprotocol/skills`, SEP-2640): each file of a skill is a
@@ -103,6 +104,10 @@ const PROD_LIKE_DATA_DESCRIPTION =
   "sanitizing a dump, export, CSV or fixture someone hands you (fail-closed PII and secret checks), and what never to commit. Use when " +
   "a test needs realistic data, when the user offers production data, logs or exports, or when the database here is empty or toy-sized.";
 
+const STACKS_DESCRIPTION =
+  "Open, update and merge GitHub stacked PRs with gh stack (link, init, add, submit, sync, merge) or the stacks API. Use when PRs depend " +
+  "on each other or two of your PRs conflict, instead of pointing one PR's --base at another's branch.";
+
 // The skills' files are markdown beside the bridge (infra/bridge/skills), bundled as text: `?raw` in Vite, the build's raw plugin in esbuild.
 export const SKILLS: Skill[] = [
   skill("machine-setup", MACHINE_SETUP_DESCRIPTION, MACHINE_SETUP),
@@ -113,6 +118,7 @@ export const SKILLS: Skill[] = [
     "references/sanitize.md": PROD_LIKE_DATA_SANITIZE,
     "references/shape.md": PROD_LIKE_DATA_SHAPE,
   }),
+  skill("stacks", STACKS_DESCRIPTION, STACKS),
 ];
 
 /** A skill's `skills/list` / `skills/get` entry: its frontmatter and the manifest of its files. */
