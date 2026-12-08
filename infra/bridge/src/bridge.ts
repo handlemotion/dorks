@@ -468,12 +468,16 @@ export class Bridge {
   }
 
   private async interrupt(cid: string) {
+    // No turn to stop (the session still reads working, say after a restart cut one short): no turn end will come to say so, so say it here.
+    const idle = !this.agent?.alive || this.agent.idle;
     try {
       if (this.agent?.alive) this.keepUnread([...this.unread, ...(await this.agent.interrupt())]);
     } catch {
       this.log("interrupt could not be delivered");
     }
     this.pipeline.control({ t: "ack", id: cid }, true);
+    // Asked again: a message written while the receipt was awaited (up to seconds) starts a turn this must not end.
+    if (idle && (!this.agent?.alive || this.agent.idle)) this.pipeline.control({ t: "turn_idle" }, true);
   }
 
   private async fetchGithubToken() {
@@ -601,7 +605,7 @@ export class Bridge {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
       this.github.set(cfg.ghToken);
       this.pipeline.control({ t: "ack", id: cid });
-      if (this.agent.ready) this.pipeline.control({ t: "ready" }, true);
+      if (this.agent.ready) this.sayReady(this.agent);
       return;
     }
     await this.stopForRestart();
@@ -734,7 +738,7 @@ export class Bridge {
         this.pipeline.control({ t: "agent_exited", code, stderrTail }, true);
       },
       onReady: () => {
-        this.pipeline.control({ t: "ready" }, true);
+        this.sayReady(agent);
         this.process();
         this.name();
       },
@@ -768,6 +772,16 @@ export class Bridge {
     void this.hooks.turnBoundary(); // the verify gate judges each turn against the trees as they are now
     this.log("agent started", resume ? "(resuming a session)" : "(new session)");
     for (const text of resend) void agent.sendUserMessage(text).catch(() => this.log("could not resend a message to the new session"));
+  }
+
+  /**
+   * `ready`, and `turn_idle` when the agent has no turn: the Worker only hears of a turn's end from the stream, and a fresh agent (this
+   * bridge restarted, as an app update or a crash restarts it, perhaps under a turn) has none to end. Without it the session read
+   * working until a turn the new agent never runs ended, and a Stop found nothing to stop.
+   */
+  private sayReady(agent: AgentAdapter) {
+    this.pipeline.control({ t: "ready" }, true);
+    if (agent.idle) this.pipeline.control({ t: "turn_idle" }, true);
   }
 
   private context(resume: string | null, host: AgentHost): AgentContext {

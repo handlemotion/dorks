@@ -662,6 +662,56 @@ describe("bridge with a fake claude CLI", () => {
   });
 });
 
+describe("turn state after a restart", () => {
+  // The Worker hears of a turn's end only from the agent's stream: a bridge that restarts (an app update, a crash) under a turn must
+  // say its fresh agent has none, or the session reads working forever and a Stop finds nothing to stop.
+  it("a restarted bridge says its fresh agent is between turns, after ready", async () => {
+    const s = await setup({ deltas: 400 });
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    s.t.emit([msg("m1", "long job")]);
+    const init = await waitFor(() => s.t.events().find((e) => (e.raw as any).subtype === "init"), "init");
+    await waitFor(() => rawTypes(s.t).includes("stream_event"), "streaming");
+    await s.bridge.stop(500); // the turn never ends
+
+    const t2 = new FakeTransport();
+    t2.configureFrame = { ...s.t.configureFrame!, resumeSessionId: (init.raw as any).session_id };
+    const redactor = new Redactor();
+    const b2 = new Bridge({ cfg: loadConfig(s.hostEnv), transport: t2, log: makeLogger("t2", redactor, () => {}), redactor, baseEnv: s.hostEnv, selfCommand: [process.execPath, cli] });
+    cleanup.push(() => b2.stop(500));
+    await b2.start();
+    t2.emit([{ cid: "c2", frame: { t: "fetch_configure" } }]);
+    await waitFor(() => t2.of("turn_idle").length, "turn_idle after restart");
+    const order = t2.frames.filter((f) => f.t !== "event").map((f) => f.t);
+    expect(order.indexOf("turn_idle")).toBe(order.indexOf("ready") + 1);
+  });
+
+  it("a Stop with no turn running says the agent is idle", async () => {
+    const s = await setup();
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("turn_idle").length, "idle at ready");
+    s.t.emit([{ cid: "int1", frame: { t: "interrupt" } }]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "int1"), "interrupt ack");
+    await waitFor(() => s.t.of("turn_idle").length === 2, "turn_idle after the Stop");
+  });
+
+  it("neither a Stop nor a re-sent configure claims idle while a turn runs", async () => {
+    const s = await setup({ deltas: 400 });
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    s.t.emit([msg("m1", "long job")]);
+    await waitFor(() => rawTypes(s.t).includes("stream_event"), "streaming");
+    configure(s.t, "cfg2"); // a reconnect re-sends configure mid-turn
+    await waitFor(() => s.t.of("ready").length >= 2, "second ready");
+    s.t.emit([msg("m1", "long job"), { cid: "int1", frame: { t: "interrupt" } }]);
+    await waitFor(() => s.t.of("ack").some((a) => a.id === "int1"), "interrupt ack");
+    expect(s.t.of("turn_idle")).toHaveLength(1); // the one at the first ready; the stopped turn's end comes from its stream
+  });
+});
+
 describe("autonomy: notify frames", () => {
   const ENVELOPE = '<dorks-event source="github" kinds="ci_failed,comment" prs="acme/demo#12">\nCI failed on acme/demo#12 (attempt 1 of 2).\n  indented "quoted" line\n</dorks-event>';
   const notify = (id: string, text = ENVELOPE) => ({ cid: id, frame: { t: "notify" as const, id, text, kinds: ["ci_failed" as const, "comment" as const], prs: [{ repo: "acme/demo", number: 12 }] } });
