@@ -476,7 +476,8 @@ export class Bridge {
       this.log("interrupt could not be delivered");
     }
     this.pipeline.control({ t: "ack", id: cid }, true);
-    if (idle) this.pipeline.control({ t: "turn_idle" }, true);
+    // Asked again: a message written while the receipt was awaited (up to seconds) starts a turn this must not end.
+    if (idle && (!this.agent?.alive || this.agent.idle)) this.pipeline.control({ t: "turn_idle" }, true);
   }
 
   private async fetchGithubToken() {
