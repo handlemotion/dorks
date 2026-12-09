@@ -329,6 +329,8 @@ type ReqRow = {
   failure: string | null;
   refs: string | null;
   expires_at: number;
+  /** Set when someone answered: the request stays `pending` until what they allowed has run, then takes its final status. */
+  decided_at?: number | null;
 };
 type Session = SessionRow & { created_by?: string | null };
 
@@ -363,8 +365,8 @@ const decisionCard = (env: RuntimeEnv, r: Pick<ReqRow, "id" | "session_id">, sta
 
 /** A pending request past its time is expired, settled on read and by its timer. */
 async function current(env: RuntimeEnv, r: ReqRow | null): Promise<ReqRow | null> {
-  if (r && r.status === "pending" && r.expires_at <= Date.now()) {
-    const { meta } = await env.DB.prepare("update vault_requests set status = 'expired', decided_at = ? where id = ? and status = 'pending'").bind(Date.now(), r.id).run();
+  if (r && r.status === "pending" && !r.decided_at && r.expires_at <= Date.now()) {
+    const { meta } = await env.DB.prepare("update vault_requests set status = 'expired', decided_at = ? where id = ? and status = 'pending' and decided_at is null").bind(Date.now(), r.id).run();
     if (meta.changes) {
       await decisionCard(env, r, "expired");
       await publish(env, r);
@@ -559,7 +561,7 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
   const r = await current(env, await reqRow(env, requestId));
   if (!r || r.session_id !== s.id) throw new VaultError("not_found", "This request no longer exists.");
   if (r.status === "expired") throw new VaultError("conflict", "This request expired.");
-  if (r.status !== "pending") throw new VaultError("conflict", "This request was already answered.");
+  if (r.status !== "pending" || r.decided_at) throw new VaultError("conflict", "This request was already answered.");
   const items = JSON.parse(r.items) as ReqItem[];
   if (!(await canAnswerInput(env, s, userId))) throw new VaultError("forbidden", "Only who started this session, or an owner or admin of the team, can answer.");
   if (items.some((i) => i.scope === "personal") && r.user_id !== userId) throw new VaultError("forbidden", "Only the owner of these personal vault items can answer.");
@@ -571,10 +573,16 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
     }
   }
   const now = Date.now();
-  const { meta } = await env.DB.prepare("update vault_requests set status = ?, decided_at = ?, decided_by = ? where id = ? and status = 'pending' and expires_at > ?")
-    .bind(allow ? "allowed" : "denied", now, userId, r.id, now)
+  // Claim it. A Deny is final at once; an Allow stays `pending` (claimed) while it runs, so a waiting agent never sees
+  // `allowed` before the values or the change exist. The final status and refs are written together below.
+  const { meta } = await env.DB.prepare("update vault_requests set status = ?, decided_at = ?, decided_by = ? where id = ? and status = 'pending' and decided_at is null and expires_at > ?")
+    .bind(allow ? "pending" : "denied", now, userId, r.id, now)
     .run();
   if (meta.changes !== 1) throw new VaultError("conflict", "This request was already answered or expired.");
+  const finish = (status: "allowed" | "failed", extra: { refs?: string[]; failure?: string }) =>
+    env.DB.prepare("update vault_requests set status = ?, refs = ?, failure = ? where id = ?")
+      .bind(status, extra.refs?.length ? JSON.stringify(extra.refs) : null, extra.failure ?? null, r.id)
+      .run();
   if (!allow) {
     await decisionCard(env, r, "denied");
     await publish(env, r);
@@ -588,13 +596,19 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
         .bind(items[0]?.id ?? "", s.org_id)
         .run();
     if (r.action === "delete") await publishVault(env, s.org_id);
-    if (refs.length) await env.DB.prepare("update vault_requests set refs = ? where id = ?").bind(JSON.stringify(refs), r.id).run();
+    await finish("allowed", { refs });
     await decisionCard(env, r, "allowed", refs.length ? { refs } : {});
     await publish(env, r);
     return { status: "allowed" as const, ...(refs.length ? { refs } : {}) };
   } catch (e) {
-    if (!(e instanceof VaultError) && !(e instanceof SecretsUnavailable)) throw e;
-    await env.DB.prepare("update vault_requests set status = 'failed', failure = ? where id = ?").bind(e.message, r.id).run();
+    if (!(e instanceof VaultError) && !(e instanceof SecretsUnavailable)) {
+      // Never leave a claimed request pending forever: the agent's wait would never end.
+      await finish("failed", { failure: "Something went wrong. Try again." });
+      await decisionCard(env, r, "failed", { reason: "Something went wrong. Try again." });
+      await publish(env, r);
+      throw e;
+    }
+    await finish("failed", { failure: e.message });
     await decisionCard(env, r, "failed", { reason: e.message });
     await publish(env, r);
     return { status: "failed" as const, reason: e.message };

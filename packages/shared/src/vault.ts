@@ -119,9 +119,17 @@ export function vaultFromInput(fields: InputField[], filled: ReadonlySet<string>
       ],
     };
   }
+  // Field keys are capped at 31 characters: names that share their first 31 get a numbered key, so no value is dropped.
+  const taken = new Set<string>();
+  const keyFor = (name: string) => {
+    let key = name.slice(0, 31);
+    for (let i = 2; taken.has(key); i++) key = `${name.slice(0, 31 - String(i).length - 1).replace(/_+$/, "")}_${i}`;
+    taken.add(key);
+    return key;
+  };
   return {
     kind: "secret",
-    fields: kept.slice(0, MAX_VAULT_FIELDS).map((f) => ({ key: f.name.slice(0, 31), label: f.label, kind: f.kind as VaultField["kind"], from: f.name })),
+    fields: kept.slice(0, MAX_VAULT_FIELDS).map((f) => ({ key: keyFor(f.name), label: f.label, kind: f.kind as VaultField["kind"], from: f.name })),
   };
 }
 

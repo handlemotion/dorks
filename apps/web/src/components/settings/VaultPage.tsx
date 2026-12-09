@@ -8,37 +8,23 @@ import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { usePending } from '../../lib/pending'
 import { VAULT_KIND_ICON } from '../VaultRequest'
-import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsLoadError, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeletonGroup } from './kit'
+import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsLoadError, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup } from './kit'
 
 // Settings › Vault (docs/vault.md): the logins, keys, cards and notes agents may ask to use, at two levels: yours alone, and the
 // team's. Values go in once and never come back to the app; agents never see them either. Each use is an Allow / Deny card in the chat.
 
-type Filter = VaultKind | 'all'
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'all', label: 'Everything' },
-  { value: 'login', label: 'Logins' },
-  { value: 'secret', label: 'Secrets' },
-  { value: 'card', label: 'Cards' },
-  { value: 'note', label: 'Notes' },
-]
 const KIND_ORDER: Record<VaultKind, number> = { login: 0, secret: 1, card: 2, note: 3 }
 
 export function VaultPage() {
   const client = useDorksClient()
   const items = useStoreValue(client.vault())
-  const [filter, setFilter] = useState<Filter>('all')
   const [adding, setAdding] = useState<VaultScope | null>(null)
   const [editing, setEditing] = useState<VaultItemView | null>(null)
-  const shown = (items.data ?? []).filter((i) => filter === 'all' || i.kind === filter).sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.title.localeCompare(b.title))
+  const shown = (items.data ?? []).sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.title.localeCompare(b.title))
   const loading = items.data === undefined && items.status !== 'error'
   const scope = (s: VaultScope) => shown.filter((i) => i.scope === s)
   return (
     <SettingsSections>
-      <SettingsSection title="Filter" description="Logins, keys and cards your agents can ask for. They ask before every use and never see a value.">
-        <SettingsGroup>
-          <SettingsSelectRow label="Kind" value={filter} options={FILTERS} onValueChange={setFilter} />
-        </SettingsGroup>
-      </SettingsSection>
       {(['personal', 'shared'] as const).map((s) => (
         <SettingsSection
           key={s}
@@ -59,7 +45,7 @@ export function VaultPage() {
           )}
         </SettingsSection>
       ))}
-      <AddDialog scope={adding} onClose={() => setAdding(null)} initialKind={filter === 'all' ? 'login' : filter} />
+      <AddDialog scope={adding} onClose={() => setAdding(null)} initialKind="login" />
       <EditDialog item={editing} onClose={() => setEditing(null)} />
     </SettingsSections>
   )

@@ -64,4 +64,13 @@ describe("what a secure input becomes in the vault", () => {
     expect(v?.kind).toBe("secret");
     expect(v?.fields.map((f) => f.key)).toEqual(["client_id", "client_secret", "tenant"]);
   });
+
+  it("keeps every field when long input names share their first 31 characters", () => {
+    const fields = [field("provider_credentials_production_client_id", "secret"), field("provider_credentials_production_client_secret", "secret")];
+    const out = vaultFromInput(fields, all(fields))!;
+    const keys = out.fields.map((f) => f.key);
+    expect(new Set(keys).size).toBe(2);
+    expect(out.fields.map((f) => f.from)).toEqual(fields.map((f) => f.name));
+    for (const k of keys) expect(k.length).toBeLessThanOrEqual(31);
+  });
 });
