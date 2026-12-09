@@ -25,7 +25,7 @@ import type {
   VaultKind,
   VaultScope,
 } from "@dorks/shared";
-import { freeVaultName, inputSaveChoice, VAULT_TEMPLATES, vaultKind, vaultNameFrom, vaultRefs, vaultScope } from "@dorks/shared";
+import { freeVaultName, inputSaveChoice, QUESTION_TOOL, questionNotification, questionSubmission, VAULT_TEMPLATES, vaultKind, vaultNameFrom, vaultRefs, vaultScope } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
@@ -664,6 +664,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     });
   };
 
+  /** The fake agent's `ask_user` (packages/shared/src/questions.ts): a question card, answered through POST messages' questionResponse. */
+  const askQuestion = (dorkId: string) => {
+    const toolId = randomUUID();
+    const questions = [{ question: "Which filter should open first?", options: [{ label: "Active", description: "Only the chats still working" }, { label: "All" }] }];
+    append(dorkId, { type: "tool_use", toolId, name: QUESTION_TOOL, summary: "", input: { questions } });
+    append(dorkId, { type: "tool_result", toolId, ok: true, preview: `Question card posted (reference ${toolId}).` });
+  };
+
   /** The fake agent's `pr_merge_request` (docs/autonomy.md, "Asking to merge"): a Merge / Not now card, answered by `decideMerge`. */
   const askMerge = (dorkId: string) => {
     const requestId = `merge-${randomUUID().slice(0, 8)}`;
@@ -931,6 +939,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       );
       return;
     }
+    // "question" posts a question card (ask_user) first; it stays open until answered on the card, whatever else is said in chat.
+    if (/\bquestion\b/i.test(prompt)) later(tick, () => askQuestion(dorkId));
     if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
     if (/\bmachine\b/i.test(prompt)) later(tick * 2, () => askMachine(dorkId));
     const turn = (turns.get(dorkId) ?? 0) + 1;
@@ -1296,6 +1306,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "POST messages",
       ({ body, res }, d) => {
+        if (body.questionResponse !== undefined) {
+          const submitted = questionSubmission.safeParse(body.questionResponse);
+          if (!submitted.success) return fail(res, "invalid", "Select valid options for each question.");
+          append(d.id, { type: "question_responded", ...questionNotification(submitted.data).response });
+          return json(res, 200, {});
+        }
         const text = str(body.text)?.trim();
         if (!text) return fail(res, "invalid", "text is required");
         if (d.archived) return fail(res, "archived", "This session is archived.");
