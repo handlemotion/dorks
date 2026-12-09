@@ -286,7 +286,10 @@ export async function updateVaultItem(env: RuntimeEnv, orgId: string, userId: st
     .run();
   if (meta.changes !== 1) throw new VaultError("conflict", "Someone changed this item meanwhile. Try again.");
   // New values: sessions that were allowed the old ones lose them (rotating a leaked password must actually revoke it).
-  if (enc !== r.value_enc) await revokeCopies(env, orgId, [r.id]).run();
+  if (enc !== r.value_enc) {
+    const revoke = revokeCopies(env, orgId, [r]);
+    if (revoke.length) await env.DB.batch(revoke);
+  }
   await publishVault(env, orgId);
   return view({ ...r, title, url, value_enc: enc, updated_at: Date.now() }, userId, role);
 }
@@ -295,7 +298,7 @@ export async function deleteVaultItem(env: RuntimeEnv, orgId: string, userId: st
   const r = await visibleItem(env, orgId, userId, id);
   if (!r) throw new VaultError("not_found", "No such vault item.");
   if (!canEditItem(r, userId, role)) throw new VaultError("forbidden", "Only who added this item, or an owner or admin of the team, can delete it.");
-  await env.DB.batch([env.DB.prepare("delete from vault_items where id = ?").bind(r.id), revokeCopies(env, orgId, [r.id])]);
+  await env.DB.batch([env.DB.prepare("delete from vault_items where id = ?").bind(r.id), ...revokeCopies(env, orgId, [r])]);
   await publishVault(env, orgId);
 }
 
@@ -354,10 +357,17 @@ async function personalOwner(env: RuntimeEnv, s: Session) {
  * use's request id. Run when an item is deleted, its values change or its owner leaves, so a revoked credential stops working in
  * every session that used it (the bridge drops values the backend no longer holds on its next refresh).
  */
-function revokeCopies(env: RuntimeEnv, orgId: string, itemIds: string[]) {
-  return env.DB.prepare(
-    `delete from runtime_input_values where request_id in (select vr.id from vault_requests vr, json_each(vr.items) j where vr.org_id = ? and vr.action = 'use' and json_extract(j.value, '$.id') in (${itemIds.map(() => "?").join(", ")}))`,
-  ).bind(orgId, ...itemIds);
+function revokeCopies(env: RuntimeEnv, orgId: string, rows: Array<Pick<ItemRow, "id" | "name" | "kind" | "fields">>): D1PreparedStatement[] {
+  // Only this item's own references: one use can allow several items under one request id, and the others stay allowed.
+  return rows.flatMap((row) => {
+    const refs = vaultRefs({ name: row.name, kind: row.kind, fields: fieldsOf(row) });
+    if (!refs.length) return [];
+    return [
+      env.DB.prepare(
+        `delete from runtime_input_values where name in (${refs.map(() => "?").join(", ")}) and request_id in (select vr.id from vault_requests vr, json_each(vr.items) j where vr.org_id = ? and vr.action = 'use' and json_extract(j.value, '$.id') = ?)`,
+      ).bind(...refs, orgId, row.id),
+    ];
+  });
 }
 
 /** Where each value the session holds came from: a vault use (already in the vault), or a secure input field of some kind. */
@@ -621,7 +631,7 @@ async function performSave(env: RuntimeEnv, s: Session, r: ReqRow, by: string) {
         Date.now(),
         row.id,
       ),
-      revokeCopies(env, s.org_id, [row.id]),
+      ...revokeCopies(env, s.org_id, [row]),
     ]);
   } else await insertItem(env, s.org_id, { owner, name: p.name ?? undefined, title: p.title, kind: p.kind, url: p.url, fields, values, by });
   await publishVault(env, s.org_id);
@@ -667,8 +677,10 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
   try {
     const refs = r.action === "use" ? await performUse(env, s, r, items) : [];
     if (r.action === "save") await performSave(env, s, r, userId);
-    if (r.action === "delete")
-      await env.DB.batch([env.DB.prepare("delete from vault_items where id = ? and org_id = ?").bind(items[0]?.id ?? "", s.org_id), revokeCopies(env, s.org_id, [items[0]?.id ?? ""])]);
+    if (r.action === "delete") {
+      const row = await itemRow(env, s.org_id, items[0]?.id ?? "");
+      if (row) await env.DB.batch([env.DB.prepare("delete from vault_items where id = ? and org_id = ?").bind(row.id, s.org_id), ...revokeCopies(env, s.org_id, [row])]);
+    }
     if (r.action === "delete") await publishVault(env, s.org_id);
     await finish("allowed", { refs });
     await decisionCard(env, r, "allowed", refs.length ? { refs } : {});
@@ -692,10 +704,11 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
 
 /** A member left the team (src/teams.ts afterRemoveMember): their personal items go, with every session copy of them. */
 export async function deleteMemberVault(env: Pick<RuntimeEnv, "DB">, orgId: string, userId: string) {
-  const { results } = await env.DB.prepare("select id from vault_items where org_id = ? and owner_id = ?").bind(orgId, userId).all<{ id: string }>();
+  const { results } = await env.DB.prepare("select id, name, kind, fields from vault_items where org_id = ? and owner_id = ?")
+    .bind(orgId, userId)
+    .all<Pick<ItemRow, "id" | "name" | "kind" | "fields">>();
   if (!results.length) return;
-  const ids = results.map((r) => r.id);
-  await env.DB.batch([revokeCopies(env as RuntimeEnv, orgId, ids), env.DB.prepare("delete from vault_items where org_id = ? and owner_id = ?").bind(orgId, userId)]);
+  await env.DB.batch([...revokeCopies(env as RuntimeEnv, orgId, results), env.DB.prepare("delete from vault_items where org_id = ? and owner_id = ?").bind(orgId, userId)]);
 }
 
 /** A deleted session's requests (the destroy job). Its values went with its secure inputs. */

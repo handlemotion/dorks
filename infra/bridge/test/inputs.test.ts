@@ -8,8 +8,12 @@ import { Redactor } from "../src/redact";
 const password = `p@ss w'rd $HOME "x"`;
 function setup() {
   const values: Record<string, string> = {};
+  const net = { down: false };
   const t = {
-    input: async (a: Record<string, unknown>) => (a.action === "values" ? { values } : { requestId: "i1", status: "provided" }),
+    input: async (a: Record<string, unknown>) => {
+      if (net.down) throw new Error("socket closed");
+      return a.action === "values" ? { values } : { requestId: "i1", status: "provided" };
+    },
     // The owner allowed a vault item: the Worker made its fields this session's secure inputs.
     vault: async (a: Record<string, unknown>) => {
       if (a.action === "use") values.stripe_login_password = "vault-pa55word";
@@ -18,7 +22,7 @@ function setup() {
     errorCode: () => undefined,
   };
   const redactor = new Redactor();
-  return { values, redactor, inputs: new SecretInputs(t, redactor, () => {}) };
+  return { values, net, redactor, inputs: new SecretInputs(t, redactor, () => {}) };
 }
 const updated = (out: unknown) => (out as { hookSpecificOutput: { updatedInput?: Record<string, unknown>; permissionDecision?: string } }).hookSpecificOutput;
 
@@ -85,6 +89,24 @@ describe("secure inputs in the bridge", () => {
     expect(updated(await s.inputs.preToolUse({ tool_name: "Write", tool_input: { content: "{{secret:stripe_password}}" } })).permissionDecision).toBe("deny");
     const out = s.inputs.postToolUse({ tool_name: "Bash", tool_response: { stdout: "was rotated-0ut-pw" } }) as { hookSpecificOutput: { updatedToolOutput: { stdout: string } } };
     expect(out.hookSpecificOutput.updatedToolOutput.stdout).toBe("was [redacted]");
+  });
+
+  it("fills nothing from values it cannot confirm are still current (the backend is unreachable), and keeps hiding them", async () => {
+    const s = setup();
+    s.values.deploy_token = "tok-5ecret-xyz";
+    expect(updated(await s.inputs.preToolUse({ tool_name: "Write", tool_input: { content: "{{secret:deploy_token}}" } })).updatedInput).toEqual({ content: "tok-5ecret-xyz" });
+    s.net.down = true;
+    const realNow = Date.now;
+    Date.now = () => realNow() + 60_000;
+    try {
+      const out = updated(await s.inputs.preToolUse({ tool_name: "Write", tool_input: { content: "{{secret:deploy_token}}" } }));
+      expect(out.permissionDecision).toBe("deny");
+      expect(out.updatedInput).toBeUndefined();
+    } finally {
+      Date.now = realNow;
+    }
+    const scrubbed = s.inputs.postToolUse({ tool_name: "Bash", tool_response: { stdout: "tok-5ecret-xyz" } }) as { hookSpecificOutput: { updatedToolOutput: { stdout: string } } };
+    expect(scrubbed.hookSpecificOutput.updatedToolOutput.stdout).toBe("[redacted]");
   });
 
   it("hides a login as a Basic auth header and a card number with or without its spaces", async () => {

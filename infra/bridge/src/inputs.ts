@@ -148,6 +148,13 @@ export class SecretInputs {
         permissionDecisionReason: `Secret references are filled into commands and files only, never into ${tool}: its text goes to a model or a person. Use the value in a Bash command or a file instead.`,
       });
     if (names.some((n) => !this.values.has(n)) || Date.now() - this.fetchedAt > STALE_MS) await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
+    // Fail closed: values older than STALE_MS may have been taken back meanwhile (a vault item deleted or changed), so without a
+    // fresh read none is filled in. Their masks stay, so output is still scrubbed.
+    if (Date.now() - this.fetchedAt > STALE_MS)
+      return pre({
+        permissionDecision: "deny",
+        permissionDecisionReason: "Could not confirm the secure inputs with the Dorks server just now, so none were filled in. Try the call again in a moment.",
+      });
     const missing = names.filter((n) => !this.values.has(n));
     if (missing.length) {
       const list = missing.map((n) => `{{secret:${n}}}`).join(", ");
