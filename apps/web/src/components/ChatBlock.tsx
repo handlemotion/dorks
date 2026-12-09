@@ -1072,9 +1072,9 @@ function entryAt(entry: Entry): number | undefined {
 
 /** A message thread's day and time, centred above the first message after a quiet half hour. */
 const QUIET_MS = 30 * 60_000
-function TimeDivider({ at }: { at: number }) {
+function TimeDivider({ at, first }: { at: number; first: boolean }) {
   return (
-    <p role="separator" className="self-center py-3 text-center text-xs text-muted-foreground select-none" data-testid="time-divider">
+    <p role="separator" className={`self-center ${first ? 'pb-3' : 'py-3'} text-center text-xs text-muted-foreground select-none`} data-testid="time-divider">
       <time dateTime={new Date(at).toISOString()}>{dayStamp(at)}</time>
     </p>
   )
@@ -1354,7 +1354,7 @@ export function ChatMessages({
       return list.flatMap((entry, i) => {
         const at = entryAt(entry)
         const before = i > 0 ? entryAt(list[i - 1]!) : undefined
-        const divider = at !== undefined && (i === 0 || (before !== undefined && at - before > QUIET_MS)) ? <TimeDivider key={`${keyOf[i]}:at`} at={at} /> : null
+        const divider = at !== undefined && (i === 0 || (before !== undefined && at - before > QUIET_MS)) ? <TimeDivider key={`${keyOf[i]}:at`} at={at} first={i === 0} /> : null
         const row =
           entry.kind === 'user' ? (
             <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />

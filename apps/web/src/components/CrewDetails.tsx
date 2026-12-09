@@ -178,7 +178,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   }
 
   return (
-    <aside aria-label="Dork details" data-details-panel className="flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
+    <aside aria-label="Dork details" data-details-panel data-dork-details className="flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
       <Tabs value={tabs.selected} onValueChange={(v) => tabs.select(v as CrewTabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
         {/* Who the dork is and how it is doing, 48px like the chat's top edge; its tabs sit under it, the way a contact's page reads. */}
         <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-2.5 pr-(--details-edge) pl-(--details-text)">
@@ -197,8 +197,8 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
             </Tip>
           )}
         </div>
-        <div className="flex min-w-0 shrink-0 items-center border-b border-border px-(--details-edge) pb-2">
-          <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
+        <div className="flex min-w-0 shrink-0 items-center px-(--details-edge) pb-2">
+          <TabsList data-dork-tabs className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
             {tabs.keys.map((key) => {
               const { icon, text, title } = label(key)
               return (
@@ -215,7 +215,8 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
           </TabsList>
         </div>
         {tabs.keys.map((key) => (
-          <TabsContent key={key} value={key} className="flex min-h-0 flex-col">
+          // Details is its own white cards on the panel's grey; every other tab is one white island.
+          <TabsContent key={key} value={key} className={`flex min-h-0 flex-col ${key === 'details' ? '' : ISLAND}`}>
             {panel(key)}
           </TabsContent>
         ))}
@@ -223,6 +224,9 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     </aside>
   )
 }
+
+/** A tab's page on the grey panel: a white card inset like the Details cards. */
+const ISLAND = 'mx-(--details-edge) mb-(--details-edge) overflow-hidden rounded-[12px] border border-border bg-background'
 
 /** The status row's words: what needs the owner, else how many of its sessions are working, else what the dork itself is doing. */
 function crewStatus(dork: DorkView, workers: Worker[]): string {

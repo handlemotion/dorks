@@ -884,53 +884,21 @@ function composerLabel(discussion: boolean | undefined, first: boolean) {
   return first ? 'first message' : 'message'
 }
 
-function ComposerControls({
-  discussion,
-  inline,
-  attach,
-  repository,
-  model,
-  usage,
-  action,
-}: {
-  discussion?: boolean
-  inline: boolean
-  attach?: () => void
-  repository: ReactNode
-  model: ReactNode
-  usage: ReactNode
-  action: ReactNode
-}) {
-  const attachButton = <AttachButton disabled={!attach} onClick={() => attach?.()} />
-  if (!inline) {
-    return (
-      <>
-        <div className="absolute bottom-2 left-2">{attachButton}</div>
-        <div className="absolute right-2 bottom-2">{action}</div>
-      </>
-    )
-  }
+function ComposerControls({ attach, action }: { attach?: () => void; action: ReactNode }) {
   return (
-    <InputGroupAddon align="block-end" className="cursor-default flex-wrap gap-1 px-2 pt-1 pb-2 text-[13px] font-normal [--control-radius:6px]">
-      {!discussion && (
-        <div className="flex min-w-0 items-center gap-1">
-          {attachButton}
-          {repository}
-        </div>
-      )}
-      <div className="ml-auto flex min-w-0 items-center gap-1">
-        {!discussion && model}
-        {usage}
-        <span className="ms-1 flex">{action}</span>
+    <>
+      <div className="absolute bottom-2 left-2">
+        <AttachButton disabled={!attach} onClick={() => attach?.()} />
       </div>
-    </InputGroupAddon>
+      <div className="absolute right-2 bottom-2">{action}</div>
+    </>
   )
 }
 
 /**
  * The message box: the AI Elements prompt input, copied from the published component (ui.shadcn.com/docs/ai-elements/base/prompt-input,
- * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button; in the new session form the compact bar below
- * holds the repository, model menu and effort menu; in a running chat those sit in a row inside the box, under the text. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
+ * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button on one row; the compact bar below
+ * holds where it runs, the model and effort menus and the usage ring, in the new session form and a running chat alike. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
  * message also picks the build or repository). Claude's models and efforts are the ones the agent reported; images are attached with the + button, by pasting or by dropping them
  * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page).
  */
@@ -1060,10 +1028,9 @@ export function Composer({
     }
     clearSent(sent)
   }
-  // A running chat keeps its controls inside the box; the new session form keeps them in a bar under it.
-  const inline = !isNewSession && !bare
-  // The text and attached images align 14px in under the attach icon in a running chat, or 44px in past the attach button in a new session.
-  const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[44px]'
+  // The box is one row: attach, the text and the main button. Where it runs, the model and usage sit in a bar under it.
+  // The text and attached images align 44px in, past the attach button.
+  const inset = 'pr-[50px] pl-[44px]'
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelControls = (
@@ -1185,27 +1152,20 @@ export function Composer({
               // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
               className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
             />
-            <ComposerControls
-              discussion={discussion}
-              inline={inline}
-              attach={canAttach ? () => fileRef.current?.click() : undefined}
-              repository={repository}
-              model={modelControls}
-              usage={usage}
-              action={mainButton}
-            />
+            <ComposerControls attach={canAttach ? () => fileRef.current?.click() : undefined} action={mainButton} />
           </InputGroup>
         </QueueFrame>
-        {!inline && !bare && (
+        {!bare && (
           // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
           // then its repository) is centred under attach's, and 13px from the right, so the usage ring is centred under the main button.
-          <div className="flex flex-wrap items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]">
-            <div className="flex min-w-0 items-center gap-2">
+          // A running chat's bar stays one line: where it runs gives way first, the model and usage keep their width.
+          <div className={`flex ${isNewSession ? 'flex-wrap' : ''} items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]`}>
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden">
               {location && <LocationMenu choice={location} disabled={locked} />}
-              {repository}
+              {!discussion && repository}
             </div>
-            <div className="ml-auto flex min-w-0 items-center gap-2">
-              {modelControls}
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {!discussion && modelControls}
               {usage}
             </div>
           </div>
