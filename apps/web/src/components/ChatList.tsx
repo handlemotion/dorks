@@ -145,7 +145,7 @@ export function ChatList({
  * A dork's row, 60px, like a conversation in a messages list: its face (DorkAvatar: a DorkFace in its own colours, reading while it
  * works and its title shimmers, eyes closed and grey asleep, red on error), then its name and when it last did something (Needs you
  * while it waits on the owner), and under them its last words and a pin when pinned. A finished turn the owner has not opened yet sets
- * the title in bold and the last words in full colour, as in a messages list. Dorks are not only for code, so the row shows no pull requests. The row is active (`data-active`,
+ * the title in medium weight (regular once read) and the last words in full colour, as in a messages list. Dorks are not only for code, so the row shows no pull requests. The row is active (`data-active`,
  * `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its bottom right (with `onArchive`); a right click
  * opens Pin and Move to (DorkSections), then the chat's menu (ChatActions' ChatRowMenuItems), in the app's own menu.
  */
@@ -280,7 +280,7 @@ export function DorkAvatar({ state, icon, seed }: { state: DorkIconState; icon?:
 function RowText({ title, starter, working, unread }: { title: string; starter?: Chat['createdBy']; working: boolean; unread: boolean }) {
   return (
     <>
-      <span className={`mr-auto min-w-0 truncate text-foreground ${unread ? 'font-semibold' : 'font-medium'} ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
+      <span className={`mr-auto min-w-0 truncate text-foreground ${unread ? 'font-medium' : 'font-normal'} ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
       {starter && <PersonAvatar person={starter} size="xs" />}
     </>
   )
