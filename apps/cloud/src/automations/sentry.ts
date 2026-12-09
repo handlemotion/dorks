@@ -95,7 +95,8 @@ async function recentlyRanOnIssue(env: RuntimeEnv, a: AutomationRow, url: string
     .first<{ dork_id: string | null; created_at: number }>();
   if (!last) return false;
   if (last.created_at > now - ISSUE_COOLDOWN_MS) return true;
-  if (!last.dork_id) return false;
+  // A standing job's dork is long-lived and works on other things too: only the cooldown holds it back.
+  if (!last.dork_id || a.dorkId) return false;
   const s = (await runtimeEngine(env).sessions(a.orgId, [last.dork_id])).get(last.dork_id);
   return !!s && WORKING.has(s.state);
 }

@@ -1,13 +1,13 @@
 # Automations
 
 Code: dorks-cloud `src/automations/` (`store.ts` definitions, runs and schedules; `webhook.ts` GitHub events; `sentry.ts` the Sentry
-watcher; `routes.ts` the API), `packages/core/src/schedule.ts` (time zones) and `packages/core/src/sentryWatch.ts` (Sentry), both
+watcher; `standing.ts` and `jobTools.ts` standing jobs; `routes.ts` the API), `packages/core/src/schedule.ts` (time zones) and `packages/core/src/sentryWatch.ts` (Sentry), both
 imported unchanged by the Worker; `apps/web/src/routes/_conn/settings/automations.tsx` (the pages, in Settings), `apps/web/src/components/automations/`
 (the trigger editor and templates). Wire types: `packages/shared/src/automations.ts`.
 
 An **automation** is instructions an agent runs on its own: on a schedule, when something happens in a repository, or when Sentry sees
 trouble (a new error, an error storm, a failing uptime or cron monitor). Every run starts an ordinary session with the instructions,
-then a short note on what started it. Nothing about the session is special: it shows in the sidebar, sleeps, wakes, opens pull
+then a short note on what started it, unless the automation is a [standing job](#standing-jobs), which wakes an existing dork instead. Nothing about the session is special: it shows in the sidebar, sleeps, wakes, opens pull
 requests and is archived like any other. Automations run on the Worker, per org, and need a paid plan (Dorks Teams or Dorks Cloud):
 on another plan the API answers `plan_required` and no run starts.
 
@@ -67,6 +67,40 @@ so is the Sentry plugin missing or holding no token.
 `GET /v1/orgs/:org/api/sentry/projects` lists `{projects: [{org, slug, name, platform}]}`, every project of every organization the
 token sees, for the trigger editor (`not_configured` until the Sentry plugin is saved).
 
+## Standing jobs
+
+A **standing job** is an automation with a target dork (`dork_id`, a session of the same org). Its runs start no session: each one
+hands the dork the job's instructions as a `notify` turn, the path crew reports and PR notifications take ([autonomy](autonomy.md)).
+It is held for the dork's turn boundary and wakes the dork if it sleeps. The turn is a `<dorks-event source="job">` envelope that
+names the job, the trigger (`Schedule: Every day at 09:00`, `Pull request opened in acme/app: #12 …`) and the time, in the schedule's
+zone or UTC, then the run's usual context and the instructions. The dork decides whether the user needs to hear anything, and ends
+its turn with one short line when nothing does.
+
+The run is recorded in the history as usual, linked to the dork, and the dork's chat shows "Woken by the job …". Triggers are the
+same as any automation's. A job's schedules and Sentry triggers may leave out the repository, since the dork already works in its
+own. Owners and admins set the target through the API (`dorkId` on create or edit). The dork manages its own jobs with tools.
+
+| Tool | What it does |
+|---|---|
+| `job_list` | The caller's jobs: id, name, triggers in words, next time, instructions, and how many wakes the last 24 hours used |
+| `job_create {name, instructions, triggers, enabled?}` | A job that wakes the caller; triggers in the automation shapes |
+| `job_update {id, name?, instructions?, triggers?, enabled?}` | One of the caller's jobs; `enabled: false` pauses it |
+| `job_delete {id}` | One of the caller's jobs, with its run history |
+
+The tools are MCP tools of the `dorks` server (`infra/bridge/src/mcp.ts`), forwarded to the Worker as the bridge op `job`. The Worker
+scopes every call to the calling session: a dork never sees, changes or targets another dork's jobs, and never sets model, effort
+or build. Every job a dork creates, changes or deletes is a notice in its chat naming the job and its triggers, so the owner sees it.
+
+| Limit | Value | Past it |
+|---|---|---|
+| Jobs per dork | 20 (`MAX_JOBS_PER_DORK`) | `job_create` and the API refuse with `limit` |
+| Job wakes per dork in 24 hours | 48 (`MAX_JOB_WAKES_PER_DAY`), Run now not limited | The run is recorded as skipped, with the reason |
+| Automations per org, runs per hour, the plan | As for every automation | As for every automation |
+
+A dork that is archived or deleted when a run comes fails the run with that reason and pauses the job. Run now says so where the
+owner clicked. An archived dork's job can be saved only paused. A Sentry trigger of a job waits out only the hourly cooldown, not
+the dork's other work.
+
 ## Guards
 
 Automations act without the owner watching, so they are fenced (`matches` in `webhook.ts`, `startRun` in `store.ts`):
@@ -82,7 +116,8 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 
 ## Data model
 
-[Migrations](../apps/cloud/migrations) own the storage layout. [Shared schemas](../packages/shared/src/automations.ts) own the trigger shapes and limits. Deleting an automation deletes its run history. The sessions it started stay.
+[Migrations](../apps/cloud/migrations) own the storage layout. [Shared schemas](../packages/shared/src/automations.ts) own the trigger shapes and limits.
+A standing job's `dork_id` is on the automation and on each of its runs. Names are unique per target (0059). Deleting an automation deletes its run history. The sessions it started stay.
 
 ## UI and API
 

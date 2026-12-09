@@ -1,13 +1,18 @@
 import { z } from "zod";
 
 // Automations (docs/automations.md): instructions an agent runs on a schedule, or when something happens in a repository. Each run
-// starts an ordinary session. These are the wire shapes shared by the server and the web client; the server validates for real.
+// starts an ordinary session, or, for a standing job (one with a target dork), wakes that dork with a message. These are the wire
+// shapes shared by the server and the web client; the server validates for real.
 
 export const MAX_AUTOMATIONS = 50;
 export const MAX_TRIGGERS = 10;
 export const MAX_AUTOMATION_NAME_CHARS = 60;
 export const MAX_INSTRUCTIONS_CHARS = 20_000;
 export const MAX_AUTHORS = 20;
+/** Standing jobs (docs/automations.md, "Standing jobs"): at most this many automations wake one dork. */
+export const MAX_JOBS_PER_DORK = 20;
+/** At most this many automatic job runs wake one dork in 24 hours; more are recorded as skipped. */
+export const MAX_JOB_WAKES_PER_DAY = 48;
 
 const repoName = z
   .string()
@@ -98,22 +103,44 @@ export type SentryTrigger = z.infer<typeof sentryTrigger>;
 export const automationTrigger = z.discriminatedUnion("kind", [scheduleTrigger, githubTrigger, sentryTrigger]);
 export type AutomationTrigger = z.infer<typeof automationTrigger>;
 
-export const automationInput = z
-  .object({
-    name: z.string().trim().min(1, "Name the automation.").max(MAX_AUTOMATION_NAME_CHARS, `Keep the name under ${MAX_AUTOMATION_NAME_CHARS} characters.`),
-    enabled: z.boolean().default(true),
-    triggers: z.array(automationTrigger).min(1, "Add a trigger.").max(MAX_TRIGGERS, `At most ${MAX_TRIGGERS} triggers.`),
-    instructions: z.string().trim().min(1, "Write what the agent should do.").max(MAX_INSTRUCTIONS_CHARS, "The instructions are too long."),
-    /** Claude's model and effort (one the agent reported); absent: the default a new session gets. */
-    model: z.string().max(64).nullable().default(null),
-    effort: z.string().max(16).nullable().default(null),
-    /** The build sessions start on; null: the default build, else the base machine. */
-    buildId: z.string().max(64).nullable().default(null),
-  })
-  // A run is a code session, which starts in a repository: every trigger names one.
-  .refine((a) => a.triggers.every((t) => t.repo), { message: "Choose a repository for every trigger.", path: ["triggers"] });
+const automationFields = z.object({
+  name: z.string().trim().min(1, "Name the automation.").max(MAX_AUTOMATION_NAME_CHARS, `Keep the name under ${MAX_AUTOMATION_NAME_CHARS} characters.`),
+  enabled: z.boolean().default(true),
+  triggers: z.array(automationTrigger).min(1, "Add a trigger.").max(MAX_TRIGGERS, `At most ${MAX_TRIGGERS} triggers.`),
+  instructions: z.string().trim().min(1, "Write what the agent should do.").max(MAX_INSTRUCTIONS_CHARS, "The instructions are too long."),
+  /** Claude's model and effort (one the agent reported); absent: the default a new session gets. */
+  model: z.string().max(64).nullable().default(null),
+  effort: z.string().max(16).nullable().default(null),
+  /** The build sessions start on; null: the default build, else the base machine. */
+  buildId: z.string().max(64).nullable().default(null),
+});
+
+// A run is a code session, which starts in a repository: every trigger names one.
+export const automationInput = automationFields.refine((a) => a.triggers.every((t) => t.repo), { message: "Choose a repository for every trigger.", path: ["triggers"] });
 export type AutomationInput = z.input<typeof automationInput>;
 export type AutomationSpec = z.output<typeof automationInput>;
+
+/** A session id (runtime_sessions.id): what `dorkId` names. */
+export const dorkIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, "Choose a dork.");
+
+/**
+ * The target of a standing job: the dork (a session of the same org) each run wakes with a message instead of starting a session.
+ * Null or absent: every run starts a session.
+ */
+export const automationTarget = z.object({ dorkId: dorkIdSchema.nullable().default(null) });
+export type AutomationTarget = z.input<typeof automationTarget>;
+
+/**
+ * What the server validates: the definition and its target. A standing job works in its dork's own repository, so its schedules and
+ * Sentry triggers may name none (repository events always do).
+ */
+export const automationDefinition = automationFields
+  .extend(automationTarget.shape)
+  .refine((a) => !!a.dorkId || a.triggers.every((t) => t.repo), { message: "Choose a repository for every trigger.", path: ["triggers"] });
+export type AutomationDefinition = z.output<typeof automationDefinition>;
 
 /** How a run started: its schedule, an event in a repository or a Sentry project, or the owner's Run now. */
 export type AutomationRunSource = "schedule" | "manual" | GithubEvent | SentryEvent;
@@ -131,15 +158,37 @@ export interface AutomationRunView {
   status: AutomationRunStatus;
   /** Why it failed or was skipped, written for a person. */
   error: string | null;
-  /** The session it started; null when none, or once it was deleted. */
+  /** The session it started, or the dork a standing job woke; null when none, or once it was deleted. */
   dork: { id: string; title: string; state: string; archived: boolean } | null;
   /** The teammate who ran it by hand on a team server (docs/cloud.md); absent for the local owner and for triggers. */
   by?: { id: string; name: string };
   createdAt: number;
 }
 
+/** One standing job as the dork's job_* tools read it (the bridge op `job`). */
+export interface JobLine {
+  id: string;
+  name: string;
+  enabled: boolean;
+  triggers: AutomationTrigger[];
+  /** The triggers in words: `every day at 09:00 (Europe/Berlin)`. */
+  when: string;
+  instructions: string;
+  nextRunAt: number | null;
+}
+
+/** What the bridge op `job` answers, per action. */
+export type JobResult =
+  | { action: "list"; jobs: JobLine[]; limit: number; wakesToday: number; wakeLimit: number }
+  | { action: "create" | "update"; job: JobLine }
+  | { action: "delete"; id: string; name: string };
+
 export interface AutomationView extends AutomationSpec {
   id: string;
+  /** A standing job's dork: each run wakes it instead of starting a session. Null: runs start sessions. */
+  dorkId: string | null;
+  /** That dork, while it exists. */
+  dork: { id: string; title: string; state: string; archived: boolean } | null;
   /** When a schedule fires next; null without an active schedule. */
   nextRunAt: number | null;
   lastRun: AutomationRunView | null;

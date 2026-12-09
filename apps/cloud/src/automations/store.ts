@@ -1,21 +1,25 @@
 import { isPaidPlan, paidSubscriptionBindings, paidSubscriptionFilter, planForOrg, planForSubscription } from "../entitlements";
 // Automations for cloud orgs (handlemotion/dorks docs/automations.md, on the Worker): definitions, runs and schedules in D1,
 // per org. The same rules as apps/server's services/automations.ts: one run per event key, an hourly cap, a history of the last 100
-// runs, schedules evaluated from `sched_from` so a missed time runs once. Runs start sessions through the runtime's startSession.
+// runs, schedules evaluated from `sched_from` so a missed time runs once. Runs start sessions through the runtime's startSession; a
+// standing job's runs wake its dork instead (standing.ts).
 import { realtimeFromEnv } from "../realtime/index.ts";
 import type { RuntimeEnv } from "../runtime/env";
 import { runtimeEngine, SessionRefused, type SessionEngine } from "../runtime/engine";
 import { queueRefresh, REFRESH_SYSTEM } from "../prodlike/setup";
 import { sentryProblemsFor, sentryTriggers } from "./sentry";
+import { jobWakes, pauseJob, wakeDork } from "./standing";
 import {
-  automationInput,
+  automationDefinition,
   MAX_AUTOMATIONS,
+  MAX_JOB_WAKES_PER_DAY,
+  MAX_JOBS_PER_DORK,
+  type AutomationDefinition,
   nextFire,
   validTimeZone,
   type AutomationRunSource,
   type AutomationRunStatus,
   type AutomationRunView,
-  type AutomationSpec,
   type AutomationTrigger,
   type AutomationView,
   type GithubTrigger,
@@ -28,6 +32,8 @@ const KEEP_RUNS = 100;
 const HISTORY_PAGE = 50;
 const WEEK_MS = 7 * 24 * 3_600_000;
 const CAP_WINDOW_MS = 3_600_000;
+/** A standing job's runs are kept this long at least: the daily wake cap counts them. */
+const DAY_MS = 24 * CAP_WINDOW_MS;
 /** The cron looks every minute: a schedule run later than this after its time says so. */
 export const LATE_MS = 5 * 60_000;
 const PASS_FAILED = "The run could not start because of an error in Dorks. It runs again at the next time.";
@@ -49,7 +55,7 @@ const refuse = (status: number, code: string, message: string): never => {
   throw new AutomationError(status, code, message);
 };
 
-export interface AutomationRow extends AutomationSpec {
+export interface AutomationRow extends AutomationDefinition {
   id: string;
   /**
    * `chat` only for automations made before chat mode was retired (handlemotion/dorks docs/modes.md): they start a chat with no
@@ -85,6 +91,7 @@ const rowOf = (r: Row): AutomationRow => ({
   model: (r.model as string | null) ?? null,
   effort: (r.effort as string | null) ?? null,
   buildId: (r.build_id as string | null) ?? null,
+  dorkId: (r.dork_id as string | null) ?? null,
   system: (r.system as string | null) ?? null,
   schedFrom: r.sched_from as number,
   createdAt: r.created_at as number,
@@ -127,8 +134,8 @@ async function touch(env: RuntimeEnv, orgId: string) {
 // ---------------------------------------------------------------- input
 
 /** A full definition, validated by @dorks/shared's own schema; `invalid` with the first problem in plain words. */
-async function checkInput(env: RuntimeEnv, orgId: string, input: unknown, selfId?: string): Promise<AutomationSpec> {
-  const parsed = automationInput.safeParse(input);
+async function checkInput(env: RuntimeEnv, orgId: string, input: unknown, selfId?: string): Promise<AutomationDefinition> {
+  const parsed = automationDefinition.safeParse(input);
   if (!parsed.success) return refuse(400, "invalid", parsed.error.issues[0]?.message ?? "invalid automation");
   const spec = parsed.data;
   for (const t of spec.triggers) {
@@ -146,9 +153,20 @@ async function checkInput(env: RuntimeEnv, orgId: string, input: unknown, selfId
   // A build of this org (src/runtime/builds.ts); whether it has an image is checked when a run starts the session.
   if (spec.buildId && !(await env.DB.prepare("select 1 as x from builds where id = ? and org_id = ?").bind(spec.buildId, orgId).first())) refuse(400, "invalid", "No such build.");
   if (!spec.model) spec.effort = null;
-  const clash = await env.DB.prepare("select id from automations where org_id = ? and lower(name) = lower(?)").bind(orgId, spec.name).first<{ id: string }>();
+  if (spec.dorkId) await checkTarget(env, orgId, spec.dorkId, spec.enabled);
+  // Names are unique per target (migration 0059): two dorks may each have a job of the same name.
+  const clash = await env.DB.prepare("select id from automations where org_id = ? and coalesce(dork_id, '') = ? and lower(name) = lower(?)")
+    .bind(orgId, spec.dorkId ?? "", spec.name)
+    .first<{ id: string }>();
   if (clash && clash.id !== selfId) refuse(409, "conflict", `An automation is already called ${spec.name}.`);
   return spec;
+}
+
+/** A standing job's dork: a session of this org. An archived one takes no message, so its jobs stay paused until it is back. */
+async function checkTarget(env: RuntimeEnv, orgId: string, dorkId: string, enabled: boolean) {
+  const d = await env.DB.prepare("select archived, deleting from runtime_sessions where id = ? and org_id = ?").bind(dorkId, orgId).first<{ archived: number; deleting: number }>();
+  if (!d || d.deleting) refuse(400, "invalid", "No such dork.");
+  if (d!.archived && enabled) refuse(400, "invalid", "That dork is archived. Unarchive it first, or keep the job paused.");
 }
 
 /** When the automation's schedules fire next after `from`; null when it has none or is paused. */
@@ -158,18 +176,25 @@ export function nextRunAt(a: Pick<AutomationRow, "enabled" | "triggers" | "sched
   return times.length ? Math.min(...times) : null;
 }
 
-const cols = (s: AutomationSpec, schedFrom: number) =>
-  ["code", s.name, s.enabled ? 1 : 0, JSON.stringify(s.triggers), s.instructions, s.model, s.effort, s.buildId, schedFrom, nextRunAt({ ...s, schedFrom })] as const;
+const cols = (s: AutomationDefinition, schedFrom: number) =>
+  ["code", s.name, s.enabled ? 1 : 0, JSON.stringify(s.triggers), s.instructions, s.model, s.effort, s.buildId, s.dorkId, schedFrom, nextRunAt({ ...s, schedFrom })] as const;
+
+/** Refuses one more job for a dork past MAX_JOBS_PER_DORK. */
+async function roomForJob(env: RuntimeEnv, dorkId: string) {
+  const n = (await env.DB.prepare("select count(*) as n from automations where dork_id = ?").bind(dorkId).first<{ n: number }>())?.n ?? 0;
+  if (n >= MAX_JOBS_PER_DORK) refuse(403, "limit", `That dork has ${n} standing jobs, the most allowed. Delete one first.`);
+}
 
 export async function createAutomation(env: RuntimeEnv, orgId: string, input: unknown): Promise<string> {
   const count = (await env.DB.prepare("select count(*) as n from automations where org_id = ?").bind(orgId).first<{ n: number }>())?.n ?? 0;
   if (count >= MAX_AUTOMATIONS) refuse(403, "limit", `You have ${count} automations, the most allowed. Delete one first.`);
   const spec = await checkInput(env, orgId, input);
+  if (spec.dorkId) await roomForJob(env, spec.dorkId);
   const id = crypto.randomUUID();
   const now = Date.now();
   try {
     await env.DB.prepare(
-      "insert into automations (id, org_id, mode, name, enabled, triggers, instructions, model, effort, build_id, sched_from, next_fire_at, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into automations (id, org_id, mode, name, enabled, triggers, instructions, model, effort, build_id, dork_id, sched_from, next_fire_at, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
       .bind(id, orgId, ...cols(spec, now), now, now)
       .run();
@@ -185,12 +210,13 @@ export async function createAutomation(env: RuntimeEnv, orgId: string, input: un
 export async function updateAutomation(env: RuntimeEnv, orgId: string, id: string, patch: unknown): Promise<void> {
   const a = await own(env, orgId, id);
   if (typeof patch !== "object" || patch === null || Array.isArray(patch)) refuse(400, "invalid", "body must be an object");
-  const { name, enabled, triggers, instructions, model, effort, buildId } = a;
-  const spec = await checkInput(env, orgId, { name, enabled, triggers, instructions, model, effort, buildId, ...(patch as object) }, id);
+  const { name, enabled, triggers, instructions, model, effort, buildId, dorkId } = a;
+  const spec = await checkInput(env, orgId, { name, enabled, triggers, instructions, model, effort, buildId, dorkId, ...(patch as object) }, id);
+  if (spec.dorkId && spec.dorkId !== a.dorkId) await roomForJob(env, spec.dorkId);
   const now = Date.now();
   try {
     await env.DB.prepare(
-      "update automations set mode = ?, name = ?, enabled = ?, triggers = ?, instructions = ?, model = ?, effort = ?, build_id = ?, sched_from = ?, next_fire_at = ?, updated_at = ? where id = ? and org_id = ?",
+      "update automations set mode = ?, name = ?, enabled = ?, triggers = ?, instructions = ?, model = ?, effort = ?, build_id = ?, dork_id = ?, sched_from = ?, next_fire_at = ?, updated_at = ? where id = ? and org_id = ?",
     )
       .bind(...cols(spec, now), now, id, orgId)
       .run();
@@ -225,6 +251,8 @@ export type By = { id: string; name: string };
 
 export interface RunRequest {
   source: AutomationRunSource;
+  /** A schedule's time zone: a standing job tells its dork the time there. */
+  timezone?: string;
   repo?: string;
   summary: string;
   /** What the agent is told about why it is running, after the instructions. */
@@ -242,20 +270,21 @@ export function messageOf(a: Pick<AutomationRow, "instructions" | "name" | "mode
   return `${a.instructions.trim()}\n\n---\nThis session was started by the automation "${a.name}"${where}. ${r.context}`;
 }
 
-async function trimHistory(env: RuntimeEnv, automationId: string, now: number) {
-  // The newest runs stay, and always the last hour's: the hourly cap counts them.
+async function trimHistory(env: RuntimeEnv, a: Pick<AutomationRow, "id" | "dorkId">, now: number) {
+  // The newest runs stay, and always the last hour's (a standing job's: the last day's): the hourly and daily caps count them.
   await env.DB.prepare(
     "delete from automation_runs where automation_id = ? and created_at <= ? and id not in (select id from automation_runs where automation_id = ? order by created_at desc limit ?)",
   )
-    .bind(automationId, now - CAP_WINDOW_MS, automationId, KEEP_RUNS)
+    .bind(a.id, now - (a.dorkId ? DAY_MS : CAP_WINDOW_MS), a.id, KEEP_RUNS)
     .run();
 }
 
 async function recordRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest, status: AutomationRunStatus, error: string | null, now: number): Promise<string | null> {
   const id = crypto.randomUUID();
   // INSERT OR IGNORE against the unique (automation_id, event_key): a redelivered webhook or a schedule time claimed twice is one run.
+  // A standing job's run links its dork from the start; a session run links the session once it started.
   const res = await env.DB.prepare(
-    "insert or ignore into automation_runs (id, automation_id, source, event_key, summary, url, repo, number, dork_id, run_by, status, error, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, null, ?, ?, ?, ?)",
+    "insert or ignore into automation_runs (id, automation_id, source, event_key, summary, url, repo, number, dork_id, run_by, status, error, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   )
     .bind(
       id,
@@ -266,6 +295,7 @@ async function recordRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest, statu
       r.url ?? null,
       r.repo ?? null,
       r.number ?? null,
+      a.dorkId,
       r.by ? JSON.stringify(r.by) : null,
       status,
       error,
@@ -275,22 +305,33 @@ async function recordRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest, statu
   return res.meta.changes === 1 ? id : null;
 }
 
-/**
- * Starts a session for one run and records it. An event seen before (its key) does nothing; past the hourly cap the run is recorded
- * as skipped; a session that cannot start is recorded as failed with the reason, except Run now, which throws it to the clicker.
- * The run row is written first, so the event key is claimed before the session starts and a concurrent delivery cannot start two.
- */
-export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest, now = Date.now()): Promise<string | null> {
-  if (!isPaidPlan(await planForOrg(env, a.orgId))) return null;
-  if (r.key && (await env.DB.prepare("select 1 as x from automation_runs where automation_id = ? and event_key = ?").bind(a.id, r.key).first())) return null;
+/** Why an automatic run is skipped: the automation's hourly cap, or a standing job's dork woken too often today. Null: it may run. */
+async function overCap(env: RuntimeEnv, a: AutomationRow, now: number): Promise<string | null> {
   const lastHour =
     (
       await env.DB.prepare("select count(*) as n from automation_runs where automation_id = ? and status = 'started' and created_at > ?")
         .bind(a.id, now - CAP_WINDOW_MS)
         .first<{ n: number }>()
     )?.n ?? 0;
+  if (lastHour >= MAX_RUNS_PER_HOUR) return `It already ran ${lastHour} times in the last hour.`;
+  const wakes = a.dorkId ? await jobWakes(env, a.dorkId, now) : 0;
+  if (wakes >= MAX_JOB_WAKES_PER_DAY) return `Its dork was already woken ${wakes} times by jobs in the last 24 hours, the most allowed.`;
+  return null;
+}
+
+/**
+ * Starts a session for one run and records it. An event seen before (its key) does nothing; past the hourly cap the run is recorded
+ * as skipped; a session that cannot start is recorded as failed with the reason, except Run now, which throws it to the clicker.
+ * The run row is written first, so the event key is claimed before the session starts and a concurrent delivery cannot start two.
+ * A standing job's run wakes its dork instead (standing.ts): past the dork's daily wake cap it is skipped; a dork that is archived
+ * or gone fails the run and pauses the job.
+ */
+export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest, now = Date.now()): Promise<string | null> {
+  if (!isPaidPlan(await planForOrg(env, a.orgId))) return null;
+  if (r.key && (await env.DB.prepare("select 1 as x from automation_runs where automation_id = ? and event_key = ?").bind(a.id, r.key).first())) return null;
+  const capped = r.source === "manual" ? null : await overCap(env, a, now);
   let runId: string | null;
-  if (r.source !== "manual" && lastHour >= MAX_RUNS_PER_HOUR) runId = await recordRun(env, a, r, "skipped", `It already ran ${lastHour} times in the last hour.`, now);
+  if (capped) runId = await recordRun(env, a, r, "skipped", capped, now);
   else {
     runId = await recordRun(env, a, r, "started", null, now);
     if (!runId) return null;
@@ -298,10 +339,12 @@ export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest,
       if (a.system === REFRESH_SYSTEM) {
         // The platform's own work, recorded like any run: each build's copy lands on this run when it ends (src/prodlike/setup.ts).
         await queueRefresh(env, a.orgId, r.by?.id ?? null, runId);
-        await trimHistory(env, a.id, now);
+        await trimHistory(env, a, now);
         await touch(env, a.orgId);
         return runId;
       }
+      // A standing job: its dork gets the instructions as a message, woken if it sleeps (standing.ts).
+      if (a.dorkId) return await runJob(env, a, r, runId, now);
       const branch = r.source === "schedule" || r.source === "manual" ? a.triggers.find((t): t is ScheduleTrigger => t.kind === "schedule" && t.repo === r.repo)?.branch : undefined;
       const { id: dorkId } = await engine(env).startSession(a.orgId, {
         mode: a.mode,
@@ -316,6 +359,7 @@ export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest,
       });
       await env.DB.prepare("update automation_runs set dork_id = ? where id = ?").bind(dorkId, runId).run();
     } catch (e) {
+      if (e instanceof AutomationError) throw e;
       // A refusal (SessionRefused) is written for a person; anything else is ours, said plainly.
       const message = e instanceof SessionRefused ? e.message : e instanceof Error ? e.message : String(e);
       const what = a.system ? "The refresh could not start" : "The session could not start";
@@ -327,7 +371,28 @@ export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest,
       await env.DB.prepare("update automation_runs set status = 'failed', error = ? where id = ?").bind(`${what}: ${message}`, runId).run();
     }
   }
-  await trimHistory(env, a.id, now);
+  await trimHistory(env, a, now);
+  await touch(env, a.orgId);
+  return runId;
+}
+
+/**
+ * A standing job's run, recorded as started: wakes its dork. A dork it cannot reach (archived, deleted) pauses the job and fails the
+ * run with the reason, or, for Run now, refuses it where the owner clicked.
+ */
+async function runJob(env: RuntimeEnv, a: AutomationRow, r: RunRequest, runId: string, now: number): Promise<string> {
+  const refused = await wakeDork(env, a, r, runId, now);
+  if (refused) {
+    await pauseJob(env, a.id, now);
+    const why = `${refused} The job is paused.`;
+    if (r.source === "manual") {
+      await env.DB.prepare("delete from automation_runs where id = ?").bind(runId).run();
+      await touch(env, a.orgId);
+      throw new AutomationError(409, "refused", why);
+    }
+    await env.DB.prepare("update automation_runs set status = 'failed', error = ? where id = ?").bind(why, runId).run();
+  }
+  await trimHistory(env, a, now);
   await touch(env, a.orgId);
   return runId;
 }
@@ -342,7 +407,7 @@ export async function runNow(env: RuntimeEnv, orgId: string, id: string, by: By)
     repo: t.repo,
     summary: `Run by ${by.name}`,
     by,
-    context: t.kind === "schedule" && t.branch ? `${by.name} started this run by hand. Start from the \`${t.branch}\` branch.` : `${by.name} started this run by hand, to try it.`,
+    context: t.kind === "schedule" && t.branch && !a.dorkId ? `${by.name} started this run by hand. Start from the \`${t.branch}\` branch.` : `${by.name} started this run by hand, to try it.`,
   });
   const row = await env.DB.prepare("select * from automation_runs where id = ?").bind(runId).first<Row>();
   return (await runViews(env, orgId, [row!]))[0];
@@ -361,6 +426,7 @@ const clock = (ms: number, tz: string) => new Intl.DateTimeFormat("en-GB", { tim
 
 const scheduleRun = (t: ScheduleTrigger, due: number) => ({
   source: "schedule" as const,
+  timezone: t.timezone,
   repo: t.repo,
   summary: `${scheduleText(t)}${t.branch ? ` on ${t.branch}` : ""}`,
   key: `schedule:${t.repo ?? ""}@${t.branch ?? ""}:${t.every}:${t.day}:${t.time}:${t.timezone}:${due}`,
@@ -449,10 +515,13 @@ async function automationView(env: RuntimeEnv, a: AutomationRow, installed: Set<
           .all<{ repo: string; private: number | null }>()
       ).results
     : [];
-  const { id, orgId: _org, mode: _mode, schedFrom: _from, createdAt, updatedAt, system, ...spec } = a;
+  const { id, orgId: _org, mode: _mode, schedFrom: _from, createdAt, updatedAt, system, dorkId, ...spec } = a;
+  const d = dorkId ? (await engine(env).sessions(a.orgId, [dorkId])).get(dorkId) : undefined;
   return {
     id,
     ...spec,
+    dorkId,
+    dork: d && dorkId ? { id: dorkId, title: d.title, state: d.state, archived: d.archived } : null,
     nextRunAt: nextRunAt(a),
     lastRun: last ? (await runViews(env, a.orgId, [last]))[0] : null,
     recentRuns: recent?.n ?? 0,

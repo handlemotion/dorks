@@ -1,6 +1,7 @@
 // Automations' UI API for cloud orgs: the paths and shapes of apps/server's (handlemotion/dorks docs/automations.md, "UI and
 // API") under the org, /v1/orgs/:orgId/api/*, so @dorks/client and the automations page work unchanged. Members read; owners
-// and admins create, edit, delete and Run now (docs/cloud.md, roles). The org must be on Dorks Teams or Dorks Cloud.
+// and admins create, edit, delete and Run now (docs/cloud.md, roles). The org must be on Dorks Teams or Dorks Cloud. A body's `dorkId`
+// (a session of the org, or null) makes the automation a standing job that wakes that dork (standing.ts).
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { isPaidPlan, planForOrg } from "../entitlements";

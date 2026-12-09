@@ -5,6 +5,7 @@ import {
   type AppErrorCode,
   type AutomationInput,
   type AutomationRunView,
+  type AutomationTarget,
   type AutomationView,
   type CommentAnchor,
   type CommentView,
@@ -366,9 +367,10 @@ export function createApi(config: ApiConfig) {
     // automations (docs/automations.md)
     listAutomations: () => request<AutomationView[]>("GET", "/api/automations"),
     getAutomation: (id: string) => request<AutomationView>("GET", `/api/automations/${enc(id)}`),
-    createAutomation: (input: AutomationInput) => request<{ id: string }>("POST", "/api/automations", input),
+    /** `dorkId`: a standing job, whose runs wake that dork instead of starting sessions (cloud orgs). */
+    createAutomation: (input: AutomationInput & AutomationTarget) => request<{ id: string }>("POST", "/api/automations", input),
     /** Merged over the saved definition: `{enabled}` alone pauses or resumes it. */
-    updateAutomation: (id: string, patch: Partial<AutomationInput>) => request<object>("PATCH", `/api/automations/${enc(id)}`, patch),
+    updateAutomation: (id: string, patch: Partial<AutomationInput & AutomationTarget>) => request<object>("PATCH", `/api/automations/${enc(id)}`, patch),
     deleteAutomation: (id: string) => request<object>("DELETE", `/api/automations/${enc(id)}`),
     listAutomationRuns: (id: string) => request<AutomationRunView[]>("GET", `/api/automations/${enc(id)}/runs`),
     runAutomation: (id: string) => request<AutomationRunView>("POST", `/api/automations/${enc(id)}/runs`),

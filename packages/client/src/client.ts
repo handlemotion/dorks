@@ -1,6 +1,7 @@
 import type {
   AutomationInput,
   AutomationRunView,
+  AutomationTarget,
   AutomationView,
   CommentView,
   DorkMode,
@@ -1221,12 +1222,12 @@ export class DorksClient {
       await this.api.rejectDraft(id, draftId, reason);
       this.invalidateBuild(id);
     },
-    createAutomation: async (input: AutomationInput) => {
+    createAutomation: async (input: AutomationInput & AutomationTarget) => {
       const r = await this.api.createAutomation(input);
       this.invalidateAutomations();
       return r;
     },
-    updateAutomation: async (id: string, patch: Partial<AutomationInput>) => {
+    updateAutomation: async (id: string, patch: Partial<AutomationInput & AutomationTarget>) => {
       await this.api.updateAutomation(id, patch);
       this.invalidateAutomations();
     },

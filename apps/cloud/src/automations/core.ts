@@ -1,6 +1,10 @@
 export {
+  automationDefinition,
   automationInput,
   MAX_AUTOMATIONS,
+  MAX_JOB_WAKES_PER_DAY,
+  MAX_JOBS_PER_DORK,
+  type AutomationDefinition,
   type AutomationRunSource,
   type AutomationRunStatus,
   type AutomationRunView,

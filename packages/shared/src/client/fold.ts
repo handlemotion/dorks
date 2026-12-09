@@ -310,6 +310,8 @@ const HANDLERS: Handlers = {
     else v.blocks.push({ kind: "ship", id: `s${e.seq}`, ship: e.ship, at: e.ts });
   },
   notify(v, e) {
+    // A standing job's notice is a plain line for the owner, not an autonomy digest.
+    if (e.source === "job") return notice(v, e, "info", e.text);
     notice(v, e, "info", e.text, { type: "notify", kinds: e.kinds, prs: e.prs, text: e.text, ...(e.source ? { source: e.source } : {}) });
   },
   crew(v, e) {

@@ -70,6 +70,12 @@ export function previewMethods(
       on.shown?.(r);
       return r;
     },
+    // `job`: the job_* MCP tools (docs/automations.md, "Standing jobs"). The server scopes every call to this dork's own jobs.
+    job: async (params) => {
+      const p = (params ?? {}) as Record<string, unknown>;
+      if (!["list", "create", "update", "delete"].includes(p.action as string)) throw new RpcError("invalid", "unknown job action");
+      return callBackend(t, log, () => t.job(p), true);
+    },
     // `comment`: the comment_* MCP tools. The server checks everything and scopes it to this dork; this only forwards.
     comment: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
