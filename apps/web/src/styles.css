@@ -348,9 +348,49 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
   }
 }
 
+/* DorkFace (components/DorkFace.tsx): while the turn runs, the orb turns slowly so its colours swirl, the eyes read side to side and
+   blink now and then. Only HTML boxes move, by transform, so the orb's grain filter rasterises once and the compositor runs the loops. */
+@keyframes dork-face-swirl {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes dork-face-read {
+  0%,
+  100% {
+    transform: translate(-4%, 1%);
+  }
+  45%,
+  55% {
+    transform: translate(4%, 1%);
+  }
+}
+@keyframes dork-face-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dork-face[data-moving] .dork-face-orb {
+    animation: dork-face-swirl 9s linear infinite;
+  }
+  .dork-face[data-moving] .dork-face-eyes {
+    animation: dork-face-read 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+  .dork-face .dork-face-eye {
+    animation: dork-face-blink 5.2s ease-in-out infinite;
+  }
+}
+
 /* While the window is hidden or another app has focus (lib/inactive.ts), every looping animation holds still: a running one
    costs a rendering update each frame, and nobody is looking. One-shot enter and exit animations still finish. */
-:root[data-inactive] :is(.animate-spin, .animate-pulse, .animate-ping, .animate-bounce, .status-shimmer, .dork-flap, [data-slot='trace-title'], [class*='_infinite']) {
+:root[data-inactive]
+  :is(.animate-spin, .animate-pulse, .animate-ping, .animate-bounce, .status-shimmer, .dork-flap, .dork-face-orb, .dork-face-eyes, .dork-face-eye, [data-slot='trace-title'], [class*='_infinite']) {
   animation-play-state: paused !important;
 }
 

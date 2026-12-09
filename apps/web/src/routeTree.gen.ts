@@ -15,6 +15,7 @@ import { Route as ConnAppRouteImport } from './routes/_conn/_app'
 import { Route as ConnAuthRouteImport } from './routes/_conn/auth'
 import { Route as ConnSettingsRouteImport } from './routes/_conn/settings'
 import { Route as DevChatRouteImport } from './routes/dev.chat'
+import { Route as DevFacesRouteImport } from './routes/dev.faces'
 import { Route as ConnAppAutomationsRouteImport } from './routes/_conn/_app/automations'
 import { Route as ConnAppBuildsRouteImport } from './routes/_conn/_app/builds'
 import { Route as ConnAppCustomizeRouteImport } from './routes/_conn/_app/customize'
@@ -54,6 +55,11 @@ const ConnSettingsRoute = ConnSettingsRouteImport.update({
 const DevChatRoute = DevChatRouteImport.update({
   id: '/dev/chat',
   path: '/dev/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevFacesRoute = DevFacesRouteImport.update({
+  id: '/dev/faces',
+  path: '/dev/faces',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnAppAutomationsRoute = ConnAppAutomationsRouteImport.update({
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof ConnAuthRoute
   '/settings': typeof ConnSettingsRouteWithChildren
   '/dev/chat': typeof DevChatRoute
+  '/dev/faces': typeof DevFacesRoute
   '/automations': typeof ConnAppAutomationsRoute
   '/builds': typeof ConnAppBuildsRoute
   '/customize': typeof ConnAppCustomizeRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof ConnAuthRoute
   '/dev/chat': typeof DevChatRoute
+  '/dev/faces': typeof DevFacesRoute
   '/automations': typeof ConnAppAutomationsRoute
   '/builds': typeof ConnAppBuildsRoute
   '/customize': typeof ConnAppCustomizeRoute
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   '/_conn/auth': typeof ConnAuthRoute
   '/_conn/settings': typeof ConnSettingsRouteWithChildren
   '/dev/chat': typeof DevChatRoute
+  '/dev/faces': typeof DevFacesRoute
   '/_conn/_app/automations': typeof ConnAppAutomationsRoute
   '/_conn/_app/builds': typeof ConnAppBuildsRoute
   '/_conn/_app/customize': typeof ConnAppCustomizeRoute
@@ -180,6 +189,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/settings'
     | '/dev/chat'
+    | '/dev/faces'
     | '/automations'
     | '/builds'
     | '/customize'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/dev/chat'
+    | '/dev/faces'
     | '/automations'
     | '/builds'
     | '/customize'
@@ -217,6 +228,7 @@ export interface FileRouteTypes {
     | '/_conn/auth'
     | '/_conn/settings'
     | '/dev/chat'
+    | '/dev/faces'
     | '/_conn/_app/automations'
     | '/_conn/_app/builds'
     | '/_conn/_app/customize'
@@ -235,6 +247,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ConnRoute: typeof ConnRouteWithChildren
   DevChatRoute: typeof DevChatRoute
+  DevFacesRoute: typeof DevFacesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -279,6 +292,13 @@ declare module '@tanstack/react-router' {
       path: '/dev/chat'
       fullPath: '/dev/chat'
       preLoaderRoute: typeof DevChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/faces': {
+      id: '/dev/faces'
+      path: '/dev/faces'
+      fullPath: '/dev/faces'
+      preLoaderRoute: typeof DevFacesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_conn/_app/automations': {
@@ -429,6 +449,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ConnRoute: ConnRouteWithChildren,
   DevChatRoute: DevChatRoute,
+  DevFacesRoute: DevFacesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -14,7 +14,8 @@ import { ChatRowMenuItems } from './ChatActions'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState, type DorkIconState } from './DorkIcon'
+import { ATTENTION_COLOR, UNREAD_COLOR, dorkIconState, type DorkIconState } from './DorkIcon'
+import { DorkFace } from './DorkFace'
 import { SectionMenuItems } from './DorkSections'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PrIcon, prStatus } from './PrStatus'
@@ -159,9 +160,9 @@ function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
 }
 
 /**
- * A dork's row, 60px, like a conversation in a messages list: its face (DorkAvatar, which is also its status: the DorkIcon in flat
- * colours, moving in grey while it works and its title shimmers, yellow while it waits on the owner, blue while a finished turn is
- * unread, still grey once read, a grey outline asleep), then its name and when it last did something, and under them its last words
+ * A dork's row, 60px, like a conversation in a messages list: its face (DorkAvatar, which is also its status: a DorkFace in its own
+ * colours, reading while it works and its title shimmers, wide-eyed with an amber dot while it waits on the owner, grinning with a blue
+ * dot while a finished turn is unread, smiling once read, eyes closed and grey asleep), then its name and when it last did something, and under them its last words
  * and a pin when pinned. The bottom right shows the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping;
  * hovering them lists the PRs and the checks still running. The row is active (`data-active`, `aria-current`) while its chat is the
  * one in the URL. Hovering the row shows Mark done at its bottom right (with `onArchive`; the PRs move left of it); a right click
@@ -263,7 +264,7 @@ function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: C
       title={title}
       className={`${SIDEBAR_ROW} h-[60px] gap-3`}
     >
-      <DorkAvatar state={iconState} icon={chat.icon} />
+      <DorkAvatar state={iconState} icon={chat.icon} seed={chat.id} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
           <RowText title={chat.title} starter={starter} working={chat.working} />
@@ -279,15 +280,20 @@ function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: C
   )
 }
 
+/** The status dot on a face's upper right: blue while a finished turn is unread, amber while the dork waits on the owner. */
+const STATUS_DOT: Partial<Record<DorkIconState, string>> = { unread: UNREAD_COLOR, attention: ATTENTION_COLOR, asking: ATTENTION_COLOR }
+
 /**
- * A dork's face in the sidebar, which is also its status: a 40px circle holding the dork mark (DorkIcon) in the state's colour, moving
- * while it works, blue while a finished turn is unread, yellow while it waits on the owner, an outline while it sleeps. A nerd's emoji
- * sits on its lower right corner.
+ * A dork's face in the sidebar, which is also its status (DorkFace): its own colours, with an expression for the state, reading while
+ * it works, grinning while a finished turn is unread, wide-eyed while it waits on the owner, eyes closed and grey while it sleeps. A
+ * blue or amber dot on the upper right marks unread and attention. A nerd's emoji sits on its lower right corner.
  */
-export function DorkAvatar({ state, icon }: { state: DorkIconState; icon?: string }) {
+export function DorkAvatar({ state, icon, seed }: { state: DorkIconState; icon?: string; seed?: string }) {
+  const dot = STATUS_DOT[state]
   return (
-    <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06]">
-      <DorkIcon size={22} state={state} label={DORK_ICON_LABEL[state]} />
+    <span className="relative flex size-10 shrink-0 items-center justify-center">
+      <DorkFace state={state} seed={seed} size={40} />
+      {dot && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2 ring-(--app-sidebar-fill)" style={{ backgroundColor: dot }} />}
       {icon && (
         <span aria-hidden className="absolute -right-1 -bottom-1 flex size-[18px] items-center justify-center rounded-full bg-(--app-sidebar-fill) text-[12px] leading-none">
           {icon}
