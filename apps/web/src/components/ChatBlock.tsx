@@ -1074,7 +1074,7 @@ function entryAt(entry: Entry): number | undefined {
 const QUIET_MS = 30 * 60_000
 function TimeDivider({ at }: { at: number }) {
   return (
-    <p role="separator" className="self-center pt-2 text-center text-xs text-muted-foreground select-none" data-testid="time-divider">
+    <p role="separator" className="self-center py-3 text-center text-xs text-muted-foreground select-none" data-testid="time-divider">
       <time dateTime={new Date(at).toISOString()}>{dayStamp(at)}</time>
     </p>
   )

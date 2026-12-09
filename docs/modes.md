@@ -78,9 +78,10 @@ A top-level session's chat reads like a messages app; the work it does is never 
 - **Sessions are its coding chats.** A worker's report is a card in the thread (its name, Working, Done, Needs you or Failed, and the
   start of its report). The card opens that session in the dork's details as a tab of its own, with its full coding transcript and
   composer, the same chat a code session has (`CrewDetails.tsx`, `requestWorker`). A worker opened on its own page keeps its transcript.
-- **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split): Details first (its
-  face, name and what it is for, its sessions, its routines, its model and usage; `DorkProfile.tsx`), Artifacts, each PR a worker opens
-  and each session the owner opens.
+- **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split): a status row on top
+  (the dork's face, name and what it is doing: needs you, sessions working, working, ran into a problem or idle), and its tabs under
+  it: Details first (what it is for, its sessions, its routines, its model and usage, as cards whose rows all share one height;
+  `DorkProfile.tsx`), Artifacts, each PR a worker opens and each session the owner opens.
 - **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`): one to three short messages split by `---`, the result
   first, no narration or closing offers, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
   no promised follow-up without something that will wake it.

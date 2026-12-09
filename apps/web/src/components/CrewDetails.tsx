@@ -12,6 +12,7 @@ import type { Artifact } from './chat-details/types'
 import { useOpenTabs, type TabsConfig } from './chat-details/useOpenTabs'
 import { EmptyState } from './EmptyState'
 import { DorkIcon, dorkIconState } from './DorkIcon'
+import { DorkFace } from './DorkFace'
 import { BAR_BUTTON, PreviewBrowser, type PreviewServer } from './PreviewBrowser'
 import { PrIcon, prStatus } from './PrStatus'
 import { PullRequestPanel, type PullRequestPanelData } from './PullRequestPanel'
@@ -179,8 +180,24 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   return (
     <aside aria-label="Dork details" data-details-panel className="flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
       <Tabs value={tabs.selected} onValueChange={(v) => tabs.select(v as CrewTabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
-        {/* 48px, matching PageHeader and ChatDetails: labels sit on the chat title's 24px line and the bottom hairline meets the chat header's. */}
-        <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-(--details-edge)">
+        {/* Who the dork is and how it is doing, 48px like the chat's top edge; its tabs sit under it, the way a contact's page reads. */}
+        <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-2.5 pr-(--details-edge) pl-(--details-text)">
+          <DorkFace size={28} seed={dork.id} state={dorkIconState(dork.state)} className="shrink-0" />
+          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="truncate text-sm font-medium">{dork.title}</span>
+            <span className="shrink-0 text-xs text-muted-foreground" data-testid="dork-status">
+              {crewStatus(dork, workers)}
+            </span>
+          </span>
+          {onClose && (
+            <Tip label="Hide dork details">
+              <Button variant="ghost" size="icon-sm" className={`shrink-0 ${BAR_BUTTON} size-7!`} aria-label="Hide dork details" onClick={onClose}>
+                <PanelLeftIcon className="rotate-180" />
+              </Button>
+            </Tip>
+          )}
+        </div>
+        <div className="flex min-w-0 shrink-0 items-center border-b border-border px-(--details-edge) pb-2">
           <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
             {tabs.keys.map((key) => {
               const { icon, text, title } = label(key)
@@ -196,13 +213,6 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
               </Button>
             </Tip>
           </TabsList>
-          {onClose && (
-            <Tip label="Hide dork details">
-              <Button variant="ghost" size="icon-sm" className={`ml-auto shrink-0 ${BAR_BUTTON} size-7!`} aria-label="Hide dork details" onClick={onClose}>
-                <PanelLeftIcon className="rotate-180" />
-              </Button>
-            </Tip>
-          )}
         </div>
         {tabs.keys.map((key) => (
           <TabsContent key={key} value={key} className="flex min-h-0 flex-col">
@@ -212,6 +222,15 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
       </Tabs>
     </aside>
   )
+}
+
+/** The status row's words: what needs the owner, else how many of its sessions are working, else what the dork itself is doing. */
+function crewStatus(dork: DorkView, workers: Worker[]): string {
+  if (dork.needsAttention || workers.some((w) => w.needsAttention)) return 'Needs you'
+  const working = workers.filter((w) => w.state === 'working' || w.state === 'creating').length
+  if (working) return `${working} ${working === 1 ? 'session' : 'sessions'} working`
+  if (dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking') return 'Working'
+  return dork.state === 'error' ? 'Ran into a problem' : 'Idle'
 }
 
 const ATTENTION_LABEL: Partial<Record<NonNullable<Worker['attention']>['kind'], string>> = { input: 'Secure input', computer: 'Computer access' }
