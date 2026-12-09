@@ -2,8 +2,8 @@ import { useId, type CSSProperties } from 'react'
 import { DORK_ICON_LABEL, type DorkIconState } from './DorkIcon'
 
 /**
- * A dork's face: a soft glowing orb in grainy gradient colours with a face drawn in clean lines (round glasses, big eyes, a wide
- * smile). The orb's colours are the dork's own, picked from its id, so the same dork keeps the same face. Its expression is its status:
+ * A dork's face: a soft glowing orb in grainy gradient colours with a face drawn in clean lines (big round glasses, big eyes, a
+ * wide smile tucked under them), white on a dark enough orb. The orb's colours are the dork's own, picked from its id, so the same dork keeps the same face. Its expression is its status:
  * - `working`: focused, the eyes reading side to side while the orb's colours slowly swirl.
  * - `asking` and `attention`: wide eyes and an open "o", with the amber status dot (moving while the turn still runs).
  * - `unread`: a wide open grin, with the blue status dot.
@@ -68,8 +68,24 @@ function palette(seed: string | undefined): Palette {
   return PALETTES[facePalette(seed)]!
 }
 
-const INK = '#140f22'
+/** Lines are near-black, or white on an orb dark enough to hold white at 3:1 (WCAG's ratio for graphics). */
+const DARK_INK = '#140f22'
+const LIGHT_INK = '#ffffff'
 const STROKE = 3.4
+
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+
+/** The face's line colour: white where the orb's middle (its base and crown) is dark enough, else near-black. */
+function ink(p: Palette) {
+  const l = Math.max(luminance(p.base), luminance(p.top))
+  return 1.05 / (l + 0.05) >= 3 ? LIGHT_INK : DARK_INK
+}
 
 type Expression = { eyes: 'open' | 'wide' | 'closed'; mouth: 'smile' | 'grin' | 'focus' | 'o' | 'calm' | 'frown' }
 
@@ -86,50 +102,78 @@ const EXPRESSION: Record<DorkIconState, Expression> = {
 /** The states whose face moves: the agent's turn is running. */
 const MOVING: ReadonlySet<DorkIconState> = new Set(['working', 'asking'])
 
-/** Lens centres, in the 100-unit box. */
-const LENS_Y = 44
-const LENS_X = [33, 67] as const
-const LENS_R = 14
+/** How the face sits on the orb, in the 100-unit box. */
+type Layout = {
+  /** Eye centres and size (an open eye's width and height). */
+  eyeX: readonly [number, number]
+  eyeY: number
+  eye: readonly [number, number]
+  /** Round lenses around the eyes, or none. */
+  lens?: number
+  /** The smile's corners (their height and half the width between them) and how deep it dips. */
+  mouthY: number
+  mouthW: number
+  mouthD: number
+}
 
-function Mouth({ kind }: { kind: Expression['mouth'] }) {
-  const line = { fill: 'none', stroke: INK, strokeWidth: STROKE, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+export type FaceLook = 'big-glasses' | 'no-glasses' | 'glasses'
+
+const LAYOUT: Record<FaceLook, Layout> = {
+  // Big round glasses filling the upper face, the smile tucked right under them, wrapping from lens to lens.
+  'big-glasses': { eyeX: [30, 70], eyeY: 43, eye: [11, 15], lens: 18, mouthY: 63, mouthW: 22, mouthD: 12 },
+  // Just big eyes, the smile close beneath them.
+  'no-glasses': { eyeX: [36, 64], eyeY: 42, eye: [12, 17], mouthY: 57, mouthW: 17, mouthD: 11 },
+  // The first take: smaller glasses, the smile lower.
+  glasses: { eyeX: [33, 67], eyeY: 45, eye: [9, 13], lens: 14, mouthY: 66, mouthW: 21, mouthD: 10 },
+}
+
+export const DEFAULT_LOOK: FaceLook = 'big-glasses'
+
+function Mouth({ kind, l, color }: { kind: Expression['mouth']; l: Layout; color: string }) {
+  const line = { fill: 'none', stroke: color, strokeWidth: STROKE, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+  const y = l.mouthY
+  const arc = (w: number, d: number, dy = 0) => `M${50 - w} ${y + dy} Q50 ${y + dy + 2 * d} ${50 + w} ${y + dy}`
   switch (kind) {
     case 'smile':
-      return <path d="M29 66 Q50 86 71 66" {...line} />
-    case 'grin':
-      return <path d="M28 65 Q50 68 72 65 Q69 88 50 88 Q31 88 28 65 Z" fill={INK} stroke={INK} strokeWidth={STROKE} strokeLinejoin="round" />
+      return <path d={arc(l.mouthW, l.mouthD)} {...line} />
+    case 'grin': {
+      const [a, b, d] = [50 - l.mouthW, 50 + l.mouthW, l.mouthD * 1.7]
+      return <path d={`M${a} ${y} Q50 ${y + 3} ${b} ${y} C${b - 2} ${y + d} ${a + 2} ${y + d} ${a} ${y} Z`} fill={DARK_INK} stroke={color} strokeWidth={STROKE} strokeLinejoin="round" />
+    }
     case 'focus':
-      return <path d="M40 72 Q50 78 60 72" {...line} />
+      return <path d={arc(l.mouthW * 0.45, l.mouthD * 0.45, 3)} {...line} />
     case 'o':
-      return <ellipse cx="50" cy="74" rx="4.8" ry="6" {...line} />
+      return <ellipse cx="50" cy={y + l.mouthD * 0.6} rx="4.8" ry="6" {...line} />
     case 'calm':
-      return <path d="M43 72 Q50 76 57 72" {...line} />
+      return <path d={arc(l.mouthW * 0.35, l.mouthD * 0.3, 4)} {...line} />
     case 'frown':
-      return <path d="M37 77 Q50 67 63 77" {...line} />
+      return <path d={`M${50 - l.mouthW * 0.6} ${y + l.mouthD} Q50 ${y - l.mouthD * 0.2} ${50 + l.mouthW * 0.6} ${y + l.mouthD}`} {...line} />
   }
 }
 
-/** Big oval eyes behind the lenses, as HTML boxes so blinking and reading move by transform only. */
-function Eyes({ wide, blinkDelay }: { wide: boolean; blinkDelay: number }) {
-  const w = wide ? 11 : 9
-  const h = wide ? 15 : 13
+/** Big oval eyes, as HTML boxes so blinking and reading move by transform only. */
+function Eyes({ l, wide, blinkDelay, color }: { l: Layout; wide: boolean; blinkDelay: number; color: string }) {
+  const [w, h] = wide ? [l.eye[0] * 1.2, l.eye[1] * 1.15] : l.eye
   return (
     <span aria-hidden className="dork-face-eyes absolute inset-0">
-      {LENS_X.map((x) => (
+      {l.eyeX.map((x) => (
         <span
           key={x}
           className="dork-face-eye absolute rounded-full"
-          style={{ left: `${x - w / 2}%`, top: `${LENS_Y + 1 - h / 2}%`, width: `${w}%`, height: `${h}%`, backgroundColor: INK, animationDelay: `-${blinkDelay}ms` }}
+          style={{ left: `${x - w / 2}%`, top: `${l.eyeY - h / 2}%`, width: `${w}%`, height: `${h}%`, backgroundColor: color, animationDelay: `-${blinkDelay}ms` }}
         />
       ))}
     </span>
   )
 }
 
-export function DorkFace({ state, seed, size = 40, className }: { state: DorkIconState; seed?: string; size?: number; className?: string }) {
+export function DorkFace({ state, seed, size = 40, look = DEFAULT_LOOK, className }: { state: DorkIconState; seed?: string; size?: number; look?: FaceLook; className?: string }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const p = state === 'error' ? ERROR : palette(seed)
   const face = EXPRESSION[state]
+  const l = LAYOUT[look]
+  // Asleep, the orb fades to grey, so its lines stay dark.
+  const color = state === 'asleep' ? DARK_INK : ink(p)
   const moving = MOVING.has(state)
   // Grain about one device pixel across at any size: the noise's frequency is in the 100-unit box's units.
   const grain = Math.min(0.95, (0.85 * size) / 100)
@@ -194,16 +238,20 @@ export function DorkFace({ state, seed, size = 40, className }: { state: DorkIco
         </svg>
       </span>
       {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
-      {face.eyes !== 'closed' && <Eyes wide={face.eyes === 'wide'} blinkDelay={hash(seed) % 5200} />}
+      {face.eyes !== 'closed' && <Eyes l={l} wide={face.eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
       <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
-        <g fill="none" stroke={INK} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
-          {LENS_X.map((x) => (
-            <circle key={x} cx={x} cy={LENS_Y} r={LENS_R} />
-          ))}
-          <path d={`M${LENS_X[0] + LENS_R} ${LENS_Y - 1} Q50 ${LENS_Y - 5} ${LENS_X[1] - LENS_R} ${LENS_Y - 1}`} />
-          {face.eyes === 'closed' && LENS_X.map((x) => <path key={x} d={`M${x - 6} ${LENS_Y + 1} Q${x} ${LENS_Y + 6} ${x + 6} ${LENS_Y + 1}`} />)}
+        <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
+          {l.lens !== undefined && (
+            <>
+              {l.eyeX.map((x) => (
+                <circle key={x} cx={x} cy={l.eyeY - 1} r={l.lens} />
+              ))}
+              <path d={`M${l.eyeX[0] + l.lens} ${l.eyeY - 2} Q50 ${l.eyeY - 6} ${l.eyeX[1] - l.lens} ${l.eyeY - 2}`} />
+            </>
+          )}
+          {face.eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
         </g>
-        <Mouth kind={face.mouth} />
+        <Mouth kind={face.mouth} l={l} color={color} />
       </svg>
     </span>
   )
