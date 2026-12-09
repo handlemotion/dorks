@@ -59,7 +59,7 @@ beforeEach(() => {
   db.exec(migration("0059_standing_jobs.sql"));
   db.exec(migration("0060_job_wakes.sql"));
   db.exec(
-    "create table runtime_sessions (id text primary key, org_id text not null, title text not null, state text not null, archived integer not null default 0, deleting integer not null default 0, branch text)",
+    "create table runtime_sessions (id text primary key, org_id text not null, title text not null, state text not null, archived integer not null default 0, deleting integer not null default 0, branch text, repo text)",
   );
   session("d1");
   session("d2");
@@ -321,8 +321,8 @@ test("jobs the owner set up are listed as theirs and read-only to the dork; the 
 });
 
 test("a pull request on the job's own dork's branch never wakes it, even before its first run", async () => {
-  db.prepare("update runtime_sessions set branch = 'dork/fix-login' where id = 'd1'").run();
-  db.prepare("update runtime_sessions set branch = 'dork/other' where id = 'd2'").run();
+  db.prepare("update runtime_sessions set branch = 'dork/fix-login', repo = 'Acme/App' where id = 'd1'").run();
+  db.prepare("update runtime_sessions set branch = 'dork/other', repo = 'acme/app' where id = 'd2'").run();
   const t = { kind: "github" as const, event: "pr_opened" as const, repo: "acme/app", authors: [] as string[] };
   const id = await createAutomation(env as never, ORG, job({ triggers: [t] }));
   const a = (await getAutomation(env as never, ORG, id))!;
@@ -330,4 +330,8 @@ test("a pull request on the job's own dork's branch never wakes it, even before 
   assert.equal(await matches(env as never, a, t, pr("dork/fix-login")), false, "its own dork's branch");
   assert.equal(await matches(env as never, a, t, pr("dork/other")), true, "another dork's branch wakes it");
   assert.equal(await matches(env as never, a, t, pr("feature")), true);
+  // The same branch name in another repository is not its dork's work.
+  const other = { ...t, repo: "acme/web" };
+  const b = (await getAutomation(env as never, ORG, await createAutomation(env as never, ORG, job({ name: "Web", triggers: [other] }))))!;
+  assert.equal(await matches(env as never, b, other, { ...pr("dork/fix-login"), repo: "acme/web", key: "k-web" }), true, "its branch name in another repo");
 });

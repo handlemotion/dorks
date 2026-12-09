@@ -90,10 +90,15 @@ export function runRequest(e: RepoEvent): RunRequest {
   };
 }
 
-/** Whether `head` is the branch of a session this automation started or woke, or of the dork a standing job wakes. */
-const ownBranch = async (env: GithubAppEnv, a: AutomationRow, head: string) =>
-  !!(await env.DB.prepare("select 1 as x from runtime_sessions s where s.branch = ? and (s.id = ? or s.id in (select r.dork_id from automation_runs r where r.automation_id = ?)) limit 1")
-    .bind(head, a.dorkId ?? "", a.id)
+/**
+ * Whether `head` in `repo` (lower case) is the branch of a session this automation started or woke, or of the dork a standing job
+ * wakes. The same branch name in another repository is someone else's work.
+ */
+const ownBranch = async (env: GithubAppEnv, a: AutomationRow, repo: string, head: string) =>
+  !!(await env.DB.prepare(
+    "select 1 as x from runtime_sessions s where s.branch = ? and lower(s.repo) = ? and (s.id = ? or s.id in (select r.dork_id from automation_runs r where r.automation_id = ?)) limit 1",
+  )
+    .bind(head, repo, a.dorkId ?? "", a.id)
     .first());
 
 /** Whether an event starts a run of this trigger (docs/automations.md, "Guards"); when not, nothing is recorded. */
@@ -111,7 +116,7 @@ export async function matches(env: GithubAppEnv, a: AutomationRow, t: GithubTrig
     if (personal?.login.toLowerCase() === e.author.toLowerCase()) return false;
   }
   // A pull request on a branch one of this automation's own sessions works on, or a standing job's own dork (even before its first run).
-  if (e.head && (await ownBranch(env, a, e.head))) return false;
+  if (e.head && (await ownBranch(env, a, e.repo, e.head))) return false;
   // A push to a PR this automation ran on a moment ago, or whose session still works: most likely its own session pushing.
   if (
     e.event === "pr_pushed" &&
