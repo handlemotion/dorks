@@ -14,6 +14,7 @@ import type {
   WorkspaceRoot,
   WorkspaceTree,
   WorkingChanges,
+  VaultItemView,
 } from "@dorks/shared";
 import { EventsFeed } from "./events.ts";
 import { createApi, ApiError, type ApiConfig, type DesktopOptions, type NewComment } from "./http.ts";
@@ -54,6 +55,9 @@ import type {
   CloudInvitation,
   InputAnswer,
   MergeAnswer,
+  VaultAnswer,
+  VaultItemInput,
+  VaultItemPatch,
 } from "./types.ts";
 
 export interface ClientConfig extends ApiConfig {
@@ -416,6 +420,7 @@ export class DorksClient {
         this.invalidate("github-repos");
         this.invalidate("sentry-projects");
         this.invalidate("secrets");
+        this.invalidate("vault");
         this.invalidate("mcp-servers");
         this.invalidate("skills");
         this.invalidate("local-access");
@@ -556,6 +561,11 @@ export class DorksClient {
 
   secretNames() {
     return this.query<string[]>("secrets", () => this.api.listSecrets());
+  }
+
+  /** The vault's items the reader sees (docs/vault.md): the org's shared ones and their own personal ones, never a value. */
+  vault() {
+    return this.query<VaultItemView[]>("vault", async () => (await this.api.listVault()).items);
   }
 
   /** The projects the `sentry` plugin's token sees; `error` says why there are none. Refetched when settings (and plugins) change. */
@@ -1078,7 +1088,29 @@ export class DorksClient {
     /** The owner's answer to an agent's request to use this computer. The transcript shows the outcome. */
     /** The owner's answer to an agent's secure-input request. The transcript shows the outcome, never the values. */
     answerInput: async (dorkId: string, requestId: string, a: InputAnswer) => {
-      await this.api.answerInput(dorkId, requestId, a);
+      const r = await this.api.answerInput(dorkId, requestId, a);
+      if ("save" in a && a.save) this.invalidate("vault");
+      return r;
+    },
+    /** Allow or Deny on an agent's vault card. The transcript shows the outcome, never a value. */
+    decideVault: async (dorkId: string, requestId: string, a: VaultAnswer) => {
+      const r = await this.api.decideVault(dorkId, requestId, a);
+      this.invalidate("vault");
+      return r;
+    },
+    createVaultItem: async (item: VaultItemInput) => {
+      const r = await this.api.createVaultItem(item);
+      this.invalidate("vault");
+      return r;
+    },
+    updateVaultItem: async (itemId: string, patch: VaultItemPatch) => {
+      const r = await this.api.updateVaultItem(itemId, patch);
+      this.invalidate("vault");
+      return r;
+    },
+    deleteVaultItem: async (itemId: string) => {
+      await this.api.deleteVaultItem(itemId);
+      this.invalidate("vault");
     },
     /** The owner's answer to an agent's request to merge. The transcript shows the outcome. */
     decideMerge: async (dorkId: string, requestId: string, a: MergeAnswer) => this.api.decideMerge(dorkId, requestId, a),

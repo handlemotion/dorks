@@ -33,12 +33,12 @@ inputsApi.get(P, session, member, async (c) => {
   return c.json({ inputs: await pendingInputs(renv(c), s.id), canAnswer: await canAnswerInput(renv(c), s, c.get("userId")) });
 });
 
-/** {values: {field: value}} or {dismiss: true}. */
+/** {values: {field: value}, save?: {scope, title?}} or {dismiss: true}. */
 inputsApi.post(`${P}/:requestId`, session, member, async (c) => {
   const s = await sessionOf(c);
   if (!s) return fail(404, "not_found", "No such session");
   if (!(await canAnswerInput(renv(c), s, c.get("userId")))) return fail(403, "forbidden", "Only who started this session, or an owner or admin of the team, can answer");
-  const body = (await c.req.json().catch(() => ({}))) as { values?: unknown; dismiss?: unknown };
+  const body = (await c.req.json().catch(() => ({}))) as { values?: unknown; dismiss?: unknown; save?: unknown };
   try {
     return c.json(await answerInput(renv(c), s, c.req.param("requestId")!, body, c.get("userId")));
   } catch (e) {

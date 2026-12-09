@@ -35,6 +35,7 @@ import { cleanAgentCommands, cleanAgentModels } from "./sessionChoices";
 import { cleanModels as cleanCodexModels } from "./codexAuth.ts";
 import { InputError, inputOp } from "./inputs";
 import { LocalError, localOp } from "./local";
+import { VaultError, vaultOp } from "./vault";
 import { GithubOpError, sessionGithub, subscribePr, unsubscribePr } from "./github";
 import { GithubAppError } from "../github/app";
 import { buildOp } from "./buildAgent";
@@ -434,6 +435,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
   const args = (json<{ args?: unknown }>(c)?.args ?? {}) as Record<string, unknown>;
   try {
     if (op === "input") return c.json({ result: await inputOp(env, s, args) });
+    // The agent's vault_* tools (src/runtime/vault.ts): list without asking; use, save and delete through an Allow / Deny card.
+    if (op === "vault") return c.json({ result: await vaultOp(env, s, args) });
     // The agent's local_run / local_read: the session starter's own computer, through its relay (src/runtime/local.ts).
     if (op === "local") return c.json({ result: await localOp(env, s, args) });
     if (op === "gh_token") {
@@ -478,7 +481,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof CodexError) return fail(e.status, e.code, e.message);
     if (e instanceof BuildError) return fail(e.status, e.code, e.message);
     if (e instanceof OAuthError) return fail({ not_found: 404, invalid: 400, failed: 502, not_configured: 409 }[e.code], e.code, e.message);
-    if (e instanceof InputError || e instanceof LocalError) return fail(e.status, e.code, e.message);
+    if (e instanceof InputError || e instanceof LocalError || e instanceof VaultError) return fail(e.status, e.code, e.message);
     if (e instanceof GithubOpError) return fail(409, "conflict", e.message);
     if (e instanceof GithubAppError) return fail(412, "onboarding_incomplete", e.message);
     if (e instanceof CommentError) return fail(e.status, e.code, e.message);

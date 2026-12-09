@@ -1,6 +1,7 @@
 import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
 import type { InputField } from "../inputs.ts";
+import type { VaultAction, VaultRequestItem } from "../vault.ts";
 import { parseQuestionReply, QUESTION_TOOL, questionTranscript, type Question, type QuestionResponse } from "../questions.ts";
 import type { ShipView } from "../ship.ts";
 import type { ChatRun, VerificationRun } from "../builds.ts";
@@ -119,6 +120,21 @@ export type Block =
       status: "pending" | "provided" | "dismissed" | "expired";
       /** The fields the owner filled in. */
       names?: string[];
+      at: number;
+    }
+  /** The agent asked to use, save or delete vault items (docs/vault.md): Allow / Deny, every time. Never holds a value. */
+  | {
+      kind: "vault";
+      id: string;
+      requestId: string;
+      action: VaultAction;
+      items: VaultRequestItem[];
+      reason?: string;
+      status: "pending" | "allowed" | "denied" | "expired" | "failed";
+      /** The references an allowed use gave the session. */
+      refs?: string[];
+      /** Why an allowed request could not be done. */
+      failure?: string;
       at: number;
     }
   | { kind: "question"; id: string; questions: Question[]; status: "pending" | "answered" | "skipped" | "replied"; response?: string; at: number }
@@ -378,6 +394,14 @@ const HANDLERS: Handlers = {
     const i = findLast(v.blocks, (b) => b.kind === "input" && b.requestId === e.requestId);
     if (i < 0) return;
     v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "input" }>), status: e.status, names: e.names };
+  },
+  vault_request(v, e) {
+    v.blocks.push({ kind: "vault", id: `v${e.seq}`, requestId: e.requestId, action: e.action, items: e.items, reason: e.reason, status: "pending", at: e.ts });
+  },
+  vault_decision(v, e) {
+    const i = findLast(v.blocks, (b) => b.kind === "vault" && b.requestId === e.requestId);
+    if (i < 0) return;
+    v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "vault" }>), status: e.status, refs: e.refs, failure: e.reason };
   },
   rate_limited(v, e) {
     v.rateLimitedUntil = e.resetsAt ?? null;

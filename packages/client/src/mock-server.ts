@@ -20,7 +20,12 @@ import type {
   ShipView,
   SkillCandidate,
   SkillView,
+  VaultField,
+  VaultItemView,
+  VaultKind,
+  VaultScope,
 } from "@dorks/shared";
+import { freeVaultName, inputSaveChoice, VAULT_TEMPLATES, vaultKind, vaultNameFrom, vaultRefs, vaultScope } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
@@ -402,6 +407,36 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const inputWaiting = new Map<string, { dorkId: string; names: string[]; answer: (names: string[] | null) => void }>();
   const localWaiting = new Map<string, { dorkId: string; answer: (allowed: "session" | "always" | null) => void }>();
   const mergeWaiting = new Map<string, string>(); // request id -> dork id
+  /** The vault (docs/vault.md): items as the API shows them (no values: the mock keeps none) and agents' requests waiting for Allow / Deny. */
+  const vaultItems = new Map<string, VaultItemView>();
+  const vaultWaiting = new Map<string, { dorkId: string; items: VaultItemView[]; answer: (refs: string[] | null) => void }>();
+  const addVaultItem = (scope: VaultScope, kind: VaultKind, title: string, extra: { url?: string | null; fields?: VaultField[]; lastUsedAt?: number | null } = {}) => {
+    const taken = new Set([...vaultItems.values()].filter((i) => i.scope === scope).map((i) => i.name));
+    const name = freeVaultName(vaultNameFrom(title), taken);
+    const fields = extra.fields ?? VAULT_TEMPLATES[kind];
+    const item: VaultItemView = {
+      id: `vault-${randomUUID().slice(0, 8)}`,
+      name,
+      title,
+      kind,
+      scope,
+      url: extra.url ?? null,
+      fields,
+      refs: vaultRefs({ name, kind, fields }),
+      createdBy: "mock-owner",
+      updatedAt: Date.now(),
+      lastUsedAt: extra.lastUsedAt ?? null,
+      canEdit: true,
+    };
+    vaultItems.set(item.id, item);
+    return item;
+  };
+  addVaultItem("personal", "login", "Stripe dashboard", { url: "https://dashboard.stripe.com/login", lastUsedAt: Date.now() - 2 * 3600_000 });
+  addVaultItem("personal", "card", "Personal Amex");
+  addVaultItem("shared", "secret", "OpenAI API key", { lastUsedAt: Date.now() - 26 * 3600_000 });
+  addVaultItem("shared", "login", "Vercel team", { url: "https://vercel.com/login" });
+  addVaultItem("shared", "card", "Company Visa");
+  addVaultItem("shared", "note", "Staging recovery codes");
   const live = new Set<ServerResponse>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const settings: Settings = {
@@ -824,6 +859,28 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     });
   };
 
+  /** The fake agent's `vault_use` (docs/vault.md): asks for the personal Stripe login; `then` continues the turn once answered. */
+  const askVault = (dorkId: string, then: () => void) => {
+    const requestId = `vault-${randomUUID().slice(0, 8)}`;
+    const items = [...vaultItems.values()].filter((i) => i.kind === "login").slice(0, 1);
+    append(dorkId, {
+      type: "vault_request",
+      requestId,
+      action: "use",
+      items: items.map(({ name, title, kind, scope }) => ({ name, title, kind, scope })),
+      reason: "To sign in to the Stripe dashboard and turn on the new payout schedule.",
+    });
+    vaultWaiting.set(requestId, {
+      dorkId,
+      items,
+      answer: (refs) => {
+        vaultWaiting.delete(requestId);
+        append(dorkId, refs ? { type: "vault_decision", requestId, status: "allowed", refs } : { type: "vault_decision", requestId, status: "denied" });
+        then();
+      },
+    });
+  };
+
   /** Each dork's latest turn: a turn stopped for the next one (Send now on a queued message) writes nothing more. */
   const turns = new Map<string, number>();
 
@@ -836,6 +893,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const runTurn = (dorkId: string, prompt: string, localDone = false): void => {
     const d = dorks.get(dorkId);
     if (!d) return;
+    if (!localDone && /\bvault\b/i.test(prompt)) {
+      later(tick, () => askVault(dorkId, () => runTurn(dorkId, prompt, true)));
+      return;
+    }
     if (!localDone && /\b(login|token)\b/i.test(prompt)) {
       later(tick, () => askInput(dorkId, !/\blogin\b/i.test(prompt), () => runTurn(dorkId, prompt, true)));
       return;
@@ -1523,6 +1584,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (merge && c.method === "POST") return decideMerge(c, d, decodeURIComponent(merge[1]!));
     const input = /^inputs\/([^/]+)$/.exec(sub);
     if (input && c.method === "POST") return answerInput(c, d, decodeURIComponent(input[1]!));
+    const vault = /^vault-requests\/([^/]+)$/.exec(sub);
+    if (vault && c.method === "POST") return decideVault(c, d, decodeURIComponent(vault[1]!));
     const queued = /^queue\/([^/]+)(\/send)?$/.exec(sub);
     if (queued) return takeQueued(c, d, decodeURIComponent(queued[1]!), !!queued[2]);
     const cm = /^comments(?:\/([^/]+)(\/replies)?)?$/.exec(sub);
@@ -1630,9 +1693,57 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       const values = (body.values ?? {}) as Record<string, unknown>;
       const names = waiting.names.filter((n) => typeof values[n] === "string" && values[n] !== "");
       if (names.length < waiting.names.length) return fail(res, "invalid", "Fill in every field.");
+      const save = inputSaveChoice.safeParse(body.save);
+      if (save.success) {
+        // "Save to vault" on the form: a login or a secret, as the real server classifies it (vaultFromInput).
+        const kind = names.length > 1 ? "login" : "secret";
+        const item = addVaultItem(save.data.scope, kind, save.data.title ?? (kind === "login" ? "Page login" : "Cloudflare API token"));
+        broadcast({ t: "settings" });
+        waiting.answer(names);
+        return json(res, 200, { saved: item.name });
+      }
       waiting.answer(names);
     }
     return json(res, 200, {});
+  };
+
+  /** `POST /api/dorks/:id/vault-requests/:requestId`: Allow or Deny. Allow gives the session the items' references. */
+  const decideVault = ({ body, res }: Ctx, d: MockDork, requestId: string) => {
+    const waiting = vaultWaiting.get(requestId);
+    if (!waiting || waiting.dorkId !== d.id) return fail(res, "conflict", "This request was already answered.");
+    if (typeof body.allow !== "boolean") return fail(res, "invalid", "allow must be true or false");
+    const refs = waiting.items.flatMap((i) => i.refs);
+    for (const i of waiting.items) if (body.allow) vaultItems.set(i.id, { ...i, lastUsedAt: Date.now() });
+    waiting.answer(body.allow ? refs : null);
+    broadcast({ t: "settings" });
+    return json(res, 200, body.allow ? { status: "allowed", refs } : { status: "denied" });
+  };
+
+  /** `GET/POST /api/vault`, `PATCH/DELETE /api/vault/:id` (docs/vault.md): no value is kept or returned. */
+  const routeVault = ({ method, body, res }: Ctx, id?: string) => {
+    if (!id && method === "GET") return json(res, 200, { items: [...vaultItems.values()].sort((a, b) => a.title.localeCompare(b.title)) });
+    if (!id && method === "POST") {
+      const kind = vaultKind.safeParse(body.kind);
+      const scope = vaultScope.safeParse(body.scope);
+      if (!kind.success || !scope.success || typeof body.title !== "string" || !body.title.trim()) return fail(res, "invalid", "scope, kind and title are required.");
+      const item = addVaultItem(scope.data, kind.data, body.title.trim(), { url: typeof body.url === "string" ? body.url : null });
+      broadcast({ t: "settings" });
+      return json(res, 200, item);
+    }
+    const item = id ? vaultItems.get(id) : undefined;
+    if (!item) return fail(res, "not_found", "No such vault item.");
+    if (method === "PATCH") {
+      const next = { ...item, ...(typeof body.title === "string" && body.title.trim() ? { title: body.title.trim() } : {}), updatedAt: Date.now() };
+      vaultItems.set(item.id, next);
+      broadcast({ t: "settings" });
+      return json(res, 200, next);
+    }
+    if (method === "DELETE") {
+      vaultItems.delete(item.id);
+      broadcast({ t: "settings" });
+      return json(res, 200, {});
+    }
+    return fail(res, "not_found", "No such route.");
   };
 
   /** `POST /api/dorks/:id/merge-requests/:requestId`: Merge or Not now. The mock always merges cleanly. */
@@ -2015,6 +2126,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /** Customize's per-name routes: MCP servers, their OAuth, and skills. */
   const routeCustomize = (c: Ctx, path: string) => {
+    const vm = /^\/api\/vault(?:\/([^/]+))?$/.exec(path);
+    if (vm) return routeVault(c, vm[1] && decodeURIComponent(vm[1]));
     const mo = /^\/api\/mcp-servers\/([^/]+)\/oauth$/.exec(path);
     if (mo) return routeMcpOAuth(c, decodeURIComponent(mo[1]!));
     const sk = /^\/api\/skills\/([^/]+)(\/update)?$/.exec(path);
@@ -2101,7 +2214,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|merge-requests\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);

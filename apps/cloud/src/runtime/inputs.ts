@@ -9,7 +9,7 @@
 // or expires (a note command the Worker sends, src/runtime/chatCards.ts, so the chat shows it before the agent's next wait). A
 // wait returns the input_response as `event` only when that note could not be sent (noted_at null), so it is written once.
 // A request's expiry is a timer (input_expiry:<id>, the minute cron), and is also checked on every read.
-import { inputField, MAX_INPUT_FIELDS, MAX_INPUT_VALUE, secretRef, type InputField } from "@dorks/shared";
+import { inputField, inputSaveChoice, MAX_INPUT_FIELDS, MAX_INPUT_VALUE, secretRef, vaultFromInput, type InputField } from "@dorks/shared";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { can, workspaceRole } from "../teams";
 import type { RuntimeEnv } from "./env";
@@ -17,6 +17,7 @@ import type { SessionRow } from "./lifecycle";
 import { openForOrg, sealForOrg } from "./secrets";
 import { custodyAnswered } from "../prodlike/setup";
 import { sessionCard } from "./chatCards";
+import { saveInputToVault } from "./vault";
 
 export const REQUEST_TTL_MS = 30 * 60_000;
 export const MAX_WAIT_MS = 8_000;
@@ -55,6 +56,9 @@ export class InputError extends Error {
 
 const purpose = (orgId: string, sessionId: string, name: string) => "input|" + orgId + "|" + sessionId + "|" + name;
 const fieldsOf = (r: Row) => JSON.parse(r.fields) as InputField[];
+
+/** Seals a value as one of the session's secure inputs under `name`: how an allowed vault item reaches the bridge (src/runtime/vault.ts). */
+export const sealInput = (env: RuntimeEnv, orgId: string, sessionId: string, name: string, value: string) => sealForOrg(env, orgId, value, purpose(orgId, sessionId, name));
 const row = (env: RuntimeEnv, id: string) => env.DB.prepare("select * from runtime_input_requests where id = ?").bind(id).first<Row>();
 
 /** A pending request past its time is expired, settled on read. */
@@ -262,8 +266,8 @@ function checkValues(fields: InputField[], raw: unknown) {
   return out;
 }
 
-/** The answer: {values} or {dismiss: true}. The caller has checked canAnswerInput. */
-export async function answerInput(env: RuntimeEnv, s: SessionRow, requestId: string, body: { values?: unknown; dismiss?: unknown }, userId: string) {
+/** The answer: {values, save?} or {dismiss: true}. `save` keeps the values in the answerer's or the org's vault too. The caller has checked canAnswerInput. */
+export async function answerInput(env: RuntimeEnv, s: SessionRow, requestId: string, body: { values?: unknown; dismiss?: unknown; save?: unknown }, userId: string) {
   const r = await current(env, await row(env, requestId));
   if (!r || r.session_id !== s.id) throw new InputError("not_found", "This request no longer exists.");
   if (r.status === "expired") throw new InputError("conflict", "This request expired.");
@@ -316,7 +320,32 @@ export async function answerInput(env: RuntimeEnv, s: SessionRow, requestId: str
   // The names as the agent's wait reports them (resultOf: those stored for this request, by name).
   await noteOutcome(env, r, "provided", sealed.map((v) => v.name).sort());
   await publish(env, r);
-  return { status: "provided" as const, names: sealed.map((v) => v.name) };
+  const saved = await saveToVault(env, s, r, values, body.save, userId);
+  return { status: "provided" as const, names: sealed.map((v) => v.name), ...saved };
+}
+
+/**
+ * "Save to vault" on the form: the values just provided become an item in the answerer's personal vault or the org's (kind and fields
+ * from vaultFromInput: never a one-time code). The answer already stands, so a save that fails says so without undoing it.
+ */
+async function saveToVault(env: RuntimeEnv, s: SessionRow, r: Row, values: Map<string, string>, raw: unknown, userId: string): Promise<{ saved?: string; saveError?: string }> {
+  if (raw === undefined || raw === null) return {};
+  const choice = inputSaveChoice.safeParse(raw);
+  if (!choice.success) return { saveError: "save must be {scope: personal | shared}." };
+  const item = vaultFromInput(fieldsOf(r), new Set(values.keys()));
+  if (!item) return {};
+  try {
+    const name = await saveInputToVault(env, s.org_id, userId, choice.data.scope, {
+      title: choice.data.title?.trim() || r.title,
+      kind: item.kind,
+      fields: item.fields.map(({ from: _from, ...f }) => f),
+      values: Object.fromEntries(item.fields.map((f) => [f.key, values.get(f.from)!])),
+    });
+    return { saved: name };
+  } catch (e) {
+    console.error("inputs: could not save to the vault", e instanceof Error ? e.message : e);
+    return { saveError: "The values were provided, but could not be saved to the vault." };
+  }
 }
 
 /** A deleted session's requests and values (the destroy job). */

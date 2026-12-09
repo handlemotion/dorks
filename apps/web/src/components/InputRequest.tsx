@@ -1,6 +1,7 @@
 import { useContext, useId, useState } from 'react'
-import { ArrowUpRightIcon, EyeIcon, EyeOffIcon, KeyRoundIcon, LockIcon, TimerOffIcon, XIcon } from 'lucide-react'
-import type { Block, InputField } from '@dorks/shared'
+import { ArrowUpRightIcon, EyeIcon, EyeOffIcon, KeyRoundIcon, LockIcon, TimerOffIcon, VaultIcon, XIcon } from 'lucide-react'
+import type { Block, InputField, VaultScope } from '@dorks/shared'
+import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@dorks/ui/input-group'
@@ -37,12 +38,15 @@ function InputForm({ block }: { block: InputBlock }) {
   const { actions } = useDorksClient()
   const { run, pending } = usePending()
   const [values, setValues] = useState<Record<string, string>>({})
+  // Where the values are kept besides this session (docs/vault.md): the answerer's personal vault by default. One-time codes never are.
+  const keepable = block.fields.some((f) => f.kind !== 'otp')
+  const [saveTo, setSaveTo] = useState<VaultScope | 'none'>(keepable ? 'personal' : 'none')
   const ready = block.fields.every((f) => f.optional || (values[f.name] ?? '') !== '')
   const submit = () =>
     ctx &&
     void run(async () => {
       const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''))
-      await actions.answerInput(ctx.dorkId, block.requestId, { values: filled })
+      await actions.answerInput(ctx.dorkId, block.requestId, { values: filled, ...(keepable && saveTo !== 'none' ? { save: { scope: saveTo } } : {}) })
       setValues({}) // never hold a value longer than it takes to send it
     })
   const dismiss = () => ctx && void run(() => actions.answerInput(ctx.dorkId, block.requestId, { dismiss: true }))
@@ -66,6 +70,17 @@ function InputForm({ block }: { block: InputBlock }) {
       {block.fields.map((f) => (
         <FieldInput key={f.name} field={f} labelled={block.fields.length > 1} value={values[f.name] ?? ''} disabled={pending || !ctx} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v }))} />
       ))}
+      {ctx && keepable && (
+        <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+          <VaultIcon aria-hidden className="size-4 shrink-0" />
+          <span className="shrink-0">Save to</span>
+          <NativeSelect size="sm" aria-label="Save to vault" data-testid="input-save-to" value={saveTo} disabled={pending} onChange={(e) => setSaveTo(e.target.value as VaultScope | 'none')}>
+            <NativeSelectOption value="personal">My vault</NativeSelectOption>
+            <NativeSelectOption value="shared">Team vault</NativeSelectOption>
+            <NativeSelectOption value="none">Don't save</NativeSelectOption>
+          </NativeSelect>
+        </label>
+      )}
       {ctx && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" type="submit" disabled={pending || !ready}>

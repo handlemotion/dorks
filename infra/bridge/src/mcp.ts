@@ -796,6 +796,126 @@ const TOOLS: Tool[] = [
       return waitInput(sock, args.requestId);
     },
   },
+  // ---- vault_*: the org's vault (docs/vault.md). Listing shows names and kinds; using, saving or deleting an item asks the user every time.
+  {
+    name: "vault_list",
+    title: "List the vault's logins, secrets and cards",
+    description:
+      "List the items in the team's vault that this session may ask for: the team's shared items and the personal items of the user who " +
+      "started this session. Shows each item's name, title, kind (secret, login, card, note), scope (shared or personal), site and the " +
+      "references it gives once allowed, never a value. Check here before asking the user with input_request: a login or key they " +
+      "already saved can be used with vault_use instead.",
+    inputSchema: {
+      type: "object",
+      properties: { kind: { type: "string", enum: ["secret", "login", "card", "note"], description: "Optional: only items of this kind." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      const r = await rpcCall<{ items: VaultItem[] }>(sock, "vault", { action: "list" });
+      const items = (r.items ?? []).filter((i) => !args.kind || i.kind === args.kind);
+      if (!items.length) return args.kind ? `The vault has no ${String(args.kind)} items you can ask for.` : "The vault has no items you can ask for.";
+      return [
+        "Vault items (ask to use them with vault_use; never ask the user to paste them):",
+        ...items.map((i) => `- ${i.scope}:${i.name} — ${i.title} (${i.kind}${i.url ? `, ${i.url}` : ""}) → ${i.refs.map((n) => `{{secret:${n}}}`).join(", ")}`),
+      ].join("\n");
+    },
+  },
+  {
+    name: "vault_use",
+    title: "Ask to use vault items",
+    description:
+      "Ask the user to let this session use items from the team's vault (vault_list names them). They get an Allow / Deny card in " +
+      "the chat; every use is asked, nothing is allowed for later. Waits for the answer (up to 5 minutes, then use vault_wait). Once " +
+      "allowed, use each value as {{secret:NAME}} exactly like a value from input_request: it is filled in as the tool runs and shown as " +
+      "[redacted] in anything you read back. Never try to print, decode or send a value anywhere but where it is meant to go.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          minItems: 1,
+          maxItems: 8,
+          items: { type: "string" },
+          description: "The items, by name (e.g. stripe_login). Write personal:NAME or shared:NAME when both scopes have that name.",
+        },
+        reason: { type: "string", description: "One short sentence the user reads on the card: what you will use them for." },
+      },
+      required: ["items", "reason"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      if (!Array.isArray(args.items) || !args.items.length) throw new ToolError("`items` must name at least one vault item.");
+      if (typeof args.reason !== "string" || !args.reason.trim()) throw new ToolError("`reason` is required: the user reads it on the card.");
+      const r = await rpcCall<VaultResult>(sock, "vault", { action: "use", items: args.items, reason: args.reason });
+      return waitVault(sock, r.requestId, r);
+    },
+  },
+  {
+    name: "vault_save",
+    title: "Ask to save values to the vault",
+    description:
+      "Ask the user to save values this session holds (names from input_request) as an item in the vault, so later sessions can ask " +
+      "for it with vault_use instead of asking the user again. The user allows or denies it on a card. You never see the values: " +
+      'map each field to the name of a value you hold, e.g. kind login with fields {username: "stripe_email", password: "stripe_password"}. ' +
+      "Field keys: secret {value}; login {username, password}; card {holder, number, expiry, cvc}; note {text}. Saving under a name " +
+      "already in that vault replaces that item. Never save a one-time code. The user can also save a form's values themselves.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: 'What the user sees, e.g. "Stripe login".' },
+        kind: { type: "string", enum: ["secret", "login", "card", "note"] },
+        scope: { type: "string", enum: ["personal", "shared"], description: "personal (default): the vault of the user who started this session; shared: the team's." },
+        fields: { type: "object", additionalProperties: { type: "string" }, description: "Field key → the name of a value this session holds." },
+        url: { type: "string", description: "Optional: a login's site, e.g. https://dashboard.stripe.com/login." },
+        name: { type: "string", description: "Optional: the item's name (lowercase, digits, _); derived from the title when left out." },
+      },
+      required: ["title", "kind", "fields"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      const r = await rpcCall<VaultResult>(sock, "vault", { action: "save", title: args.title, kind: args.kind, scope: args.scope, fields: args.fields, url: args.url, name: args.name });
+      return waitVault(sock, r.requestId, r);
+    },
+  },
+  {
+    name: "vault_delete",
+    title: "Ask to delete a vault item",
+    description: "Ask the user to delete one item from the vault (an outdated or revoked login or key). They allow or deny it on a card. Only when they asked for it, or the item is clearly dead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item: { type: "string", description: "The item's name (personal:NAME or shared:NAME when both scopes have it)." },
+        reason: { type: "string", description: "One short sentence the user reads on the card." },
+      },
+      required: ["item", "reason"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: true, openWorldHint: false },
+    async run(args, sock) {
+      const r = await rpcCall<VaultResult>(sock, "vault", { action: "delete", item: args.item, reason: args.reason });
+      return waitVault(sock, r.requestId, r);
+    },
+  },
+  {
+    name: "vault_wait",
+    title: "Keep waiting for the user's answer on a vault card",
+    description:
+      "Keep waiting for a vault_use, vault_save or vault_delete that was still waiting for the user when that call returned. Waits up to 5 more minutes. A request expires 30 minutes after you asked.",
+    inputSchema: {
+      type: "object",
+      properties: { requestId: { type: "string", description: "The request id the earlier call returned." } },
+      required: ["requestId"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      if (typeof args.requestId !== "string" || !args.requestId) throw new ToolError("`requestId` is required.");
+      return waitVault(sock, args.requestId);
+    },
+  },
   // ---- machine_*: the build this session's machine starts from (docs/builds.md). Deferred like every MCP tool, so a session that never
   // touches its machine pays only for these names. The server scopes every call to this dork's own build and never returns a secret.
   {
@@ -1009,6 +1129,47 @@ type LocalResult = {
 };
 
 type InputResult = { requestId: string; status: "pending" | "provided" | "dismissed" | "expired"; names?: string[] };
+
+type VaultItem = { name: string; title: string; kind: string; scope: string; url: string | null; refs: string[] };
+type VaultResult = {
+  requestId: string;
+  action: "use" | "save" | "delete";
+  status: "pending" | "allowed" | "denied" | "expired" | "failed";
+  items: Array<{ name: string; title: string; scope: string }>;
+  refs?: string[];
+  failure?: string;
+};
+
+async function waitVault(sock: string, requestId: string, first?: VaultResult): Promise<string> {
+  const deadline = Date.now() + LOCAL_WAIT_MS;
+  let r = first;
+  while (!r || (r.status === "pending" && Date.now() < deadline)) r = await rpcCall<VaultResult>(sock, "vault", { action: "wait", requestId, waitMs: 8_000 });
+  return describeVault(r);
+}
+
+export function describeVault(r: VaultResult): string {
+  const id = `(request ${r.requestId})`;
+  const what = r.items.map((i) => `${i.title} (${i.scope})`).join(", ");
+  switch (r.status) {
+    case "pending":
+      return `Still waiting for the user ${id}. Call vault_wait with this requestId to keep waiting, or carry on without it. Do not ask again meanwhile.`;
+    case "denied":
+      return `The user denied it ${id}. Do not ask again in this turn: continue without it, or say in your final answer what you need.`;
+    case "expired":
+      return `The user did not answer in time ${id}. Continue without it, or ask in your final answer.`;
+    case "failed":
+      return `The user allowed it, but it could not be done ${id}: ${r.failure ?? "the vault refused it"}`;
+  }
+  if (r.action === "save") return `Saved ${what} to the vault ${id}. Later sessions can ask for it with vault_use.`;
+  if (r.action === "delete") return `Deleted ${what} from the vault ${id}.`;
+  const refs = r.refs ?? [];
+  if (!refs.length) return `The user allowed ${what} ${id}, but those items hold no values.`;
+  return [
+    `The user allowed ${what} ${id}. You cannot read the values; use them by writing these references in a tool's input:`,
+    ...refs.map((n) => `- {{secret:${n}}}`),
+    "In Bash a reference becomes a shell variable: write it bare or in double quotes, not in single quotes.",
+  ].join("\n");
+}
 
 async function waitInput(sock: string, requestId: string, first?: InputResult): Promise<string> {
   const deadline = Date.now() + LOCAL_WAIT_MS;
@@ -1456,7 +1617,7 @@ const err = (id: Id, code: number, message: string) => ({ jsonrpc: "2.0", id, er
 /** What the agent reads about this server before it loads any tool: `instructions` in both eras. */
 const INSTRUCTIONS =
   "Tools for the pull requests you work on in this box, and for showing the user your work. Open PRs ready for review, never as drafts unless the user asked for drafts (mark one ready with `gh pr ready` when the user asks). `gh pr create` subscribes you automatically; subscribed PRs wake you with <dorks-event> turns when CI, reviews, comments or conflicts need you. PRs that depend on each other or touch the same code go in one GitHub stack with `gh stack`, never chained by hand with --base: the stacks skill (skill://stacks/SKILL.md). When a PR is ready, ask the user to merge it with pr_merge_request; merge one yourself (`gh pr merge`) only when the user told you to in the chat. " +
-  "Dorks manages GitHub credentials for sandbox git and gh. On authentication failure, retry with the built-in git or gh once, then report the GitHub connection problem in chat and direct the owner to Dorks settings. Never request a GitHub token or login through input_request. For other services, ask for secrets with input_request and use them as {{secret:NAME}} without reading them. " +
+  "Dorks manages GitHub credentials for sandbox git and gh. On authentication failure, retry with the built-in git or gh once, then report the GitHub connection problem in chat and direct the owner to Dorks settings. Never request a GitHub token or login through input_request. For other services, check the team's vault with vault_list first and ask to use a saved login or key with vault_use (the user allows each use); otherwise ask for secrets with input_request, and use them as {{secret:NAME}} without reading them. " +
   "When the user asks for a preview or you start a web server they should see, open it with preview_show once the port answers, unless service_start already returned an Artifacts URL. Share the returned URL after it opens. If opening it fails, report the error and say the preview is unavailable. " +
   "When you change anything visual, prove it with screenshot_share (a `url` on a stopped service's port starts it, and a `url` on this box opens it as a running preview) and put the image and the preview link it returns in your final answer: an image taken after your last change, never an earlier one. A visual change with no screenshot, or no link to its running preview, is sent back. " +
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +

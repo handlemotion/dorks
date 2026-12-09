@@ -177,6 +177,7 @@ export class FakeTransport implements Transport {
   local = async (_args: Record<string, unknown>) => ({ requestId: "r1", status: "pending" });
   merge = async (_args: Record<string, unknown>) => ({ requestId: "m1", status: "pending" });
   inputValues: Record<string, string> = {};
+  vault = async (args: Record<string, unknown>) => (args.action === "list" ? { items: [] } : { requestId: "v1", action: "use", status: "pending", items: [] });
   input = async (args: Record<string, unknown>) => (args.action === "values" ? { values: this.inputValues } : { requestId: "i1", status: "pending" });
   crewCalls: Record<string, unknown>[] = [];
   crew = async (args: Record<string, unknown>) => (this.crewCalls.push(args), { tool: "dork_send", id: "d1", delivery: "message" });

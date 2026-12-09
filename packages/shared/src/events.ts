@@ -3,6 +3,7 @@ import { z } from "zod";
 import { notifyKind, prRef } from "./autonomy.ts";
 import { appError, type AppError } from "./errors.ts";
 import { inputField } from "./inputs.ts";
+import { vaultAction, vaultRequestItem } from "./vault.ts";
 import { shipView } from "./ship.ts";
 import { chatRun, verificationRun } from "./builds.ts";
 import { draftChanges } from "./buildDiff.ts";
@@ -157,6 +158,17 @@ export const clientEvent = z.discriminatedUnion("type", [
   // event carries a value: `names` are the fields the owner filled in.
   z.object({ ...base, type: z.literal("input_request"), requestId: z.string(), title: z.string(), description: z.string().optional(), fields: z.array(inputField) }),
   z.object({ ...base, type: z.literal("input_response"), requestId: z.string(), status: z.enum(["provided", "dismissed", "expired"]), names: z.array(z.string()).optional() }),
+  // The vault (docs/vault.md): the agent asked to use, save or delete vault items, and the owner's answer. No value in either: `refs`
+  // are the references an allowed use gave the session.
+  z.object({ ...base, type: z.literal("vault_request"), requestId: z.string(), action: vaultAction, items: z.array(vaultRequestItem), reason: z.string().optional() }),
+  z.object({
+    ...base,
+    type: z.literal("vault_decision"),
+    requestId: z.string(),
+    status: z.enum(["allowed", "denied", "expired", "failed"]),
+    refs: z.array(z.string()).optional(),
+    reason: z.string().optional(),
+  }),
   z.object({ ...base, type: z.literal("rate_limited"), resetsAt: z.number().optional() }),
   z.object({ ...base, type: z.literal("agent_exited"), message: z.string() }),
   // `error` is the typed form (absent on events stored before the taxonomy); `message` is always present for display.

@@ -8,7 +8,15 @@ import { Redactor } from "../src/redact";
 const password = `p@ss w'rd $HOME "x"`;
 function setup() {
   const values: Record<string, string> = {};
-  const t = { input: async (a: Record<string, unknown>) => (a.action === "values" ? { values } : { requestId: "i1", status: "provided" }), errorCode: () => undefined };
+  const t = {
+    input: async (a: Record<string, unknown>) => (a.action === "values" ? { values } : { requestId: "i1", status: "provided" }),
+    // The owner allowed a vault item: the Worker made its fields this session's secure inputs.
+    vault: async (a: Record<string, unknown>) => {
+      if (a.action === "use") values.stripe_login_password = "vault-pa55word";
+      return { requestId: "v1", action: a.action, status: "allowed", items: [], refs: ["stripe_login_password"] };
+    },
+    errorCode: () => undefined,
+  };
   const redactor = new Redactor();
   return { values, redactor, inputs: new SecretInputs(t, redactor, () => {}) };
 }
@@ -44,5 +52,17 @@ describe("secure inputs in the bridge", () => {
     expect(out.hookSpecificOutput.updatedToolOutput).toEqual({ ...response, stdout: "[redacted]\n[redacted]\n[redacted]\nok" });
     expect(JSON.stringify(s.inputs.scrubDeep({ message: { content: [{ type: "tool_result", content: `got ${password}` }] } }))).not.toContain("p@ss");
     expect(s.redactor.scrub(password)).toBe("[redacted]");
+  });
+
+  it("fetches an allowed vault item's values at once, so the next tool call can use them and its output never shows them", async () => {
+    const s = setup();
+    await s.inputs.methods.vault!({ action: "use", items: ["stripe_login"], reason: "sign in" });
+    const typed = updated(await s.inputs.preToolUse({ tool_name: "mcp__playwright__browser_type", tool_input: { ref: "e3", text: "{{secret:stripe_login_password}}" } }));
+    expect(typed.updatedInput).toEqual({ ref: "e3", text: "vault-pa55word" });
+    expect(s.inputs.scrub("got vault-pa55word back")).toBe("got [redacted] back");
+  });
+
+  it("refuses a vault action it does not know", async () => {
+    await expect(Promise.resolve().then(() => setup().inputs.methods.vault!({ action: "reveal" }))).rejects.toThrow(/unknown vault action/);
   });
 });

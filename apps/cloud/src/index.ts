@@ -9,6 +9,7 @@ import { consumeJobs } from "./runtime/jobs";
 import type { RuntimeMessage } from "./runtime/jobs";
 import { runtimeRoutes } from "./runtime/routes";
 import { inputsApi } from "./runtime/inputs-api";
+import { vaultApi } from "./runtime/vault-api";
 import { bridgeRoutes } from "./runtime/bridge";
 import { customizeApi } from "./runtime/customize";
 import { appRoutes } from "./runtime/appRoutes";
@@ -105,6 +106,8 @@ app.route("/", realtimeRoutes);
 app.route("/", runtimeRoutes);
 // Secure inputs of cloud sessions (/v1/orgs/:orgId/api/dorks/:id/inputs*).
 app.route("/", inputsApi);
+// The vault (/v1/orgs/:orgId/api/vault*, and the Allow / Deny on an agent's vault card).
+app.route("/", vaultApi);
 // Automations (src/automations): the UI API under /v1/orgs/:orgId/api/automations; the Dorks GitHub App's webhook and install links.
 app.route("/", automationRoutes);
 app.route("/", githubRoutes);
