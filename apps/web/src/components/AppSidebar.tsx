@@ -1,5 +1,5 @@
 import { Children, useEffect, useState, type ReactNode } from 'react'
-import { useLinkProps, useLocation, useNavigate } from '@tanstack/react-router'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import { ChevronRightIcon, PlusIcon } from 'lucide-react'
 import type { DorkState } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
@@ -15,6 +15,7 @@ import { AccountMenu } from './AccountMenu'
 import { PeopleMenuHost } from './ChatPeople'
 import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
 import { askSection, SectionDialogHost } from './DorkSections'
+import { openNewDork } from './NewDorkDialog'
 import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
 import { SIDEBAR_ICON_BUTTON, SIDEBAR_SECTION } from './sidebarChrome'
 import { useCloudPlace, useIsTeamOrg } from './CloudPlace'
@@ -24,6 +25,14 @@ import { SidebarShell } from './SidebarShell'
 import { openContextMenu, type ContextMenuItem } from '../lib/contextMenu'
 
 const PR_NUMBER = /\/pull\/(\d+)/
+
+/** A dork's last words as a messages list shows them: the last of the messages its reply split into (a line of `---` splits them). */
+const lastMessage = (text?: string) =>
+  text
+    ?.split(/^\s*---\s*$|\s---\s/m)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .at(-1) || undefined
 
 /** The session's pull requests; from an older server, which only names its latest, that one alone. */
 function prsOf(d: { prs?: ChatPr[]; prUrl?: string; prState?: PrState }): ChatPr[] {
@@ -49,7 +58,7 @@ export function AppSidebar() {
     .map((d) => ({
       id: d.id,
       title: d.title,
-      preview: d.statusNote || d.preview || undefined,
+      preview: d.statusNote || lastMessage(d.preview),
       at: d.lastActivityAt,
       repo: d.repo,
       buildId: d.buildId,
@@ -112,48 +121,31 @@ function useCollapsed() {
   return [collapsed, toggle] as const
 }
 
-type NewSearch = { mode?: 'nerd' }
-
-/** A fresh link to a new dork (or nerd); a fresh state on every click lets the same page visit focus the composer again. */
-function useNewDorkLink(search: NewSearch) {
-  const { isMobile, setOpenMobile } = useSidebar()
-  return useLinkProps({
-    to: '/dorks',
-    search,
-    onClick: () => {
-      if (isMobile) setOpenMobile(false)
-    },
-    state: (prev) => ({ ...prev, visit: Date.now() }),
-  })
-}
-
 /**
- * The title bar's +, after back and forward: a new dork. Its right click also offers New nerd (a dork that plans and runs other dorks,
- * docs/crew.md). It shows as current while the new-dork page is open.
+ * The title bar's +, after back and forward: New dork, a dialog that asks its name and what it is for and starts it (NewDorkDialog).
+ * Its right click also offers a coding session, the full form with a repository, build and model.
  */
-function NewDorkButton({ active }: { active: boolean }) {
-  const dork = useNewDorkLink({})
+function NewDorkButton() {
   const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
-  const start = (search: NewSearch) => () => {
-    if (isMobile) setOpenMobile(false)
-    void navigate({ to: '/dorks', search, state: (prev) => ({ ...prev, visit: Date.now() }) })
-  }
+  const close = () => isMobile && setOpenMobile(false)
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      nativeButton={false}
-      render={<a {...dork} aria-current={active ? 'page' : undefined} />}
+      onClick={() => {
+        close()
+        openNewDork()
+      }}
       onContextMenu={(event: React.MouseEvent) =>
         openContextMenu(event, [
-          { label: 'New dork', onSelect: start({}) },
-          { label: 'New nerd', onSelect: start({ mode: 'nerd' }) },
+          { label: 'New dork…', onSelect: () => (close(), openNewDork()) },
+          { label: 'New coding session', onSelect: () => (close(), void navigate({ to: '/dorks', search: { mode: 'code' }, state: (prev) => ({ ...prev, visit: Date.now() }) })) },
         ])
       }
-      className={cn(SIDEBAR_ICON_BUTTON, 'aria-[current=page]:bg-foreground/[0.05] aria-[current=page]:text-foreground')}
+      className={SIDEBAR_ICON_BUTTON}
       aria-label="New dork"
-      title="New dork (right-click for a nerd)"
+      title="New dork (right-click for a coding session)"
     >
       <PlusIcon />
     </Button>
@@ -200,7 +192,7 @@ export function AppSidebarView({
   /** The org switcher (OrgSwitcher); a static Personal row without one (demos). */
   switcher?: ReactNode
 }) {
-  const { pathname, search } = useLocation()
+  const { search } = useLocation()
   const dork = (search as { dork?: unknown }).dork
   const selected = typeof dork === 'string' ? dork : undefined
   // A worker open full screen keeps its dork highlighted: workers have no rows of their own.
@@ -209,7 +201,7 @@ export function AppSidebarView({
   return (
     <SidebarLayoutContext.Provider value={layout}>
       <SidebarShell
-        actions={<NewDorkButton active={pathname === '/dorks' && !activeId} />}
+        actions={<NewDorkButton />}
         footer={
           <>
             {usage}
@@ -245,7 +237,7 @@ function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]
         ...own,
         'separator',
         { label: 'New section…', onSelect: () => askSection({ kind: 'new' }) },
-        { label: 'New nerd', onSelect: () => void navigate({ to: '/dorks', search: { mode: 'nerd' }, state: (prev) => ({ ...prev, visit: Date.now() }) }) },
+        { label: 'New dork…', onSelect: () => openNewDork() },
         'separator',
         { label: 'All dorks', onSelect: () => go('') },
         { label: 'Archived dorks', onSelect: () => go('archived') },

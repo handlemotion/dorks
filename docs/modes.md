@@ -44,9 +44,11 @@ it to prefer the sessions it started and never take over another session's task.
 
 ## App
 
-- Where a session starts sets its mode: the sidebar title bar's `+` (New dork) starts a code session; New nerd, on the `+`'s right
-  click and a section header's, starts a nerd, with no repository chooser. An open session's bar names its build (or the base
-  machine), not its repository.
+- Where a session starts sets its mode: the sidebar title bar's `+` (New dork) opens a dialog that asks a name and what the dork is
+  for, and starts a nerd at once with that purpose as its first message (`NewDorkDialog.tsx`); a section header's right click offers
+  the same. The full coding-session form (repository, build, model) is on the `+`'s right click (New coding session) and on any
+  link that presets a repository, build, location or mode. Plain `/dorks` with no chat open is the list's home: New dork and the
+  setup checklist.
 - The sidebar is a list of dorks, like a list of conversations (`AppSidebar.tsx`, `ChatList.tsx`): each row is the dork's face, which
   is also its status (the dork mark moving while it works, blue when a finished turn is unread, yellow when it waits on the owner,
   an outline while it sleeps; a nerd's emoji on its corner), its name, when it last did something and its last words (`preview`, or
@@ -57,3 +59,30 @@ it to prefer the sessions it started and never take over another session's task.
 - The foot holds the org switcher, Settings and the version. Plugins, Builds and Automations are Settings pages
   (`/settings/plugins`, `/settings/builds`, `/settings/automations`); their old paths redirect there.
 - On mobile, a new session with no repository chosen is a nerd.
+
+## Dorks
+
+A top-level session's chat reads like a messages app; the work it does is never shown there (docs/research/always-on-agents.md).
+
+- **The thread** (`ChatMessages` with `look="messages"`, `DorkTurn` in `ChatBlock.tsx`): your messages are bubbles on the right; the
+  dork's are bubbles on the left. A line holding only `---` splits a reply into separate bubbles, and short paragraphs are separate
+  bubbles too (code, lists, tables and headings stay one). A reply of exactly `(pass)` or `NOTHING NEW` draws nothing. Narration
+  between tool calls, the tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
+  what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
+  a card for each session it handed work to. A day and time line sits above the first message and after a quiet half hour.
+- **No top bar**: a dork's chat has no header, like a messages app; its name is in the list and its details are one button away (top
+  right, while they are closed). A worker keeps its header with the crumb back to its dork.
+- **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.
+- **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
+  chooses (`Composer`'s `bare`).
+- **Sessions are its coding chats.** A worker's report is a card in the thread (its name, Working, Done, Needs you or Failed, and the
+  start of its report). The card opens that session in the dork's details as a tab of its own, with its full coding transcript and
+  composer, the same chat a code session has (`CrewDetails.tsx`, `requestWorker`). A worker opened on its own page keeps its transcript.
+- **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split): Details first (its
+  face, name and what it is for, its sessions, its routines, its model and usage; `DorkProfile.tsx`), Artifacts, each PR a worker opens
+  and each session the owner opens.
+- **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`): one to three short messages split by `---`, the result
+  first, no narration or closing offers, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
+  no promised follow-up without something that will wake it.
+
+A session with a parent (a worker), and every session in a phone's compact view, keeps the full transcript.

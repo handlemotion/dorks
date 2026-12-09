@@ -4,7 +4,9 @@ import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
 import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
-import { ChevronDownIcon, InfoIcon } from 'lucide-react'
+import { ChevronDownIcon, InfoIcon, PlusIcon } from 'lucide-react'
+import { EmptyState } from '../../../components/EmptyState'
+import { openNewDork } from '../../../components/NewDorkDialog'
 import type { Settings } from '@dorks/client'
 import {
   useBuilds,
@@ -28,7 +30,7 @@ import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroup, InputGroupButton } from '@dorks/ui/input-group'
 import { resolveSharedImages } from '../../../components/ChatBlock'
-import { CrewDetails } from '../../../components/CrewDetails'
+import { CrewDetails, requestWorker } from '../../../components/CrewDetails'
 import { AGENT_NAMES, SessionChat, SideChatRefusal } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
 import { requestPreview } from '../../../components/PreviewCard'
@@ -97,6 +99,10 @@ function LoadingSession({ error }: { error?: string }) {
   return <SessionSkeleton />
 }
 
+/** A link that sets up the new session (a repository, a build, where it runs, its mode). */
+const presetsSession = (search: { repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode }) =>
+  search.repo !== undefined || search.buildId !== undefined || search.location !== undefined || search.mode !== undefined
+
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
   const { dork: selected, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = Route.useSearch()
@@ -108,11 +114,13 @@ function Dorks() {
   // First run happens here: the setup checklist under the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
+  // A link that presets the new session (a repository, a build, where it runs, its mode) opens the full form; plain /dorks is the list's home.
+  const preset = presetsSession(Route.useSearch())
   if (phone && !selected) return null
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && <PageHeader title="New session" />}
+      {!selected && <PageHeader title={preset ? 'New session' : 'Dorks'} />}
       {!phone && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
@@ -126,6 +134,8 @@ function Dorks() {
         <CatchBoundary getResetKey={() => selected} errorComponent={() => <SessionUnavailable message="That session could not be opened." />}>
           <Thread key={selected} dorkId={selected} />
         </CatchBoundary>
+      ) : !preset ? (
+        <DorksHome settings={settings} />
       ) : (
         <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-clip" data-testid="new-session">
           <BrandCircle className="w-[124.54%]" />
@@ -153,6 +163,28 @@ function Dorks() {
               )}
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * /dorks with no chat open (docs/modes.md, "Dorks"): what a dork is and New dork, then the setup checklist while setup is unfinished.
+ * The full coding-session form is a link away (the +'s right click), not the first thing anyone sees.
+ */
+function DorksHome({ settings }: { settings: Settings | undefined }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-12" data-testid="dorks-home">
+      <EmptyState figure="hub" title="Text a dork" description="Give a dork a job. It works in the background, starts sessions for the coding and messages you when there is something to say.">
+        <Button size="sm" onClick={() => openNewDork()}>
+          <PlusIcon />
+          New dork
+        </Button>
+      </EmptyState>
+      {settings && (
+        <div className="w-full max-w-[790px] px-5 empty:hidden">
+          <SetupStatus settings={settings} />
         </div>
       )}
     </div>
@@ -643,6 +675,14 @@ function Thread({ dorkId }: { dorkId: string }) {
       onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
       onOpenAgent={inDetails(requestAgent)}
       onOpenPreview={inDetails(requestPreview)}
+      onOpenSession={
+        hasDetails && crew
+          ? (id: string) => {
+              requestWorker(dorkId, id)
+              setDetailsOpen(true)
+            }
+          : undefined
+      }
     />
   )
   // The phone's tab bar is its only one: it holds the chat as its first tab and has no hide button. Chat details is the whole page
@@ -679,7 +719,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   return (
     <ImageCommentsProvider session={previewSession}>
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
-        <ThreadLayout phone={phone} details={details} open={detailsOpen}>
+        <ThreadLayout phone={phone} details={details} open={detailsOpen} narrow={crew}>
           {threadSection}
         </ThreadLayout>
       </OpenFile.Provider>
@@ -699,13 +739,25 @@ type ThreadBodyProps = {
   onOpenSteps: ComponentProps<typeof SessionChat>['onOpenSteps']
   onOpenAgent: ComponentProps<typeof SessionChat>['onOpenAgent']
   onOpenPreview: ComponentProps<typeof SessionChat>['onOpenPreview']
+  onOpenSession: ComponentProps<typeof SessionChat>['onOpenSession']
 }
 
 /** The thread: its header (not on the phone, whose top rail is native), the model form and the conversation. */
 function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, onShowDetails, ...chat }: ThreadBodyProps) {
   return (
-    <section className="flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-      {!phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />}
+    <section className="relative flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
+      {!phone && !dork.parentId ? (
+        // A dork's chat has no top bar, like a messages app (docs/modes.md, "Dorks"): its name is in the list, its details one button away.
+        <div data-tauri-drag-region="deep" className="absolute inset-x-0 top-0 z-10 flex h-3 justify-end">
+          {!detailsOpen && (
+            <div className="pt-2.5 pr-3">
+              <ShowDetailsButton onClick={onShowDetails} />
+            </div>
+          )}
+        </div>
+      ) : (
+        !phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
+      )}
       <CodexModelForm dork={dork} />
       {loading ? (
         <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">

@@ -51,6 +51,29 @@ export function useSeconds(on: boolean) {
  * words are the step it is on and how long that has run (`since`). Running subagents are nested under this line.
  * With `onOpen` the line opens Progress on the current step.
  */
+/**
+ * The end of a dork's message thread (docs/modes.md, "Dorks"): while it works, three dots in a bubble, the way a friend is typing, and
+ * nothing more (its work is never shown there); nothing while it waits. A problem is a short red line (and a toast, as on the status line).
+ */
+export function DorkTyping({ state, live, outcome, problem }: { state?: DorkState; live?: Live; outcome?: TurnOutcome | null; problem?: string } & Record<string, unknown>) {
+  const described = describeDork('Dork', state, live, outcome)
+  useErrorToast(described.failed ? problem || described.label : undefined)
+  if (described.failed)
+    return (
+      <p role="alert" className="self-center text-center text-xs text-destructive">
+        {problem || described.label}
+      </p>
+    )
+  if (!described.moving) return null
+  return (
+    <div role="status" aria-live="polite" aria-label="Typing" data-testid="dork-typing" className="flex w-fit items-center gap-1 rounded-[12px] bg-muted px-3.5 py-3 select-none">
+      {[0, 150, 300].map((delay) => (
+        <span key={delay} aria-hidden className="size-1.5 rounded-full bg-muted-foreground/70 motion-safe:animate-pulse" style={{ animationDelay: `${delay}ms` }} />
+      ))}
+    </div>
+  )
+}
+
 export function AgentStatus({
   state,
   live,

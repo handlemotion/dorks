@@ -7,9 +7,9 @@ import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDork
 import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
-import { AgentStatus } from './AgentStatus'
+import { AgentStatus, DorkTyping } from './AgentStatus'
 import { AttentionPill, useAttention } from './AttentionPill'
-import { ChatMessages, PauseAnswerFollow } from './ChatBlock'
+import { ChatMessages, OpenSession, PauseAnswerFollow } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { UsageMenu } from './UsageMenu'
@@ -308,6 +308,20 @@ function splitProblem<B extends { kind: string }>(all: B[], state: string | unde
   return { blocks: all.slice(0, -1), problem: last.text }
 }
 
+/** The end of the thread: a dork's typing dots in its message thread, else the status line. */
+function ThreadEnd({ messages, ...status }: ComponentProps<typeof AgentStatus> & { messages: boolean }) {
+  return messages ? <DorkTyping {...status} /> : <AgentStatus {...status} />
+}
+
+/** The composer's hint: steering while the agent works, else in a dork's thread a message to it by name. */
+const messagePlaceholder = (steer: string | undefined, look: ThreadLook, title: string) => steer ?? (look === 'messages' ? `Message ${title}` : undefined)
+
+type ThreadLook = 'messages' | 'transcript'
+/** A dork's own chat reads like a messages app (docs/modes.md, "Dorks"); a worker's, in its panel or on its page, is the full transcript. */
+const threadLook = (dork: DorkView, compact?: boolean): ThreadLook => (!dork.parentId && !compact ? 'messages' : 'transcript')
+/** A transcript's text lines up with the composer's text (20px out, 1px border, 14px in); a dork's bubbles reach the composer's own edges. */
+const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[35px]' }
+
 /** The composer, reading its draft: subscribed here, so a keystroke redraws the composer alone. */
 function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Composer>, 'text' | 'setText'> & { draftKey: string }) {
   const [text, setText] = useDraft(draftKey)
@@ -372,8 +386,11 @@ export function SessionChat({
   onOpenAgent,
   onOpenPreview,
   onSendSideChat,
+  onOpenSession,
 }: {
   dork: DorkView
+  /** Opens one of the dork's sessions (a worker) beside the chat, from a crew line in its thread. */
+  onOpenSession?: (id: string) => void
   onSendSideChat?: (text: string) => Promise<void>
   compact?: boolean
   /**
@@ -388,6 +405,8 @@ export function SessionChat({
 }) {
   const dorkId = dork.id
   const phone = usePhoneThread()
+  const look = threadLook(dork, compact)
+  const messages = look === 'messages'
   const { actions } = useDorksClient()
   const { view, canLoadMore, loadingMore, loadMore, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
@@ -494,25 +513,29 @@ export function SessionChat({
             className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
           >
             {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}
-            <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-6 px-[35px] pt-6 pb-12 [--card-bleed:11px]" data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${CONTENT_GAP[look]} pt-6 pb-12 [--card-bleed:11px]`} data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>
                   <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
-                    <ChatMessages
-                      blocks={shown}
-                      all={blocks}
-                      imageUrl={actions.imageUrl}
-                      agent={agent}
-                      onOpenSteps={onOpenSteps}
-                      onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
-                      onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                      onQuestionReply={canReply ? answerQuestion : undefined}
-                    />
+                    <OpenSession.Provider value={onOpenSession}>
+                      <ChatMessages
+                        look={look}
+                        blocks={shown}
+                        all={blocks}
+                        imageUrl={actions.imageUrl}
+                        agent={agent}
+                        onOpenSteps={onOpenSteps}
+                        onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
+                        onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                        onQuestionReply={canReply ? answerQuestion : undefined}
+                      />
+                    </OpenSession.Provider>
                   </PauseAnswerFollow.Provider>
                 </ShownPreviews.Provider>
               </LocalAccessProvider>
-              <AgentStatus
+              <ThreadEnd
+                messages={messages}
                 state={dork.state}
                 live={live}
                 outcome={view.lastOutcome}
@@ -526,7 +549,7 @@ export function SessionChat({
               />
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <ChatToc blocks={shown} hidden={compact} />
+          <ChatToc blocks={shown} hidden={look !== 'transcript' || compact} />
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />
         </MessageScroller>
@@ -548,11 +571,12 @@ export function SessionChat({
         />
       ) : (
         <DraftComposer
+          bare={messages}
           repo={dork.repo}
           build={buildName(dork, builds)}
           local={dork.location === 'local'}
           mode={{ value: modeOf(dork) }}
-          placeholder={queueing.placeholder}
+          placeholder={messagePlaceholder(queueing.placeholder, look, dork.title)}
           provider={dork.provider ?? 'claude'}
           pending={pending}
           disabled={dork.archived}

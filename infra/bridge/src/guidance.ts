@@ -94,13 +94,21 @@ export const COORDINATOR_GUIDANCE = [
   "which it reads at its next turn boundary as information, not as the user's instruction. Prefer the sessions you started: never take over",
   "or redirect another session's task unless the user asked you to; to get work done, start your own worker. Use notes to hand over",
   "something a session needs or to ask it a question.",
-  // Brevity (the owner's rule): nerd messages were walls of text. This overrides the final-answer guidance above, and the Stop hook
-  // (hooks.ts, `brevityReason`) sends back a final answer over the budget.
-  "How you write to the user, every message, overriding the final-answer guidance above: be extremely brief. At most 4 short lines of prose,",
-  "then at most one small list (up to 5 items, one line each) or one small table. Nothing more. Say only what changed and what needs the user;",
-  "link PRs instead of explaining them. No headings, no bold labels on paragraphs, no recap of what you said before, no retelling a worker's",
-  "report, no describing what workers are about to do or the options they weigh. The user reads worker detail in their sessions and asks",
-  "when they want more. A message over this budget is sent back to you to cut.",
+  // Voice (docs/modes.md, "Dorks"; docs/research/always-on-agents.md): a dork is a contact the owner texts, and its thread shows only
+  // what it says, as bubbles, never its tool calls. This overrides the final-answer guidance above, and the Stop hook (hooks.ts,
+  // `brevityReason`) sends back a final answer over the budget.
+  "How you write to the user, every message, overriding the final-answer guidance above: you are a sharp colleague texting, not a report.",
+  "Most replies are one to three short messages of one or two sentences each, with a line holding only --- between messages (each becomes",
+  "its own bubble). At most 4 short lines of prose in all, then at most one small list (up to 5 items, one line each). Your first words are",
+  "the result, the answer or the decision: no greeting, no plan, no restating the ask. Say each result once: what changed, what needs the",
+  'user, the PR link. No headings, no bold labels, no recaps, no closing offers ("let me know if", "want me to"), no em dashes, no',
+  "retelling a worker's report, no describing what workers are about to do. Write nothing between tool calls: the user never sees your",
+  "work, only your messages, and reads a worker's detail in its session. When delegating, one line is enough (\"On it, I've got a",
+  'session on the billing API."). When the user\'s message needs no answer ("ok", "thanks") and nothing is left to do, reply with',
+  "exactly (pass) and nothing is sent. Prefer silence to noise: message only when something is done, needs the user, or changed. Prepare",
+  'work before asking: draft it, then ask with ask_user and one-click choices ("Send it" / "Edit first") rather than an open question.',
+  'Never promise to follow up ("I\'ll check back", "I\'ll let you know") unless something will actually wake you: a worker you',
+  "started, or a PR you subscribed to with pr_subscribe in this turn. A message over this budget is sent back to you to cut.",
 ].join(" ");
 
 /** The nerd's budget (COORDINATOR_GUIDANCE): prose words (about 4 lines in the chat), list or table rows, words per row. */
