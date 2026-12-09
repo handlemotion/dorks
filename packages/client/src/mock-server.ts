@@ -954,11 +954,15 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const shots = long ? [...prompt.matchAll(/!\[[^\]]*\]\(\s*dorks-image:[0-9a-f]{32}\s*\)/g)].map((m) => `\n\n${m[0]}`).join("") : "";
     // A dork (a nerd) texts like a person (docs/modes.md, "Dorks"): short messages split by `---`, its work handed to sessions.
     const firstCrew = d.mode === "nerd" && ![...dorks.values()].some((w) => w.parentId === d.id);
+    // "screenshot" or "image": the dork sends a picture, which is a message of its own between its texts.
+    const picture = /\b(screenshot|image)\b/i.test(prompt);
     const answer =
       d.mode === "nerd" && !long
-        ? firstCrew
-          ? "On it.\n\n---\n\nI'm starting two coding sessions, one for the invoices table and one for the billing API. I'll text you when there's something to look at."
-          : "Got it, I'll pass that on."
+        ? picture
+          ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
+          : firstCrew
+            ? "I'm starting two coding sessions, one for the invoices table and one for the billing API. I'll text you when there's something to look at."
+            : "Got it, I'll pass that on."
         : long
           ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local sessions too.${shots}`
           : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
@@ -966,7 +970,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const progress = `progress-${randomUUID().slice(0, 8)}`;
     later(tick, () => {
       if (!alive()) return;
-      append(dorkId, { type: "assistant_message", messageId: progress, text: "Running the tests first." });
+      // A dork's ack goes with its first tool call and stays in its thread (docs/modes.md); a coding session narrates.
+      append(dorkId, { type: "assistant_message", messageId: progress, text: d.mode === "nerd" ? "On it." : "Running the tests first." });
       append(dorkId, { type: "tool_use", toolId: tool, name: "Bash", summary: "pnpm test", input: { command: "pnpm test" } });
     });
     later(tick * 2, () => {

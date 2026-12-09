@@ -867,16 +867,42 @@ const MessagesLook = createContext(false)
 /** What a dork's thread keeps in line: only what it asks of the owner (a decision, a login, a merge). Its deploys, builds and checks are its work. */
 const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'input', 'vault', 'question'])
 
-/** A turn's text that is said to the owner: its final answers, and any text no tool call follows (what it last said). Narration between tool calls is work. */
+/**
+ * A turn's text that is said to the owner: all of it, text before and between tool calls too, the way a friend's texts stay sent (an
+ * ack goes with the first tool call). Hiding the text a tool call follows made it flash in and vanish. Only silence is never drawn:
+ * `(pass)` and `NOTHING NEW`, held back while a streaming reply could still spell one (dusk bot's PassStreamGate does the same).
+ */
 function saidTexts(blocks: AgentBlock[]): Set<string> {
   const said = new Set<string>()
-  let toolAfter = false
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const block = blocks[i]
-    if (block.kind === 'tool') toolAfter = true
-    else if (block.kind === 'assistant' && (block.final || !toolAfter) && (block.streaming || !SILENT.test(block.text))) said.add(block.id)
-  }
+  for (const block of blocks) if (block.kind === 'assistant' && !(block.streaming ? mightBeSilent(block.text) : SILENT.test(block.text))) said.add(block.id)
   return said
+}
+
+/** Whether a reply still being written may turn out to be silence: nothing yet, or the start of `(pass)` or `NOTHING NEW`. */
+const mightBeSilent = (text: string) => {
+  const t = text.trim()
+  return !t || SILENT.test(t) || ['(pass)', 'NOTHING NEW'].some((s) => s.startsWith(t))
+}
+
+/** One row of a dork's message: text in a bubble, or an image on its own, the way a picture is its own message in a messages app. */
+type MessageRow = { kind: 'text' | 'image'; text: string }
+
+/** An image still being written at the end of a streaming reply (`![alt](sr`): held back, so no empty bubble flashes for it. */
+const PARTIAL_IMAGE = /!\[[^\]]*(\]\([^)]*)?$/
+
+/** A message's rows: each image (`![alt](src)`) is its own row, the text around it stays in bubbles. */
+export function messageRows(full: string, streaming = false): MessageRow[] {
+  const text = streaming ? full.replace(PARTIAL_IMAGE, '') : full
+  const rows: MessageRow[] = []
+  const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: t.trim() })
+  let at = 0
+  for (const m of text.matchAll(new RegExp(IMAGE.source, 'g'))) {
+    push('text', text.slice(at, m.index))
+    push('image', m[0])
+    at = m.index + m[0].length
+  }
+  push('text', text.slice(at))
+  return rows
 }
 
 /**
@@ -909,19 +935,25 @@ function DorkSays({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }>
   const [full, setFull] = useState(false)
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
-  const parts = splitMessage(text)
-  if (!parts.length) return null
+  const rows = splitMessage(text).flatMap((part) => messageRows(part, block.streaming))
+  if (!rows.length) return null
   return (
     <div className="flex max-w-[80%] flex-col items-start gap-1" data-testid="dork-says">
-      {parts.map((part, i) => {
-        const bubble = (
-          <div className={DORK_BUBBLE}>
-            <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
-              {part}
-            </AgentMarkdown>
-          </div>
+      {rows.map((row, i) => {
+        const markdown = (
+          <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
+            {row.text}
+          </AgentMarkdown>
         )
-        if (block.streaming || i < parts.length - 1) return <Fragment key={i}>{bubble}</Fragment>
+        const bubble =
+          row.kind === 'image' ? (
+            <div className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
+              {markdown}
+            </div>
+          ) : (
+            <div className={DORK_BUBBLE}>{markdown}</div>
+          )
+        if (block.streaming || i < rows.length - 1) return <Fragment key={i}>{bubble}</Fragment>
         return (
           <HoverActions
             key={i}

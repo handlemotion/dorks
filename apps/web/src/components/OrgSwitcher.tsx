@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDownIcon, LogInIcon, MailIcon, PlusIcon } from 'lucide-react'
+import { ChevronDownIcon, LogInIcon, MailIcon, PlusIcon, SettingsIcon } from 'lucide-react'
 import type { CloudOrg, CloudStatus } from '@dorks/client'
 import { PLAN_NAMES, type PlanId } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -23,7 +23,11 @@ import { UserAvatar } from './AccountMenu'
 import { OwnerAvatar } from './RepoAvatar'
 import { orgName, useCloudPlace, useCloudInvitations } from './CloudPlace'
 import { cn } from '@dorks/ui/cn'
+import { Keys } from './Keys'
 import { SIDEBAR_ROW } from './sidebarChrome'
+
+/** The switcher's row, as wide as its mark, name and chevron (a long name truncates at the foot's width). */
+const SWITCHER_ROW = `${SIDEBAR_ROW.replace(' w-full', ' w-auto')} min-w-0 max-w-full text-foreground`
 
 const PERSONAL = 'personal'
 
@@ -62,7 +66,7 @@ export function OrgMark({
 /** The switcher with no cloud behind it (design demos): the personal place alone. */
 export function StaticOrgSwitcher({ login }: { login?: string | null }) {
   return (
-    <div className={`${SIDEBAR_ROW} min-w-0 flex-1 text-foreground`}>
+    <div className={SWITCHER_ROW}>
       <OrgMark org={null} login={login} className="-mx-px" />
       <span className="min-w-0 truncate">Personal</span>
     </div>
@@ -71,7 +75,7 @@ export function StaticOrgSwitcher({ login }: { login?: string | null }) {
 
 /**
  * The sidebar foot's switcher: where you work. Your personal org first (your name), then the teams you belong to (logo, name, plan), then
- * Create organization; signed out, Personal and Sign in to Dorks Cloud. Picking an org points the whole app at the server behind it
+ * Create organization; signed out, Personal and Sign in to Dorks Cloud; Settings last. Picking an org points the whole app at the server behind it
  * (CloudPlace.tsx); which server that is, is decided inside the org, never listed here.
  */
 export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: string | null }) {
@@ -93,7 +97,7 @@ export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: s
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger aria-label={`Switch organization, currently ${name}`} className={`${SIDEBAR_ROW} min-w-0 flex-1 text-foreground aria-expanded:bg-foreground/[0.05]`}>
+        <DropdownMenuTrigger aria-label={`Switch organization, currently ${name}`} className={`${SWITCHER_ROW} aria-expanded:bg-foreground/[0.05]`}>
           <OrgMark org={current} login={login} owner={owner} className="-mx-px" />
           <span className="min-w-0 truncate">{name}</span>
           <ChevronDownIcon aria-hidden className="text-muted-foreground" />
@@ -140,6 +144,12 @@ export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: s
               )}
             </>
           )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => void navigate({ to: '/settings' })}>
+            <SettingsIcon />
+            Settings
+            <Keys keys={['mod', ',']} className="ms-auto" />
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <CreateOrgDialog open={creating} onOpenChange={setCreating} onCreated={(id) => pick(id)} />

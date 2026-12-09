@@ -318,7 +318,11 @@ const messagePlaceholder = (steer: string | undefined, look: ThreadLook, title: 
 
 type ThreadLook = 'messages' | 'transcript'
 /** A dork's own chat reads like a messages app (docs/modes.md, "Dorks"); a worker's, in its panel or on its page, is the full transcript. */
-const threadLook = (dork: DorkView, compact?: boolean): ThreadLook => (!dork.parentId && !compact ? 'messages' : 'transcript')
+/**
+ * A dork (a nerd: it delegates) reads as a messages app; a session that does the work itself (a code session, a worker) keeps its
+ * transcript, so the work done is in view (docs/modes.md, "Dorks").
+ */
+const threadLook = (dork: DorkView, compact?: boolean): ThreadLook => (dork.mode === 'nerd' && !dork.parentId && !compact ? 'messages' : 'transcript')
 /** A transcript's text lines up with the composer's text (20px out, 1px border, 14px in); a dork's bubbles reach the composer's own edges. */
 const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[35px]' }
 /** A session in a dork's narrow panel: the panel already sits in from the window, so its transcript runs close to the panel's edges. */

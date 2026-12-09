@@ -59,11 +59,19 @@ export type ChatRoute = {
   [P in keyof RoutesByPath]: 'dork' extends keyof RoutesByPath[P]['types']['fullSearchSchema'] ? P : never
 }[keyof RoutesByPath]
 
+/** A row's last words as plain text: a picture it sent reads "Image", the way a messages app lists one, never its markdown. */
+const previewText = (text: string | undefined) =>
+  text
+    ?.replace(/!\[[^\]]*\]\([^)]*\)/g, ' Image ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
 /**
  * Pointer: on mouse and pen only movement starts a drag. The default also starts one after a 200ms hold, which turns a slow
  * click into a drag and swallows the navigation. Touch keeps the library's long press so the list still scrolls.
  * Keyboard: Space picks a row up. The default also uses Enter, which would pick the link up instead of following it.
  */
+
 const SENSORS = [
   PointerSensor.configure({
     activationConstraints: (event) =>
@@ -251,7 +259,7 @@ function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: C
         </span>
         {/* Room at its end on hover for Mark done, which sits at the row's bottom right. */}
         <span className={`flex h-[18px] min-w-0 items-center gap-1.5 ${archivable ? 'group-hover/row:pr-8' : ''}`}>
-          <span className={`min-w-0 flex-1 truncate text-[13px] leading-[18px] ${unread ? 'text-foreground' : 'text-muted-foreground'}`}>{chat.preview}</span>
+          <span className={`min-w-0 flex-1 truncate text-[13px] leading-[18px] ${unread ? 'text-foreground' : 'text-muted-foreground'}`}>{previewText(chat.preview)}</span>
           {pinned && <PinIcon aria-label="Pinned" className="size-3! text-muted-foreground" />}
         </span>
       </span>

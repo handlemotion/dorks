@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuLinkItem,
   DropdownMenuSeparator,
@@ -66,9 +67,9 @@ const TRAILING = 'ms-auto text-muted-foreground!'
 const FOOT_ROW = SIDEBAR_ROW.replace(' w-full', ' w-auto')
 
 /**
- * The sidebar's foot, one row: `leading` (the org switcher, filling the row), Settings (`⌘,`; only its gear beside a `leading`), and the app's version
- * at the end, which opens a menu (upwards, from its left edge, out past the sidebar) with What's new (the latest releases on a timeline, then the full changelog), Usage, Docs
- * and Report a problem.
+ * The sidebar's foot, one row: `leading` (the org switcher, as wide as its name), and the app's version at the end, which opens a menu
+ * (upwards, from its left edge, out past the sidebar) with What's new (the latest releases on a timeline, then the full changelog), Settings
+ * (`⌘,`, also in the org switcher's menu), Usage, Docs and Report a problem. Without a `leading` (demos), a Settings row starts it.
  */
 export function AccountMenu({
   version,
@@ -84,28 +85,31 @@ export function AccountMenu({
   releases?: Release[]
 }) {
   useSettingsShortcut()
+  const navigate = useNavigate()
   const used = usage && fullestUsed(usage, 'claude')
   const shown = releases.slice(0, RELEASES_SHOWN)
   return (
     <div className="flex min-w-0 items-center gap-0.5">
       {leading}
-      <Tip
-        side="top"
-        label={
-          <>
-            Settings <Keys keys={['mod', ',']} />
-          </>
-        }
-      >
-        <Link to="/settings" className={leading ? cn(FOOT_ROW, 'w-[30px] justify-center px-0') : FOOT_ROW} aria-label={leading ? 'Settings' : undefined}>
-          <SettingsIcon />
-          {!leading && 'Settings'}
-        </Link>
-      </Tip>
+      {!leading && (
+        <Tip
+          side="top"
+          label={
+            <>
+              Settings <Keys keys={['mod', ',']} />
+            </>
+          }
+        >
+          <Link to="/settings" className={FOOT_ROW}>
+            <SettingsIcon />
+            Settings
+          </Link>
+        </Tip>
+      )}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           aria-label="What's new and help"
-          className={cn(FOOT_ROW.replace(' text-foreground/75', ' text-muted-foreground'), !leading && 'ms-auto', 'tabular-nums aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground')}
+          className={cn(FOOT_ROW.replace(' text-foreground/75', ' text-muted-foreground'), 'ms-auto shrink-0 tabular-nums aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground')}
         >
           {version ? `v${version}` : <CircleHelpIcon />}
         </DropdownMenuTrigger>
@@ -131,6 +135,11 @@ export function AccountMenu({
             </>
           )}
           <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => void navigate({ to: '/settings' })}>
+              <SettingsIcon />
+              Settings
+              <Keys keys={['mod', ',']} className="ms-auto" />
+            </DropdownMenuItem>
             {usage && used !== undefined && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger className="[&>svg:last-child]:-ml-1">
