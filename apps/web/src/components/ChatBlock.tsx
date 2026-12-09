@@ -1192,8 +1192,8 @@ const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
 })
 
 /**
- * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined with no fill, under
- * who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
+ * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined on the page's own
+ * white (a card on a dork's grey details), under who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
  */
 function OtherMessage({ id, at, text, sender, children }: { id: string; at?: number; text: string; sender: ReactNode; children?: ReactNode }) {
   return (
@@ -1206,7 +1206,7 @@ function OtherMessage({ id, at, text, sender, children }: { id: string; at?: num
           {text && (
             <HoverActions className="flex w-fit max-w-[80%] flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
               <Bubble variant="outline" className="max-w-full">
-                <BubbleContent className="rounded-[10px]! border-border! bg-transparent! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
+                <BubbleContent className="rounded-[10px]! border-border! bg-background! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
                   <MentionedText text={text} />
                 </BubbleContent>
               </Bubble>

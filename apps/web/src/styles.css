@@ -53,6 +53,11 @@
 }
 
 /* The sidebar's opaque fallback also backs the sheet, the collapsed sidebar's peek and a dork's details, whose cards sit on it in white. */
+:root:not(.dark) [data-dork-details] {
+  /* Your messages in a session opened here are white cards on the grey, like the rest of its cards (dark keeps its white bubble). */
+  --user-bubble: var(--background);
+}
+
 [data-app-sidebar],
 [data-dork-details] {
   --app-sidebar-fill: #eaeae8;

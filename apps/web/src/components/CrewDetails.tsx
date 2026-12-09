@@ -215,8 +215,8 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
           </TabsList>
         </div>
         {tabs.keys.map((key) => (
-          // Details is its own white cards on the panel's grey; every other tab is one white island.
-          <TabsContent key={key} value={key} className={`flex min-h-0 flex-col ${key === 'details' ? '' : ISLAND}`}>
+          // Every tab sits on the panel's grey; what is inside it (the Details cards, a chat's messages and composer) is white.
+          <TabsContent key={key} value={key} className="flex min-h-0 flex-col">
             {panel(key)}
           </TabsContent>
         ))}
@@ -224,9 +224,6 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     </aside>
   )
 }
-
-/** A tab's page on the grey panel: a white card inset like the Details cards. */
-const ISLAND = 'mx-(--details-edge) mb-(--details-edge) overflow-hidden rounded-[12px] border border-border bg-background'
 
 /** The status row's words: what needs the owner, else how many of its sessions are working, else what the dork itself is doing. */
 function crewStatus(dork: DorkView, workers: Worker[]): string {

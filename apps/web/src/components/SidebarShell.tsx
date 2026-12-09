@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { Sidebar, useSidebar } from '@dorks/ui/sidebar'
 import { useRowHover } from './useRowHover'
@@ -10,7 +10,7 @@ import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
  * `data-app-sidebar` gives it the sidebar's fill, selection and hover (styles.css) and, docked in the Mac app, the window's glass.
  * It sits in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  */
-export function SidebarShell({ children, footer, actions }: { children: ReactNode; footer?: ReactNode; actions?: ReactNode }) {
+export function SidebarShell({ children, footer, actions, rowRadius = 6 }: { children: ReactNode; footer?: ReactNode; actions?: ReactNode; rowRadius?: number }) {
   const { isMobile } = useSidebar()
   const hover = useRowHover()
   return (
@@ -21,8 +21,9 @@ export function SidebarShell({ children, footer, actions }: { children: ReactNod
           {!isMobile && <HistoryButtons />}
           {actions}
         </div>
-        <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5">
-          <FluidHoverHighlight className="z-0 rounded-[6px] bg-(--app-sidebar-hover)" rect={hover.rect} session={hover.session} />
+        {/* The hover fill takes its rows' corners: 6px for the settings pages' rows, rounder for the dorks' two-line rows. */}
+        <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5" style={{ '--sidebar-row-radius': `${rowRadius}px` } as CSSProperties}>
+          <FluidHoverHighlight className="z-0 rounded-(--sidebar-row-radius) bg-(--app-sidebar-hover)" rect={hover.rect} session={hover.session} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-y-none">{children}</div>
           {footer && <div className="flex shrink-0 flex-col gap-2 pt-1.5">{footer}</div>}
         </div>

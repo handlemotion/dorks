@@ -237,7 +237,7 @@ function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: C
       {...intent}
       data-working={chat.working || undefined}
       title={title}
-      className={`${SIDEBAR_ROW} h-[60px] gap-3`}
+      className={`${SIDEBAR_ROW} h-[60px] gap-3 rounded-[12px]`}
     >
       <DorkAvatar state={iconState} icon={chat.icon} seed={chat.id} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
