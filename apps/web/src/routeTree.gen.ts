@@ -14,6 +14,8 @@ import { Route as ConnRouteImport } from './routes/_conn'
 import { Route as ConnAppRouteImport } from './routes/_conn/_app'
 import { Route as ConnAuthRouteImport } from './routes/_conn/auth'
 import { Route as ConnSettingsRouteImport } from './routes/_conn/settings'
+import { Route as DevAppIconRouteImport } from './routes/dev.app-icon'
+import { Route as DevAppIconExportRouteImport } from './routes/dev.app-icon-export'
 import { Route as DevChatRouteImport } from './routes/dev.chat'
 import { Route as DevFacesRouteImport } from './routes/dev.faces'
 import { Route as ConnAppAutomationsRouteImport } from './routes/_conn/_app/automations'
@@ -51,6 +53,16 @@ const ConnSettingsRoute = ConnSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => ConnRoute,
+} as any)
+const DevAppIconRoute = DevAppIconRouteImport.update({
+  id: '/dev/app-icon',
+  path: '/dev/app-icon',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevAppIconExportRoute = DevAppIconExportRouteImport.update({
+  id: '/dev/app-icon-export',
+  path: '/dev/app-icon-export',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DevChatRoute = DevChatRouteImport.update({
   id: '/dev/chat',
@@ -127,6 +139,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof ConnAuthRoute
   '/settings': typeof ConnSettingsRouteWithChildren
+  '/dev/app-icon': typeof DevAppIconRoute
+  '/dev/app-icon-export': typeof DevAppIconExportRoute
   '/dev/chat': typeof DevChatRoute
   '/dev/faces': typeof DevFacesRoute
   '/automations': typeof ConnAppAutomationsRoute
@@ -145,6 +159,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof ConnAuthRoute
+  '/dev/app-icon': typeof DevAppIconRoute
+  '/dev/app-icon-export': typeof DevAppIconExportRoute
   '/dev/chat': typeof DevChatRoute
   '/dev/faces': typeof DevFacesRoute
   '/automations': typeof ConnAppAutomationsRoute
@@ -167,6 +183,8 @@ export interface FileRoutesById {
   '/_conn/_app': typeof ConnAppRouteWithChildren
   '/_conn/auth': typeof ConnAuthRoute
   '/_conn/settings': typeof ConnSettingsRouteWithChildren
+  '/dev/app-icon': typeof DevAppIconRoute
+  '/dev/app-icon-export': typeof DevAppIconExportRoute
   '/dev/chat': typeof DevChatRoute
   '/dev/faces': typeof DevFacesRoute
   '/_conn/_app/automations': typeof ConnAppAutomationsRoute
@@ -188,6 +206,8 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/settings'
+    | '/dev/app-icon'
+    | '/dev/app-icon-export'
     | '/dev/chat'
     | '/dev/faces'
     | '/automations'
@@ -206,6 +226,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/dev/app-icon'
+    | '/dev/app-icon-export'
     | '/dev/chat'
     | '/dev/faces'
     | '/automations'
@@ -227,6 +249,8 @@ export interface FileRouteTypes {
     | '/_conn/_app'
     | '/_conn/auth'
     | '/_conn/settings'
+    | '/dev/app-icon'
+    | '/dev/app-icon-export'
     | '/dev/chat'
     | '/dev/faces'
     | '/_conn/_app/automations'
@@ -246,6 +270,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ConnRoute: typeof ConnRouteWithChildren
+  DevAppIconRoute: typeof DevAppIconRoute
+  DevAppIconExportRoute: typeof DevAppIconExportRoute
   DevChatRoute: typeof DevChatRoute
   DevFacesRoute: typeof DevFacesRoute
 }
@@ -286,6 +312,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof ConnSettingsRouteImport
       parentRoute: typeof ConnRoute
+    }
+    '/dev/app-icon': {
+      id: '/dev/app-icon'
+      path: '/dev/app-icon'
+      fullPath: '/dev/app-icon'
+      preLoaderRoute: typeof DevAppIconRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/app-icon-export': {
+      id: '/dev/app-icon-export'
+      path: '/dev/app-icon-export'
+      fullPath: '/dev/app-icon-export'
+      preLoaderRoute: typeof DevAppIconExportRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/dev/chat': {
       id: '/dev/chat'
@@ -448,6 +488,8 @@ const ConnRouteWithChildren = ConnRoute._addFileChildren(ConnRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ConnRoute: ConnRouteWithChildren,
+  DevAppIconRoute: DevAppIconRoute,
+  DevAppIconExportRoute: DevAppIconExportRoute,
   DevChatRoute: DevChatRoute,
   DevFacesRoute: DevFacesRoute,
 }

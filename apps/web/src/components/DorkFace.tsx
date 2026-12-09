@@ -128,6 +128,34 @@ export function faceTraits(seed: string | undefined): FaceTraits {
   return { palette: facePalette(seed), glasses: pick(GLASSES, 'glasses'), gap: pick(GAPS, 'gap'), eyes: pick(EYES, 'eyes'), mood: pick(RESTING, 'mood') }
 }
 
+/**
+ * A face's code, to name and sort faces: the palette's letter, three digits for glasses (0 none, 1 round, 2 big), eye spacing (1 close,
+ * 2 mid, 3 wide) and eye size (1 small, 2 mid, 3 big), then the mood's letter. `I-022-H` is lilac, no glasses, mid spacing, mid eyes,
+ * happy: the app icon's face.
+ */
+export const PALETTE_CODES = ['V', 'M', 'S', 'L', 'I', 'C'] as const
+/** The palettes' names, in code order: Violet, Mint, Sunset, Lagoon, Iris (lilac), Citrus. */
+export const PALETTE_NAMES = ['Violet', 'Mint', 'Sunset', 'Lagoon', 'Iris', 'Citrus'] as const
+const GLASSES_CODES = { none: '0', round: '1', big: '2' } as const
+const GAP_CODES = { close: '1', mid: '2', wide: '3' } as const
+const EYE_CODES = { small: '1', mid: '2', big: '3' } as const
+const MOOD_CODES: Record<FaceMood, string> = { happy: 'H', delighted: 'D', focused: 'F', surprised: 'O', calm: 'C', sad: 'S' }
+
+export function faceCode(t: FaceTraits) {
+  return `${PALETTE_CODES[t.palette]}-${GLASSES_CODES[t.glasses]}${GAP_CODES[t.gap]}${EYE_CODES[t.eyes]}-${MOOD_CODES[t.mood]}`
+}
+
+const keyOf = <T extends string>(codes: Record<T, string>, c: string | undefined) => (Object.keys(codes) as T[]).find((k) => codes[k] === c)
+
+/** The traits a code names (`I-022-H`), or undefined for a code that names none. */
+export function parseFaceCode(code: string): FaceTraits | undefined {
+  const m = /^([A-Z])-(\d)(\d)(\d)-([A-Z])$/.exec(code.trim().toUpperCase())
+  if (!m) return undefined
+  const palette = PALETTE_CODES.indexOf(m[1] as (typeof PALETTE_CODES)[number])
+  const [glasses, gap, eyes, mood] = [keyOf(GLASSES_CODES, m[2]), keyOf(GAP_CODES, m[3]), keyOf(EYE_CODES, m[4]), keyOf(MOOD_CODES, m[5])]
+  return palette >= 0 && glasses && gap && eyes && mood ? { palette, glasses, gap, eyes, mood } : undefined
+}
+
 /** Half the distance between the eyes, by glasses (big lenses push them apart) and spacing. */
 const HALF_GAP = { none: { close: 11, mid: 14, wide: 17 }, round: { close: 13, mid: 16, wide: 18 }, big: { close: 18, mid: 19, wide: 20 } } as const
 const EYE_SIZE = { small: [8, 11], mid: [10, 14], big: [12, 17] } as const
@@ -138,7 +166,8 @@ function layoutOf(t: FaceTraits): Layout {
   const lens = t.glasses === 'none' ? undefined : t.glasses === 'big' ? Math.min(g - 1.5, 18.5) : Math.min(g - 2.5, 14)
   // Bare eyes are never small: alone on the orb, small ones read as a blank face.
   const [w, h] = lens ? ([Math.min(EYE_SIZE[t.eyes][0], lens * 0.7), Math.min(EYE_SIZE[t.eyes][1], lens * 1.05)] as const) : EYE_SIZE[t.eyes === 'small' ? 'mid' : t.eyes]
-  const eyeY = lens ? 44 : 42
+  // A little above the middle: a face set high on the ball reads cleaner.
+  const eyeY = lens ? 39 : 37
   const smileY = eyeY - 2
   // The smile wraps round under the eyes (or the lenses), clear of them by a few units.
   const clear = lens ? lens + 4.5 : h / 2 + 4
@@ -213,6 +242,8 @@ export function DorkFace({
   state,
   mood,
   seed,
+  traits: fixed,
+  lookUp,
   size = 40,
   className,
 }: {
@@ -221,10 +252,14 @@ export function DorkFace({
   mood?: FaceMood
   /** The dork's id: the same id always draws the same face. */
   seed?: string
+  /** Fixes some of the face's traits instead of reading them from `seed` (the app icon's face). */
+  traits?: Partial<FaceTraits>
+  /** Tilts the ball back so the face looks up, 0 to 1 (the app icon, peeking from below). */
+  lookUp?: number
   size?: number
   className?: string
 }) {
-  const traits = faceTraits(seed)
+  const traits = { ...faceTraits(seed), ...fixed }
   const feel = mood ?? traits.mood
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const p = state === 'error' ? ERROR : PALETTES[traits.palette]!
@@ -233,8 +268,8 @@ export function DorkFace({
   // Asleep, the orb fades to grey, so its lines stay dark.
   const color = state === 'asleep' ? DARK_INK : ink(p)
   const moving = MOVING.has(state)
-  // Grain about one device pixel across at any size: the noise's frequency is in the 100-unit box's units.
-  const grain = Math.min(0.95, (0.85 * size) / 100)
+  // Fine grain on small faces (about a pixel), a little coarser on big ones (about two), so it still shows once an icon is scaled down.
+  const grain = (Math.max(0.475, 0.85 * Math.min(1, 112 / size)) * size) / 100
   // The layers are sized inline: rows size their icons (`[&_svg]:size-4`), which would shrink them.
   const ids = { clip: `df-clip-${uid}`, blur: `df-blur-${uid}`, grain: `df-grain-${uid}`, glow: `df-glow-${uid}`, rim: `df-rim-${uid}`, edge: `df-edge-${uid}` }
   const edge = shade(p.base, 0.3)
@@ -307,22 +342,25 @@ export function DorkFace({
           </g>
         </svg>
       </span>
-      {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
-      {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
-      <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
-        <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
-          {l.lens !== undefined && (
-            <>
-              {l.eyeX.map((x) => (
-                <circle key={x} cx={x} cy={l.eyeY - 1} r={l.lens} />
-              ))}
-              <path d={`M${l.eyeX[0] + l.lens} ${l.eyeY - 2} Q50 ${l.eyeY - 6} ${l.eyeX[1] - l.lens} ${l.eyeY - 2}`} />
-            </>
-          )}
-          {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
-        </g>
-        <Mouth mood={feel} l={l} color={color} />
-      </svg>
+      {/* The face, tilted back when `lookUp` is set: moved toward the top and foreshortened, as if the ball leans back to look up. */}
+      <span aria-hidden className="absolute inset-0" style={lookUp ? { transform: `translateY(${-lookUp * 20}%) scaleY(${1 - lookUp * 0.14})` } : undefined}>
+        {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
+        {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
+        <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
+          <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
+            {l.lens !== undefined && (
+              <>
+                {l.eyeX.map((x) => (
+                  <circle key={x} cx={x} cy={l.eyeY - 1} r={l.lens} />
+                ))}
+                <path d={`M${l.eyeX[0] + l.lens} ${l.eyeY - 2} Q50 ${l.eyeY - 6} ${l.eyeX[1] - l.lens} ${l.eyeY - 2}`} />
+              </>
+            )}
+            {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
+          </g>
+          <Mouth mood={feel} l={l} color={color} />
+        </svg>
+      </span>
     </span>
   )
 }
