@@ -13,6 +13,7 @@ import type { SessionUser } from "./session";
 import { roleCache } from "./util";
 import { realtimeFromEnv, type RealtimeEnv } from "./realtime/index.ts";
 import { deleteOrgRuntime } from "./runtime/cleanup";
+import { deleteMemberVault } from "./runtime/vault";
 
 /**
  * Teams are Better Auth organizations. Every user owns a personal one (created on sign-up, marked by
@@ -92,6 +93,10 @@ export const organizationOptions = (env: Env): OrganizationOptions => ({
               ? "Dorks Free is for one person. Upgrade to Dorks Teams to invite members."
               : `This team has reached the fair-use limit of ${memberLimit} members (open invitations count). Contact us if you need more.`,
         });
+    },
+    // A member who leaves or is removed takes their personal vault items with them, and the sessions that used one lose it.
+    afterRemoveMember: async ({ member, organization }) => {
+      await deleteMemberVault(env, organization.id, member.userId);
     },
     beforeDeleteOrganization: async ({ organization }) => {
       if ((organization as { personalUserId?: string | null }).personalUserId)

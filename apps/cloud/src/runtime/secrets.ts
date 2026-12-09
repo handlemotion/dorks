@@ -12,12 +12,13 @@ export const RUNTIME_SECRETS = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTIGRAVITY_OAUTH_TO
 
 export class SecretsUnavailable extends Error {}
 
-const rings = new Map<string, Promise<Keyring>>();
+/** Each org's derived key, for the KEK it came from (compared whole: a new KEK never reuses an old org key). */
+const rings = new Map<string, { kek: string; ring: Promise<Keyring> }>();
 function ringFor(env: RuntimeEnv, orgId: string): Promise<Keyring> {
   const kek = env.ORG_SECRETS_KEK;
   if (!kek) return Promise.reject(new SecretsUnavailable("ORG_SECRETS_KEK is not set"));
-  const cacheKey = `${orgId}\n${kek.slice(0, 8)}`;
-  let ring = rings.get(cacheKey);
+  const cached = rings.get(orgId);
+  let ring = cached?.kek === kek ? cached.ring : undefined;
   if (!ring) {
     ring = (async () => {
       const base = await crypto.subtle.importKey(
@@ -30,7 +31,11 @@ function ringFor(env: RuntimeEnv, orgId: string): Promise<Keyring> {
       const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("dorks-org-secrets-v1"), info: new TextEncoder().encode(orgId) }, base, 256);
       return keyringFromKey(btoa(String.fromCharCode(...new Uint8Array(bits))));
     })();
-    rings.set(cacheKey, ring);
+    rings.set(orgId, { kek, ring });
+    // A failure (a malformed KEK) is not kept: the next call tries again, e.g. after the secret is fixed.
+    ring.catch(() => {
+      if (rings.get(orgId)?.ring === ring) rings.delete(orgId);
+    });
   }
   return ring;
 }

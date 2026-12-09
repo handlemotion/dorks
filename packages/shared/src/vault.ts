@@ -24,6 +24,8 @@ export const MAX_VAULT_VALUE = 8 * 1024;
 export const MAX_VAULT_TITLE = 80;
 /** At most this many items in one agent request. */
 export const MAX_VAULT_USE = 8;
+/** Items per team, personal and shared together: the vault is for credentials, not bulk data. */
+export const MAX_VAULT_ITEMS = 500;
 
 export const vaultField = z.object({
   key: z.string().regex(VAULT_FIELD_KEY),
@@ -158,7 +160,19 @@ export const vaultAction = z.enum(["use", "save", "delete"]);
 export type VaultAction = z.infer<typeof vaultAction>;
 
 /** An item as a request card names it. */
-export const vaultRequestItem = z.object({ name: z.string(), title: z.string(), kind: vaultKind, scope: vaultScope });
+export const vaultRequestItem = z.object({
+  name: z.string(),
+  title: z.string(),
+  kind: vaultKind,
+  scope: vaultScope,
+  /** A save under the name of an item that exists: Allow replaces it (title is the item's current one). */
+  replaces: z.boolean().optional(),
+  /** A save's fields, each with the session value that fills it ("password ← page_password"), so the person sees what goes in. */
+  sources: z
+    .array(z.object({ key: z.string(), from: z.string() }))
+    .max(8)
+    .optional(),
+});
 export type VaultRequestItem = z.infer<typeof vaultRequestItem>;
 
 /** How a request ended. `failed`: allowed, but the vault could not do it (the item was gone, a name was taken). */
