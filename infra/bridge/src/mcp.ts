@@ -94,7 +94,7 @@ const TOOLS: Tool[] = [
     description:
       "Show a question card in this chat when a meaningful decision, missing information, or uncertainty calls for the user's input. " +
       "Group related multiple-choice questions in one call. Give concise choices with optional descriptions. Ask open-ended questions in a normal chat message. " +
-      "Set multiSelect on a question when the user can choose several independent options. The user can select options, skip, or reply directly in chat. Ask for credentials only through the dedicated secure-input tool.",
+      "Set multiSelect on a question when the user can choose several independent options. The card stays open until the user answers or skips it on the card. Ask for credentials only through the dedicated secure-input tool.",
     inputSchema: {
       type: "object",
       properties: questionRequest.toJSONSchema({ io: "input" }).properties!,
@@ -104,7 +104,7 @@ const TOOLS: Tool[] = [
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
     async run(args, sock) {
       const { id } = await rpcCall<{ id: string }>(sock, "question.ask", args);
-      return `Question card posted (reference ${id}). Card answers arrive as a question_responded event. A typed reply arrives in chat. If you need the answers to proceed, end this turn and wait. The card already shows the questions. A skipped answer gives no consent or direction.`;
+      return `Question card posted (reference ${id}). Answers arrive only as a question_responded event; the card stays open until then. A chat message the user sends meanwhile is not an answer to the card unless it says so: don't treat the questions as answered or skipped. If you need the answers to proceed, end this turn and wait. The card already shows the questions. A skipped answer gives no consent or direction.`;
     },
   },
   {

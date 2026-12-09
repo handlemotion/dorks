@@ -17,7 +17,7 @@ describe("unknown events", () => {
   });
 });
 
-it("settles named card submissions and associates an ordinary chat reply with the latest open card", () => {
+it("settles named card submissions and leaves a card open through an ordinary chat message", () => {
   const id = "688dcb56-9818-44aa-98df-54e88050b2cb";
   const other = "e9c9b645-8dd3-40a6-bde7-1ff7f8550a38";
   const latest = "0493526f-c84f-4b5c-9fbd-badd6bd17397";
@@ -52,8 +52,18 @@ it("settles named card submissions and associates an ordinary chat reply with th
   expect(replayed.blocks.filter((b) => b.kind === "question").map((b) => [b.id, b.status])).toEqual([
     [id, "skipped"],
     [other, "answered"],
-    [latest, "replied"],
+    [latest, "pending"],
   ]);
+});
+
+it("settles an open-ended card from older transcripts with a chat reply", () => {
+  const id = "688dcb56-9818-44aa-98df-54e88050b2cb";
+  const event = { dorkId: "chat", ts: 1 };
+  const events = [
+    { ...event, seq: 1, type: "tool_use", toolId: id, name: QUESTION_TOOL, summary: "", input: { questions: [{ question: "Where should the summary go?" }] } },
+    { ...event, seq: 2, type: "user_message", text: "In the README." },
+  ].map((raw) => clientEvent.parse(raw));
+  expect(events.reduce(fold, emptyView()).blocks.find((b) => b.kind === "question")).toMatchObject({ id, status: "replied" });
 });
 
 it("requires options for new question cards and still reads open-ended cards from history", () => {

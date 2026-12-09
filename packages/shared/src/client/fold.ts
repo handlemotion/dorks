@@ -201,10 +201,11 @@ const HANDLERS: Handlers = {
         respondToQuestion(v, reply, e.ts);
         return;
       }
-      // An ordinary chat reply settles the latest open card.
+      // A chat message is not an answer to a multiple-choice card: it stays open until answered or skipped on the card.
+      // Only an open-ended card from older transcripts, which can be answered nowhere else, is settled by a chat reply.
       const i = findLast(v.blocks, (b) => b.kind === "question" && b.status === "pending");
       const card = v.blocks[i];
-      if (card?.kind === "question") v.blocks[i] = { ...card, status: "replied" };
+      if (card?.kind === "question" && card.questions.some((q) => !q.options)) v.blocks[i] = { ...card, status: "replied" };
     }
     v.blocks.push({ kind: "user", id: `u${e.seq}`, text: e.text, at: e.ts, ...(e.from ? { from: e.from } : {}), ...(e.by ? { by: e.by } : {}) });
     v.lastOutcome = null;
