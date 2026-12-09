@@ -128,7 +128,7 @@ pnpm --filter @dorks/desktop prepare:stub # stand-in server + placeholder page, 
 - **UI:** `prepare:ui` builds `apps/web` (`pnpm --filter @dorks/web build`) and copies `apps/web/dist/client` (`DORKS_WEB_DIST`) into `dist`. `--no-build` reuses an existing build; `--placeholder` copies the status page in `ui/`.
 - At run time `DORKS_SERVER_BIN=/path/to/dorks-server` overrides the bundled sidecar.
 - Use a throwaway data directory when trying things: `DORKS_APP_DIR=/tmp/dorks-test`.
-- The app icon is a dork face (`V-022-H`, see `/#/dev/faces`) peeking up from the bottom of a deep indigo tile with no glow at its edge, drawn by `AppIconExport` in `apps/web/src/routes/-dev-app-icon.tsx` (`/#/dev/app-icon` shows it beside the ideas it beat). With the web dev server running, screenshot it to `source.png` on a transparent background, then run `pnpm tauri icon src-tauri/icons/source.png` and keep only the files that were there before (`tauri.conf.json` lists the ones the bundle uses; `tray.png` is separate):
+- The app icon is a dork face (`V-012-H`, see `/#/dev/faces`) peeking up from the bottom of a deep indigo tile with its glow inside its edge only, drawn by `AppIconExport` in `apps/web/src/routes/-dev-app-icon.tsx` (`/#/dev/app-icon` shows it beside the ideas it beat). With the web dev server running, screenshot it to `source.png` on a transparent background, then run `pnpm tauri icon src-tauri/icons/source.png` and keep only the files that were there before (`tauri.conf.json` lists the ones the bundle uses; `tray.png` is separate):
 
   ```sh
   google-chrome --headless=new --hide-scrollbars --window-size=1024,1024 --force-device-scale-factor=1 \

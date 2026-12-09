@@ -244,7 +244,7 @@ export function DorkFace({
   seed,
   traits: fixed,
   lookUp,
-  rim = true,
+  bloom = true,
   size = 40,
   className,
 }: {
@@ -257,8 +257,8 @@ export function DorkFace({
   traits?: Partial<FaceTraits>
   /** Tilts the ball back so the face looks up, 0 to 1 (the app icon, peeking from below). */
   lookUp?: number
-  /** The edge: a glow in dark mode, the orb's own colour in light mode. Off, the orb is its gradient alone (the app icon). */
-  rim?: boolean
+  /** In dark mode, the soft light just outside the orb's edge. Off, the glow stays inside the orb (the app icon). */
+  bloom?: boolean
   size?: number
   className?: string
 }) {
@@ -325,7 +325,7 @@ export function DorkFace({
             </radialGradient>
           </defs>
           {/* Dark: a soft bloom just outside the orb's edge. */}
-          {rim && <circle cx="50" cy="50" r="45" fill={p.rim} opacity="0.45" filter={`url(#${ids.glow})`} className="hidden dark:inline" />}
+          {bloom && <circle cx="50" cy="50" r="45" fill={p.rim} opacity="0.45" filter={`url(#${ids.glow})`} className="hidden dark:inline" />}
           <g filter={`url(#${ids.grain})`}>
             <g clipPath={`url(#${ids.clip})`}>
               <rect width="100" height="100" fill={p.base} />
@@ -335,16 +335,12 @@ export function DorkFace({
                 <ellipse cx="92" cy="48" rx="20" ry="26" fill={p.right} />
                 <ellipse cx="50" cy="90" rx="44" ry="26" fill={p.bottom} />
               </g>
-              {rim && (
-                <>
-                  <circle cx="50" cy="50" r="46" fill={`url(#${ids.rim})`} className="hidden dark:inline" />
-                  <g className="dark:hidden">
-                    <circle cx="50" cy="50" r="46" fill={`url(#${ids.edge})`} />
-                    {/* A crisp line at the edge (half of it, inside the clip). */}
-                    <circle cx="50" cy="50" r="46" fill="none" stroke={edge} strokeOpacity="0.7" strokeWidth="3" />
-                  </g>
-                </>
-              )}
+              <circle cx="50" cy="50" r="46" fill={`url(#${ids.rim})`} className="hidden dark:inline" />
+              <g className="dark:hidden">
+                <circle cx="50" cy="50" r="46" fill={`url(#${ids.edge})`} />
+                {/* A crisp line at the edge (half of it, inside the clip). */}
+                <circle cx="50" cy="50" r="46" fill="none" stroke={edge} strokeOpacity="0.7" strokeWidth="3" />
+              </g>
             </g>
           </g>
         </svg>
