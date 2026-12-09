@@ -41,9 +41,9 @@ function Tile({ p, dark, size, traits = FACE }: { p: Placement; dark: boolean; s
 /** Dev sheet of app icon ideas (`/#/dev/app-icon`): each placement on a dark and a light tile, then at dock and menu sizes. */
 export function AppIcons() {
   return (
-    <div className="app-icon-sheet min-h-screen bg-neutral-100 p-8 text-neutral-900">
+    <div data-icon-sheet className="min-h-screen bg-neutral-100 p-8 text-neutral-900">
       {/* Icons are still: no blinking. */}
-      <style>{'.app-icon-sheet .dork-face-eye { animation: none !important }'}</style>
+      <style>{'[data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
       <div className="grid w-max grid-cols-4 gap-x-6 gap-y-2">
         {PLACEMENTS.map((p) => (
           <div key={p.name} className="text-center text-xs text-neutral-500">
