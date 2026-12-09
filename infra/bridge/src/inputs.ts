@@ -20,6 +20,13 @@ const MIN_SCRUB = 4;
 const REDACTED = "[redacted]";
 /** The `dorks` MCP server's own tools take references as text (a request's description), never values. */
 const OWN_TOOLS = "mcp__dorks__";
+/**
+ * Tools whose input goes to a model or to the person, not to a program: a value filled in there would sit in plain text in a
+ * subagent's prompt, a web search, a plan or a question. A reference in them is refused, never filled.
+ */
+const TO_MODELS = new Set(["Task", "Agent", "TodoWrite", "WebSearch", "WebFetch", "ExitPlanMode", "AskUserQuestion"]);
+/** How old the values may be when a tool uses one: a value the backend took back (its vault item deleted or changed) stops working within this. */
+const STALE_MS = 30_000;
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : null);
@@ -29,6 +36,26 @@ export function variants(value: string): string[] {
   const b64 = Buffer.from(value, "utf8").toString("base64");
   const all = [value, b64, b64.replace(/=+$/, ""), b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), encodeURIComponent(value), JSON.stringify(value).slice(1, -1)];
   return [...new Set(all)].filter((v) => v.length >= MIN_SCRUB);
+}
+
+/**
+ * Every form to hide for a set of values: each value's variants, plus what values become together. A login's
+ * `<item>_username` and `<item>_password` make a Basic auth header (base64 of "user:password"), and a card number shows up with or
+ * without its spaces and dashes.
+ */
+export function masksFor(values: ReadonlyMap<string, string>): string[] {
+  const out = new Set<string>();
+  for (const [name, v] of values) {
+    for (const m of variants(v)) out.add(m);
+    if (/^[\d -]{12,}$/.test(v)) {
+      const digits = v.replace(/\D/g, "");
+      for (const m of [digits, digits.replace(/(\d{4})(?=\d)/g, "$1 "), digits.replace(/(\d{4})(?=\d)/g, "$1-")]) for (const x of variants(m)) out.add(x);
+    }
+    const user = /^(.+)_username$/.exec(name);
+    const password = user ? values.get(`${user[1]}_password`) : undefined;
+    if (password) for (const m of variants(`${v}:${password}`)) out.add(m);
+  }
+  return [...out];
 }
 
 /** Every string in `v` through `f`, keeping the shape (a tool's output must keep its own). */
@@ -44,8 +71,9 @@ const envName = (name: string) => `DORKS_SECRET_${name}`;
 
 export class SecretInputs {
   private values = new Map<string, string>();
-  /** Every form of every value, longest first (so a value containing another is masked whole). */
+  /** Every form of every value, longest first (so a value containing another is masked whole). Kept for values taken back too. */
   private masks: string[] = [];
+  private fetchedAt = 0;
 
   constructor(
     private t: Pick<Transport, "input" | "vault" | "errorCode">,
@@ -60,10 +88,14 @@ export class SecretInputs {
   /** Fetches this session's values from the backend (after the owner answered, after a restart, or for a name not known yet). */
   async refresh() {
     const r = obj(await callBackend(this.t as Transport, this.log, () => this.t.input({ action: "values" })));
-    const values = obj(r?.values) ?? {};
-    for (const [name, value] of Object.entries(values)) if (typeof value === "string") this.values.set(name, value);
-    const masks = new Set<string>();
-    for (const v of this.values.values()) for (const m of variants(v)) masks.add(m);
+    if (!r) return;
+    // The backend's set is the whole truth: a value it no longer holds (a vault item deleted or changed since) is dropped, so a
+    // reference to it stops working. Its forms stay masked: it was in this session once.
+    const values = obj(r.values) ?? {};
+    this.values = new Map(Object.entries(values).filter((e): e is [string, string] => typeof e[1] === "string"));
+    this.fetchedAt = Date.now();
+    const masks = new Set(this.masks);
+    for (const m of masksFor(this.values)) masks.add(m);
     this.masks = [...masks].sort((a, b) => b.length - a.length);
     this.redactor.addAll(this.masks);
   }
@@ -110,7 +142,12 @@ export class SecretInputs {
     const command = typeof toolInput.command === "string" ? toolInput.command : "";
     const names = refsIn(isBash ? command : JSON.stringify(toolInput));
     if (!names.length) return null;
-    if (names.some((n) => !this.values.has(n))) await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
+    if (TO_MODELS.has(tool))
+      return pre({
+        permissionDecision: "deny",
+        permissionDecisionReason: `Secret references are filled into commands and files only, never into ${tool}: its text goes to a model or a person. Use the value in a Bash command or a file instead.`,
+      });
+    if (names.some((n) => !this.values.has(n)) || Date.now() - this.fetchedAt > STALE_MS) await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
     const missing = names.filter((n) => !this.values.has(n));
     if (missing.length) {
       const list = missing.map((n) => `{{secret:${n}}}`).join(", ");

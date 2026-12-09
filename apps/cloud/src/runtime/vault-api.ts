@@ -37,6 +37,14 @@ const body = async (c: Context<VEnv>) => ((await c.req.json().catch(() => null))
 
 const V = "/v1/orgs/:orgId/api/vault";
 
+// Vault responses never carry a value, but nothing about the vault belongs in a shared or browser cache either.
+const noStore = createMiddleware<VEnv>(async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+});
+vaultApi.use(V, noStore);
+vaultApi.use(`${V}/*`, noStore);
+
 vaultApi.get(V, session, member, async (c) => c.json({ items: await listVault(renv(c), org(c), c.get("userId"), c.get("role")) }));
 
 vaultApi.post(V, session, member, async (c) => {

@@ -859,16 +859,23 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     });
   };
 
-  /** The fake agent's `vault_use` (docs/vault.md): asks for the personal Stripe login; `then` continues the turn once answered. */
-  const askVault = (dorkId: string, then: () => void) => {
+  /**
+   * The fake agent's `vault_use` (docs/vault.md): asks for the personal Stripe login; `then` continues the turn once answered. With
+   * `save`, its `vault_save` over the team's Vercel login instead: the card says replace and shows which value fills each field.
+   */
+  const askVault = (dorkId: string, then: () => void, save = false) => {
     const requestId = `vault-${randomUUID().slice(0, 8)}`;
-    const items = [...vaultItems.values()].filter((i) => i.kind === "login").slice(0, 1);
+    const items = [...vaultItems.values()].filter((i) => i.kind === "login" && (!save || i.scope === "shared")).slice(0, 1);
+    const sources = [
+      { key: "username", from: "vercel_email" },
+      { key: "password", from: "vercel_password" },
+    ];
     append(dorkId, {
       type: "vault_request",
       requestId,
-      action: "use",
-      items: items.map(({ name, title, kind, scope }) => ({ name, title, kind, scope })),
-      reason: "To sign in to the Stripe dashboard and turn on the new payout schedule.",
+      action: save ? "save" : "use",
+      items: items.map(({ name, title, kind, scope }) => ({ name, title, kind, scope, ...(save ? { replaces: true, sources } : {}) })),
+      ...(save ? {} : { reason: "To sign in to the Stripe dashboard and turn on the new payout schedule." }),
     });
     vaultWaiting.set(requestId, {
       dorkId,
@@ -894,7 +901,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const d = dorks.get(dorkId);
     if (!d) return;
     if (!localDone && /\bvault\b/i.test(prompt)) {
-      later(tick, () => askVault(dorkId, () => runTurn(dorkId, prompt, true)));
+      later(tick, () => askVault(dorkId, () => runTurn(dorkId, prompt, true), /\bsave\b/i.test(prompt)));
       return;
     }
     if (!localDone && /\b(login|token)\b/i.test(prompt)) {

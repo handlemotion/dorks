@@ -20,6 +20,7 @@ const names = (items: VaultRequestItem[]) => items.map((i) => i.title).join(', '
 const where = (b: VaultBlock) => (b.items.every((i) => i.scope === 'personal') ? 'your personal vault' : b.items.every((i) => i.scope === 'shared') ? "the team's vault" : 'the vault')
 
 function ask(b: VaultBlock, agent: string) {
+  if (b.action === 'save' && b.items.some((i) => i.replaces)) return `${agent} wants to replace ${names(b.items)} in ${where(b)}`
   if (b.action === 'save') return `${agent} wants to save ${names(b.items)} to ${where(b)}`
   if (b.action === 'delete') return `${agent} wants to delete ${names(b.items)} from ${where(b)}`
   return `${agent} wants to use ${names(b.items)} from ${where(b)}`
@@ -76,12 +77,24 @@ function VaultPrompt({ block }: { block: VaultBlock }) {
         {block.items.map((i) => {
           const Icon = VAULT_KIND_ICON[i.kind]
           return (
-            <li key={`${i.scope}:${i.name}`} className="flex min-w-0 items-center gap-2 text-sm">
-              <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 truncate text-foreground">{i.title}</span>
-              <span className="shrink-0 text-xs text-muted-foreground capitalize">
-                {i.kind} · {i.scope}
+            <li key={`${i.scope}:${i.name}`} className="flex min-w-0 flex-col gap-0.5 text-sm">
+              <span className="flex min-w-0 items-center gap-2">
+                <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate text-foreground">{i.title}</span>
+                <span className="shrink-0 text-xs text-muted-foreground capitalize">
+                  {i.kind} · {i.scope}
+                </span>
               </span>
+              {i.sources?.length ? (
+                // What a save keeps: each field and the session value that fills it, so Allow is never blind.
+                <span className="pl-6 text-xs text-muted-foreground" data-testid="vault-sources">
+                  {i.sources.map((s) => (
+                    <span key={s.key} className="mr-3 inline-block font-mono">
+                      {s.key} ← {s.from}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
             </li>
           )
         })}

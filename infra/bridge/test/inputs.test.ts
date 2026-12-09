@@ -65,4 +65,37 @@ describe("secure inputs in the bridge", () => {
   it("refuses a vault action it does not know", async () => {
     await expect(Promise.resolve().then(() => setup().inputs.methods.vault!({ action: "reveal" }))).rejects.toThrow(/unknown vault action/);
   });
+
+  it("never fills a reference into a tool whose input goes to a model or a person", async () => {
+    const s = setup();
+    s.values.password = password;
+    for (const tool_name of ["Task", "Agent", "WebFetch", "WebSearch", "TodoWrite"]) {
+      const out = updated(await s.inputs.preToolUse({ tool_name, tool_input: { prompt: "log in with {{secret:password}}" } }));
+      expect(out.permissionDecision).toBe("deny");
+      expect(out.updatedInput).toBeUndefined();
+    }
+  });
+
+  it("drops a value the backend took back (its vault item was deleted), and keeps hiding it", async () => {
+    const s = setup();
+    s.values.stripe_password = "rotated-0ut-pw";
+    expect(updated(await s.inputs.preToolUse({ tool_name: "Write", tool_input: { content: "{{secret:stripe_password}}" } })).updatedInput).toEqual({ content: "rotated-0ut-pw" });
+    delete s.values.stripe_password;
+    await s.inputs.refresh();
+    expect(updated(await s.inputs.preToolUse({ tool_name: "Write", tool_input: { content: "{{secret:stripe_password}}" } })).permissionDecision).toBe("deny");
+    const out = s.inputs.postToolUse({ tool_name: "Bash", tool_response: { stdout: "was rotated-0ut-pw" } }) as { hookSpecificOutput: { updatedToolOutput: { stdout: string } } };
+    expect(out.hookSpecificOutput.updatedToolOutput.stdout).toBe("was [redacted]");
+  });
+
+  it("hides a login as a Basic auth header and a card number with or without its spaces", async () => {
+    const s = setup();
+    s.values.acme_username = "ops@acme.io";
+    s.values.acme_password = "hunter2!x";
+    s.values.visa_number = "4242 4242 4242 4242";
+    await s.inputs.refresh();
+    const basic = Buffer.from("ops@acme.io:hunter2!x").toString("base64");
+    const stdout = `Authorization: Basic ${basic}\ncard 4242424242424242 / 4242-4242-4242-4242`;
+    const out = s.inputs.postToolUse({ tool_name: "Bash", tool_response: { stdout } }) as { hookSpecificOutput: { updatedToolOutput: { stdout: string } } };
+    expect(out.hookSpecificOutput.updatedToolOutput.stdout).toBe("Authorization: Basic [redacted]\ncard [redacted] / [redacted]");
+  });
 });

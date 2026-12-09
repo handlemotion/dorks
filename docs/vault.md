@@ -38,12 +38,16 @@ an empty field keeps the old value.
   ([secure inputs](secure-inputs.md)): filled in by the PreToolUse hook, scrubbed from output, never in the model's context. Claude
   Code agents only.
 - `vault_save {title, kind, scope?, fields: {key: input name}}`: saves values the session already holds under their input names. The
-  agent never sees them. A name already used in that vault replaces that item.
+  agent never sees them. Only what a person typed into a secure input can be saved: a value that came from the vault (so a personal
+  item cannot be moved to the team vault) and a one-time code are refused, when asked and again on Allow. The card shows which value
+  fills each field. A name already used in that vault replaces that item, and the card then says **replace** with the item's current
+  title.
 - `vault_delete {item, reason}`.
 - `vault_wait {requestId}`.
 
 Nothing is ever allowed for later: each use, save and delete gets its own card. A card expires after 30 minutes. One request waits at a
-time per session.
+time per session. An Allow keeps the request pending until what it allowed has run, then publishes the outcome; one that never
+finishes (the Worker died) fails after a minute.
 
 **Who answers:** the member who started the session, or an owner or admin of the org. A card naming a personal item can be answered
 only by that item's owner. A save over, or a delete of, a shared item needs its creator or an owner or admin.
@@ -56,12 +60,27 @@ provided also become an item (`answerInput` → `saveInputToVault`). The kind is
 
 ## UI
 
-Settings › Vault (cloud workspaces) lists both levels with a kind filter, and has add, edit and delete. The chat card is
+Settings › Vault (cloud workspaces) lists both levels, by kind, and has add, edit and delete. The chat card is
 [VaultRequest](../apps/web/src/components/VaultRequest.tsx).
 
 ## What it does not protect against
 
 Everything in [secure inputs](secure-inputs.md#what-it-does-not-protect-against) applies once a use is allowed. The Worker holds the
 key-encryption key (`ORG_SECRETS_KEK`), as it does for org secrets, so the vault protects against a leaked database, not a compromised
-Worker. Personal items of a member who leaves the org stay until the org is deleted. Nobody can reach them through the API, because
-listing and every check need membership.
+Worker. The KEK has one version: rotating it is not supported yet (every org secret, secure input and vault item would need
+re-sealing).
+
+A session's transcript is visible to the team, so a `vault_list` there shows the starter's personal item titles (never values).
+
+## Hardening
+
+- **Revocation:** deleting an item, changing its values, replacing it with a save, or its owner leaving the team deletes every
+  session copy an allowed use made. The bridge treats the backend's values as the whole set and re-reads them at most 30 seconds
+  before a tool uses one, so a revoked value stops working within that; its forms stay masked in output.
+- **Members who leave:** their personal items are deleted (`afterRemoveMember`), and until then no session or check reaches them
+  (`personalOwner`, `performUse`).
+- **Where values go:** a secret reference is filled into commands and files only. It is refused in tools whose input goes to a model or
+  a person (subagents, web search and fetch, to-dos, plans, questions).
+- **Masking:** besides each value's encodings, a login's `user:password` in base64 (a Basic auth header) and a card number with or
+  without spaces and dashes.
+- **Limits:** 500 items per team; vault API responses are `Cache-Control: no-store`; a server without the KEK never says so on a card.

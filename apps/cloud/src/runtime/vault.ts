@@ -12,6 +12,7 @@
 import {
   INPUT_NAME,
   MAX_VAULT_FIELDS,
+  MAX_VAULT_ITEMS,
   MAX_VAULT_TITLE,
   MAX_VAULT_USE,
   MAX_VAULT_VALUE,
@@ -33,7 +34,7 @@ import {
   type VaultScope,
 } from "@dorks/shared";
 import { publishSettings, realtimeFromEnv } from "../realtime/index.ts";
-import { can, workspaceRole } from "../teams";
+import { can, orgRole, workspaceRole } from "../teams";
 import { sessionCard } from "./chatCards";
 import type { RuntimeEnv } from "./env";
 import { canAnswerInput, inputValues, sealInput } from "./inputs";
@@ -203,6 +204,8 @@ type NewItem = { owner: string | null; name?: unknown; title: string; kind: Vaul
 
 async function insertItem(env: RuntimeEnv, orgId: string, it: NewItem): Promise<ItemRow> {
   const ownerKey = it.owner ?? "";
+  const count = await env.DB.prepare("select count(*) as n from vault_items where org_id = ?").bind(orgId).first<{ n: number }>();
+  if ((count?.n ?? 0) >= MAX_VAULT_ITEMS) throw new VaultError("conflict", `The team's vault is full (${MAX_VAULT_ITEMS} items). Delete ones you no longer need first.`);
   let name: string;
   if (it.name !== undefined && it.name !== null && it.name !== "") {
     if (typeof it.name !== "string" || !VAULT_NAME.test(it.name)) throw new VaultError("invalid", "name must be a lowercase letter, then lowercase letters, digits or _ (at most 32).");
@@ -278,10 +281,12 @@ export async function updateVaultItem(env: RuntimeEnv, orgId: string, userId: st
     const next = { ...(await open(env, r)), ...checkValues(fieldsOf(r), body.values, true) };
     enc = await seal(env, orgId, r, next);
   }
-  const { meta } = await env.DB.prepare("update vault_items set title = ?, url = ?, value_enc = ?, updated_by = ?, updated_at = ? where id = ? and value_enc = ?")
-    .bind(title, url, enc, userId, Date.now(), r.id, r.value_enc)
+  const { meta } = await env.DB.prepare("update vault_items set title = ?, url = ?, value_enc = ?, updated_by = ?, updated_at = ? where id = ? and value_enc = ? and updated_at = ?")
+    .bind(title, url, enc, userId, Date.now(), r.id, r.value_enc, r.updated_at)
     .run();
   if (meta.changes !== 1) throw new VaultError("conflict", "Someone changed this item meanwhile. Try again.");
+  // New values: sessions that were allowed the old ones lose them (rotating a leaked password must actually revoke it).
+  if (enc !== r.value_enc) await revokeCopies(env, orgId, [r.id]).run();
   await publishVault(env, orgId);
   return view({ ...r, title, url, value_enc: enc, updated_at: Date.now() }, userId, role);
 }
@@ -290,7 +295,7 @@ export async function deleteVaultItem(env: RuntimeEnv, orgId: string, userId: st
   const r = await visibleItem(env, orgId, userId, id);
   if (!r) throw new VaultError("not_found", "No such vault item.");
   if (!canEditItem(r, userId, role)) throw new VaultError("forbidden", "Only who added this item, or an owner or admin of the team, can delete it.");
-  await env.DB.prepare("delete from vault_items where id = ?").bind(r.id).run();
+  await env.DB.batch([env.DB.prepare("delete from vault_items where id = ?").bind(r.id), revokeCopies(env, orgId, [r.id])]);
   await publishVault(env, orgId);
 }
 
@@ -338,8 +343,50 @@ export type VaultResult = { requestId: string; action: VaultAction; status: ReqR
 
 /** The member whose personal vault this session may name: the one who started it. */
 const starterOf = (s: Session) => s.created_by ?? null;
+/** Whose personal items the session's agent may ask for: its starter's, while they are still on the team (a member who left keeps none). */
+async function personalOwner(env: RuntimeEnv, s: Session) {
+  const u = starterOf(s);
+  return u && (await orgRole(env.DB, s.org_id, u)) ? u : null;
+}
+
+/**
+ * Takes back what allowed uses copied out of these items: each copy is a session secure input written by performUse with the
+ * use's request id. Run when an item is deleted, its values change or its owner leaves, so a revoked credential stops working in
+ * every session that used it (the bridge drops values the backend no longer holds on its next refresh).
+ */
+function revokeCopies(env: RuntimeEnv, orgId: string, itemIds: string[]) {
+  return env.DB.prepare(
+    `delete from runtime_input_values where request_id in (select vr.id from vault_requests vr, json_each(vr.items) j where vr.org_id = ? and vr.action = 'use' and json_extract(j.value, '$.id') in (${itemIds.map(() => "?").join(", ")}))`,
+  ).bind(orgId, ...itemIds);
+}
+
+/** Where each value the session holds came from: a vault use (already in the vault), or a secure input field of some kind. */
+async function heldSources(env: RuntimeEnv, s: Session) {
+  const { results } = await env.DB.prepare(
+    "select v.name, q.fields as input_fields, exists (select 1 from vault_requests vr where vr.id = v.request_id) as from_vault from runtime_input_values v left join runtime_input_requests q on q.id = v.request_id where v.session_id = ?",
+  )
+    .bind(s.id)
+    .all<{ name: string; input_fields: string | null; from_vault: number }>();
+  const out = new Map<string, { fromVault: boolean; otp: boolean }>();
+  for (const r of results) {
+    let otp = false;
+    try {
+      otp = (JSON.parse(r.input_fields ?? "[]") as Array<{ name?: string; kind?: string }>).some((f) => f.name === r.name && f.kind === "otp");
+    } catch {}
+    out.set(r.name, { fromVault: !!r.from_vault, otp });
+  }
+  return out;
+}
+
+/** A save may only keep what the person typed into a secure input: not a copy of a vault item (that would move a personal item to the team, or duplicate it), and never a one-time code. */
+function checkSource(from: string, src: { fromVault: boolean; otp: boolean } | undefined) {
+  if (!src) throw new VaultError("not_found", `This session holds no value named ${from}. Ask for it with input_request first.`);
+  if (src.fromVault) throw new VaultError("invalid", `${from} came from the vault: it is already kept there and cannot be saved again.`);
+  if (src.otp) throw new VaultError("invalid", `${from} is a one-time code: those are never kept.`);
+}
 const reqRow = (env: RuntimeEnv, id: string) => env.DB.prepare("select * from vault_requests where id = ?").bind(id).first<ReqRow>();
-const cardItems = (items: ReqItem[]): VaultRequestItem[] => items.map(({ name, title, kind, scope }) => ({ name, title, kind, scope }));
+const cardItems = (items: ReqItem[]): VaultRequestItem[] =>
+  items.map(({ name, title, kind, scope, replaces, sources }) => ({ name, title, kind, scope, ...(replaces ? { replaces } : {}), ...(sources?.length ? { sources } : {}) }));
 
 function resultOf(r: ReqRow): VaultResult {
   return {
@@ -363,8 +410,20 @@ async function publish(env: RuntimeEnv, r: { org_id: string; session_id: string 
 const decisionCard = (env: RuntimeEnv, r: Pick<ReqRow, "id" | "session_id">, status: Exclude<ReqRow["status"], "pending">, extra: { refs?: string[]; reason?: string } = {}) =>
   sessionCard(env, r.session_id, [{ type: "vault_decision", requestId: r.id, status, ...extra }], `vault|${r.id}|decision`);
 
-/** A pending request past its time is expired, settled on read and by its timer. */
+/** How long an Allow may take to run before the request counts as failed (the Worker that ran it died midway). */
+const CLAIM_TIMEOUT_MS = 60_000;
+
+/** A pending request past its time is expired, settled on read and by its timer; an Allow that never finished is failed. */
 async function current(env: RuntimeEnv, r: ReqRow | null): Promise<ReqRow | null> {
+  if (r && r.status === "pending" && r.decided_at && r.decided_at <= Date.now() - CLAIM_TIMEOUT_MS) {
+    const failure = "The vault did not finish this request. Ask again.";
+    const { meta } = await env.DB.prepare("update vault_requests set status = 'failed', failure = ? where id = ? and status = 'pending' and decided_at = ?").bind(failure, r.id, r.decided_at).run();
+    if (meta.changes) {
+      await decisionCard(env, r, "failed", { reason: failure });
+      await publish(env, r);
+    }
+    return { ...r, status: "failed", failure };
+  }
   if (r && r.status === "pending" && !r.decided_at && r.expires_at <= Date.now()) {
     const { meta } = await env.DB.prepare("update vault_requests set status = 'expired', decided_at = ? where id = ? and status = 'pending' and decided_at is null").bind(Date.now(), r.id).run();
     if (meta.changes) {
@@ -387,7 +446,7 @@ async function resolve(env: RuntimeEnv, s: Session, ref: unknown): Promise<ItemR
   const m = /^(personal|shared):(.+)$/.exec(ref.trim());
   const key = (m ? m[2]! : ref).trim();
   const { results } = await env.DB.prepare(`select ${COLUMNS} from vault_items where ${VISIBLE} and (name = ? or id = ?)`)
-    .bind(s.org_id, starterOf(s) ?? "", key, key)
+    .bind(s.org_id, (await personalOwner(env, s)) ?? "", key, key)
     .all<ItemRow>();
   const found = results.filter((r) => !m || scopeOf(r) === m[1]);
   if (!found.length) throw new VaultError("not_found", `There is no vault item ${ref}. vault_list shows the ones you can ask for.`);
@@ -442,7 +501,7 @@ async function askSave(env: RuntimeEnv, s: Session, args: Record<string, unknown
   const kind = checkKind(args.kind);
   const scope = checkScope(args.scope, "personal");
   const url = checkUrl(args.url);
-  const owner = scope === "personal" ? starterOf(s) : null;
+  const owner = scope === "personal" ? await personalOwner(env, s) : null;
   if (scope === "personal" && !owner) throw new VaultError("invalid", "This session has no owner to keep a personal item for: save it as shared.");
   const name = args.name === undefined || args.name === null || args.name === "" ? null : args.name;
   if (name !== null && (typeof name !== "string" || !VAULT_NAME.test(name))) throw new VaultError("invalid", "name must be a lowercase letter, then lowercase letters, digits or _ (at most 32).");
@@ -450,12 +509,11 @@ async function askSave(env: RuntimeEnv, s: Session, args: Record<string, unknown
   if (!map || typeof map !== "object" || Array.isArray(map)) throw new VaultError("invalid", "fields must map each field key to the name of a value this session holds (from input_request).");
   const entries = Object.entries(map as Record<string, unknown>);
   if (!entries.length || entries.length > MAX_VAULT_FIELDS) throw new VaultError("invalid", `fields must map 1 to ${MAX_VAULT_FIELDS} fields.`);
-  const { results: held } = await env.DB.prepare("select name from runtime_input_values where session_id = ?").bind(s.id).all<{ name: string }>();
-  const have = new Set(held.map((h) => h.name));
+  const held = await heldSources(env, s);
   const fields = entries.map(([key, from]) => {
     if (!VAULT_FIELD_KEY.test(key)) throw new VaultError("invalid", `${key} is not a field key: a letter, then letters, digits or _.`);
     if (typeof from !== "string" || !INPUT_NAME.test(from)) throw new VaultError("invalid", `fields.${key} must name a value this session holds, e.g. stripe_password.`);
-    if (!have.has(from)) throw new VaultError("not_found", `This session holds no value named ${from}. Ask for it with input_request first.`);
+    checkSource(from, held.get(from));
     const t = VAULT_TEMPLATES[kind].find((f) => f.key === key);
     return { key, label: t?.label ?? key, kind: t?.kind ?? ("secret" as const), from };
   });
@@ -465,7 +523,12 @@ async function askSave(env: RuntimeEnv, s: Session, args: Record<string, unknown
         .first<ItemRow>()
     : null;
   const payload: SavePayload = { title, kind, scope, url, name, fields, existingId: existing?.id ?? null };
-  return ask(env, s, "save", [{ ...(existing ? { id: existing.id } : {}), name: name ?? vaultNameFrom(title), title, kind, scope }], null, payload);
+  // The card names what Allow changes: an existing item by its current title (not the agent's new one), and which value fills each field.
+  const sources = fields.map((f) => ({ key: f.key, from: f.from }));
+  const item: ReqItem = existing
+    ? { id: existing.id, name: existing.name, title: existing.title, kind: existing.kind, scope, replaces: true, sources }
+    : { name: name ?? vaultNameFrom(title), title, kind, scope, sources };
+  return ask(env, s, "save", [item], null, payload);
 }
 
 async function askDelete(env: RuntimeEnv, s: Session, args: Record<string, unknown>) {
@@ -488,7 +551,7 @@ export async function waitVault(env: RuntimeEnv, s: Session, requestId: unknown,
 
 /** rpc vault: list, use, save, delete or wait. */
 export async function vaultOp(env: RuntimeEnv, s: Session, args: Record<string, unknown>) {
-  if (args.action === "list") return { items: await listVault(env, s.org_id, starterOf(s), null) };
+  if (args.action === "list") return { items: await listVault(env, s.org_id, await personalOwner(env, s), null) };
   if ((s.provider ?? "claude") !== "claude" && args.action === "use") throw new VaultError("invalid", "Vault items need a Claude Code agent: only its hooks can use a value without showing it.");
   if (args.action === "use") return askUse(env, s, args);
   if (args.action === "save") return askSave(env, s, args);
@@ -506,7 +569,7 @@ async function performUse(env: RuntimeEnv, s: Session, r: ReqRow, items: ReqItem
   const writes: D1PreparedStatement[] = [];
   const refs: string[] = [];
   for (const [i, row] of rows.entries()) {
-    if (!row || (row.owner_id && row.owner_id !== r.user_id)) throw new VaultError("not_found", `${items[i]!.title} is no longer in the vault.`);
+    if (!row || (row.owner_id && (row.owner_id !== r.user_id || !(await orgRole(env.DB, s.org_id, row.owner_id))))) throw new VaultError("not_found", `${items[i]!.title} is no longer in the vault.`);
     const values = await open(env, row);
     for (const f of fieldsOf(row)) {
       const v = values[f.key];
@@ -532,6 +595,9 @@ async function performSave(env: RuntimeEnv, s: Session, r: ReqRow, by: string) {
   const p = JSON.parse(r.payload ?? "null") as SavePayload | null;
   if (!p) throw new VaultError("invalid", "This request has nothing to save.");
   const { values: held } = await inputValues(env, s);
+  // Checked again on Allow: a vault use may have replaced a value of the same name since the agent asked.
+  const sources = await heldSources(env, s);
+  for (const f of p.fields) if (held[f.from]) checkSource(f.from, sources.get(f.from));
   const values: Values = {};
   for (const f of p.fields) {
     const v = held[f.from];
@@ -544,9 +610,19 @@ async function performSave(env: RuntimeEnv, s: Session, r: ReqRow, by: string) {
     const row = await itemRow(env, s.org_id, p.existingId);
     if (!row || row.owner_id !== owner) throw new VaultError("not_found", `${p.title} is no longer in the vault.`);
     const enc = await seal(env, s.org_id, row, values);
-    await env.DB.prepare("update vault_items set title = ?, kind = ?, url = ?, fields = ?, value_enc = ?, updated_by = ?, updated_at = ? where id = ?")
-      .bind(p.title, p.kind, p.url, JSON.stringify(fields), enc, by, Date.now(), row.id)
-      .run();
+    await env.DB.batch([
+      env.DB.prepare("update vault_items set title = ?, kind = ?, url = ?, fields = ?, value_enc = ?, updated_by = ?, updated_at = ? where id = ?").bind(
+        p.title,
+        p.kind,
+        p.url,
+        JSON.stringify(fields),
+        enc,
+        by,
+        Date.now(),
+        row.id,
+      ),
+      revokeCopies(env, s.org_id, [row.id]),
+    ]);
   } else await insertItem(env, s.org_id, { owner, name: p.name ?? undefined, title: p.title, kind: p.kind, url: p.url, fields, values, by });
   await publishVault(env, s.org_id);
 }
@@ -592,9 +668,7 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
     const refs = r.action === "use" ? await performUse(env, s, r, items) : [];
     if (r.action === "save") await performSave(env, s, r, userId);
     if (r.action === "delete")
-      await env.DB.prepare("delete from vault_items where id = ? and org_id = ?")
-        .bind(items[0]?.id ?? "", s.org_id)
-        .run();
+      await env.DB.batch([env.DB.prepare("delete from vault_items where id = ? and org_id = ?").bind(items[0]?.id ?? "", s.org_id), revokeCopies(env, s.org_id, [items[0]?.id ?? ""])]);
     if (r.action === "delete") await publishVault(env, s.org_id);
     await finish("allowed", { refs });
     await decisionCard(env, r, "allowed", refs.length ? { refs } : {});
@@ -608,11 +682,20 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
       await publish(env, r);
       throw e;
     }
-    await finish("failed", { failure: e.message });
-    await decisionCard(env, r, "failed", { reason: e.message });
+    const failure = e instanceof SecretsUnavailable ? "The vault is not available right now. Try again later." : e.message;
+    await finish("failed", { failure });
+    await decisionCard(env, r, "failed", { reason: failure });
     await publish(env, r);
-    return { status: "failed" as const, reason: e.message };
+    return { status: "failed" as const, reason: failure };
   }
+}
+
+/** A member left the team (src/teams.ts afterRemoveMember): their personal items go, with every session copy of them. */
+export async function deleteMemberVault(env: Pick<RuntimeEnv, "DB">, orgId: string, userId: string) {
+  const { results } = await env.DB.prepare("select id from vault_items where org_id = ? and owner_id = ?").bind(orgId, userId).all<{ id: string }>();
+  if (!results.length) return;
+  const ids = results.map((r) => r.id);
+  await env.DB.batch([revokeCopies(env as RuntimeEnv, orgId, ids), env.DB.prepare("delete from vault_items where org_id = ? and owner_id = ?").bind(orgId, userId)]);
 }
 
 /** A deleted session's requests (the destroy job). Its values went with its secure inputs. */
