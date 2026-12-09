@@ -7,7 +7,7 @@ const FACE: Partial<FaceTraits> = parseFaceCode('V-012-H')!
 const LILAC: Partial<FaceTraits> = parseFaceCode('I-022-H')!
 
 /** Where the ball sits on the tile, as fractions of the tile: its diameter, its centre, and a tilt. */
-type Placement = { name: string; d: number; x: number; y: number; tilt?: number; lookUp?: number; bloom?: boolean }
+type Placement = { name: string; d: number; x: number; y: number; tilt?: number; lookUp?: number; bloom?: boolean; subsurface?: boolean }
 
 const PLACEMENTS: Placement[] = [
   { name: 'Ball in the centre', d: 0.64, x: 0.5, y: 0.5 },
@@ -17,14 +17,14 @@ const PLACEMENTS: Placement[] = [
 ]
 
 /** The chosen one: the big ball, higher again, its glow inside its edge only. */
-export const CHOSEN: Placement = { name: 'Higher, inner glow', d: 1.2, x: 0.5, y: 0.83, lookUp: 0.8, bloom: false }
+export const CHOSEN: Placement = { name: 'Higher, under the surface', d: 1.2, x: 0.5, y: 0.83, lookUp: 0.8, bloom: false, subsurface: true }
 
 /** The last steps up, and the outer glow it had (`/#/dev/app-icon` compares them). */
 const HEIGHTS: Placement[] = [
   { name: 'As in #746, outer glow', d: 1.2, x: 0.5, y: 0.9, lookUp: 0.8 },
   { name: 'Same height, inner glow', d: 1.2, x: 0.5, y: 0.9, lookUp: 0.8, bloom: false },
+  { ...CHOSEN, name: 'Higher, crisp face', subsurface: false },
   CHOSEN,
-  { name: 'Higher still, inner glow', d: 1.2, x: 0.5, y: 0.77, lookUp: 0.8, bloom: false },
 ]
 
 /** A tile's backdrop, drawn around the ball (`p`), and whether the ball sits on it as on a dark page (a glowing edge). */
@@ -54,8 +54,38 @@ const PEEKS: Placement[] = [
   { name: 'Biggest, looking up', d: 1.6, x: 0.5, y: 1.14, lookUp: 1 },
 ]
 
+/** Warmer and brighter tries: each colour with white and dark lines, on deep indigo and on a dark backdrop of its own. */
+const DEEP_PLUM: Background = { name: 'Deep plum', dark: true, css: (p) => `radial-gradient(circle at 50% ${p.y * 100}%, #6a1f45 0%, #3a1030 38%, #1a0818 75%)` }
+const DEEP_FOREST: Background = { name: 'Deep forest', dark: true, css: (p) => `radial-gradient(circle at 50% ${p.y * 100}%, #1f5a3a 0%, #0f3524 40%, #07190f 78%)` }
+const COLOURS: { code: string; ink: 'light' | 'dark'; bg: Background }[] = [
+  { code: 'S-012-H', ink: 'light', bg: BACKGROUNDS[0]! },
+  { code: 'S-012-H', ink: 'dark', bg: BACKGROUNDS[0]! },
+  { code: 'S-012-H', ink: 'light', bg: DEEP_PLUM },
+  { code: 'S-012-H', ink: 'dark', bg: DEEP_PLUM },
+  { code: 'C-012-H', ink: 'light', bg: BACKGROUNDS[0]! },
+  { code: 'C-012-H', ink: 'dark', bg: BACKGROUNDS[0]! },
+  { code: 'C-012-H', ink: 'light', bg: DEEP_FOREST },
+  { code: 'C-012-H', ink: 'dark', bg: DEEP_FOREST },
+]
+
 /** macOS icon grid: an 824 tile in a 1024 canvas, corners about 22.5% of the tile. */
-function Tile({ p, dark, size, traits = FACE, bg, pad = size * 0.1 }: { p: Placement; dark: boolean; size: number; traits?: Partial<FaceTraits>; bg?: Background; pad?: number }) {
+function Tile({
+  p,
+  dark,
+  size,
+  traits = FACE,
+  bg,
+  ink,
+  pad = size * 0.1,
+}: {
+  p: Placement
+  dark: boolean
+  size: number
+  traits?: Partial<FaceTraits>
+  bg?: Background
+  ink?: 'light' | 'dark'
+  pad?: number
+}) {
   const d = p.d * size
   const ball: CSSProperties = { position: 'absolute', left: p.x * size - d / 2, top: p.y * size - d / 2, transform: p.tilt ? `rotate(${p.tilt}deg)` : undefined }
   return (
@@ -71,7 +101,7 @@ function Tile({ p, dark, size, traits = FACE, bg, pad = size * 0.1 }: { p: Place
         }}
       >
         <div style={ball}>
-          <DorkFace state="awake" seed="app-icon" traits={traits} size={d} lookUp={p.lookUp} bloom={p.bloom} />
+          <DorkFace state="awake" seed="app-icon" traits={traits} size={d} lookUp={p.lookUp} bloom={p.bloom} subsurface={p.subsurface} ink={ink} />
         </div>
       </div>
     </div>
@@ -97,9 +127,27 @@ export function AppIcons() {
     <div data-icon-sheet className="min-h-screen bg-neutral-100 p-8 text-neutral-900">
       {/* Icons are still: no blinking. */}
       <style>{'[data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
-      <div className="mb-2 text-xs text-neutral-500">V-012-H beside V-022-H and I-022-H on deep indigo, stepping up</div>
+      <div className="mb-2 text-xs text-neutral-500">Orange-red (Sunset) and lime (Citrus), face under the surface</div>
       <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
-        {[FACE, parseFaceCode('V-022-H')!, LILAC].flatMap((traits, row) =>
+        {COLOURS.map((c) => {
+          const traits = parseFaceCode(c.code)!
+          return (
+            <div key={`${c.code}-${c.ink}-${c.bg.name}`} className="flex flex-col items-center">
+              <Tile p={CHOSEN} dark bg={c.bg} size={200} traits={traits} ink={c.ink} />
+              <div className="flex items-end">
+                <Tile p={CHOSEN} dark bg={c.bg} size={64} traits={traits} ink={c.ink} />
+                <Tile p={CHOSEN} dark bg={c.bg} size={32} traits={traits} ink={c.ink} />
+              </div>
+              <span className="text-xs text-neutral-500">
+                {c.code}, {c.ink === 'light' ? 'white' : 'dark'} face, {c.bg.name.toLowerCase()}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="mb-2 text-xs text-neutral-500">V-012-H, then tight (V-002-H) and on the sides (V-042-H), on deep indigo, stepping up </div>
+      <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
+        {[FACE, parseFaceCode('V-002-H')!, parseFaceCode('V-042-H')!].flatMap((traits, row) =>
           HEIGHTS.map((p) => (
             <div key={`${row}-${p.name}`} className="flex flex-col items-center">
               <Tile p={p} dark bg={BACKGROUNDS[0]} size={200} traits={traits} />
