@@ -942,7 +942,8 @@ const TOOLS: Tool[] = [
     title: "List your standing jobs",
     description:
       "List your standing jobs: the schedules and events that wake this session with a message, each with its id, name, triggers, " +
-      "whether it is on, its next scheduled time and its instructions. Also shows how many times jobs woke you in the last 24 hours.",
+      "whether it is on, its next scheduled time and its instructions, and which ones the owner set up (you cannot change or delete those). " +
+      "Also shows how many times jobs woke you in the last 24 hours.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(_args, sock) {
@@ -956,7 +957,7 @@ const TOOLS: Tool[] = [
       "Create a standing job: something that wakes this session later, on a schedule or when something happens, with your instructions " +
       "and a note on what woke you. Use it when the user asks you to keep an eye on something, check back, or do something regularly. " +
       "The user sees every job you create or change in the chat. When it wakes you, tell the user only what is worth their attention. " +
-      `At most ${MAX_JOBS_PER_DORK} jobs per session, and at most ${MAX_JOB_WAKES_PER_DAY} wakes a day: prefer few, sparse schedules.`,
+      `At most ${MAX_JOBS_PER_DORK} jobs per session, and at most ${MAX_JOB_WAKES_PER_DAY} wakes a day, which deleting jobs does not reset: prefer few, sparse schedules.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -976,7 +977,9 @@ const TOOLS: Tool[] = [
   {
     name: "job_update",
     title: "Change a standing job",
-    description: "Change one of your standing jobs (job_list gives ids): its name, instructions, triggers (replaced as a whole), or enabled to pause or resume it. Its schedules count again from now.",
+    description:
+      "Change one of your standing jobs (job_list gives ids): its name, instructions, triggers (replaced as a whole), or enabled to pause or resume it. Its schedules count again from now. " +
+      "Only jobs you created: ask the owner (ask_user) to change one they set up.",
     inputSchema: {
       type: "object",
       properties: {
@@ -999,7 +1002,9 @@ const TOOLS: Tool[] = [
   {
     name: "job_delete",
     title: "Delete a standing job",
-    description: "Delete one of your standing jobs (job_list gives ids), with its run history. To stop it for a while instead, job_update it with enabled false.",
+    description:
+      "Delete one of your standing jobs (job_list gives ids), with its run history. To stop it for a while instead, job_update it with enabled false. " +
+      "Only jobs you created: ask the owner (ask_user) to delete one they set up.",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "The job's id from job_list." } },
@@ -1679,7 +1684,7 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
 
 const jobLine = (j: JobLine) =>
   [
-    `- ${j.name} (id ${j.id})${j.enabled ? "" : " [paused]"}: ${j.when}${j.nextRunAt ? `; next ${new Date(j.nextRunAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`,
+    `- ${j.name} (id ${j.id})${j.enabled ? "" : " [paused]"}${j.madeBy === "owner" ? " [set up by the owner: read-only, ask them to change it]" : ""}: ${j.when}${j.nextRunAt ? `; next ${new Date(j.nextRunAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`,
     `  instructions: ${j.instructions.length > 300 ? `${j.instructions.slice(0, 300)}…` : j.instructions}`.replace(/\n/g, " "),
   ].join("\n");
 

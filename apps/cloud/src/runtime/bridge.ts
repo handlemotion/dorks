@@ -148,7 +148,7 @@ bridgeRoutes.post("/v1/bridge/:id/token", bridgeAuth, async (c) => {
   }
 });
 
-type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown };
+type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown; quiet?: unknown };
 
 /** Frames that are machine inputs. */
 const INPUTS: Record<string, Input["t"]> = { ready: "agent_ready", turn_started: "turn_started", turn_idle: "turn_idle", agent_exited: "agent_exited" };
@@ -223,6 +223,8 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
       const patch: Patch = {};
       if (consumedMessage) ((patch.queued = false), (consumedMessage = false));
       if (f.t === "turn_idle" && preview !== undefined) ((patch.preview = preview), (preview = undefined));
+      // A turn that said nothing (`(pass)`, `NOTHING NEW`: the bridge's normalize.ts) leaves the chat read.
+      if (f.t === "turn_idle" && f.quiet === true) patch.quiet = true;
       // A worker's status note (src/runtime/crew.ts status_set) lasts its turn; its "needs you" lasts until it takes a message.
       if (f.t === "turn_idle" || patch.queued === false)
         await env.DB.prepare(

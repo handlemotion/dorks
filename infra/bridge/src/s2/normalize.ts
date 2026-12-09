@@ -1,5 +1,5 @@
-import { createNormalizer } from "@dorks/core/normalize";
-import { errorEvent, type ClientEventBody, type FromBridge } from "@dorks/shared";
+import { createNormalizer, type Normalized } from "@dorks/core/normalize";
+import { errorEvent, SILENT_REPLY, type ClientEventBody, type FromBridge } from "@dorks/shared";
 
 // Cloud sessions (S2Transport): the bridge turns the agent's stream into the client events the transcript holds, as the server does
 // for a Mac (apps/server/src/services/bridge.ts, applyEvent): the same normalizer (@dorks/core), the turn's final message named on
@@ -11,7 +11,8 @@ export type StateFrame =
   | Exclude<FromBridge, { t: "event" }>
   | { t: "session"; sessionId: string; model?: string }
   | { t: "turn_started" }
-  | { t: "turn_idle" }
+  /** `quiet`: the turn that just ended said nothing (its reply was only `(pass)` or `NOTHING NEW`), so the chat stays read. */
+  | { t: "turn_idle"; quiet?: true }
   /** The last assistant message's start, for the session list. */
   | { t: "preview"; text: string };
 
@@ -33,6 +34,10 @@ export class SessionNormalizer {
   private normalize = createNormalizer();
   private finalMsgId = "";
   private finalText = "";
+  /** A text since the last tool call that says something: the turn's reply is not silent. */
+  private spoke = false;
+  /** The last finished turn ended on a silent reply: its turn_idle says so. */
+  private quiet = false;
   /** Set when an interrupt is delivered: the turn it ends is `stopped`, not failed. */
   interruptRequested = false;
 
@@ -44,13 +49,11 @@ export class SessionNormalizer {
     let stopped = false;
     let madeWay = false;
     for (const n of this.normalize(raw)) {
-      if (n.kind === "session") state.push({ t: "session", sessionId: n.sessionId, ...(n.model ? { model: n.model } : {}) });
-      else if (n.kind === "idle") state.push({ t: "turn_idle" });
-      else if (n.kind === "running") state.push({ t: "turn_started" });
+      if (n.kind !== "event") state.push(this.stateOf(n));
       else {
         let body = n.body;
-        if (body.type === "assistant_message") ((this.finalMsgId = body.messageId), (this.finalText = body.text));
-        if (body.type === "tool_use") this.finalMsgId = "";
+        if (body.type === "assistant_message") ((this.finalMsgId = body.messageId), (this.finalText = body.text), (this.spoke ||= !SILENT_REPLY.test(body.text)));
+        if (body.type === "tool_use") ((this.finalMsgId = ""), (this.spoke = false));
         if (body.type === "turn_complete") {
           stopped = this.interruptRequested && body.outcome === "failed";
           // Aborted without the user's Stop: their next message took its place (or the box paused). It ends with no outcome.
@@ -65,6 +68,14 @@ export class SessionNormalizer {
     return { events, state, ...(final ? { final } : {}) };
   }
 
+  /** A state the normalizer saw as the frame the Worker hears: a turn's end says whether the turn was quiet. */
+  private stateOf(n: Exclude<Normalized, { kind: "event" }>): StateFrame {
+    if (n.kind === "session") return { t: "session", sessionId: n.sessionId, ...(n.model ? { model: n.model } : {}) };
+    const quiet = n.kind === "idle" && this.quiet;
+    this.quiet = false;
+    return n.kind === "idle" ? { t: "turn_idle", ...(quiet ? { quiet: true as const } : {}) } : { t: "turn_started" };
+  }
+
   /**
    * A turn_complete with its outcome and final message stamped, and that final answer; the turn's state starts over. A turn that
    * made way for the next one has no outcome: it neither failed nor was stopped.
@@ -73,8 +84,11 @@ export class SessionNormalizer {
     const outcome = stopped ? "stopped" : madeWay ? undefined : body.outcome;
     const id = outcome === "done" ? this.finalMsgId : "";
     const final = id ? { messageId: id, text: this.finalText } : undefined;
+    // What the app draws of a turn is its text after the last tool call: when all of it is silent, the turn said nothing.
+    this.quiet = !!final && !this.spoke;
     this.finalMsgId = "";
     this.finalText = "";
+    this.spoke = false;
     this.interruptRequested = false;
     const { outcome: _, ...rest } = body;
     return { body: { ...rest, ...(outcome ? { outcome } : {}), ...(id ? { finalMessageId: id } : {}) }, ...(final ? { final } : {}) };

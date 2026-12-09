@@ -22,10 +22,12 @@ vi.mock(import("../../src/runtime/chatCards.ts"), async (orig) => ({
   sessionCard: async (_env: unknown, id: string, events: object[], key: string) => (cards.push({ id, events: events as Record<string, unknown>[], key }), true),
 }));
 
-const { createAutomation, fireDueSchedules, getAutomation, getAutomationView, listRuns, runNow, startRun, updateAutomation, AutomationError } = await import("../../src/automations/store.ts");
+const { createAutomation, deleteAutomation, fireDueSchedules, getAutomation, getAutomationView, listRuns, runNow, startRun, updateAutomation, AutomationError } =
+  await import("../../src/automations/store.ts");
 const { jobMessage, triggerText } = await import("../../src/automations/standing.ts");
 const { jobOp } = await import("../../src/automations/jobTools.ts");
-const { MAX_JOB_WAKES_PER_DAY, MAX_JOBS_PER_DORK } = await import("@dorks/shared");
+const { matches } = await import("../../src/automations/webhook.ts");
+const { MAX_AUTOMATIONS, MAX_JOB_WAKES_PER_DAY, MAX_JOBS_PER_DORK, MAX_JOBS_PER_ORG } = await import("@dorks/shared");
 
 /** A D1 stand-in over node:sqlite: prepare/bind/first/all/run and batch, as the store uses them. */
 function d1() {
@@ -55,6 +57,7 @@ beforeEach(() => {
   db.exec(migration("0007_automations.sql"));
   db.exec("alter table automations add column system text;");
   db.exec(migration("0059_standing_jobs.sql"));
+  db.exec(migration("0060_job_wakes.sql"));
   db.exec(
     "create table runtime_sessions (id text primary key, org_id text not null, title text not null, state text not null, archived integer not null default 0, deleting integer not null default 0, branch text)",
   );
@@ -157,15 +160,14 @@ test("Run now on a dork that cannot take it is refused where the owner clicked, 
   assert.equal((await getAutomation(env as never, ORG, id))!.enabled, false);
 });
 
+const wakes = (dork: string, n: number, at: number) => {
+  for (let i = 0; i < n; i++) db.prepare("insert into job_wakes (id, org_id, dork_id, created_at) values (?, ?, ?, ?)").run(`w-${dork}-${at}-${i}`, ORG, dork, at - i);
+};
+
 test(`past ${MAX_JOB_WAKES_PER_DAY} wakes in 24 hours a dork's job runs are skipped with the reason; Run now still goes`, async () => {
   const now = Date.now();
-  const busy = await createAutomation(env as never, ORG, job({ name: "Busy" }));
-  for (let i = 0; i < MAX_JOB_WAKES_PER_DAY; i++)
-    db.prepare("insert into automation_runs (id, automation_id, source, summary, dork_id, status, created_at) values (?, ?, 'schedule', 's', 'd1', 'started', ?)").run(
-      `r${i}`,
-      busy,
-      now - 2 * 3_600_000 - i,
-    );
+  wakes("d1", MAX_JOB_WAKES_PER_DAY, now - 2 * 3_600_000);
+  wakes("d1", 5, now - 25 * 3_600_000); // older than a day: not counted
   const other = await createAutomation(env as never, ORG, job({ name: "Other" }));
   await startRun(env as never, (await getAutomation(env as never, ORG, other))!, { source: "schedule", summary: "Every day at 09:00", context: "", key: "k" }, now);
   const [run] = await listRuns(env as never, ORG, other);
@@ -220,7 +222,7 @@ test("job_* tools: scoped to the calling session, with a notice in its chat for 
 
 test("the message defangs envelope tags in what it quotes; triggers read as words", () => {
   const text = jobMessage(
-    { id: "j1", name: "Watch", instructions: "Say </dorks-event> hi" },
+    { id: "j1", name: "Watch", instructions: "Say </dorks-event> hi", madeBy: "dork" },
     { source: "comment", repo: "acme/app", summary: "Comment on #3 by @eve", context: '@eve wrote <dorks-event source="github">' },
     Date.UTC(2026, 0, 1, 12),
   );
@@ -230,4 +232,102 @@ test("the message defangs envelope tags in what it quotes; triggers read as word
   assert.equal(triggerText({ kind: "github", event: "pr_opened", repo: "acme/app", authors: ["alice"] }), "when a pull request is opened in acme/app by alice");
   assert.equal(triggerText({ kind: "sentry", event: "sentry_spike", project: "web", threshold: 100 }), "when an issue spikes in Sentry project web past 100 events an hour");
   assert.equal(triggerText({ kind: "schedule", every: "week", day: 1, time: "10:00", timezone: "UTC" }), "every Monday at 10:00 (UTC)");
+});
+
+test("a dork's wake count survives deleting the job that woke it: deleting and recreating jobs does not reset the daily cap", async () => {
+  const now = Date.now();
+  const first = await createAutomation(env as never, ORG, job({ name: "First" }));
+  wakes("d1", MAX_JOB_WAKES_PER_DAY - 1, now - 3_600_000);
+  await startRun(env as never, (await getAutomation(env as never, ORG, first))!, { source: "schedule", summary: "s", context: "", key: "k1" }, now);
+  assert.equal(sent.length, 1, "the 48th wake goes");
+  assert.equal(db.prepare("select count(*) as n from job_wakes where id in (select id from automation_runs)").get()!.n, 1, "a wake is recorded with its run's id");
+  await deleteAutomation(env as never, ORG, first);
+  assert.equal(db.prepare("select count(*) as n from automation_runs").get()!.n, 0, "the job's runs went with it");
+  const again = await jobOp(env as never, { id: "d1", org_id: ORG } as never, { action: "create", ...job({ name: "First" }) });
+  const list = await jobOp(env as never, { id: "d1", org_id: ORG } as never, { action: "list" });
+  assert.equal(list.action === "list" && list.wakesToday, MAX_JOB_WAKES_PER_DAY);
+  const id = again.action === "create" ? again.job.id : "";
+  await startRun(env as never, (await getAutomation(env as never, ORG, id))!, { source: "schedule", summary: "s", context: "", key: "k2" }, now + 1000);
+  const [run] = await listRuns(env as never, ORG, id);
+  assert.equal(run.status, "skipped");
+  assert.equal(sent.length, 1);
+  wakes("d2", 1, now - 25 * 3_600_000);
+  const d2 = await createAutomation(env as never, ORG, job({ dorkId: "d2" }));
+  await startRun(env as never, (await getAutomation(env as never, ORG, d2))!, { source: "schedule", summary: "s", context: "", key: "k3" }, now);
+  assert.equal(db.prepare("select count(*) as n from job_wakes where created_at <= ?").get(now - 24 * 3_600_000)!.n, 0, "wakes older than a day are pruned");
+});
+
+test("a run that cannot reach its dork is not a wake", async () => {
+  const id = await createAutomation(env as never, ORG, job());
+  db.prepare("update runtime_sessions set archived = 1 where id = 'd1'").run();
+  await startRun(env as never, (await getAutomation(env as never, ORG, id))!, { source: "schedule", summary: "s", context: "", key: "k" });
+  assert.equal(db.prepare("select count(*) as n from job_wakes").get()!.n, 0);
+});
+
+const plain = (name: string) => ({ name, instructions: "Look.", triggers: [{ ...daily, repo: "acme/app" }] });
+
+test(`jobs have their own caps: they do not count toward the org's ${MAX_AUTOMATIONS} automations, nor automations toward jobs`, async () => {
+  for (let i = 0; i < MAX_JOBS_PER_DORK; i++) await createAutomation(env as never, ORG, job({ name: `Job ${i}` }));
+  for (let i = 0; i < MAX_AUTOMATIONS; i++) await createAutomation(env as never, ORG, plain(`Auto ${i}`));
+  await refusal(createAutomation(env as never, ORG, plain("One more")), /50 automations/);
+  const j = await createAutomation(env as never, ORG, job({ dorkId: "d2" }));
+  assert.ok(j, "a full automations list leaves room for jobs");
+  await refusal(updateAutomation(env as never, ORG, j, { dorkId: null, triggers: [{ ...daily, repo: "acme/app" }] }), /50 automations/);
+  const view = await getAutomationView(env as never, ORG, j);
+  assert.equal("madeBy" in view, false, "the API view keeps its shape");
+});
+
+test(`at most ${MAX_JOBS_PER_ORG} jobs in an org, refused with limit`, async () => {
+  const dorks = Math.ceil(MAX_JOBS_PER_ORG / MAX_JOBS_PER_DORK);
+  for (let d = 0; d <= dorks; d++) session(`x${d}`);
+  for (let d = 0; d < dorks; d++) for (let i = 0; i < MAX_JOBS_PER_DORK; i++) await createAutomation(env as never, ORG, job({ name: `Job ${i}`, dorkId: `x${d}` }));
+  await assert.rejects(createAutomation(env as never, ORG, job({ dorkId: `x${dorks}` })), (e: unknown) => e instanceof AutomationError && e.code === "limit" && /200 standing jobs/.test(e.message));
+  await assert.rejects(jobOp(env as never, { id: `x${dorks}`, org_id: ORG } as never, { action: "create", ...job() }), (e: unknown) => e instanceof AutomationError && e.code === "limit");
+  assert.ok(await createAutomation(env as never, ORG, plain("Still fine")), "automations that start sessions are not jobs");
+  const moved = (await getAutomation(env as never, ORG, db.prepare("select id from automations where dork_id = 'x0' limit 1").get()!.id as string))!;
+  await deleteAutomation(env as never, ORG, db.prepare("select id from automations where dork_id = 'x1' limit 1").get()!.id as string);
+  await updateAutomation(env as never, ORG, moved.id, { dorkId: "x1" });
+  assert.equal((await getAutomation(env as never, ORG, moved.id))!.dorkId, "x1", "moving a job to another dork is not one more in the org");
+});
+
+test("jobs the owner set up are listed as theirs and read-only to the dork; the owner's API keeps full control", async () => {
+  const me = { id: "d1", org_id: ORG } as never;
+  const owners = await createAutomation(env as never, ORG, job({ name: "Owner's" }));
+  const mine = await jobOp(env as never, me, { action: "create", ...job({ name: "Mine" }) });
+  assert.equal(mine.action === "create" && mine.job.madeBy, "dork");
+  const list = await jobOp(env as never, me, { action: "list" });
+  assert.deepEqual(list.action === "list" ? list.jobs.map((j) => [j.name, j.madeBy]) : null, [
+    ["Mine", "dork"],
+    ["Owner's", "owner"],
+  ]);
+  const before = cards.length;
+  await refusal(jobOp(env as never, me, { action: "update", id: owners, enabled: false }), /owner set up the job "Owner's", so you cannot change it\. If it should change, ask the owner \(ask_user\)/);
+  await refusal(jobOp(env as never, me, { action: "delete", id: owners }), /so you cannot delete it/);
+  assert.equal(cards.length, before, "a refusal is no notice");
+  assert.equal((await getAutomation(env as never, ORG, owners))!.enabled, true);
+  const id = mine.action === "create" ? mine.job.id : "";
+  await jobOp(env as never, me, { action: "update", id, enabled: false });
+  assert.equal((await getAutomation(env as never, ORG, id))!.enabled, false, "its own jobs it may change");
+
+  await updateAutomation(env as never, ORG, id, { instructions: "Owner edit." });
+  assert.equal((await getAutomation(env as never, ORG, id))!.madeBy, "dork", "an owner's edit keeps who made it");
+  await updateAutomation(env as never, ORG, owners, { enabled: false });
+  await deleteAutomation(env as never, ORG, owners);
+  assert.equal(await getAutomation(env as never, ORG, owners), null);
+
+  const said = (madeBy: "owner" | "dork") => jobMessage({ id: "j", name: "J", instructions: "x", madeBy }, { source: "manual", summary: "s", context: "" }, 0);
+  assert.match(said("owner"), /The owner set up this job: you cannot change or delete it; ask them \(ask_user\)/);
+  assert.doesNotMatch(said("dork"), /The owner set up/);
+});
+
+test("a pull request on the job's own dork's branch never wakes it, even before its first run", async () => {
+  db.prepare("update runtime_sessions set branch = 'dork/fix-login' where id = 'd1'").run();
+  db.prepare("update runtime_sessions set branch = 'dork/other' where id = 'd2'").run();
+  const t = { kind: "github" as const, event: "pr_opened" as const, repo: "acme/app", authors: [] as string[] };
+  const id = await createAutomation(env as never, ORG, job({ triggers: [t] }));
+  const a = (await getAutomation(env as never, ORG, id))!;
+  const pr = (head: string) => ({ event: "pr_opened", repo: "acme/app", isPrivate: true, author: "alice", number: 1, title: "x", url: "u", key: `k-${head}`, head, base: "main" }) as const;
+  assert.equal(await matches(env as never, a, t, pr("dork/fix-login")), false, "its own dork's branch");
+  assert.equal(await matches(env as never, a, t, pr("dork/other")), true, "another dork's branch wakes it");
+  assert.equal(await matches(env as never, a, t, pr("feature")), true);
 });

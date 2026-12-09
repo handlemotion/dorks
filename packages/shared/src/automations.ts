@@ -4,6 +4,7 @@ import { z } from "zod";
 // starts an ordinary session, or, for a standing job (one with a target dork), wakes that dork with a message. These are the wire
 // shapes shared by the server and the web client; the server validates for real.
 
+/** Automations that start sessions, per org. Standing jobs have their own caps below and do not count here. */
 export const MAX_AUTOMATIONS = 50;
 export const MAX_TRIGGERS = 10;
 export const MAX_AUTOMATION_NAME_CHARS = 60;
@@ -11,7 +12,9 @@ export const MAX_INSTRUCTIONS_CHARS = 20_000;
 export const MAX_AUTHORS = 20;
 /** Standing jobs (docs/automations.md, "Standing jobs"): at most this many automations wake one dork. */
 export const MAX_JOBS_PER_DORK = 20;
-/** At most this many automatic job runs wake one dork in 24 hours; more are recorded as skipped. */
+/** At most this many standing jobs in one org, across its dorks. */
+export const MAX_JOBS_PER_ORG = 200;
+/** At most this many automatic job runs wake one dork in 24 hours; more are recorded as skipped. Deleting a job does not reset it. */
 export const MAX_JOB_WAKES_PER_DAY = 48;
 
 const repoName = z
@@ -175,7 +178,18 @@ export interface JobLine {
   when: string;
   instructions: string;
   nextRunAt: number | null;
+  /** Who made it: the dork with job_create, or the owner through the API. The dork may not change or delete the owner's. */
+  madeBy: JobMaker;
 }
+
+/** Who made a standing job. */
+export type JobMaker = "owner" | "dork";
+
+/**
+ * A reply that says nothing (docs/research/always-on-agents.md): `(pass)` or `NOTHING NEW` alone. The app draws nothing for it, and a
+ * turn that ends on one does not mark the chat unread.
+ */
+export const SILENT_REPLY = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
 
 /** What the bridge op `job` answers, per action. */
 export type JobResult =

@@ -4,6 +4,7 @@ import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { S2Transport } from "../src/s2/transport";
+import { SessionNormalizer } from "../src/s2/normalize";
 import { FakeS2, ACCOUNT_URL, BASIN_URL, ROOT } from "./fixtures/fake-s2";
 import { StandInWorker } from "./fixtures/s2-worker";
 import { waitFor } from "./helpers";
@@ -270,5 +271,39 @@ describe("S2Transport", () => {
       { type: "answer_condensed", messageId: "m1", text: "short" },
     ]);
     expect(worker.state.map((f) => f.t)).toEqual(["turn_started", "preview", "turn_idle", "agent_exited", "condensed", "preview"]);
+  });
+});
+
+describe("quiet turns", () => {
+  const running = { type: "system", subtype: "session_state_changed", state: "running" };
+  const idle = { type: "system", subtype: "session_state_changed", state: "idle" };
+  const say = (id: string, text: string) => ({ type: "assistant", message: { id, content: [{ type: "text", text }] } });
+  const tool = (id: string) => ({ type: "assistant", message: { id, content: [{ type: "tool_use", id: `t-${id}`, name: "Bash", input: {} }] } });
+  /** The turn_idle frames a run of lines produces. */
+  const idles = (...lines: unknown[]) => {
+    const n = new SessionNormalizer();
+    return lines.flatMap((l) => n.line(l).state.filter((f) => f.t === "turn_idle"));
+  };
+
+  it("a turn whose reply is only (pass) or NOTHING NEW ends quiet, so the chat stays read", () => {
+    expect(idles(running, say("m1", "(pass)"), { type: "result", duration_ms: 1 }, idle)).toEqual([{ t: "turn_idle", quiet: true }]);
+    expect(idles(running, say("m1", "  NOTHING NEW\n"), { type: "result", duration_ms: 1 }, idle)).toEqual([{ t: "turn_idle", quiet: true }]);
+    // Work before the last tool call is not what it said: the reply after it is.
+    expect(idles(running, say("m1", "Checking CI."), tool("m2"), say("m3", "(pass)"), { type: "result", duration_ms: 1 }, idle)).toEqual([{ t: "turn_idle", quiet: true }]);
+  });
+
+  it("every other turn ends as before", () => {
+    const plain = [{ t: "turn_idle" }];
+    expect(idles(running, say("m1", "CI is red on main: the login test fails."), { type: "result", duration_ms: 1 }, idle)).toEqual(plain);
+    expect(idles(running, say("m1", "Found one thing."), say("m2", "(pass)"), { type: "result", duration_ms: 1 }, idle)).toEqual(plain);
+    expect(idles(running, say("m1", "(pass) but the deploy failed"), { type: "result", duration_ms: 1 }, idle)).toEqual(plain);
+    expect(idles(running, say("m1", "(PASS)"), { type: "result", duration_ms: 1 }, idle)).toEqual(plain);
+    expect(idles(running, say("m1", "(pass)"), tool("m2"), { type: "result", duration_ms: 1 }, idle)).toEqual(plain);
+    expect(idles(running, say("m1", "(pass)"), { type: "result", duration_ms: 1, is_error: true, result: "boom" }, idle)).toEqual(plain);
+    // Quiet lasts only for the turn it ended.
+    expect(idles(running, say("m1", "(pass)"), { type: "result", duration_ms: 1 }, idle, running, tool("m2"), { type: "result", duration_ms: 1 }, idle)).toEqual([
+      { t: "turn_idle", quiet: true },
+      { t: "turn_idle" },
+    ]);
   });
 });
