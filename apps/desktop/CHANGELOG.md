@@ -1,5 +1,39 @@
 # @dorks/desktop
 
+## 0.42.0
+
+### Minor Changes
+
+- [#746](https://github.com/handlemotion/dorks/pull/746) [`343281f`](https://github.com/handlemotion/dorks/commit/343281f6c356a52d9e01f583a2bf406544286881) Thanks [@handlemotion](https://github.com/handlemotion)! - A new app icon and favicon: a lilac dork peeking up from the bottom of a deep indigo tile.
+
+- [#747](https://github.com/handlemotion/dorks/pull/747) [`991ad95`](https://github.com/handlemotion/dorks/commit/991ad95d34575a0e5da309f6616f15082445079f) Thanks [@handlemotion](https://github.com/handlemotion)! - Dork faces wrap round their ball like it is a sphere, and some moods turn the face to look another way: focused looks down to one side, surprised looks up, calm looks off, sad looks down. Bare faces can also come in two new shapes: eyes high and tight over a lower smile, or eyes out on the sides with a small smile between them.
+
+- [#742](https://github.com/handlemotion/dorks/pull/742) [`22b711a`](https://github.com/handlemotion/dorks/commit/22b711a8259953a8affd5f08f1802c984917edf0) Thanks [@handlemotion](https://github.com/handlemotion)! - Every dork now has its own face: a glowing orb in its own grainy gradient colours, with or without glasses, eyes close together or apart, and a resting mood, so you can tell your dorks apart at a glance. The face turns grey while the dork sleeps and red on an error, and its eyes read while it works. A finished turn you have not opened shows with a heavier title, and a dork waiting on you says Needs you. Sidebar rows no longer show pull requests.
+
+- [#744](https://github.com/handlemotion/dorks/pull/744) [`2b8394e`](https://github.com/handlemotion/dorks/commit/2b8394e5c634aeda31c6447661494806e3613b91) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks are chats now. A dork's thread is message bubbles: what it says, short and split into separate messages, the cards that need you, and a card for each coding session it runs; its work stays out of sight. The + asks a name and what the dork is for and starts it at once. The composer is one row (attach, text, send). Beside the thread, a narrower panel opens on the dork's Details (its purpose, sessions, routines, model and usage), and each session opens there as its own tab with its full coding chat.
+
+- [#740](https://github.com/handlemotion/dorks/pull/740) [`10ca73f`](https://github.com/handlemotion/dorks/commit/10ca73f16b2d80717fa3f35060d0f4b42f980f1f) Thanks [@handlemotion](https://github.com/handlemotion)! - The sidebar is now a list of your dorks, like a list of conversations: each row shows the dork's status in its picture, its name, when it last did something and its last words. Pin dorks and sort them into your own sections from a row's right-click menu. New dork is the + in the sidebar's title bar (right-click it for a nerd), the organization switcher sits at the bottom beside Settings, and Plugins, Builds and Automations moved into Settings.
+
+- [#737](https://github.com/handlemotion/dorks/pull/737) [`e24e76d`](https://github.com/handlemotion/dorks/commit/e24e76d084c2bb22af7979cc7fc5ecfab824fec3) Thanks [@handlemotion](https://github.com/handlemotion)! - Add an encrypted vault for logins, secrets, cards and notes, at two levels: the team's and your own. Secure-input forms can save what you type to it. Agents can list it, and can use, save or delete items only after you allow it on a card in the chat, every time. Manage it in Settings › Vault.
+
+- [#748](https://github.com/handlemotion/dorks/pull/748) [`b5b7a13`](https://github.com/handlemotion/dorks/commit/b5b7a1355215676e8e276123a8cd4e418dabb9db) Thanks [@handlemotion](https://github.com/handlemotion)! - Pages are a see-through card on the window's grey, with a dork's details beside its thread on the grey and no divider. Details drops "What it's for" and shows the provider's logo by the model, the model menu shows the provider's logo in colour, sessions opened in a dork's panel sit closer to its edges, and scrollbars are hidden everywhere.
+
+- [#743](https://github.com/handlemotion/dorks/pull/743) [`1172b25`](https://github.com/handlemotion/dorks/commit/1172b25a5743e915ac40d891298294d46807fd0b) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks can keep standing jobs: an automation can wake an existing dork instead of starting a new session, and a dork can set up its own schedules and event watches, which show in its chat. When a job wakes it, the dork tells you only what is worth your attention.
+
+### Patch Changes
+
+- [#745](https://github.com/handlemotion/dorks/pull/745) [`466a6e8`](https://github.com/handlemotion/dorks/commit/466a6e867929ef50442a2296b1f9e0a38e3cd740) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's details panel sits on the sidebar's grey with white cards, opens on a status row with its tabs under it, and its rows share one height. Day and time lines in a thread have more room. A coding session's composer is one row, with where it runs, the model and usage in a bar under it. The sidebar's dork rows are rounder.
+
+- [#746](https://github.com/handlemotion/dorks/pull/746) [`343281f`](https://github.com/handlemotion/dorks/commit/343281f6c356a52d9e01f583a2bf406544286881) Thanks [@handlemotion](https://github.com/handlemotion)! - Each dork face now has a short code (palette, glasses, eye gap, eye size and mood, like `I-022-H`) so faces can be named and sorted.
+
+- [#746](https://github.com/handlemotion/dorks/pull/746) [`343281f`](https://github.com/handlemotion/dorks/commit/343281f6c356a52d9e01f583a2bf406544286881) Thanks [@handlemotion](https://github.com/handlemotion)! - Dork faces sit a little higher on their ball, which reads cleaner.
+
+- [#747](https://github.com/handlemotion/dorks/pull/747) [`991ad95`](https://github.com/handlemotion/dorks/commit/991ad95d34575a0e5da309f6616f15082445079f) Thanks [@handlemotion](https://github.com/handlemotion)! - The app icon's dork is now orange-red, with a white face and its eyes closer together, on a deep plum tile. Its face sits a little under the surface, and the dork sits higher on the tile with its glow kept inside its edge.
+
+- [#741](https://github.com/handlemotion/dorks/pull/741) [`0c8169d`](https://github.com/handlemotion/dorks/commit/0c8169d8e853d2103793af9b8cffb9b75298792b) Thanks [@handlemotion](https://github.com/handlemotion)! - Question cards stay open when you send a chat message instead of answering them, and the agent no longer takes that message as your answer.
+
+- [#739](https://github.com/handlemotion/dorks/pull/739) [`320f3fa`](https://github.com/handlemotion/dorks/commit/320f3fabf2d28c68b1cdaada13645dbc8931f716) Thanks [@handlemotion](https://github.com/handlemotion)! - Vault hardening: values copied out of the vault can't be re-saved (no moving a personal item to the team vault), saves show what they replace and which value fills each field, deleting or changing an item takes it back from every session, members who leave lose their personal items, and secret references are no longer filled into subagent, web or to-do tools.
+
 ## 0.41.0
 
 ### Minor Changes
