@@ -178,7 +178,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   }
 
   return (
-    <aside aria-label="Dork details" data-details-panel data-dork-details className="flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
+    <aside aria-label="Dork details" data-details-panel data-dork-details className="flex h-full min-h-0 min-w-0 flex-col [--details-edge:10px] [--details-text:18px]">
       <Tabs value={tabs.selected} onValueChange={(v) => tabs.select(v as CrewTabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
         {/* Who the dork is and how it is doing, 48px like the chat's top edge; its tabs sit under it, the way a contact's page reads. */}
         <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-2.5 pr-(--details-edge) pl-(--details-text)">
