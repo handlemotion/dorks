@@ -237,6 +237,13 @@ const demoBlocks: Block[] = [
     at: Date.now() - 9.2 * 60_000,
   },
   { kind: 'assistant', id: 'acn1', text: 'Thanks. Search pages by cursor now too, so nothing here depends on offsets.', streaming: false, at: Date.now() - 9 * 60_000 },
+  // A message of only an image, sent while the agent worked: Progress heads the work after it "Image".
+  {
+    kind: 'user',
+    id: 'u4',
+    text: '![face.png](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMjAiIGhlaWdodD0iMjAwIj48cmVjdCB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCIgcng9IjE2IiBmaWxsPSIjZWVmMGY0Ii8+PGNpcmNsZSBjeD0iMTYwIiBjeT0iMTAwIiByPSI1NiIgZmlsbD0iIzdhM2NmZiIvPjxjaXJjbGUgY3g9IjE0MCIgY3k9IjkyIiByPSI3IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iMTgwIiBjeT0iOTIiIHI9IjciIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMTM4IDExNiBRMTYwIDEzNCAxODIgMTE2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNiIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+)',
+    at: Date.now() - 8.5 * 60_000,
+  },
   // Subagents: one done, two running (one in the background, each with a call of its own running).
   {
     kind: 'tool',

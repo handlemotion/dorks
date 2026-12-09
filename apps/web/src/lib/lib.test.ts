@@ -2,7 +2,7 @@ import { expect, it } from 'vite-plus/test'
 import { resolveConnection, STORAGE_TOKEN, STORAGE_URL } from './connection'
 import { externalLinkHref } from './desktop'
 import { resolveTarget } from './place'
-import { subagents } from './progress'
+import { progressTurns, subagents } from './progress'
 import type { Block } from '@dorks/shared'
 
 const memory = () => {
@@ -73,4 +73,17 @@ it('keeps a background subagent from an earlier turn while its task runs', () =>
   ]
   expect(subagents(thread(bg('running'))).map((a) => [a.title, a.status, a.step])).toEqual([['Run the e2e', 'running', 'Running']])
   expect(subagents(thread(bg('done')))).toEqual([])
+})
+
+it('names a message of only an image in Progress instead of leaving its work without a message', () => {
+  const tool = (id: string) => ({ kind: 'tool', id, name: 'Read', input: {}, status: 'done' }) as unknown as Block
+  const blocks = [
+    { kind: 'user', id: 'u1', text: 'Make the faces rounder' },
+    tool('a'),
+    { kind: 'user', id: 'u2', text: '![shot.png](dorks-image:0123456789abcdef0123456789abcdef)' },
+    tool('b'),
+    { kind: 'user', id: 'u3', text: '![a](dorks-image:0123456789abcdef0123456789abcdef)\n\n![b](dorks-image:0123456789abcdef0123456789abcdef)' },
+    tool('c'),
+  ] as Block[]
+  expect(progressTurns(blocks).map((turn) => turn.prompt)).toEqual(['Make the faces rounder', 'Image', '2 images'])
 })

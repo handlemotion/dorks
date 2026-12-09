@@ -67,3 +67,17 @@ export function parseReply(text: string): { reply?: Reply; body: string } {
 
 /** One line naming a reply, for the composer's banner and the sent message. */
 export const replyLabel = (reply: Reply) => (reply.kind === 'text' ? reply.text.replace(/\s+/g, ' ') : reply.alt || 'Image')
+
+/** Markdown images (`![alt](src)`), stripped when turning a user message into a short preview. */
+const PREVIEW_IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
+
+/** One compact preview line for a user message: its text, else its images ("Image", "2 images") or quoted reply. */
+export function messagePreview(raw: string): string {
+  const { reply, body } = parseReply(raw)
+  const imageCount = [...body.matchAll(PREVIEW_IMAGE)].length
+  const text = body.replace(PREVIEW_IMAGE, '').replace(/\s+/g, ' ').trim()
+  if (text) return text
+  if (imageCount > 0) return imageCount === 1 ? 'Image' : `${imageCount} images`
+  if (reply) return replyLabel(reply)
+  return 'Message'
+}
