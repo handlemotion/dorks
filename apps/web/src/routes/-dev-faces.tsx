@@ -2,10 +2,31 @@ import { DorkAvatar } from '#/components/ChatList'
 import { DORK_ICON_LABEL, type DorkIconState } from '#/components/DorkIcon'
 import { DorkFace, FACE_MOODS, faceCode, faceTraits, PALETTE_CODES, PALETTE_NAMES, type FaceTraits } from '#/components/DorkFace'
 
-/** Every face shape (glasses × eye spacing × eye size), in code order. */
-const SHAPES: Pick<FaceTraits, 'glasses' | 'gap' | 'eyes'>[] = (['none', 'round', 'big'] as const).flatMap((glasses) =>
-  (['close', 'mid', 'wide'] as const).flatMap((gap) => (['small', 'mid', 'big'] as const).map((eyes) => ({ glasses, gap, eyes }))),
+/** Every face shape (glasses × eye spacing × eye size), in code order, a row per kind of glasses. Only bare faces go tight or to the sides. */
+const SHAPES: Pick<FaceTraits, 'glasses' | 'gap' | 'eyes'>[][] = (['none', 'round', 'big'] as const).map((glasses) =>
+  (glasses === 'none' ? (['tight', 'close', 'mid', 'wide', 'sides'] as const) : (['close', 'mid', 'wide'] as const)).flatMap((gap) =>
+    (['small', 'mid', 'big'] as const).map((eyes) => ({ glasses, gap, eyes })),
+  ),
 )
+
+/** The two exaggerated shapes, big: eyes high and tight over a lower smile (happy), and eyes on the sides round a small smile (dopey). */
+const EXTREMES: FaceTraits[] = [
+  { palette: 0, glasses: 'none', gap: 'tight', eyes: 'mid', mood: 'happy' },
+  { palette: 0, glasses: 'none', gap: 'sides', eyes: 'mid', mood: 'happy' },
+  { palette: 2, glasses: 'none', gap: 'tight', eyes: 'big', mood: 'delighted' },
+  { palette: 5, glasses: 'none', gap: 'sides', eyes: 'big', mood: 'surprised' },
+]
+
+/** One face turning round the ball, left to right, then tipping down and up. */
+const TURNS = [
+  { yaw: -0.9, pitch: 0 },
+  { yaw: -0.5, pitch: 0 },
+  { yaw: 0, pitch: 0 },
+  { yaw: 0.5, pitch: 0 },
+  { yaw: 0.9, pitch: 0 },
+  { yaw: 0, pitch: -0.5 },
+  { yaw: 0, pitch: 0.5 },
+]
 
 /** The statuses a face shows: moving, grey and red. Unread and attention are in the row. */
 const STATES: DorkIconState[] = ['awake', 'working', 'asleep', 'error']
@@ -34,16 +55,35 @@ export function Faces() {
             })}
           </div>
           <div className="mb-2 text-xs font-medium text-muted-foreground">Every shape (code: colour, glasses · spacing · eyes, mood)</div>
-          <div className="mb-8 grid w-max grid-cols-9 gap-3">
-            {SHAPES.map((s) => {
-              const t: FaceTraits = { palette: 4, mood: 'happy', ...s }
-              return (
-                <div key={faceCode(t)} className="flex flex-col items-center gap-1">
-                  <DorkFace state="awake" traits={t} size={44} />
-                  <span className="font-mono text-[10px] text-muted-foreground">{faceCode(t).slice(2, 5)}</span>
-                </div>
-              )
-            })}
+          <div className="mb-8 flex flex-col gap-3">
+            {SHAPES.map((row) => (
+              <div key={row[0]!.glasses} className="flex gap-3">
+                {row.map((s) => {
+                  const t: FaceTraits = { palette: 4, mood: 'happy', ...s }
+                  return (
+                    <div key={faceCode(t)} className="flex flex-col items-center gap-1">
+                      <DorkFace state="awake" traits={t} size={44} />
+                      <span className="font-mono text-[10px] text-muted-foreground">{faceCode(t).slice(2, 5)}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Tight and on the sides</div>
+          <div className="mb-8 flex gap-4">
+            {EXTREMES.map((t) => (
+              <div key={faceCode(t)} className="flex flex-col items-center gap-1">
+                <DorkFace state="awake" traits={t} size={88} />
+                <span className="font-mono text-[11px] text-muted-foreground">{faceCode(t)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Round the ball: turning, then tipping down and up</div>
+          <div className="mb-8 flex gap-3">
+            {TURNS.map((turn) => (
+              <DorkFace key={`${turn.yaw}:${turn.pitch}`} state="awake" traits={EXTREMES[0]} turn={turn} size={64} />
+            ))}
           </div>
           <div className="mb-8 flex gap-3 text-[11px] text-muted-foreground">
             {PALETTE_CODES.map((c, i) => (

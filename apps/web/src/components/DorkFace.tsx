@@ -89,6 +89,13 @@ function ink(p: Palette) {
   return 1.05 / (l + 0.05) >= 3 ? LIGHT_INK : DARK_INK
 }
 
+/** The face's lines: dark while asleep (the orb fades to grey), the colour asked for, or whichever the orb holds best. */
+function lineColor(state: DorkIconState, p: Palette, asked?: 'light' | 'dark') {
+  if (state === 'asleep') return DARK_INK
+  if (asked) return asked === 'light' ? LIGHT_INK : DARK_INK
+  return ink(p)
+}
+
 /** How the dork feels: its own choice, apart from its status. The status shows on the orb (motion, grey asleep, red on error) and
  * in the dot beside it (unread, attention). */
 export type FaceMood = 'happy' | 'delighted' | 'focused' | 'surprised' | 'calm' | 'sad'
@@ -114,10 +121,12 @@ type Layout = {
 }
 
 /** A dork's own face, fixed by its id: its colours, whether it wears glasses, how close its eyes sit, how big they are, its mood. */
-export type FaceTraits = { palette: number; glasses: 'none' | 'round' | 'big'; gap: 'close' | 'mid' | 'wide'; eyes: 'small' | 'mid' | 'big'; mood: FaceMood }
+export type FaceTraits = { palette: number; glasses: 'none' | 'round' | 'big'; gap: 'tight' | 'close' | 'mid' | 'wide' | 'sides'; eyes: 'small' | 'mid' | 'big'; mood: FaceMood }
 
 const GLASSES = ['none', 'round', 'round', 'big', 'big'] as const
 const GAPS = ['close', 'mid', 'mid', 'wide'] as const
+/** Bare faces also come in two exaggerated shapes: eyes high and tight over a lower smile, or out on the sides with the smile between. */
+const BARE_GAPS = ['tight', 'close', 'mid', 'mid', 'wide', 'sides'] as const
 const EYES = ['small', 'mid', 'mid', 'big'] as const
 /** Resting moods, the happy ones more often. Sad is a choice, never a resting face. */
 const RESTING: FaceMood[] = ['happy', 'happy', 'happy', 'delighted', 'delighted', 'calm', 'focused', 'surprised']
@@ -125,19 +134,20 @@ const RESTING: FaceMood[] = ['happy', 'happy', 'happy', 'delighted', 'delighted'
 /** A dork's face from its id; each trait from its own hash, so they vary apart. */
 export function faceTraits(seed: string | undefined): FaceTraits {
   const pick = <T,>(list: readonly T[], salt: string) => list[hash(`${seed ?? ''}:${salt}`) % list.length]!
-  return { palette: facePalette(seed), glasses: pick(GLASSES, 'glasses'), gap: pick(GAPS, 'gap'), eyes: pick(EYES, 'eyes'), mood: pick(RESTING, 'mood') }
+  const glasses = pick(GLASSES, 'glasses')
+  return { palette: facePalette(seed), glasses, gap: pick(glasses === 'none' ? BARE_GAPS : GAPS, 'gap'), eyes: pick(EYES, 'eyes'), mood: pick(RESTING, 'mood') }
 }
 
 /**
- * A face's code, to name and sort faces: the palette's letter, three digits for glasses (0 none, 1 round, 2 big), eye spacing (1 close,
- * 2 mid, 3 wide) and eye size (1 small, 2 mid, 3 big), then the mood's letter. `I-022-H` is lilac, no glasses, mid spacing, mid eyes,
+ * A face's code, to name and sort faces: the palette's letter, three digits for glasses (0 none, 1 round, 2 big), eye spacing (0 tight,
+ * 1 close, 2 mid, 3 wide, 4 on the sides) and eye size (1 small, 2 mid, 3 big), then the mood's letter. `I-022-H` is lilac, no glasses, mid spacing, mid eyes,
  * happy: the app icon's face.
  */
 export const PALETTE_CODES = ['V', 'M', 'S', 'L', 'I', 'C'] as const
 /** The palettes' names, in code order: Violet, Mint, Sunset, Lagoon, Iris (lilac), Citrus. */
 export const PALETTE_NAMES = ['Violet', 'Mint', 'Sunset', 'Lagoon', 'Iris', 'Citrus'] as const
 const GLASSES_CODES = { none: '0', round: '1', big: '2' } as const
-const GAP_CODES = { close: '1', mid: '2', wide: '3' } as const
+const GAP_CODES = { tight: '0', close: '1', mid: '2', wide: '3', sides: '4' } as const
 const EYE_CODES = { small: '1', mid: '2', big: '3' } as const
 const MOOD_CODES: Record<FaceMood, string> = { happy: 'H', delighted: 'D', focused: 'F', surprised: 'O', calm: 'C', sad: 'S' }
 
@@ -156,8 +166,13 @@ export function parseFaceCode(code: string): FaceTraits | undefined {
   return palette >= 0 && glasses && gap && eyes && mood ? { palette, glasses, gap, eyes, mood } : undefined
 }
 
-/** Half the distance between the eyes, by glasses (big lenses push them apart) and spacing. */
-const HALF_GAP = { none: { close: 11, mid: 14, wide: 17 }, round: { close: 13, mid: 16, wide: 18 }, big: { close: 18, mid: 19, wide: 20 } } as const
+/** Half the distance between the eyes, by glasses (big lenses push them apart) and spacing. Behind glasses, tight and sides fall back
+ * to close and wide. */
+const HALF_GAP = {
+  none: { tight: 9, close: 11, mid: 14, wide: 17, sides: 24 },
+  round: { tight: 13, close: 13, mid: 16, wide: 18, sides: 18 },
+  big: { tight: 18, close: 18, mid: 19, wide: 20, sides: 20 },
+} as const
 const EYE_SIZE = { small: [8, 11], mid: [10, 14], big: [12, 17] } as const
 
 function layoutOf(t: FaceTraits): Layout {
@@ -166,9 +181,14 @@ function layoutOf(t: FaceTraits): Layout {
   const lens = t.glasses === 'none' ? undefined : t.glasses === 'big' ? Math.min(g - 1.5, 18.5) : Math.min(g - 2.5, 14)
   // Bare eyes are never small: alone on the orb, small ones read as a blank face.
   const [w, h] = lens ? ([Math.min(EYE_SIZE[t.eyes][0], lens * 0.7), Math.min(EYE_SIZE[t.eyes][1], lens * 1.05)] as const) : EYE_SIZE[t.eyes === 'small' ? 'mid' : t.eyes]
-  // A little above the middle: a face set high on the ball reads cleaner.
-  const eyeY = lens ? 39 : 37
-  const smileY = eyeY - 2
+  const eyeX = [50 - g, 50 + g] as const
+  const shape = lens ? undefined : t.gap
+  // A little above the middle: a face set high on the ball reads cleaner. Tight eyes sit higher still; eyes on the sides, lower.
+  const eyeY = lens ? 39 : shape === 'tight' ? 33 : shape === 'sides' ? 41 : 37
+  // Eyes on the sides: a small smile between them, at their height.
+  if (shape === 'sides') return { eyeX, eyeY, eye: [w, h], smileY: eyeY - 5, smile: 12, sweep: 56 }
+  // Tight eyes: the smile drops a little below them.
+  const smileY = eyeY - 2 + (shape === 'tight' ? 5 : 0)
   // The smile wraps round under the eyes (or the lenses), clear of them by a few units.
   const clear = lens ? lens + 4.5 : h / 2 + 4
   const smile = Math.max(20, Math.min(34, g + clear * 0.72))
@@ -178,62 +198,124 @@ function layoutOf(t: FaceTraits): Layout {
     const [x, y] = [50 + smile * Math.cos(a), smileY + smile * Math.sin(a)]
     if (Math.hypot(x - (50 + g), y - (eyeY - (lens ? 1 : 0))) >= clear) break
   }
-  return { eyeX: [50 - g, 50 + g], eyeY, eye: [w, h], lens, smileY, smile, sweep }
+  return { eyeX, eyeY, eye: [w, h], lens, smileY, smile, sweep }
 }
 
-/** A point on the smile's circle, `deg` degrees clockwise from its right (90 is its lowest point). */
-function onCircle(l: Layout, r: number, deg: number) {
-  const a = (deg * Math.PI) / 180
-  return [50 + r * Math.cos(a), l.smileY + r * Math.sin(a)] as const
+/** Which way the face looks, in radians: yaw turns it to the viewer's right, pitch tips it up. */
+export type FaceTurn = { yaw: number; pitch: number }
+
+/** Some moods look away: focused down at its work, surprised up, calm off to one side, sad down. */
+const MOOD_TURN: Record<FaceMood, FaceTurn> = {
+  happy: { yaw: 0, pitch: 0 },
+  delighted: { yaw: 0, pitch: 0.1 },
+  focused: { yaw: -0.32, pitch: -0.14 },
+  surprised: { yaw: 0.1, pitch: 0.2 },
+  calm: { yaw: 0.3, pitch: 0.04 },
+  sad: { yaw: -0.12, pitch: -0.3 },
 }
+
+type Pt = readonly [number, number]
+const ORB_R = 46
+
+/**
+ * The orb is a sphere: the face is drawn flat (0 to 100, as before), then each point is wrapped onto the ball (its distance from the
+ * middle becomes an angle round it), turned, and seen from the front. So the face curves round the ball, and a turned face slides
+ * toward the edge and narrows there. `z` is how far the point faces the viewer (below 0, it is round the back).
+ */
+function sphere({ yaw, pitch }: FaceTurn) {
+  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)]
+  return (u: number, v: number) => {
+    const [lon, lat] = [(u - 50) / ORB_R, (v - 50) / ORB_R]
+    const [x0, y0, z0] = [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)]
+    const [x1, z1] = [x0 * cy + z0 * sy, -x0 * sy + z0 * cy]
+    const [y2, z2] = [y0 * cp - z1 * sp, y0 * sp + z1 * cp]
+    return [50 + ORB_R * x1, 50 + ORB_R * y2, z2] as const
+  }
+}
+type Projection = ReturnType<typeof sphere>
 
 const n = (v: number) => Math.round(v * 100) / 100
 
-/** An arc of the smile's circle (radius `r`), `sweep` degrees either side of its lowest point, drawn right to left. */
-function arc(l: Layout, r: number, sweep: number) {
-  const [x1, y1] = onCircle(l, r, 90 - sweep)
-  const [x2, y2] = onCircle(l, r, 90 + sweep)
-  return { d: `M${n(x1)} ${n(y1)} A${r} ${r} 0 0 1 ${n(x2)} ${n(y2)}`, end: [n(x1), n(y1), n(x2), n(y2)] as const }
+/** A flat outline as a path on the ball, broken where it goes round the back. */
+function onBall(pts: readonly Pt[], project: Projection, close = false) {
+  let d = ''
+  let pen = false
+  for (const [u, v] of pts) {
+    const [x, y, z] = project(u, v)
+    if (z < 0.04) {
+      pen = false
+      continue
+    }
+    d += `${pen ? 'L' : 'M'}${n(x)} ${n(y)}`
+    pen = true
+  }
+  return close && d ? `${d}Z` : d
 }
 
-function Mouth({ mood, l, color }: { mood: FaceMood; l: Layout; color: string }) {
+const steps = (count: number) => Array.from({ length: count + 1 }, (_, i) => i / count)
+/** Points on a circle round (cx, cy), from `a0` to `a1` degrees clockwise from its right. */
+const arcPts = (cx: number, cy: number, r: number, a0: number, a1: number, count = 36): Pt[] =>
+  steps(count).map((t) => {
+    const a = ((a0 + (a1 - a0) * t) * Math.PI) / 180
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)]
+  })
+const ellipsePts = (cx: number, cy: number, rx: number, ry: number, count = 40): Pt[] => steps(count).map((t) => [cx + rx * Math.cos(t * 2 * Math.PI), cy + ry * Math.sin(t * 2 * Math.PI)])
+const quadPts = ([x0, y0]: Pt, [cx, cy]: Pt, [x1, y1]: Pt, count = 24): Pt[] =>
+  steps(count).map((t) => [(1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t ** 2 * x1, (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t ** 2 * y1])
+
+/** An arc of the smile's circle (radius `r`), `sweep` degrees either side of its lowest point, drawn right to left. */
+const smilePts = (l: Layout, r: number, sweep: number) => arcPts(50, l.smileY, r, 90 - sweep, 90 + sweep)
+
+function Mouth({ mood, l, color, project }: { mood: FaceMood; l: Layout; color: string; project: Projection }) {
   const line = { fill: 'none', stroke: color, strokeWidth: STROKE, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
   const r = l.smile
   switch (mood) {
     case 'happy':
-      return <path d={arc(l, r, l.sweep).d} {...line} />
+      return <path d={onBall(smilePts(l, r, l.sweep), project)} {...line} />
     case 'delighted': {
       // The smile's arc closed by a shallow curve across its ends: an open grin.
-      const { d, end } = arc(l, r, l.sweep - 6)
-      const [x1, y1] = end
-      return <path d={`${d} Q50 ${n(y1 + r * 0.06)} ${x1} ${y1} Z`} fill={DARK_INK} stroke={color} strokeWidth={STROKE} strokeLinejoin="round" />
+      const arc = smilePts(l, r, l.sweep - 6)
+      const [start, end] = [arc[0]!, arc[arc.length - 1]!]
+      const d = onBall([...arc, ...quadPts(end, [50, start[1] + r * 0.06], start)], project, true)
+      return <path d={d} fill={DARK_INK} stroke={color} strokeWidth={STROKE} strokeLinejoin="round" />
     }
     case 'focused':
-      return <path d={arc(l, r * 0.8, l.sweep * 0.5).d} {...line} />
+      return <path d={onBall(smilePts(l, r * 0.8, l.sweep * 0.5), project)} {...line} />
     case 'calm':
-      return <path d={arc(l, r * 0.78, l.sweep * 0.36).d} {...line} />
+      return <path d={onBall(smilePts(l, r * 0.78, l.sweep * 0.36), project)} {...line} />
     case 'surprised':
-      return <ellipse cx="50" cy={n(l.smileY + r * 0.78)} rx="4.8" ry="6" {...line} />
+      return <path d={onBall(ellipsePts(50, l.smileY + r * 0.78, 4.8, 6), project, true)} {...line} />
     case 'sad': {
       const y = l.smileY + r * 0.88
       const w = r * 0.42
-      return <path d={`M${n(50 - w)} ${n(y)} Q50 ${n(y - r * 0.34)} ${n(50 + w)} ${n(y)}`} {...line} />
+      return <path d={onBall(quadPts([50 - w, y], [50, y - r * 0.34], [50 + w, y]), project)} {...line} />
     }
   }
 }
 
-/** Big oval eyes, as HTML boxes so blinking and reading move by transform only. */
-function Eyes({ l, wide, blinkDelay, color }: { l: Layout; wide: boolean; blinkDelay: number; color: string }) {
+/**
+ * Big oval eyes, as HTML boxes so blinking and reading move by transform only. Each is wrapped onto the ball: placed where its middle
+ * lands, as wide and tall as its edges land apart, tipped to follow the ball's curve, and gone once it turns round the back.
+ */
+function Eyes({ l, wide, blinkDelay, color, project }: { l: Layout; wide: boolean; blinkDelay: number; color: string; project: Projection }) {
   const [w, h] = wide ? [l.eye[0] * 1.2, l.eye[1] * 1.15] : l.eye
   return (
     <span aria-hidden className="dork-face-eyes absolute inset-0">
-      {l.eyeX.map((x) => (
-        <span
-          key={x}
-          className="dork-face-eye absolute rounded-full"
-          style={{ left: `${x - w / 2}%`, top: `${l.eyeY - h / 2}%`, width: `${w}%`, height: `${h}%`, backgroundColor: color, animationDelay: `-${blinkDelay}ms` }}
-        />
-      ))}
+      {l.eyeX.map((x) => {
+        const [cx, cy, cz] = project(x, l.eyeY)
+        if (cz < 0.12) return null
+        const [lx, ly] = project(x - w / 2, l.eyeY)
+        const [rx, ry] = project(x + w / 2, l.eyeY)
+        const [tx, ty] = project(x, l.eyeY - h / 2)
+        const [bx, by] = project(x, l.eyeY + h / 2)
+        const [ew, eh] = [Math.hypot(rx - lx, ry - ly), Math.hypot(bx - tx, by - ty)]
+        const tilt = (Math.atan2(ry - ly, rx - lx) * 180) / Math.PI
+        return (
+          <span key={x} className="absolute" style={{ left: `${cx - ew / 2}%`, top: `${cy - eh / 2}%`, width: `${ew}%`, height: `${eh}%`, transform: tilt ? `rotate(${n(tilt)}deg)` : undefined }}>
+            <span className="dork-face-eye absolute inset-0 rounded-full" style={{ backgroundColor: color, animationDelay: `-${blinkDelay}ms` }} />
+          </span>
+        )
+      })}
     </span>
   )
 }
@@ -244,6 +326,10 @@ export function DorkFace({
   seed,
   traits: fixed,
   lookUp,
+  turn,
+  bloom = true,
+  ink: inkOf,
+  subsurface,
   size = 40,
   className,
 }: {
@@ -256,6 +342,14 @@ export function DorkFace({
   traits?: Partial<FaceTraits>
   /** Tilts the ball back so the face looks up, 0 to 1 (the app icon, peeking from below). */
   lookUp?: number
+  /** Which way the face looks, over its mood's own turn. */
+  turn?: Partial<FaceTurn>
+  /** In dark mode, the soft light just outside the orb's edge. Off, the glow stays inside the orb (the app icon). */
+  bloom?: boolean
+  /** Forces white or dark lines (the app icon); without it, whichever the orb holds best. */
+  ink?: 'light' | 'dark'
+  /** Sinks the face a little under the orb's surface: slightly see-through and softened, over a blurred glow of itself (the app icon). */
+  subsurface?: boolean
   size?: number
   className?: string
 }) {
@@ -265,8 +359,10 @@ export function DorkFace({
   const p = state === 'error' ? ERROR : PALETTES[traits.palette]!
   const eyes = state === 'asleep' ? 'closed' : feel === 'surprised' ? 'wide' : 'open'
   const l = layoutOf(traits)
-  // Asleep, the orb fades to grey, so its lines stay dark.
-  const color = state === 'asleep' ? DARK_INK : ink(p)
+  const color = lineColor(state, p, inkOf)
+  const look = { ...MOOD_TURN[state === 'asleep' ? 'calm' : feel], ...turn }
+  // Looking up (the app icon) tips the face up the ball.
+  const project = sphere({ yaw: look.yaw, pitch: look.pitch + (lookUp ?? 0) * 0.42 })
   const moving = MOVING.has(state)
   // Fine grain on small faces (about a pixel), a little coarser on big ones (about two), so it still shows once an icon is scaled down.
   const grain = (Math.max(0.475, 0.85 * Math.min(1, 112 / size)) * size) / 100
@@ -274,6 +370,28 @@ export function DorkFace({
   const ids = { clip: `df-clip-${uid}`, blur: `df-blur-${uid}`, grain: `df-grain-${uid}`, glow: `df-glow-${uid}`, rim: `df-rim-${uid}`, edge: `df-edge-${uid}` }
   const edge = shade(p.base, 0.3)
   const orbStyle: CSSProperties | undefined = state === 'asleep' ? { filter: 'saturate(0.08) brightness(0.92)', opacity: 0.75 } : undefined
+
+  // The face, wrapped onto the ball and turned (`sphere`).
+  const face = (
+    <>
+      {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
+      {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} project={project} />}
+      <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
+        <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
+          {l.lens !== undefined && (
+            <>
+              {l.eyeX.map((x) => (
+                <path key={x} d={onBall(ellipsePts(x, l.eyeY - 1, l.lens!, l.lens!), project, true)} />
+              ))}
+              <path d={onBall(quadPts([l.eyeX[0] + l.lens, l.eyeY - 2], [50, l.eyeY - 6], [l.eyeX[1] - l.lens, l.eyeY - 2]), project)} />
+            </>
+          )}
+          {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={onBall(quadPts([x - 6, l.eyeY], [x, l.eyeY + 5], [x + 6, l.eyeY]), project)} />)}
+        </g>
+        <Mouth mood={feel} l={l} color={color} project={project} />
+      </svg>
+    </>
+  )
 
   return (
     <span
@@ -322,7 +440,7 @@ export function DorkFace({
             </radialGradient>
           </defs>
           {/* Dark: a soft bloom just outside the orb's edge. */}
-          <circle cx="50" cy="50" r="45" fill={p.rim} opacity="0.45" filter={`url(#${ids.glow})`} className="hidden dark:inline" />
+          {bloom && <circle cx="50" cy="50" r="45" fill={p.rim} opacity="0.45" filter={`url(#${ids.glow})`} className="hidden dark:inline" />}
           <g filter={`url(#${ids.grain})`}>
             <g clipPath={`url(#${ids.clip})`}>
               <rect width="100" height="100" fill={p.base} />
@@ -342,24 +460,13 @@ export function DorkFace({
           </g>
         </svg>
       </span>
-      {/* The face, tilted back when `lookUp` is set: moved toward the top and foreshortened, as if the ball leans back to look up. */}
-      <span aria-hidden className="absolute inset-0" style={lookUp ? { transform: `translateY(${-lookUp * 20}%) scaleY(${1 - lookUp * 0.14})` } : undefined}>
-        {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
-        {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
-        <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
-          <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
-            {l.lens !== undefined && (
-              <>
-                {l.eyeX.map((x) => (
-                  <circle key={x} cx={x} cy={l.eyeY - 1} r={l.lens} />
-                ))}
-                <path d={`M${l.eyeX[0] + l.lens} ${l.eyeY - 2} Q50 ${l.eyeY - 6} ${l.eyeX[1] - l.lens} ${l.eyeY - 2}`} />
-              </>
-            )}
-            {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
-          </g>
-          <Mouth mood={feel} l={l} color={color} />
-        </svg>
+      {subsurface && (
+        <span aria-hidden className="absolute inset-0" style={{ opacity: 0.5, filter: `blur(${size * 0.02}px)` }}>
+          {face}
+        </span>
+      )}
+      <span aria-hidden className="absolute inset-0" style={subsurface ? { opacity: 0.86, filter: `blur(${size * 0.003}px)` } : undefined}>
+        {face}
       </span>
     </span>
   )
