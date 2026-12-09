@@ -62,12 +62,16 @@ it to prefer the sessions it started and never take over another session's task.
 
 ## Dorks
 
-A top-level session's chat reads like a messages app; the work it does is never shown there (docs/research/always-on-agents.md).
+A dork (a top-level nerd: it delegates the work) reads like a messages app; the work it does is never shown there
+(docs/research/always-on-agents.md). A session that does the work itself (a code session, a worker) keeps its transcript and header,
+so the work done stays in view.
 
 - **The thread** (`ChatMessages` with `look="messages"`, `DorkTurn` in `ChatBlock.tsx`): your messages are bubbles on the right; the
   dork's are bubbles on the left. A line holding only `---` splits a reply into separate bubbles, and short paragraphs are separate
-  bubbles too (code, lists, tables and headings stay one). A reply of exactly `(pass)` or `NOTHING NEW` draws nothing. Narration
-  between tool calls, the tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
+  bubbles too (code, lists, tables and headings stay one). Each image is a message of its own, a picture with no bubble. Everything
+  the dork writes is a message, text before and between tool calls included (an ack sent with its first tool call stays, it never
+  flashes and goes); a reply of exactly `(pass)` or `NOTHING NEW` draws nothing, and a reply still being written is held while it
+  could spell one. The tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
   what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
   a card for each session it handed work to. A day and time line sits above the first message and after a quiet half hour.
 - **No top bar**: a dork's chat has no header, like a messages app; its name is in the list and its details are one button away (top
