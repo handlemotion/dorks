@@ -2,4 +2,4 @@
 '@dorks/desktop': minor
 ---
 
-Every dork now has a face: a glowing orb in its own grainy gradient colours, with round glasses, big eyes and a wide smile. Its expression shows its status. It reads while it works, grins when a finished turn is unread, looks up wide-eyed with an amber dot when it needs you, and closes its eyes when it sleeps.
+Every dork now has its own face: a glowing orb in its own grainy gradient colours, with or without glasses, eyes close together or apart, and a resting mood, so you can tell your dorks apart at a glance. The face turns grey while the dork sleeps and red on an error, and its eyes read while it works. A finished turn you have not opened shows as a bold title, and a dork waiting on you says Needs you. Sidebar rows no longer show pull requests.

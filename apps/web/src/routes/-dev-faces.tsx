@@ -1,37 +1,49 @@
 import { DorkAvatar } from '#/components/ChatList'
 import { DORK_ICON_LABEL, type DorkIconState } from '#/components/DorkIcon'
-import { DorkFace, FACE_PALETTES, facePalette, type FaceLook } from '#/components/DorkFace'
+import { DorkFace, FACE_MOODS, faceTraits } from '#/components/DorkFace'
 
-const LOOKS: FaceLook[] = ['big-glasses', 'no-glasses', 'glasses']
+/** The statuses a face shows: moving, grey and red. Unread and attention are in the row. */
+const STATES: DorkIconState[] = ['awake', 'working', 'asleep', 'error']
 
-const STATES: DorkIconState[] = ['awake', 'working', 'unread', 'attention', 'asking', 'asleep', 'error']
+const AGENTS = Array.from({ length: 24 }, (_, i) => `agent-${i}`)
 
-/** One seed per face palette, so the sheet shows every colour. */
-const SEEDS = Array.from({ length: FACE_PALETTES }, (_, i) => {
-  for (let n = 0; ; n++) if (facePalette(`dork-${n}`) === i) return `dork-${n}`
-})
-
-/** Dev sheet of every dork face (`/#/dev/faces`): each look large, then each palette in each state at the sidebar's 40px, in light and dark. */
+/**
+ * Dev sheet of dork faces (`/#/dev/faces`), in light and dark: two dozen dorks, each with the face its id gives it; one dork in each
+ * mood it can choose; and the sidebar's 40px avatars in each status.
+ */
 export function Faces() {
   return (
     <div className="flex min-h-screen">
       {(['light', 'dark'] as const).map((theme) => (
         <div key={theme} className={`${theme} flex-1 bg-background p-8 text-foreground`}>
-          {LOOKS.map((look, i) => (
-            <div key={look} className="mb-6">
-              <div className="mb-2 text-xs font-medium text-muted-foreground">{look}</div>
-              <div className="flex items-end gap-4">
-                {STATES.map((s) => (
-                  <div key={s} className="flex w-20 flex-col items-center gap-2">
-                    <DorkFace state={s} seed={SEEDS[i]} size={72} look={look} />
-                    <span className="text-center text-xs text-muted-foreground">{DORK_ICON_LABEL[s]}</span>
-                  </div>
-                ))}
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Each dork its own face</div>
+          <div className="mb-8 grid w-max grid-cols-8 gap-4">
+            {AGENTS.map((seed) => {
+              const t = faceTraits(seed)
+              return (
+                <div key={seed} className="flex flex-col items-center gap-1" title={`${t.glasses} glasses, ${t.gap} eyes, ${t.eyes} eyes, ${t.mood}`}>
+                  <DorkFace state="awake" seed={seed} size={64} />
+                </div>
+              )
+            })}
+          </div>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Moods a dork can choose</div>
+          <div className="mb-8 flex gap-4">
+            {FACE_MOODS.map((mood) => (
+              <div key={mood} className="flex w-16 flex-col items-center gap-1">
+                <DorkFace state="awake" seed={AGENTS[3]} mood={mood} size={56} />
+                <span className="text-xs text-muted-foreground">{mood}</span>
               </div>
-            </div>
-          ))}
-          <div className="grid w-max gap-3 rounded-xl bg-(--app-sidebar-fill) p-4" style={{ gridTemplateColumns: `repeat(${STATES.length}, 40px)` }}>
-            {SEEDS.flatMap((seed) => STATES.map((s) => <DorkAvatar key={seed + s} state={s} seed={seed} />))}
+            ))}
+          </div>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Status</div>
+          <div className="grid w-max gap-x-8 gap-y-3 rounded-xl bg-(--app-sidebar-fill) p-4" style={{ gridTemplateColumns: `repeat(${STATES.length}, 40px)` }}>
+            {STATES.map((s) => (
+              <span key={s} className="w-10 text-center text-[10px] whitespace-nowrap text-muted-foreground">
+                {DORK_ICON_LABEL[s]}
+              </span>
+            ))}
+            {AGENTS.slice(0, 5).flatMap((seed) => STATES.map((s) => <DorkAvatar key={seed + s} state={s} seed={seed} />))}
           </div>
         </div>
       ))}

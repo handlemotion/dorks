@@ -2,14 +2,14 @@ import { useId, type CSSProperties } from 'react'
 import { DORK_ICON_LABEL, type DorkIconState } from './DorkIcon'
 
 /**
- * A dork's face: a soft glowing orb in grainy gradient colours with a face drawn in clean lines (big round glasses, big eyes, a
- * wide smile tucked under them), white on a dark enough orb. The orb's colours are the dork's own, picked from its id, so the same dork keeps the same face. Its expression is its status:
- * - `working`: focused, the eyes reading side to side while the orb's colours slowly swirl.
- * - `asking` and `attention`: wide eyes and an open "o", with the amber status dot (moving while the turn still runs).
- * - `unread`: a wide open grin, with the blue status dot.
- * - `awake`: the wide smile, still.
- * - `asleep`: closed eyes and a small smile, the orb faded to grey.
- * - `error`: a frown on a red orb.
+ * A dork's face: a soft glowing orb in grainy gradient colours with a face drawn in clean lines (big eyes, a round smile curving up
+ * around them), white on a dark enough orb. Each dork has its own face, fixed by its id (`faceTraits`): its colours, glasses or
+ * none, eyes close or apart, small or big, and a resting mood (`FaceMood`), which it may change. Its status shows on the orb:
+ * - `working` and `asking`: the eyes read side to side while the orb's colours slowly swirl.
+ * - `asleep`: the eyes close and the orb fades to grey.
+ * - `error`: the orb turns red.
+ * Colour is the dork's own; grey (asleep) and red (error) are the only colours that mean a status. Unread and attention show in its
+ * row (ChatList), not on the face. In dark mode the orb's edge glows; in light mode it deepens into the orb's own colour.
  *
  * The orb is one SVG: a base colour, four blurred colour blobs clipped to the circle (a mesh gradient), a rim of light, and film grain
  * (fractal noise, desaturated and soft-light blended, so it textures the colours without shifting them). Only HTML boxes move (the orb
@@ -64,14 +64,16 @@ export function facePalette(seed: string | undefined) {
 
 export const FACE_PALETTES = PALETTES.length
 
-function palette(seed: string | undefined): Palette {
-  return PALETTES[facePalette(seed)]!
-}
-
 /** Lines are near-black, or white on an orb dark enough to hold white at 3:1 (WCAG's ratio for graphics). */
 const DARK_INK = '#140f22'
 const LIGHT_INK = '#ffffff'
 const STROKE = 3.4
+
+/** `hex` darkened toward black by `amount` (0 to 1). */
+function shade(hex: string, amount: number) {
+  const c = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - amount)))
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
 
 function luminance(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -87,17 +89,11 @@ function ink(p: Palette) {
   return 1.05 / (l + 0.05) >= 3 ? LIGHT_INK : DARK_INK
 }
 
-type Expression = { eyes: 'open' | 'wide' | 'closed'; mouth: 'smile' | 'grin' | 'focus' | 'o' | 'calm' | 'frown' }
+/** How the dork feels: its own choice, apart from its status. The status shows on the orb (motion, grey asleep, red on error) and
+ * in the dot beside it (unread, attention). */
+export type FaceMood = 'happy' | 'delighted' | 'focused' | 'surprised' | 'calm' | 'sad'
 
-const EXPRESSION: Record<DorkIconState, Expression> = {
-  working: { eyes: 'open', mouth: 'focus' },
-  asking: { eyes: 'wide', mouth: 'o' },
-  attention: { eyes: 'wide', mouth: 'o' },
-  unread: { eyes: 'open', mouth: 'grin' },
-  awake: { eyes: 'open', mouth: 'smile' },
-  asleep: { eyes: 'closed', mouth: 'calm' },
-  error: { eyes: 'open', mouth: 'frown' },
-}
+export const FACE_MOODS: FaceMood[] = ['happy', 'delighted', 'focused', 'surprised', 'calm', 'sad']
 
 /** The states whose face moves: the agent's turn is running. */
 const MOVING: ReadonlySet<DorkIconState> = new Set(['working', 'asking'])
@@ -110,44 +106,90 @@ type Layout = {
   eye: readonly [number, number]
   /** Round lenses around the eyes, or none. */
   lens?: number
-  /** The smile's corners (their height and half the width between them) and how deep it dips. */
-  mouthY: number
-  mouthW: number
-  mouthD: number
+  /** The smile is an arc of a circle centred between the eyes, `smile` units across, its ends `sweep` degrees either side of its
+   * lowest point, so it curves up around the eyes. */
+  smileY: number
+  smile: number
+  sweep: number
 }
 
-export type FaceLook = 'big-glasses' | 'no-glasses' | 'glasses'
+/** A dork's own face, fixed by its id: its colours, whether it wears glasses, how close its eyes sit, how big they are, its mood. */
+export type FaceTraits = { palette: number; glasses: 'none' | 'round' | 'big'; gap: 'close' | 'mid' | 'wide'; eyes: 'small' | 'mid' | 'big'; mood: FaceMood }
 
-const LAYOUT: Record<FaceLook, Layout> = {
-  // Big round glasses filling the upper face, the smile tucked right under them, wrapping from lens to lens.
-  'big-glasses': { eyeX: [30, 70], eyeY: 43, eye: [11, 15], lens: 18, mouthY: 63, mouthW: 22, mouthD: 12 },
-  // Just big eyes, the smile close beneath them.
-  'no-glasses': { eyeX: [36, 64], eyeY: 42, eye: [12, 17], mouthY: 57, mouthW: 17, mouthD: 11 },
-  // The first take: smaller glasses, the smile lower.
-  glasses: { eyeX: [33, 67], eyeY: 45, eye: [9, 13], lens: 14, mouthY: 66, mouthW: 21, mouthD: 10 },
+const GLASSES = ['none', 'round', 'round', 'big', 'big'] as const
+const GAPS = ['close', 'mid', 'mid', 'wide'] as const
+const EYES = ['small', 'mid', 'mid', 'big'] as const
+/** Resting moods, the happy ones more often. Sad is a choice, never a resting face. */
+const RESTING: FaceMood[] = ['happy', 'happy', 'happy', 'delighted', 'delighted', 'calm', 'focused', 'surprised']
+
+/** A dork's face from its id; each trait from its own hash, so they vary apart. */
+export function faceTraits(seed: string | undefined): FaceTraits {
+  const pick = <T,>(list: readonly T[], salt: string) => list[hash(`${seed ?? ''}:${salt}`) % list.length]!
+  return { palette: facePalette(seed), glasses: pick(GLASSES, 'glasses'), gap: pick(GAPS, 'gap'), eyes: pick(EYES, 'eyes'), mood: pick(RESTING, 'mood') }
 }
 
-export const DEFAULT_LOOK: FaceLook = 'big-glasses'
+/** Half the distance between the eyes, by glasses (big lenses push them apart) and spacing. */
+const HALF_GAP = { none: { close: 11, mid: 14, wide: 17 }, round: { close: 13, mid: 16, wide: 18 }, big: { close: 18, mid: 19, wide: 20 } } as const
+const EYE_SIZE = { small: [8, 11], mid: [10, 14], big: [12, 17] } as const
 
-function Mouth({ kind, l, color }: { kind: Expression['mouth']; l: Layout; color: string }) {
+function layoutOf(t: FaceTraits): Layout {
+  const g = HALF_GAP[t.glasses][t.gap]
+  // Lenses meet at the bridge: as wide as the gap allows, never so wide they leave the orb.
+  const lens = t.glasses === 'none' ? undefined : t.glasses === 'big' ? Math.min(g - 1.5, 18.5) : Math.min(g - 2.5, 14)
+  // Bare eyes are never small: alone on the orb, small ones read as a blank face.
+  const [w, h] = lens ? ([Math.min(EYE_SIZE[t.eyes][0], lens * 0.7), Math.min(EYE_SIZE[t.eyes][1], lens * 1.05)] as const) : EYE_SIZE[t.eyes === 'small' ? 'mid' : t.eyes]
+  const eyeY = lens ? 44 : 42
+  const smileY = eyeY - 2
+  // The smile wraps round under the eyes (or the lenses), clear of them by a few units.
+  const clear = lens ? lens + 4.5 : h / 2 + 4
+  const smile = Math.max(20, Math.min(34, g + clear * 0.72))
+  let sweep = 62
+  for (; sweep > 24; sweep -= 2) {
+    const a = ((90 - sweep) * Math.PI) / 180
+    const [x, y] = [50 + smile * Math.cos(a), smileY + smile * Math.sin(a)]
+    if (Math.hypot(x - (50 + g), y - (eyeY - (lens ? 1 : 0))) >= clear) break
+  }
+  return { eyeX: [50 - g, 50 + g], eyeY, eye: [w, h], lens, smileY, smile, sweep }
+}
+
+/** A point on the smile's circle, `deg` degrees clockwise from its right (90 is its lowest point). */
+function onCircle(l: Layout, r: number, deg: number) {
+  const a = (deg * Math.PI) / 180
+  return [50 + r * Math.cos(a), l.smileY + r * Math.sin(a)] as const
+}
+
+const n = (v: number) => Math.round(v * 100) / 100
+
+/** An arc of the smile's circle (radius `r`), `sweep` degrees either side of its lowest point, drawn right to left. */
+function arc(l: Layout, r: number, sweep: number) {
+  const [x1, y1] = onCircle(l, r, 90 - sweep)
+  const [x2, y2] = onCircle(l, r, 90 + sweep)
+  return { d: `M${n(x1)} ${n(y1)} A${r} ${r} 0 0 1 ${n(x2)} ${n(y2)}`, end: [n(x1), n(y1), n(x2), n(y2)] as const }
+}
+
+function Mouth({ mood, l, color }: { mood: FaceMood; l: Layout; color: string }) {
   const line = { fill: 'none', stroke: color, strokeWidth: STROKE, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
-  const y = l.mouthY
-  const arc = (w: number, d: number, dy = 0) => `M${50 - w} ${y + dy} Q50 ${y + dy + 2 * d} ${50 + w} ${y + dy}`
-  switch (kind) {
-    case 'smile':
-      return <path d={arc(l.mouthW, l.mouthD)} {...line} />
-    case 'grin': {
-      const [a, b, d] = [50 - l.mouthW, 50 + l.mouthW, l.mouthD * 1.7]
-      return <path d={`M${a} ${y} Q50 ${y + 3} ${b} ${y} C${b - 2} ${y + d} ${a + 2} ${y + d} ${a} ${y} Z`} fill={DARK_INK} stroke={color} strokeWidth={STROKE} strokeLinejoin="round" />
+  const r = l.smile
+  switch (mood) {
+    case 'happy':
+      return <path d={arc(l, r, l.sweep).d} {...line} />
+    case 'delighted': {
+      // The smile's arc closed by a shallow curve across its ends: an open grin.
+      const { d, end } = arc(l, r, l.sweep - 6)
+      const [x1, y1] = end
+      return <path d={`${d} Q50 ${n(y1 + r * 0.06)} ${x1} ${y1} Z`} fill={DARK_INK} stroke={color} strokeWidth={STROKE} strokeLinejoin="round" />
     }
-    case 'focus':
-      return <path d={arc(l.mouthW * 0.45, l.mouthD * 0.45, 3)} {...line} />
-    case 'o':
-      return <ellipse cx="50" cy={y + l.mouthD * 0.6} rx="4.8" ry="6" {...line} />
+    case 'focused':
+      return <path d={arc(l, r * 0.8, l.sweep * 0.5).d} {...line} />
     case 'calm':
-      return <path d={arc(l.mouthW * 0.35, l.mouthD * 0.3, 4)} {...line} />
-    case 'frown':
-      return <path d={`M${50 - l.mouthW * 0.6} ${y + l.mouthD} Q50 ${y - l.mouthD * 0.2} ${50 + l.mouthW * 0.6} ${y + l.mouthD}`} {...line} />
+      return <path d={arc(l, r * 0.78, l.sweep * 0.36).d} {...line} />
+    case 'surprised':
+      return <ellipse cx="50" cy={n(l.smileY + r * 0.78)} rx="4.8" ry="6" {...line} />
+    case 'sad': {
+      const y = l.smileY + r * 0.88
+      const w = r * 0.42
+      return <path d={`M${n(50 - w)} ${n(y)} Q50 ${n(y - r * 0.34)} ${n(50 + w)} ${n(y)}`} {...line} />
+    }
   }
 }
 
@@ -167,18 +209,35 @@ function Eyes({ l, wide, blinkDelay, color }: { l: Layout; wide: boolean; blinkD
   )
 }
 
-export function DorkFace({ state, seed, size = 40, look = DEFAULT_LOOK, className }: { state: DorkIconState; seed?: string; size?: number; look?: FaceLook; className?: string }) {
+export function DorkFace({
+  state,
+  mood,
+  seed,
+  size = 40,
+  className,
+}: {
+  state: DorkIconState
+  /** How it feels now, its own choice; without one, its resting mood. Asleep, its eyes close whatever it feels. */
+  mood?: FaceMood
+  /** The dork's id: the same id always draws the same face. */
+  seed?: string
+  size?: number
+  className?: string
+}) {
+  const traits = faceTraits(seed)
+  const feel = mood ?? traits.mood
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const p = state === 'error' ? ERROR : palette(seed)
-  const face = EXPRESSION[state]
-  const l = LAYOUT[look]
+  const p = state === 'error' ? ERROR : PALETTES[traits.palette]!
+  const eyes = state === 'asleep' ? 'closed' : feel === 'surprised' ? 'wide' : 'open'
+  const l = layoutOf(traits)
   // Asleep, the orb fades to grey, so its lines stay dark.
   const color = state === 'asleep' ? DARK_INK : ink(p)
   const moving = MOVING.has(state)
   // Grain about one device pixel across at any size: the noise's frequency is in the 100-unit box's units.
   const grain = Math.min(0.95, (0.85 * size) / 100)
   // The layers are sized inline: rows size their icons (`[&_svg]:size-4`), which would shrink them.
-  const ids = { clip: `df-clip-${uid}`, blur: `df-blur-${uid}`, grain: `df-grain-${uid}`, glow: `df-glow-${uid}`, rim: `df-rim-${uid}` }
+  const ids = { clip: `df-clip-${uid}`, blur: `df-blur-${uid}`, grain: `df-grain-${uid}`, glow: `df-glow-${uid}`, rim: `df-rim-${uid}`, edge: `df-edge-${uid}` }
+  const edge = shade(p.base, 0.3)
   const orbStyle: CSSProperties | undefined = state === 'asleep' ? { filter: 'saturate(0.08) brightness(0.92)', opacity: 0.75 } : undefined
 
   return (
@@ -215,14 +274,20 @@ export function DorkFace({ state, seed, size = 40, look = DEFAULT_LOOK, classNam
               <feBlend in="soft" in2="SourceGraphic" mode="soft-light" result="grained" />
               <feComposite in="grained" in2="SourceGraphic" operator="in" />
             </filter>
+            {/* Light: the edge deepens into the orb's own colour, so it stands out from a light page. */}
+            <radialGradient id={ids.edge} cx="50%" cy="50%" r="50%">
+              <stop offset="0.8" stopColor={edge} stopOpacity="0" />
+              <stop offset="1" stopColor={edge} stopOpacity="0.4" />
+            </radialGradient>
+            {/* Dark: the edge glows, in a light tint of its colours. */}
             <radialGradient id={ids.rim} cx="50%" cy="50%" r="50%">
               <stop offset="0.68" stopColor={p.rim} stopOpacity="0" />
               <stop offset="0.9" stopColor={p.rim} stopOpacity="0.45" />
               <stop offset="1" stopColor={p.rim} stopOpacity="0.95" />
             </radialGradient>
           </defs>
-          {/* The soft bloom just outside the orb's edge. */}
-          <circle cx="50" cy="50" r="45" fill={p.rim} opacity="0.45" filter={`url(#${ids.glow})`} />
+          {/* Dark: a soft bloom just outside the orb's edge. */}
+          <circle cx="50" cy="50" r="45" fill={p.rim} opacity="0.45" filter={`url(#${ids.glow})`} className="hidden dark:inline" />
           <g filter={`url(#${ids.grain})`}>
             <g clipPath={`url(#${ids.clip})`}>
               <rect width="100" height="100" fill={p.base} />
@@ -232,13 +297,18 @@ export function DorkFace({ state, seed, size = 40, look = DEFAULT_LOOK, classNam
                 <ellipse cx="92" cy="48" rx="20" ry="26" fill={p.right} />
                 <ellipse cx="50" cy="90" rx="44" ry="26" fill={p.bottom} />
               </g>
-              <circle cx="50" cy="50" r="46" fill={`url(#${ids.rim})`} />
+              <circle cx="50" cy="50" r="46" fill={`url(#${ids.rim})`} className="hidden dark:inline" />
+              <g className="dark:hidden">
+                <circle cx="50" cy="50" r="46" fill={`url(#${ids.edge})`} />
+                {/* A crisp line at the edge (half of it, inside the clip). */}
+                <circle cx="50" cy="50" r="46" fill="none" stroke={edge} strokeOpacity="0.7" strokeWidth="3" />
+              </g>
             </g>
           </g>
         </svg>
       </span>
       {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
-      {face.eyes !== 'closed' && <Eyes l={l} wide={face.eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
+      {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
       <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
         <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
           {l.lens !== undefined && (
@@ -249,9 +319,9 @@ export function DorkFace({ state, seed, size = 40, look = DEFAULT_LOOK, classNam
               <path d={`M${l.eyeX[0] + l.lens} ${l.eyeY - 2} Q50 ${l.eyeY - 6} ${l.eyeX[1] - l.lens} ${l.eyeY - 2}`} />
             </>
           )}
-          {face.eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
+          {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
         </g>
-        <Mouth kind={face.mouth} l={l} color={color} />
+        <Mouth mood={feel} l={l} color={color} />
       </svg>
     </span>
   )
