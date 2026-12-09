@@ -8,6 +8,9 @@ allowBuilds:
   lightningcss: true
   sharp: true
   workerd: true
+  # Pulled in by the Pi spike (apps/pi-brain); neither needs its install script.
+  core-js-pure: false
+  protobufjs: false
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@1.6.0
   vite-plus: 1.6.0
