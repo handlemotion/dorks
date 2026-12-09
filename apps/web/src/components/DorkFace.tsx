@@ -1,19 +1,19 @@
-import { useId, type CSSProperties } from 'react'
+import { useId } from 'react'
 import { DORK_ICON_LABEL, type DorkIconState } from './DorkIcon'
 
 /**
  * A dork's face: a soft glowing orb in grainy gradient colours with a face drawn in clean lines (big eyes, a round smile curving up
  * around them), white on a dark enough orb. Each dork has its own face, fixed by its id (`faceTraits`): its colours, glasses or
  * none, eyes close or apart, small or big, and a resting mood (`FaceMood`), which it may change. Its status shows on the orb:
- * - `working` and `asking`: the eyes read side to side while the orb's colours slowly swirl.
- * - `asleep`: the eyes close and the orb fades to grey.
+ * - `working`: the whole face sways side to side and tilts, as if reading, while the orb's colours slowly swirl.
+ * - `asleep`: every dork gets the same sleeping face (`SLEEPING`), eyes closed and looking down, on a plain grey orb.
  * - `error`: the orb turns red.
  * Colour is the dork's own; grey (asleep) and red (error) are the only colours that mean a status. Unread and attention show in its
  * row (ChatList), not on the face. In dark mode the orb's edge glows; in light mode it deepens into the orb's own colour.
  *
  * The orb is one SVG: a base colour, four blurred colour blobs clipped to the circle (a mesh gradient), a rim of light, and film grain
- * (fractal noise, desaturated and soft-light blended, so it textures the colours without shifting them). Only HTML boxes move (the orb
- * turning, the eyes and their blinks), by transform, so the grain filter rasterises once and the compositor runs the loops (styles.css,
+ * (fractal noise, desaturated and soft-light blended, so it textures the colours without shifting them). Every layer is opaque, so a
+ * row's hover fill never shows through. Only HTML boxes move (the orb turning, the face swaying, the eyes blinking), by transform, so the grain filter rasterises once and the compositor runs the loops (styles.css,
  * .dork-face).
  */
 
@@ -46,6 +46,8 @@ const PALETTES: Palette[] = [
 ]
 
 const ERROR: Palette = { base: '#ff4d4f', top: '#d9183b', left: '#ff7a6b', right: '#ff7a6b', bottom: '#7a1030', rim: '#ffc2c2' }
+/** Asleep: a plain grey orb, the same for every dork. */
+const ASLEEP: Palette = { base: '#a3a3ab', top: '#8e8e97', left: '#b8b8bf', right: '#b8b8bf', bottom: '#6e6e78', rim: '#dcdce1' }
 
 /** The same id always picks the same colours. */
 function hash(seed: string | undefined) {
@@ -103,7 +105,7 @@ export type FaceMood = 'happy' | 'delighted' | 'focused' | 'surprised' | 'calm' 
 export const FACE_MOODS: FaceMood[] = ['happy', 'delighted', 'focused', 'surprised', 'calm', 'sad']
 
 /** The states whose face moves: the agent's turn is running. */
-const MOVING: ReadonlySet<DorkIconState> = new Set(['working', 'asking'])
+const MOVING: ReadonlySet<DorkIconState> = new Set(['working'])
 
 /** How the face sits on the orb, in the 100-unit box. */
 type Layout = {
@@ -214,6 +216,18 @@ const MOOD_TURN: Record<FaceMood, FaceTurn> = {
   sad: { yaw: -0.12, pitch: -0.3 },
 }
 
+/** Asleep, every dork has this one face, looking down. */
+const SLEEPING: FaceTraits = { palette: 0, glasses: 'none', gap: 'mid', eyes: 'mid', mood: 'calm' }
+const SLEEPING_TURN: FaceTurn = { yaw: 0, pitch: -0.38 }
+
+/** What a face shows in a state: asleep, the one sleeping face on grey; on error, its own face on red; else its own face and colours. */
+function resolveFace(state: DorkIconState, seed: string | undefined, fixed: Partial<FaceTraits> | undefined, mood: FaceMood | undefined, turn: Partial<FaceTurn> | undefined) {
+  if (state === 'asleep') return { traits: SLEEPING, feel: SLEEPING.mood, p: ASLEEP, look: { ...SLEEPING_TURN, ...turn } }
+  const traits = { ...faceTraits(seed), ...fixed }
+  const feel = mood ?? traits.mood
+  return { traits, feel, p: state === 'error' ? ERROR : PALETTES[traits.palette]!, look: { ...MOOD_TURN[feel], ...turn } }
+}
+
 type Pt = readonly [number, number]
 const ORB_R = 46
 
@@ -297,10 +311,12 @@ function Mouth({ mood, l, color, project }: { mood: FaceMood; l: Layout; color: 
  * Big oval eyes, as HTML boxes so blinking and reading move by transform only. Each is wrapped onto the ball: placed where its middle
  * lands, as wide and tall as its edges land apart, tipped to follow the ball's curve, and gone once it turns round the back.
  */
-function Eyes({ l, wide, blinkDelay, color, project }: { l: Layout; wide: boolean; blinkDelay: number; color: string; project: Projection }) {
+function Eyes({ l, wide, blink, color, project }: { l: Layout; wide: boolean; blink: number; color: string; project: Projection }) {
+  // A blink every 7 to 10 seconds, at a point of its own in the cycle.
+  const every = 7000 + (blink % 3000)
   const [w, h] = wide ? [l.eye[0] * 1.2, l.eye[1] * 1.15] : l.eye
   return (
-    <span aria-hidden className="dork-face-eyes absolute inset-0">
+    <span aria-hidden className="absolute inset-0">
       {l.eyeX.map((x) => {
         const [cx, cy, cz] = project(x, l.eyeY)
         if (cz < 0.12) return null
@@ -312,7 +328,7 @@ function Eyes({ l, wide, blinkDelay, color, project }: { l: Layout; wide: boolea
         const tilt = (Math.atan2(ry - ly, rx - lx) * 180) / Math.PI
         return (
           <span key={x} className="absolute" style={{ left: `${cx - ew / 2}%`, top: `${cy - eh / 2}%`, width: `${ew}%`, height: `${eh}%`, transform: tilt ? `rotate(${n(tilt)}deg)` : undefined }}>
-            <span className="dork-face-eye absolute inset-0 rounded-full" style={{ backgroundColor: color, animationDelay: `-${blinkDelay}ms` }} />
+            <span className="dork-face-eye absolute inset-0 rounded-full" style={{ backgroundColor: color, animationDuration: `${every}ms`, animationDelay: `-${blink % every}ms` }} />
           </span>
         )
       })}
@@ -353,14 +369,12 @@ export function DorkFace({
   size?: number
   className?: string
 }) {
-  const traits = { ...faceTraits(seed), ...fixed }
-  const feel = mood ?? traits.mood
+  const asleep = state === 'asleep'
+  const { traits, feel, p, look } = resolveFace(state, seed, fixed, mood, turn)
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const p = state === 'error' ? ERROR : PALETTES[traits.palette]!
   const eyes = state === 'asleep' ? 'closed' : feel === 'surprised' ? 'wide' : 'open'
   const l = layoutOf(traits)
   const color = lineColor(state, p, inkOf)
-  const look = { ...MOOD_TURN[state === 'asleep' ? 'calm' : feel], ...turn }
   // Looking up (the app icon) tips the face up the ball.
   const project = sphere({ yaw: look.yaw, pitch: look.pitch + (lookUp ?? 0) * 0.42 })
   const moving = MOVING.has(state)
@@ -369,13 +383,12 @@ export function DorkFace({
   // The layers are sized inline: rows size their icons (`[&_svg]:size-4`), which would shrink them.
   const ids = { clip: `df-clip-${uid}`, blur: `df-blur-${uid}`, grain: `df-grain-${uid}`, glow: `df-glow-${uid}`, rim: `df-rim-${uid}`, edge: `df-edge-${uid}` }
   const edge = shade(p.base, 0.3)
-  const orbStyle: CSSProperties | undefined = state === 'asleep' ? { filter: 'saturate(0.08) brightness(0.92)', opacity: 0.75 } : undefined
 
   // The face, wrapped onto the ball and turned (`sphere`).
   const face = (
     <>
       {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
-      {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} project={project} />}
+      {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blink={hash(seed)} color={color} project={project} />}
       <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
         <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
           {l.lens !== undefined && (
@@ -402,7 +415,8 @@ export function DorkFace({
       className={`dork-face relative inline-block shrink-0 ${className ?? ''}`}
       style={{ width: size, height: size }}
     >
-      <span aria-hidden className="dork-face-orb absolute inset-0" style={orbStyle}>
+      {/* Asleep, the grey dims on a dark page (still opaque, so nothing behind shows through). */}
+      <span aria-hidden className={`dork-face-orb absolute inset-0 ${asleep ? 'dark:brightness-75' : ''}`}>
         <svg viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="block overflow-visible">
           <defs>
             <clipPath id={ids.clip}>
@@ -460,13 +474,16 @@ export function DorkFace({
           </g>
         </svg>
       </span>
-      {subsurface && (
-        <span aria-hidden className="absolute inset-0" style={{ opacity: 0.5, filter: `blur(${size * 0.02}px)` }}>
+      {/* The face sways and tilts as one while the dork works (styles.css). */}
+      <span aria-hidden className="dork-face-look absolute inset-0">
+        {subsurface && (
+          <span className="absolute inset-0" style={{ opacity: 0.5, filter: `blur(${size * 0.02}px)` }}>
+            {face}
+          </span>
+        )}
+        <span className="absolute inset-0" style={subsurface ? { opacity: 0.86, filter: `blur(${size * 0.003}px)` } : undefined}>
           {face}
         </span>
-      )}
-      <span aria-hidden className="absolute inset-0" style={subsurface ? { opacity: 0.86, filter: `blur(${size * 0.003}px)` } : undefined}>
-        {face}
       </span>
     </span>
   )
