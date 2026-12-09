@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Block, NoticeHook } from '@dorks/shared'
 import { hookLine } from './hooks'
-import { parseReply } from './reply'
+import { messagePreview, parseReply } from './reply'
 
 export type AgentBlock = Exclude<Block, { kind: 'user' | 'turn' }>
 export type ProgressToolBlock = Extract<Block, { kind: 'tool' }>
@@ -13,7 +13,7 @@ export type ProgressStep = { readonly key: string; readonly block: ProgressToolB
 /** The work the agent did to answer one of the owner's messages. */
 export type ProgressTurn = {
   readonly key: string
-  /** The message the work answers, or the line for the PR event that started it; `null` for work with no message before it. */
+  /** The message the work answers ("Image" for one with only an image), or the line for the PR event that started it; `null` for work with no message before it. */
   readonly prompt: string | null
   /** The PR event (docs/autonomy.md) the work answers, when it was not a message. */
   readonly hook?: NoticeHook
@@ -74,7 +74,8 @@ export function progressTurns(blocks: readonly Block[]): ProgressTurn[] {
       close(false)
       waiting = undefined
       hook = undefined
-      prompt = parseReply(block.text).body.replace(IMAGE, '').trim() || null
+      // A message of only images (or only a reply) is still a message: named the way the chat's outline names it.
+      prompt = parseReply(block.text).body.replace(IMAGE, '').trim() || messagePreview(block.text)
     } else if (block.kind === 'turn') {
       close(true, block.durationMs)
       if (waiting) startHook(waiting)

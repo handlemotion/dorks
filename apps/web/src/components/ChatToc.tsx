@@ -1,25 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { useMessageScroller } from '@dorks/ui/message-scroller'
-import { parseReply, replyLabel } from '../lib/reply'
-
-/** Markdown images (`![alt](src)`), stripped when turning a user message into a short preview. */
-const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
+import { messagePreview } from '../lib/reply'
 
 export interface TocItem {
   id: string
   preview: string
-}
-
-/** One compact preview line for a user message: its text, else its images or quoted reply. */
-export function tocPreview(raw: string): string {
-  const { reply, body } = parseReply(raw)
-  const imageCount = [...body.matchAll(IMAGE)].length
-  const text = body.replace(IMAGE, '').replace(/\s+/g, ' ').trim()
-  if (text) return text
-  if (imageCount > 0) return imageCount === 1 ? 'Image' : `${imageCount} images`
-  if (reply) return replyLabel(reply)
-  return 'Message'
 }
 
 /**
@@ -36,7 +22,7 @@ function buildToc(blocks: Block[]): { items: TocItem[]; ownerByMessageId: Map<st
     if (block.kind === 'user') {
       currentUserId = block.id
       inAgentRun = false
-      items.push({ id: block.id, preview: tocPreview(block.text) })
+      items.push({ id: block.id, preview: messagePreview(block.text) })
       ownerByMessageId.set(block.id, block.id)
     } else if (!inAgentRun) {
       inAgentRun = true
