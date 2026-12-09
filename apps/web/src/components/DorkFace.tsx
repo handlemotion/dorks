@@ -213,6 +213,7 @@ export function DorkFace({
   state,
   mood,
   seed,
+  traits: fixed,
   size = 40,
   className,
 }: {
@@ -221,10 +222,12 @@ export function DorkFace({
   mood?: FaceMood
   /** The dork's id: the same id always draws the same face. */
   seed?: string
+  /** Fixes some of the face's traits instead of reading them from `seed` (the app icon's face). */
+  traits?: Partial<FaceTraits>
   size?: number
   className?: string
 }) {
-  const traits = faceTraits(seed)
+  const traits = { ...faceTraits(seed), ...fixed }
   const feel = mood ?? traits.mood
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const p = state === 'error' ? ERROR : PALETTES[traits.palette]!
