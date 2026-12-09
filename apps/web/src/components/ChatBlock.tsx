@@ -887,8 +887,12 @@ const mightBeSilent = (text: string) => {
 /** One row of a dork's message: text in a bubble, or an image on its own, the way a picture is its own message in a messages app. */
 type MessageRow = { kind: 'text' | 'image'; text: string }
 
+/** An image still being written at the end of a streaming reply (`![alt](sr`): held back, so no empty bubble flashes for it. */
+const PARTIAL_IMAGE = /!\[[^\]]*(\]\([^)]*)?$/
+
 /** A message's rows: each image (`![alt](src)`) is its own row, the text around it stays in bubbles. */
-export function messageRows(text: string): MessageRow[] {
+export function messageRows(full: string, streaming = false): MessageRow[] {
+  const text = streaming ? full.replace(PARTIAL_IMAGE, '') : full
   const rows: MessageRow[] = []
   const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: t.trim() })
   let at = 0
@@ -931,7 +935,7 @@ function DorkSays({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }>
   const [full, setFull] = useState(false)
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
-  const rows = splitMessage(text).flatMap(messageRows)
+  const rows = splitMessage(text).flatMap((part) => messageRows(part, block.streaming))
   if (!rows.length) return null
   return (
     <div className="flex max-w-[80%] flex-col items-start gap-1" data-testid="dork-says">
