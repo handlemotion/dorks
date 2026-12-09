@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react'
 import { DorkFace, faceCode, faceTraits, parseFaceCode, type FaceTraits } from '#/components/DorkFace'
 
-/** The icon's dork, V-012-H: deep violet with a white face, no glasses, eyes close together, smiling. */
-const FACE: Partial<FaceTraits> = parseFaceCode('V-012-H')!
+/** The icon's dork, S-012-H: orange-red (Sunset) with a white face, no glasses, eyes close together, smiling, on deep plum. */
+const FACE: Partial<FaceTraits> = parseFaceCode('S-012-H')!
 /** The one before it: lilac (Iris) with a dark face. */
 const LILAC: Partial<FaceTraits> = parseFaceCode('I-022-H')!
 
@@ -109,14 +109,14 @@ function Tile({
 }
 
 /**
- * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen face and placement on deep indigo, centred in a
+ * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen face and placement on deep plum, centred in a
  * transparent canvas. A headless browser screenshots it to apps/desktop/src-tauri/icons/source.png (docs/desktop.md).
  */
 export function AppIconExport({ canvas, tile }: { canvas: number; tile: number }) {
   return (
     <div data-icon-sheet style={{ width: canvas, height: canvas }}>
       <style>{'html, body { background: transparent !important } [data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
-      <Tile p={CHOSEN} dark bg={BACKGROUNDS[0]} size={tile} pad={(canvas - tile) / 2} />
+      <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={tile} pad={(canvas - tile) / 2} />
     </div>
   )
 }
@@ -147,7 +147,7 @@ export function AppIcons() {
       </div>
       <div className="mb-2 text-xs text-neutral-500">V-012-H, then tight (V-002-H) and on the sides (V-042-H), on deep indigo, stepping up </div>
       <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
-        {[FACE, parseFaceCode('V-002-H')!, parseFaceCode('V-042-H')!].flatMap((traits, row) =>
+        {[parseFaceCode('V-012-H')!, parseFaceCode('V-002-H')!, parseFaceCode('V-042-H')!].flatMap((traits, row) =>
           HEIGHTS.map((p) => (
             <div key={`${row}-${p.name}`} className="flex flex-col items-center">
               <Tile p={p} dark bg={BACKGROUNDS[0]} size={200} traits={traits} />
@@ -162,14 +162,14 @@ export function AppIcons() {
           )),
         )}
       </div>
-      <div className="mb-2 text-xs text-neutral-500">V-012-H, big and higher, on other backgrounds</div>
+      <div className="mb-2 text-xs text-neutral-500">S-012-H, white face, big and higher, on other backgrounds</div>
       <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
         {BACKGROUNDS.map((bg) => (
           <div key={bg.name} className="flex flex-col items-center">
-            <Tile p={CHOSEN} dark={bg.dark} bg={bg} size={200} />
+            <Tile p={CHOSEN} dark={bg.dark} bg={bg} ink="light" size={200} />
             <div className="flex items-end">
-              <Tile p={CHOSEN} dark={bg.dark} bg={bg} size={64} />
-              <Tile p={CHOSEN} dark={bg.dark} bg={bg} size={32} />
+              <Tile p={CHOSEN} dark={bg.dark} bg={bg} ink="light" size={64} />
+              <Tile p={CHOSEN} dark={bg.dark} bg={bg} ink="light" size={32} />
             </div>
             <span className="text-xs text-neutral-500">{bg.name}</span>
           </div>
