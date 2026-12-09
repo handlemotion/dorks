@@ -25,6 +25,8 @@ pub fn traffic_light_position() -> LogicalPosition<f64> {
 /// Finishes a freshly built (still hidden) main window: mode geometry, then shows it. Main thread.
 pub fn finish(app: &AppHandle, window: &WebviewWindow, mode: WindowMode) {
     native::install_sidebar_glass(window);
+    // Installed second so it lands under the sidebar glass.
+    native::install_page_glass(window);
     #[cfg(target_os = "macos")]
     sync_backdrop(app);
     apply_mode(app, window, mode);
@@ -174,6 +176,14 @@ pub fn set_sidebar_width(app: &AppHandle, width: f64) {
     }
 }
 
+/// The `set_page_glass` command: whether the page shows the full-window glass. The web side asks for it only while its frame
+/// draws a see-through page card. Main thread.
+pub fn set_page_glass(app: &AppHandle, on: bool) {
+    if let Some(window) = app.get_webview_window("main") {
+        native::set_page_glass(&window, on);
+    }
+}
+
 /// Called for the `Focused` event: AppKit can bring hidden buttons back (full screen, theme changes), so re-assert the mode.
 pub fn reassert(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
@@ -264,6 +274,8 @@ mod native {
     thread_local! {
         /// The glass behind the docked sidebar. AppKit objects live on the main thread, and so does this.
         static SIDEBAR_GLASS: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) };
+        /// The glass behind the whole page, under the sidebar glass. Main thread too.
+        static PAGE_GLASS: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) };
     }
 
     fn ns_window(window: &WebviewWindow) -> Option<&NSWindow> {
@@ -294,6 +306,36 @@ mod native {
             view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewHeightSizable | NSAutoresizingMaskOptions::ViewMaxXMargin);
             content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
             *slot = Some(Retained::into_super(view));
+        });
+    }
+
+    /// Puts the (hidden) page material under everything, the sidebar glass included: the frame's see-through page card frosts
+    /// over it. It follows the window's active state, so while Dorks is in the background AppKit draws it flat and stops sampling
+    /// what is behind the window; the sidebar glass stays active on its narrow column.
+    pub fn install_page_glass(window: &WebviewWindow) {
+        let Some(content) = ns_window(window).and_then(|w| w.contentView()) else { return };
+        PAGE_GLASS.with_borrow_mut(|slot| {
+            if slot.is_some() {
+                return;
+            }
+            let view = NSVisualEffectView::new(content.mtm());
+            view.setMaterial(NSVisualEffectMaterial::Sidebar);
+            view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+            view.setState(NSVisualEffectState::FollowsWindowActiveState);
+            view.setFrame(content.bounds());
+            view.setHidden(true);
+            view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+            content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
+            *slot = Some(Retained::into_super(view));
+        });
+    }
+
+    pub fn set_page_glass(window: &WebviewWindow, on: bool) {
+        let Some(content) = ns_window(window).and_then(|w| w.contentView()) else { return };
+        PAGE_GLASS.with_borrow(|slot| {
+            let Some(view) = slot else { return };
+            view.setFrame(content.bounds());
+            view.setHidden(!on);
         });
     }
 
@@ -356,6 +398,8 @@ mod native {
 
     pub fn install_sidebar_glass(_: &WebviewWindow) {}
     pub fn set_sidebar_glass(_: &WebviewWindow, _: f64) {}
+    pub fn install_page_glass(_: &WebviewWindow) {}
+    pub fn set_page_glass(_: &WebviewWindow, _: bool) {}
     pub fn set_traffic_lights_hidden(_: &WebviewWindow, _: bool) {}
     pub fn describe(_: &WebviewWindow) -> String {
         "n/a".into()

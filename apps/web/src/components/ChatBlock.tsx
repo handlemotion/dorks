@@ -901,7 +901,7 @@ export function splitMessage(text: string): string[] {
   return parts.length > 1 && parts.length <= 4 ? parts : [text]
 }
 
-const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-muted px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
+const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
 
 /**
  * One thing a dork said, as bubbles on the left: its paragraphs one bubble each when they are short. The last bubble carries the hover

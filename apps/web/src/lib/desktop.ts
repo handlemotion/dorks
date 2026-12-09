@@ -14,6 +14,22 @@ function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
   void call(command, args).catch((e: unknown) => console.error(`desktop: ${command} failed`, e))
 }
 
+/** Whether the shell's full-window glass is on under the page. */
+let pageGlass = false
+
+/**
+ * Shows or hides the native glass the macOS shell keeps under the whole page, and marks <html> `data-page-glass` so the frame's grey
+ * goes clear and the page card frosts over it. The shell draws it flat while Dorks is in the background, and the frame turns it off
+ * when it goes. Only where the shell provides it (`data-native-sidebar`).
+ */
+export function setPageGlass(on: boolean) {
+  const root = document.documentElement
+  if (!root.hasAttribute('data-native-sidebar') || on === pageGlass) return
+  pageGlass = on
+  root.toggleAttribute('data-page-glass', on)
+  send('set_page_glass', { on })
+}
+
 /** The glass width last sent to the shell, and the narrower one waiting for the page to paint (`GLASS_SHRINK_DELAY`). */
 let sidebarGlass = -1
 let glassShrink: { px: number; timer: number } | undefined
@@ -37,7 +53,8 @@ const GLASS_SHRINK_DELAY = 150
  */
 export function setSidebarGlass(width: number) {
   if (!document.documentElement.hasAttribute('data-native-sidebar')) return
-  const px = width > 0 ? Math.ceil(width) + GLASS_UNDERLAP : 0
+  // Over the page glass the strip past the column is glass already, so the sidebar's glass stops at the column.
+  const px = width > 0 ? Math.ceil(width) + (pageGlass ? 0 : GLASS_UNDERLAP) : 0
   if (px === glassShrink?.px) return
   window.clearTimeout(glassShrink?.timer)
   glassShrink = undefined

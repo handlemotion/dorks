@@ -65,6 +65,8 @@ export interface Commands {
   set_window_theme: { args: { theme: WindowTheme }; result: void };
   /** The docked Sessions sidebar's width in px, 0 while none shows. The shell puts its native material behind that column. */
   set_sidebar_width: { args: { width: number }; result: void };
+  /** Whether the shell shows its full-window material under the page, on only while the page card is see-through. */
+  set_page_glass: { args: { on: boolean }; result: void };
   /** The route of a link that arrived while nothing listened, once. */
   take_open_route: { args: undefined; result: DeepLinkRoute | null };
   update_status: { args: undefined; result: UpdateStatus };

@@ -8,7 +8,7 @@ import { SIDEBAR_WIDTH } from './sidebarChrome'
 import { TITLEBAR_START, WindowControls } from './WindowControls'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
 import { useEscape } from '../lib/useEscape'
-import { setSidebarGlass } from '../lib/desktop'
+import { setPageGlass, setSidebarGlass } from '../lib/desktop'
 import { MenuCommands } from './MenuCommands'
 import { PAGE_CARD } from './chat-details/layout'
 
@@ -97,6 +97,12 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
   const panel = usePanelRef()
   const layout = useDefaultLayout({ id: 'dorks.frame.v3', storage: localStorage })
   const [sidebarPx, setSidebarPx] = useState(0)
+  // The Mac app frosts the page card over its full-window glass while the frame shows; declared first, so the sidebar glass below
+  // already knows the page glass is there.
+  useEffect(() => {
+    setPageGlass(!isMobile)
+    return () => setPageGlass(false)
+  }, [isMobile])
   // The Mac app's sidebar glass follows the docked sidebar (sessions or settings) and goes when the frame does.
   useEffect(() => {
     const sessions = !!document.querySelector('[data-sidebar-panel] [data-app-sidebar]')
@@ -148,8 +154,8 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
       <PanelResizeHandle aria-label="Resize sidebar" onReset={() => panel.current?.resize(SIDEBAR_WIDTH)} disabled={!open} className={!open ? 'hidden' : 'w-0 bg-transparent'} />
       <ResizablePanel id="main" minSize={480}>
         {/* The page is a card on the window's grey, 6px in from its edges (the sidebar's side too, while it is hidden). The grey is
-            painted here, not left to the Mac app's glass: only the sidebar column samples what lies behind the window (docs/desktop.md). */}
-        <div className={`flex h-full min-h-0 bg-(--app-shell) py-1.5 pr-1.5 ${open ? '' : 'pl-1.5'}`}>
+            painted here; in the Mac app it goes clear over the page glass and the card frosts over it (docs/desktop.md). */}
+        <div data-page-area className={`flex h-full min-h-0 bg-(--app-shell) py-1.5 pr-1.5 ${open ? '' : 'pl-1.5'}`}>
           <SidebarInset data-page-card className={PAGE_CARD}>
             <div className="flex min-h-0 flex-1 flex-col">{children}</div>
           </SidebarInset>
