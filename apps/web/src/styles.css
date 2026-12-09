@@ -422,49 +422,52 @@ html[data-page-glass] {
   }
 }
 
-/* DorkFace (components/DorkFace.tsx): while the turn runs, the orb turns slowly so its colours swirl, the eyes read side to side and
-   blink now and then. Only HTML boxes move, by transform, so the orb's grain filter rasterises once and the compositor runs the loops. */
+/* DorkFace (components/DorkFace.tsx): while it works, the orb turns slowly so its colours swirl and the whole face sways side to side,
+   tilting as it goes, as if reading. Every face blinks now and then: two frames to close, one held shut, three to open, once in 7 to
+   10 seconds (the length is set per dork). Only HTML boxes move, by transform, so the orb's grain filter rasterises once and the
+   compositor runs the loops. */
 @keyframes dork-face-swirl {
   to {
     transform: rotate(360deg);
   }
 }
-@keyframes dork-face-read {
+@keyframes dork-face-sway {
   0%,
   100% {
-    transform: translate(-4%, 1%);
+    transform: translate(-7%, 1%) rotate(-7deg);
   }
-  45%,
-  55% {
-    transform: translate(4%, 1%);
+  50% {
+    transform: translate(7%, 1%) rotate(7deg);
   }
 }
+/* At 8 seconds a frame is about 0.21%: the blink is the last 1.25% of the cycle. */
 @keyframes dork-face-blink {
   0%,
-  92%,
+  98.75%,
   100% {
     transform: scaleY(1);
   }
-  95% {
-    transform: scaleY(0.1);
+  99.17%,
+  99.38% {
+    transform: scaleY(0.08);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .dork-face[data-moving] .dork-face-orb {
     animation: dork-face-swirl 9s linear infinite;
   }
-  .dork-face[data-moving] .dork-face-eyes {
-    animation: dork-face-read 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  .dork-face[data-moving] .dork-face-look {
+    animation: dork-face-sway 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
   .dork-face .dork-face-eye {
-    animation: dork-face-blink 5.2s ease-in-out infinite;
+    animation: dork-face-blink 8s linear infinite;
   }
 }
 
 /* While the window is hidden or another app has focus (lib/inactive.ts), every looping animation holds still: a running one
    costs a rendering update each frame, and nobody is looking. One-shot enter and exit animations still finish. */
 :root[data-inactive]
-  :is(.animate-spin, .animate-pulse, .animate-ping, .animate-bounce, .status-shimmer, .dork-flap, .dork-face-orb, .dork-face-eyes, .dork-face-eye, [data-slot='trace-title'], [class*='_infinite']) {
+  :is(.animate-spin, .animate-pulse, .animate-ping, .animate-bounce, .status-shimmer, .dork-flap, .dork-face-orb, .dork-face-look, .dork-face-eye, [data-slot='trace-title'], [class*='_infinite']) {
   animation-play-state: paused !important;
 }
 
