@@ -42,6 +42,9 @@ export function mockAutomations({ broadcast, startSession }: Deps) {
       model: (b.model as string | null) ?? null,
       effort: (b.effort as string | null) ?? null,
       buildId: (b.buildId as string | null) ?? null,
+      // Standing jobs need the Worker's runtime: the mock keeps the target and runs every run as a session.
+      dorkId: (b.dorkId as string | null) ?? null,
+      dork: null,
       // A stand-in an hour out: the mock does no calendar math.
       nextRunAt: enabled && (b.triggers as AutomationTrigger[]).some((t) => t.kind === "schedule") ? Date.now() + 3_600_000 : null,
       lastRun: runs.get(id)?.[0] ?? null,

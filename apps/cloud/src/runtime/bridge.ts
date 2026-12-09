@@ -52,6 +52,8 @@ import { ShipError, shipOp } from "./ships";
 import { DebugError, debugOp } from "./debugging";
 import { FeedbackError, feedbackOp } from "./feedback";
 import { CrewError, crewOp, crewRoleOfSession, reportTurnLater } from "./crew";
+import { jobOp } from "../automations/jobTools";
+import { AutomationError } from "../automations/store";
 import { MergeRequestError, mergeOp } from "./mergeRequests";
 import { PrError } from "./pullRequest";
 import { subscriptionView } from "./prState";
@@ -475,6 +477,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "feedback") return c.json({ result: await feedbackOp(env, s, args) });
     // The agent's dork_* tools (src/runtime/crew.ts): the other threads on its build.
     if (op === "crew") return c.json({ result: await crewOp(env, s, args) });
+    // The agent's job_* tools (src/automations/jobTools.ts): its own standing jobs, the automations that wake it.
+    if (op === "job") return c.json({ result: await jobOp(env, s, args) });
     // The agent's pr_merge_request (src/runtime/mergeRequests.ts): a Merge / Not now card in the chat.
     if (op === "merge") return c.json({ result: await mergeOp(env, s, args) });
   } catch (e) {
@@ -488,6 +492,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof TelemetryError || e instanceof GateError) return fail(e.status, e.code, e.message);
     if (e instanceof ImageError) return fail(e.status, e.code, e.message);
     if (e instanceof MergeRequestError || e instanceof PrError) return fail(e.status, e.code, e.message);
+    if (e instanceof AutomationError) return fail(e.status, e.code, e.message);
     if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)
       return fail(e.status, e.code, e.message);
     throw e;

@@ -4,6 +4,10 @@ import {
   crewToolsFor,
   FEEDBACK_TOOL,
   type FeedbackResult,
+  type JobLine,
+  type JobResult,
+  MAX_JOB_WAKES_PER_DAY,
+  MAX_JOBS_PER_DORK,
   MAX_WAIT_SECONDS,
   questionRequest,
   renderCrew,
@@ -86,6 +90,21 @@ function prArg(args: Record<string, unknown>): PrRef {
   if (!ref) throw new ToolError("`pr` must be a pull request URL (https://github.com/owner/name/pull/12) or owner/name#12.");
   return ref;
 }
+
+/** job_create's and job_update's `triggers`: the shapes automations use (@dorks/shared automations.ts); the server validates them. */
+const JOB_TRIGGERS = {
+  type: "array",
+  minItems: 1,
+  maxItems: 10,
+  items: { type: "object" },
+  description:
+    'Any of these wakes you. A schedule: {kind: "schedule", every: "hour" | "day" | "weekdays" | "week", time: "HH:MM" (24h; hour uses ' +
+    'only the minutes), timezone: an IANA zone such as "Europe/Berlin" (ask the user\'s if you do not know it), day: 0 Sunday … 6 Saturday ' +
+    '(week only)}. A repository event: {kind: "github", event: "pr_opened" | "pr_pushed" | "pr_merged" | "issue_opened" | "comment", ' +
+    'repo: "owner/name", authors: optional GitHub logins (on a public repository only listed authors wake you)}. A Sentry event: ' +
+    '{kind: "sentry", event: "sentry_issue" | "sentry_spike" | "sentry_monitor", project: "slug", org: optional Sentry org slug, ' +
+    "environment: optional, threshold: events in an hour for sentry_spike (default 100)}; needs the team's Sentry plugin.",
+} as const;
 
 const TOOLS: Tool[] = [
   {
@@ -916,6 +935,83 @@ const TOOLS: Tool[] = [
       return waitVault(sock, args.requestId);
     },
   },
+  // ---- job_*: this dork's standing jobs (docs/automations.md, "Standing jobs"): automations that wake this session with a message on a
+  // schedule, a repository event or a Sentry event, instead of starting a new session. The server scopes every call to this dork.
+  {
+    name: "job_list",
+    title: "List your standing jobs",
+    description:
+      "List your standing jobs: the schedules and events that wake this session with a message, each with its id, name, triggers, " +
+      "whether it is on, its next scheduled time and its instructions. Also shows how many times jobs woke you in the last 24 hours.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(_args, sock) {
+      return renderJobs(await rpcCall<JobResult>(sock, "job", { action: "list" }));
+    },
+  },
+  {
+    name: "job_create",
+    title: "Create a standing job",
+    description:
+      "Create a standing job: something that wakes this session later, on a schedule or when something happens, with your instructions " +
+      "and a note on what woke you. Use it when the user asks you to keep an eye on something, check back, or do something regularly. " +
+      "The user sees every job you create or change in the chat. When it wakes you, tell the user only what is worth their attention. " +
+      `At most ${MAX_JOBS_PER_DORK} jobs per session, and at most ${MAX_JOB_WAKES_PER_DAY} wakes a day: prefer few, sparse schedules.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "A short name, unique among your jobs, e.g. Morning CI check." },
+        instructions: { type: "string", description: "What to do each time it wakes you, written for yourself later: you will not remember this conversation's details." },
+        triggers: JOB_TRIGGERS,
+        enabled: { type: "boolean", description: "Optional: false to create it paused. Default true." },
+      },
+      required: ["name", "instructions", "triggers"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      return renderJobs(await rpcCall<JobResult>(sock, "job", { action: "create", name: args.name, instructions: args.instructions, triggers: args.triggers, enabled: args.enabled }));
+    },
+  },
+  {
+    name: "job_update",
+    title: "Change a standing job",
+    description: "Change one of your standing jobs (job_list gives ids): its name, instructions, triggers (replaced as a whole), or enabled to pause or resume it. Its schedules count again from now.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "The job's id from job_list." },
+        name: { type: "string" },
+        instructions: { type: "string" },
+        triggers: JOB_TRIGGERS,
+        enabled: { type: "boolean", description: "false pauses it, true resumes it." },
+      },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      if (typeof args.id !== "string" || !args.id) throw new ToolError("`id` is required (job_list lists your jobs).");
+      const { id, name, instructions, triggers, enabled } = args;
+      return renderJobs(await rpcCall<JobResult>(sock, "job", { action: "update", id, name, instructions, triggers, enabled }));
+    },
+  },
+  {
+    name: "job_delete",
+    title: "Delete a standing job",
+    description: "Delete one of your standing jobs (job_list gives ids), with its run history. To stop it for a while instead, job_update it with enabled false.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "The job's id from job_list." } },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: true, openWorldHint: false },
+    async run(args, sock) {
+      if (typeof args.id !== "string" || !args.id) throw new ToolError("`id` is required (job_list lists your jobs).");
+      return renderJobs(await rpcCall<JobResult>(sock, "job", { action: "delete", id: args.id }));
+    },
+  },
   // ---- machine_*: the build this session's machine starts from (docs/builds.md). Deferred like every MCP tool, so a session that never
   // touches its machine pays only for these names. The server scopes every call to this dork's own build and never returns a secret.
   {
@@ -1581,6 +1677,21 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
   }
 }
 
+const jobLine = (j: JobLine) =>
+  [
+    `- ${j.name} (id ${j.id})${j.enabled ? "" : " [paused]"}: ${j.when}${j.nextRunAt ? `; next ${new Date(j.nextRunAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`,
+    `  instructions: ${j.instructions.length > 300 ? `${j.instructions.slice(0, 300)}…` : j.instructions}`.replace(/\n/g, " "),
+  ].join("\n");
+
+/** A job_* tool's answer as text. */
+function renderJobs(r: JobResult): string {
+  if (r.action === "delete") return `Deleted the standing job "${r.name}" (id ${r.id}). The user sees this in the chat.`;
+  if (r.action !== "list") return `${r.action === "create" ? "Created" : "Changed"} the standing job; the user sees this in the chat:\n${jobLine(r.job)}`;
+  const head = `Jobs woke you ${r.wakesToday} of ${r.wakeLimit} times allowed in the last 24 hours.`;
+  if (!r.jobs.length) return `You have no standing jobs (up to ${r.limit}). ${head}`;
+  return [`Your standing jobs (${r.jobs.length} of ${r.limit}). ${head}`, ...r.jobs.map(jobLine)].join("\n");
+}
+
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 
 type Crew = { role: CrewRole | null };
@@ -1625,7 +1736,8 @@ const INSTRUCTIONS =
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
   "To test like production (verification_start and verification_finish), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
   "When Dorks itself misbehaves (the box setup, a Dorks hook or one of these tools) or works differently from what its docs or your instructions say, or the user asks you to tell the Dorks team something, report it with feedback_send and the send-feedback skill (skill://send-feedback/SKILL.md). " +
-  "The dork_ tools start, list, follow and message the other threads (dorks) on this machine setup, or your crew's; notes to another thread are for what it needs, never status.";
+  "The dork_ tools start, list, follow and message the other threads (dorks) on this machine setup, or your crew's; notes to another thread are for what it needs, never status. " +
+  'When the user wants you to check back later, do something regularly or watch for an event, set up a standing job with job_create: it wakes you with a <dorks-event source="job"> turn, and you tell the user only what is worth their attention.';
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };
 const failure = (code: number, message: string): Reply => ({ error: { code, message } });

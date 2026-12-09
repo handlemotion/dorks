@@ -438,6 +438,7 @@ export class S2Transport implements Transport {
     return p;
   }
   crew = (args: Record<string, unknown>) => this.rpc<unknown>("crew", args);
+  job = (args: Record<string, unknown>) => this.rpc<unknown>("job", args);
   comment = (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
   feedback = (args: Record<string, unknown>) => this.rpc<unknown>("feedback", args);
   ship = (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
