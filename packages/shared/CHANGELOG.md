@@ -1,5 +1,11 @@
 # @dorks/shared
 
+## 0.4.1
+
+### Patch Changes
+
+- [#741](https://github.com/handlemotion/dorks/pull/741) [`0c8169d`](https://github.com/handlemotion/dorks/commit/0c8169d8e853d2103793af9b8cffb9b75298792b) Thanks [@handlemotion](https://github.com/handlemotion)! - Question cards stay open when you send a chat message instead of answering them, and the agent no longer takes that message as your answer.
+
 ## 0.4.0
 
 ### Minor Changes
