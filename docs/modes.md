@@ -81,8 +81,10 @@ A top-level session's chat reads like a messages app; the work it does is never 
 - **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split), on the sidebar's
   grey with its contents as white cards: a status row on top
   (the dork's face, name and what it is doing: needs you, sessions working, working, ran into a problem or idle), and its tabs under
-  it: Details first (what it is for, its sessions, its routines, its model and usage, as cards whose rows all share one height;
+  it: Details first (its sessions, its routines, its model with the provider's logo and its usage, as cards whose rows all share one height;
   `DorkProfile.tsx`), Artifacts, each PR a worker opens and each session the owner opens, on the same grey with their messages and composer as white cards.
+  The thread is the page's card on its own and the panel sits beside it on the window's grey, with no divider; a session opened there runs
+  close to the panel's edges (12px, its composer 10px).
 - **A coding session's composer** is one row too (attach, the text, send), with where it runs, the model and usage in a bar under it,
   the same bar as the new session form (`ChatComposer.tsx`).
 - **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`): one to three short messages split by `---`, the result

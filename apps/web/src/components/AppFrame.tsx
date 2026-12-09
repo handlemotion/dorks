@@ -10,6 +10,7 @@ import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
 import { useEscape } from '../lib/useEscape'
 import { setSidebarGlass } from '../lib/desktop'
 import { MenuCommands } from './MenuCommands'
+import { PAGE_CARD } from './chat-details/layout'
 
 /**
  * The sidebar and the page are split by a full-height divider that is also the resize handle (react-resizable-panels, through
@@ -19,7 +20,7 @@ import { MenuCommands } from './MenuCommands'
  */
 export function FrameLayout({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
   return (
-    <SidebarProvider data-app-frame className="relative h-svh min-h-0 bg-background">
+    <SidebarProvider data-app-frame className="relative h-svh min-h-0 bg-(--app-shell)">
       <Panels sidebar={sidebar}>{children}</Panels>
       <Frame sidebar={sidebar} />
       <MenuCommands />
@@ -144,11 +145,15 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
         {open && sidebar}
       </ResizablePanel>
       {/* Drag to resize; a click snaps the sidebar back to its default width. */}
-      <PanelResizeHandle aria-label="Resize sidebar" onReset={() => panel.current?.resize(SIDEBAR_WIDTH)} disabled={!open} className={!open ? 'hidden' : undefined} />
+      <PanelResizeHandle aria-label="Resize sidebar" onReset={() => panel.current?.resize(SIDEBAR_WIDTH)} disabled={!open} className={!open ? 'hidden' : 'w-0 bg-transparent'} />
       <ResizablePanel id="main" minSize={480}>
-        <SidebarInset className="h-full min-h-0 overflow-hidden bg-background">
-          <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-        </SidebarInset>
+        {/* The page is a card on the window's grey, 6px in from its edges (the sidebar's side too, while it is hidden). The grey is
+            painted here, not left to the Mac app's glass: only the sidebar column samples what lies behind the window (docs/desktop.md). */}
+        <div className={`flex h-full min-h-0 bg-(--app-shell) py-1.5 pr-1.5 ${open ? '' : 'pl-1.5'}`}>
+          <SidebarInset data-page-card className={PAGE_CARD}>
+            <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+          </SidebarInset>
+        </div>
       </ResizablePanel>
     </ResizablePanelGroup>
   )

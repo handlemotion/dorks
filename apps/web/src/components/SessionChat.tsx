@@ -321,6 +321,8 @@ type ThreadLook = 'messages' | 'transcript'
 const threadLook = (dork: DorkView, compact?: boolean): ThreadLook => (!dork.parentId && !compact ? 'messages' : 'transcript')
 /** A transcript's text lines up with the composer's text (20px out, 1px border, 14px in); a dork's bubbles reach the composer's own edges. */
 const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[35px]' }
+/** A session in a dork's narrow panel: the panel already sits in from the window, so its transcript runs close to the panel's edges. */
+const COMPACT_GAP = 'gap-6 px-3'
 
 /** The composer, reading its draft: subscribed here, so a keystroke redraws the composer alone. */
 function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Composer>, 'text' | 'setText'> & { draftKey: string }) {
@@ -513,7 +515,7 @@ export function SessionChat({
             className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
           >
             {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${CONTENT_GAP[look]} pt-6 pb-12 [--card-bleed:11px]`} data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${compact ? COMPACT_GAP : CONTENT_GAP[look]} pt-6 pb-12 [--card-bleed:11px]`} data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>
@@ -572,6 +574,7 @@ export function SessionChat({
       ) : (
         <DraftComposer
           bare={messages}
+          tight={compact}
           repo={dork.repo}
           build={buildName(dork, builds)}
           local={dork.location === 'local'}

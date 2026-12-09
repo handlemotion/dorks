@@ -11,6 +11,9 @@ import { Tip } from '../Tip'
 /** The hide/show buttons: 30px, like the tabs, with the tabs' hover. */
 const ACTION = BAR_BUTTON
 
+/** A page on the window's material: 12px corners, an 8% hairline and a see-through white (styles.css). */
+export const PAGE_CARD = 'min-h-0 overflow-hidden rounded-[12px] border border-(--card-edge) bg-(--page-fill)'
+
 const OPEN_KEY = 'dorks.chat-details-open'
 
 /** Whether Chat details is shown beside a chat, remembered per browser. Open by default. */
@@ -84,7 +87,14 @@ export function ChatSplit({ details, narrow, children }: { details?: ReactNode; 
       onLayoutChanged={layout.onLayoutChanged}
     >
       <ResizablePanel id="chat" minSize={360}>
-        <div className="flex h-full min-w-0">{children}</div>
+        {/* A dork's thread is the page's card on its own; its details sit on the window's material beside it (as omni's right panels). */}
+        {narrow ? (
+          <div data-own-card className={`flex h-full min-w-0 ${PAGE_CARD}`}>
+            {children}
+          </div>
+        ) : (
+          <div className="flex h-full min-w-0">{children}</div>
+        )}
       </ResizablePanel>
       {/* Start below the header so the resize target leaves the toolbar buttons clickable. */}
       <PanelResizeHandle aria-label="Resize chat and details" className="mt-12 w-0 bg-transparent" onReset={() => panel.current?.resize(width)} />

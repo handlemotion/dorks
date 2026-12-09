@@ -38,26 +38,26 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
 }
 
 /**
- * The model menu's mark: the agent's svgl logo in one off grey (every shape filled with the text colour), as Claude's own app shows it.
+ * The model menu's mark: the agent's own svgl logo in its own colours, so the provider reads at a glance.
  * Lifted 1px and set 8px from the label: the glyphs sit low in their boxes, and 6px crowded the name.
  * OpenCode's logo is a frame on a tile, so only the frame is kept.
  */
-function MutedMark({ provider, model }: { provider: AgentProvider; model?: string }) {
-  if (provider === 'devin') return <Logo {...LOGOS.devin} className="me-0.5 size-3.5 shrink-0 opacity-60 dark:invert" />
+function ProviderMark({ provider, model }: { provider: AgentProvider; model?: string }) {
+  if (provider === 'devin') return <Logo {...LOGOS.devin} className="me-0.5 size-3.5 shrink-0 dark:invert" />
   const gpt = provider === 'codex' && !!model
   const Mark = provider === 'codex' ? (gpt ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
   return (
-    <span aria-hidden className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px text-muted-foreground/80 [&_path]:fill-current ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
+    <span aria-hidden className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
       <Mark className={gpt ? 'size-full scale-150' : 'size-full'} />
     </span>
   )
 }
 
-/** The model menu's trigger: the grey mark and the model name. */
+/** The model menu's trigger: the provider's mark and the model name. */
 function ModelTriggerLabel({ provider, model, label }: { provider: AgentProvider; model?: string; label: string }) {
   return (
     <>
-      <MutedMark provider={provider} model={model} />
+      <ProviderMark provider={provider} model={model} />
       <span data-testid="model-label" className="truncate">
         {label.replace(/^Claude /, '')}
       </span>
@@ -939,9 +939,12 @@ export function Composer({
   usage,
   mentions,
   bare,
+  tight,
 }: {
   /** A dork's chat: one row, attach, the text and the main button, with no bar of agent, model or repository (a dork picks its own). */
   bare?: boolean
+  /** A narrow panel's chat: 10px from the panel's edges instead of 20px. */
+  tight?: boolean
   discussion?: boolean
   text: string
   setText: (text: string) => void
@@ -1050,7 +1053,7 @@ export function Composer({
   )
   return (
     // The prompt input is published with an 18px group and pill buttons; the app's 6px radius is lifted for it alone.
-    <div className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 px-5 pb-3 [--control-radius:18px]">
+    <div className={`mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 ${tight ? 'px-2.5 pb-2.5' : 'px-5 pb-3'} [--control-radius:18px]`}>
       {status}
       <form
         ref={formRef}

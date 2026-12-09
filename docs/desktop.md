@@ -61,6 +61,8 @@ The window only ever shows the bundled UI; other `http(s)` links open in the bro
 
 The window is opaque, in the theme's `--app` colour (for `system`, the one macOS shows), and the page paints its own background over it except in the docked sidebar, where the webview is clear over the shell's sidebar glass. Only that column samples what lies behind Dorks: the rest of the window is never blended with it, so WindowServer does not redo it on every frame the page draws. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
 
+Every page is a card on the window's grey, as in omni: 6px in from the window's edges, 12px corners, an 8% hairline and a white that is 80% opaque (`--page-fill`, `PAGE_CARD` in `AppFrame.tsx` and `chat-details/layout.tsx`). The grey behind the page is painted, not the glass, so the cost above stays with the sidebar column. A dork's thread draws its own card, its details beside it on the grey. Scrollbars are hidden everywhere (`styles.css`).
+
 `window.__DORKS__.chrome` is `{ mode, titlebarInsetLeft }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
 
 | On `<html>` | Value |

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
-import { useAutomations, useDorkEvents, useUsage } from '@dorks/client/react'
+import { useAutomations, useUsage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { DorkIcon, dorkIconState } from './DorkIcon'
 import { fullestUsed } from './UsageMenu'
+import { ProviderIcon } from './ChatComposer'
 import { AGENT_NAMES, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
 
@@ -15,12 +16,10 @@ const SESSION_STATE: Record<string, string> = { creating: 'Starting', waking: 'S
 const ROW = 'flex h-14 w-full min-w-0 items-center gap-3 px-3.5'
 
 /**
- * A dork's Details, the first tab beside its thread (docs/modes.md, "Dorks"), under the status row that names it: what it is for,
- * the coding sessions it runs, its routines, and the model and usage it runs on. Settings live with the dork, not in its composer.
+ * A dork's Details, the first tab beside its thread (docs/modes.md, "Dorks"), under the status row that names it: the coding
+ * sessions it runs, its routines, and the model and usage it runs on. Settings live with the dork, not in its composer.
  */
 export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: DorkView; sessions: Session[]; onOpenSession: (id: string) => void; onAsk?: (text: string) => void }) {
-  const { view } = useDorkEvents(dork.id)
-  const purpose = view.blocks.find((b) => b.kind === 'user')?.text.trim()
   const usage = useUsage()
   const used = usage ? fullestUsed(usage, dork.provider) : undefined
   const model = dork.agentModel ?? dork.model
@@ -34,11 +33,6 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-(--details-edge) pt-4 pb-6" data-testid="dork-profile">
-      {purpose && (
-        <ProfileSection title="What it's for">
-          <p className="line-clamp-4 px-3.5 py-3 text-sm">{purpose}</p>
-        </ProfileSection>
-      )}
       <ProfileSection title="Sessions">
         {sorted.length ? (
           sorted.map((s) => (
@@ -68,7 +62,10 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
       <ProfileSection title="Runs on">
         <div className={ROW}>
           <RowText label="Model" />
-          <span className="truncate text-sm text-muted-foreground">{model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+            <ProviderIcon provider={dork.provider} />
+            <span className="truncate">{model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]}</span>
+          </span>
         </div>
         {used !== undefined && (
           <div className={ROW}>

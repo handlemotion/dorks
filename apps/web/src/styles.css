@@ -52,6 +52,34 @@
   }
 }
 
+/* The window's material and the page on it, as in omni: one grey behind the sidebar, a page's details and the frame's edges, and the
+   page a card inset from the window's edges, its white a little see-through over that grey. */
+:root {
+  --app-shell: #eaeae8;
+  --page-fill: rgb(255 255 255 / 80%);
+  --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.dark {
+  --app-shell: #262626;
+  --page-fill: color-mix(in oklab, var(--background) 82%, transparent);
+}
+
+/* No scrollbars anywhere: lists and threads still scroll by wheel, trackpad and keys. */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
+/* A dork draws its own card around its thread, its details on the material beside it: the page card steps back there. */
+[data-page-card]:has([data-own-card]) {
+  background-color: transparent;
+  border-color: transparent;
+}
+
 /* The sidebar's opaque fallback also backs the sheet, the collapsed sidebar's peek and a dork's details, whose cards sit on it in white. */
 :root:not(.dark) [data-dork-details] {
   /* Your messages in a session opened here are white cards on the grey, like the rest of its cards (dark keeps its white bubble). */
@@ -60,7 +88,7 @@
 
 [data-app-sidebar],
 [data-dork-details] {
-  --app-sidebar-fill: #eaeae8;
+  --app-sidebar-fill: var(--app-shell);
   --app-sidebar-selection: #ffffff;
   --app-sidebar-hover: rgb(255 255 255 / 54%);
   --muted-foreground: #595959;
@@ -69,7 +97,7 @@
 
 .dark [data-app-sidebar],
 .dark [data-dork-details] {
-  --app-sidebar-fill: #262626;
+  --app-sidebar-fill: var(--app-shell);
   --app-sidebar-selection: #414141;
   --app-sidebar-hover: rgb(255 255 255 / 8%);
   --muted-foreground: #b6b6b6;
@@ -106,9 +134,9 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
     }
 
     & [data-app-frame] {
-      background-color: var(--background);
+      --page-fill: var(--background);
+      background-color: var(--app-shell);
     }
-
     & [data-sidebar-panel] [data-app-sidebar] {
       background-color: var(--app-sidebar-fill);
     }

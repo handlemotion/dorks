@@ -33,7 +33,7 @@ function Header({ title, leading, parent, titleActions, actions, className = '',
     // While the sidebar is hidden, the floating title bar controls (AppFrame) sit over the header's start, so the title begins after them.
     <header
       data-tauri-drag-region="deep"
-      className={`flex h-12 shrink-0 items-center gap-0.5 border-b border-border bg-background pr-3 ${leading ? 'pl-2' : 'pl-5'} ${className}`}
+      className={`flex h-12 shrink-0 items-center gap-0.5 border-b border-border pr-3 ${leading ? 'pl-2' : 'pl-5'} ${className}`}
       style={roomForSidebar ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}
     >
       {leading && <div className="mr-1 flex shrink-0 items-center">{leading}</div>}
