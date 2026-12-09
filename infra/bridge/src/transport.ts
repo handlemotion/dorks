@@ -36,6 +36,8 @@ export interface Transport {
   merge(args: Record<string, unknown>): Promise<unknown>;
   /** Secure inputs (docs/secure-inputs.md): `action` request asks the owner for values, wait waits for the answer, values fetches them. */
   input(args: Record<string, unknown>): Promise<unknown>;
+  /** The vault (docs/vault.md): `action` list lists items (never values); use, save and delete ask the owner (an Allow / Deny card); wait waits for the answer. */
+  vault(args: Record<string, unknown>): Promise<unknown>;
   /** Crew tools (docs/crew.md): `{tool, args}` from a coordinator's or worker's MCP server, scoped by the server to this dork's crew. */
   crew(args: Record<string, unknown>): Promise<unknown>;
   /** The comment_* MCP tools: the owner's comments on the running preview (docs/architecture.md, "Preview comments"). */

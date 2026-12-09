@@ -26,6 +26,11 @@ another agent is refused with a message saying so.
 5. The tool returns the names and their references. The bridge fetches the values (`action: "values"`, an authenticated bridge op) and
    keeps them in memory only; it fetches them again on every `configure` (after a wake or a restart) and for a name it does not know yet.
 
+## Saving to the vault
+
+The form also offers **Save to: My vault / Team vault / Don't save**, so the next session can ask for the value with `vault_use` instead
+of asking again. One-time codes are never kept. See [the vault](vault.md).
+
 ## How a value is used without being read
 
 Claude Code's hooks run the bridge (`infra/bridge/src/inputs.ts`, through `dorks hook`) around every tool call:

@@ -38,6 +38,9 @@ export async function finishOrgDeletions(env: RuntimeEnv) {
   for (const { org_id } of results)
     await env.DB.batch([
       env.DB.prepare("delete from org_secrets where org_id = ?").bind(org_id),
+      // The vault (src/runtime/vault.ts): every item, shared and personal, and the agents' requests.
+      env.DB.prepare("delete from vault_items where org_id = ?").bind(org_id),
+      env.DB.prepare("delete from vault_requests where org_id = ?").bind(org_id),
       env.DB.prepare("delete from org_data_sources where org_id = ?").bind(org_id),
       // Prod-like setup (src/prodlike/setup.ts): the Neon connection, builds and OAuth states. What is in the customer's Neon stays theirs.
       env.DB.prepare("delete from org_prodlike where org_id = ?").bind(org_id),

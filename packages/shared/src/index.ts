@@ -19,6 +19,7 @@ export * from "./bridgeProof.ts";
 export * from "./comments.ts";
 export * from "./mentions.ts";
 export * from "./inputs.ts";
+export * from "./vault.ts";
 export * from "./questions.ts";
 export * from "./ship.ts";
 export * from "./workspace.ts";

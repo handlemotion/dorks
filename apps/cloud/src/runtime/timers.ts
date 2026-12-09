@@ -8,6 +8,7 @@ import { diagnoseStall } from "./stall";
 import { shipTick } from "./ships";
 import { prTick } from "./github";
 import { expireInput, INPUT_EXPIRY_TIMER } from "./inputs";
+import { expireVaultRequest, VAULT_EXPIRY_TIMER } from "./vault";
 import { expireLocal, LOCAL_EXPIRY_TIMER } from "./local";
 
 const RESEND_AFTER_MS = 15 * 60_000;
@@ -29,6 +30,7 @@ export async function fireTimer(env: RuntimeEnv, sessionId: string, name: string
   } else if (name === COMMENTS_TIMER) await foldComments(env, sessionId);
   else if (name.startsWith(INPUT_EXPIRY_TIMER)) await expireInput(env, name.slice(INPUT_EXPIRY_TIMER.length));
   else if (name.startsWith(LOCAL_EXPIRY_TIMER)) await expireLocal(env, name.slice(LOCAL_EXPIRY_TIMER.length));
+  else if (name.startsWith(VAULT_EXPIRY_TIMER)) await expireVaultRequest(env, name.slice(VAULT_EXPIRY_TIMER.length));
   return true;
 }
 

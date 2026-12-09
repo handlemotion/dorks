@@ -14,6 +14,10 @@ import type {
   MachineType,
   RunView,
   SessionPr,
+  InputSaveChoice,
+  VaultField,
+  VaultKind,
+  VaultScope,
 } from "@dorks/shared";
 
 export type { OpenedFile, WorkingChange, WorkingChanges, WorkspaceFile, WorkspaceGitStatus, WorkspaceRoot, WorkspaceTree } from "@dorks/shared";
@@ -402,7 +406,15 @@ export type LocalDecision = { decision: "session" | "always" | "deny" };
 export type MergeAnswer = { merge: boolean };
 
 /** The owner's answer to an agent's secure-input request (docs/secure-inputs.md): the values, or a dismissal. */
-export type InputAnswer = { values: Record<string, string> } | { dismiss: true };
+export type InputAnswer = { values: Record<string, string>; save?: InputSaveChoice } | { dismiss: true };
+
+/** The owner's answer on an agent's vault card (docs/vault.md): every use, save or delete is asked. */
+export type VaultAnswer = { allow: boolean };
+
+/** A new vault item (Settings › Vault): the values are sent once and never come back. */
+export type VaultItemInput = { scope: VaultScope; kind: VaultKind; title: string; name?: string; url?: string | null; fields?: VaultField[]; values: Record<string, string> };
+/** A change to one: values given replace theirs, the rest stay. */
+export type VaultItemPatch = { title?: string; url?: string | null; values?: Record<string, string> };
 
 /** The "Prepare Boat" build of the base snapshot (`GET /api/snapshot`, docs/architecture.md "Base snapshot"). */
 export interface SnapshotStatus {

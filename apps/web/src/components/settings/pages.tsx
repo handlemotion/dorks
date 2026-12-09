@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react'
+import { CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import { useCloudPlace } from '../CloudPlace'
 import { GeneralPage } from './GeneralPage'
@@ -11,13 +11,14 @@ import { BillingPage } from './BillingPage'
 import { ConnectionsPage } from './ConnectionsPage'
 import { SessionsPage } from './OrganizationPages'
 import { MachinePage } from './MachinePage'
+import { VaultPage } from './VaultPage'
 
 // Every settings page, by the group it sits in in the settings sidebar. Personal: how the app looks and your Dorks Cloud account.
 // Workspace: the organization you work in now, what it connects to, how its sessions run, and this computer's local access. A page
 // is several titled sections, listed in its table of contents; a section a workspace has no use for is left out, and a page that
 // cannot work there is not listed at all.
 
-export const SETTINGS_PAGES = ['general', 'account', 'organization', 'billing', 'connections', 'sessions', 'machine', 'computer', 'verification'] as const
+export const SETTINGS_PAGES = ['general', 'account', 'organization', 'billing', 'connections', 'vault', 'sessions', 'machine', 'computer', 'verification'] as const
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number]
 
 /** The pages settings had before they were merged, for links and deep links that still name them. */
@@ -66,6 +67,8 @@ export const PAGES: SettingsPageDef[] = [
   // The plan of the org you work in now, and its subscription: Dorks Cloud's, so the same wherever the app is.
   { id: 'billing', title: 'Billing', icon: <CreditCardIcon />, group: 'workspace', body: () => <BillingPage /> },
   { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} /> },
+  // The team's and your own logins, keys and cards (docs/vault.md): on Dorks Cloud's Worker, like the sessions that use them.
+  { id: 'vault', title: 'Vault', icon: <VaultIcon />, group: 'workspace', body: () => <VaultPage />, where: ['cloud'] },
   { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
   // What the machine every session runs on holds: shared variables and the base snapshot.
   { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },

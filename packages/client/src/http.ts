@@ -25,6 +25,7 @@ import {
   type WorkingChanges,
   type SideChatSummary,
   type SideChatView,
+  type VaultItemView,
 } from "@dorks/shared";
 import type {
   AccountScope,
@@ -58,6 +59,9 @@ import type {
   CloudUser,
   InputAnswer,
   MergeAnswer,
+  VaultAnswer,
+  VaultItemInput,
+  VaultItemPatch,
   SettingsPatch,
   SnapshotStatus,
   Usage,
@@ -256,7 +260,15 @@ export function createApi(config: ApiConfig) {
       request<{ status: "merged" | "queued" | "declined" | "failed"; reason?: string }>("POST", `${dork(id)}/merge-requests/${enc(requestId)}`, a),
     decideLocal: (id: string, requestId: string, d: LocalDecision) => request<object>("POST", `${dork(id)}/local/${enc(requestId)}`, d),
     /** Sends the values the owner typed (or a dismissal). The answer never echoes them. */
-    answerInput: (id: string, requestId: string, a: InputAnswer) => request<object>("POST", `${dork(id)}/inputs/${enc(requestId)}`, a),
+    answerInput: (id: string, requestId: string, a: InputAnswer) => request<{ saved?: string; saveError?: string }>("POST", `${dork(id)}/inputs/${enc(requestId)}`, a),
+    /** Allow or Deny on an agent's vault card (docs/vault.md). */
+    decideVault: (id: string, requestId: string, a: VaultAnswer) =>
+      request<{ status: "allowed" | "denied" | "failed"; refs?: string[]; reason?: string }>("POST", `${dork(id)}/vault-requests/${enc(requestId)}`, a),
+    /** The vault: the org's shared items and the reader's personal ones, never a value. */
+    listVault: () => request<{ items: VaultItemView[] }>("GET", "/api/vault"),
+    createVaultItem: (item: VaultItemInput) => request<VaultItemView>("POST", "/api/vault", item),
+    updateVaultItem: (itemId: string, patch: VaultItemPatch) => request<VaultItemView>("PATCH", `/api/vault/${enc(itemId)}`, patch),
+    deleteVaultItem: (itemId: string) => request<object>("DELETE", `/api/vault/${enc(itemId)}`),
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
     phone: () => request<PhoneStatus>("GET", "/api/phone"),
     /** The Dorks Cloud account this server is signed in to (docs/mobile.md, "Desktop: Dorks Cloud"). */

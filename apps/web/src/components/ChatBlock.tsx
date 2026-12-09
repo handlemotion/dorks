@@ -26,6 +26,7 @@ import { MessageScrollerItem } from '@dorks/ui/message-scroller'
 import { LocalRequestCard } from './LocalRequest'
 import { MergeRequestCard } from './MergeRequest'
 import { InputRequestCard } from './InputRequest'
+import { VaultRequestCard } from './VaultRequest'
 import { QuestionCard, SendQuestionReply } from './QuestionCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
@@ -570,7 +571,7 @@ function toolRun(blocks: AgentBlock[], start: number): ToolBlock[] {
  * The dorks tools whose call already has its own row in the thread (the request on the owner's computer, the secure input form):
  * their tool line would say the same thing again ("Used local run"). They stay in Progress.
  */
-const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_computer|local_wait|input_request|input_wait|pr_merge_request)$/
+const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_computer|local_wait|input_request|input_wait|vault_use|vault_save|vault_delete|vault_wait|pr_merge_request)$/
 
 /** Machine calls whose card says it (`BuildDraftCard`): hidden from the tool line once they worked and the card is there. */
 const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build', mcp__dorks__ask_user: 'question' }
@@ -636,6 +637,13 @@ function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => vo
       content.push(
         <Waiting key={block.id} id={block.id}>
           <InputRequestCard block={block} />
+        </Waiting>,
+      )
+    } else if (block.kind === 'vault') {
+      // The agent asked to use, save or delete vault items (docs/vault.md): Allow / Deny while it waits, then one line.
+      content.push(
+        <Waiting key={block.id} id={block.id}>
+          <VaultRequestCard block={block} />
         </Waiting>,
       )
     } else if (block.kind === 'question') {

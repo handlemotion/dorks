@@ -271,8 +271,8 @@ export function mockCloud(opts: {
     if (!org || !runtime || org[1] !== runtime.orgId) return false;
     if (!user) fail(res, "not_configured", "Sign in to Dorks Cloud first.");
     else if (org[3] === "realtime") await realtime(req, res, org[2]!.slice("realtime/".length));
-    // The Verification's routes only the Worker has: to the real one, as the member (Settings › Verification, live).
-    else if (/^api\/(prodlike|data-source)(\/|$)/.test(org[2]!)) await worker(req, res, org[2]!, search);
+    // The Verification's and the vault's routes: to the real Worker, as the member (Settings › Verification and Settings › Vault, live).
+    else if (/^api\/(prodlike|data-source|vault)(\/|$)/.test(org[2]!)) await worker(req, res, org[2]!, search);
     else await forward(req, res, runtimePlace!.id, org[2]!, search);
     return true;
   };

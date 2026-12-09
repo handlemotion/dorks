@@ -48,7 +48,7 @@ export class SecretInputs {
   private masks: string[] = [];
 
   constructor(
-    private t: Pick<Transport, "input" | "errorCode">,
+    private t: Pick<Transport, "input" | "vault" | "errorCode">,
     private redactor: Redactor,
     private log: Log,
   ) {}
@@ -86,6 +86,15 @@ export class SecretInputs {
       if (p.action !== "request" && p.action !== "wait") throw new RpcError("invalid", "unknown input action");
       const r = await callBackend(this.t as Transport, this.log, () => this.t.input(p), true);
       if (obj(r)?.status === "provided") await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
+      return r;
+    },
+    // The vault_* MCP tools (docs/vault.md): forwarded to the backend. Once the owner allowed a use, the items' values are this
+    // session's secure inputs: fetched now, so the next tool call can use them.
+    vault: async (params) => {
+      const p = obj(params) ?? {};
+      if (!["list", "use", "save", "delete", "wait"].includes(String(p.action))) throw new RpcError("invalid", "unknown vault action");
+      const r = obj(await callBackend(this.t as Transport, this.log, () => this.t.vault(p), true));
+      if (r?.status === "allowed" && r.action === "use") await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
       return r;
     },
   };
