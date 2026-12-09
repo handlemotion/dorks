@@ -191,6 +191,7 @@ export function AppSidebarView({
   return (
     <SidebarLayoutContext.Provider value={layout}>
       <SidebarShell
+        rowRadius={12}
         actions={<NewDorkButton />}
         footer={
           <>

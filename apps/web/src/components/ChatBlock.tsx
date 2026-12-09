@@ -1072,9 +1072,9 @@ function entryAt(entry: Entry): number | undefined {
 
 /** A message thread's day and time, centred above the first message after a quiet half hour. */
 const QUIET_MS = 30 * 60_000
-function TimeDivider({ at }: { at: number }) {
+function TimeDivider({ at, first }: { at: number; first: boolean }) {
   return (
-    <p role="separator" className="self-center pt-2 text-center text-xs text-muted-foreground select-none" data-testid="time-divider">
+    <p role="separator" className={`self-center ${first ? 'pb-3' : 'py-3'} text-center text-xs text-muted-foreground select-none`} data-testid="time-divider">
       <time dateTime={new Date(at).toISOString()}>{dayStamp(at)}</time>
     </p>
   )
@@ -1192,8 +1192,8 @@ const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
 })
 
 /**
- * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined with no fill, under
- * who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
+ * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined on the page's own
+ * white (a card on a dork's grey details), under who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
  */
 function OtherMessage({ id, at, text, sender, children }: { id: string; at?: number; text: string; sender: ReactNode; children?: ReactNode }) {
   return (
@@ -1206,7 +1206,7 @@ function OtherMessage({ id, at, text, sender, children }: { id: string; at?: num
           {text && (
             <HoverActions className="flex w-fit max-w-[80%] flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
               <Bubble variant="outline" className="max-w-full">
-                <BubbleContent className="rounded-[10px]! border-border! bg-transparent! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
+                <BubbleContent className="rounded-[10px]! border-border! bg-background! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
                   <MentionedText text={text} />
                 </BubbleContent>
               </Bubble>
@@ -1354,7 +1354,7 @@ export function ChatMessages({
       return list.flatMap((entry, i) => {
         const at = entryAt(entry)
         const before = i > 0 ? entryAt(list[i - 1]!) : undefined
-        const divider = at !== undefined && (i === 0 || (before !== undefined && at - before > QUIET_MS)) ? <TimeDivider key={`${keyOf[i]}:at`} at={at} /> : null
+        const divider = at !== undefined && (i === 0 || (before !== undefined && at - before > QUIET_MS)) ? <TimeDivider key={`${keyOf[i]}:at`} at={at} first={i === 0} /> : null
         const row =
           entry.kind === 'user' ? (
             <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />

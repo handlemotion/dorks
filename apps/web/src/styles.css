@@ -52,8 +52,14 @@
   }
 }
 
-/* The sidebar's opaque fallback also backs the sheet and the collapsed sidebar's peek. */
-[data-app-sidebar] {
+/* The sidebar's opaque fallback also backs the sheet, the collapsed sidebar's peek and a dork's details, whose cards sit on it in white. */
+:root:not(.dark) [data-dork-details] {
+  /* Your messages in a session opened here are white cards on the grey, like the rest of its cards (dark keeps its white bubble). */
+  --user-bubble: var(--background);
+}
+
+[data-app-sidebar],
+[data-dork-details] {
   --app-sidebar-fill: #eaeae8;
   --app-sidebar-selection: #ffffff;
   --app-sidebar-hover: rgb(255 255 255 / 54%);
@@ -61,7 +67,8 @@
   background-color: var(--app-sidebar-fill);
 }
 
-.dark [data-app-sidebar] {
+.dark [data-app-sidebar],
+.dark [data-dork-details] {
   --app-sidebar-fill: #262626;
   --app-sidebar-selection: #414141;
   --app-sidebar-hover: rgb(255 255 255 / 8%);
@@ -76,7 +83,8 @@
   --app-sidebar-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
-[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
+[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']),
+[data-dork-tabs] [role='tab'][aria-selected='true'] {
   background-color: var(--app-sidebar-selection);
 }
 
