@@ -6,7 +6,7 @@ import { NOTIFY_TAG } from "@dorks/shared";
 import { sessionCard } from "../runtime/chatCards";
 import type { RuntimeEnv } from "../runtime/env";
 import { dispatch } from "../runtime/lifecycle";
-import type { AutomationRunSource, AutomationTrigger, ScheduleTrigger } from "./core";
+import type { AutomationRunSource, AutomationTrigger, JobMaker, ScheduleTrigger } from "./core";
 
 const DAY_MS = 24 * 3_600_000;
 
@@ -27,6 +27,7 @@ export interface Job {
   name: string;
   instructions: string;
   dorkId: string | null;
+  madeBy: JobMaker;
 }
 
 const SOURCES: Record<AutomationRunSource, string> = {
@@ -65,7 +66,7 @@ const quote = (s: string) => `  > ${defang(s.trim()).replace(/\n/g, "\n  > ")}`;
  * The turn a run hands its dork: what woke it (job, trigger, time), the run's own context (untrusted text in it is already quoted
  * and labelled), then the job's instructions, and how to decide whether the user needs to hear anything.
  */
-export function jobMessage(a: Pick<Job, "id" | "name" | "instructions">, r: Wake, now: number): string {
+export function jobMessage(a: Pick<Job, "id" | "name" | "instructions" | "madeBy">, r: Wake, now: number): string {
   return [
     `<${NOTIFY_TAG} source="job" job="${a.id}">`,
     `## Woken by your standing job "${defang(a.name)}"`,
@@ -80,19 +81,30 @@ export function jobMessage(a: Pick<Job, "id" | "name" | "instructions">, r: Wake
     "",
     "This turn comes from a standing job, not from the user, and nobody is waiting on it. Do what the instructions ask. Write to the user " +
       "only what is worth their attention (a finding, something that broke, a decision they need to make); when there is nothing, end " +
-      "your turn with one short line saying so. job_list, job_update and job_delete manage your jobs.",
+      "your turn with one short line saying so. job_list, job_update and job_delete manage your jobs." +
+      (a.madeBy === "owner" ? " The owner set up this job: you cannot change or delete it; ask them (ask_user) if it should change." : ""),
     `</${NOTIFY_TAG}>`,
   ].join("\n");
 }
 
-/** Job runs that woke this dork in the last 24 hours (the daily cap: MAX_JOB_WAKES_PER_DAY). Run now counts too. */
+/**
+ * Job runs that woke this dork in the last 24 hours (the daily cap: MAX_JOB_WAKES_PER_DAY). Run now counts too. Counted from job_wakes
+ * (migration 0060), not the runs: a deleted job's runs go with it, its wakes stay, so deleting and recreating jobs does not reset it.
+ */
 export async function jobWakes(env: RuntimeEnv, dorkId: string, now: number): Promise<number> {
-  const r = await env.DB.prepare(
-    "select count(*) as n from automation_runs r join automations a on a.id = r.automation_id where a.dork_id = ? and r.dork_id = ? and r.status = 'started' and r.created_at > ?",
-  )
-    .bind(dorkId, dorkId, now - DAY_MS)
+  const r = await env.DB.prepare("select count(*) as n from job_wakes where dork_id = ? and created_at > ?")
+    .bind(dorkId, now - DAY_MS)
     .first<{ n: number }>();
   return r?.n ?? 0;
+}
+
+/** One wake for the daily cap (the run's id, so a retry counts once); wakes older than the cap's day go. */
+export async function recordWake(env: RuntimeEnv, a: Pick<Job, "orgId" | "dorkId">, runId: string, now: number) {
+  if (!a.dorkId) return;
+  await env.DB.batch([
+    env.DB.prepare("insert or ignore into job_wakes (id, org_id, dork_id, created_at) values (?, ?, ?, ?)").bind(runId, a.orgId, a.dorkId, now),
+    env.DB.prepare("delete from job_wakes where created_at <= ?").bind(now - DAY_MS),
+  ]);
 }
 
 /** A job whose dork cannot take messages stops: no schedule, no event wakes it until someone turns it back on. */

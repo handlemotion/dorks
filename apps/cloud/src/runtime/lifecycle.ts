@@ -66,6 +66,8 @@ export type Patch = {
   command?: { cid: string; body: string; by: string };
   /** A member wrote in the chat: it is read (apps/server's persistUserMessage). */
   read?: boolean;
+  /** The turn ending here said nothing (its reply was only `(pass)` or `NOTHING NEW`): it does not make the chat unread. */
+  quiet?: boolean;
   /**
    * Send now's Stop (api.ts sendFirst): applies only while this queued message is still first, since a turn end that released it
    * meanwhile already sent it; and it holds nothing, so the stopped turn's end sends it.
@@ -109,8 +111,8 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     // A Stop with messages queued holds them for the turn it stopped; that turn's end lets them go again. Send now's Stop holds
     // nothing: the message it put first goes out as soon as the turn ends.
     const hold = r.effects.includes("interrupt_agent") ? (next && patch.sendFirst === undefined ? 1 : 0) : input.t === "turn_idle" && row.state === "working" ? 0 : (row.queue_hold ?? 0);
-    // A finished turn is unread until a member opens the chat (POST /read) or writes in it.
-    const replied = input.t === "turn_idle" && row.state === "working" && r.state === "idle";
+    // A finished turn is unread until a member opens the chat (POST /read) or writes in it; one that said nothing is not.
+    const replied = input.t === "turn_idle" && row.state === "working" && r.state === "idle" && !patch.quiet;
     const read = !!patch.read || !!released;
 
     const op = crypto.randomUUID();

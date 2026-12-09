@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { splitChatMentions, type Block, type QuestionSubmission } from '@dorks/shared'
+import { SILENT_REPLY as SILENT, splitChatMentions, type Block, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { openContextMenu } from '../lib/contextMenu'
@@ -878,9 +878,6 @@ function saidTexts(blocks: AgentBlock[]): Set<string> {
   }
   return said
 }
-
-/** What a dork says when nothing needs saying (docs/research/always-on-agents.md): an "ok" that needs no answer, a check that found nothing. Never drawn. */
-const SILENT = /^\s*(\(pass\)|NOTHING NEW)\s*$/
 
 /**
  * A dork's text as the messages it sends: a line of `---` alone splits it (its guidance writes 1 to 3 short messages that way); else

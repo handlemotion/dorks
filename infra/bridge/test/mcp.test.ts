@@ -99,6 +99,18 @@ describe("MCP protocol", () => {
 });
 
 describe("MCP tools", () => {
+  it("job_list marks the jobs the owner set up as read-only", async () => {
+    const line = { enabled: true, triggers: [], when: "every day at 09:00 (UTC)", instructions: "Look.", nextRunAt: null };
+    const jobs = [
+      { ...line, id: "j1", name: "Mine", madeBy: "dork" },
+      { ...line, id: "j2", name: "Theirs", madeBy: "owner" },
+    ];
+    const b = await fakeBridge({ job: () => ({ action: "list", jobs, limit: 20, wakesToday: 3, wakeLimit: 48 }) });
+    const out = text(await call(new McpServer(b.env), "job_list", {}));
+    expect(out).toContain("- Mine (id j1): every day");
+    expect(out).toContain("- Theirs (id j2) [set up by the owner: read-only, ask them to change it]: every day");
+  });
+
   it("pr_subscribe forwards to pr.sub as the agent, for a URL or owner/name#n", async () => {
     const b = await fakeBridge();
     const s = new McpServer(b.env);

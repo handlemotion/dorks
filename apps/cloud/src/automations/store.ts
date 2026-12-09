@@ -8,12 +8,13 @@ import type { RuntimeEnv } from "../runtime/env";
 import { runtimeEngine, SessionRefused, type SessionEngine } from "../runtime/engine";
 import { queueRefresh, REFRESH_SYSTEM } from "../prodlike/setup";
 import { sentryProblemsFor, sentryTriggers } from "./sentry";
-import { jobWakes, pauseJob, wakeDork } from "./standing";
+import { jobWakes, pauseJob, recordWake, wakeDork } from "./standing";
 import {
   automationDefinition,
   MAX_AUTOMATIONS,
   MAX_JOB_WAKES_PER_DAY,
   MAX_JOBS_PER_DORK,
+  MAX_JOBS_PER_ORG,
   type AutomationDefinition,
   nextFire,
   validTimeZone,
@@ -23,6 +24,7 @@ import {
   type AutomationTrigger,
   type AutomationView,
   type GithubTrigger,
+  type JobMaker,
   type ScheduleTrigger,
 } from "./core";
 
@@ -32,8 +34,6 @@ const KEEP_RUNS = 100;
 const HISTORY_PAGE = 50;
 const WEEK_MS = 7 * 24 * 3_600_000;
 const CAP_WINDOW_MS = 3_600_000;
-/** A standing job's runs are kept this long at least: the daily wake cap counts them. */
-const DAY_MS = 24 * CAP_WINDOW_MS;
 /** The cron looks every minute: a schedule run later than this after its time says so. */
 export const LATE_MS = 5 * 60_000;
 const PASS_FAILED = "The run could not start because of an error in Dorks. It runs again at the next time.";
@@ -65,6 +65,8 @@ export interface AutomationRow extends AutomationDefinition {
   orgId: string;
   /** One the platform runs itself instead of starting a session (prodlike_refresh: src/prodlike/setup.ts rebuilds the scrubbed parent). */
   system: string | null;
+  /** Who made it (migration 0060): a dork's job_* tools change only the jobs it made itself (jobTools.ts). */
+  madeBy: JobMaker;
   schedFrom: number;
   createdAt: number;
   updatedAt: number;
@@ -93,6 +95,7 @@ const rowOf = (r: Row): AutomationRow => ({
   buildId: (r.build_id as string | null) ?? null,
   dorkId: (r.dork_id as string | null) ?? null,
   system: (r.system as string | null) ?? null,
+  madeBy: r.made_by === "dork" ? "dork" : "owner",
   schedFrom: r.sched_from as number,
   createdAt: r.created_at as number,
   updatedAt: r.updated_at as number,
@@ -179,24 +182,41 @@ export function nextRunAt(a: Pick<AutomationRow, "enabled" | "triggers" | "sched
 const cols = (s: AutomationDefinition, schedFrom: number) =>
   ["code", s.name, s.enabled ? 1 : 0, JSON.stringify(s.triggers), s.instructions, s.model, s.effort, s.buildId, s.dorkId, schedFrom, nextRunAt({ ...s, schedFrom })] as const;
 
-/** Refuses one more job for a dork past MAX_JOBS_PER_DORK. */
-async function roomForJob(env: RuntimeEnv, dorkId: string) {
-  const n = (await env.DB.prepare("select count(*) as n from automations where dork_id = ?").bind(dorkId).first<{ n: number }>())?.n ?? 0;
+const count = async (env: RuntimeEnv, sql: string, ...binds: unknown[]) =>
+  (
+    await env.DB.prepare(sql)
+      .bind(...binds)
+      .first<{ n: number }>()
+  )?.n ?? 0;
+
+/**
+ * Refuses one more automation where it would go past its cap. Automations that start sessions: MAX_AUTOMATIONS per org. Standing jobs
+ * have their own, so busy dorks do not use up the org's automations: MAX_JOBS_PER_DORK per dork and MAX_JOBS_PER_ORG in the org.
+ * `moved`: a job that only changes dork, already counted in the org.
+ */
+async function roomFor(env: RuntimeEnv, orgId: string, dorkId: string | null, moved = false) {
+  if (!dorkId) {
+    const n = await count(env, "select count(*) as n from automations where org_id = ? and dork_id is null", orgId);
+    if (n >= MAX_AUTOMATIONS) refuse(403, "limit", `You have ${n} automations, the most allowed. Delete one first.`);
+    return;
+  }
+  const n = await count(env, "select count(*) as n from automations where dork_id = ?", dorkId);
   if (n >= MAX_JOBS_PER_DORK) refuse(403, "limit", `That dork has ${n} standing jobs, the most allowed. Delete one first.`);
+  const all = moved ? 0 : await count(env, "select count(*) as n from automations where org_id = ? and dork_id is not null", orgId);
+  if (all >= MAX_JOBS_PER_ORG) refuse(403, "limit", `Your team has ${all} standing jobs, the most allowed. Delete one first.`);
 }
 
-export async function createAutomation(env: RuntimeEnv, orgId: string, input: unknown): Promise<string> {
-  const count = (await env.DB.prepare("select count(*) as n from automations where org_id = ?").bind(orgId).first<{ n: number }>())?.n ?? 0;
-  if (count >= MAX_AUTOMATIONS) refuse(403, "limit", `You have ${count} automations, the most allowed. Delete one first.`);
+/** `madeBy`: the owner through the API, or a dork with its job_create (jobTools.ts); a dork may change only the jobs it made. */
+export async function createAutomation(env: RuntimeEnv, orgId: string, input: unknown, madeBy: JobMaker = "owner"): Promise<string> {
   const spec = await checkInput(env, orgId, input);
-  if (spec.dorkId) await roomForJob(env, spec.dorkId);
+  await roomFor(env, orgId, spec.dorkId);
   const id = crypto.randomUUID();
   const now = Date.now();
   try {
     await env.DB.prepare(
-      "insert into automations (id, org_id, mode, name, enabled, triggers, instructions, model, effort, build_id, dork_id, sched_from, next_fire_at, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into automations (id, org_id, mode, name, enabled, triggers, instructions, model, effort, build_id, dork_id, sched_from, next_fire_at, made_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(id, orgId, ...cols(spec, now), now, now)
+      .bind(id, orgId, ...cols(spec, now), madeBy, now, now)
       .run();
   } catch (e) {
     if (String(e).includes("UNIQUE")) refuse(409, "conflict", `An automation is already called ${spec.name}.`);
@@ -212,7 +232,8 @@ export async function updateAutomation(env: RuntimeEnv, orgId: string, id: strin
   if (typeof patch !== "object" || patch === null || Array.isArray(patch)) refuse(400, "invalid", "body must be an object");
   const { name, enabled, triggers, instructions, model, effort, buildId, dorkId } = a;
   const spec = await checkInput(env, orgId, { name, enabled, triggers, instructions, model, effort, buildId, dorkId, ...(patch as object) }, id);
-  if (spec.dorkId && spec.dorkId !== a.dorkId) await roomForJob(env, spec.dorkId);
+  // A new target counts against its cap: another dork's, the org's jobs, or (a job made an automation again) the org's automations.
+  if (spec.dorkId !== a.dorkId) await roomFor(env, orgId, spec.dorkId, !!a.dorkId);
   const now = Date.now();
   try {
     await env.DB.prepare(
@@ -229,7 +250,7 @@ export async function updateAutomation(env: RuntimeEnv, orgId: string, id: strin
 
 export async function deleteAutomation(env: RuntimeEnv, orgId: string, id: string): Promise<void> {
   await own(env, orgId, id);
-  // Its runs go with it; the sessions they started stay.
+  // Its runs go with it; the sessions they started stay, and so do a job's wakes (job_wakes), which its dork's daily cap counts.
   await env.DB.batch([env.DB.prepare("delete from automation_runs where automation_id = ?").bind(id), env.DB.prepare("delete from automations where id = ? and org_id = ?").bind(id, orgId)]);
   await touch(env, orgId);
 }
@@ -239,6 +260,7 @@ export async function deleteOrgAutomations(env: RuntimeEnv, orgId: string) {
   await env.DB.batch([
     env.DB.prepare("delete from automation_runs where automation_id in (select id from automations where org_id = ?)").bind(orgId),
     env.DB.prepare("delete from automations where org_id = ?").bind(orgId),
+    env.DB.prepare("delete from job_wakes where org_id = ?").bind(orgId),
     env.DB.prepare("delete from automation_repos where org_id = ?").bind(orgId),
     env.DB.prepare("delete from github_installations where org_id = ?").bind(orgId),
     env.DB.prepare("delete from sentry_watch where org_id = ?").bind(orgId),
@@ -270,12 +292,12 @@ export function messageOf(a: Pick<AutomationRow, "instructions" | "name" | "mode
   return `${a.instructions.trim()}\n\n---\nThis session was started by the automation "${a.name}"${where}. ${r.context}`;
 }
 
-async function trimHistory(env: RuntimeEnv, a: Pick<AutomationRow, "id" | "dorkId">, now: number) {
-  // The newest runs stay, and always the last hour's (a standing job's: the last day's): the hourly and daily caps count them.
+async function trimHistory(env: RuntimeEnv, a: Pick<AutomationRow, "id">, now: number) {
+  // The newest runs stay, and always the last hour's: the hourly cap counts them. (A job's daily cap counts job_wakes.)
   await env.DB.prepare(
     "delete from automation_runs where automation_id = ? and created_at <= ? and id not in (select id from automation_runs where automation_id = ? order by created_at desc limit ?)",
   )
-    .bind(a.id, now - (a.dorkId ? DAY_MS : CAP_WINDOW_MS), a.id, KEEP_RUNS)
+    .bind(a.id, now - CAP_WINDOW_MS, a.id, KEEP_RUNS)
     .run();
 }
 
@@ -382,6 +404,7 @@ export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest,
  */
 async function runJob(env: RuntimeEnv, a: AutomationRow, r: RunRequest, runId: string, now: number): Promise<string> {
   const refused = await wakeDork(env, a, r, runId, now);
+  if (!refused) await recordWake(env, a, runId, now);
   if (refused) {
     await pauseJob(env, a.id, now);
     const why = `${refused} The job is paused.`;
@@ -515,7 +538,7 @@ async function automationView(env: RuntimeEnv, a: AutomationRow, installed: Set<
           .all<{ repo: string; private: number | null }>()
       ).results
     : [];
-  const { id, orgId: _org, mode: _mode, schedFrom: _from, createdAt, updatedAt, system, dorkId, ...spec } = a;
+  const { id, orgId: _org, mode: _mode, schedFrom: _from, madeBy: _by, createdAt, updatedAt, system, dorkId, ...spec } = a;
   const d = dorkId ? (await engine(env).sessions(a.orgId, [dorkId])).get(dorkId) : undefined;
   return {
     id,

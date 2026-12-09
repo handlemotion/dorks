@@ -80,12 +80,18 @@ The run is recorded in the history as usual, linked to the dork, and the dork's 
 same as any automation's. A job's schedules and Sentry triggers may leave out the repository, since the dork already works in its
 own. Owners and admins set the target through the API (`dorkId` on create or edit). The dork manages its own jobs with tools.
 
+Each job records who made it (`made_by`): the owner through the API, or the dork with `job_create`. The dork may change and delete
+only the jobs it made. `job_list` shows the owner's jobs too, marked as set up by the owner, and `job_update` and `job_delete` refuse
+them (`forbidden`) with a message telling the dork to ask the owner (`ask_user`). A wake from an owner's job says the same. The
+owner's API keeps full control of every job, whoever made it, and an owner's edit does not change who made it. Jobs made before
+this rule count as the owner's.
+
 | Tool | What it does |
 |---|---|
-| `job_list` | The caller's jobs: id, name, triggers in words, next time, instructions, and how many wakes the last 24 hours used |
-| `job_create {name, instructions, triggers, enabled?}` | A job that wakes the caller; triggers in the automation shapes |
-| `job_update {id, name?, instructions?, triggers?, enabled?}` | One of the caller's jobs; `enabled: false` pauses it |
-| `job_delete {id}` | One of the caller's jobs, with its run history |
+| `job_list` | The caller's jobs: id, name, triggers in words, next time, instructions, which ones the owner set up, and how many wakes the last 24 hours used |
+| `job_create {name, instructions, triggers, enabled?}` | A job that wakes the caller, made by the dork; triggers in the automation shapes |
+| `job_update {id, name?, instructions?, triggers?, enabled?}` | One of the jobs the caller made; `enabled: false` pauses it. The owner's are refused |
+| `job_delete {id}` | One of the jobs the caller made, with its run history (not its wakes). The owner's are refused |
 
 The tools are MCP tools of the `dorks` server (`infra/bridge/src/mcp.ts`), forwarded to the Worker as the bridge op `job`. The Worker
 scopes every call to the calling session: a dork never sees, changes or targets another dork's jobs, and never sets model, effort
@@ -94,8 +100,24 @@ or build. Every job a dork creates, changes or deletes is a notice in its chat n
 | Limit | Value | Past it |
 |---|---|---|
 | Jobs per dork | 20 (`MAX_JOBS_PER_DORK`) | `job_create` and the API refuse with `limit` |
-| Job wakes per dork in 24 hours | 48 (`MAX_JOB_WAKES_PER_DAY`), Run now not limited | The run is recorded as skipped, with the reason |
-| Automations per org, runs per hour, the plan | As for every automation | As for every automation |
+| Jobs per org | 200 (`MAX_JOBS_PER_ORG`) | `job_create` and the API refuse with `limit` |
+| Job wakes per dork in 24 hours | 48 (`MAX_JOB_WAKES_PER_DAY`), Run now not limited but counted | The run is recorded as skipped, with the reason |
+| Runs per hour, the plan | As for every automation | As for every automation |
+
+Jobs do not count toward the org's 50 automations (`MAX_AUTOMATIONS`), which counts only automations that start sessions, and
+automations do not count toward the job caps. Turning an automation into a job (setting `dorkId`), or a job back into an
+automation, checks the cap it moves into; moving a job to another dork checks only that dork's.
+
+Each wake is also kept in `job_wakes` (migration 0060: the run's id, org, dork and time), and the daily cap counts those, not the
+runs. A job's runs go when the job is deleted; its wakes stay until they are a day old, so deleting and recreating jobs does not
+reset a dork's count. A run that could not reach its dork is not a wake.
+
+A dork's turn whose reply is only `(pass)` or `NOTHING NEW` (the text after its last tool call, trimmed, exactly as the app's thread
+reads it) does not mark the chat unread: the bridge's `turn_idle` says `quiet` and the Worker leaves `replied_at` alone. The
+reply stays in the transcript, where the app draws nothing for it. Every other turn, including a failed or stopped one, marks the
+chat unread as before.
+
+A pull request on the dork's own branch never wakes its job, even before the job's first run (the "own pull requests" guard below).
 
 A dork that is archived or deleted when a run comes fails the run with that reason and pauses the job. Run now says so where the
 owner clicked. An archived dork's job can be saved only paused. A Sentry trigger of a job waits out only the hourly cooldown, not
@@ -108,7 +130,8 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 - **Public repositories:** anyone can open an issue or comment there, and the agent reads that text. On a public repository only events
   by listed `authors` start runs. The page says so on an automation that would otherwise listen to anyone.
 - **Own comments:** comments by the App's bot or by the org's connected GitHub login never start a `comment` run.
-- **Own pull requests:** a pull request on a branch one of the automation's own sessions works on never starts a run of it.
+- **Own pull requests:** a pull request on a branch one of the automation's own sessions works on never starts a run of it. For a
+  standing job that includes its dork's branch, whether or not the job has run yet.
 - **Own pushes:** a push to a pull request the automation ran on in the last 10 minutes, or whose session is still working, is skipped.
 - **Hourly cap:** past 20 runs in an hour, further automatic runs are recorded as skipped.
 - Untrusted text (issue bodies, comments; Sentry titles, culprits and event digests, which carry the app's error data) is quoted to the
@@ -117,7 +140,7 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 ## Data model
 
 [Migrations](../apps/cloud/migrations) own the storage layout. [Shared schemas](../packages/shared/src/automations.ts) own the trigger shapes and limits.
-A standing job's `dork_id` is on the automation and on each of its runs. Names are unique per target (0059). Deleting an automation deletes its run history. The sessions it started stay.
+A standing job's `dork_id` is on the automation and on each of its runs. Names are unique per target (0059). Who made a job is `made_by`, and a dork's wakes are in `job_wakes` (0060). Deleting an automation deletes its run history, not its wakes. The sessions it started stay.
 
 ## UI and API
 
