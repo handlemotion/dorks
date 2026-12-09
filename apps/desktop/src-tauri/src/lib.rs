@@ -54,6 +54,7 @@ pub fn run() {
             commands::set_window_mode,
             commands::set_window_theme,
             commands::set_sidebar_width,
+            commands::set_page_glass,
             commands::update_status,
             commands::install_update,
             commands::take_open_route,

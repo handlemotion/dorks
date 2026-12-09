@@ -57,6 +57,8 @@
 :root {
   --app-shell: #eaeae8;
   --page-fill: rgb(255 255 255 / 80%);
+  /* A dork's bubble (and its typing dots). */
+  --dork-bubble: var(--muted);
   --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
@@ -139,6 +141,42 @@ html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
     }
     & [data-sidebar-panel] [data-app-sidebar] {
       background-color: var(--app-sidebar-fill);
+    }
+  }
+}
+
+/* The Mac app's page glass (setPageGlass): the frame's grey goes clear and the see-through page card frosts over the native
+   material, with no CSS backdrop-filter. Reduced transparency keeps the grey and a solid card. */
+html[data-page-glass] {
+  &,
+  & body,
+  & [data-app-frame],
+  & [data-page-area],
+  & [data-dork-details] {
+    background-color: transparent;
+  }
+
+  /* The glass tints the card about as light as the grey bubble, so the bubble darkens whatever is under it instead. */
+  & [data-page-card] {
+    --dork-bubble: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    & [data-page-card] {
+      --dork-bubble: var(--muted);
+    }
+
+    &,
+    & body {
+      background-color: var(--app);
+    }
+
+    & [data-app-frame] {
+      --page-fill: var(--background);
+    }
+    & [data-page-area],
+    & [data-dork-details] {
+      background-color: var(--app-shell);
     }
   }
 }

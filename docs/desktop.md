@@ -47,7 +47,8 @@ Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke
 | `restart_server()` | restart now, reset the failure history |
 | `open_data_dir()` | reveal the app directory in Finder |
 | `set_window_mode("onboarding" \| "app")` | switch the window chrome (see "Window chrome" below); remembered for the next launch |
-| `set_sidebar_width(width)` | the docked sidebar's width in px (0 while none shows). The shell sizes an AppKit sidebar material behind the webview to that column plus 12px under the opaque page, where it blurs the windows and desktop behind Dorks. The page sends a narrower width only once it has painted the narrower column (about 150ms later), so the glass never leaves the column bare while WebKit catches up. |
+| `set_page_glass(on)` | whether the shell shows its full-window material under the page. The frame turns it on while it shows on a desktop-width window and off when it goes; the page then marks `<html data-page-glass>` and leaves its grey clear. |
+| `set_sidebar_width(width)` | the docked sidebar's width in px (0 while none shows). The shell sizes an AppKit sidebar material behind the webview to that column (plus 12px under the page while the page glass is off), where it blurs the windows and desktop behind Dorks. The page sends a narrower width only once it has painted the narrower column (about 150ms later), so the glass never leaves the column bare while WebKit catches up. |
 | `set_window_theme("light" \| "dark" \| "system")` | the window appearance (title bar, `prefers-color-scheme`, the colour behind the page); remembered |
 | `update_status()` | where the in-app update stands (see "Updates"); `dorks://update` carries every change |
 | `install_update()` | download and install the offered update, stop the server and relaunch; returns only if it failed |
@@ -59,9 +60,9 @@ The window only ever shows the bundled UI; other `http(s)` links open in the bro
 
 ## Window chrome
 
-The window is opaque, in the theme's `--app` colour (for `system`, the one macOS shows), and the page paints its own background over it except in the docked sidebar, where the webview is clear over the shell's sidebar glass. Only that column samples what lies behind Dorks: the rest of the window is never blended with it, so WindowServer does not redo it on every frame the page draws. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
+The window is opaque, in the theme's `--app` colour (for `system`, the one macOS shows). A transparent window made WindowServer blend all of it with the desktop on every frame the page drew (#603), so the see-through parts are AppKit materials inside the opaque window instead: the sidebar glass behind the docked sidebar's column, and under it the page glass, a full-window `NSVisualEffectView` the frame's grey goes clear over. The page glass follows the window's active state, so while Dorks is in the background AppKit draws it flat and stops sampling what is behind it; the sidebar glass stays active on its narrow column. Neither uses CSS `backdrop-filter`, which would blur in WebKit on every frame the page draws. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
 
-Every page is a card on the window's grey, as in omni: 6px in from the window's edges, 12px corners, an 8% hairline and a white that is 80% opaque (`--page-fill`, `PAGE_CARD` in `AppFrame.tsx` and `chat-details/layout.tsx`). The grey behind the page is painted, not the glass, so the cost above stays with the sidebar column. A dork's thread draws its own card, its details beside it on the grey. Scrollbars are hidden everywhere (`styles.css`).
+Every page is a card on the window's grey, as in omni: 6px in from the window's edges, 12px corners, an 8% hairline and a white that is 80% opaque (`--page-fill`, `PAGE_CARD` in `AppFrame.tsx` and `chat-details/layout.tsx`). In the Mac app the grey is the page glass (`data-page-glass`), so the card frosts over it like the sidebar; in a browser, on a phone width and under reduced transparency the grey is painted and the card is solid there. A dork's thread draws its own card, its details beside it on the grey. Scrollbars are hidden everywhere (`styles.css`).
 
 `window.__DORKS__.chrome` is `{ mode, titlebarInsetLeft }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
 
@@ -69,6 +70,7 @@ Every page is a card on the window's grey, as in omni: 6px in from the window's 
 |---|---|
 | `data-window-mode` | `onboarding` or `app` |
 | `data-native-sidebar` | Present on macOS, where the docked sidebar is clear over the shell's sidebar glass (`set_sidebar_width`) |
+| `data-page-glass` | Set by the page while the shell's page glass is on (`set_page_glass`): the frame's grey is clear |
 | `--titlebar-inset-left` | px to keep free at the left of the header for the traffic lights (78px in `app`, 0 in `onboarding`) |
 
 The title bar is an overlay: the page extends under it, so there is no native title bar to drag. Make each top bar a drag region with `data-tauri-drag-region="deep"` on the bar: a press anywhere in it drags the window except on its controls (buttons, links, tabs, fields), which Tauri skips. A bare `data-tauri-drag-region` only answers presses on the element itself, not on its titles or spacers. Start the header's own content at `var(--titlebar-inset-left)`. Double-clicking the region zooms the window. The permissions this needs (`core:window:allow-start-dragging`, `allow-internal-toggle-maximize`, `allow-toggle-maximize`) are in `capabilities/default.json`.

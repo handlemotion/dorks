@@ -91,6 +91,13 @@ pub fn set_sidebar_width(app: AppHandle, width: f64) {
     window::set_sidebar_width(&app, width)
 }
 
+/// Whether the full-window glass shows under the page (only while the frame's page card is see-through). Not `async`, for
+/// the same main-thread reason as `set_window_mode`.
+#[tauri::command]
+pub fn set_page_glass(app: AppHandle, on: bool) {
+    window::set_page_glass(&app, on)
+}
+
 /// Where the in-app update stands (see `updater.rs`); `dorks://update` carries every change.
 #[tauri::command]
 pub fn update_status(updater: State<'_, Updater>) -> UpdateStatus {
