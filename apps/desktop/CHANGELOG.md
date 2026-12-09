@@ -1,5 +1,13 @@
 # @dorks/desktop
 
+## 0.41.0
+
+### Minor Changes
+
+- [#733](https://github.com/handlemotion/dorks/pull/733) [`1d23c97`](https://github.com/handlemotion/dorks/commit/1d23c97e3a9a3dec570f20a876574e2e7763b84e) Thanks [@handlemotion](https://github.com/handlemotion)! - Stacks in a chat's pull requests are now GitHub's own stacks (`gh stack`), not guessed from branch names. A PR opened by hand on another PR's branch no longer shows as a stack or offers "Merge stack". Merging a stack marks every PR it merged as merged, and the PRs show as merging while GitHub finishes.
+
+- [#734](https://github.com/handlemotion/dorks/pull/734) [`b370805`](https://github.com/handlemotion/dorks/commit/b370805fa13e8fe1db07b019475bc7480471d254) Thanks [@handlemotion](https://github.com/handlemotion)! - Agents stack dependent or conflicting PRs with `gh stack`: a PR opened on another PR's branch is refused with the stack command to use, a new PR or push that conflicts with another of the agent's open PRs is pointed out once, and the `gh stack` extension installs itself on machines that lack it.
+
 ## 0.40.0
 
 ### Minor Changes
