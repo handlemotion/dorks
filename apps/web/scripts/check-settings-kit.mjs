@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SCAN = ['src/components/settings', 'src/components/builds', 'src/routes/_conn/settings']
-const SKIP = [/settings\/kit\.tsx$/, /settings\/kit\//, /SettingsSidebar\.tsx$/]
+// Automations and Plugins are pages of their own that moved under Settings (docs/modes.md, "App"), not settings built on the kit.
+const SKIP = [/settings\/kit\.tsx$/, /settings\/kit\//, /SettingsSidebar\.tsx$/, /routes\/_conn\/settings\/(automations|plugins)\.tsx$/]
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {

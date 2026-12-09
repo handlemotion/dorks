@@ -23,9 +23,9 @@ export function MenuCommands() {
           case 'settings':
             return void navigate({ to: '/settings' })
           case 'builds':
-            return void navigate({ to: '/builds' })
+            return void navigate({ to: '/settings/builds' })
           case 'plugins':
-            return void navigate({ to: '/plugins' })
+            return void navigate({ to: '/settings/plugins' })
           case 'toggle-sidebar':
             return toggleSidebar()
           case 'back':

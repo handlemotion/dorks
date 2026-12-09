@@ -7,6 +7,17 @@ export function ago(ms: number, now = Date.now()) {
   return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`
 }
 
+/** How long ago, as short as a message list says it: `now`, `5m`, `3h`, `2d`, `7w`. */
+export function since(ms: number, now = Date.now()) {
+  const m = Math.max(0, Math.floor((now - ms) / 60000))
+  if (m < 1) return 'now'
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h}h`
+  const d = Math.floor(h / 24)
+  return d < 7 ? `${d}d` : `${Math.floor(d / 7)}w`
+}
+
 /** A time ahead, in the owner's zone: `today 09:00`, `tomorrow 09:00`, `Monday 09:00`, `Dec 4 09:00`. */
 export function upcoming(ms: number, now = Date.now()) {
   const at = new Date(ms)

@@ -5,14 +5,17 @@ import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstrai
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { createContext, useContext, useEffect, useRef, useState, type Ref } from 'react'
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon, PinIcon } from 'lucide-react'
+import { SidebarLayoutContext } from '../lib/sidebarSections'
+import { since } from '../lib/time'
 import { useDorks } from '@dorks/client/react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
 import { ChatRowMenuItems } from './ChatActions'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
+import { DORK_ICON_LABEL, DorkIcon, dorkIconState, type DorkIconState } from './DorkIcon'
+import { SectionMenuItems } from './DorkSections'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PrIcon, prStatus } from './PrStatus'
 import { STAGE_ICON } from './ShipCard'
@@ -44,6 +47,10 @@ export type Chat = {
   unread?: boolean
   /** The chat's pull requests, oldest first. */
   prs?: ChatPr[]
+  /** The last thing the agent said (or what it says it is doing), under the title. */
+  preview?: string
+  /** When something last happened in it, shown at the row's top right. */
+  at?: number
   /** A dork (coordinator) shows its emoji instead of the working icon (docs/crew.md). */
   icon?: string
   mode?: DorkMode
@@ -101,7 +108,6 @@ export function ChatList({
   activeId,
   onArchive,
   limit,
-  spheres = false,
 }: {
   chats: Chat[]
   orderKey: string
@@ -112,8 +118,6 @@ export function ChatList({
   onArchive?: (id: string) => void
   /** Rows shown before a Show more row (the open chat always shows). Without it, all of them. */
   limit?: number
-  /** Compact, icon-only links for the Nerds strip. */
-  spheres?: boolean
 }) {
   const [order, setOrder] = useStoredOrder(
     orderKey,
@@ -134,7 +138,7 @@ export function ChatList({
       }}
     >
       {shown.map((id) => (
-        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} sphere={spheres} />
+        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} />
       ))}
       {limit !== undefined && order.length > limit && (
         <button type="button" onClick={() => setExpanded(!expanded)} className={`${SIDEBAR_ROW} text-muted-foreground`}>
@@ -155,11 +159,13 @@ function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
 }
 
 /**
- * A chat row. The leading DorkIcon (flat colours, no gradients) animates in grey while the chat is working (and its title shimmers),
- * is yellow while the dork waits on the owner (moving while its turn still runs), blue while a finished turn is unread, still grey
- * once read and a grey outline when asleep. The right edge shows the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
- * active (`data-active`, `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its edge (with
- * `onArchive`; the PRs move left of it); a right click opens the chat's menu (ChatActions' ChatRowMenuItems) in the app's own menu.
+ * A dork's row, 60px, like a conversation in a messages list: its face (DorkAvatar, which is also its status: the DorkIcon in flat
+ * colours, moving in grey while it works and its title shimmers, yellow while it waits on the owner, blue while a finished turn is
+ * unread, still grey once read, a grey outline asleep), then its name and when it last did something, and under them its last words
+ * and a pin when pinned. The bottom right shows the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping;
+ * hovering them lists the PRs and the checks still running. The row is active (`data-active`, `aria-current`) while its chat is the
+ * one in the URL. Hovering the row shows Mark done at its bottom right (with `onArchive`; the PRs move left of it); a right click
+ * opens Pin and Move to (DorkSections), then the chat's menu (ChatActions' ChatRowMenuItems), in the app's own menu.
  */
 /**
  * Starts loading a chat before it opens (the client's `prefetchDork`): its rows call it when the pointer rests on them or presses,
@@ -191,7 +197,7 @@ function usePrefetchIntent(id: string) {
   }
 }
 
-function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void; sphere: boolean }) {
+function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void }) {
   // `data` feeds announcements; the link is the handle so interactive-element filtering allows row drags.
   const { ref, handleRef, isDragging } = useSortable({ id: chat.id, index, data: chat })
   const router = useRouter()
@@ -212,13 +218,13 @@ function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; 
         onContextMenu={(e) => setAt({ x: e.clientX, y: e.clientY })}
         data-chat-id={chat.id}
         data-dragging={isDragging || undefined}
-        className={`group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60 ${sphere ? 'shrink-0' : ''}`}
+        className="group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60"
       >
-        <ChatLink chat={chat} to={to} active={active} sphere={sphere} linkRef={handleRef} rowPadding={pad} />
-        {!sphere && prs.length > 0 && (
+        <ChatLink chat={chat} to={to} active={active} linkRef={handleRef} rowPadding={pad} />
+        {prs.length > 0 && (
           <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
         )}
-        {!sphere && onArchive && (
+        {onArchive && (
           <Tip label="Mark done">
             <button type="button" aria-label={`Mark ${chat.title} done`} onClick={() => onArchive(chat.id)} className={`${ROW_BUTTON} right-1`}>
               <CheckIcon aria-hidden className="size-3.5" />
@@ -227,21 +233,22 @@ function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; 
         )}
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-56">
+        <SectionMenuItems id={chat.id} />
         <RowActions id={chat.id} link={link} at={at} active={active} />
       </ContextMenuContent>
     </ContextMenu>
   )
 }
 
-function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; sphere: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
+function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
   const intent = usePrefetchIntent(chat.id)
   const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
-  const iconLabel = DORK_ICON_LABEL[iconState]
   const { team, isSelf } = useTeamView()
   // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
   const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
   const title = starter ? `${chat.title} · started by ${starter.name}` : chat.title
-  const anchor = (
+  const pinned = useContext(SidebarLayoutContext)?.isPinned(chat.id)
+  return (
     <Link
       ref={linkRef}
       to={to}
@@ -253,37 +260,56 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
       draggable={false}
       {...intent}
       data-working={chat.working || undefined}
-      aria-label={sphere ? `${title} · ${iconLabel}` : undefined}
-      title={sphere ? undefined : title}
-      data-nerd-sphere={sphere || undefined}
-      className={sphere ? 'flex size-8 shrink-0 items-center justify-center rounded-full text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring' : `${SIDEBAR_ROW} ${rowPadding}`}
+      title={title}
+      className={`${SIDEBAR_ROW} h-[60px] gap-3`}
     >
-      {chat.icon ? (
-        <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
-          {chat.icon}
+      <DorkAvatar state={iconState} icon={chat.icon} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <RowText title={chat.title} starter={starter} working={chat.working} />
+          {chat.at !== undefined && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{since(chat.at)}</span>}
         </span>
-      ) : (
-        <DorkIcon size={sphere ? 15 : 14} state={iconState} label={sphere ? undefined : iconLabel} />
-      )}
-      {!sphere && <RowText title={chat.title} starter={starter} working={chat.working} />}
+        {/* Room at its end for the PRs and Mark done, which sit at the row's bottom right. */}
+        <span className={`flex h-[18px] min-w-0 items-center gap-1.5 ${rowPadding}`}>
+          <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-muted-foreground">{chat.preview}</span>
+          {pinned && <PinIcon aria-label="Pinned" className="size-3! text-muted-foreground" />}
+        </span>
+      </span>
     </Link>
   )
-  return sphere ? <Tip label={title}>{anchor}</Tip> : anchor
+}
+
+/**
+ * A dork's face in the sidebar, which is also its status: a 40px circle holding the dork mark (DorkIcon) in the state's colour, moving
+ * while it works, blue while a finished turn is unread, yellow while it waits on the owner, an outline while it sleeps. A nerd's emoji
+ * sits on its lower right corner.
+ */
+export function DorkAvatar({ state, icon }: { state: DorkIconState; icon?: string }) {
+  return (
+    <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06]">
+      <DorkIcon size={22} state={state} label={DORK_ICON_LABEL[state]} />
+      {icon && (
+        <span aria-hidden className="absolute -right-1 -bottom-1 flex size-[18px] items-center justify-center rounded-full bg-(--app-sidebar-fill) text-[12px] leading-none">
+          {icon}
+        </span>
+      )}
+    </span>
+  )
 }
 
 /** A row's words after its mark: the title (shimmering while the chat works) and the initials of a teammate who started it. */
 function RowText({ title, starter, working }: { title: string; starter?: Chat['createdBy']; working: boolean }) {
   return (
     <>
-      <span className={`mr-auto min-w-0 truncate ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
+      <span className={`mr-auto min-w-0 truncate font-medium text-foreground ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
       {starter && <PersonAvatar person={starter} size="xs" />}
     </>
   )
 }
 
-/** A row's hover button (Mark done): 24px, at the row's right edge, filled only on hover. */
+/** A row's hover button (Mark done): 24px, at the row's bottom right, filled only on hover. */
 const ROW_BUTTON =
-  'absolute top-1/2 z-20 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden'
+  'absolute bottom-1.5 z-20 flex size-6 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden'
 
 /** A row's right-click menu: the chat's actions (ChatActions), read from the sidebar's list once the menu opens. */
 function RowActions({ id, link, at, active }: { id: string; link: () => string; at?: { x: number; y: number }; active: boolean }) {
@@ -326,7 +352,7 @@ function PrBadge({ prs, shipping, conflict, className, onClick }: { prs: ChatPr[
             data-conflict={conflict || undefined}
             data-testid="chat-prs"
             onClick={onClick}
-            className={`absolute top-1/2 right-2 z-20 flex h-6 -translate-y-1/2 cursor-pointer items-center gap-1.5 text-xs tabular-nums ${className}`}
+            className={`absolute right-2 bottom-1.5 z-20 flex h-6 cursor-pointer items-center gap-1.5 text-xs tabular-nums ${className}`}
           />
         }
       >

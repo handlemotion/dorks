@@ -57,7 +57,7 @@ export function Overview({ build }: { build: BuildView }) {
             {
               label: 'Last run',
               value: last ? (
-                <Link to="/builds" search={{ build: build.id, run: last.id }} className="truncate hover:underline hover:underline-offset-4">
+                <Link to="/settings/builds" search={{ build: build.id, run: last.id }} className="truncate hover:underline hover:underline-offset-4">
                   {last.kind === 'image' ? 'Build' : 'Try'} {runStatus(last).toLowerCase()}
                   {last.finishedAt ? ` · ${runTook(last)}` : ''}
                 </Link>

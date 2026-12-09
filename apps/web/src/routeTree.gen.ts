@@ -23,6 +23,9 @@ import { Route as ConnAppPluginsRouteImport } from './routes/_conn/_app/plugins'
 import { Route as ConnAppSessionsRouteImport } from './routes/_conn/_app/sessions'
 import { Route as ConnSettingsIndexRouteImport } from './routes/_conn/settings/index'
 import { Route as ConnSettingsPageRouteImport } from './routes/_conn/settings/$page'
+import { Route as ConnSettingsAutomationsRouteImport } from './routes/_conn/settings/automations'
+import { Route as ConnSettingsBuildsRouteImport } from './routes/_conn/settings/builds'
+import { Route as ConnSettingsPluginsRouteImport } from './routes/_conn/settings/plugins'
 import { Route as ConnAppInviteIdRouteImport } from './routes/_conn/_app/invite.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -93,6 +96,21 @@ const ConnSettingsPageRoute = ConnSettingsPageRouteImport.update({
   path: '/$page',
   getParentRoute: () => ConnSettingsRoute,
 } as any)
+const ConnSettingsAutomationsRoute = ConnSettingsAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
+  getParentRoute: () => ConnSettingsRoute,
+} as any)
+const ConnSettingsBuildsRoute = ConnSettingsBuildsRouteImport.update({
+  id: '/builds',
+  path: '/builds',
+  getParentRoute: () => ConnSettingsRoute,
+} as any)
+const ConnSettingsPluginsRoute = ConnSettingsPluginsRouteImport.update({
+  id: '/plugins',
+  path: '/plugins',
+  getParentRoute: () => ConnSettingsRoute,
+} as any)
 const ConnAppInviteIdRoute = ConnAppInviteIdRouteImport.update({
   id: '/invite/$id',
   path: '/invite/$id',
@@ -111,6 +129,9 @@ export interface FileRoutesByFullPath {
   '/plugins': typeof ConnAppPluginsRoute
   '/sessions': typeof ConnAppSessionsRoute
   '/settings/$page': typeof ConnSettingsPageRoute
+  '/settings/automations': typeof ConnSettingsAutomationsRoute
+  '/settings/builds': typeof ConnSettingsBuildsRoute
+  '/settings/plugins': typeof ConnSettingsPluginsRoute
   '/settings/': typeof ConnSettingsIndexRoute
   '/invite/$id': typeof ConnAppInviteIdRoute
 }
@@ -125,6 +146,9 @@ export interface FileRoutesByTo {
   '/plugins': typeof ConnAppPluginsRoute
   '/sessions': typeof ConnAppSessionsRoute
   '/settings/$page': typeof ConnSettingsPageRoute
+  '/settings/automations': typeof ConnSettingsAutomationsRoute
+  '/settings/builds': typeof ConnSettingsBuildsRoute
+  '/settings/plugins': typeof ConnSettingsPluginsRoute
   '/settings': typeof ConnSettingsIndexRoute
   '/invite/$id': typeof ConnAppInviteIdRoute
 }
@@ -143,6 +167,9 @@ export interface FileRoutesById {
   '/_conn/_app/plugins': typeof ConnAppPluginsRoute
   '/_conn/_app/sessions': typeof ConnAppSessionsRoute
   '/_conn/settings/$page': typeof ConnSettingsPageRoute
+  '/_conn/settings/automations': typeof ConnSettingsAutomationsRoute
+  '/_conn/settings/builds': typeof ConnSettingsBuildsRoute
+  '/_conn/settings/plugins': typeof ConnSettingsPluginsRoute
   '/_conn/settings/': typeof ConnSettingsIndexRoute
   '/_conn/_app/invite/$id': typeof ConnAppInviteIdRoute
 }
@@ -160,6 +187,9 @@ export interface FileRouteTypes {
     | '/plugins'
     | '/sessions'
     | '/settings/$page'
+    | '/settings/automations'
+    | '/settings/builds'
+    | '/settings/plugins'
     | '/settings/'
     | '/invite/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -174,6 +204,9 @@ export interface FileRouteTypes {
     | '/plugins'
     | '/sessions'
     | '/settings/$page'
+    | '/settings/automations'
+    | '/settings/builds'
+    | '/settings/plugins'
     | '/settings'
     | '/invite/$id'
   id:
@@ -191,6 +224,9 @@ export interface FileRouteTypes {
     | '/_conn/_app/plugins'
     | '/_conn/_app/sessions'
     | '/_conn/settings/$page'
+    | '/_conn/settings/automations'
+    | '/_conn/settings/builds'
+    | '/_conn/settings/plugins'
     | '/_conn/settings/'
     | '/_conn/_app/invite/$id'
   fileRoutesById: FileRoutesById
@@ -301,6 +337,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnSettingsPageRouteImport
       parentRoute: typeof ConnSettingsRoute
     }
+    '/_conn/settings/automations': {
+      id: '/_conn/settings/automations'
+      path: '/automations'
+      fullPath: '/settings/automations'
+      preLoaderRoute: typeof ConnSettingsAutomationsRouteImport
+      parentRoute: typeof ConnSettingsRoute
+    }
+    '/_conn/settings/builds': {
+      id: '/_conn/settings/builds'
+      path: '/builds'
+      fullPath: '/settings/builds'
+      preLoaderRoute: typeof ConnSettingsBuildsRouteImport
+      parentRoute: typeof ConnSettingsRoute
+    }
+    '/_conn/settings/plugins': {
+      id: '/_conn/settings/plugins'
+      path: '/plugins'
+      fullPath: '/settings/plugins'
+      preLoaderRoute: typeof ConnSettingsPluginsRouteImport
+      parentRoute: typeof ConnSettingsRoute
+    }
     '/_conn/_app/invite/$id': {
       id: '/_conn/_app/invite/$id'
       path: '/invite/$id'
@@ -336,11 +393,17 @@ const ConnAppRouteWithChildren =
 
 interface ConnSettingsRouteChildren {
   ConnSettingsPageRoute: typeof ConnSettingsPageRoute
+  ConnSettingsAutomationsRoute: typeof ConnSettingsAutomationsRoute
+  ConnSettingsBuildsRoute: typeof ConnSettingsBuildsRoute
+  ConnSettingsPluginsRoute: typeof ConnSettingsPluginsRoute
   ConnSettingsIndexRoute: typeof ConnSettingsIndexRoute
 }
 
 const ConnSettingsRouteChildren: ConnSettingsRouteChildren = {
   ConnSettingsPageRoute: ConnSettingsPageRoute,
+  ConnSettingsAutomationsRoute: ConnSettingsAutomationsRoute,
+  ConnSettingsBuildsRoute: ConnSettingsBuildsRoute,
+  ConnSettingsPluginsRoute: ConnSettingsPluginsRoute,
   ConnSettingsIndexRoute: ConnSettingsIndexRoute,
 }
 

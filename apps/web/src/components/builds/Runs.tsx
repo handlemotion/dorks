@@ -25,7 +25,7 @@ export function Runs({ build }: { build: BuildView }) {
       ) : (
         <SettingsGroup label="runs">
           {runs?.map((r) => (
-            <Link key={r.id} to="/builds" search={{ build: build.id, run: r.id }} className={LINK_ROW}>
+            <Link key={r.id} to="/settings/builds" search={{ build: build.id, run: r.id }} className={LINK_ROW}>
               <RunIcon r={r} />
               <span className="w-12 shrink-0">{r.kind === 'image' ? 'Build' : 'Try'}</span>
               <span className="min-w-0 flex-1 truncate text-muted-foreground">
