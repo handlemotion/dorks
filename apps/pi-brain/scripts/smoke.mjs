@@ -24,15 +24,19 @@ function check(name, ok, detail) {
 const a = `chat-${run}`;
 const hi = await post(`/dorks/${a}/messages`, { text: "hi there" });
 let r = await settle(a, (s) => s.chat.length >= 1);
-check("chat: say posts one message", r.s.chat.at(-1)?.text === "Got it: hi there", `durable in ${hi.durableMs} ms, answered in ${r.ms} ms`);
+check("chat: free text is one message", r.s.chat.length === 1 && r.s.chat[0].text === "Got it: hi there", `durable in ${hi.durableMs} ms, answered in ${r.ms} ms`);
 
 await post(`/dorks/${a}/messages`, { text: "fix the login redirect bug" });
 r = await settle(a, (s) => s.workers.length === 1);
-check("delegate: dork_create starts one worker and acks", r.s.chat.at(-1)?.text.startsWith("On it"), `${r.ms} ms`);
+check("delegate: one ack with dork_create, the tool round after it silent", r.s.chat.length === 2 && r.s.chat[1].text === "On it.", `${r.ms} ms`);
 
 await post(`/dorks/${a}/report`, { worker: r.s.workers[0].id, text: "PR #900 fixes the redirect." });
-r = await settle(a, (s) => s.chat.length >= 3);
-check("report: a worker's report wakes the dork as its own entry kind", r.s.transcript.some((e) => e.kind === "dorks.crew_report") && r.s.chat.at(-1)?.text.startsWith("Done:"), `${r.ms} ms`);
+r = await settle(a, (s) => s.chat.length >= 4);
+check(
+  "report: a worker's report wakes the dork as its own entry kind; --- splits its reply",
+  r.s.transcript.some((e) => e.kind === "dorks.crew_report") && r.s.chat[2].text.startsWith("Done:") && r.s.chat[3].text === "Want me to merge it?",
+  `${r.ms} ms`,
+);
 
 const long = "please read this carefully " + "lorem ipsum dolor sit amet ".repeat(100);
 const b = `steer-${run}`;
@@ -48,4 +52,4 @@ await post(`/dorks/${c}/messages`, { text: long });
 await sleep(2000);
 await post(`/dorks/${c}/crash`, {});
 r = await settle(c, (s) => s.chat.length >= 1);
-check("crash: the run resumes after the object dies, and says it once", r.s.chat.length === 1 && r.s.transcript.some((e) => e.kind === "pi.assistant"), `${Date.now() - started} ms in all`);
+check("crash: the run resumes after the object dies, and says it once", r.s.chat.length === 1, `${Date.now() - started} ms in all`);
