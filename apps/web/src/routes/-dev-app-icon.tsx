@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react'
-import { DorkFace, parseFaceCode, type FaceTraits } from '#/components/DorkFace'
+import { DorkFace, faceCode, faceTraits, parseFaceCode, type FaceTraits } from '#/components/DorkFace'
 
-/** The icon's dork, I-022-H: lilac (Iris), no glasses, eyes a little apart, smiling. */
-const FACE: Partial<FaceTraits> = parseFaceCode('I-022-H')!
+/** The icon's dork, V-022-H: deep violet with a white face, no glasses, eyes a little apart, smiling. */
+const FACE: Partial<FaceTraits> = parseFaceCode('V-022-H')!
+/** The one before it: lilac (Iris) with a dark face. */
+const LILAC: Partial<FaceTraits> = parseFaceCode('I-022-H')!
 
 /** Where the ball sits on the tile, as fractions of the tile: its diameter, its centre, and a tilt. */
-type Placement = { name: string; d: number; x: number; y: number; tilt?: number; lookUp?: number }
+type Placement = { name: string; d: number; x: number; y: number; tilt?: number; lookUp?: number; rim?: boolean }
 
 const PLACEMENTS: Placement[] = [
   { name: 'Ball in the centre', d: 0.64, x: 0.5, y: 0.5 },
@@ -14,8 +16,16 @@ const PLACEMENTS: Placement[] = [
   { name: 'Peeking from the corner', d: 1.02, x: 0.78, y: 0.8, tilt: -20 },
 ]
 
-/** The chosen one: the big ball, set a little higher. */
-export const CHOSEN: Placement = { name: 'Big, higher', d: 1.2, x: 0.5, y: 0.9, lookUp: 0.8 }
+/** The chosen one: the big ball, higher again, with no glow at its edge. */
+export const CHOSEN: Placement = { name: 'Big, higher still, no glow', d: 1.2, x: 0.5, y: 0.83, lookUp: 0.8, rim: false }
+
+/** The last few steps up, and the glow it had (`/#/dev/app-icon` compares them). */
+const HEIGHTS: Placement[] = [
+  { name: 'As shipped, with glow', d: 1.2, x: 0.5, y: 0.9, lookUp: 0.8 },
+  { name: 'Same height, no glow', d: 1.2, x: 0.5, y: 0.9, lookUp: 0.8, rim: false },
+  CHOSEN,
+  { name: 'Higher, no glow', d: 1.2, x: 0.5, y: 0.77, lookUp: 0.8, rim: false },
+]
 
 /** A tile's backdrop, drawn around the ball (`p`), and whether the ball sits on it as on a dark page (a glowing edge). */
 type Background = { name: string; dark: boolean; css: (p: Placement, size: number) => string }
@@ -61,7 +71,7 @@ function Tile({ p, dark, size, traits = FACE, bg, pad = size * 0.1 }: { p: Place
         }}
       >
         <div style={ball}>
-          <DorkFace state="awake" seed="app-icon" traits={traits} size={d} lookUp={p.lookUp} />
+          <DorkFace state="awake" seed="app-icon" traits={traits} size={d} lookUp={p.lookUp} rim={p.rim} />
         </div>
       </div>
     </div>
@@ -69,7 +79,7 @@ function Tile({ p, dark, size, traits = FACE, bg, pad = size * 0.1 }: { p: Place
 }
 
 /**
- * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen placement on deep indigo, centred in a
+ * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen face and placement on deep indigo, centred in a
  * transparent canvas. A headless browser screenshots it to apps/desktop/src-tauri/icons/source.png (docs/desktop.md).
  */
 export function AppIconExport({ canvas, tile }: { canvas: number; tile: number }) {
@@ -87,7 +97,24 @@ export function AppIcons() {
     <div data-icon-sheet className="min-h-screen bg-neutral-100 p-8 text-neutral-900">
       {/* Icons are still: no blinking. */}
       <style>{'[data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
-      <div className="mb-2 text-xs text-neutral-500">I-022-H, big and higher, on other backgrounds</div>
+      <div className="mb-2 text-xs text-neutral-500">V-022-H and I-022-H on deep indigo, stepping up</div>
+      <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
+        {[FACE, parseFaceCode('V-022-O')!, LILAC].flatMap((traits, row) =>
+          HEIGHTS.map((p) => (
+            <div key={`${row}-${p.name}`} className="flex flex-col items-center">
+              <Tile p={p} dark bg={BACKGROUNDS[0]} size={200} traits={traits} />
+              <div className="flex items-end">
+                <Tile p={p} dark bg={BACKGROUNDS[0]} size={64} traits={traits} />
+                <Tile p={p} dark bg={BACKGROUNDS[0]} size={32} traits={traits} />
+              </div>
+              <span className="text-xs text-neutral-500">
+                {faceCode({ ...faceTraits(undefined), ...traits })}, {p.name.toLowerCase()}
+              </span>
+            </div>
+          )),
+        )}
+      </div>
+      <div className="mb-2 text-xs text-neutral-500">V-022-H, big and higher, on other backgrounds</div>
       <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
         {BACKGROUNDS.map((bg) => (
           <div key={bg.name} className="flex flex-col items-center">
