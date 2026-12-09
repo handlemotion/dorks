@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDork, useDorks, useDorksClient, usePullRequest } from '@dorks/client/react'
-import { ArchiveIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon, XIcon } from 'lucide-react'
+import { ArchiveIcon, CircleUserIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList } from '@dorks/ui/tabs'
 import { toast } from 'sonner'
@@ -17,6 +17,7 @@ import { PrIcon, prStatus } from './PrStatus'
 import { PullRequestPanel, type PullRequestPanelData } from './PullRequestPanel'
 import { OpenTab } from './ChatDetails'
 import { SessionChat, type DorkView } from './SessionChat'
+import { DorkProfile } from './DorkProfile'
 import { Tip } from './Tip'
 import { setDraft } from '../lib/draft'
 import { THUMB_WIDTH } from '../lib/images'
@@ -24,26 +25,36 @@ import { ago } from '../lib/time'
 import { SESSION_GROUPS, SessionGroupSection, sessionGroup, type SessionGroup } from './SessionGroups'
 
 type Worker = NonNullable<ReturnType<typeof useDorks>>[number]
-type CrewPanel = 'sessions' | 'artifacts'
-/** An open tab: a panel, a worker's pull request (by url) or a New tab, as in Chat details. */
-type CrewTabKey = CrewPanel | `pr:${string}` | `new:${string}`
+type CrewPanel = 'details' | 'sessions' | 'artifacts'
+/** An open tab: a panel, a worker's session (its own chat), a worker's pull request (by url) or a New tab, as in Chat details. */
+type CrewTabKey = CrewPanel | `pr:${string}` | `new:${string}` | `session:${string}`
 
-const CREW_PANELS: CrewPanel[] = ['sessions', 'artifacts']
-const CREW_LABEL: Record<CrewPanel, string> = { sessions: 'Sessions', artifacts: 'Artifacts' }
-const CREW_ICON: Record<CrewPanel, ReactNode> = { sessions: <UsersIcon />, artifacts: <LayersIcon /> }
-/** A dork opens its details on Sessions and Artifacts; each worker's PR gets its tab as it opens. Remembered per dork. */
+const CREW_PANELS: CrewPanel[] = ['details', 'sessions', 'artifacts']
+const CREW_LABEL: Record<CrewPanel, string> = { details: 'Details', sessions: 'Sessions', artifacts: 'Artifacts' }
+const CREW_ICON: Record<CrewPanel, ReactNode> = { details: <CircleUserIcon />, sessions: <UsersIcon />, artifacts: <LayersIcon /> }
+/** A dork opens its details on Details (DorkProfile) and Artifacts; each session it opens gets a tab; each worker's PR gets its tab as it opens. Remembered per dork. */
 const CREW_TABS: TabsConfig<CrewTabKey> = {
-  storageKey: 'dorks.crew-details-tabs.',
+  storageKey: 'dorks.dork-details-tabs.',
   panels: CREW_PANELS,
-  initial: () => ({ keys: ['sessions', 'artifacts'], selected: 'sessions' }),
+  initial: () => ({ keys: ['details', 'artifacts'], selected: 'details' }),
 }
 
 const STATE_LABEL: Record<string, string> = { creating: 'Starting', working: 'Working', waking: 'Waking', idle: 'Done', sleeping: 'Asleep', error: 'Failed' }
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1]) || undefined
 const repoOf = (url: string) => /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(url)?.[1]
 
-/** A dork's open worker, remembered per dork for the page's life (switching tabs or chats keeps it). */
-const openWorker = new Map<string, string>()
+/**
+ * A worker the dork's thread asked to open (a crew line in its chat), by dork, until its details take it: they may not be on screen
+ * yet when it is asked. `requestWorker` is the way in.
+ */
+const askedWorker = new Map<string, string>()
+const workerRequests = new Set<() => void>()
+
+/** Opens a worker of a dork in the dork's details as its own tab (docs/crew.md): now if they are showing, else when they next open. */
+export function requestWorker(dorkId: string, workerId: string) {
+  askedWorker.set(dorkId, workerId)
+  for (const notify of workerRequests) notify()
+}
 
 /**
  * A dork's details (docs/crew.md): what its crew is doing, instead of one session's work. Tabs work as in Chat details (each closable,
@@ -67,17 +78,30 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   useEffect(() => {
     if (all !== undefined) openNewPrs(prKey ? prKey.split(' ') : [])
   }, [all, prKey, openNewPrs])
-  const [open, setOpenState] = useState<string | undefined>(() => openWorker.get(dork.id))
-  const setOpen = (id: string | undefined) => {
-    if (id) openWorker.set(dork.id, id)
-    else openWorker.delete(dork.id)
-    setOpenState(id)
-  }
+  // Each worker opens as a tab of its own, its chat in it, the way a phone opens a conversation.
+  const setOpen = (id: string | undefined) => id && tabs.open(`session:${id}`)
+  const { open: openTab } = tabs
+  useEffect(() => {
+    const take = () => {
+      const id = askedWorker.get(dork.id)
+      if (!id) return
+      askedWorker.delete(dork.id)
+      openTab(`session:${id}`)
+    }
+    take()
+    workerRequests.add(take)
+    return () => void workerRequests.delete(take)
+  }, [dork.id, openTab])
   const [preview, setPreview] = useState<string>()
   const { artifacts, previews } = crewArtifacts(dork, workers, actions.imageUrl)
 
   const label = (key: CrewTabKey): { icon: ReactNode; text: ReactNode; title: string } => {
     if (key.startsWith('new:')) return { icon: <SearchIcon />, text: 'New tab', title: 'New tab' }
+    if (key.startsWith('session:')) {
+      const worker = crew.find((w) => w.id === key.slice(8))
+      const title = worker?.title ?? 'Session'
+      return { icon: <DorkIcon size={12} state={dorkIconState(worker?.state, { attention: worker?.needsAttention })} />, text: <span className="max-w-32 truncate">{title}</span>, title }
+    }
     if (key.startsWith('pr:')) {
       const url = key.slice(3)
       const pr = prs.find((p) => p.url === url)
@@ -101,6 +125,8 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   }
 
   const panel = (key: CrewTabKey) => {
+    if (key.startsWith('session:')) return <WorkerPanel id={key.slice(8)} onClose={() => tabs.close(key)} />
+    if (key === 'details') return <DorkProfile dork={dork} sessions={workers} onOpenSession={setOpen} onAsk={onAsk} />
     if (key.startsWith('new:'))
       return (
         <NewTab
@@ -138,7 +164,6 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
             // The PR's next step ("Resolve conflicts", "Fix checks") is for the worker that owns it: its composer, opened in place.
             setDraft(worker.id, text)
             setOpen(worker.id)
-            tabs.open('sessions')
           }}
         />
       )
@@ -148,11 +173,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
       if (shown) return <PreviewBrowser server={shown} onBack={() => setPreview(undefined)} />
       return <Artifacts artifacts={artifacts} changes={[]} previews={previews} onOpenChanges={() => {}} onOpenPreview={(s) => setPreview(s.url)} />
     }
-    return open && workers.some((w) => w.id === open) ? (
-      <WorkerPanel id={open} dork={dork} onClose={() => setOpen(undefined)} />
-    ) : (
-      <Sessions dorkId={dork.id} workers={workers} loading={all === undefined} onOpen={setOpen} onAsk={onAsk} />
-    )
+    return <Sessions dorkId={dork.id} workers={workers} loading={all === undefined} onOpen={setOpen} onAsk={onAsk} />
   }
 
   return (
@@ -282,10 +303,10 @@ function SessionRow({ worker: w, onOpen }: { worker: Worker; onOpen: () => void 
 }
 
 /**
- * One worker open in place: a full-width bar (its state and title; open it full screen, stop its turn, archive it, close) and its chat
+ * One worker in its own tab: a full-width bar (its state and title; open it full screen, stop its turn, archive it, close) and its chat
  * under it, which the owner can talk in like any other. Full screen is the worker's own page, with its own details and a crumb back here.
  */
-function WorkerPanel({ id, dork, onClose }: { id: string; dork: DorkView; onClose: () => void }) {
+function WorkerPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const worker = useDork(id)
   const { actions } = useDorksClient()
   const navigate = useNavigate()
@@ -328,7 +349,7 @@ function WorkerPanel({ id, dork, onClose }: { id: string; dork: DorkView; onClos
             <ArchiveIcon />
           </BarAction>
         )}
-        <BarAction label={`Back to ${dork.title}'s sessions`} onClick={onClose}>
+        <BarAction label="Close tab" onClick={onClose}>
           <XIcon />
         </BarAction>
       </div>

@@ -18,6 +18,17 @@ export function since(ms: number, now = Date.now()) {
   return d < 7 ? `${d}d` : `${Math.floor(d / 7)}w`
 }
 
+/** A message thread's day line, in the owner's zone: `Today 10:12`, `Yesterday 18:40`, `Thursday 10:12`, `Dec 4, 10:12`. */
+export function dayStamp(ms: number, now = Date.now()) {
+  const at = new Date(ms)
+  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days <= 0) return `Today ${time}`
+  if (days === 1) return `Yesterday ${time}`
+  if (days < 7) return `${at.toLocaleDateString([], { weekday: 'long' })} ${time}`
+  return `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`
+}
+
 /** A time ahead, in the owner's zone: `today 09:00`, `tomorrow 09:00`, `Monday 09:00`, `Dec 4 09:00`. */
 export function upcoming(ms: number, now = Date.now()) {
   const at = new Date(ms)

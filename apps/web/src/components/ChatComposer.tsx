@@ -970,7 +970,10 @@ export function Composer({
   typeToFocus,
   usage,
   mentions,
+  bare,
 }: {
+  /** A dork's chat: one row, attach, the text and the main button, with no bar of agent, model or repository (a dork picks its own). */
+  bare?: boolean
   discussion?: boolean
   text: string
   setText: (text: string) => void
@@ -1058,7 +1061,7 @@ export function Composer({
     clearSent(sent)
   }
   // A running chat keeps its controls inside the box; the new session form keeps them in a bar under it.
-  const inline = !isNewSession
+  const inline = !isNewSession && !bare
   // The text and attached images align 14px in under the attach icon in a running chat, or 44px in past the attach button in a new session.
   const inset = inline ? 'px-3.5' : 'pr-[50px] pl-[44px]'
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} />
@@ -1193,7 +1196,7 @@ export function Composer({
             />
           </InputGroup>
         </QueueFrame>
-        {!inline && (
+        {!inline && !bare && (
           // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
           // then its repository) is centred under attach's, and 13px from the right, so the usage ring is centred under the main button.
           <div className="flex flex-wrap items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]">

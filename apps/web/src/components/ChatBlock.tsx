@@ -31,6 +31,7 @@ import { QuestionCard, SendQuestionReply } from './QuestionCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
+import { dayStamp } from '../lib/time'
 import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
@@ -591,7 +592,7 @@ function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, on
   return content
 }
 
-function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => void, { previews = true }: { previews?: boolean } = {}): ReactNode[] {
+export function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => void, { previews = true }: { previews?: boolean } = {}): ReactNode[] {
   const content: ReactNode[] = []
   const cards = new Set(blocks.map((b) => b.kind))
   const hasCard = (t: ToolBlock) => t.status === 'ok' && CARD_TOOLS[t.name] !== undefined && cards.has(CARD_TOOLS[t.name])
@@ -857,6 +858,228 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
   )
 }
 
+/**
+ * Set by a dork's message thread (`ChatMessages` with `look="messages"`): user messages sit closer together and every message is a
+ * rounded bubble, the way a messages app reads. Off in a coding session's transcript.
+ */
+const MessagesLook = createContext(false)
+
+/** What a dork's thread keeps in line: only what it asks of the owner (a decision, a login, a merge). Its deploys, builds and checks are its work. */
+const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'input', 'vault', 'question'])
+
+/** A turn's text that is said to the owner: its final answers, and any text no tool call follows (what it last said). Narration between tool calls is work. */
+function saidTexts(blocks: AgentBlock[]): Set<string> {
+  const said = new Set<string>()
+  let toolAfter = false
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const block = blocks[i]
+    if (block.kind === 'tool') toolAfter = true
+    else if (block.kind === 'assistant' && (block.final || !toolAfter) && (block.streaming || !SILENT.test(block.text))) said.add(block.id)
+  }
+  return said
+}
+
+/** What a dork says when nothing needs saying (docs/research/always-on-agents.md): an "ok" that needs no answer, a check that found nothing. Never drawn. */
+const SILENT = /^\s*(\(pass\)|NOTHING NEW)\s*$/
+
+/**
+ * A dork's text as the messages it sends: a line of `---` alone splits it (its guidance writes 1 to 3 short messages that way); else
+ * short paragraphs are separate bubbles, the way a friend texts, and anything with code, lists, tables or headings stays one message.
+ */
+export function splitMessage(text: string): string[] {
+  if (SILENT.test(text)) return []
+  const sent = text
+    .split(/^\s*---\s*$/m)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  if (sent.length > 1) return sent
+  if (/```|^\s*([-*+]|\d+\.)\s|^\s*#|^\s*\|/m.test(text)) return [text]
+  const parts = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  return parts.length > 1 && parts.length <= 4 ? parts : [text]
+}
+
+const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-muted px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
+
+/**
+ * One thing a dork said, as bubbles on the left: its paragraphs one bubble each when they are short. The last bubble carries the hover
+ * toolbar (copy, reply, rate a final answer, and the full text of a condensed one).
+ */
+function DorkSays({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
+  const { onReply } = useReply()
+  const [full, setFull] = useState(false)
+  const condensed = !block.streaming && block.condensed ? block.condensed : undefined
+  const text = condensed && !full ? condensed : block.text
+  const parts = splitMessage(text)
+  if (!parts.length) return null
+  return (
+    <div className="flex max-w-[80%] flex-col items-start gap-1" data-testid="dork-says">
+      {parts.map((part, i) => {
+        const bubble = (
+          <div className={DORK_BUBBLE}>
+            <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
+              {part}
+            </AgentMarkdown>
+          </div>
+        )
+        if (block.streaming || i < parts.length - 1) return <Fragment key={i}>{bubble}</Fragment>
+        return (
+          <HoverActions
+            key={i}
+            className="flex w-fit max-w-full flex-col items-start"
+            text={text}
+            sentAt={block.at ? new Date(block.at) : undefined}
+            rate={block.final}
+            onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}
+            length={condensed ? { full, onToggle: () => setFull(!full) } : undefined}
+          >
+            {bubble}
+          </HoverActions>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Opens one of the dork's sessions (a worker) beside the chat; without it a crew line links to the session's own page. */
+export const OpenSession = createContext<((id: string) => void) | undefined>(undefined)
+
+const CREW_STATE: Record<string, string> = { creating: 'Starting', waking: 'Starting', working: 'Working', idle: 'Done', sleeping: 'Done', error: 'Failed' }
+
+/** A session's live state, from this client's store when it has one (a worker it has not loaded reads as unknown). */
+function useSessionState(id: string) {
+  const store = useOptionalDorksClient()?.dork(id)
+  const read = () => {
+    const d = store?.getSnapshot().data
+    return d ? `${d.state}|${d.needsAttention ? 1 : 0}` : undefined
+  }
+  const snap = useSyncExternalStore(store?.subscribe ?? noSubscribe, read, read)
+  const [state, attention] = snap?.split('|') ?? []
+  return { state, attention: attention === '1' }
+}
+
+/**
+ * A coding sub-session the dork handed work to (docs/crew.md), as a card in its thread: its name, how it is doing and the start of
+ * its report. It opens that session's own chat beside the thread, the full coding transcript; the dork's thread never shows the work.
+ */
+function SessionCard({ block }: { block: CrewBlock }) {
+  const open = useContext(OpenSession)
+  const { state, attention } = useSessionState(block.peer.id)
+  const status = attention ? 'Needs you' : state ? (CREW_STATE[state] ?? state) : block.note ? 'Note' : 'Report'
+  const first = block.text
+    .replace(/^Its turn ended:[^\n]*\n(Final answer:\n)?/, '')
+    .trim()
+    .split('\n')[0]
+    ?.replace(/[#*_`>[\]]|\(http[^)]*\)/g, '')
+    .trim()
+  const body = (
+    <>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06]">
+        <DorkIcon size={16} state={attention ? 'attention' : state === 'working' || state === 'creating' ? 'working' : 'awake'} still={state !== 'working'} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-sm font-medium text-foreground">{block.peer.title}</span>
+          <span className={`shrink-0 text-xs ${attention ? 'text-foreground' : 'text-muted-foreground'}`}>{status}</span>
+        </span>
+        {first && <span className="truncate text-xs text-muted-foreground">{first}</span>}
+      </span>
+      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </>
+  )
+  const className =
+    'flex w-80 max-w-[80%] min-w-0 items-center gap-3 rounded-[12px] border border-border bg-background px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30'
+  return open ? (
+    <button type="button" data-crew={block.note ? 'note' : 'report'} data-testid="session-card" className={className} onClick={() => open(block.peer.id)}>
+      {body}
+    </button>
+  ) : (
+    <Link to="/dorks" search={{ dork: block.peer.id }} data-crew={block.note ? 'note' : 'report'} data-testid="session-card" className={className}>
+      {body}
+    </Link>
+  )
+}
+
+/** A quiet line in the middle of the thread: a notice, a stopped turn. */
+function ThreadNote({ id, error, children }: { id: string; error?: boolean; children: ReactNode }) {
+  return (
+    <p key={id} role={error ? 'alert' : 'status'} className={`self-center px-2 text-center text-xs ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
+      {children}
+    </p>
+  )
+}
+
+/** One block of a dork's turn as it reads in the message thread; `undefined` for its work, which is never shown there. */
+function dorkTurnItem(block: AgentBlock, said: Set<string>, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
+  if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} /> : undefined
+  if (IN_LINE.has(block.kind)) return agentContent([block], onOpenSteps)
+  if (block.kind === 'crew') return <SessionCard key={block.id} block={block} />
+  // The dork's own machinery (PR events, CI, hooks) stays out of sight; only a problem is said.
+  if (block.kind === 'notice')
+    return block.level === 'error' ? (
+      <ThreadNote key={block.id} id={block.id} error>
+        {block.text}
+      </ThreadNote>
+    ) : undefined
+  if (block.kind === 'turn' && block.outcome === 'stopped')
+    return (
+      <ThreadNote key={block.id} id={block.id}>
+        Stopped after {workedFor(block.durationMs)}
+      </ThreadNote>
+    )
+  if (block.kind === 'tool' && isPreviewShow(block.name) && block.status === 'ok') return <PreviewCard key={`${block.id}:preview`} input={block.input} />
+  return undefined
+}
+
+/**
+ * A dork's turn in its message thread (docs/modes.md, "Dorks"): only what it said, as bubbles, what it needs from the owner and the
+ * sessions it handed work to, as cards. Its work (tool calls, narration between them, to-do lists, notices) is never shown: a dork
+ * texts like a person.
+ */
+const DorkTurn = memo(
+  function DorkTurn({ id, blocks, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: MessageBlock; onOpenSteps?: (keys: string[]) => void }) {
+    const said = saidTexts(blocks)
+    const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
+    const items = blocks.map((block) => dorkTurnItem(block, said, onOpenSteps)).filter((item) => item !== undefined)
+    if (!items.length) return null
+    return (
+      <MessageScrollerItem messageId={id} className="-mt-7 pt-7">
+        <AnsweredMorph waiting={waiting}>
+          <Message {...{ [REPLY_SOURCE]: '' }}>
+            <MessageContent className="items-start gap-1.5">{items}</MessageContent>
+          </Message>
+        </AnsweredMorph>
+      </MessageScrollerItem>
+    )
+  },
+  (a, b) =>
+    a.id === b.id &&
+    a.startAt === b.startAt &&
+    a.nextMessage === b.nextMessage &&
+    a.onOpenSteps === b.onOpenSteps &&
+    a.blocks.length === b.blocks.length &&
+    a.blocks.every((block, i) => block === b.blocks[i]),
+)
+
+/** When an entry happened: its message's time, or the first of its blocks that has one. */
+function entryAt(entry: Entry): number | undefined {
+  if (entry.kind !== 'agent') return entry.block.at
+  for (const block of entry.blocks) if ('at' in block && typeof block.at === 'number') return block.at
+  return undefined
+}
+
+/** A message thread's day and time, centred above the first message after a quiet half hour. */
+const QUIET_MS = 30 * 60_000
+function TimeDivider({ at }: { at: number }) {
+  return (
+    <p role="separator" className="self-center pt-2 text-center text-xs text-muted-foreground select-none" data-testid="time-divider">
+      <time dateTime={new Date(at).toISOString()}>{dayStamp(at)}</time>
+    </p>
+  )
+}
+
 /** The same handler on every render (so memoized messages keep theirs), calling the latest one given; `undefined` stays `undefined`. */
 function useStableHandler<A extends unknown[], R>(handler: ((...args: A) => R) | undefined): ((...args: A) => R) | undefined {
   const latest = useRef(handler)
@@ -897,6 +1120,11 @@ function MentionedText({ text }: { text: string }) {
   )
 }
 
+/** Your message's row and bubble: in a dork's message thread closer to the others and rounder, like a messages app. */
+const OWN_ROW = { messages: '-mt-7 pt-7', transcript: '-mt-7 pt-10 pb-3' }
+const OWN_BUBBLE = { messages: 'rounded-[12px]! px-3.5!', transcript: 'rounded-[10px]! px-3!' }
+const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'messages' : 'transcript')
+
 /**
  * One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. Yours sit on the
  * right on the composer's fill; a teammate's (docs/cloud.md) or a coordinator's (docs/crew.md) sit on the left, outlined, under who
@@ -904,6 +1132,7 @@ function MentionedText({ text }: { text: string }) {
  */
 const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string }) {
   const { team, identityKnown, isSelf } = useTeamView()
+  const look = useOwnLook()
   const { reply: quoted, body } = parseReply(block.text)
   const text = body.replace(IMAGE, '').trim()
   const own = transcriptImages([block], NO_REFS)
@@ -929,7 +1158,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
     // `pt-10 -mt-7` is that 12px on top plus 28px of paint room for the hover toolbar above the bubble, which the item would
     // otherwise clip. Not a scroll anchor: an anchored message is pinned to the top of the view when sent, and the thread
     // should stay at the bottom with the latest content instead.
-    <MessageScrollerItem messageId={block.id} className="-mt-7 pt-10 pb-3">
+    <MessageScrollerItem messageId={block.id} className={OWN_ROW[look]}>
       <Message align="end">
         <MessageContent className="items-end">
           {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
@@ -945,7 +1174,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
                 {/* The composer's grey in light, white in dark (see packages/ui/README.md). `!` beats the bubble variant background. */}
-                <BubbleContent className="rounded-[10px]! px-3! py-2! whitespace-pre-wrap bg-user-bubble! text-(length:--text-message)! text-user-bubble-foreground!">
+                <BubbleContent className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap bg-user-bubble! text-(length:--text-message)! text-user-bubble-foreground!`}>
                   <MentionedText text={text} />
                 </BubbleContent>
               </Bubble>
@@ -1078,7 +1307,10 @@ export function ChatMessages({
   onQuestionReply: questionHandler,
   agent,
   onOpenSteps: openSteps,
+  look = 'transcript',
 }: {
+  /** `messages`: a dork's thread, like a messages app (`DorkTurn`): what it said as bubbles, its work one line. */
+  look?: 'transcript' | 'messages'
   blocks: Block[]
   /**
    * The whole transcript when `blocks` is only its newest part (the drawn window): the lightbox pages through all of its images and
@@ -1118,6 +1350,21 @@ export function ChatMessages({
       const entry = list[index]
       return entry && entry.kind !== 'agent' ? entry.block : undefined
     }
+    if (look === 'messages')
+      return list.flatMap((entry, i) => {
+        const at = entryAt(entry)
+        const before = i > 0 ? entryAt(list[i - 1]!) : undefined
+        const divider = at !== undefined && (i === 0 || (before !== undefined && at - before > QUIET_MS)) ? <TimeDivider key={`${keyOf[i]}:at`} at={at} /> : null
+        const row =
+          entry.kind === 'user' ? (
+            <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
+          ) : entry.kind === 'peer' ? (
+            <PeerEntry key={keyOf[i]} block={entry.block} />
+          ) : (
+            <DorkTurn key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
+          )
+        return divider ? [divider, row] : [row]
+      })
     return list.map((entry, i) =>
       entry.kind === 'user' ? (
         <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
@@ -1127,20 +1374,22 @@ export function ChatMessages({
         <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
       ),
     )
-  }, [blocks, imageUrl, onOpenSteps])
+  }, [blocks, imageUrl, onOpenSteps, look])
   return (
-    <ReplyContext.Provider value={reply}>
-      <SendQuestionReply.Provider value={onQuestionReply}>
-        <TaskSnapshots.Provider value={snapshots}>
-          <LatestVerification.Provider value={latestRun}>
-            <ImageLightbox images={images} label="Images in this chat">
-              {messages}
-            </ImageLightbox>
-          </LatestVerification.Provider>
-        </TaskSnapshots.Provider>
-      </SendQuestionReply.Provider>
-      <SelectionReply />
-    </ReplyContext.Provider>
+    <MessagesLook.Provider value={look === 'messages'}>
+      <ReplyContext.Provider value={reply}>
+        <SendQuestionReply.Provider value={onQuestionReply}>
+          <TaskSnapshots.Provider value={snapshots}>
+            <LatestVerification.Provider value={latestRun}>
+              <ImageLightbox images={images} label="Images in this chat">
+                {messages}
+              </ImageLightbox>
+            </LatestVerification.Provider>
+          </TaskSnapshots.Provider>
+        </SendQuestionReply.Provider>
+        <SelectionReply />
+      </ReplyContext.Provider>
+    </MessagesLook.Provider>
   )
 }
 

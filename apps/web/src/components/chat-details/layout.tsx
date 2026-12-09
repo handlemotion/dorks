@@ -65,11 +65,14 @@ export function useWide() {
  * shadcn's Resizable). The split is remembered. The divider is Chat details' own full-height hairline; the handle sits on it.
  */
 const DETAILS_WIDTH = 688
+/** A dork's details: its profile and the sessions it runs, a phone's width beside its message thread (docs/modes.md, "Dorks"). */
+const DORK_DETAILS_WIDTH = 420
 
-export function ChatSplit({ details, children }: { details?: ReactNode; children: ReactNode }) {
+export function ChatSplit({ details, narrow, children }: { details?: ReactNode; narrow?: boolean; children: ReactNode }) {
   const wide = useWide()
-  // Start from the wider default because v7 stored the narrow default alongside custom widths.
-  const layout = useDefaultLayout({ id: 'dorks.chat-split.v8', storage: localStorage })
+  // Start from the wider default because v7 stored the narrow default alongside custom widths. A dork's split is remembered apart.
+  const layout = useDefaultLayout({ id: narrow ? 'dorks.dork-split.v1' : 'dorks.chat-split.v8', storage: localStorage })
+  const width = narrow ? DORK_DETAILS_WIDTH : DETAILS_WIDTH
   const panel = usePanelRef()
   if (!details || !wide) return <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
   return (
@@ -84,8 +87,8 @@ export function ChatSplit({ details, children }: { details?: ReactNode; children
         <div className="flex h-full min-w-0">{children}</div>
       </ResizablePanel>
       {/* Start below the header so the resize target leaves the toolbar buttons clickable. */}
-      <PanelResizeHandle aria-label="Resize chat and details" className="mt-12 w-0 bg-transparent" onReset={() => panel.current?.resize(DETAILS_WIDTH)} />
-      <ResizablePanel id="details" panelRef={panel} defaultSize={DETAILS_WIDTH} minSize={360} groupResizeBehavior="preserve-pixel-size">
+      <PanelResizeHandle aria-label="Resize chat and details" className="mt-12 w-0 bg-transparent" onReset={() => panel.current?.resize(width)} />
+      <ResizablePanel id="details" panelRef={panel} defaultSize={width} minSize={340} groupResizeBehavior="preserve-pixel-size">
         {details}
       </ResizablePanel>
     </ResizablePanelGroup>
@@ -101,8 +104,13 @@ export function useThreadDetails() {
   return { phone, hasDetails: wide || phone, detailsOpen: phone ? true : desktopOpen, setDetailsOpen: phone ? setPhoneOpen : setDesktopOpen }
 }
 
-export function ThreadLayout({ phone, details, open, children }: { phone: boolean; details?: ReactNode; open: boolean; children: ReactNode }) {
-  if (!phone) return <ChatSplit details={details}>{children}</ChatSplit>
+export function ThreadLayout({ phone, details, open, narrow, children }: { phone: boolean; details?: ReactNode; open: boolean; narrow?: boolean; children: ReactNode }) {
+  if (!phone)
+    return (
+      <ChatSplit details={details} narrow={narrow}>
+        {children}
+      </ChatSplit>
+    )
   // Details already hold the chat as their first tab (a dork's details, and a chat still loading, have none and show the chat alone).
   return <ChatSplit>{details && open ? details : children}</ChatSplit>
 }

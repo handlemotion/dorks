@@ -4,6 +4,7 @@ import { Button } from '@dorks/ui/button'
 import { useEffect } from 'react'
 import { AppFrame } from '../../components/AppFrame'
 import { ChatDialogsHost } from '../../components/ChatActions'
+import { NewDorkDialogHost } from '../../components/NewDorkDialog'
 import { usePhoneThread } from '../../phone/context'
 import { setWindowMode } from '../../lib/desktop'
 import { FinishGithubAuthorization } from '../../lib/githubApp'
@@ -21,6 +22,7 @@ function AppLayout() {
     <>
       {phone ? <PhonePage /> : <AppFrame />}
       <ChatDialogsHost />
+      <NewDorkDialogHost />
       <FinishGithubAuthorization />
     </>
   )
