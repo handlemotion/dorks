@@ -138,7 +138,8 @@ function layoutOf(t: FaceTraits): Layout {
   const lens = t.glasses === 'none' ? undefined : t.glasses === 'big' ? Math.min(g - 1.5, 18.5) : Math.min(g - 2.5, 14)
   // Bare eyes are never small: alone on the orb, small ones read as a blank face.
   const [w, h] = lens ? ([Math.min(EYE_SIZE[t.eyes][0], lens * 0.7), Math.min(EYE_SIZE[t.eyes][1], lens * 1.05)] as const) : EYE_SIZE[t.eyes === 'small' ? 'mid' : t.eyes]
-  const eyeY = lens ? 44 : 42
+  // A little above the middle: a face set high on the ball reads cleaner.
+  const eyeY = lens ? 39 : 37
   const smileY = eyeY - 2
   // The smile wraps round under the eyes (or the lenses), clear of them by a few units.
   const clear = lens ? lens + 4.5 : h / 2 + 4
@@ -214,6 +215,7 @@ export function DorkFace({
   mood,
   seed,
   traits: fixed,
+  lookUp,
   size = 40,
   className,
 }: {
@@ -224,6 +226,8 @@ export function DorkFace({
   seed?: string
   /** Fixes some of the face's traits instead of reading them from `seed` (the app icon's face). */
   traits?: Partial<FaceTraits>
+  /** Tilts the ball back so the face looks up, 0 to 1 (the app icon, peeking from below). */
+  lookUp?: number
   size?: number
   className?: string
 }) {
@@ -310,22 +314,25 @@ export function DorkFace({
           </g>
         </svg>
       </span>
-      {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
-      {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
-      <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
-        <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
-          {l.lens !== undefined && (
-            <>
-              {l.eyeX.map((x) => (
-                <circle key={x} cx={x} cy={l.eyeY - 1} r={l.lens} />
-              ))}
-              <path d={`M${l.eyeX[0] + l.lens} ${l.eyeY - 2} Q50 ${l.eyeY - 6} ${l.eyeX[1] - l.lens} ${l.eyeY - 2}`} />
-            </>
-          )}
-          {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
-        </g>
-        <Mouth mood={feel} l={l} color={color} />
-      </svg>
+      {/* The face, tilted back when `lookUp` is set: moved toward the top and foreshortened, as if the ball leans back to look up. */}
+      <span aria-hidden className="absolute inset-0" style={lookUp ? { transform: `translateY(${-lookUp * 20}%) scaleY(${1 - lookUp * 0.14})` } : undefined}>
+        {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
+        {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blinkDelay={hash(seed) % 5200} color={color} />}
+        <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
+          <g fill="none" stroke={color} strokeWidth={STROKE - 0.4} strokeLinecap="round" strokeLinejoin="round">
+            {l.lens !== undefined && (
+              <>
+                {l.eyeX.map((x) => (
+                  <circle key={x} cx={x} cy={l.eyeY - 1} r={l.lens} />
+                ))}
+                <path d={`M${l.eyeX[0] + l.lens} ${l.eyeY - 2} Q50 ${l.eyeY - 6} ${l.eyeX[1] - l.lens} ${l.eyeY - 2}`} />
+              </>
+            )}
+            {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={`M${x - 6} ${l.eyeY} Q${x} ${l.eyeY + 5} ${x + 6} ${l.eyeY}`} />)}
+          </g>
+          <Mouth mood={feel} l={l} color={color} />
+        </svg>
+      </span>
     </span>
   )
 }
