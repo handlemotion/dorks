@@ -4,6 +4,7 @@ import { useAutomations, useDorkEvents, useUsage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Progress } from '@dorks/ui/progress'
 import { DorkIcon, dorkIconState } from './DorkIcon'
+import { DorkFace } from './DorkFace'
 import { fullestUsed } from './UsageMenu'
 import { AGENT_NAMES, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
@@ -33,8 +34,8 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-(--details-edge) pt-8 pb-6" data-testid="dork-profile">
       <header className="flex flex-col items-center gap-3 px-4 text-center">
-        <span className="relative flex size-16 items-center justify-center rounded-full bg-foreground/[0.06]">
-          <DorkIcon size={34} state={dorkIconState(dork.state, { attention: dork.needsAttention })} />
+        <span className="relative flex size-16 items-center justify-center">
+          <DorkFace size={64} seed={dork.id} state={dorkIconState(dork.state)} />
           {dork.icon && (
             <span aria-hidden className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-background text-base leading-none">
               {dork.icon}

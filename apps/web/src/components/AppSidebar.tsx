@@ -13,7 +13,7 @@ import { useArchiveDork } from '../lib/archive'
 import { SidebarLayoutContext, useSidebarLayout, type SidebarLayoutApi } from '../lib/sidebarSections'
 import { AccountMenu } from './AccountMenu'
 import { PeopleMenuHost } from './ChatPeople'
-import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
+import { ChatList, ChatPrefetch, type Chat, type ChatRoute } from './ChatList'
 import { askSection, SectionDialogHost } from './DorkSections'
 import { openNewDork } from './NewDorkDialog'
 import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
@@ -24,8 +24,6 @@ import { shellConfig } from '../lib/desktop'
 import { SidebarShell } from './SidebarShell'
 import { openContextMenu, type ContextMenuItem } from '../lib/contextMenu'
 
-const PR_NUMBER = /\/pull\/(\d+)/
-
 /** A dork's last words as a messages list shows them: the last of the messages its reply split into (a line of `---` splits them). */
 const lastMessage = (text?: string) =>
   text
@@ -33,13 +31,6 @@ const lastMessage = (text?: string) =>
     .map((p) => p.trim())
     .filter(Boolean)
     .at(-1) || undefined
-
-/** The session's pull requests; from an older server, which only names its latest, that one alone. */
-function prsOf(d: { prs?: ChatPr[]; prUrl?: string; prState?: PrState }): ChatPr[] {
-  if (d.prs?.length) return d.prs
-  const n = d.prUrl && PR_NUMBER.exec(d.prUrl)?.[1]
-  return n ? [{ number: Number(n), url: d.prUrl, state: d.prState }] : []
-}
 
 /** Dork states in which something is moving. Everything else (idle, sleeping, error) is shown as still. */
 const MOVING: ReadonlySet<DorkState> = new Set(['creating', 'working', 'waking'])
@@ -67,7 +58,6 @@ export function AppSidebar() {
       state: d.state,
       attention: d.needsAttention,
       unread: d.unread,
-      prs: prsOf(d),
       icon: d.mode === 'nerd' ? d.icon : undefined,
       mode: d.mode,
       parentId: d.parentId,
