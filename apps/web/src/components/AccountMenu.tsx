@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowUpRightIcon, BookOpenIcon, BugIcon, ChartNoAxesColumnIcon, CircleHelpIcon, GlobeIcon, SettingsIcon, UserRoundIcon } from 'lucide-react'
 import type { Usage } from '@dorks/client'
@@ -66,7 +66,7 @@ const TRAILING = 'ms-auto text-muted-foreground!'
 const FOOT_ROW = SIDEBAR_ROW.replace(' w-full', ' w-auto')
 
 /**
- * The sidebar's foot, one row: Settings (`⌘,`), and the app's version
+ * The sidebar's foot, one row: `leading` (the org switcher, filling the row), Settings (`⌘,`; only its gear beside a `leading`), and the app's version
  * at the end, which opens a menu (upwards, from its left edge, out past the sidebar) with What's new (the latest releases on a timeline, then the full changelog), Usage, Docs
  * and Report a problem.
  */
@@ -74,7 +74,10 @@ export function AccountMenu({
   version,
   usage,
   releases = RELEASES,
+  leading,
 }: {
+  /** What starts the row: the app sidebar's org switcher. */
+  leading?: ReactNode
   /** The running app's version (the desktop shell's), when known. */
   version?: string
   usage?: Usage
@@ -85,6 +88,7 @@ export function AccountMenu({
   const shown = releases.slice(0, RELEASES_SHOWN)
   return (
     <div className="flex min-w-0 items-center gap-0.5">
+      {leading}
       <Tip
         side="top"
         label={
@@ -93,15 +97,15 @@ export function AccountMenu({
           </>
         }
       >
-        <Link to="/settings" className={FOOT_ROW}>
+        <Link to="/settings" className={leading ? cn(FOOT_ROW, 'w-[30px] justify-center px-0') : FOOT_ROW} aria-label={leading ? 'Settings' : undefined}>
           <SettingsIcon />
-          Settings
+          {!leading && 'Settings'}
         </Link>
       </Tip>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           aria-label="What's new and help"
-          className={cn(FOOT_ROW.replace(' text-foreground/75', ' text-muted-foreground'), 'ms-auto tabular-nums aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground')}
+          className={cn(FOOT_ROW.replace(' text-foreground/75', ' text-muted-foreground'), !leading && 'ms-auto', 'tabular-nums aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground')}
         >
           {version ? `v${version}` : <CircleHelpIcon />}
         </DropdownMenuTrigger>

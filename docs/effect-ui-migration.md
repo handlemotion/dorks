@@ -53,9 +53,9 @@ Then in parallel:
 
 | Task | Owns |
 |---|---|
-| Builds (list, page, runs, dialogs) | `components/builds/*`, `routes/_conn/_app/builds.tsx` |
-| Plugins and skills | `components/plugins/*`, `components/SkillsTab.tsx`, `routes/_conn/_app/plugins.tsx` |
-| Automations | `components/automations/*`, `routes/_conn/_app/automations.tsx` |
+| Builds (list, page, runs, dialogs) | `components/builds/*`, `routes/_conn/settings/builds.tsx` |
+| Plugins and skills | `components/plugins/*`, `components/SkillsTab.tsx`, `routes/_conn/settings/plugins.tsx` |
+| Automations | `components/automations/*`, `routes/_conn/settings/automations.tsx` |
 | Onboarding, auth, invite | `components/onboarding/*`, `routes/_conn/onboarding.tsx`, `auth.tsx`, `invite.$id.tsx` |
 | Chat details panels (Progress, PR, Files, Artifacts, New tab) with `@pierre/diffs`/`@pierre/trees` Mounts | `components/chat-details/*`, `ChatDetails.tsx`, `CrewDetails.tsx`, `ProgressPanel.tsx`, `PullRequestPanel.tsx`, `components/diffs/*` |
 | Preview browser and comments (react-grab Mount) | `PreviewBrowser.tsx`, `components/preview/*` |

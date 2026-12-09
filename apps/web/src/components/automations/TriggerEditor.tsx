@@ -326,7 +326,7 @@ function ProjectChip({ org, project, onChange, disabled }: { org?: string; proje
               <div className="flex flex-col items-start gap-2 px-2 py-3 text-xs text-muted-foreground">
                 {sentry.error}
                 {notConnected && (
-                  <Button variant="outline" size="sm" onClick={() => void navigate({ to: '/plugins', search: { tab: 'plugins' } })}>
+                  <Button variant="outline" size="sm" onClick={() => void navigate({ to: '/settings/plugins', search: { tab: 'plugins' } })}>
                     Open Plugins
                   </Button>
                 )}

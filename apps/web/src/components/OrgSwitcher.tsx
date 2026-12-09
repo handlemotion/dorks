@@ -70,7 +70,7 @@ export function StaticOrgSwitcher({ login }: { login?: string | null }) {
 }
 
 /**
- * The header's switcher: where you work. Your personal org first (your name), then the teams you belong to (logo, name, plan), then
+ * The sidebar foot's switcher: where you work. Your personal org first (your name), then the teams you belong to (logo, name, plan), then
  * Create organization; signed out, Personal and Sign in to Dorks Cloud. Picking an org points the whole app at the server behind it
  * (CloudPlace.tsx); which server that is, is decided inside the org, never listed here.
  */
@@ -99,7 +99,7 @@ export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: s
           <ChevronDownIcon aria-hidden className="text-muted-foreground" />
         </DropdownMenuTrigger>
         {/* A little wider than the sidebar's row, so long organization names fit. */}
-        <DropdownMenuContent align="start" className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
+        <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
           <DropdownMenuGroup>
             <DropdownMenuLabel>{signedIn ? cloud.user!.email : 'Organizations'}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={current?.id ?? PERSONAL} onValueChange={(v) => pick(v as string)}>

@@ -6,11 +6,11 @@ import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
 
 /**
  * The one sidebar, whatever it lists: the app's sessions or the settings pages. A 48px title bar (the traffic lights and the floating
- * toggle over its start, back and forward at its end), then the scrolling body under one springing hover fill, then the foot.
+ * toggle over its start, back and forward and then `actions` at its end), then the scrolling body under one springing hover fill, then the foot.
  * `data-app-sidebar` gives it the sidebar's fill, selection and hover (styles.css) and, docked in the Mac app, the window's glass.
  * It sits in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  */
-export function SidebarShell({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function SidebarShell({ children, footer, actions }: { children: ReactNode; footer?: ReactNode; actions?: ReactNode }) {
   const { isMobile } = useSidebar()
   const hover = useRowHover()
   return (
@@ -19,6 +19,7 @@ export function SidebarShell({ children, footer }: { children: ReactNode; footer
         <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 items-center gap-0.5 pr-1.5" style={{ paddingLeft: isMobile ? 6 : TITLEBAR_AFTER_TOGGLE }}>
           <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
           {!isMobile && <HistoryButtons />}
+          {actions}
         </div>
         <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5">
           <FluidHoverHighlight className="z-0 rounded-[6px] bg-(--app-sidebar-hover)" rect={hover.rect} session={hover.session} />

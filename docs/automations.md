@@ -2,7 +2,7 @@
 
 Code: dorks-cloud `src/automations/` (`store.ts` definitions, runs and schedules; `webhook.ts` GitHub events; `sentry.ts` the Sentry
 watcher; `routes.ts` the API), `packages/core/src/schedule.ts` (time zones) and `packages/core/src/sentryWatch.ts` (Sentry), both
-imported unchanged by the Worker; `apps/web/src/routes/_conn/_app/automations.tsx` (the pages), `apps/web/src/components/automations/`
+imported unchanged by the Worker; `apps/web/src/routes/_conn/settings/automations.tsx` (the pages, in Settings), `apps/web/src/components/automations/`
 (the trigger editor and templates). Wire types: `packages/shared/src/automations.ts`.
 
 An **automation** is instructions an agent runs on its own: on a schedule, when something happens in a repository, or when Sentry sees
@@ -86,7 +86,7 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 
 ## UI and API
 
-`/automations` lists automations (status, triggers, last run) and templates; `?automation=new[&template=<id>]` creates one;
+`/settings/automations` lists automations (status, triggers, last run) and templates; `?automation=new[&template=<id>]` creates one;
 `?automation=<id>` is one page: the Active switch beside its title, Run now, Save and Delete (in •••) in the header, then status facts,
 the name, triggers as sentences with inline choices, instructions with the model and machine sessions use, and the run history last,
 each run linking to its session and to the PR, issue or comment.

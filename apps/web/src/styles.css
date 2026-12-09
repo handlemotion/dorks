@@ -57,7 +57,6 @@
   --app-sidebar-fill: #eaeae8;
   --app-sidebar-selection: #ffffff;
   --app-sidebar-hover: rgb(255 255 255 / 54%);
-  --app-sidebar-nerd-badge: #d3d3d1;
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
@@ -66,37 +65,19 @@
   --app-sidebar-fill: #262626;
   --app-sidebar-selection: #414141;
   --app-sidebar-hover: rgb(255 255 255 / 8%);
-  --app-sidebar-nerd-badge: #505050;
   --muted-foreground: #b6b6b6;
 }
 
 /* The peek floats over the page, so it is the page's own white (dark: its background) rather than the docked grey; the selection,
-   hover and nerd badges darken it instead of lightening it. Placed after the theme rules above so it wins in both themes. */
+   hover darken it instead of lightening it. Placed after the theme rules above so it wins in both themes. */
 [data-sidebar-peek] [data-app-sidebar] {
   --app-sidebar-fill: var(--background);
   --app-sidebar-selection: color-mix(in oklab, var(--foreground) 6%, transparent);
   --app-sidebar-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
-  --app-sidebar-nerd-badge: color-mix(in oklab, var(--foreground) 10%, var(--background));
 }
 
 [data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
   background-color: var(--app-sidebar-selection);
-}
-
-[data-nerd-sphere] {
-  background-color: var(--app-sidebar-nerd-badge);
-}
-
-@media (hover: hover) {
-  [data-nerd-sphere]:hover {
-    background-color: color-mix(in oklab, var(--app-sidebar-nerd-badge), var(--foreground) 8%);
-  }
-}
-
-[data-nerd-sphere][aria-current='page'] {
-  --foreground: #171717;
-  --muted-foreground: #595959;
-  background-color: #ffffff;
 }
 
 /* The macOS shell puts the system material behind the webview. WKWebView can lack the reduced-transparency media feature,

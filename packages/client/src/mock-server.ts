@@ -146,7 +146,11 @@ const attentionOf = (d: MockDork): Attention | undefined => {
 const view = (d: MockDork): Dork => {
   const { events: _events, deleting: _deleting, statusNeedsYou: _needsYou, ...row } = d;
   const attention = attentionOf(d);
-  return attention ? { ...row, needsAttention: true, attention } : row;
+  // The agent's last words, as the cloud's bridge reports them (its `preview` frame), for the sidebar's second line.
+  const last = d.events.findLast((e) => e.type === "assistant_message");
+  const preview = row.preview ?? (last?.type === "assistant_message" ? last.text.slice(0, 280) : undefined);
+  const out = preview ? { ...row, preview } : row;
+  return attention ? { ...out, needsAttention: true, attention } : out;
 };
 
 /** What the composer's `/` menu offers: the CLI's `initialize` commands, skills marked by where they come from. */

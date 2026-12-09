@@ -45,6 +45,21 @@ function parse(raw: string | null): string[] {
 }
 
 /**
+ * A value kept in localStorage as JSON under `storageKey` and shared live across tabs, like `useStoredOrder`. `parse` turns what is
+ * stored (null when nothing is) into the value; pass a stable function.
+ */
+export function useStoredValue<T>(storageKey: string, parse: (raw: string | null) => T) {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(storageKey),
+    () => null,
+  )
+  const value = useMemo(() => parse(raw), [raw, parse])
+  const commit = useCallback((next: T) => write(storageKey, JSON.stringify(next)), [storageKey])
+  return [value, commit] as const
+}
+
+/**
  * A user-chosen order for a list of ids, kept in localStorage (the backend has no ordering yet, so it is per browser) and
  * shared live across tabs. Ids not seen before (new chats) go first, in the order given (newest created first); ids that no longer
  * exist are ignored. Read during render on the client, so there is no flash of the default order; the server renders it.

@@ -43,7 +43,16 @@ it to prefer the sessions it started and never take over another session's task.
 
 ## App
 
-- Where a session starts sets its mode: New session starts a code session; the Nerds group's `+` starts a nerd, with no repository
-  chooser. An open session's bar names its build (or the base machine), not its repository.
-- The sidebar lists the nerds in a group of their own, then the code sessions by repository (`AppSidebar.tsx`).
+- Where a session starts sets its mode: the sidebar title bar's `+` (New dork) starts a code session; New nerd, on the `+`'s right
+  click and a section header's, starts a nerd, with no repository chooser. An open session's bar names its build (or the base
+  machine), not its repository.
+- The sidebar is a list of dorks, like a list of conversations (`AppSidebar.tsx`, `ChatList.tsx`): each row is the dork's face, which
+  is also its status (the dork mark moving while it works, blue when a finished turn is unread, yellow when it waits on the owner,
+  an outline while it sleeps; a nerd's emoji on its corner), its name, when it last did something and its last words (`preview`, or
+  its `status_set` note). Code sessions and nerds share the list; a nerd's workers stay inside it.
+- Pinned dorks come first, then sections the owner names, then the rest under Dorks. A row's right click pins it or moves it to a
+  section (Move to › a section, Dorks or New section…); a section header's renames or deletes it (its dorks go back under Dorks).
+  Sections, placements and pins are per browser and per org in localStorage (`lib/sidebarSections.ts`), like the rows' order.
+- The foot holds the org switcher, Settings and the version. Plugins, Builds and Automations are Settings pages
+  (`/settings/plugins`, `/settings/builds`, `/settings/automations`); their old paths redirect there.
 - On mobile, a new session with no repository chosen is a nerd.
