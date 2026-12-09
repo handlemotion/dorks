@@ -1,0 +1,72 @@
+# Pi as the always-on dork's brain
+
+Research and a spike for the [always-on agents](always-on-agents.md) pivot: can [Pi](https://pi.dev) (Earendil's open-source harness) run a dork's
+persistent brain, so the dork can chat, take messages mid-turn and hand coding to workers without its box being awake? Read and built on 2026-12-09
+against `@earendil-works/pi-durable` 1.8.0 and `agents` 0.35.1 (Cloudflare's `PiHarness`). The spike is [`apps/pi-brain`](../../apps/pi-brain).
+
+## Summary
+
+1. **Pi only grows itself when asked.** The core is four tools (read, write, edit, bash) and a short prompt. Everything else is an extension (tools,
+   prompt sections, hooks on model requests and tool calls), and Pi can write one and `/reload` it in the same session. Nothing in Pi decides on its own
+   to extend itself. Extensions run with full permissions and there is no sandbox, so a dork that edits its own extensions needs a review step.
+2. **Pi Durable is the part that matters for us.** It commits every step to storage before showing it: a crash mid-run resumes from storage, an
+   interrupted model call is retried, and a tool call reruns only if it is marked `replay: "safe"` (otherwise the model gets an "interrupted" result).
+   Input that arrives during a run can join it after the current tool round (`steer`), queue as the next run (`followUp`) or be refused (`reject`).
+   Sessions fork. Storage is a pluggable commit log; one of the backends is Durable Object SQLite.
+3. **Cloudflare hosts it for us.** `PiHarness` (`agents/harness/pi`) opens Pi over a Durable Object's SQLite and wakes it with the object's alarm,
+   so the object can hibernate while Pi waits and comes back after an eviction. The Dorks cloud is already Workers and Durable Objects.
+4. **Tools run through an `ExecutionEnv`.** Pi's own file and shell tools touch nothing except through an environment the host supplies per conversation.
+   That separates the brain (the Durable Object) from the hands (the box), which is what the always-on model needs: today every engine runs in the box
+   (`infra/bridge`), so a dork has to wake its box to think.
+5. **Both Pi Durable and `PiHarness` are experimental.** "The API changes without notice between releases"; `agents` supports one Pi minor at a time,
+   and a newer Pi migrates stored sessions so an older one cannot open them (roll forward only).
+
+**Recommendation:** use Pi Durable for the dork itself (one Durable Object per dork: persona, chat, messages mid-turn, routines, memory), and keep
+Claude Code and Codex as the workers in boxes, as [crew](../crew.md) does today. Pin Pi exactly and treat upgrades as migrations.
+
+## What the spike shows
+
+`apps/pi-brain` is a standalone Worker (not deployed, not wired into `apps/cloud`) with one `DorkBrain` Durable Object per dork. The brain never codes:
+it talks only through `say` (one call, one chat message; its final text is not shown) and delegates with `dork_create`. A worker's report comes back as
+input with its own entry kind, `dorks.crew_report`, kept across an abort (`onAbort: "keep"`). The model is pi-ai's scripted faux provider, so the
+numbers below measure the harness, not a model. `pnpm dev`, then `pnpm smoke` (`scripts/smoke.mjs`) runs every case.
+
+Local `wrangler dev`, 2026-12-09:
+
+| Case | Result |
+|---|---|
+| A message is durable (`submit` resolves) | 5 to 31 ms |
+| "hi there" → one `say` | answered in about 300 ms |
+| "fix the login redirect bug" → `dork_create` + ack | about 570 ms |
+| A worker's report wakes the dork, which reports once | about 300 ms; the transcript holds a `dorks.crew_report` entry |
+| A message sent mid-run with `whenBusy: "steer"` | joins after the tool round; both operations end `done` in one run |
+| The object is killed (`ctx.abort()`) 2 s into an 18 s run | the run resumes from SQLite and posts its message once (21.7 s in all, about 4 s more than an uninterrupted run) |
+
+Findings while building it:
+
+- A faux (or any) assistant message with tool calls must carry `stopReason: "toolUse"`, or the run ends without running them.
+- `say` and `dork_create` key their writes by Pi's `callId` and are `replay: "safe"`, so a rerun after a crash cannot post twice or start two workers.
+  The real `dork_create` needs the same idempotency on the cloud side (the crew tool would take the call id as its key).
+- A Worker module may only export handlers and classes: exporting a plain constant broke `wrangler dev` at startup.
+- Hibernation and alarm wake after a real eviction were not measured: local `workerd` does not evict on its own.
+
+## Claude subscriptions
+
+Since 2026-06-15, Claude Pro and Max use from third-party harnesses (and `claude -p` and the Agent SDK) draws from a monthly Agent SDK credit, then
+extra usage at API rates ([VentureBeat](https://venturebeat.com/ai/anthropic-reinstates-openclaw-and-third-party-agent-usage-on-claude-subscriptions-with-a-catch/),
+Pi's provider docs). A brain on Pi with a person's Claude subscription is billed like any other programmatic use; ChatGPT plans are officially supported
+from Pi. Check Anthropic's own terms before relying on this.
+
+## Next steps
+
+1. A real model behind the brain (pi-ai's Anthropic or OpenAI provider, or AI Gateway), and a prompt written for chat voice.
+2. `dork_create` and reports through the real crew runtime (`apps/cloud/src/runtime/crew.ts`), keyed by Pi's call id.
+3. An `ExecutionEnv` that reaches the box through the bridge, woken on first use, for the few things the brain does itself.
+4. Measure a real eviction on Cloudflare: alarm wake latency and cost of an idle dork.
+
+## Sources
+
+- Pi README and extension docs: `@earendil-works/pi-coding-agent` 0.83 on unpkg; [flaviocopes.com/pi](https://flaviocopes.com/pi/)
+- [Pi Durable README](https://github.com/earendil-works/pi/tree/main/packages/durable)
+- `agents` 0.35.1: `docs/harnesses/pi.md` and `dist/harness/pi/index.d.ts`; [Cloudflare changelog, 2026-10-02](https://developers.cloudflare.com/changelog/post/2026-10-02-pi-harness/)
+- [Vercel: running agent harnesses durably](https://vercel.com/docs/agent-harnesses), [Pi on Vercel](https://vercel.com/docs/agent-harnesses/pi)

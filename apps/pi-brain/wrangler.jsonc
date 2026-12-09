@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Spike only (docs/research/pi.md): run locally with `pnpm dev`, never deployed.
+  "name": "dorks-pi-brain",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "durable_objects": { "bindings": [{ "name": "BRAIN", "class_name": "DorkBrain" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DorkBrain"] }],
+}

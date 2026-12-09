@@ -30,9 +30,9 @@ jobs:
           node-version: 24
       - name: Install
         run: pnpm install --frozen-lockfile
-      # The Worker's tsconfig names its generated bindings (gitignored), which `pnpm check` type-aware lint reads.
-      - name: Generate the Worker's binding types
-        run: pnpm --filter @dorks/cloud types
+      # The Workers' tsconfigs name their generated bindings (gitignored), which `pnpm check` type-aware lint reads.
+      - name: Generate the Workers' binding types
+        run: pnpm --filter @dorks/cloud --filter @dorks/pi-brain types
       - name: Lint and formatting
         run: pnpm check
       - name: Check desktop version metadata
