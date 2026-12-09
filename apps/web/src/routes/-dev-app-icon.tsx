@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react'
-import { DorkFace, type FaceTraits } from '#/components/DorkFace'
+import { DorkFace, parseFaceCode, type FaceTraits } from '#/components/DorkFace'
 
-/** The icon's dork: lilac, no glasses, eyes a little apart, smiling. */
-const FACE: Partial<FaceTraits> = { palette: 4, glasses: 'none', gap: 'mid', eyes: 'mid', mood: 'happy' }
+/** The icon's dork, I-022-H: lilac (Iris), no glasses, eyes a little apart, smiling. */
+const FACE: Partial<FaceTraits> = parseFaceCode('I-022-H')!
 
 /** Where the ball sits on the tile, as fractions of the tile: its diameter, its centre, and a tilt. */
 type Placement = { name: string; d: number; x: number; y: number; tilt?: number; lookUp?: number }
@@ -14,6 +14,29 @@ const PLACEMENTS: Placement[] = [
   { name: 'Peeking from the corner', d: 1.02, x: 0.78, y: 0.8, tilt: -20 },
 ]
 
+/** The chosen one: the big ball, set a little higher. */
+export const CHOSEN: Placement = { name: 'Big, higher', d: 1.2, x: 0.5, y: 0.9, lookUp: 0.8 }
+
+/** A tile's backdrop, drawn around the ball (`p`), and whether the ball sits on it as on a dark page (a glowing edge). */
+type Background = { name: string; dark: boolean; css: (p: Placement, size: number) => string }
+
+/** Rings spreading out from the ball, fading toward the top. */
+const ripples = (p: Placement, size: number, ring: string, base: string) => {
+  const step = size * 0.075
+  return `radial-gradient(circle at 50% ${p.y * 100}%, transparent 0%, ${base} 85%), repeating-radial-gradient(circle at 50% ${p.y * 100}%, ${ring} 0 ${step * 0.12}px, transparent ${step * 0.12}px ${step}px), ${base}`
+}
+
+export const BACKGROUNDS: Background[] = [
+  { name: 'Deep indigo', dark: true, css: (p) => `radial-gradient(circle at 50% ${p.y * 100}%, #4a2f9a 0%, #2a1a63 38%, #140c33 75%)` },
+  { name: 'Teal, its complement', dark: true, css: (p) => `radial-gradient(circle at 50% ${p.y * 100}%, #1f8a8a 0%, #11545e 40%, #0a2f38 80%)` },
+  { name: 'Ripples on indigo', dark: true, css: (p, s) => ripples(p, s, 'rgb(190 170 255 / 0.22)', '#170e3a') },
+  { name: 'Dusk', dark: true, css: () => 'linear-gradient(180deg, #1d1446 0%, #4b2a86 45%, #d86fa8 100%)' },
+  { name: 'Peach, warm complement', dark: false, css: (p) => `radial-gradient(circle at 50% ${p.y * 100}%, #fff3e6 0%, #ffd6b8 55%, #ffb995 100%)` },
+  { name: 'Lilac to pink, pastel', dark: false, css: () => 'linear-gradient(160deg, #f3ecff 0%, #e9ddff 45%, #ffdcee 100%)' },
+  { name: 'Ripples on lilac', dark: false, css: (p, s) => ripples(p, s, 'rgb(120 90 220 / 0.14)', '#f1eaff') },
+  { name: 'Mint', dark: false, css: (p) => `radial-gradient(circle at 50% ${p.y * 100}%, #f2fff8 0%, #c9f5df 60%, #a6ecd0 100%)` },
+]
+
 /** The chosen direction: a big ball peeking up from the bottom centre, leaning back to look up. */
 const PEEKS: Placement[] = [
   { name: 'Big, looking up', d: 1.2, x: 0.5, y: 0.98, lookUp: 0.8 },
@@ -22,18 +45,18 @@ const PEEKS: Placement[] = [
 ]
 
 /** macOS icon grid: an 824 tile in a 1024 canvas, corners about 22.5% of the tile. */
-function Tile({ p, dark, size, traits = FACE }: { p: Placement; dark: boolean; size: number; traits?: Partial<FaceTraits> }) {
+function Tile({ p, dark, size, traits = FACE, bg, pad = size * 0.1 }: { p: Placement; dark: boolean; size: number; traits?: Partial<FaceTraits>; bg?: Background; pad?: number }) {
   const d = p.d * size
   const ball: CSSProperties = { position: 'absolute', left: p.x * size - d / 2, top: p.y * size - d / 2, transform: p.tilt ? `rotate(${p.tilt}deg)` : undefined }
   return (
-    <div className={dark ? 'dark' : ''} style={{ padding: size * 0.1 }}>
+    <div className={dark ? 'dark' : ''} style={{ padding: pad }}>
       <div
         className="relative overflow-hidden"
         style={{
           width: size,
           height: size,
           borderRadius: size * 0.225,
-          background: dark ? 'radial-gradient(circle at 50% 60%, #241a3d 0%, #0c0a12 70%)' : 'radial-gradient(circle at 50% 60%, #ffffff 0%, #efeaf7 80%)',
+          background: bg ? bg.css(p, size) : dark ? 'radial-gradient(circle at 50% 60%, #241a3d 0%, #0c0a12 70%)' : 'radial-gradient(circle at 50% 60%, #ffffff 0%, #efeaf7 80%)',
           boxShadow: dark ? 'inset 0 0 0 1px rgb(255 255 255 / 0.06)' : 'inset 0 0 0 1px rgb(0 0 0 / 0.06)',
         }}
       >
@@ -45,12 +68,38 @@ function Tile({ p, dark, size, traits = FACE }: { p: Placement; dark: boolean; s
   )
 }
 
+/**
+ * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen placement on deep indigo, centred in a
+ * transparent canvas. A headless browser screenshots it to apps/desktop/src-tauri/icons/source.png (docs/desktop.md).
+ */
+export function AppIconExport({ canvas, tile }: { canvas: number; tile: number }) {
+  return (
+    <div data-icon-sheet style={{ width: canvas, height: canvas }}>
+      <style>{'html, body { background: transparent !important } [data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
+      <Tile p={CHOSEN} dark bg={BACKGROUNDS[0]} size={tile} pad={(canvas - tile) / 2} />
+    </div>
+  )
+}
+
 /** Dev sheet of app icon ideas (`/#/dev/app-icon`): each placement on a dark and a light tile, then at dock and menu sizes. */
 export function AppIcons() {
   return (
     <div data-icon-sheet className="min-h-screen bg-neutral-100 p-8 text-neutral-900">
       {/* Icons are still: no blinking. */}
       <style>{'[data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
+      <div className="mb-2 text-xs text-neutral-500">I-022-H, big and higher, on other backgrounds</div>
+      <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
+        {BACKGROUNDS.map((bg) => (
+          <div key={bg.name} className="flex flex-col items-center">
+            <Tile p={CHOSEN} dark={bg.dark} bg={bg} size={200} />
+            <div className="flex items-end">
+              <Tile p={CHOSEN} dark={bg.dark} bg={bg} size={64} />
+              <Tile p={CHOSEN} dark={bg.dark} bg={bg} size={32} />
+            </div>
+            <span className="text-xs text-neutral-500">{bg.name}</span>
+          </div>
+        ))}
+      </div>
       <div className="mb-10 grid w-max grid-cols-3 gap-x-6 gap-y-2">
         {PEEKS.map((p) => (
           <div key={p.name} className="text-center text-xs text-neutral-500">

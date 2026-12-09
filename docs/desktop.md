@@ -128,7 +128,15 @@ pnpm --filter @dorks/desktop prepare:stub # stand-in server + placeholder page, 
 - **UI:** `prepare:ui` builds `apps/web` (`pnpm --filter @dorks/web build`) and copies `apps/web/dist/client` (`DORKS_WEB_DIST`) into `dist`. `--no-build` reuses an existing build; `--placeholder` copies the status page in `ui/`.
 - At run time `DORKS_SERVER_BIN=/path/to/dorks-server` overrides the bundled sidecar.
 - Use a throwaway data directory when trying things: `DORKS_APP_DIR=/tmp/dorks-test`.
-- The app icon's source is `src-tauri/icons/source.svg`: a `#f2f2f2` tile with a thin grey ring after onboarding's (`BrandCircle`): 1.1x the tile's width, its top 10% down, its sides and bottom cut off by the tile. Render it to `source.png` at 1024px, then run `pnpm tauri icon src-tauri/icons/source.png` and keep the files `tauri.conf.json` lists. The web favicon is `apps/web/public/favicon.svg`, the same drawing full-bleed. The menu-bar `tray.png` still comes from `scripts/make-icons.mjs`.
+- The app icon is a dork face (`I-022-H`, see `/#/dev/faces`) peeking up from the bottom of a deep indigo tile, drawn by `AppIconExport` in `apps/web/src/routes/-dev-app-icon.tsx` (`/#/dev/app-icon` shows it beside the ideas it beat). With the web dev server running, screenshot it to `source.png` on a transparent background, then run `pnpm tauri icon src-tauri/icons/source.png` and keep only the files that were there before (`tauri.conf.json` lists the ones the bundle uses; `tray.png` is separate):
+
+  ```sh
+  google-chrome --headless=new --hide-scrollbars --window-size=1024,1024 --force-device-scale-factor=1 \
+    --default-background-color=00000000 --virtual-time-budget=8000 --screenshot=src-tauri/icons/source.png \
+    'http://localhost:3000/#/dev/app-icon-export?canvas=1024&tile=824'
+  ```
+
+  The web favicon, `apps/web/public/favicon.png`, is the same page with `canvas=128&tile=128` (full bleed) at 128px. The menu-bar `tray.png` still comes from `scripts/make-icons.mjs`.
 
 ## Updates
 

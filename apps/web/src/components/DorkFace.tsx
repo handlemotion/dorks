@@ -128,6 +128,34 @@ export function faceTraits(seed: string | undefined): FaceTraits {
   return { palette: facePalette(seed), glasses: pick(GLASSES, 'glasses'), gap: pick(GAPS, 'gap'), eyes: pick(EYES, 'eyes'), mood: pick(RESTING, 'mood') }
 }
 
+/**
+ * A face's code, to name and sort faces: the palette's letter, three digits for glasses (0 none, 1 round, 2 big), eye spacing (1 close,
+ * 2 mid, 3 wide) and eye size (1 small, 2 mid, 3 big), then the mood's letter. `I-022-H` is lilac, no glasses, mid spacing, mid eyes,
+ * happy: the app icon's face.
+ */
+export const PALETTE_CODES = ['V', 'M', 'S', 'L', 'I', 'C'] as const
+/** The palettes' names, in code order: Violet, Mint, Sunset, Lagoon, Iris (lilac), Citrus. */
+export const PALETTE_NAMES = ['Violet', 'Mint', 'Sunset', 'Lagoon', 'Iris', 'Citrus'] as const
+const GLASSES_CODES = { none: '0', round: '1', big: '2' } as const
+const GAP_CODES = { close: '1', mid: '2', wide: '3' } as const
+const EYE_CODES = { small: '1', mid: '2', big: '3' } as const
+const MOOD_CODES: Record<FaceMood, string> = { happy: 'H', delighted: 'D', focused: 'F', surprised: 'O', calm: 'C', sad: 'S' }
+
+export function faceCode(t: FaceTraits) {
+  return `${PALETTE_CODES[t.palette]}-${GLASSES_CODES[t.glasses]}${GAP_CODES[t.gap]}${EYE_CODES[t.eyes]}-${MOOD_CODES[t.mood]}`
+}
+
+const keyOf = <T extends string>(codes: Record<T, string>, c: string | undefined) => (Object.keys(codes) as T[]).find((k) => codes[k] === c)
+
+/** The traits a code names (`I-022-H`), or undefined for a code that names none. */
+export function parseFaceCode(code: string): FaceTraits | undefined {
+  const m = /^([A-Z])-(\d)(\d)(\d)-([A-Z])$/.exec(code.trim().toUpperCase())
+  if (!m) return undefined
+  const palette = PALETTE_CODES.indexOf(m[1] as (typeof PALETTE_CODES)[number])
+  const [glasses, gap, eyes, mood] = [keyOf(GLASSES_CODES, m[2]), keyOf(GAP_CODES, m[3]), keyOf(EYE_CODES, m[4]), keyOf(MOOD_CODES, m[5])]
+  return palette >= 0 && glasses && gap && eyes && mood ? { palette, glasses, gap, eyes, mood } : undefined
+}
+
 /** Half the distance between the eyes, by glasses (big lenses push them apart) and spacing. */
 const HALF_GAP = { none: { close: 11, mid: 14, wide: 17 }, round: { close: 13, mid: 16, wide: 18 }, big: { close: 18, mid: 19, wide: 20 } } as const
 const EYE_SIZE = { small: [8, 11], mid: [10, 14], big: [12, 17] } as const
@@ -240,8 +268,8 @@ export function DorkFace({
   // Asleep, the orb fades to grey, so its lines stay dark.
   const color = state === 'asleep' ? DARK_INK : ink(p)
   const moving = MOVING.has(state)
-  // Grain about one device pixel across at any size: the noise's frequency is in the 100-unit box's units.
-  const grain = Math.min(0.95, (0.85 * size) / 100)
+  // Fine grain on small faces (about a pixel), a little coarser on big ones (about two), so it still shows once an icon is scaled down.
+  const grain = (Math.max(0.475, 0.85 * Math.min(1, 112 / size)) * size) / 100
   // The layers are sized inline: rows size their icons (`[&_svg]:size-4`), which would shrink them.
   const ids = { clip: `df-clip-${uid}`, blur: `df-blur-${uid}`, grain: `df-grain-${uid}`, glow: `df-glow-${uid}`, rim: `df-rim-${uid}`, edge: `df-edge-${uid}` }
   const edge = shade(p.base, 0.3)

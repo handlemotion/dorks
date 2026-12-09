@@ -1,6 +1,11 @@
 import { DorkAvatar } from '#/components/ChatList'
 import { DORK_ICON_LABEL, type DorkIconState } from '#/components/DorkIcon'
-import { DorkFace, FACE_MOODS, faceTraits } from '#/components/DorkFace'
+import { DorkFace, FACE_MOODS, faceCode, faceTraits, PALETTE_CODES, PALETTE_NAMES, type FaceTraits } from '#/components/DorkFace'
+
+/** Every face shape (glasses × eye spacing × eye size), in code order. */
+const SHAPES: Pick<FaceTraits, 'glasses' | 'gap' | 'eyes'>[] = (['none', 'round', 'big'] as const).flatMap((glasses) =>
+  (['close', 'mid', 'wide'] as const).flatMap((gap) => (['small', 'mid', 'big'] as const).map((eyes) => ({ glasses, gap, eyes }))),
+)
 
 /** The statuses a face shows: moving, grey and red. Unread and attention are in the row. */
 const STATES: DorkIconState[] = ['awake', 'working', 'asleep', 'error']
@@ -23,16 +28,39 @@ export function Faces() {
               return (
                 <div key={seed} className="flex flex-col items-center gap-1" title={`${t.glasses} glasses, ${t.gap} eyes, ${t.eyes} eyes, ${t.mood}`}>
                   <DorkFace state="awake" seed={seed} size={64} />
+                  <span className="font-mono text-[11px] text-muted-foreground">{faceCode(t)}</span>
                 </div>
               )
             })}
+          </div>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Every shape (code: colour, glasses · spacing · eyes, mood)</div>
+          <div className="mb-8 grid w-max grid-cols-9 gap-3">
+            {SHAPES.map((s) => {
+              const t: FaceTraits = { palette: 4, mood: 'happy', ...s }
+              return (
+                <div key={faceCode(t)} className="flex flex-col items-center gap-1">
+                  <DorkFace state="awake" traits={t} size={44} />
+                  <span className="font-mono text-[10px] text-muted-foreground">{faceCode(t).slice(2, 5)}</span>
+                </div>
+              )
+            })}
+          </div>
+          <div className="mb-8 flex gap-3 text-[11px] text-muted-foreground">
+            {PALETTE_CODES.map((c, i) => (
+              <span key={c} className="flex items-center gap-1.5">
+                <DorkFace state="awake" traits={{ palette: i, glasses: 'none', gap: 'mid', eyes: 'mid', mood: 'happy' }} size={20} />
+                <span className="font-mono">{c}</span> {PALETTE_NAMES[i]}
+              </span>
+            ))}
           </div>
           <div className="mb-2 text-xs font-medium text-muted-foreground">Moods a dork can choose</div>
           <div className="mb-8 flex gap-4">
             {FACE_MOODS.map((mood) => (
               <div key={mood} className="flex w-16 flex-col items-center gap-1">
                 <DorkFace state="awake" seed={AGENTS[3]} mood={mood} size={56} />
-                <span className="text-xs text-muted-foreground">{mood}</span>
+                <span className="text-xs text-muted-foreground">
+                  {mood} <span className="font-mono">{faceCode({ ...faceTraits(AGENTS[3]), mood })}</span>
+                </span>
               </div>
             ))}
           </div>

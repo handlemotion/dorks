@@ -1,7 +1,7 @@
 // Draws the menu-bar template icon with no dependencies (a PNG encoder in ~20 lines).
 //   icons/tray.png    44x44 monochrome template image for the menu bar (black on transparent; macOS tints it)
-// The app icon is no longer drawn here: its source is icons/source.svg (a #0e6fff tile with the white three-lobe Dork mark),
-// rendered to icons/source.png at 1024px; then `pnpm tauri icon src-tauri/icons/source.png`. `appIcon` below is unused.
+// The app icon is no longer drawn here: it is a dork face (apps/web/src/routes/-dev-app-icon.tsx), screenshotted from the web
+// app's /dev/app-icon-export page to icons/source.png (docs/desktop.md). `appIcon` below is unused.
 import { deflateSync, crc32 } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 
