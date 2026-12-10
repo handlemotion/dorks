@@ -101,6 +101,8 @@ export function Composer({
   const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
   const ready = (text.trim().length > 0 || uploaded.length > 0 || canSendEmpty) && !uploading && !sending && !disabled;
   const dismiss = useDismissDrag();
+  // The fallback field's height: React Native for web keeps a textarea's height, so it follows the draft's lines (one, up to INPUT_MAX).
+  const fieldHeight = Math.min(INPUT_MAX, Math.max(44, text.split("\n").length * 22 + 2 * (INPUT_PAD + 2)));
 
   async function pick() {
     if (!target) return;
@@ -186,7 +188,7 @@ export function Composer({
                   multiline
                   onLayout={dismiss.onFieldLayout}
                   onContentSizeChange={dismiss.onFieldContentSize}
-                  style={[s.input, { color: c.text }]}
+                  style={[s.input, s.webInput, { color: c.text }, Platform.OS === "web" && { height: fieldHeight }]}
                 />
                 <SendButton {...sendProps} />
               </View>
@@ -306,5 +308,6 @@ const s = StyleSheet.create({
   thumb: { width: 56, height: 56, borderRadius: 12, borderWidth: 1 },
   error: { fontSize: size.small, paddingHorizontal: 8 },
   native: { flex: 1, minWidth: 0, gap: 6 },
+  webInput: { outlineStyle: "none" } as object,
   host: { width: "100%" },
 });
