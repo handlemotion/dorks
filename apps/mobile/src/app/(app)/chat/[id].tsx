@@ -34,7 +34,6 @@ export default function ThreadScreen() {
       background={c.thread}
       bar={(thread) => (
         <FloatingBar
-          fade={c.thread}
           left={<GlassCircle symbol="chevron.left" icon={ChevronLeft} label="Back" onPress={back} />}
           center={<ThreadTitle dork={dork ?? undefined} title={dork?.title || "New chat"} dorkThread={false} />}
           right={<GlassCircle symbol="plus" icon={Plus} label="New tab" onPress={() => thread.current?.send({ kind: "newTab" })} />}

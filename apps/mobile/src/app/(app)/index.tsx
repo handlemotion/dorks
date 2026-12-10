@@ -171,7 +171,6 @@ export default function Home() {
         />
       ) : null}
       <FloatingBar
-        fade={c.thread}
         left={<OrgSwitcher />}
         center={<DorkSwitcher dorks={pages} index={index} onSelect={select} onNew={newDork} />}
         right={

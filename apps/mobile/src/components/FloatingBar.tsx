@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EdgeFade, GLASS_CIRCLE } from "@/components/Glass";
+import { GLASS_CIRCLE } from "@/components/Glass";
 
 /** The row of floating controls: the status bar, then a 44pt row with 6pt above and below it. */
 export const BAR_ROW = GLASS_CIRCLE + 12;
@@ -13,25 +13,23 @@ export function useBarInset() {
 
 /**
  * The top of a page with no bar: glass circles at either edge and an optional centre piece, floating over content that scrolls under
- * them and fades out at the edge (EdgeFade). Muse's and Grok's iPhone chrome. Lay it over the page last, so it draws on top.
+ * them. Muse's and Grok's iPhone chrome. Lay it over the page last, so it draws on top. Nothing is painted behind it: the thread under it
+ * draws iOS's soft scroll edge itself (apps/web/src/phone/edges.tsx), a progressive blur that keeps the content's colours.
  */
-export function FloatingBar({ left, center, right, fade }: { left?: ReactNode; center?: ReactNode; right?: ReactNode; fade?: string }) {
+export function FloatingBar({ left, center, right }: { left?: ReactNode; center?: ReactNode; right?: ReactNode }) {
   const { top } = useSafeAreaInsets();
   return (
-    <>
-      <EdgeFade edge="top" height={top + BAR_ROW + 14} color={fade} />
-      <View pointerEvents="box-none" style={[s.bar, { paddingTop: top + 6 }]}>
-        <View pointerEvents="box-none" style={s.side}>
-          {left}
-        </View>
-        <View pointerEvents="box-none" style={[s.center, { top: top + 6 }]}>
-          {center}
-        </View>
-        <View pointerEvents="box-none" style={[s.side, s.end]}>
-          {right}
-        </View>
+    <View pointerEvents="box-none" style={[s.bar, { paddingTop: top + 6 }]}>
+      <View pointerEvents="box-none" style={s.side}>
+        {left}
       </View>
-    </>
+      <View pointerEvents="box-none" style={[s.center, { top: top + 6 }]}>
+        {center}
+      </View>
+      <View pointerEvents="box-none" style={[s.side, s.end]}>
+        {right}
+      </View>
+    </View>
   );
 }
 

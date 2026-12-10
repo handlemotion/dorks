@@ -4,7 +4,6 @@ import { SymbolView, type SFSymbol } from "expo-symbols";
 import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Icon, type LucideIcon } from "@/components/Icon";
 import { NativeCircleButton } from "@/components/NativeControls";
 import { useColors, useIsDark } from "@/lib/theme";
@@ -79,33 +78,6 @@ export function GlassCircle({
   );
 }
 
-/**
- * The edge content scrolls under: the page's colour, solid at the screen's edge and fading out over the floating controls, as iOS 26's
- * soft scroll edge does, so a control always has something calm behind it and no bar is ever drawn. `edge` is the side it hangs from.
- */
-export function EdgeFade({ edge, height, color }: { edge: "top" | "bottom"; height: number; color?: string }) {
-  const c = useColors();
-  const top = edge === "top";
-  const tint = color ?? c.background;
-  const id = `fade-${edge}`;
-  return (
-    <View pointerEvents="none" style={[s.edge, top ? { top: 0 } : { bottom: 0 }, { height }]}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id={id} x1="0" y1={top ? "0" : "1"} x2="0" y2={top ? "1" : "0"}>
-            <Stop offset="0" stopColor={tint} stopOpacity={0.96} />
-            {/* At the top it stays solid down to the floating bar's lower edge, so text scrolling under the faces never reads through
-                them, and fades out over the last 18pt. */}
-            <Stop offset={top ? String(Math.max(0, 1 - 18 / height)) : "0.45"} stopColor={tint} stopOpacity={top ? 0.94 : 0.78} />
-            <Stop offset="1" stopColor={tint} stopOpacity={0} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
   clip: { overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
@@ -113,5 +85,4 @@ const s = StyleSheet.create({
   material: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: -1 },
   press: { transitionProperty: "transform", transitionDuration: 120, transitionTimingFunction: "ease-out" },
   pressed: { transform: [{ scale: 0.96 }] },
-  edge: { position: "absolute", left: 0, right: 0 },
 });

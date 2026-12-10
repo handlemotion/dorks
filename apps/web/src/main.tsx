@@ -4,6 +4,7 @@ import { DorksProvider } from '@dorks/client/react'
 import { CloudPlaceContext } from './components/CloudPlace'
 import { PhoneContext } from './phone/context'
 import { connectPhone } from './phone/connect'
+import { PhoneScrollEdges } from './phone/edges'
 import { RouterProvider } from '@tanstack/react-router'
 import { ThemeProvider } from 'next-themes'
 import './geist.css'
@@ -43,6 +44,7 @@ function Application() {
           <PhoneContext.Provider value>
             <CloudPlaceContext.Provider value={phone.place}>
               <DorksProvider client={phone.client}>{app}</DorksProvider>
+              <PhoneScrollEdges />
             </CloudPlaceContext.Provider>
           </PhoneContext.Provider>
         ) : (
