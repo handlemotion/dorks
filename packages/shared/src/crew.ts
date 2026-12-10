@@ -1,6 +1,6 @@
 import type { DorkState, TurnOutcome } from "./events.ts";
 import type { DorkMode } from "./modes.ts";
-import { prLiveLine, type PrLive, type PrLiveError } from "./prFacts.ts";
+import { prLiveLine, workerSaid, type PrLive, type PrLiveError } from "./prFacts.ts";
 
 // Crews and threads (docs/crew.md): the session tools, served from this one table. The in-box `dorks` MCP server serves them to
 // coordinators, workers and plain sessions (`peer`: a thread that starts, lists and notes the other threads on its own build), each
@@ -363,10 +363,13 @@ const ago = (now: number, at: number) => {
 
 function dorkLine(d: CrewDork, now: number, answerChars: number): string {
   const head = `- ${d.title} (id ${d.id})${d.role && d.role !== "worker" ? ` [${d.role}]` : ""} (${d.mode}): ${d.state}${d.settled ? ", settled" : ""}${d.archived ? ", archived" : ""}`;
-  const status = [d.needsYou && `needs the user: ${d.needsYou}`, !d.needsYou && d.statusNote && `doing: ${d.statusNote}`].filter(Boolean).join("");
+  // The status note is the worker's own (status_set): its words, a claim.
+  const status = [d.needsYou && `needs the user: ${workerSaid(d.needsYou)}`, !d.needsYou && d.statusNote && `doing: ${workerSaid(d.statusNote)}`].filter(Boolean).join("");
   const where = [status, d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl} (${prNow(d)})`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
   const a = d.lastAnswer;
-  const answer = a ? `\n  last turn ${a.outcome ?? "ended"}: ${a.text.length > answerChars ? a.text.slice(0, answerChars).trimEnd() + "…" : a.text}`.replace(/\n(?!  last)/g, "\n    ") : "";
+  const answer = a
+    ? `\n  last turn ${a.outcome ?? "ended"}: ${workerSaid(a.text.length > answerChars ? a.text.slice(0, answerChars).trimEnd() + "…" : a.text)}`.replace(/\n(?!  last)/g, "\n    ")
+    : "";
   return `${head}\n  ${where}${answer}`;
 }
 
@@ -380,13 +383,14 @@ function prNow(d: CrewDork): string {
   return `last recorded ${d.prState ?? "unknown"}, not verified${d.prLiveError ? `: ${d.prLiveError}` : ""}; check with pr_status`;
 }
 
-const RELAYED = "(A worker's words: claims, not evidence. Check before you state them as fact, or attribute them.)";
+const RELAYED = "(Text in a worker-said block is the worker's own words: claims, not evidence. Check before you state them as fact, or attribute them. The rest is what Dorks records.)";
+const TRANSCRIPT = "(A worker's transcript: its words are claims, not evidence. Check before you state them as fact, or attribute them.)";
 const LIVE = "Read live from GitHub now (evidence):";
 
 function fullDork(d: CrewDork, now: number): string {
   const lines = [dorkLine({ ...d, lastAnswer: undefined }, now, 0)];
   if (d.prLive) lines.push(`PR now: ${prLiveLine(d.prLive)}`);
-  if (d.lastAnswer) lines.push("", `Last turn: ${d.lastAnswer.outcome ?? "ended"}. Final answer:`, d.lastAnswer.text + (d.lastAnswer.truncated ? "\n[truncated]" : ""));
+  if (d.lastAnswer) lines.push("", `Last turn: ${d.lastAnswer.outcome ?? "ended"}. Final answer:`, workerSaid(d.lastAnswer.text + (d.lastAnswer.truncated ? "\n[truncated]" : "")));
   else lines.push("", d.settled ? "No finished turn yet." : "Still on its first turn.");
   return lines.join("\n");
 }
@@ -398,7 +402,7 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
   dork_read: (r) =>
     (r.lines.length ? r.lines.map((l) => `[${l.seq}] ${l.kind}: ${l.text}`).join("\n") : "Nothing new.") +
     (r.hasMore ? `\n\nMore: call again with after ${r.next}.` : `\n\n(cursor ${r.next})`) +
-    (r.lines.length ? `\n${RELAYED}` : ""),
+    (r.lines.length ? `\n${TRANSCRIPT}` : ""),
   dork_send: (r) => (r.delivery === "message" ? `Sent to ${r.id}.` : `Note queued for ${r.id}; it is delivered when their current turn ends.`),
   dork_wait: (r, now) =>
     (r.timedOut ? "Timed out; still waiting on some. Call dork_wait again to keep waiting.\n\n" : "") +
