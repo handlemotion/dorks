@@ -319,6 +319,11 @@ export class DorkBrain extends DurableObject<Env> {
     };
   }
 
+  /** Abort the session's run, as a user's stop does: the signal of a tool call that is waiting on the box fires. */
+  async abort() {
+    return this.harness.abort();
+  }
+
   /** Kill the object mid-run to check that Pi resumes it from SQLite on the next alarm. */
   async crash() {
     this.ctx.abort("spike: simulated crash");
@@ -331,12 +336,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const [, dorks, id, action] = url.pathname.split("/");
-    if (dorks !== "dorks" || !id) return json({ routes: ["POST /dorks/:id/messages {text, whenBusy?}", "POST /dorks/:id/report {worker, text}", "GET /dorks/:id", "POST /dorks/:id/crash"] }, 404);
+    if (dorks !== "dorks" || !id) return json({ routes: ["POST /dorks/:id/messages {text, whenBusy?}", "POST /dorks/:id/report {worker, text}", "GET /dorks/:id", "POST /dorks/:id/abort", "POST /dorks/:id/crash"] }, 404);
     const brain = env.BRAIN.get(env.BRAIN.idFromName(id));
     const body = request.method === "POST" ? ((await request.json().catch(() => ({}))) as Record<string, string>) : {};
     if (request.method === "GET" && !action) return json(await brain.state());
     if (action === "messages") return json(await brain.send(body.text ?? "", (body.whenBusy as PiWhenBusy) ?? "followUp"));
     if (action === "report") return json(await brain.report(body.worker ?? "w_unknown", body.text ?? ""));
+    if (action === "abort") return json({ aborted: await brain.abort() });
     if (action === "crash") {
       await brain.crash().catch(() => {});
       return json({ crashed: true });
