@@ -5,7 +5,8 @@ import type { Dork } from '@dorks/client'
 import { useDorks, useGithubRepos } from '@dorks/client/react'
 import { Button, buttonVariants } from '@dorks/ui/button'
 import { ago } from '../lib/time'
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from './DorkIcon'
+import { DORK_ICON_LABEL, dorkIconState } from './DorkIcon'
+import { DorkFace, WorkerFace } from './DorkFace'
 import { EmptyState } from './EmptyState'
 import { SettingsEmptyState } from './settings/kit/empty'
 import { LOCATION_ICONS } from './LocationMenu'
@@ -124,6 +125,11 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
   )
 }
 
+/** A row's face, the one the sidebar and the dork's details show: a dork on its ball, a worker (a session with a coordinator) alone, without it. */
+function RowFace({ dork, state }: { dork: Dork; state: ReturnType<typeof dorkIconState> }) {
+  return dork.parentId ? <WorkerFace id={dork.id} state={state} size={24} /> : <DorkFace seed={dork.id} state={state} size={24} />
+}
+
 function SessionRow({ dork }: { dork: Dork }) {
   const state = dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread })
   const location = dork.location ?? 'cloud'
@@ -136,8 +142,8 @@ function SessionRow({ dork }: { dork: Dork }) {
         search={{ dork: dork.id }}
         className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <span className="inline-flex shrink-0" title={dork.archived ? 'Archived' : DORK_ICON_LABEL[state]}>
-          {dork.archived ? <ArchiveIcon aria-label="Archived" role="img" className="size-3.5 text-muted-foreground" /> : <DorkIcon state={state} label={DORK_ICON_LABEL[state]} />}
+        <span className="inline-flex size-6 shrink-0 items-center justify-center" title={dork.archived ? 'Archived' : DORK_ICON_LABEL[state]}>
+          {dork.archived ? <ArchiveIcon aria-label="Archived" role="img" className="size-3.5 text-muted-foreground" /> : <RowFace dork={dork} state={state} />}
         </span>
         <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] @lg:items-center">
           <span className={`truncate ${dork.state === 'working' ? 'status-shimmer title-shimmer' : ''}`} title={dork.title}>
