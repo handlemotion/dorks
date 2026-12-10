@@ -53,7 +53,7 @@ describe('a dork card', () => {
     for (const look of ['transcript', 'messages'] as const) {
       const html = render(turn('Yes, watch them'), look)
       expect(html).toContain('data-status="closed"')
-      expect(html).toMatch(/aria-pressed="true"[^>]*>(<svg[\s\S]*?<\/svg>)?Set it up/)
+      expect(html).toMatch(/aria-pressed="true"[^>]*>(<svg[\s\S]*?<\/svg>)?<span[^>]*>Set it up/)
     }
   })
 

@@ -120,7 +120,8 @@ background for `splash.png` and `splash-dark.png`.
   so the thread draws it (`apps/web/src/phone/edges.tsx`). To see the thread at a phone width in a browser, run
   `MOCK_PHONE_DEMO=1 pnpm --filter @dorks/web dev:mock` (it seeds a dork named Dove) and open `/?phone=Dove&attach` (add `&dark`,
   `&before`, `&up=300`; `apps/web/scripts/phone-preview.js` draws a stand-in for the native chrome and holds the page's load event
-  until the thread has drawn). Glass is Liquid Glass on iOS 26 and the system's blur material
+  until the thread has drawn). Send Dove "worst case" to see every card, a wide table, a long code line and words and links with no
+  spaces, each too wide for a phone: none may push the thread sideways. Glass is Liquid Glass on iOS 26 and the system's blur material
   before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
   button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
   React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the

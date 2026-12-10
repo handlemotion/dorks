@@ -55,8 +55,8 @@ export function DorkCard({ block }: { block: ToolBlock }) {
         {card.actions.map((action, i) => {
           if ('url' in action)
             return (
-              <Button key={action.label} size="sm" variant="ghost" nativeButton={false} render={<a href={action.url} target="_blank" rel="noreferrer" />}>
-                {action.label}
+              <Button key={action.label} size="sm" variant="ghost" nativeButton={false} render={<a href={action.url} target="_blank" rel="noreferrer" />} className="max-w-full">
+                <span className="min-w-0 truncate">{action.label}</span>
                 <ExternalLinkIcon aria-hidden />
               </Button>
             )
@@ -70,10 +70,11 @@ export function DorkCard({ block }: { block: ToolBlock }) {
               disabled={!send || pending || closed}
               title={action.reply === action.label ? undefined : `Sends "${action.reply}"`}
               onClick={() => tap(i, action.reply)}
-              className={picked ? 'disabled:opacity-100' : undefined}
+              className={`max-w-full ${picked ? 'disabled:opacity-100' : ''}`}
             >
               {picked && <CheckIcon aria-hidden />}
-              {action.label}
+              {/* A label is one word of up to 40 letters at worst: it ends in an ellipsis, so the button stays inside the card. */}
+              <span className="min-w-0 truncate">{action.label}</span>
             </Button>
           )
         })}

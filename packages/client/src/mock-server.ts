@@ -32,6 +32,8 @@ import {
   MAX_DORKS,
   primaryDork,
   inputSaveChoice,
+  ARTIFACT_TOOL,
+  CARD_TOOL,
   QUESTION_TOOL,
   questionNotification,
   SILENT_REPLY,
@@ -45,6 +47,21 @@ import {
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
+
+/** A 200-character word and a URL with no spaces, for the mock's "worst case" turn (worstCase). */
+const WORST_WORD = "Pneumonoultramicroscopicsilicovolcanoconiosis".repeat(5).slice(0, 200);
+const WORST_URL = `https://example.com/${"really-long-path-segment/".repeat(6)}?token=${"0123456789abcdef".repeat(8)}#${"L".repeat(40)}`;
+/** The "worst case" turn's answer: a long word, a bare URL, a wide table, a long code line and an image, each its own bubble or row. */
+const WORST_CASE_ANSWER = [
+  `A word with no breaks: ${WORST_WORD}`,
+  `A link with no spaces: ${WORST_URL} and \`inline/${WORST_WORD}/code\``,
+  `| Repository | Pull request | Status | Checks | Deploy | Note |\n| --- | --- | --- | --- | --- | --- |\n| handlemotion-enterprise-platform/an-extremely-long-repository-name | #123456 Give every chat a controlled content width | Open | 42 passed, 0 failed | production | ${WORST_WORD} |\n| octocat/hello-world | #1 Fix the flaky login test | Merged | 3 passed | preview | short |`,
+  `\`\`\`ts\nexport const url = "${WORST_URL}" // ${WORST_WORD}\n\`\`\``,
+  `A link card: [${WORST_WORD}](${WORST_URL} "dorks-link")`,
+  "![A wide picture](/favicon.png)",
+].join("\n\n---\n\n");
+/** The "worst case" answer for a prompt that asks for it, else `answer`. */
+const worstCaseOr = (prompt: string, answer: string) => (/\bworst case\b/i.test(prompt) ? WORST_CASE_ANSWER : answer);
 
 /**
  * Link cards as the Worker read them from these pages (GET /api/links); the mock serves them for the "links" turn. Their pictures are
@@ -801,6 +818,73 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     append(dorkId, { type: "tool_result", toolId, ok: true, preview: "Suggested the routine: the user sees a card with Add and Dismiss." });
   };
 
+  /**
+   * "worst case": every block a thread can show, each with data that would push it wider than the thread if it did not cap at the
+   * thread's width (styles.css, "The thread column"): long repo names and PR titles, 200-character words, URLs with no spaces, a
+   * wide table, a long code line. The answer itself is `WORST_CASE_ANSWER`.
+   */
+  const worstCase = (dorkId: string) => {
+    const repo = "handlemotion-enterprise-platform/an-extremely-long-repository-name-that-keeps-going";
+    const url = `https://github.com/${repo}/pull/123456`;
+    const ask = (name: string, input: Record<string, unknown>, preview = "") => {
+      const toolId = `tool-worst-${randomUUID().slice(0, 8)}`;
+      append(dorkId, { type: "tool_use", toolId, name, summary: [input.command, input.title, input.file_path].find((v) => typeof v === "string") ?? "", input });
+      append(dorkId, { type: "tool_result", toolId, ok: true, preview });
+    };
+    ask("Bash", { command: `curl -fsSL ${WORST_URL} | jq '.items[] | select(.name | test("${WORST_WORD}"))'` }, WORST_WORD);
+    ask("Edit", { file_path: `apps/web/src/components/${WORST_WORD}.tsx`, old_string: `const a = "${WORST_WORD}"\n`, new_string: `const a = "${WORST_URL}"\n` });
+    ask(CARD_TOOL, {
+      title: "Supercalifragilisticexpialidocious-and-then-some-more-letters-to-reach-eighty-ch",
+      text: `Merge #123456 now? ${WORST_WORD.slice(0, 120)} ${WORST_URL.slice(0, 150)}`,
+      actions: [
+        { label: "MergeEverythingRightNowWithoutWaitingOk", reply: "Yes, merge it" },
+        { label: "AnotherVeryLongButtonLabelThatHasNoSpace", reply: "Not now" },
+        { label: "OpenTheFullPullRequestOnGitHubDotComNow", url },
+      ],
+    });
+    ask(ARTIFACT_TOOL, { id: "worst-doc", title: WORST_WORD.slice(0, 120), kind: "doc", summary: WORST_WORD });
+    const merge = (title: string) => {
+      const requestId = `merge-${randomUUID().slice(0, 8)}`;
+      append(dorkId, { type: "merge_request", requestId, repo, number: 123456, url, title, sha: "3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39", note: WORST_WORD });
+      return requestId;
+    };
+    const failed = merge(WORST_WORD);
+    append(dorkId, { type: "merge_decision", requestId: failed, status: "failed", reason: `GitHub said: ${WORST_WORD}` });
+    const pending = merge(`Give every chat a controlled content width so nothing in the thread is wider than the thread itself: ${WORST_WORD}`);
+    mergeWaiting.set(pending, dorkId);
+    const at = Date.now();
+    append(dorkId, {
+      type: "ship",
+      ship: {
+        id: at,
+        repo,
+        number: 123456,
+        url,
+        title: WORST_WORD,
+        baseRef: "main",
+        sha: "3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39",
+        status: "failed",
+        startedAt: at - 90_000,
+        endedAt: at,
+        stages: [
+          { id: "run:1", kind: "workflow", name: WORST_WORD, state: "passed", detail: WORST_URL, url, startedAt: at - 90_000, endedAt: at - 30_000 },
+          { id: "dep:production", kind: "deployment", name: "Deploy to production", state: "passed", url, environmentUrl: `https://${"a".repeat(60)}.pages.dev`, startedAt: at - 30_000, endedAt: at },
+          { id: "verify", kind: "verify", name: "Verify on production", state: "failed", url, detail: `Opened ${WORST_URL} and it said ${WORST_WORD}`, startedAt: at - 20_000, endedAt: at },
+        ],
+      },
+    });
+    append(dorkId, { type: "local_request", requestId: `local-worst-${randomUUID().slice(0, 8)}`, kind: "run", command: `cat ${WORST_URL}`, cwd: `~/${WORST_WORD}`, reason: WORST_WORD });
+    const questionId = randomUUID();
+    append(dorkId, {
+      type: "tool_use",
+      toolId: questionId,
+      name: QUESTION_TOOL,
+      summary: "",
+      input: { questions: [{ question: `Which one? ${WORST_WORD}`, options: [{ label: WORST_WORD.slice(0, 90), description: WORST_URL.slice(0, 240) }, { label: "Neither" }] }] },
+    });
+    append(dorkId, { type: "tool_result", toolId: questionId, ok: true, preview: `Question card posted (reference ${questionId}).` });
+  };
+
   const askMerge = (dorkId: string) => {
     const requestId = `merge-${randomUUID().slice(0, 8)}`;
     const toolId = `tool-${requestId}`;
@@ -1039,13 +1123,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
    */
   /**
    * The cards a prompt's words call up: "question" posts a question card (ask_user), open until answered on the card whatever else is
-   * said; "merge" a merge request; "machine" a machine change; "remind me" or "every morning", to a dork, a suggested routine
+   * said; "merge" a merge request; "machine" a machine change; "worst case" every card with data too wide for the thread (worstCase); "remind me" or "every morning", to a dork, a suggested routine
    * (docs/automations.md). Returns whether it suggested a routine.
    */
   const scriptedCards = (dorkId: string, d: MockDork, prompt: string): boolean => {
     if (/\bquestion\b/i.test(prompt)) later(tick, () => askQuestion(dorkId));
     if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
     if (/\bmachine\b/i.test(prompt)) later(tick * 2, () => askMachine(dorkId));
+    if (/\bworst case\b/i.test(prompt)) later(tick * 2, () => worstCase(dorkId));
     // A routine's card comes after the dork's reply (runTurn), which points at it.
     return d.mode === "nerd" && /\b(remind me|every (morning|day))\b/i.test(prompt);
   };
@@ -1097,7 +1182,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     // "screenshot" or "image": the dork sends a picture, which is a message of its own between its texts.
     const picture = /\b(screenshot|image)\b/i.test(prompt);
     // "links": the answer shows its PR, docs and a private staging page as link cards (link_share), the last one unreadable.
-    const answer = mockLinksAnswer(prompt, () =>
+    const usual = mockLinksAnswer(prompt, () =>
       d.mode === "nerd" && !long
         ? picture
           ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
@@ -1112,6 +1197,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
           ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
           : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`,
     );
+    const answer = worstCaseOr(prompt, usual);
     const condensed = `The reconnect now waits for the bridge handshake before it flushes the queue, so messages sent during a pause are no longer lost.\n\n- Bridge tests pass, with a new one for two messages queued across a pause.\n- PR: [the change](https://github.com/octocat/hello-world/pull/1), CI running.\n- Want the backoff cap (30 s) lower, or the fix on local workers too?${shots}`;
     const progress = `progress-${randomUUID().slice(0, 8)}`;
     later(tick, () => {

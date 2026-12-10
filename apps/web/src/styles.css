@@ -52,6 +52,25 @@
   }
 }
 
+/* The thread column: nothing in a chat is wider than the chat. Its rows and each block of a message are at most the column's width
+   (cards bleed past it by `--card-bleed`, CARD_BLEED in ShipCard.tsx), so a block whose content would be wider (a no-wrap title, a
+   long word, a wide table) truncates, wraps or scrolls inside itself, never the thread. The rule sits on the column's own children,
+   whose width is definite: a block sized to its content (`items-start`, `w-fit`) would otherwise take the width of its widest line.
+   Text breaks anywhere it must; a code block or a table keeps its lines and scrolls sideways in its own frame. In the base layer, so
+   a block's own width utilities still win. */
+@layer base {
+  [data-slot='message-scroller-content'] {
+    overflow-wrap: anywhere;
+  }
+  [data-slot='message-scroller-content'] :is(table, pre) {
+    overflow-wrap: normal;
+  }
+  :is([data-slot='message-scroller-content'], [data-slot='message-scroller-item'], [data-slot='message'], [data-slot='message-content']) > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 /* The window and the page on it: solid, never glass, and nested. The frame (--app-shell) is the off white --app in light and the dark base in
    dark, and the page is a card on it: the raised solid --surface (white in light), with a hairline (--card-edge) and the card shadow.
    Nothing is see-through, and nothing shows the desktop behind the window. */
