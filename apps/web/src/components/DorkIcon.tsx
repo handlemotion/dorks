@@ -1,18 +1,11 @@
 import { useId } from 'react'
-import type { DorkState } from '@dorks/shared'
+import type { DorkState, FaceState } from '@dorks/shared'
+import { DORK_FACE_LABEL } from '@dorks/ui/dork-face'
 import { DORKS_MARK_PATH } from '@dorks/ui/logo'
 
-export type DorkIconState = 'working' | 'unread' | 'awake' | 'asleep' | 'attention' | 'asking' | 'error'
+export type DorkIconState = FaceState
 
-export const DORK_ICON_LABEL: Record<DorkIconState, string> = {
-  attention: 'Needs attention',
-  asking: 'Needs attention, still working',
-  working: 'Working…',
-  unread: 'Unread',
-  awake: 'Awake',
-  error: 'Error',
-  asleep: 'Asleep',
-}
+export const DORK_ICON_LABEL: Record<DorkIconState, string> = DORK_FACE_LABEL
 
 /** The fill for a state, one flat colour, never a gradient. Grey is the foreground colour (`tone`) at one opacity. */
 type Fill = { color: string; opacity?: number; tone: string }

@@ -432,7 +432,7 @@
 /* While the window is hidden or another app has focus (lib/inactive.ts), every looping animation holds still: a running one
    costs a rendering update each frame, and nobody is looking. One-shot enter and exit animations still finish. */
 :root[data-inactive]
-  :is(.animate-spin, .animate-pulse, .animate-ping, .animate-bounce, .status-shimmer, .dork-flap, .dork-face-orb, .dork-face-look, .dork-face-eye, [data-slot='trace-title'], [class*='_infinite']) {
+  :is(.animate-spin, .animate-pulse, .animate-ping, .animate-bounce, .status-shimmer, .dork-flap, .dork-face-orb, .dork-face-look, .dork-face-eye, .dork-loader-spin, .dork-loader-upright, [data-slot='trace-title'], [class*='_infinite']) {
   animation-play-state: paused !important;
 }
 

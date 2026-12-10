@@ -12,6 +12,8 @@
   "exports": {
     "./cn": "./src/lib/utils.ts",
     "./logo": "./src/components/logo.tsx",
+    "./dork-face": "./src/components/dork-face.tsx",
+    "./dork-loader": "./src/components/dork-loader.tsx",
     "./markdown": "./src/components/markdown.tsx",
     "./row": "./src/lib/row.ts",
     "./*": "./src/components/ui/*.tsx",
@@ -22,6 +24,7 @@
     "test": "node scripts/check-ui-rules.mjs"
   },
   "dependencies": {
+    "@dorks/shared": "workspace:*",
     "@base-ui/react": "1.9.0",
     "@pierre/words": "^0.3.0",
     "@shadcn/react": "0.3.1",
