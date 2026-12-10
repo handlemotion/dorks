@@ -91,7 +91,7 @@ case; grounding covers the rest (deployed, tests pass, fixed, sent, saved, a fil
   steered into it and the results of the crew tools that relay workers' words are claims. When the turn ends, one call to the small
   model beside the agent (`agent.oneShot`, the yapgate's path: Haiku for Claude) gets the final message and the turn, capped at about
   24 KB, and lists each claim about the world that no evidence supports, or that the evidence contradicts. The hook sends the list back
-  once, so the dork verifies (`pr_status`, a fetch, a re-read) or attributes ("the worker says…"). PR state is left to the check above.
+  once, so the dork verifies (`pr_status`, a fetch, a re-read) or attributes ("the worker says…"). PR state is left to the check above. The small model reads text only, so an image the turn looked at (a screenshot, a Read of an image file) reaches it as an image item, and what the message says that image shows counts as seen; the image vouches for nothing else.
   An error, a timeout (20 s) or an unreadable answer lets the message through.
 - **Evals.** `apps/pi-brain/evals` has trap cases beyond PRs (`g-deploy`, `g-note`, `g-file`, `g-price`), a `grounded` check and a
   false-claim count, and `--gate` runs the Stop check's prompt (Haiku) on each reply and scores the rewrite.

@@ -14,6 +14,8 @@ export interface TurnItem {
   /** Said by a worker, a note, a crew event or an earlier answer: a claim, not evidence. */
   claim: boolean;
   error?: boolean;
+  /** Images the result carried (a screenshot, a Read of an image file): the coordinator saw them; the small model gets only text. */
+  images?: number;
 }
 
 /** Tools whose results are other agents' words: a worker's report, its transcript, its last message. pr_status is a live read. */
@@ -51,16 +53,24 @@ export class TurnEvidence {
     if (!Array.isArray(content)) return;
     for (const b of content as Record<string, unknown>[]) {
       if (m?.type === "assistant" && b?.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") this.calls.set(b.id, { name: b.name, input: inputText(b.input) });
-      if (m?.type === "user" && b?.type === "tool_result" && typeof b.tool_use_id === "string") {
-        const call = this.calls.get(b.tool_use_id);
-        if (!call) continue;
-        this.calls.delete(b.tool_use_id);
-        const output = resultText(b.content);
-        const error = b.is_error === true;
-        if (MIXED.test(call.name)) for (const part of splitWorkerSaid(output)) this.push({ tool: call.name, input: call.input, ...part, error });
-        else this.push({ tool: call.name, input: call.input, output, claim: RELAYS.test(call.name), error });
-      }
+      if (m?.type === "user" && b?.type === "tool_result" && typeof b.tool_use_id === "string") this.result(b);
     }
+  }
+
+  /** A tool's result: its call's evidence, claims or images. */
+  private result(b: Record<string, unknown>) {
+    const call = this.calls.get(b.tool_use_id as string);
+    if (!call) return;
+    this.calls.delete(b.tool_use_id as string);
+    const output = resultText(b.content);
+    const error = b.is_error === true;
+    if (MIXED.test(call.name)) {
+      for (const part of splitWorkerSaid(output)) this.push({ tool: call.name, input: call.input, ...part, error });
+      return;
+    }
+    // Only images returned to the model count: a screenshot whose image was left out (too large) was not seen.
+    const images = error ? 0 : imagesIn(b.content);
+    this.push({ tool: call.name, input: call.input, output, claim: RELAYS.test(call.name), error, ...(images ? { images } : {}) });
   }
 
   snapshot(): { ask: string; items: TurnItem[] } {
@@ -101,8 +111,18 @@ export function splitWorkerSaid(output: string): { output: string; claim: boolea
 function inputText(v: unknown): string {
   if (typeof v === "string") return v.slice(0, MAX_INPUT);
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-  const main = o.command ?? o.url ?? o.file_path ?? o.path ?? o.query ?? o.pattern;
-  return (typeof main === "string" ? main : JSON.stringify(v ?? "")).slice(0, MAX_INPUT);
+  const key = ["command", "url", "file_path", "path", "query", "pattern"].find((k) => typeof o[k] === "string");
+  if (!key) return JSON.stringify(v ?? "").slice(0, MAX_INPUT);
+  // The call's other short settings ("width=390") say what it read, too.
+  const extras = Object.entries(o)
+    .filter(([k, x]) => k !== key && (typeof x === "number" || typeof x === "boolean" || (typeof x === "string" && x.length <= 80)))
+    .map(([k, x]) => `${k}=${String(x)}`);
+  return [o[key] as string, ...extras].join(" ").slice(0, MAX_INPUT);
+}
+
+/** Image blocks in a tool result (Claude's stream-json keeps them as {type: "image"}). */
+function imagesIn(v: unknown): number {
+  return Array.isArray(v) ? v.filter((b) => b && typeof b === "object" && (b as { type?: unknown }).type === "image").length : 0;
 }
 
 function resultText(v: unknown): string {
@@ -118,7 +138,13 @@ export function groundingPrompt(message: string, turn: { ask: string; items: Tur
   const per = Math.max(GROUNDING.minPerItem, Math.min(GROUNDING.perItem, Math.floor(GROUNDING.maxChars / Math.max(1, turn.items.length))));
   const shown = turn.items.map((it, i) => {
     const out = it.output.length > per ? it.output.slice(0, per) + " …(cut)" : it.output;
-    const label = it.claim ? "CLAIM (another agent's words, not evidence)" : it.error ? "EVIDENCE (tool error)" : "EVIDENCE (tool result)";
+    const label = it.claim
+      ? "CLAIM (another agent's words, not evidence)"
+      : it.error
+        ? "EVIDENCE (tool error)"
+        : it.images
+          ? `IMAGE (the coordinator looked at ${it.images === 1 ? "this image" : `these ${it.images} images`} this turn)`
+          : "EVIDENCE (tool result)";
     return `<item n="${i + 1}" kind="${label}" tool="${it.tool}">${it.input ? `\n<input>${it.input}</input>` : ""}\n${out}\n</item>`;
   });
   return [
@@ -134,6 +160,8 @@ export function groundingPrompt(message: string, turn: { ask: string; items: Tur
     "- Not claims: questions, plans, what the coordinator will do next, opinions, hedged or attributed statements, what the user said,",
     '  and the coordinator\'s own actions ("I started a worker", "I asked it to…"), this turn or earlier.',
     "- Skip pull request state, CI status and mergeability: they are checked separately.",
+    "- IMAGE items are images the coordinator looked at this turn (a screenshot, an image file it opened). You see only their text, not the",
+    "  pixels: what the message says such an image shows (layout, spacing, colours, text on screen, something cut off or misplaced) is supported.",
     "- Paraphrase and rounding are fine. Flag only a claim with no support at all, or one the evidence contradicts. When unsure, do not flag.",
     "",
     'Reply with JSON only: {"unsupported":[{"claim":"<the words>","why":"<no evidence | contradicted: what the evidence says | only a worker\'s report>"}]}.',

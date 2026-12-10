@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "eval": "node evals/run.ts",
-    "eval:live": "doppler run -p dorks -c dev_live -- node evals/run.ts"
+    "eval:live": "doppler run -p dorks -c dev_live -- node evals/run.ts",
+    "eval:grounding": "doppler run -p dorks -c dev_live -- node evals/grounding.ts"
   },
   "dependencies": {
     "@dorks/shared": "workspace:*",
