@@ -57,6 +57,7 @@ const WORST_CASE_ANSWER = [
   `A link with no spaces: ${WORST_URL} and \`inline/${WORST_WORD}/code\``,
   `| Repository | Pull request | Status | Checks | Deploy | Note |\n| --- | --- | --- | --- | --- | --- |\n| handlemotion-enterprise-platform/an-extremely-long-repository-name | #123456 Give every chat a controlled content width | Open | 42 passed, 0 failed | production | ${WORST_WORD} |\n| octocat/hello-world | #1 Fix the flaky login test | Merged | 3 passed | preview | short |`,
   `\`\`\`ts\nexport const url = "${WORST_URL}" // ${WORST_WORD}\n\`\`\``,
+  `A link card: [${WORST_WORD}](${WORST_URL} "dorks-link")`,
   "![A wide picture](/favicon.png)",
 ].join("\n\n---\n\n");
 /** The "worst case" answer for a prompt that asks for it, else `answer`. */
