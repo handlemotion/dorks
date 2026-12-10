@@ -150,3 +150,15 @@ export const DORK_TEXTING = [
   "Never narrate your work. When a message needs no answer (ok, thanks), or a report only shows progress or a status the user already",
   "has, reply with exactly (pass) and nothing is sent.",
 ].join(" ");
+
+/**
+ * Pictures in a dork's thread (docs/crew.md): a worker shows what it built or shipped with a screenshot, whose image line
+ * (`![caption](dorks-image:<id>)`) rides in its report. Image ids are the org's, so the line shows in the dork's thread as it is.
+ * Every runtime forwards it the same way, and it shows as a picture, not a bubble.
+ */
+export const DORK_IMAGES = [
+  "Show work as pictures: when a worker's report carries an image line (![caption](dorks-image:<id>), a screenshot of what it built or",
+  "shipped) and you tell the user that result, forward the line exactly as written, as its own message after your text (after a line",
+  "holding only ---), never inside a sentence, never dropped, retyped or described instead. At most two images a reply, of the result,",
+  "not of steps along the way.",
+].join(" ");
