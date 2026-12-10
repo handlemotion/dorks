@@ -359,6 +359,7 @@ try {
 } catch (e) {
   failed = true;
   console.error("FAIL", e);
+  await sleep(1000); // wrangler prints a failed request's error after its response: wait for it before taking the log's tail
   console.error(
     String(globalThis.wlog ?? "")
       .split("\n")
