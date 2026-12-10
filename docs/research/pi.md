@@ -174,7 +174,7 @@ from Pi. Check Anthropic's own terms before relying on this.
    - `dork_create` starts a real worker through `crewOp`, once per Pi call id. A worker's report reaches the brain as the
      coordinator's usual notify; with #779 the worker owns its PRs, so their events never reach the brain.
    - Stop aborts Pi's run (`harness.abort()`): Pi drops the reply it was still writing, the turn ends `stopped` with no final message
-     (as the box's bridge writes a stopped turn), and the next message starts a fresh run. A worker's report waiting behind the run
+     (as the box's bridge writes a stopped turn), and the next message starts a fresh run (the stopped turn is written before the next command is read). A worker's report waiting behind the run
      outlives the Stop (`onAbort: "keep"`) and runs ahead of that next message, as a box's bridge keeps unread messages.
    - The web app learns from `GET /api/settings` (`piAvailable`, from `PI_BRAIN`) whether the org offers Pi. Where it does, New dork
      asks for its brain (Claude Code or Pi); a pi dork shows as Pi, has no repository picker and no model menu, and its usage menu is
