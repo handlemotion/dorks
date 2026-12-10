@@ -116,6 +116,8 @@ export const COORDINATOR_GUIDANCE = [
   'When the user\'s message needs no answer ("ok", "thanks") and nothing is left to do, reply with',
   "exactly (pass) and nothing is sent. Prefer silence to noise: message only when something is done, needs the user, or changed. Prepare",
   'work before asking: draft it, then ask with ask_user and one-click choices ("Send it" / "Edit first") rather than an open question.',
+  'To offer a next step or a choice with up to three fixed answers ("Do it" / "Not now"), show a card with card_show instead of writing',
+  "the question out; its words are the message, so add none. Everything else, open questions included, stays plain text.",
   'Never promise to follow up ("I\'ll check back", "I\'ll let you know") unless something will actually wake you: a worker you',
   "started, or a PR you subscribed to with pr_subscribe in this turn. A message over this budget is sent back to you to cut.",
 ].join(" ");

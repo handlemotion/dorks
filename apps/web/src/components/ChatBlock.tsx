@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { SILENT_REPLY as SILENT, splitChatMentions, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
+import { CARD_TOOL, SILENT_REPLY as SILENT, splitChatMentions, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -31,6 +31,7 @@ import { MergeRequestCard } from './MergeRequest'
 import { InputRequestCard } from './InputRequest'
 import { VaultRequestCard } from './VaultRequest'
 import { QuestionCard, SendQuestionReply } from './QuestionCard'
+import { CardNextMessage, DorkCard, SendCardReply } from './DorkCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
@@ -1094,6 +1095,8 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
       </ThreadNote>
     )
   if (block.kind === 'tool' && isPreviewShow(block.name) && block.status === 'ok') return <PreviewCard key={`${block.id}:preview`} input={block.input} />
+  // A card the dork showed (`card_show`), drawn from the call itself; a call the bridge refused showed nothing.
+  if (block.kind === 'tool' && block.name === CARD_TOOL && block.status !== 'error') return <DorkCard key={block.id} block={block} />
   return undefined
 }
 
@@ -1106,6 +1109,7 @@ const DorkTurn = memo(
   function DorkTurn({
     id,
     blocks,
+    nextMessage,
     faceless,
     onOpenSteps,
   }: {
@@ -1126,7 +1130,10 @@ const DorkTurn = memo(
       <MessageScrollerItem messageId={id} className="-mt-7 pt-7 pl-(--thread-rail)">
         <AnsweredMorph waiting={waiting}>
           <Message {...{ [REPLY_SOURCE]: '' }}>
-            <MessageContent className="items-start gap-1.5">{items}</MessageContent>
+            {/* The owner's next message, for a card in this turn to read the action taken from (a crew note is not the owner's). */}
+            <CardNextMessage.Provider value={nextMessage && !('peer' in nextMessage) && !nextMessage.from ? nextMessage.text : undefined}>
+              <MessageContent className="items-start gap-1.5">{items}</MessageContent>
+            </CardNextMessage.Provider>
           </Message>
         </AnsweredMorph>
       </MessageScrollerItem>
@@ -1436,6 +1443,7 @@ export function ChatMessages({
   onReply: replyHandler,
   onReplySend: sendHandler,
   onQuestionReply: questionHandler,
+  onCardReply: cardHandler,
   agent,
   onOpenSteps: openSteps,
   look = 'transcript',
@@ -1459,6 +1467,8 @@ export function ChatMessages({
   onReply?: ReplyHandlers['onReply']
   onReplySend?: ReplyHandlers['onSend']
   onQuestionReply?: (response: QuestionSubmission) => Promise<void>
+  /** Sends a dork card's tapped reply as the owner's message (`DorkCard`). */
+  onCardReply?: (text: string) => Promise<unknown>
   /** The agent's name, for "Reply to Claude". */
   agent?: string
   /** Opens Progress on these tool calls (a tool line was clicked). Without it the lines are plain text. */
@@ -1468,6 +1478,7 @@ export function ChatMessages({
   const onReply = useStableHandler(replyHandler)
   const onReplySend = useStableHandler(sendHandler)
   const onQuestionReply = useStableHandler(questionHandler)
+  const onCardReply = useStableHandler(cardHandler)
   const onOpenSteps = useStableHandler(openSteps)
   // The transcript changes far less often than this renders (the composer, the status clock): walk it only when it changed.
   const { blocks, refs } = useMemo(() => resolveSharedImages(raw, imageUrl), [raw, imageUrl])
@@ -1517,13 +1528,15 @@ export function ChatMessages({
       <ThreadAvatarContext.Provider value={avatar}>
         <ReplyContext.Provider value={reply}>
           <SendQuestionReply.Provider value={onQuestionReply}>
-            <TaskSnapshots.Provider value={snapshots}>
-              <LatestVerification.Provider value={latestRun}>
-                <ImageLightbox images={images} label="Images in this chat">
-                  {messages}
-                </ImageLightbox>
-              </LatestVerification.Provider>
-            </TaskSnapshots.Provider>
+            <SendCardReply.Provider value={onCardReply}>
+              <TaskSnapshots.Provider value={snapshots}>
+                <LatestVerification.Provider value={latestRun}>
+                  <ImageLightbox images={images} label="Images in this chat">
+                    {messages}
+                  </ImageLightbox>
+                </LatestVerification.Provider>
+              </TaskSnapshots.Provider>
+            </SendCardReply.Provider>
           </SendQuestionReply.Provider>
           <SelectionReply />
         </ReplyContext.Provider>

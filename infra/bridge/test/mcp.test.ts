@@ -99,6 +99,42 @@ describe("MCP protocol", () => {
 });
 
 describe("MCP tools", () => {
+  const card = {
+    title: "Nightly build",
+    text: "It is green again. Drop the Node 22 pin from the release workflow too?",
+    actions: [
+      { label: "Do it", reply: "Yes, drop it" },
+      { label: "Not now", reply: "Not now" },
+    ],
+  };
+  const listed = async (s: McpServer) => ((await s.handle(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }))) as any).result.tools.map((t: { name: string }) => t.name) as string[];
+
+  it("card_show is a dork's alone: listed and callable only for a coordinator", async () => {
+    const worker = await fakeBridge({ "crew.role": () => ({ role: "worker" }) });
+    const ws = new McpServer(worker.env);
+    expect(await listed(ws)).not.toContain("card_show");
+    expect(await listed(ws)).toContain("ask_user");
+    expect(text(await call(ws, "card_show", card))).toBe('Unknown tool "card_show".');
+    const dork = await fakeBridge({ "crew.role": () => ({ role: "coordinator" }) });
+    const ds = new McpServer(dork.env);
+    const tools = ((await ds.handle(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }))) as any).result.tools;
+    const shown = tools.find((t: { name: string }) => t.name === "card_show");
+    expect(shown.inputSchema.required).toEqual(["title", "text", "actions"]);
+    expect(shown.roles).toBeUndefined();
+  });
+
+  it("card_show stores nothing, says what a tap sends back, and refuses a malformed card", async () => {
+    const b = await fakeBridge({ "crew.role": () => ({ role: "coordinator" }) });
+    const s = new McpServer(b.env);
+    const ok = await call(s, "card_show", card);
+    expect(ok.result.isError).toBe(false);
+    expect(text(ok)).toContain('exactly one of "Yes, drop it", "Not now"');
+    expect(b.calls.filter((c) => c.method !== "crew.role")).toEqual([]);
+    const bad = await call(s, "card_show", { ...card, actions: [] });
+    expect(bad.result.isError).toBe(true);
+    expect(text(bad)).toMatch(/^The card was not shown: actions: /);
+  });
+
   it("job_list marks the jobs the owner set up as read-only", async () => {
     const line = { enabled: true, triggers: [], when: "every day at 09:00 (UTC)", instructions: "Look.", nextRunAt: null };
     const jobs = [

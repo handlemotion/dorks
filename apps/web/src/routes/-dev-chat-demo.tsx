@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { draftChangesOf, type Block } from '@dorks/shared'
+import { CARD_TOOL, draftChangesOf, type Block } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
@@ -720,6 +720,23 @@ const messageBlocks: Block[] = [
   { kind: 'crew', id: 'mc1', direction: 'in', peer: { id: 'api-dork', title: 'api' }, note: true, text: 'Heads up: the nightly job also builds the invoices service.', at: Date.now() - 20.5 * 60_000 },
   { kind: 'assistant', id: 'ma1', text: 'Done: both workflows run on Node 24 now.', streaming: false, final: true, at: Date.now() - 20 * 60_000 },
   {
+    kind: 'tool',
+    id: 'mk0',
+    name: CARD_TOOL,
+    summary: '',
+    status: 'ok',
+    at: Date.now() - 20 * 60_000,
+    input: {
+      title: 'Cache the toolchain',
+      text: 'The nightly job spends four minutes installing Node. I can cache it, which should cut that to seconds.',
+      actions: [
+        { label: 'Do it', reply: 'Yes, cache it' },
+        { label: 'Not now', reply: 'Not now' },
+      ],
+    },
+  },
+  { kind: 'user', id: 'mk0r', text: 'Yes, cache it', at: Date.now() - 19 * 60_000 },
+  {
     kind: 'user',
     id: 'm3',
     text: 'Please write up what changed for the team, including why Node 22 was pinned in the first place, what else depends on it, and what we should watch for over the next few nightly runs.',
@@ -741,6 +758,23 @@ const messageBlocks: Block[] = [
     streaming: false,
     final: true,
     at: Date.now() - 4 * 60_000,
+  },
+  {
+    kind: 'tool',
+    id: 'mk1',
+    name: CARD_TOOL,
+    summary: '',
+    status: 'ok',
+    at: Date.now() - 4 * 60_000,
+    input: {
+      title: 'Watch the nightly runs',
+      text: 'I can check the next three nightly runs each morning and only message you if one fails or gets slower.',
+      actions: [
+        { label: 'Set it up', reply: 'Yes, watch the next three nightly runs' },
+        { label: 'Not now', reply: 'Not now' },
+        { label: 'Open runs', url: 'https://github.com/acme/demo/actions' },
+      ],
+    },
   },
 ]
 
@@ -873,6 +907,7 @@ export function Demo() {
                             if (draft) setText((t) => (t.trim() ? `${t}\n\n${draft}` : draft))
                           }}
                           onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
+                          onCardReply={async (reply) => send(reply)}
                         />
                       </ShownPreviews.Provider>
                       {messages ? (

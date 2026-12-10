@@ -9,6 +9,7 @@ import {
   MAX_JOB_WAKES_PER_DAY,
   MAX_JOBS_PER_DORK,
   MAX_WAIT_SECONDS,
+  cardRequest,
   questionRequest,
   renderCrew,
   type BuildVerification,
@@ -73,6 +74,8 @@ interface Tool {
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
   annotations: { readOnlyHint: boolean; idempotentHint: boolean; destructiveHint: boolean; openWorldHint: boolean };
   run: (args: Record<string, unknown>, sock: string) => Promise<string | Content[]>;
+  /** Listed only for these crew roles (a tool whose result shows only in a dork's message thread); every session when absent. */
+  roles?: CrewRole[];
 }
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -124,6 +127,31 @@ const TOOLS: Tool[] = [
     async run(args, sock) {
       const { id } = await rpcCall<{ id: string }>(sock, "question.ask", args);
       return `Question card posted (reference ${id}). Answers arrive only as a question_responded event; the card stays open until then. A chat message the user sends meanwhile is not an answer to the card unless it says so: don't treat the questions as answered or skipped. If you need the answers to proceed, end this turn and wait. The card already shows the questions. A skipped answer gives no consent or direction.`;
+    },
+  },
+  {
+    name: "card_show",
+    title: "Show a card",
+    description:
+      "Show a card in your thread: a title, one or two sentences and one to three buttons, for an offer of a next step or a choice with fixed answers. " +
+      "Tapping a button sends its `reply` to you as the user's next message, word for word; a link button opens its `url` instead. " +
+      "The card shows the words, so do not repeat them in a message. Ask open questions, and anything with more than three answers, in plain text.",
+    inputSchema: {
+      type: "object",
+      properties: cardRequest.toJSONSchema({ io: "input" }).properties!,
+      required: ["title", "text", "actions"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    roles: ["coordinator"],
+    async run(args) {
+      // Nothing to store: the thread draws the card from this call, and a tap is an ordinary message.
+      const card = cardRequest.safeParse(args);
+      if (!card.success) throw new ToolError(`The card was not shown: ${card.error.issues.map((i) => `${i.path.join(".") || "card"}: ${i.message}`).join("; ")}.`);
+      const replies = card.data.actions.flatMap((a) => ("reply" in a ? [`"${a.reply}"`] : []));
+      return replies.length
+        ? `Card shown. A tap arrives as the user's next message, exactly one of ${replies.join(", ")}; they may also just write. If you need their answer to go on, end this turn and wait.`
+        : "Card shown.";
     },
   },
   {
@@ -1698,6 +1726,7 @@ function renderJobs(r: JobResult): string {
 }
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
+const listedFor = (t: Tool, role: CrewRole | null) => !t.roles || (role !== null && t.roles.includes(role));
 
 type Crew = { role: CrewRole | null };
 
@@ -1846,7 +1875,7 @@ export class McpServer {
         return { result: {} };
       case "tools/list": {
         const { role } = await this.crewInfo();
-        return { result: { tools: [...TOOLS.map(({ run: _run, ...t }) => t), ...crewTools(role)] }, cache: true };
+        return { result: { tools: [...TOOLS.filter((t) => listedFor(t, role)).map(({ run: _run, roles: _roles, ...t }) => t), ...crewTools(role)] }, cache: true };
       }
       case "tools/call":
         return { result: await this.call(params.name, params.arguments) };
@@ -1875,7 +1904,8 @@ export class McpServer {
   private async call(name: unknown, args: unknown) {
     const { role } = await this.crewInfo();
     const crew = typeof name === "string" && crewTools(role).some((t) => t.name === name);
-    const tool = typeof name === "string" ? byName.get(name) : undefined;
+    const listed = typeof name === "string" ? byName.get(name) : undefined;
+    const tool = listed && listedFor(listed, role) ? listed : undefined;
     const result = (out: string | Content[], isError = false) => ({ content: typeof out === "string" ? [{ type: "text", text: out }] : out, isError });
     if (!tool && !crew) return result(`Unknown tool "${String(name)}".`, true);
     const sock = socketOf(this.env);

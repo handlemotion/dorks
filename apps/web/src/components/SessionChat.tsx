@@ -554,7 +554,7 @@ export function SessionChat({
                         onOpenSteps={onOpenSteps}
                         onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
                         onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                        onQuestionReply={canReply ? answerQuestion : undefined}
+                        {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
                       />
                     </OpenSession.Provider>
                   </PauseAnswerFollow.Provider>
