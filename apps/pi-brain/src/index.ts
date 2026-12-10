@@ -47,7 +47,16 @@ const BRAIN_PROMPT = [
  * SDK credit, so keep runs few.
  */
 type BrainVars = { ANTHROPIC_API_KEY?: string; ANTHROPIC_OAUTH_TOKEN?: string; CLAUDE_CODE_OAUTH_TOKEN?: string; BRAIN_MODEL?: string };
-const anthropicCredential = (v: BrainVars) => v.ANTHROPIC_API_KEY || v.ANTHROPIC_OAUTH_TOKEN || v.CLAUDE_CODE_OAUTH_TOKEN;
+/**
+ * The one Anthropic credential the brain uses, in this order: an API key (billed to the API account), then a subscription token. Only
+ * this one is offered to pi-ai, which on its own would prefer an OAuth token to a key and could move a keyed Worker onto the plan's credit.
+ */
+function anthropicCredential(v: BrainVars): { name: "ANTHROPIC_API_KEY" | "ANTHROPIC_OAUTH_TOKEN"; value: string; source: string } | null {
+  if (v.ANTHROPIC_API_KEY) return { name: "ANTHROPIC_API_KEY", value: v.ANTHROPIC_API_KEY, source: "ANTHROPIC_API_KEY" };
+  if (v.ANTHROPIC_OAUTH_TOKEN) return { name: "ANTHROPIC_OAUTH_TOKEN", value: v.ANTHROPIC_OAUTH_TOKEN, source: "ANTHROPIC_OAUTH_TOKEN" };
+  if (v.CLAUDE_CODE_OAUTH_TOKEN) return { name: "ANTHROPIC_OAUTH_TOKEN", value: v.CLAUDE_CODE_OAUTH_TOKEN, source: "CLAUDE_CODE_OAUTH_TOKEN" };
+  return null;
+}
 const DEFAULT_MODEL = "claude-haiku-5-5";
 
 /** What the scripted model does next, read from the transcript the way a model would. */
@@ -104,7 +113,8 @@ export class DorkBrain extends DurableObject<Env> {
   readonly registry = createRegistry();
 
   readonly vars = this.env as unknown as BrainVars;
-  readonly model = anthropicCredential(this.vars) ? { provider: "anthropic", id: this.vars.BRAIN_MODEL || DEFAULT_MODEL } : { provider: "spike", id: "scripted-brain" };
+  readonly credential = anthropicCredential(this.vars);
+  readonly model = this.credential ? { provider: "anthropic", id: this.vars.BRAIN_MODEL || DEFAULT_MODEL } : { provider: "spike", id: "scripted-brain" };
 
   readonly harness = new PiHarness({
     harness: ({ storage, context, instrument }) => Harness.open(storage, instrument({ models: this.models(), registry: this.registry }), context),
@@ -121,9 +131,8 @@ export class DorkBrain extends DurableObject<Env> {
       models.setProvider(this.faux.provider);
       return models;
     }
-    const vars = this.vars as Record<string, string | undefined>;
-    // A subscription token from Claude Code's variable is offered under pi-ai's name for one.
-    const env = async (name: string) => vars[name] ?? (name === "ANTHROPIC_OAUTH_TOKEN" ? vars.CLAUDE_CODE_OAUTH_TOKEN : undefined);
+    const credential = this.credential;
+    const env = async (name: string) => (credential && name === credential.name ? credential.value : undefined);
     const models = createModels({ authContext: { env, fileExists: async () => false } });
     models.setProvider(anthropicProvider());
     return models;
@@ -200,7 +209,7 @@ export class DorkBrain extends DurableObject<Env> {
   async state() {
     const transcript = await this.harness.messages();
     return {
-      model: this.model,
+      model: { ...this.model, credential: this.credential?.source ?? null },
       chat: chatOf(transcript),
       workers: this.ctx.storage.sql.exec<Worker>("SELECT * FROM workers ORDER BY at").toArray(),
       ops: await this.ops(),
