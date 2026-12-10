@@ -470,6 +470,8 @@ export async function shipOp(env: RuntimeEnv, s: SessionRow, args: Record<string
   if (typeof args.ok !== "boolean" || typeof args.note !== "string" || !args.note.trim()) throw new ShipError(400, "invalid", "`ok` and a non-empty `note` are required");
   const ok = args.ok;
   const note = args.note;
+  // The agent's screenshot of the live page (the bridge shared it first): an image id of this org, shown on the card under the note.
+  const image = typeof args.image === "string" && /^[0-9a-f]{32}$/.test(args.image) ? args.image : undefined;
   const pr = typeof args.repo === "string" && typeof args.number === "number" ? { repo: args.repo.toLowerCase(), number: args.number } : null;
   const { results } = await env.DB.prepare("select * from runtime_ships where session_id = ? order by id desc").bind(s.id).all<Row>();
   const waiting = results.map(shipOf).filter((x) => x.agent?.verify?.state === "pending");
@@ -484,7 +486,7 @@ export async function shipOp(env: RuntimeEnv, s: SessionRow, args: Record<string
       pr ? pr.repo + "#" + pr.number + " is not waiting for a check." : "No merged PR of this worker is waiting for verification: ship_verify answers a `deployed` notification.",
     );
   const now = Date.now();
-  const verify = { ...ship.agent.verify, state: ok ? ("passed" as const) : ("failed" as const), note: note.trim().slice(0, 300), at: now };
+  const verify = { ...ship.agent.verify, state: ok ? ("passed" as const) : ("failed" as const), note: note.trim().slice(0, 300), ...(image ? { image } : {}), at: now };
   const agent = { ...ship.agent, verify };
   const stages = [...ship.stages.filter((x) => x.kind !== "verify"), verifyStage(verify, agent.deployedAt ?? now)];
   const d = decide(ship.startedAt, stages, ship.poll?.doneAt, now);
@@ -493,7 +495,7 @@ export async function shipOp(env: RuntimeEnv, s: SessionRow, args: Record<string
     throw new ShipError(409, "conflict", "The ship changed while recording your check: call ship_verify again.");
   return {
     text: ok
-      ? "Recorded: #" + ship.number + " verified on " + verify.env + ". The ship card shows your note."
+      ? "Recorded: #" + ship.number + " verified on " + verify.env + ". The ship card shows your note" + (image ? " and the screenshot." : ".")
       : "Recorded: #" +
         ship.number +
         " failed verification on " +

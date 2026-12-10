@@ -369,7 +369,7 @@ const TOOLS: Tool[] = [
     description:
       "Answer a `deployed` notification: after one of your merged PRs went live, you opened the live URL and exercised exactly what the PR " +
       "changed. Report `ok` (it works there) or not, with a one or two sentence `note` of what you checked and saw. The user sees it on the " +
-      "PR's ship card. Pass the live page you checked as `url`: it is screenshotted and shared, and the result carries its image line for " +
+      "PR's ship card. Pass the live page you checked as `url`: it is screenshotted, shown on the ship card and shared, and the result carries its image line for " +
       "your final answer, so the user sees what shipped. A page behind a login renders logged out in a fresh browser: capture it yourself " +
       "while signed in (e.g. Playwright, deviceScaleFactor 2) and pass that file as `path` instead. When it does not work, also open a " +
       "fix-forward PR (or a revert PR); never deploy or roll back yourself.",
@@ -398,11 +398,12 @@ const TOOLS: Tool[] = [
       if (args.url !== undefined && args.path !== undefined) throw new ToolError("Give `url` or `path`, not both.");
       if (args.path !== undefined && (typeof args.path !== "string" || !args.path.trim())) throw new ToolError("`path` must be an image file.");
       const ref = prArg(args);
-      const r = await rpcCall<{ text: string }>(sock, "ship", { action: "verify", ...ref, ok: args.ok, note: args.note });
       const source = typeof args.url === "string" ? { url: args.url } : typeof args.path === "string" ? { path: args.path } : null;
-      if (!source) return r.text;
-      // The check is recorded either way; a page that cannot be captured only costs the picture.
-      const shot = await liveShot(source, sock).catch((e: Error) => e);
+      // The picture first, so the ship card shows it beside the note; a page that cannot be captured only costs the picture.
+      const shot = source ? await liveShot(source, sock).catch((e: Error) => e) : null;
+      const image = shot && !(shot instanceof Error) ? { image: shot.id } : {};
+      const r = await rpcCall<{ text: string }>(sock, "ship", { action: "verify", ...ref, ok: args.ok, note: args.note, ...image });
+      if (!shot) return r.text;
       if (shot instanceof Error) return `${r.text}\n\nThe live page's screenshot could not be shared (${shot.message}); share one with screenshot_share if it shows the change.`;
       const content: Content[] = [{ type: "text", text: `${r.text}\n\nThe live page, shared. Put this line in your final answer so the user sees what shipped:\n\n${shot.line}` }];
       if (shot.bytes.length <= 3.5 * 1048576) content.push({ type: "image", data: shot.bytes.toString("base64"), mimeType: shot.mime });
@@ -1712,7 +1713,7 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]"]);
  * ship_verify's picture of the live page: rendered from its `url` in a fresh (signed-out) Chrome, or a file the agent captured itself
  * (a page behind a login); shared, with the image line that shows it.
  */
-async function liveShot(src: { url: string } | { path: string }, sock: string): Promise<{ line: string; bytes: Buffer; mime: string }> {
+async function liveShot(src: { url: string } | { path: string }, sock: string): Promise<{ id: string; line: string; bytes: Buffer; mime: string }> {
   const bytes = "url" in src ? await renderPage(src.url, {}) : await readFreshImage(src.path);
   const mime = sniff(bytes);
   if (!mime) throw new ToolError("url" in src ? "Chrome did not return an image" : "that is not a PNG, JPEG, WebP or GIF image");
@@ -1720,7 +1721,7 @@ async function liveShot(src: { url: string } | { path: string }, sock: string): 
   const u = "url" in src ? new URL(src.url) : null;
   const caption = (u ? `Live: ${u.host}${u.pathname === "/" ? "" : u.pathname}` : "Live: what shipped").replace(/[[\]\n]/g, " ");
   const shared = await rpcCall<{ id: string }>(sock, "image.share", { data: bytes.toString("base64"), caption });
-  return { line: `![${caption}](dorks-image:${shared.id})`, bytes, mime };
+  return { id: shared.id, line: `![${caption}](dorks-image:${shared.id})`, bytes, mime };
 }
 
 /** A page on this box that screenshot_share renders: its port, the service that serves it, and what had to start. */

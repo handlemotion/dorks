@@ -296,7 +296,8 @@ export function decide(startedAt: number, stages: ShipStage[], doneAt: number | 
 export interface ShipAgent {
   deployedAt?: number;
   failedAt?: number;
-  verify?: { state: "pending" | "passed" | "failed" | "skipped"; env: string; url: string; note?: string; at?: number };
+  /** `image`: the agent's screenshot of the live page (ship_verify), a dorks-image id. */
+  verify?: { state: "pending" | "passed" | "failed" | "skipped"; env: string; url: string; note?: string; image?: string; at?: number };
 }
 
 export const verifyStage = (v: NonNullable<ShipAgent["verify"]>, since: number): ShipStage => ({
@@ -306,6 +307,7 @@ export const verifyStage = (v: NonNullable<ShipAgent["verify"]>, since: number):
   state: v.state,
   url: v.url,
   ...(v.note ? { detail: v.note } : v.state === "pending" ? { detail: "The agent is checking the change" } : {}),
+  ...(v.image ? { image: v.image } : {}),
   startedAt: since,
   ...(v.at !== undefined ? { endedAt: v.at } : {}),
 });

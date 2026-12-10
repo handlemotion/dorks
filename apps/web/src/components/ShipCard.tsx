@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CircleCheckIcon, CircleDashedIcon, CircleIcon, CircleMinusIcon, CircleXIcon, ExternalLinkIcon, LoaderCircleIcon, RocketIcon } from 'lucide-react'
 import type { Block, ShipStage, ShipStageState, ShipView } from '@dorks/shared'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
@@ -62,10 +62,16 @@ function lastEnd(stages: ShipStage[], fallback: number) {
 
 const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
-/** A ship in the thread, where its PR merged: its card, or one line when the merge started nothing. */
-export function ShipCard({ block }: { block: ShipBlock }) {
+/** Draws a verify stage's screenshot of the live page (its `image`, resolved to a URL); the thread passes its own openable image. */
+type Shot = (stage: ShipStage & { image: string }) => ReactNode
+
+/**
+ * A ship in the thread, where its PR merged: its card, or one line when the merge started nothing. `shot`: how to draw the agent's
+ * screenshot of the live page under its note (ship_verify); without it the card shows none.
+ */
+export function ShipCard({ block, shot }: { block: ShipBlock; shot?: Shot }) {
   if (block.ship.status === 'quiet') return <ShipLine ship={block.ship} />
-  return <ShipPanel ship={block.ship} />
+  return <ShipPanel ship={block.ship} shot={shot} />
 }
 
 function ShipLine({ ship }: { ship: ShipView }) {
@@ -81,7 +87,7 @@ function ShipLine({ ship }: { ship: ShipView }) {
   )
 }
 
-function ShipPanel({ ship }: { ship: ShipView }) {
+function ShipPanel({ ship, shot }: { ship: ShipView; shot?: Shot }) {
   const watching = ship.endedAt === undefined
   const now = useNow(watching)
   const { stages } = ship
@@ -122,7 +128,7 @@ function ShipPanel({ ship }: { ship: ShipView }) {
       <ul className="flex min-w-0 flex-col">
         {stages.map((stage) => (
           <li key={stage.id}>
-            <StageRow stage={stage} now={now} />
+            <StageRow stage={stage} now={now} shot={shot} />
           </li>
         ))}
         {!stages.length && watching && (
@@ -135,13 +141,20 @@ function ShipPanel({ ship }: { ship: ShipView }) {
   )
 }
 
-function StageRow({ stage, now }: { stage: ShipStage; now: number }) {
-  // The agent's note on its check is the point of that row: its own line under it, not a clipped detail.
-  if (stage.kind === 'verify' && stage.detail) {
+function StageRow({ stage, now, shot }: { stage: ShipStage; now: number; shot?: Shot }) {
+  // The agent's note on its check is the point of that row: its own line under it, not a clipped detail; its screenshot of the live
+  // page (ship_verify) under the note, so the card shows what shipped.
+  const image = stage.kind === 'verify' && stage.image && shot ? shot({ ...stage, image: stage.image }) : null
+  if (stage.kind === 'verify' && (stage.detail || image)) {
     return (
       <div className="flex min-w-0 flex-col pb-1">
-        <StageRow stage={{ ...stage, detail: undefined }} now={now} />
-        <p className="mt-1 pl-6 text-sm text-muted-foreground">{stage.detail}</p>
+        <StageRow stage={{ ...stage, detail: undefined, image: undefined }} now={now} />
+        {stage.detail && <p className="mt-1 pl-6 text-sm text-muted-foreground">{stage.detail}</p>}
+        {image && (
+          <div data-testid="ship-shot" className="mt-2 min-w-0 pl-6">
+            {image}
+          </div>
+        )}
       </div>
     )
   }
