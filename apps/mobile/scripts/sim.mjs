@@ -65,7 +65,8 @@ function approveScheme(udid, scheme, appId) {
 const run = (cmd, a) => spawn(cmd, a, { cwd: root, env, stdio: "inherit" });
 
 const device = pickDevice(flag("--device"));
-if (!existsSync(join(root, "assets/generated/thread.html"))) spawnSync("pnpm", ["prepare:thread"], { cwd: root, env, stdio: "inherit" });
+if (!existsSync(join(root, "assets/generated/thread.html")) || !existsSync(join(root, "assets/generated/threadModules.js")))
+  spawnSync("pnpm", ["prepare:thread"], { cwd: root, env, stdio: "inherit" });
 const app = await cachedBuild();
 
 if (!app) {

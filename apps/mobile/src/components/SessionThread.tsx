@@ -1,6 +1,7 @@
 import { uuid } from "expo";
 import { Asset } from "expo-asset";
 import { fetch as expoFetch } from "expo/fetch";
+import { useDorksClient } from "@dorks/client/react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from "react";
 import { AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
@@ -14,14 +15,25 @@ import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResp
 import { useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
-// The bundle is generated from apps/web by prepare:thread, before Metro starts.
-const threadDocument = () => Asset.fromModule(require("../../assets/generated/thread.html") as number).downloadAsync();
+// The bundle is generated from apps/web by prepare:thread, before Metro starts: the document, and the chunks it imports later.
+const { threadModule } = require("../../assets/generated/threadModules.js") as { threadModule: (name: string) => [text: string, packed: boolean] | undefined };
+let documentAsset: Promise<Asset> | undefined;
+const threadDocument = () =>
+  (documentAsset ??= Asset.fromModule(require("../../assets/generated/thread.html") as number)
+    .downloadAsync()
+    .catch((e: unknown) => {
+      documentAsset = undefined;
+      throw e;
+    }));
+// Resolved as the app starts, not when the first thread mounts.
+threadDocument().catch(() => {});
 
 /** What the chat screen can tell the thread from outside it, such as the top rail's New tab. */
 export type SessionThreadHandle = { send: (message: ThreadResponse) => void };
 
 export function SessionThread({ id, ref, composer, insets }: { id: string; ref?: Ref<SessionThreadHandle>; composer?: ThreadComposerLink; insets?: ThreadInsets }) {
   const { target, token, org, user } = useWorkspace();
+  const client = useDorksClient();
   const c = useColors();
   const appearance: ThreadConfig["appearance"] = useColorScheme() === "dark" ? "dark" : "light";
   const router = useRouter();
@@ -48,6 +60,8 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
   const [config] = useState<ThreadConfig>(() => ({
     channel: uuid.v4(),
     session: id,
+    // The row the app's list already has draws the thread's header and state at once; the thread reads the full one.
+    dork: client.dorks(false).data?.find((d) => d.id === id),
     baseUrl: target!.baseUrl,
     realtimeUrl: target!.cloud.realtimeUrl,
     presence: target!.cloud.presence,
@@ -111,6 +125,12 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     );
   };
 
+  /** A chunk of the thread's code it imports for the first time (threadProtocol's `module`), or null for a name it does not have. */
+  const sendModule = (name: unknown) => {
+    const chunk = typeof name === "string" ? threadModule(name) : undefined;
+    view.current?.injectJavaScript(`window.__dorksModule?.(${JSON.stringify(name)},${JSON.stringify(chunk?.[0] ?? null)},${!!chunk?.[1]});true;`);
+  };
+
   const onMessage = ({ nativeEvent: { data, url } }: WebViewMessageEvent) => {
     if (url !== uri) return;
     let message: ThreadRequest & { channel: string };
@@ -134,6 +154,9 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
         break;
       case "cancel":
         net.cancel(message.id);
+        break;
+      case "module":
+        sendModule(message.name);
         break;
       case "fetch":
         void net.run(message);

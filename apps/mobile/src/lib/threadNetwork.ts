@@ -11,17 +11,28 @@ export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, 
   const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
   const organizationDetail = api.pathname + "cloud/auth/organization/get-full-organization";
   const orgId = decodeURIComponent(new URL(baseUrl).pathname.split("/").at(-1) ?? "");
-  let firstPage: { url: string; abort: AbortController; response: Promise<Response | undefined> } | undefined;
+  type Warm = { abort: AbortController; response: Promise<Response | undefined> };
+  const warmed = new Map<string, Warm>();
 
-  /** Overlaps the first REST read with WKWebView startup. Only its matching request can take the response. */
+  /**
+   * Overlaps the first REST reads (the session's row and its newest page) with WKWebView startup, so the thread finds them in flight.
+   * Only its matching request can take a response.
+   */
   function prefetch(session: string) {
-    const url = new URL(`dorks/${encodeURIComponent(session)}/events?limit=${INITIAL_THREAD_PAGE_SIZE}`, api).href;
-    firstPage?.abort.abort();
-    const abort = new AbortController();
-    const timeout = setTimeout(() => abort.abort(), 15_000);
-    abort.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
-    const response = fetch(url, { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: abort.signal }).catch(() => undefined);
-    firstPage = { url, abort, response };
+    drop();
+    const dork = new URL(`dorks/${encodeURIComponent(session)}`, api).href;
+    for (const url of [dork, `${dork}/events?limit=${INITIAL_THREAD_PAGE_SIZE}`]) {
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), 15_000);
+      abort.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
+      const response = fetch(url, { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: abort.signal }).catch(() => undefined);
+      warmed.set(url, { abort, response });
+    }
+  }
+
+  function drop() {
+    for (const warm of warmed.values()) warm.abort.abort();
+    warmed.clear();
   }
 
   function cancel(id: number) {
@@ -57,12 +68,12 @@ export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, 
       if (active.get(req.id) === abort) emit(res);
     };
     active.set(req.id, abort);
-    let warm: typeof firstPage;
+    let warm: Warm | undefined;
     try {
       const { url, headers, body } = requestInit(req);
-      if (req.method === "GET" && body === undefined && !headers.has("accept") && firstPage?.url === url.href) {
-        warm = firstPage;
-        firstPage = undefined;
+      if (req.method === "GET" && body === undefined && !headers.has("accept")) warm = warmed.get(url.href);
+      if (warm) {
+        warmed.delete(url.href);
         abort.signal.addEventListener("abort", () => warm?.abort.abort(), { once: true });
       }
       const cached = warm && !warm.abort.signal.aborted ? await warm.response : undefined;
@@ -82,8 +93,7 @@ export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, 
     run,
     cancel,
     reset: () => {
-      firstPage?.abort.abort();
-      firstPage = undefined;
+      drop();
       for (const id of active.keys()) cancel(id);
     },
   };

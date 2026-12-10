@@ -14,8 +14,9 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
-    // WKWebView loads one bundled local document: fonts and other assets are inlined, and apps/mobile's prepare:thread packs every
-    // chunk into that document, evaluating a lazy chunk (Shiki grammars, Mermaid, KaTeX…) only when it is first imported.
+    // WKWebView loads one bundled local document: fonts and other assets are inlined, and apps/mobile's prepare:thread packs the
+    // initial route's chunks into that document and the lazy ones (Shiki grammars, Mermaid, KaTeX…) into the app's bundle, which
+    // hands one over when it is first imported.
     ...(mode === 'phone' ? { assetsInlineLimit: Number.POSITIVE_INFINITY, cssCodeSplit: false, modulePreload: false } : {}),
   },
   resolve: { tsconfigPaths: true },
