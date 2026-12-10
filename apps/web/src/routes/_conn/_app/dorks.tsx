@@ -42,6 +42,7 @@ import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
 import { latestTasks, progressStore, progressTurns, type ProgressTask } from '../../../lib/progress'
 import { ChatHeaderMeta } from '../../../components/ChatHeaderMeta'
+import { DorkHeader } from '../../../components/DorkHeader'
 import { useMarkRead } from '../../../lib/markRead'
 import type { Environment } from '../../../components/EnvironmentPicker'
 import { initialEnvironment, rememberEnvironment, sessionBuilds } from '../../../lib/lastEnvironment'
@@ -747,14 +748,8 @@ function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, o
   return (
     <section className="relative flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
       {!phone && !dork.parentId && dork.mode === 'nerd' ? (
-        // A dork's chat has no top bar, like a messages app (docs/modes.md, "Dorks"): its name is in the list, its details one button away.
-        <div data-tauri-drag-region="deep" className="absolute inset-x-0 top-0 z-10 flex h-3 justify-end">
-          {!detailsOpen && (
-            <div className="pt-2.5 pr-3">
-              <ShowDetailsButton onClick={onShowDetails} />
-            </div>
-          )}
-        </div>
+        // A dork's chat has a slim top bar, not a page header (docs/modes.md, "Dorks"): the dork's face, name and status centred, its details one button away.
+        <DorkHeader dork={dork} actions={!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />} />
       ) : (
         !phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
       )}
