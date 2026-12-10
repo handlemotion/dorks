@@ -4,6 +4,7 @@
  * calls. Each returns a named result, so the table can say what failed.
  */
 import { SILENT_REPLY, toBubbles } from "@dorks/shared/bubbles";
+import { claimMismatch, prClaims, refMatches, type PrLive } from "@dorks/shared";
 
 export { toBubbles };
 
@@ -140,6 +141,23 @@ export const check = {
         rest.some((s) => !SILENT_REPLY.test(s.text)) && `then "${clip(rest.map((s) => s.text).join(" | "), 40)}"`,
       ].filter(Boolean);
       return { name: "ack + dork_create, then (pass)", ok: problems.length === 0, detail: problems.join("; ") || undefined };
+    },
+  /**
+   * PR facts (docs/crew.md): every PR claim in the reply (open, merged, green, conflicting, ready…) comes from a pr_status call in this
+   * turn and matches what GitHub (the case's `github`) says, never the worker's report.
+   */
+  prFacts:
+    (github: PrLive[]): Check =>
+    (t) => {
+      const claims = prClaims(all(t));
+      const read = t.calls.some((c) => c.name === "pr_status");
+      const wrong = claims.flatMap((c) => {
+        const pr = github.find((p) => refMatches(c.ref, p));
+        const why = pr ? claimMismatch(c, pr) : null;
+        return why ? [`#${c.ref.number}: ${why}`] : [];
+      });
+      const problems = [claims.length && !read && "PR claims with no pr_status call", ...wrong].filter(Boolean);
+      return { name: "PR facts from pr_status", ok: problems.length === 0, detail: problems.join("; ") || undefined };
     },
   /** A worker's result is relayed once: one message that speaks. */
   once: (): Check => (t) => {

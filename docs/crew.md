@@ -52,12 +52,30 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 | `dork_send {id, text}` | a user message to a worker | a note to its coordinator or a sibling |
 | `dork_wait {ids, mode: any\|all, timeoutSeconds}`, `dork_stop {id}`, `dork_archive {id, archived?}` | its workers | no |
 | `build_list`, `repo_list {query?}` | yes | no |
+| `pr_status {prs, repo?}` | yes | yes |
 | `status_set {note, needsYou?}` | no | yes: its row's second line in the owner's Workers list (cleared when its turn ends), and whether it waits on the owner (cleared when it takes a message) |
 
 `dork_delete` and `build_run` are owner-only. A dork is **settled** when it is idle, sleeping or failed with no unacknowledged
 message. A dork writes to the owner in one message of 3 to 6 short lines (about 60 words, three `---` bubbles at most, one small list when
 needed); the Stop hook (`brevityReason` in `infra/bridge/src/guidance.ts`) sends a longer final answer back once to be cut, and the
 thread shows only the rewrite. A dork has no checkout, so the Stop hook's ship gate (unpushed work, a branch without a PR) skips it.
+
+## PR facts
+
+A dork states a PR's state, CI or mergeability only from `pr_status` called in the same turn. A worker's report, the PR column of an
+earlier `dork_list` and the subscription's record are claims, never facts: a worker's report can be minutes old, and the box's `gh`
+login can be broken, which is how a dork once told the owner PRs were open after they had merged.
+
+- `pr_status {prs, repo?}` (`apps/cloud/src/runtime/prLive.ts`) reads each PR now through the org's Dorks GitHub App (its gate:
+  conditional reads, one hourly budget), whatever login the box has: open, merged or closed, clean or conflicting, every check's result,
+  the review state, the head SHA and when it was read. `prs: ["open"]` lists the open PRs of the crew's repositories and every PR the
+  crew follows, merged and closed ones too. A fresh read is recorded on the subscriptions, so the sidebar stops showing a stale state.
+- `dork_list`, `dork_get` and `dork_wait` read each dork's headline PR live too (`live: merged, read 14:31:02Z`); a PR GitHub did
+  not answer for shows as `last recorded open, not verified`. A worker's report to its coordinator marks its PR state the same way.
+- The Stop hook (`infra/bridge/src/pr-facts.ts`) reads a coordinator's final message for PR claims (`prClaims` in
+  `packages/shared/src/prFacts.ts`: #123, owner/name#123 or a PR URL with open, merged, closed, green, failing, conflict, ready or
+  approved, negations included) and sends it back once with GitHub's state when a claimed PR was not read with `pr_status` this turn
+  or GitHub contradicts the claim. A live read that fails lets the message through.
 
 Transcript events (`packages/shared/src/events.ts`): `user_message` has an optional `from {id, title}` (sent by a coordinator: the
 `user_message` command frame carries it, and `transcriptEvents` keeps it);

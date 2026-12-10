@@ -12,6 +12,7 @@
  *   has no session row and no chat; its report returns to the script. A survey runs several with `Promise.all`.
  * - Artifacts: `artifact_save` keeps a document or a table, which the thread shows as a card (brainArtifacts.ts).
  * - Workers: `dork_create`, `dork_list`, `dork_send`. A worker is for a change to a repository that ends in a PR, nothing less.
+ * - PR facts: `pr_status`, a PR as GitHub says it is now (crew.ts, prLive.ts): the only source the dork states PR facts from.
  *
  * Every function is `callers: ["tools"]`, so the model is offered `codemode` alone. The host (brain.ts, or the evals) supplies the
  * sources: the web's (live bindings or fixed pages, brainFixtures.ts), the repository reader, the crew, the artifact store, and the
@@ -20,7 +21,7 @@
 import { configure, type Extension, type PromptSection, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
-import { int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import { arr, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import type { Context } from "@earendil-works/chord/context";
 import type { WebFetchSource, WebFetchToolOptions } from "agents/webfetch";
 import { webFetchTool } from "agents/webfetch/pi";
@@ -33,7 +34,7 @@ export type RepoReader = (repo: string, path: string) => Promise<{ status: numbe
 /** The Worker's AI binding, as the web tools take it (so this module needs no Worker types: the evals load it under node). */
 type AiBinding = Extract<WebFetchToolOptions, { binding: unknown }>["binding"];
 
-export type CrewTool = "dork_create" | "dork_list" | "dork_send";
+export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status";
 
 export type BrainHost = {
   /** The dork's standing instructions (brainPrompt.ts), rendered before each request. */
@@ -170,6 +171,15 @@ function crewTools(host: BrainHost): ToolRegistration[] {
       structuredOutputSchema: OBJECT,
       replay: "safe",
       execute: run("dork_list"),
+    },
+    {
+      name: "pr_status",
+      description:
+        'Pull requests as GitHub says they are now: for each, state (open, merged, closed), mergeable (clean, conflicting, unknown), ci (passing, failing, pending, none) with every check, review, headSha and fetchedAt. prs: ["#42"], ["acme/shop#42"], a PR URL, or ["open"] for the open PRs of your workers\' repositories and every PR they follow. Call it before you state any PR, CI or merge fact: a worker\'s report is a claim, not a fact.',
+      parameters: obj({ prs: arr(str()), repo: opt(str({ description: "owner/name for bare #123 numbers and for open" })) }),
+      structuredOutputSchema: OBJECT,
+      replay: "safe",
+      execute: run("pr_status"),
     },
     {
       name: "dork_send",

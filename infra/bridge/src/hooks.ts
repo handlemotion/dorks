@@ -8,6 +8,7 @@ import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
 import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
 import { brevityReason } from "./guidance";
+import { prFactsReason, type PrFactsDeps } from "./pr-facts";
 import { errTag, type Log } from "./redact";
 import type { RpcMethods } from "./rpc";
 import type { Identity } from "./runas";
@@ -153,6 +154,10 @@ export interface HookDeps {
   /** Hold the final answer to the nerd's brevity budget (guidance.ts, `brevityReason`): a crew coordinator. */
   brevity?: () => boolean;
   /**
+   * Hold the final answer's PR claims to what pr_status read this turn (pr-facts.ts): a crew coordinator. Null for anyone else.
+   */
+  prFacts?: () => PrFactsDeps | null;
+  /**
    * No ship gate (unpushed work, a branch without a PR) for this session: a crew coordinator, which has no checkout and ships nothing.
    * A branch it fetched to read a worker's PR is not its work, and the gate made it write the user another message about it.
    */
@@ -234,10 +239,13 @@ export class HookService {
   private async stop(input: HookInput): Promise<HookOutput> {
     // Claude Code is already continuing because an earlier Stop hook blocked: never block twice in a row.
     if (input.stop_hook_active === true) return this.allow();
-    // A nerd's answer over its budget is sent back to be cut (once: the rewrite stops through stop_hook_active).
-    const tooLong = this.d.brevity?.() ? brevityReason(text(input.last_assistant_message)) : null;
+    // What the final message itself gets wrong: unverified or false PR claims, a nerd's answer over its budget.
+    const said = this.messageReasons(text(input.last_assistant_message));
     // The turn answering a `ready` notification is "ask the owner to merge", not "ship something".
-    if (this.turnKinds.includes("ready")) return tooLong ? this.block("brevity", tooLong) : this.allow();
+    if (this.turnKinds.includes("ready")) {
+      const m = await said;
+      return m.text ? this.block(m.kinds.join(","), m.text) : this.allow();
+    }
 
     const finalMessage = text(input.last_assistant_message);
     const trees = treeState(this.git()).catch(() => null);
@@ -271,11 +279,38 @@ export class HookService {
     const old = await stale;
     // A live-test reason already asks for a screenshot when one is missing; the preview link it does not ask for, so that still goes along.
     const shots = old.length ? staleReason(old.length) : await this.unshown(trees, turnFiles, changedAt, finalMessage, !!verify);
-    if (!fresh.length && !verify && !shots && !tooLong) return this.allow();
+    const m = await said;
+    if (!fresh.length && !verify && !shots && !m.text) return this.allow();
 
     // Test first, then screenshots, then ship, then cut: one block carries all, since the continuation it starts is never blocked again.
-    const kinds = [...(verify ? ["verify"] : []), ...(shots ? [old.length ? "stale-screenshots" : "unshown"] : []), ...new Set(fresh.map((f) => f.kind)), ...(tooLong ? ["brevity"] : [])].join(",");
-    return this.block(kinds, [verify, shots, fresh.length ? stopReason(fresh) : null, tooLong].filter(Boolean).join("\n\n"));
+    const kinds = [...(verify ? ["verify"] : []), ...(shots ? [old.length ? "stale-screenshots" : "unshown"] : []), ...new Set(fresh.map((f) => f.kind)), ...m.kinds].join(",");
+    return this.block(kinds, [verify, shots, fresh.length ? stopReason(fresh) : null, m.text].filter(Boolean).join("\n\n"));
+  }
+
+  /**
+   * What the final message gets wrong, in the order it is told: a coordinator's PR, CI and merge claims checked against GitHub now
+   * (a failed check lets the message through), then a nerd's answer over its budget (sent back to be cut, once: the rewrite stops
+   * through stop_hook_active).
+   */
+  private async messageReasons(message: string): Promise<{ kinds: string[]; text: string | null }> {
+    const tooLong = this.d.brevity?.() ? brevityReason(message) : null;
+    const wrong = await this.prFacts(message);
+    return {
+      kinds: [...(wrong ? ["pr-facts"] : []), ...(tooLong ? ["brevity"] : [])],
+      text: [wrong, tooLong].filter(Boolean).join("\n\n") || null,
+    };
+  }
+
+  /** What is wrong with the message's PR claims (pr-facts.ts), or null; any failure lets it through. */
+  private async prFacts(message: string): Promise<string | null> {
+    const deps = this.d.prFacts?.();
+    if (!deps || !message.trim()) return null;
+    try {
+      return await prFactsReason(message, deps);
+    } catch (e) {
+      this.d.log("hook stop: PR facts check failed:", errTag(e));
+      return null;
+    }
   }
 
   /**

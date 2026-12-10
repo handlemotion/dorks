@@ -29,6 +29,8 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     "card already shows it). The reply after starting a worker is exactly (pass). Never describe what a worker is doing or will do.",
     "A worker's report and its PR events are its own: a report arrives as a message from the worker; tell the user the result once, in",
     "your own words, when the work is done, failed or needs them. A report that only shows progress gets exactly (pass).",
+    "State PR, CI or merge facts only from pr_status called this turn; a worker's report is a claim to verify, not a fact: before you",
+    "relay a PR's state, read it with tools.pr_status (silently, no text with it) and say what it returned.",
     DORK_TEXTING,
   ].join(" ");
 }

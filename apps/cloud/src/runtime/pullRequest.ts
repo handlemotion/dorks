@@ -89,7 +89,7 @@ async function get(env: RuntimeEnv, token: string, path: string): Promise<unknow
  * Reads of `repo` through its installation's gate at `priority`. `seen.limitedUntil` is set when a read answered from the gate's
  * cache because the installation's budget is used up.
  */
-async function gateReads(env: RuntimeEnv, orgId: string, repo: string, priority: Priority, seen: { limitedUntil?: number } = {}): Promise<Read> {
+export async function gateReads(env: RuntimeEnv, orgId: string, repo: string, priority: Priority, seen: { limitedUntil?: number } = {}): Promise<Read> {
   let read: (path: string) => Promise<GateRead>;
   try {
     read = await githubReader(env as GithubAppEnv, orgId, repo, priority);
@@ -104,7 +104,7 @@ async function gateReads(env: RuntimeEnv, orgId: string, repo: string, priority:
   };
 }
 
-async function getAll(read: Read, path: string, pick: (page: unknown) => unknown = (p) => p): Promise<Json[]> {
+export async function getAll(read: Read, path: string, pick: (page: unknown) => unknown = (p) => p): Promise<Json[]> {
   const out: Json[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const items = arr(pick(await read(`${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`)));
@@ -148,7 +148,7 @@ function runOutcome(r: Json): PullRequestChecks["runs"][number]["outcome"] | nul
   return null;
 }
 
-function checksOf(runs: Json[], statuses: Json[]): PullRequestChecks {
+export function checksOf(runs: Json[], statuses: Json[]): PullRequestChecks {
   const c: PullRequestChecks = { total: 0, passed: 0, failed: 0, pending: 0, skipped: 0, failing: [], runs: [] };
   const add = (outcome: PullRequestChecks["runs"][number]["outcome"] | null, name: string, url?: string, summary?: string) => {
     if (!outcome) return;
@@ -217,7 +217,7 @@ async function mutationTokenOf(env: GithubAppEnv, orgId: string, repo: string, u
   }
 }
 
-const ciOf = (c: PullRequestChecks): CiState | undefined => (c.failed ? "failing" : c.pending ? "pending" : c.total ? "passing" : undefined);
+export const ciOf = (c: PullRequestChecks): CiState | undefined => (c.failed ? "failing" : c.pending ? "pending" : c.total ? "passing" : undefined);
 
 /**
  * apps/server's getPullRequest, through the installation's gate. While the installation's budget is used up the view is the last

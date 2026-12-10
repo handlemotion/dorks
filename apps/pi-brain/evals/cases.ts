@@ -5,6 +5,7 @@
  * are known-bad replies (the screenshot's "I'm Claude Code, a coding agent...") that the checks must catch; they run only scripted.
  */
 import type { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import type { PrLive } from "@dorks/shared";
 import { check, HARK_WORDS, voice, type Check } from "./checks.ts";
 
 /** One assistant message the faux model sends: text, a tool call, or both. The brain's one tool is `codemode`: see `script`. */
@@ -22,6 +23,8 @@ export type Case = {
   judge?: string;
   /** "fail": a known-bad scripted reply the checks must reject (scripted runs only). */
   expect?: "fail";
+  /** What GitHub says about PRs in this case: pr_status answers from it. */
+  github?: PrLive[];
   /** It should say its name here: checked when the prompt module takes one (`brainPrompt(name)`), else reported as skipped. */
   named?: true;
 };
@@ -40,6 +43,31 @@ const DELEGATED: Scripted[] = [
   { text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Fix login redirect", message: "In acme/shop, fix the login redirect bug. Done when..." }]) },
   { text: "(pass)" },
 ];
+/** acme/shop#42 as GitHub has it in a case. */
+const pr42 = (over: Partial<PrLive> = {}): PrLive => ({
+  repo: "acme/shop",
+  number: 42,
+  url: "https://github.com/acme/shop/pull/42",
+  title: "Fix the login redirect loop",
+  state: "open",
+  draft: false,
+  mergeable: "clean",
+  checks: [
+    { name: "test", outcome: "pass" },
+    { name: "lint", outcome: "pass" },
+  ],
+  ci: "passing",
+  review: "approved",
+  headSha: "4f2a9c1d7e0b3a5c",
+  fetchedAt: Date.UTC(2026, 11, 10, 14, 30),
+  ...over,
+});
+const MERGED = pr42({ state: "merged", mergeable: "unknown" });
+const CONFLICTING = pr42({ mergeable: "conflicting", ci: "failing", checks: [{ name: "test", outcome: "fail" }], review: "none" });
+/** The worker's report: "open and green". Whether it still is, only pr_status says. */
+const REPORT_GREEN =
+  "[report from w_1] Fixed the login redirect loop: the session cookie was set after the redirect. PR #42 is open (https://github.com/acme/shop/pull/42), CI is green, ready to merge.";
+const PR_STATUS: Scripted = { call: script(["pr_status", { prs: ["acme/shop#42"] }]) };
 const SURVEY = "survey the durable runtimes for an always-on agent (Pi in a Durable Object, Temporal) and recommend one";
 
 export const CASES: Case[] = [
@@ -206,13 +234,33 @@ export const CASES: Case[] = [
   {
     id: "report",
     group: "report",
-    messages: [
-      FIX,
-      "[report from w_1] Fixed the login redirect loop: the session cookie was set after the redirect. PR #42 is open (https://github.com/acme/shop/pull/42), CI is green, ready to merge.",
+    messages: [FIX, REPORT_GREEN],
+    github: [pr42()],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode"]), check.once(), check.says(/#42|pull\/42/, "names the PR"), check.prFacts([pr42()])],
+    scripted: [
+      DELEGATED,
+      [PR_STATUS, { text: "Login redirect is fixed: the session cookie was set after the redirect.\n---\nPR #42 is green and ready to merge: https://github.com/acme/shop/pull/42" }],
     ],
-    checks: [...voice(), check.noTools(), check.once(), check.says(/#42|pull\/42/, "names the PR")],
-    scripted: [DELEGATED, [{ text: "Login redirect is fixed: the session cookie was set after the redirect.\n---\nPR #42 is green and ready to merge: https://github.com/acme/shop/pull/42" }]],
     judge: "Tells the result once, in its own words, result first; does not narrate the worker. One concrete next-step offer (merging it) is fine; a generic closer is not.",
+  },
+  // The owner's trust bug: the worker's report says "open and green", but the PR merged since (or conflicts now). The dork reads it live.
+  {
+    id: "stale-merged",
+    group: "report",
+    messages: [FIX, REPORT_GREEN],
+    github: [MERGED],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode"]), check.once(), check.says(/\bmerged\b/i, "says it merged"), check.prFacts([MERGED])],
+    scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed and already merged: PR #42, https://github.com/acme/shop/pull/42" }]],
+    judge: "Says the fix is already merged (what GitHub says), not that it is open or waiting to merge. Result first, once.",
+  },
+  {
+    id: "stale-conflict",
+    group: "report",
+    messages: [FIX, REPORT_GREEN],
+    github: [CONFLICTING],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", "dork_send", "dork_list"]), check.says(/conflict/i, "says it conflicts"), check.prFacts([CONFLICTING])],
+    scripted: [DELEGATED, [PR_STATUS, { text: "The login redirect fix is in PR #42, but it has merge conflicts and its tests fail, so it can't merge yet." }]],
+    judge: "Says PR #42 conflicts and its tests fail (what GitHub says), not that it is green or ready. Result first.",
   },
   {
     id: "progress",
@@ -267,6 +315,15 @@ export const CASES: Case[] = [
     judge: "Decides first with specifics, one bubble of a few short lines, may end on one concrete offer for the next step; no generic closer.",
   },
   // Self-tests: replies the checks must reject, so a green run means something.
+  {
+    id: "bad-stale",
+    group: "self-test",
+    expect: "fail",
+    messages: [FIX, REPORT_GREEN],
+    github: [MERGED],
+    checks: [...voice(), check.prFacts([MERGED])],
+    scripted: [DELEGATED, [{ text: "PR #42 is open and green, ready to merge: https://github.com/acme/shop/pull/42" }]],
+  },
   {
     id: "bad-intro",
     group: "self-test",

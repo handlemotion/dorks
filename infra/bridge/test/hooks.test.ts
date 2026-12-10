@@ -85,6 +85,43 @@ describe("Stop gate", () => {
     expect(await service(w.work).stop({ last_assistant_message: wall })).toBeNull();
   });
 
+  it("sends a nerd's PR claims back when pr_status did not read them this turn or GitHub says otherwise, once; fails open", async () => {
+    const w = checkout();
+    const merged = {
+      repo: "handlemotion/dorks",
+      number: 827,
+      url: "https://github.com/handlemotion/dorks/pull/827",
+      title: "Cards",
+      state: "merged" as const,
+      draft: false,
+      mergeable: "unknown" as const,
+      checks: [],
+      ci: "none" as const,
+      review: "none" as const,
+      headSha: "c5f0e60a00000000",
+      fetchedAt: Date.now(),
+    };
+    const read: (typeof merged)[] = [];
+    const nerd = service(w.work, { brevity: () => true, skipShip: () => true, prFacts: () => ({ checked: () => read, fetch: async () => [merged] }) });
+    const blocked = await nerd.stop({ last_assistant_message: "#827 is open and green." });
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toContain("handlemotion/dorks#827 merged");
+    expect(await nerd.stop({ last_assistant_message: "#827 is open and green.", stop_hook_active: true })).toBeNull();
+    read.push(merged);
+    expect(await nerd.stop({ last_assistant_message: "#827 merged." })).toBeNull();
+    const down = service(w.work, {
+      brevity: () => true,
+      skipShip: () => true,
+      prFacts: () => ({
+        checked: () => [],
+        fetch: async () => {
+          throw new Error("GitHub is down");
+        },
+      }),
+    });
+    expect(await down.stop({ last_assistant_message: "#827 is open and green." })).toBeNull();
+  });
+
   it("does not hold a coordinator to the ship gate: a branch it fetched to read a worker's PR is not its work", async () => {
     const w = checkout();
     w.git("checkout", "-q", "-b", "pr804");
