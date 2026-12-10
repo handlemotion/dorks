@@ -1,4 +1,4 @@
-import type { CloudOrg } from "@dorks/client";
+import type { CloudOrg, Dork } from "@dorks/client";
 import type { AgentModelChoice } from "@dorks/shared";
 
 /** The native host and WebView use the same URL for the first page. */
@@ -10,6 +10,8 @@ export type ThreadConfig = {
   org?: CloudOrg;
   user?: { id: string; name: string; email: string };
   session: string;
+  /** The session's row from the host's list, shown until the thread's own read of it lands. */
+  dork?: Dork;
   baseUrl: string;
   realtimeUrl?: string;
   presence?: boolean;
@@ -28,6 +30,8 @@ export type ThreadRect = { x: number; y: number; width: number; height: number }
 
 export type ThreadRequest =
   | { kind: "ready" }
+  /** A chunk of the thread's code that is not in its document (prepare-thread's threadModules.js): the host answers through `__dorksModule`. */
+  | { kind: "module"; name: string }
   | { kind: "session"; id: string | null }
   | { kind: "external"; url: string }
   | { kind: "cancel"; id: number }

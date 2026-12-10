@@ -78,6 +78,8 @@ export function connectPhone(config: ThreadConfig) {
         transport.receive(message)
     }
   }
+  // The host's row of the session draws it until the thread's own read lands.
+  if (config.dork?.id === session) client.dork(session).seed(config.dork)
   client.prefetchDork(session)
   transport.post({ kind: 'ready' })
   const place: CloudPlace | null = config.org
