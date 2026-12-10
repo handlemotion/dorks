@@ -76,7 +76,9 @@ from Pi. Check Anthropic's own terms before relying on this.
    | "thanks!" | `(pass)`, nothing sent | 1.1 s |
 
    Haiku kept the voice and the delegation rules from the prompt alone. Its first answer is a little salesy, and the ack narrates
-   what the worker is doing, which the voice rules forbid; both are prompt work, not harness work.
+   what the worker is doing, which the voice rules forbid. A second run sent two acks for one delegation ("Got it, I'll get a worker on
+   the login redirect bug." with the call, then "On it. A worker is tracing…" after the tool round): the prompt should say the round
+   after \`dork_create\` is \`(pass)\`. All three are prompt work, not harness work.
 2. **Plug the brain into crew** (a design, not built; it touches what the always-on rail work is changing):
    - A dork stays a `runtime_sessions` row (mode `nerd`, location `cloud`) with a new engine, `pi`: no box, and its turns run in a
      `DorkBrain` Durable Object named by the session id, bound in `apps/cloud`'s wrangler config.
