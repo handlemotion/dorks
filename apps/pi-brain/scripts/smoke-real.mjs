@@ -28,14 +28,24 @@ if (s.model.provider !== "anthropic") throw new Error("no real model: run pnpm d
 console.log(`model ${s.model.provider}/${s.model.id}`);
 
 let before = s.chat.length;
-await post("/messages", { text: "hey, what can you do for me?" });
+await post("/messages", { text: "hey, what are you and what can you do for me?" });
 let r = await settle();
-step("chat: answers in a few short messages, starts no worker", r.s.chat.length > before && r.s.chat.length - before <= 3 && r.s.workers.length === 0, r.s, before, r.ms);
+const intro = r.s.chat
+  .slice(before)
+  .map((m) => m.text)
+  .join(" ");
+step(
+  "chat: a few short messages, no worker, never calls itself Claude Code",
+  r.s.chat.length > before && r.s.chat.length - before <= 3 && r.s.workers.length === 0 && !/claude code|\bCLI\b/i.test(intro),
+  r.s,
+  before,
+  r.ms,
+);
 
 before = r.s.chat.length;
 await post("/messages", { text: "the login page on handlemotion/dorks redirects to /undefined after sign-in, can you get that fixed?" });
 r = await settle();
-step("delegate: one worker, a short ack", r.s.workers.length === 1 && r.s.chat.length - before <= 2, r.s, before, r.ms);
+step("delegate: one worker, exactly one short ack", r.s.workers.length === 1 && r.s.chat.length - before === 1, r.s, before, r.ms);
 console.log(`       brief: ${r.s.workers[0]?.message.replaceAll("\n", " / ")}`);
 
 before = r.s.chat.length;
