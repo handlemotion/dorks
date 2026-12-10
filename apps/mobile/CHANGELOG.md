@@ -1,5 +1,19 @@
 # @dorks/mobile
 
+## 0.3.0
+
+### Minor Changes
+
+- [#822](https://github.com/handlemotion/dorks/pull/822) [`bd54450`](https://github.com/handlemotion/dorks/commit/bd544507d0eefadb5808782e492a141cc88cdea5) Thanks [@handlemotion](https://github.com/handlemotion)! - The iPhone app opens straight into your primary dork, and the inbox lists dorks only. Bars are gone: Back, More and the dork's name float as glass buttons over the conversation, which scrolls under them, and the composer floats at the bottom. Tap the dork's name for its Details sheet, with the workers it started.
+
+- [#830](https://github.com/handlemotion/dorks/pull/830) [`dc509f5`](https://github.com/handlemotion/dorks/commit/dc509f550b19e0c2cdc49e144448b0efc78b966e) Thanks [@handlemotion](https://github.com/handlemotion)! - The iPhone composer is the system's own text field in a glass pill: one line that grows as you type, with no model picker (the dork picks its model). The round buttons and menus are SwiftUI's, with Liquid Glass on iOS 26 and the bordered style before it. The title pill shows only the dork's face and name, Details drops the status line, and no text is heavier than medium.
+
+### Patch Changes
+
+- [#824](https://github.com/handlemotion/dorks/pull/824) [`f39f6bd`](https://github.com/handlemotion/dorks/commit/f39f6bd02a527a8fc51956e2c27660e13b35a5d9) Thanks [@handlemotion](https://github.com/handlemotion)! - The iPhone app opens straight into your primary dork's thread, with no slide over the inbox. The inbox has no title or workspace line: your avatar at the top left switches workspace. Details, Settings, the welcome screen and email sign-in lose their headings and explainer lines, and empty states are one short line.
+- Updated dependencies [[`6c4ac27`](https://github.com/handlemotion/dorks/commit/6c4ac274b8d892ec40666e6c2dca4f939ef5ecfc), [`7865a2d`](https://github.com/handlemotion/dorks/commit/7865a2d1d27fc715241dac250b78b847e06ea0a1), [`d975fec`](https://github.com/handlemotion/dorks/commit/d975fec6ec3a812a2459ee06b044ac6e6cc05417), [`b484186`](https://github.com/handlemotion/dorks/commit/b484186cef748ed06e4c58b472dc744323f1661c), [`1325007`](https://github.com/handlemotion/dorks/commit/1325007184af6f3aef8853997eeda51b82ef837e), [`8ec387f`](https://github.com/handlemotion/dorks/commit/8ec387f6fcbe3149eebb9dd40469ead8befcaed0), [`2eee14e`](https://github.com/handlemotion/dorks/commit/2eee14e58ad250598498dd4ddb4b22c03ad278fb), [`8e5ab32`](https://github.com/handlemotion/dorks/commit/8e5ab3265f1ebaa2d9b1ed196dfc057f0b54b48f), [`7ee04ad`](https://github.com/handlemotion/dorks/commit/7ee04ad11e21f661bf2d3e42f39d096699be5502), [`f7222f8`](https://github.com/handlemotion/dorks/commit/f7222f85dadeea0bd46bd7e77db8a42a218efd13), [`c5f0e60`](https://github.com/handlemotion/dorks/commit/c5f0e60a4cf2c209e3e3ef40453935c75cbdc015)]:
+  - @dorks/shared@0.7.0
+
 ## 0.2.0
 
 ### Minor Changes

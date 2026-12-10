@@ -1,6 +1,6 @@
 {
   "name": "@dorks/core",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "The code the dorks server and the Dorks Cloud Worker both run: the lifecycle reducer, the Boat sandbox and snapshot drivers, secret envelopes, bridge auth, schedules, the stream normalizer, the notification renderer, skill sources and tarballs, the Sentry watcher and the GitHub client. Runs on Node, Bun and Cloudflare Workers.",
   "license": "Apache-2.0",
   "repository": {
