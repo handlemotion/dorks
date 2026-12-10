@@ -131,7 +131,7 @@ export class DorkBrain extends DurableObject<Env> {
     // What the owner sent before they connected a model (modelCredentials.ts): run, in order, once they do (resume).
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS held (cid TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)");
     this.faux.setResponses(Array.from({ length: 1000 }, () => (context) => scripted(context.messages as never)));
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS cards (call TEXT PRIMARY KEY)");
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS cards (call TEXT PRIMARY KEY, bseq INTEGER NOT NULL)");
     for (const extension of this.tools().extensions) this.registry.install(extension);
     // A run that an eviction or a crash cut short resumes on the alarm; its replies are written once it settles.
     ctx.waitUntil(this.settleLater());
@@ -238,26 +238,29 @@ export class DorkBrain extends DurableObject<Env> {
 
   /**
    * An artifact's card in the thread, once per call: what the dork said before it is written first, so the card lands between the ack
-   * and the answer. The web draws it from the `dorks_artifact` call (ARTIFACT_TOOL).
+   * and the answer. The web draws it from the `dorks_artifact` call (ARTIFACT_TOOL). The record it goes in is noted before the append,
+   * so a replay after a crash finds it in the stream (the tail is past it) instead of writing it twice.
    */
   private showCard(key: string, card: ArtifactCard) {
     return this.serial(async () => {
-      if (this.ctx.storage.sql.exec("SELECT 1 FROM cards WHERE call = ?", key).toArray().length) return;
-      await this.settle();
+      const noted = this.ctx.storage.sql.exec<{ bseq: number }>("SELECT bseq FROM cards WHERE call = ?", key).toArray()[0];
       const s = await this.session();
+      if (noted && (await this.writerFor(s.org_id, s.id)).lastBseq >= noted.bseq) return;
+      await this.settle();
       const w = await this.writerFor(s.org_id, s.id);
+      const bseq = w.lastBseq + 1;
+      this.ctx.storage.sql.exec("INSERT OR REPLACE INTO cards (call, bseq) VALUES (?, ?)", key, bseq);
       const toolId = "artifact-" + card.id;
       const input: ArtifactCard = { id: card.id, title: card.title, kind: card.kind, ...(card.summary ? { summary: card.summary } : {}) };
       await w.append([
         {
-          bseq: w.lastBseq + 1,
+          bseq,
           body: JSON.stringify([
             { type: "tool_use", toolId, name: ARTIFACT_TOOL, summary: card.title, input },
             { type: "tool_result", toolId, ok: true, preview: card.title },
           ]),
         },
       ]);
-      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO cards (call) VALUES (?)", key);
     });
   }
 

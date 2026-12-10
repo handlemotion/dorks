@@ -251,27 +251,27 @@ async function main() {
   assert.equal(row(id).preview, "Got it: hello?"); // a silent turn leaves the preview
   check("thanks gets (pass): the turn ends quiet and the preview stays", { said: afterThanks.slice(3) });
 
-  // --- a write-up: a research subagent and an artifact in one codemode script, the card between the ack and the answer
+  // --- a write-up: a research subagent and an artifact in one codemode script, the docCard between the ack and the answer
   const saidBeforeDoc = (await said(id)).length;
   await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "write up the auth options for the team" } }), "write up");
   await until("write-up turn", async () => ((globalThis.last = await said(id)), globalThis.last.length >= saidBeforeDoc + 2) && row(id).state === "idle", 60_000);
   const docSaid = (await said(id)).slice(saidBeforeDoc);
   assert.deepEqual(docSaid, ["On it.", "Done, the write-up is in the card above."]);
   const evs = await allEvents(id);
-  const card = evs.find((e) => e.type === "tool_use" && e.name === "dorks_artifact");
-  assert.ok(card, "an artifact card in the transcript: " + JSON.stringify(evs.map((e) => e.type + ":" + (e.name ?? ""))));
+  const docCard = evs.find((e) => e.type === "tool_use" && e.name === "dorks_artifact");
+  assert.ok(docCard, "an artifact docCard in the transcript: " + JSON.stringify(evs.map((e) => e.type + ":" + (e.name ?? ""))));
   const ackAt = evs.find((e) => e.type === "assistant_message" && e.text === "On it.").seq;
   const doneAt = evs.find((e) => e.type === "assistant_message" && e.text === docSaid[1]).seq;
-  assert.ok(ackAt < card.seq && card.seq < doneAt, "the card sits between the ack and the answer");
+  assert.ok(ackAt < docCard.seq && docCard.seq < doneAt, "the docCard sits between the ack and the answer");
   const view = await ok(call("GET", api("/dorks/" + id), { token: alice.token }), "dork view");
   assert.equal(view.artifacts?.length, 1);
   const doc = await ok(call("GET", api("/dorks/" + id + "/artifacts/" + view.artifacts[0].id), { token: alice.token }), "artifact");
   assert.ok(doc.content.startsWith("# Write-up"), doc.content);
   assert.ok(doc.content.length > 30, "the research subagent's report is in it");
   assert.equal(d1("select count(*) as n from runtime_sessions where parent_id = '" + id + "'")[0].n, 0); // research starts no worker
-  check("a write-up runs a research subagent and saves an artifact; its card shows between the ack and the answer, no worker", {
+  check("a write-up runs a research subagent and saves an artifact; its docCard shows between the ack and the answer, no worker", {
     said: docSaid,
-    card: { name: card.name, title: card.input?.title ?? card.summary },
+    docCard: { name: docCard.name, title: docCard.input?.title ?? docCard.summary },
     artifact: { id: view.artifacts[0].id, kind: doc.kind, chars: doc.content.length },
   });
 
