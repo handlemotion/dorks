@@ -13,6 +13,7 @@ import { githubReader, type GateRead, type Priority } from "../github/gate";
 import { sessionCard } from "./chatCards";
 import type { RuntimeEnv } from "./env";
 import { dispatch, type SessionRow } from "./lifecycle";
+import { leads } from "./prStore";
 import {
   capRows,
   checkStages,
@@ -245,10 +246,10 @@ const viewKey = (s: ShipCore) => JSON.stringify(shipView(s));
 /** The ship's card in the session's transcript (the bridge appends it; a sleeping session's when it next connects). */
 const sendCard = (env: RuntimeEnv, s: Ship) => sessionCard(env, s.sessionId, [{ type: "ship", ship: shipView(s) }], "ship:" + viewKey(s));
 
-/** Whether the agent can be woken for this ship: the session is live (not archived, not being deleted). */
-async function wakeable(env: RuntimeEnv, sessionId: string) {
-  const r = await env.DB.prepare("select archived, deleting from runtime_sessions where id = ?").bind(sessionId).first<{ archived: number; deleting: number }>();
-  return !!r && !r.archived && !r.deleting;
+/** Whether the agent can be woken for this ship: the session is live (not archived, not being deleted) and leads the PR (prStore.ts, LEADS). */
+async function wakeable(env: RuntimeEnv, ship: Ship) {
+  const r = await env.DB.prepare("select archived, deleting from runtime_sessions where id = ?").bind(ship.sessionId).first<{ archived: number; deleting: number }>();
+  return !!r && !r.archived && !r.deleting && (await leads(env, ship.sessionId, ship.repo, ship.number));
 }
 
 /** A deployed / ship_failed notification, rendered as apps/server renders it (core notifyRender), as the session's notify command. */
@@ -274,7 +275,7 @@ async function save(env: RuntimeEnv, ship: Ship, next: Ship, poll: ShipPoll): Pr
 
 /** Applies one observation (apps/server applyShip): the agent's part, the status, the save. */
 async function apply(env: RuntimeEnv, ship: Ship, obs: { stages: ShipStage[]; poll: ShipPoll }, now: number) {
-  const involved = involveAgent(ship.agent, obs.stages, ship, await wakeable(env, ship.sessionId), now);
+  const involved = involveAgent(ship.agent, obs.stages, ship, await wakeable(env, ship), now);
   const d = decide(ship.startedAt, involved.stages, ship.poll?.doneAt, now);
   const { agent, stages } = d.end && involved.agent.verify?.state === "pending" ? closeVerify(involved.agent, obs.stages, now) : involved;
   const { doneAt: _, ...poll } = obs.poll;

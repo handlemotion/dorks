@@ -136,9 +136,24 @@ export async function subscribePr(env: RuntimeEnv, s: SessionRow, a: Record<stri
     throw e;
   }
   const source = a.source === "agent" || a.source === "user" ? a.source : "auto";
-  await env.DB.prepare("insert into runtime_pr_subscriptions (session_id, org_id, repo, number, source, created_at) values (?, ?, ?, ?, ?, ?) on conflict do nothing")
-    .bind(s.id, s.org_id, repo, number, source, Date.now())
+  // One chat leads each PR (prStore.ts, LEADS). The chat that opened it (`auto`: the bridge saw its `gh pr create`) or asked to
+  // take it over (`lead`) leads it, and the others following it become watchers. Anyone else leads only a PR no live chat leads.
+  const take = a.lead === true || source === "auto";
+  const lead =
+    take ||
+    !(await env.DB.prepare(
+      `select 1 from runtime_pr_subscriptions o join runtime_sessions w on w.id = o.session_id
+     where o.org_id = ? and o.repo = ? and o.number = ? and o.session_id != ? and o.lead = 1 and w.archived = 0 and w.deleting = 0`,
+    )
+      .bind(s.org_id, repo, number, s.id)
+      .first());
+  await env.DB.prepare(
+    "insert into runtime_pr_subscriptions (session_id, org_id, repo, number, source, created_at, lead) values (?, ?, ?, ?, ?, ?, ?)" +
+      " on conflict (session_id, repo, number) do update set lead = max(lead, excluded.lead)",
+  )
+    .bind(s.id, s.org_id, repo, number, source, Date.now(), lead ? 1 : 0)
     .run();
+  if (take) await env.DB.prepare("update runtime_pr_subscriptions set lead = 0 where org_id = ? and repo = ? and number = ? and session_id != ?").bind(s.org_id, repo, number, s.id).run();
   // The merge webhook may have arrived before this subscription. Read the current state after answering: those reads go through the
   // installation's gate (a token mint, then up to 10 s per read), so waiting on them could outlast the bridge's wait while the
   // subscription itself is already saved. The recorded state reaches the bridge as a `subscriptions` feed update (prStore.ts).

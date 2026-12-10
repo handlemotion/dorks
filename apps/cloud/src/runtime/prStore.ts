@@ -9,6 +9,21 @@ import { changed, nextState, prUrl, transitionsOf, type PrPatch, type SubRow } f
 import { startShip } from "./ships";
 
 /**
+ * SQL that is true when subscription `s` wakes its agent: it leads the PR, or no live chat of its org does (the lead was archived or
+ * unsubscribed), so nothing about the PR goes unheard. One chat leads each PR, as on the Mac (apps/server, electLeads): a worker owns
+ * the PRs it opens, and its coordinator following one only watches it, hearing about it through the worker's reports.
+ */
+export const LEADS = `(s.lead = 1 or not exists (
+  select 1 from runtime_pr_subscriptions o join runtime_sessions w on w.id = o.session_id
+  where o.org_id = s.org_id and o.repo = s.repo and o.number = s.number and o.session_id != s.session_id and o.lead = 1
+    and w.archived = 0 and w.deleting = 0))`;
+
+/** Whether the session's subscription to the PR wakes its agent (LEADS). */
+export async function leads(env: RuntimeEnv, sessionId: string, repo: string, number: number) {
+  return !!(await env.DB.prepare(`select 1 from runtime_pr_subscriptions s where s.session_id = ? and s.repo = ? and s.number = ? and ${LEADS}`).bind(sessionId, repo, number).first());
+}
+
+/**
  * Applies a patch to the subscriptions of one PR: those of `orgId`'s sessions, or of the orgs linked to `installation` (a
  * webhook). Each session whose view changed gets its invalidations; one that sees the PR merge for the first time gets the
  * transcript's pr_merged card (once: the card's id is the PR's), and one whose PR started to conflict, changed base or became ready
@@ -89,9 +104,20 @@ async function invalidate(env: RuntimeEnv, rows: { org_id: string; session_id: s
   }
 }
 
-/** A session's subscriptions, oldest first (apps/server's order). */
+/** A session's subscriptions, oldest first (apps/server's order), each with whether it leads and, when it watches, the chat that leads. */
 export async function sessionSubscriptions(env: RuntimeEnv, sessionId: string) {
-  const { results } = await env.DB.prepare("select * from runtime_pr_subscriptions where session_id = ? order by created_at").bind(sessionId).all<SubRow>();
+  const { results } = await env.DB.prepare(
+    `select s.*, case when ${LEADS} then 1 else 0 end as leading, l.id as lead_id, l.title as lead_title
+     from runtime_pr_subscriptions s
+     left join runtime_sessions l on l.id = (
+       select o.session_id from runtime_pr_subscriptions o join runtime_sessions w on w.id = o.session_id
+       where o.org_id = s.org_id and o.repo = s.repo and o.number = s.number and o.session_id != s.session_id and o.lead = 1
+         and w.archived = 0 and w.deleting = 0
+       limit 1)
+     where s.session_id = ? order by s.created_at`,
+  )
+    .bind(sessionId)
+    .all<SubRow>();
   return results;
 }
 
@@ -110,11 +136,11 @@ export async function subscriptionsBySession(env: RuntimeEnv, sessionIds: string
  * Wakes a session's agent about one PR: a notify command rendered as apps/server renders it (core notifyRender: the digest, then
  * what to do for each kind), and the notify input that wakes a sleeping box. The bridge writes it to the agent at the next turn
  * boundary. `key` makes the command id: the same key is one notification however many reads or redeliveries saw it. An archived or
- * deleted session hears nothing.
+ * deleted session hears nothing, and neither does one that only watches the PR (LEADS).
  */
 export async function notifySession(env: RuntimeEnv, row: SubRow, items: { kind: NotifyKind; summary: string }[], key: string) {
   const live = await env.DB.prepare("select 1 from runtime_sessions where id = ? and archived = 0 and deleting = 0").bind(row.session_id).first();
-  if (!live) return false;
+  if (!live || !(await leads(env, row.session_id, row.repo, row.number))) return false;
   const n = renderNotification([
     {
       repo: row.repo,
