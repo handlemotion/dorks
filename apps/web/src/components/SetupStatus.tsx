@@ -28,16 +28,18 @@ interface Step {
  * its row. Agent sign-ins are in Connections and Boat is in Machine; GitHub is the Dorks Agents app, installed from here. It also appears, with everything else checked, while a newer app
  * rebuilds an existing snapshot. Renders nothing once every step is done and no build is running.
  */
-export function SetupStatus({ settings }: { settings: Settings }) {
+export function SetupStatus({ settings, only, title = 'Set up Dorks' }: { settings: Settings; only?: readonly string[]; title?: string }) {
   const snap = useSnapshot()
-  const steps = useSteps(settings, snap)
-  if (!steps) return null
+  const all = useSteps(settings, snap)
+  // `only`: the steps one thing waits on (starting a dork waits on its brain's, never GitHub's), with the rest left out.
+  const steps = only ? all?.filter((s) => only.includes(s.id)) : all
+  if (!steps?.some((s) => s.state !== 'done')) return null
   const done = steps.filter((s) => s.state === 'done').length
 
   return (
-    <section aria-label="Set up Dorks" data-testid="setup-checklist" className="flex flex-col gap-2 text-sm">
+    <section aria-label={title} data-testid="setup-checklist" className="flex flex-col gap-2 text-sm">
       <header className="flex h-7 items-center gap-3 px-3">
-        <h3 className="flex-1">Set up Dorks</h3>
+        <h3 className="flex-1">{title}</h3>
         <span className="text-xs tabular-nums text-muted-foreground">
           {done} of {steps.length}
         </span>

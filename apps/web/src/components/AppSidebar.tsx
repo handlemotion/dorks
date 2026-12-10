@@ -1,7 +1,7 @@
 import { Children, useEffect, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from '@tanstack/react-router'
-import { ChevronRightIcon, PlusIcon } from 'lucide-react'
-import type { DorkState } from '@dorks/shared'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { BlocksIcon, ChevronRightIcon, PlusIcon } from 'lucide-react'
+import { primaryDork, type DorkState } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { useDorks, useDorksClient, useGithubRepos, useUsage } from '@dorks/client/react'
 import { cn } from '@dorks/ui/cn'
@@ -18,7 +18,7 @@ import { ChatList, ChatPrefetch, type Chat, type ChatRoute } from './ChatList'
 import { askSection, SectionDialogHost } from './DorkSections'
 import { openNewDork } from './NewDorkDialog'
 import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
-import { SIDEBAR_ICON_BUTTON, SIDEBAR_SECTION } from './sidebarChrome'
+import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
 import { useCloudPlace, useIsTeamOrg } from './CloudPlace'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
@@ -44,6 +44,10 @@ export function AppSidebar() {
   const client = useDorksClient()
   const place = useCloudPlace()
   const team = useIsTeamOrg()
+  // The primary (marked by the server, else the oldest dork) leads the list.
+  const primary = primaryDork(dorks)?.id
+  // Workers the owner should look at: the Workers link counts those waiting on them.
+  const workersNeedYou = (dorks ?? []).filter((d) => !isDork(d) && d.needsAttention).length
   // Newest first by creation, never by activity: rows stay where they are until the owner drags them (ChatList remembers that order).
   const chats: Chat[] = (dorks ?? [])
     .toSorted((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
@@ -63,6 +67,7 @@ export function AppSidebar() {
       faceSeed: d.faceSeed,
       mode: d.mode,
       parentId: d.parentId,
+      ...(d.id === primary ? { primary: true } : {}),
       createdBy: d.createdBy,
       people: d.people,
     }))
@@ -71,6 +76,7 @@ export function AppSidebar() {
       <AppSidebarView
         chats={chats}
         chatsLoaded={dorks !== undefined}
+        workersNeedYou={workersNeedYou}
         login={github?.login}
         sectionsKey={`dorks.sidebar-sections.${place?.org?.id ?? 'home'}`}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
@@ -115,29 +121,21 @@ function useCollapsed() {
 
 /**
  * The title bar's +, after back and forward: New dork, a dialog that asks its name and what it is for and starts it (NewDorkDialog).
- * Its right click also offers a coding session, the full form with a repository, build and model.
+ * A coding worker starts from the Workers page (New coding worker).
  */
 function NewDorkButton() {
   const { isMobile, setOpenMobile } = useSidebar()
-  const navigate = useNavigate()
-  const close = () => isMobile && setOpenMobile(false)
   return (
     <Button
       variant="ghost"
       size="icon-sm"
       onClick={() => {
-        close()
+        if (isMobile) setOpenMobile(false)
         openNewDork()
       }}
-      onContextMenu={(event: React.MouseEvent) =>
-        openContextMenu(event, [
-          { label: 'New dork…', onSelect: () => (close(), openNewDork()) },
-          { label: 'New coding worker', onSelect: () => (close(), void navigate({ to: '/dorks', search: { mode: 'code' }, state: (prev) => ({ ...prev, visit: Date.now() }) })) },
-        ])
-      }
       className={SIDEBAR_ICON_BUTTON}
       aria-label="New dork"
-      title="New dork (right-click for a coding worker)"
+      title="New dork"
     >
       <PlusIcon />
     </Button>
@@ -145,10 +143,11 @@ function NewDorkButton() {
 }
 
 /**
- * The app's sidebar, a list of dorks (docs/modes.md, "App"), like a list of conversations: New dork (+, New nerd on its right click) in the
- * title bar, then the dorks, each a 60px row with its face, name, when it last did something and its last words. Pinned dorks first, then the owner's own sections, then the rest under Dorks; a row's right click pins it or
- * moves it to a section (lib/sidebarSections.ts), and each section folds shut and keeps its own row order. A nerd's workers live
- * inside it, not here. The foot holds where you work (the org switcher), Settings and the version. Builds, Automations and Plugins
+ * The app's sidebar, a list of dorks only (docs/modes.md, "App"), like a list of conversations: New dork (+) in the title bar, the
+ * Workers link, then the dorks, each a 60px row with its face, name, when it last did something and its last words. The primary dork
+ * first, then pinned dorks, the owner's own sections and the rest under Dorks; a row's right click pins it or moves it to a section
+ * (lib/sidebarSections.ts), and each section folds shut and keeps its own row order. Workers have no rows: they live inside their dork
+ * and on the Workers page. The foot holds where you work (the org switcher), Settings and the version. Builds, Automations and Plugins
  * live in Settings. It sits in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  *
  * `usage` is the slot above the foot: the live update prompt in the app, static data (or nothing) in demos.
@@ -156,6 +155,7 @@ function NewDorkButton() {
 export function AppSidebarView({
   chats,
   chatsLoaded = true,
+  workersNeedYou = 0,
   login,
   orderKey = 'dorks.chat-order',
   sectionsKey = `${orderKey}.sections`,
@@ -168,6 +168,8 @@ export function AppSidebarView({
 }: {
   chats: Chat[]
   chatsLoaded?: boolean
+  /** Workers waiting on the owner, the Workers link's count. */
+  workersNeedYou?: number
   /** The GitHub CLI's login, for the personal org's picture when there is no switcher. */
   login?: string | null
   orderKey?: string
@@ -202,7 +204,8 @@ export function AppSidebarView({
           </>
         }
       >
-        <DorkSections dorks={chats.filter((c) => !c.parentId)} loaded={chatsLoaded} layout={layout} listProps={{ orderKey, to: chatTo, activeId, onArchive }} />
+        <WorkersLink needYou={workersNeedYou} />
+        <DorkSections dorks={chats.filter(isDork)} loaded={chatsLoaded} layout={layout} listProps={{ orderKey, to: chatTo, activeId, onArchive }} />
       </SidebarShell>
       <SectionDialogHost api={layout} />
     </SidebarLayoutContext.Provider>
@@ -214,10 +217,12 @@ function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]
   const navigate = useNavigate()
   const [collapsed, toggle] = useCollapsed()
   const { layout } = api
+  const primary = dorks.find((c) => c.primary)
   const pinned = new Set(layout.pinned)
+  const listed = (c: Chat) => c !== primary
   const inSection = (c: Chat) => !pinned.has(c.id) && layout.placed[c.id]
-  const pinnedDorks = layout.pinned.map((id) => dorks.find((c) => c.id === id)).filter((c): c is Chat => !!c)
-  const rest = dorks.filter((c) => !pinned.has(c.id) && !inSection(c))
+  const pinnedDorks = layout.pinned.map((id) => dorks.find((c) => c.id === id && listed(c))).filter((c): c is Chat => !!c)
+  const rest = dorks.filter((c) => listed(c) && !pinned.has(c.id) && !inSection(c))
   const go = (hash: string) => {
     if (isMobile) setOpenMobile(false)
     void navigate({ to: '/sessions', hash, state: (prev) => ({ ...prev, visit: Date.now(), sessionsVisit: Date.now() }) })
@@ -232,8 +237,8 @@ function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]
         { label: 'New section…', onSelect: () => askSection({ kind: 'new' }) },
         { label: 'New dork…', onSelect: () => openNewDork() },
         'separator',
-        { label: 'All dorks', onSelect: () => go('') },
-        { label: 'Archived dorks', onSelect: () => go('archived') },
+        { label: 'Workers', onSelect: () => go('') },
+        { label: 'Archived', onSelect: () => go('archived') },
       ])
   const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
   const list = (id: string, chats: Chat[]) => <ChatList {...listProps} chats={chats} orderKey={`${listProps.orderKey}.${id}`} />
@@ -241,13 +246,18 @@ function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]
   const labelled = pinnedDorks.length > 0 || layout.sections.length > 0
   return (
     <div className="flex shrink-0 flex-col gap-4">
+      {primary && (
+        <nav aria-label="Your primary dork" data-group="primary" className="flex shrink-0 flex-col gap-0.5">
+          {list('primary', [primary])}
+        </nav>
+      )}
       {pinnedDorks.length > 0 && (
         <Group {...groupState('pinned')} label="Pinned" onContextMenu={menu()}>
           {list('pinned', pinnedDorks)}
         </Group>
       )}
       {layout.sections.map((section) => {
-        const chats = dorks.filter((c) => inSection(c) === section.id)
+        const chats = dorks.filter((c) => listed(c) && inSection(c) === section.id)
         return (
           <Group
             key={section.id}
@@ -273,7 +283,7 @@ function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]
           {list('dorks', rest)}
         </nav>
       )}
-      {loaded && dorks.length === 0 && <p className="px-2 text-xs leading-5 text-muted-foreground">Your dorks show here. Start one for anything: code, research, a routine.</p>}
+      {loaded && dorks.length === 0 && <p className="px-2 text-xs leading-5 text-muted-foreground">Your dorks show here. Your first one is your primary: home opens it.</p>}
     </div>
   )
 }
@@ -309,5 +319,34 @@ function Group({
       </div>
       <CollapsibleContent className="flex flex-col gap-0.5">{children}</CollapsibleContent>
     </Collapsible>
+  )
+}
+
+/**
+ * The Workers page (docs/modes.md, "Workers"), the one place every coding worker is listed, above the dorks like a messages app's
+ * top row. Its count is the workers waiting on the owner.
+ */
+function WorkersLink({ needYou }: { needYou: number }) {
+  const { isMobile, setOpenMobile } = useSidebar()
+  const { pathname } = useLocation()
+  const active = pathname === '/sessions'
+  return (
+    <nav aria-label="Pages" className="-mb-2 flex shrink-0 flex-col">
+      <Link
+        to="/sessions"
+        state={(prev) => ({ ...prev, visit: Date.now(), sessionsVisit: Date.now() })}
+        onClick={() => isMobile && setOpenMobile(false)}
+        aria-current={active ? 'page' : undefined}
+        className={`${SIDEBAR_ROW} h-9 gap-2.5 rounded-[10px] px-2`}
+      >
+        <BlocksIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="flex-1 truncate">Workers</span>
+        {needYou > 0 && (
+          <span className="rounded-full bg-foreground px-1.5 text-xs leading-5 font-medium text-background tabular-nums" aria-label={`${needYou} need you`}>
+            {needYou}
+          </span>
+        )}
+      </Link>
+    </nav>
   )
 }

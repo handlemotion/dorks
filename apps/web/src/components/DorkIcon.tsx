@@ -10,7 +10,7 @@ export const DORK_ICON_LABEL: Record<DorkIconState, string> = DORK_FACE_LABEL
 /** The fill for a state, one flat colour, never a gradient. Grey is the foreground colour (`tone`) at one opacity. */
 type Fill = { color: string; opacity?: number; tone: string }
 
-/** Working (moving) and awake (still): a light grey, the foreground colour at one opacity. Also the plain mark (the nerd mark). */
+/** Working (moving) and awake (still): a light grey, the foreground colour at one opacity. Also the plain mark (the dork mark). */
 const GREY: Fill = { color: 'currentColor', opacity: 0.32, tone: 'text-foreground' }
 /** Unread: a finished turn the owner has not opened yet. Blue means only this. */
 export const UNREAD_COLOR = '#0e6fff'
@@ -66,7 +66,7 @@ export function dorkIconState(state: DorkState | undefined, opts: { working?: bo
  * - `awake`: light grey, still: the turn is over and read, and the dork takes the next message before it sleeps.
  * - `asleep`: the shape's outline only, in muted grey, no fill, still.
  * - `error`: the same shape in destructive red, still.
- * `still` draws the mark without motion and without a status colour, in light grey or `accent` (the nerd mark, a subagent).
+ * `still` draws the mark without motion and without a status colour, in light grey or `accent` (the dork mark, a subagent).
  */
 export function DorkIcon({
   state,

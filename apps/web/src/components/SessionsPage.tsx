@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ArchiveIcon } from 'lucide-react'
+import { ArchiveIcon, PlusIcon } from 'lucide-react'
 import type { Dork } from '@dorks/client'
 import { useDorks, useGithubRepos } from '@dorks/client/react'
 import { Button, buttonVariants } from '@dorks/ui/button'
@@ -21,9 +21,10 @@ const ARCHIVED = 'archived'
 type Group = SessionGroup | typeof ARCHIVED
 const GROUPS = [...SESSION_GROUPS, { id: ARCHIVED, label: 'Archived' }] as const
 
+/** Workers only, archived ones too; an archived dork is listed under Archived as well, so it can be restored from here. */
 function groupSessions(active: Dork[], archived: Dork[], scope: string) {
   // Each list refreshes independently. An archive or restore can briefly put a session in both.
-  const sessions = [...new Map([...archived, ...active].map((dork) => [dork.id, dork])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+  const sessions = [...new Map([...archived, ...active.filter((d) => !isDork(d))].map((dork) => [dork.id, dork])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   const groups = new Map<Group, Dork[]>()
   for (const dork of sessions) {
     if (scope && ownerOf(dork.repo) !== scope) continue
@@ -47,6 +48,8 @@ export function SessionsPage() {
   const [closed, setClosed] = useState<Set<Group>>(() => new Set())
   const { hash, state } = useLocation()
   const ready = active !== undefined && archived !== undefined
+  // Each worker's dork, for its row: the dork that started it, or none (one the owner started).
+  const dorksById = new Map([...(archived ?? []), ...(active ?? [])].filter(isDork).map((d) => [d.id, d]))
   const groups = ready ? groupSessions(active, archived, scope) : undefined
   const archiveLink = hash === ARCHIVED
   const scroller = useRef<HTMLDivElement>(null)
@@ -80,7 +83,15 @@ export function SessionsPage() {
 
   return (
     <>
-      <PageHeader title="Workers" actions={<SessionOwnerFilter owners={owners} scope={scope} setScope={setScope} />} />
+      <PageHeader
+        title="Workers"
+        actions={
+          <>
+            <SessionOwnerFilter owners={owners} scope={scope} setScope={setScope} />
+            <NewWorkerButton />
+          </>
+        }
+      />
       <div ref={scroller} data-scroll-restoration-id="sessions" className="@container flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
         {groups === undefined ? (
           <p role="status" className="px-2.5 py-2 text-sm text-muted-foreground">
@@ -99,7 +110,7 @@ export function SessionsPage() {
                     <EmptyState figure="drawer" title={scope ? `No archived workers from ${scope}` : 'No archived workers'} />
                   </li>
                 ) : (
-                  rows.map((dork) => <SessionRow key={dork.id} dork={dork} />)
+                  rows.map((dork) => <SessionRow key={dork.id} dork={dork} parent={dork.parentId ? dorksById.get(dork.parentId) : undefined} />)
                 )}
               </SessionGroupSection>
             )
@@ -118,8 +129,8 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
           Show all owners
         </Button>
       ) : (
-        <Link to="/dorks" search={{}} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          Start a worker
+        <Link to="/dorks" search={{ mode: 'code' }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          New coding worker
         </Link>
       )}
     </SettingsEmptyState>
@@ -131,7 +142,17 @@ function RowFace({ dork, state }: { dork: Dork; state: ReturnType<typeof dorkIco
   return !isDork(dork) ? <WorkerFace id={dork.id} state={state} size={24} /> : <DorkFace seed={dork.id} state={state} size={24} />
 }
 
-function SessionRow({ dork }: { dork: Dork }) {
+/** New coding worker (docs/modes.md, "Workers"): the full form, with a repository, build and model. Most workers a dork starts. */
+function NewWorkerButton() {
+  return (
+    <Link to="/dorks" search={{ mode: 'code' }} state={(prev) => ({ ...prev, visit: Date.now() })} className={buttonVariants({ size: 'sm' })}>
+      <PlusIcon />
+      New coding worker
+    </Link>
+  )
+}
+
+function SessionRow({ dork, parent }: { dork: Dork; parent?: Dork }) {
   const state = dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread })
   const location = dork.location ?? 'cloud'
   const Location = LOCATION_ICONS[location]
@@ -153,7 +174,14 @@ function SessionRow({ dork }: { dork: Dork }) {
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
             <Location aria-hidden className="size-3.5 shrink-0" />
             <span className="sr-only">{location === 'local' ? 'Local' : 'Cloud'}</span>
-            <span className="truncate">{dork.repo || 'No repository'}</span>
+            <span className="truncate">{isDork(dork) ? 'Dork' : dork.repo || 'No repository'}</span>
+            {parent && (
+              <span className="flex min-w-0 shrink items-center gap-1" title={`Started by ${parent.title}`}>
+                <span aria-hidden>·</span>
+                <DorkFace seed={parent.faceSeed ?? parent.id} state="awake" size={14} />
+                <span className="truncate">{parent.title}</span>
+              </span>
+            )}
           </span>
         </span>
         <time className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums" dateTime={activity.toISOString()} title={activity.toLocaleString()}>

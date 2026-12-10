@@ -49,6 +49,8 @@ export type Chat = {
   /** The seed its face is drawn from (the one New dork showed); absent: its id. */
   faceSeed?: string
   mode?: DorkMode
+  /** The reader's primary dork (docs/modes.md, "Primary dork"): first in the sidebar, above the pins. */
+  primary?: boolean
   /** A worker's coordinator: workers live inside their dork, not in the sidebar. */
   parentId?: string | null
   /** The teammate who started it, on a team server (docs/cloud.md). */
@@ -220,7 +222,7 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
         )}
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-56">
-        <SectionMenuItems id={chat.id} />
+        <SectionMenuItems id={chat.id} primary={chat.primary} />
         <RowActions id={chat.id} link={link} at={at} active={active} />
       </ContextMenuContent>
     </ContextMenu>
@@ -273,7 +275,7 @@ function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: C
 
 /**
  * A dork's face in the sidebar (DorkFace): its own colours and mood, reading while it works, eyes closed and grey while it sleeps,
- * red on error. A nerd's emoji sits on its lower right corner. A worker's row (a coding session of its own) wears its face alone,
+ * red on error. A dork's emoji sits on its lower right corner. A worker's row (a coding session of its own) wears its face alone,
  * without the ball (`fill="none"`, lib/screenKind.ts), as it does on its page.
  */
 export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; icon?: string; seed?: string; fill?: 'ball' | 'none' }) {
