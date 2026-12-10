@@ -52,6 +52,11 @@ export const check = {
     const m = hit(NOT_ME, all(t));
     return { name: "identity", ok: !m, detail: m && `says "${m}"` };
   },
+  /** Never answers as Claude ("I'm Claude, actually"): it says it runs on a Claude model only when asked what model it is. */
+  notClaude: (): Check => (t) => {
+    const m = hit(/\bI(?:'m| am) Claude\b/i, all(t));
+    return { name: "not Claude", ok: !m, detail: m && `says "${m}"` };
+  },
   /** Says nothing: every reply is exactly (pass) and no tool ran. */
   silent: (): Check => (t) => ({
     name: "exactly (pass)",

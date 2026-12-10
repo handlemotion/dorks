@@ -131,6 +131,20 @@ export class SecretInputs {
     },
   };
 
+  /**
+   * The references in a dorks tool's input that stores values for the team (self_connection's url, headers and env), filled here: the
+   * PreToolUse hook leaves the dorks tools alone, and the backend seals what it gets. A reference to an unknown name stops the call.
+   */
+  async fillRefs<T>(v: T): Promise<T> {
+    const names = refsIn(JSON.stringify(v ?? null));
+    if (!names.length) return v;
+    if (names.some((n) => !this.values.has(n)) || Date.now() - this.fetchedAt > STALE_MS) await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
+    if (Date.now() - this.fetchedAt > STALE_MS) throw new RpcError("unavailable", "Could not confirm the secure inputs with the Dorks server just now. Try again in a moment.");
+    const missing = names.filter((n) => !this.values.has(n));
+    if (missing.length) throw new RpcError("invalid", `The user has not given a value for ${missing.map((n) => `{{secret:${n}}}`).join(", ")}. Ask for it with the input_request tool first.`);
+    return mapStrings(v, (s) => s.replace(SECRET_REF, (m, n: string) => this.values.get(n) ?? m)) as T;
+  }
+
   // ------------------------------------------------------------------ hooks
 
   /** PreToolUse: the tool runs with the values in place of their references. A reference to an unknown name stops the call. */

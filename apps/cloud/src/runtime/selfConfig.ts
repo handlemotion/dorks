@@ -34,7 +34,7 @@ import { CodexError } from "./codexAuth.ts";
 import { MCP_NAME } from "./core";
 import type { RuntimeEnv } from "./env";
 import { dispatch, getSession, publishChange, type SessionRow } from "./lifecycle";
-import { deleteMcpServer, listMcpServers, McpInvalid, putMcpServer } from "./mcp";
+import { deleteMcpServer, listMcpServers, McpInvalid, putMcpServer, redactUrl } from "./mcp";
 import { openOrg, sealOrg } from "./secrets";
 import { ChoiceError } from "./sessionChoices";
 import { deleteSkill, installSkills, listSkills, resolveSkills, SkillError } from "./skills";
@@ -201,8 +201,16 @@ async function apply(env: RuntimeEnv, s: SessionRow, r: ChangeRow, userId: strin
       await deleteMcpServer(env, s.org_id, String(p.name));
       return `The MCP server ${String(p.name)} is removed; dorks drop it when they next restart.`;
     }
-    const secret = r.payload_enc ? (JSON.parse(await openOrg(env, s.org_id, `self-change|${r.id}`, r.payload_enc)) as { headers?: Record<string, string>; env?: Record<string, string> }) : {};
-    const { oauth } = await putMcpServer(env, s.org_id, String(p.name), { transport: p.transport, url: p.url, command: p.command, args: p.args, headers: secret.headers, env: secret.env }, userId);
+    const secret = r.payload_enc
+      ? (JSON.parse(await openOrg(env, s.org_id, `self-change|${r.id}`, r.payload_enc)) as { headers?: Record<string, string>; env?: Record<string, string>; url?: string })
+      : {};
+    const { oauth } = await putMcpServer(
+      env,
+      s.org_id,
+      String(p.name),
+      { transport: p.transport, url: secret.url ?? p.url, command: p.command, args: p.args, headers: secret.headers, env: secret.env },
+      userId,
+    );
     // The sealed values are in the server's own envelope now: none stay with the request.
     await env.DB.prepare("update runtime_self_changes set payload_enc = null where id = ?").bind(r.id).run();
     return oauth === "signed_out"
@@ -374,13 +382,16 @@ async function connection(env: RuntimeEnv, s: SessionRow, a: Record<string, unkn
   const headers = stringMap(a.headers, "headers");
   const envVars = stringMap(a.env, "env");
   const secretNames = [...Object.keys(headers ?? {}), ...Object.keys(envVars ?? {})];
+  // A URL may carry a credential (userinfo, a query token): the record keeps it redacted, as Customize does, and the whole URL is sealed.
+  const shownUrl = url ? redactUrl(url, new URL(url)) : null;
+  const sealUrl = url !== null && url !== undefined && shownUrl !== url;
   const replacing = servers.some((m) => m.name === name);
   const where = url ? new URL(url).host : `${command}${args.length ? ` ${args.join(" ")}` : ""}`.slice(0, 120);
   return ask(env, s, "connection", `${replacing ? "Replace" : "Add"} the MCP server ${name} (${where})`, {
     detail: `Every dork of the team gets its tools.${secretNames.length ? ` With ${secretNames.join(", ")} (values hidden).` : ""}`,
     reason,
-    payload: { op: "add", name, transport: url ? "http" : "stdio", ...(url ? { url } : { command, args }) },
-    ...(secretNames.length ? { sealed: { headers, env: envVars } } : {}),
+    payload: { op: "add", name, transport: url ? "http" : "stdio", ...(url ? { url: shownUrl } : { command, args }) },
+    ...(secretNames.length || sealUrl ? { sealed: { headers, env: envVars, ...(sealUrl ? { url } : {}) } } : {}),
   });
 }
 

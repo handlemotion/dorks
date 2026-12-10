@@ -41,7 +41,7 @@ export type { Row as McpServerRow, Sealed as McpServerSealed };
 const purpose = (name: string) => `mcp-server|${name}`;
 
 /** The URL without what may be a credential: userinfo and the query string become `…`. */
-function redactUrl(raw: string, u: URL): string {
+export function redactUrl(raw: string, u: URL): string {
   if (!u.username && !u.password && !u.search) return raw;
   return `${u.protocol}//${u.username || u.password ? "…@" : ""}${u.host}${u.pathname}${u.search ? "?…" : ""}`;
 }

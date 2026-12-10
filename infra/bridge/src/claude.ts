@@ -64,7 +64,8 @@ export function findTranscripts(configDir: string, sessionId: string): string[] 
  *   --settings <file>               the autonomy hooks (hooks.ts); applied above user/project settings, whose hooks still run
  *   --mcp-config <file>             the `dorks` MCP server (mcp.ts): PR subscription tools. Added on top of the repo's own MCP servers, not instead
  *   --model / --effort              the model and effort chosen in the UI (omitted: the CLI's default)
- *   --append-system-prompt          each part of the standing guidance (guidance.ts), on top of Claude Code's own system prompt
+ *   --append-system-prompt          the standing guidance (guidance.ts), its parts joined into one: given the flag more than once,
+ *                                   Claude Code keeps only the last, which dropped the dork's identity and the coordinator guidance
  *   --resume <id>                   continue the stored session after a sleep/wake or restart
  * Not used on purpose: --bare (it never reads OAuth, and we authenticate with CLAUDE_CODE_OAUTH_TOKEN), --no-session-persistence
  * (the transcript on disk is what makes resume work).
@@ -91,7 +92,7 @@ export function claudeArgs(o: {
     o.permissionMode,
     ...(o.model ? ["--model", o.model] : []),
     ...(o.effort ? ["--effort", o.effort] : []),
-    ...(o.guidance ?? []).flatMap((g) => ["--append-system-prompt", g]),
+    ...(o.guidance?.length ? ["--append-system-prompt", o.guidance.join("\n\n")] : []),
     ...(o.settingsFile ? ["--settings", o.settingsFile] : []),
     ...(o.mcpConfigFile ? ["--mcp-config", o.mcpConfigFile] : []),
     ...(o.resumeSessionId ? ["--resume", o.resumeSessionId] : []),

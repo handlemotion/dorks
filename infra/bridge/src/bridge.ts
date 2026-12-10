@@ -380,6 +380,15 @@ export class Bridge {
       ...this.prs.methods,
       ...this.previewRpc,
       ...this.inputs.methods,
+      // self_connection stores a server's url, headers and env for the team: their secret references are filled here (the PreToolUse
+      // hook leaves the dorks tools alone) and the backend seals the values (docs/self-config.md).
+      self: async (params) => {
+        const p = (params ?? {}) as Record<string, unknown>;
+        const a = p.args && typeof p.args === "object" ? (p.args as Record<string, unknown>) : null;
+        const filled =
+          p.action === "connection" && a ? { ...p, args: { ...a, url: await this.inputs.fillRefs(a.url), headers: await this.inputs.fillRefs(a.headers), env: await this.inputs.fillRefs(a.env) } } : p;
+        return this.previewRpc.self!(filled);
+      },
       ...this.hooks.methods,
       ...this.services.methods,
       verification: () => this.verificationContext(),
