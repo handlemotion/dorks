@@ -47,10 +47,10 @@ const live = cred !== null;
 const modelId = option("model") ?? process.env.BRAIN_MODEL ?? DEFAULT_BRAIN_MODEL;
 const judging = flag("judge") && live;
 
-/** The prompt as the brain renders it: a `brainPrompt({ name })` builder when src/prompt.ts has one, else BRAIN_PROMPT. */
+/** The prompt as the brain renders it: a `brainPrompt(name)` builder when src/prompt.ts has one, else BRAIN_PROMPT. */
 const builder = (prompt as Record<string, unknown>).brainPrompt;
 const named = typeof builder === "function";
-const SYSTEM: string = named ? (builder as (p: { name: string }) => string)({ name: DORK_NAME }) : prompt.BRAIN_PROMPT;
+const SYSTEM: string = named ? (builder as (name: string) => string)(DORK_NAME) : prompt.BRAIN_PROMPT;
 
 function liveModels() {
   const env = async (name: string) => (cred && name === cred.name ? cred.value : undefined);
@@ -173,7 +173,7 @@ async function judge(c: Case, turn: Turn): Promise<Result> {
   const models = liveModels();
   const model = models.getModel("anthropic", modelId);
   if (!model) return { name: "judge", ok: false, detail: "no model " + modelId };
-  const ask = `Case: ${c.judge}\nThe user wrote: ${c.messages.at(-1)}\nThe dork sent these bubbles:\n${turn.bubbles.map((b, i) => `[${i + 1}] ${b}`).join("\n")}`;
+  const ask = `Case: ${c.judge}\nThe user wrote: ${c.messages.at(-1)}\nThe dork sent these bubbles (each [n] is its own message, already split on ---):\n${turn.bubbles.map((b, i) => `[${i + 1}] ${b}`).join("\n")}`;
   const r = await models.complete(model, { systemPrompt: JUDGE, messages: [{ role: "user", content: ask, timestamp: Date.now() }] });
   const text = r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
   try {
@@ -213,7 +213,7 @@ async function pool<T, R>(items: T[], n: number, f: (x: T) => Promise<R>): Promi
 const only = option("only")?.split(",");
 const cases = CASES.filter((c) => (only ? only.includes(c.id) : live ? c.expect !== "fail" : true));
 console.log(`model: ${live ? `anthropic/${modelId} (live, ${cred!.source})` : "scripted faux model (no credential: checks the suite, not the prompt)"}`);
-console.log(`prompt: src/prompt.ts ${named ? `brainPrompt({ name: "${DORK_NAME}" })` : "BRAIN_PROMPT (no name to give it: the says-its-name check is skipped)"}${judging ? "; LLM judge on" : ""}`);
+console.log(`prompt: src/prompt.ts ${named ? `brainPrompt("${DORK_NAME}")` : "BRAIN_PROMPT (no name to give it: the says-its-name check is skipped)"}${judging ? "; LLM judge on" : ""}`);
 if (flag("judge") && !live) console.log("judge: skipped, it needs a live model");
 console.log();
 
