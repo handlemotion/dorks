@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import type { ReactElement, ReactNode } from 'react'
 import { OpenTab } from './ChatDetails'
 import { WORKERS_TAB, WorkerBar } from './CrewDetails'
