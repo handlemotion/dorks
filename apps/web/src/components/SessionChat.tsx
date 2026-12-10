@@ -323,7 +323,7 @@ type ThreadLook = 'messages' | 'transcript'
  * transcript, so the work done is in view (docs/modes.md, "Dorks").
  */
 const threadLook = (dork: DorkView, compact?: boolean): ThreadLook => (dork.mode === 'nerd' && !dork.parentId && !compact ? 'messages' : 'transcript')
-/** A transcript's text lines up with the composer's text (20px out, 1px border, 14px in); a dork's bubbles reach the composer's own edges. */
+/** A transcript's text lines up with the composer's text (20px out, 1px border, 14px in); a dork's bubbles reach the composer's own edges, past the left rail that holds the dork's ball (`--thread-rail`; ChatBlock and the composer both leave it). */
 const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[35px]' }
 /** A session in a dork's narrow panel: the panel already sits in from the window, so its transcript runs close to the panel's edges. */
 const COMPACT_GAP = 'gap-6 px-3'

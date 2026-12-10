@@ -58,6 +58,9 @@ h6 {
   /* In light the user bubble is a light grey on the off-white app; white in dark. */
   --user-bubble: oklch(0.961 0 0);
   --user-bubble-foreground: oklch(0.145 0 0);
+  /* Your messages in a dork's thread (a messages app): a dark maroon in both themes, with light text. */
+  --sent-bubble: #36050d;
+  --sent-bubble-foreground: oklch(0.985 0 0);
   /* Links in text (messages, markdown): a blue darker than the brand's, 5.6:1 on the app. The brand blue is never text. */
   --link: #2f5fd6;
   /* The brand blue: focus and the current onboarding step. */
@@ -162,6 +165,8 @@ html.dark [data-app-frame] {
 @theme inline {
   --color-user-bubble: var(--user-bubble);
   --color-user-bubble-foreground: var(--user-bubble-foreground);
+  --color-sent-bubble: var(--sent-bubble);
+  --color-sent-bubble-foreground: var(--sent-bubble-foreground);
   --color-link: var(--link);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
