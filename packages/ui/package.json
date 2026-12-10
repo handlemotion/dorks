@@ -24,8 +24,8 @@
     "test": "node scripts/check-ui-rules.mjs"
   },
   "dependencies": {
-    "@dorks/shared": "workspace:*",
     "@base-ui/react": "1.9.0",
+    "@dorks/shared": "workspace:*",
     "@pierre/words": "^0.3.0",
     "@shadcn/react": "0.3.1",
     "class-variance-authority": "0.7.1",
