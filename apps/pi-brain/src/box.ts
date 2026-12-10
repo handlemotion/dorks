@@ -107,6 +107,8 @@ export class BoxExecutionEnv implements ExecutionEnv {
     try {
       if (context.abortSignal?.aborted) return fail("aborted", "Aborted", path);
       await this.box.wake(context.abortSignal);
+      // A wake takes seconds: a turn aborted meanwhile must not touch the box.
+      if (context.abortSignal?.aborted) return fail("aborted", "Aborted", path);
       return good(await fn());
     } catch (error) {
       if (context.abortSignal?.aborted) return fail("aborted", "Aborted", path);
@@ -264,6 +266,7 @@ export class BoxExecutionEnv implements ExecutionEnv {
     try {
       if (context.abortSignal?.aborted) return failed("aborted", "Aborted");
       await this.box.wake(context.abortSignal);
+      if (context.abortSignal?.aborted) return failed("aborted", "Aborted");
       const { exitCode } = await this.box.exec(
         command,
         {

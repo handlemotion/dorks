@@ -8,7 +8,7 @@
 import { BoxError, BoxTimeout, resolvePath, type BoxClient, type BoxEntry, type BoxExecOptions } from "./box";
 
 export type FakeBoxOptions = { wakeMs: number; idleMs: number };
-export type BoxStats = { awake: boolean; wakes: number; lastWakeMs: number | null; calls: number; idleMs: number };
+export type BoxStats = { awake: boolean; wakes: number; lastWakeMs: number | null; calls: number; idleMs: number; waking: boolean };
 
 type FileRow = { path: string; kind: "file" | "directory"; content: ArrayBuffer | null; mtime: number };
 
@@ -38,7 +38,14 @@ export class FakeBox implements BoxClient {
   }
 
   stats(): BoxStats {
-    return { awake: this.#awake(Date.now()), wakes: this.#get("wakes") ?? 0, lastWakeMs: this.#get("lastWakeMs"), calls: this.#get("calls") ?? 0, idleMs: this.options.idleMs };
+    return {
+      awake: this.#awake(Date.now()),
+      wakes: this.#get("wakes") ?? 0,
+      lastWakeMs: this.#get("lastWakeMs"),
+      calls: this.#get("calls") ?? 0,
+      idleMs: this.options.idleMs,
+      waking: this.#booting !== undefined,
+    };
   }
 
   async wake(): Promise<void> {

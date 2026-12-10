@@ -97,3 +97,18 @@ check("tier 2: the box sleeps after its idle time", !(await state(t2)).tools.box
 await post(`/dorks/${t2}/messages`, { text: "read the note in the box" });
 r = await settle(t2, (s) => s.chat.length >= 4);
 check("tier 2: the next box call wakes it and its file is still there", r.s.chat[3].text === "In the box: ship the three tiers" && r.s.tools.box.wakes === 2, `${r.ms} ms`);
+
+// A turn aborted while the box wakes must not touch it: the write below is never made.
+const t3 = `abort-${run}`;
+await post(`/dorks/${t3}/messages`, { text: "save a note in the box: never written" });
+for (let i = 0; i < 100 && !(await state(t3)).tools.box.waking; i++) await sleep(20);
+const waking = (await state(t3)).tools.box.waking;
+await post(`/dorks/${t3}/abort`, {});
+await sleep(1500); // the fake wake takes 800 ms and does not cancel
+await post(`/dorks/${t3}/messages`, { text: "read the note in the box" });
+r = await settle(t3, (s) => s.chat.length >= 1);
+check(
+  "tier 2: an abort during the box wake leaves the box untouched",
+  waking && r.s.chat.at(-1).text.startsWith("That failed:"),
+  `aborted while waking: ${waking}; then: ${r.s.chat.at(-1).text.slice(0, 80)}`,
+);
