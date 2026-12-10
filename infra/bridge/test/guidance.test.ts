@@ -6,7 +6,7 @@ describe("standingGuidance: a dork's identity", () => {
     const all = standingGuidance("coordinator", false, false, "Andy").join("\n");
     expect(all).toContain("Who you are: Andy, a dork");
     expect(all).toContain("I'm Andy, a dork you text.");
-    expect(all).toMatch(/never call yourself any of those/);
+    expect(all).toMatch(/never introduce yourself as any of those/);
     expect(all).toContain(COORDINATOR_GUIDANCE);
   });
   it("puts who it is before how it works", () => {

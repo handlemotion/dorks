@@ -19,7 +19,9 @@ describe("dorkIdentity", () => {
     const p = dorkIdentity("Andy");
     expect(p).toContain("Andy, a dork");
     expect(p).toContain("I'm Andy, a dork you text.");
-    expect(p).toMatch(/Claude Code.*never call yourself/);
+    expect(p).toMatch(/Claude Code.*never introduce yourself/);
+    expect(p).toContain("what can you do");
+    expect(p).toContain("what model are you");
   });
   it("still works without a name", () => {
     const p = dorkIdentity(null);
