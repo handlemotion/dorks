@@ -58,6 +58,7 @@ export function connectPhone(config: ThreadConfig) {
       case 'send':
       case 'stop':
       case 'model':
+      case 'uploaded':
         receiveComposer(message)
         break
       case 'images':

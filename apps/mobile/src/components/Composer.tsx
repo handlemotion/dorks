@@ -29,13 +29,16 @@ import { uploadImage } from "@/lib/images";
 import { useWorkspace } from "@/lib/workspaces";
 import { type as size, useColors } from "@/lib/theme";
 
-type Attachment = { key: string; uri: string; name: string; id?: string; failed?: boolean };
+type Attachment = { key: string; uri: string; name: string; mime: string; id?: string; failed?: boolean };
 
 /** An image of the message, uploaded: the id its markdown names. */
 export type SentImage = { id: string; name: string };
 
-/** What a send carries besides the whole message: the text as typed and the uploaded images. */
-export type ComposerParts = { text: string; images: SentImage[] };
+/** An image still uploading as its message goes (`sendsWhileUploading`): `upload` resolves its id. */
+export type UploadingImage = { key: string; uri: string; name: string; mime: string; upload: Promise<string> };
+
+/** What a send carries besides the whole message: the text as typed and its images (uploaded, or on their way). */
+export type ComposerParts = { text: string; images: (SentImage | UploadingImage)[] };
 
 /** Sends the message; resolving `false` means the owner did not send it and says why itself (the images stay attached). */
 type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
@@ -66,6 +69,7 @@ export function Composer({
   error: ownerError,
   disabled = false,
   canSendEmpty = false,
+  sendsWhileUploading,
   accent,
 }: {
   busy: boolean;
@@ -84,6 +88,8 @@ export function Composer({
   disabled?: boolean;
   /** A message can go with an empty field (the owner adds what it carries, such as a reply's note). */
   canSendEmpty?: boolean;
+  /** Send does not wait for the attached images to upload: the owner gets those still uploading with their uploads. */
+  sendsWhileUploading?: boolean;
   /** Send's colour: a dork's own (its bubbles' colour in the thread); without one, ink. */
   accent?: string;
 }) {
@@ -100,9 +106,10 @@ export function Composer({
   const [images, setImages] = useState<Attachment[]>([]);
   const [sending, setSending] = useState(false);
   const [localError, setLocalError] = useState<string>();
-  const uploading = images.some((i) => !i.id && !i.failed);
+  const uploads = useRef(new Map<string, Promise<string>>());
   const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
-  const ready = (text.trim().length > 0 || uploaded.length > 0 || canSendEmpty) && !uploading && !sending && !disabled;
+  const { going, waiting } = sendable(images, uploads.current, !!sendsWhileUploading);
+  const ready = (text.trim().length > 0 || going.length > 0 || canSendEmpty) && !waiting && !sending && !disabled;
   // The fallback field's height: React Native for web keeps a textarea's height, so it follows the draft's lines (one, up to INPUT_MAX).
   const fieldHeight = Math.min(INPUT_MAX, Math.max(44, text.split("\n").length * 22 + 2 * (INPUT_PAD + 2)));
 
@@ -111,21 +118,28 @@ export function Composer({
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: 6, quality: 0.85 });
     if (picked.canceled) return;
     const added = picked.assets.map((a, n) => ({ key: `${Date.now()}-${n}`, uri: a.uri, name: a.fileName ?? "Image", mime: a.mimeType ?? "image/jpeg" }));
-    setImages((xs) => [...xs, ...added.map(({ mime: _mime, ...a }) => a)]);
+    setImages((xs) => [...xs, ...added]);
     for (const a of added) {
-      uploadImage(target.baseUrl, token, a.uri, a.mime).then(
-        (id) => setImages((xs) => xs.map((x) => (x.key === a.key ? { ...x, id } : x))),
-        (e) => {
-          setLocalError(errorText(e));
-          setImages((xs) => xs.map((x) => (x.key === a.key ? { ...x, failed: true } : x)));
-        },
-      );
+      uploads.current.set(a.key, uploadImage(target.baseUrl, token, a.uri, a.mime));
+      follow(a.key);
     }
+  }
+
+  /** Marks the image done or failed when its upload settles, if it is still attached then. */
+  function follow(key: string) {
+    uploads.current.get(key)?.then(
+      (id) => setImages((xs) => xs.map((x) => (x.key === key ? { ...x, id } : x))),
+      (e) => {
+        setLocalError(errorText(e));
+        setImages((xs) => xs.map((x) => (x.key === key ? { ...x, failed: true } : x)));
+      },
+    );
   }
 
   async function deliver(how: Deliver) {
     const sentText = text;
     const sentImages = images;
+    const parts = { text: sentText, images: going };
     setSending(true);
     setLocalError(undefined);
     setText("");
@@ -133,10 +147,12 @@ export function Composer({
     // Put the images back without dropping any attached while it was sending; the text too, unless its owner does.
     const restore = () => {
       setImages((now) => [...sentImages, ...now]);
+      // Those still uploading when it went are marked when they finish.
+      for (const x of sentImages) if (!x.id && !x.failed) follow(x.key);
       if (!owned) setLocalText((now) => (now.trim() ? `${sentText}\n${now}` : sentText));
     };
     try {
-      if ((await how(withImages(sentText, uploaded), { text: sentText, images: uploaded })) === false) restore();
+      if ((await how(withImages(sentText, uploaded), parts)) === false) restore();
       else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
       restore();
@@ -249,6 +265,20 @@ function NativeField({ text, setText, placeholder, focusKey, send }: { text: str
       </HStack>
     </Host>
   );
+}
+
+/**
+ * What a send takes: the uploaded images, and with `whileUploading` those on their way too (never the ones that failed); `waiting`
+ * while Send has to wait for uploads.
+ */
+function sendable(images: Attachment[], uploads: Map<string, Promise<string>>, whileUploading: boolean) {
+  const going: ComposerParts["images"] = [];
+  for (const { key, uri, name, mime, id, failed } of images) {
+    const upload = uploads.get(key);
+    if (id) going.push({ id, name });
+    else if (whileUploading && !failed && upload) going.push({ key, uri, name, mime, upload });
+  }
+  return { going, waiting: !whileUploading && images.some((i) => !i.id && !i.failed) };
 }
 
 /**

@@ -83,14 +83,19 @@ export type ThreadResponse =
   | { kind: "newTab" }
   /** The native field changed: the thread's copy of the chat's draft follows it. */
   | { kind: "draft"; text: string }
-  /** Send the composer's message (or queue it behind the running turn): its text and its uploaded images. Answered by `sent`. */
+  /** Send the composer's message (or queue it behind the running turn): its text and its images. Answered by `sent`. */
   | { kind: "send"; id: number; text: string; images: ThreadAttachment[]; queue?: boolean }
+  /** How the upload of an image sent while it uploaded (its `key`) went: its id, or none when it failed. */
+  | { kind: "uploaded"; key: string; id?: string }
   | { kind: "stop" }
   /** A model (and its effort) picked from the native model menu; `model` is "" for the agent's own default. */
   | { kind: "model"; model: string; effort?: string };
 
-/** An image attached in the native composer, already uploaded: the id the message's markdown names. */
-export type ThreadAttachment = { id: string; name: string };
+/**
+ * An image attached in the native composer: uploaded (the id the message's markdown names), or still uploading, with its bytes (a data
+ * URL) for the thread to show until `uploaded` names its id.
+ */
+export type ThreadAttachment = { id: string; name: string } | { key: string; name: string; preview: string };
 
 /** A running chat's model menu, as the thread knows it: the agent's own list and the session's choice (absent: the agent's default). */
 export type ThreadModel = {
