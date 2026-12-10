@@ -48,6 +48,15 @@ export function LinkCard({ url, text }: MarkdownLinkCardProps) {
   const { domain, title, description, site, imageId } = shown(url, text, card)
   // The page's picture as Dorks keeps it (the server fetched it when the link was shared), never from the page's own host.
   const image = imageId && client ? client.actions.imageUrl(imageId, THUMB_WIDTH) : undefined
+  // With a picture, Messages-style: the picture across the top, then the title and the domain. Without one (or when it fails to
+  // load), the text card: domain, title and description. Either way the whole card is the link.
+  const picture = image && !imageFailed ? image : undefined
+  const domainLine = (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <GlobeIcon aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">{site ? `${site} · ${domain}` : domain}</span>
+    </span>
+  )
   return (
     <a
       href={url}
@@ -55,27 +64,19 @@ export function LinkCard({ url, text }: MarkdownLinkCardProps) {
       rel="noreferrer noopener"
       data-testid="link-card"
       data-unfurled={card?.unfurled ? 'true' : 'false'}
-      className="group/link-card my-1 flex w-full max-w-[28rem] min-w-0 items-stretch gap-3 overflow-hidden rounded-[12px] border border-border bg-background p-3 text-left no-underline outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30"
+      className="group/link-card my-1 flex w-full max-w-[28rem] min-w-0 flex-col overflow-hidden rounded-[12px] border border-border bg-background text-left no-underline outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30"
     >
-      <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <GlobeIcon aria-hidden className="size-3 shrink-0" />
-          <span className="truncate">{site ? `${site} · ${domain}` : domain}</span>
-        </span>
-        <span className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{title}</span>
-        {description && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{description}</span>}
-      </span>
-      {image && !imageFailed && (
-        <SessionImage
-          src={image}
-          alt=""
-          decoding="async"
-          // Open Graph images are 1.91:1 by convention, so the whole picture shows, small. On white in both themes: a transparent one
-          // is drawn for a light page, and would vanish on the dark one.
-          onError={() => setImageFailed(true)}
-          className="aspect-[1.91/1] w-30 shrink-0 self-center rounded-[8px] bg-white object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-        />
+      {picture && (
+        // Open Graph pictures are 1.91:1 by convention; cover crops any other shape. On white in both themes: a transparent one is
+        // drawn for a light page, and would vanish on the dark one.
+        <SessionImage src={picture} alt="" decoding="async" onError={() => setImageFailed(true)} className="block aspect-[1.91/1] w-full border-b border-border bg-white object-cover" />
       )}
+      <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+        {!picture && domainLine}
+        <span className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{title}</span>
+        {!picture && description && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{description}</span>}
+        {picture && domainLine}
+      </span>
     </a>
   )
 }
