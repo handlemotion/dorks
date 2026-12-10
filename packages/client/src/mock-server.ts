@@ -689,6 +689,24 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   };
 
   /** The fake agent's `pr_merge_request` (docs/autonomy.md, "Asking to merge"): a Merge / Not now card, answered by `decideMerge`. */
+  /**
+   * The fake dork's job_create for "remind me every morning" (docs/automations.md): a suggested routine, with its card in the chat.
+   * It runs only once the owner taps Add; Dismiss deletes it.
+   */
+  const askRoutine = (dorkId: string) => {
+    const toolId = `tool-routine-${randomUUID().slice(0, 8)}`;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const input = {
+      name: "Morning reminder",
+      instructions: "Remind the owner of what is on for today: open pull requests waiting on them, and anything they asked to be reminded of.",
+      triggers: [{ kind: "schedule" as const, every: "day" as const, day: 1, time: "08:00", timezone }],
+    };
+    append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__job_create", summary: input.name, input });
+    const a = automations.suggest(dorkId, input);
+    append(dorkId, { type: "routine_suggested", routineId: a.id, name: a.name, when: `every day at 08:00 (${timezone})`, instructions: a.instructions });
+    append(dorkId, { type: "tool_result", toolId, ok: true, preview: "Suggested the routine: the user sees a card with Add and Dismiss." });
+  };
+
   const askMerge = (dorkId: string) => {
     const requestId = `merge-${randomUUID().slice(0, 8)}`;
     const toolId = `tool-${requestId}`;
@@ -925,6 +943,20 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
    * one that mentions "ship" merges a PR itself mid-turn (`gh pr merge`), so its ship starts inside the turn; one that mentions
    * "preview" shows a dev server first.
    */
+  /**
+   * The cards a prompt's words call up: "question" posts a question card (ask_user), open until answered on the card whatever else is
+   * said; "merge" a merge request; "machine" a machine change; "remind me" or "every morning", to a dork, a suggested routine
+   * (docs/automations.md). Returns whether it suggested a routine.
+   */
+  const scriptedCards = (dorkId: string, d: MockDork, prompt: string): boolean => {
+    if (/\bquestion\b/i.test(prompt)) later(tick, () => askQuestion(dorkId));
+    if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
+    if (/\bmachine\b/i.test(prompt)) later(tick * 2, () => askMachine(dorkId));
+    const routine = d.mode === "nerd" && /\b(remind me|every (morning|day))\b/i.test(prompt);
+    if (routine) later(tick, () => askRoutine(dorkId));
+    return routine;
+  };
+
   const runTurn = (dorkId: string, prompt: string, localDone = false): void => {
     const d = dorks.get(dorkId);
     if (!d) return;
@@ -955,10 +987,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       );
       return;
     }
-    // "question" posts a question card (ask_user) first; it stays open until answered on the card, whatever else is said in chat.
-    if (/\bquestion\b/i.test(prompt)) later(tick, () => askQuestion(dorkId));
-    if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
-    if (/\bmachine\b/i.test(prompt)) later(tick * 2, () => askMachine(dorkId));
+    const routine = scriptedCards(dorkId, d, prompt);
     const turn = (turns.get(dorkId) ?? 0) + 1;
     turns.set(dorkId, turn);
     const alive = () => dorks.get(dorkId)?.state === "working" && turns.get(dorkId) === turn;
@@ -976,9 +1005,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       d.mode === "nerd" && !long
         ? picture
           ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
-          : firstCrew
-            ? "I'm starting two coding workers, one for the invoices table and one for the billing API. I'll text you when there's something to look at."
-            : "Got it, I'll pass that on."
+          : routine
+            ? "I can do that every morning at 8. Tap Add on the card and it's set."
+            : firstCrew
+              ? "I'm starting two coding workers, one for the invoices table and one for the billing API. I'll text you when there's something to look at."
+              : "Got it, I'll pass that on."
         : long
           ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
           : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
@@ -1219,6 +1250,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       const id = addDork({ repo, message, title, provider: "claude" });
       later(tick, () => startTurn(id, message));
       return { id, title };
+    },
+    decided: (dorkId, routineId, name, outcome) => {
+      if (dorks.has(dorkId)) append(dorkId, { type: "routine_decision", routineId, name, outcome });
     },
   });
 

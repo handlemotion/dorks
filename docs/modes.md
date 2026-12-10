@@ -59,8 +59,8 @@ it to prefer the workers it started and never take over another worker's task.
 - Pinned dorks come first, then sections the owner names, then the rest under Dorks. A row's right click pins it or moves it to a
   section (Move to › a section, Dorks or New section…); a section header's renames or deletes it (its dorks go back under Dorks).
   Sections, placements and pins are per browser and per org in localStorage (`lib/sidebarSections.ts`), like the rows' order.
-- The foot holds the org switcher, Settings and the version. Plugins, Builds and Automations are Settings pages
-  (`/settings/plugins`, `/settings/builds`, `/settings/automations`); their old paths redirect there.
+- The foot holds the org switcher, Settings and the version. Plugins and Builds are Settings pages
+  (`/settings/plugins`, `/settings/builds`); their old paths redirect there. Routines live in each dork's Details ([automations](automations.md)); `/settings/automations` opens the dork.
 - On mobile, a new worker with no repository chosen is a nerd.
 
 ## Dorks

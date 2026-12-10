@@ -35,6 +35,9 @@ export type SessionRow = {
   queue_hold?: number;
   replied_at?: number | null;
   read_at?: number | null;
+  /** Migration 0062 (routines): when the owner last wrote, and what started the current turn ('owner' or 'job'). */
+  owner_said_at?: number | null;
+  turn_by?: string | null;
   created_at: number;
   last_activity_at: number;
   /** Migration 0049: the member whose own subscriptions the agent may use (src/runtime/agentAccounts.ts); null: the workspace's. */
@@ -116,6 +119,12 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     // A finished turn is unread until a member opens the chat (POST /read) or writes in it; one that said nothing is not.
     const replied = input.t === "turn_idle" && row.state === "working" && r.state === "idle" && !patch.quiet;
     const read = !!patch.read || !!released;
+    // Routines (automations/standing.ts): the owner's own word (a message, or an answer on a card) restarts the silence clock; what
+    // started a turn decides whether its reply is unprompted. A routine's wake ('job') that ends in a reply counts toward
+    // MAX_UNPROMPTED_PER_DAY. Approximate on purpose: a wake queued during the owner's turn marks that turn too, which only errs quiet.
+    const ownerSaid = !!patch.read;
+    const turnBy = ownerSaid || released ? "owner" : patch.command?.by === "job" ? "job" : null;
+    const unprompted = replied && row.turn_by === "job";
 
     const op = crypto.randomUUID();
     const now = Date.now();
@@ -132,6 +141,7 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
           `update runtime_sessions set state = ?, archived = ?, queued = ?, op_gen = ?, box_id = ${replacing ? "null" : "box_id"},
              preview = coalesce(?, preview), last_error = case when ? then ? else last_error end, queue_hold = ?,
              replied_at = case when ? then ? else replied_at end, read_at = case when ? then ? else read_at end,
+             owner_said_at = case when ? then ? else owner_said_at end, turn_by = coalesce(?, turn_by),
              version = version + 1, last_op = ?, last_activity_at = ? where id = ? and version = ?`,
         )
         .bind(
@@ -147,6 +157,9 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
           now,
           read ? 1 : 0,
           now,
+          ownerSaid ? 1 : 0,
+          now,
+          turnBy,
           op,
           now,
           id,
@@ -168,6 +181,10 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
           .bind(cmd.cid, id, row.org_id, cmd.body, cmd.by, now, id, op),
       );
     if (released) stmts.push(db.prepare(`delete from runtime_queued_messages where id = ? and ${mine}`).bind(released.id, id, op));
+    if (unprompted) {
+      stmts.push(db.prepare(`insert into dork_unprompted (id, org_id, dork_id, created_at) select ?, ?, ?, ? where ${mine}`).bind(op, row.org_id, id, now, id, op));
+      stmts.push(db.prepare("delete from dork_unprompted where dork_id = ? and created_at <= ?").bind(id, now - 86_400_000));
+    }
     const jobIds = jobs.map(() => crypto.randomUUID());
     jobs.forEach((kind, i) =>
       stmts.push(db.prepare(`insert into runtime_jobs (id, session_id, kind, gen, box_id, created_at) select ?, ?, ?, ?, ?, ? where ${mine}`).bind(jobIds[i], id, kind, gen, row.box_id, now, id, op)),

@@ -6,8 +6,8 @@ import {
   type FeedbackResult,
   type JobLine,
   type JobResult,
-  MAX_JOB_WAKES_PER_DAY,
-  MAX_JOBS_PER_DORK,
+  JOB_TOOL_TEXT,
+  ROUTINE_GUIDANCE,
   MAX_WAIT_SECONDS,
   cardRequest,
   questionRequest,
@@ -963,15 +963,13 @@ const TOOLS: Tool[] = [
       return waitVault(sock, args.requestId);
     },
   },
-  // ---- job_*: this dork's standing jobs (docs/automations.md, "Standing jobs"): automations that wake this session with a message on a
-  // schedule, a repository event or a Sentry event, instead of starting a new session. The server scopes every call to this dork.
+  // ---- job_*: this dork's routines (docs/automations.md): what wakes this session with a message on a schedule, a repository event or
+  // a Sentry event. Their words, and the routine guidance in the instructions, are @dorks/shared routines.ts. The server scopes every
+  // call to this dork, and job_create only suggests: the owner adds the routine from its card.
   {
     name: "job_list",
-    title: "List your standing jobs",
-    description:
-      "List your standing jobs: the schedules and events that wake this worker with a message, each with its id, name, triggers, " +
-      "whether it is on, its next scheduled time and its instructions, and which ones the owner set up (you cannot change or delete those). " +
-      "Also shows how many times jobs woke you in the last 24 hours.",
+    title: "List your routines",
+    description: JOB_TOOL_TEXT.list,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(_args, sock) {
@@ -980,34 +978,27 @@ const TOOLS: Tool[] = [
   },
   {
     name: "job_create",
-    title: "Create a standing job",
-    description:
-      "Create a standing job: something that wakes this worker later, on a schedule or when something happens, with your instructions " +
-      "and a note on what woke you. Use it when the user asks you to keep an eye on something, check back, or do something regularly. " +
-      "The user sees every job you create or change in the chat. When it wakes you, tell the user only what is worth their attention. " +
-      `At most ${MAX_JOBS_PER_DORK} jobs per worker, and at most ${MAX_JOB_WAKES_PER_DAY} wakes a day, which deleting jobs does not reset: prefer few, sparse schedules.`,
+    title: "Suggest a routine",
+    description: JOB_TOOL_TEXT.create,
     inputSchema: {
       type: "object",
       properties: {
-        name: { type: "string", description: "A short name, unique among your jobs, e.g. Morning CI check." },
+        name: { type: "string", description: "A short name, unique among your routines, e.g. Morning reminder." },
         instructions: { type: "string", description: "What to do each time it wakes you, written for yourself later: you will not remember this conversation's details." },
         triggers: JOB_TRIGGERS,
-        enabled: { type: "boolean", description: "Optional: false to create it paused. Default true." },
       },
       required: ["name", "instructions", "triggers"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
     async run(args, sock) {
-      return renderJobs(await rpcCall<JobResult>(sock, "job", { action: "create", name: args.name, instructions: args.instructions, triggers: args.triggers, enabled: args.enabled }));
+      return renderJobs(await rpcCall<JobResult>(sock, "job", { action: "create", name: args.name, instructions: args.instructions, triggers: args.triggers }));
     },
   },
   {
     name: "job_update",
-    title: "Change a standing job",
-    description:
-      "Change one of your standing jobs (job_list gives ids): its name, instructions, triggers (replaced as a whole), or enabled to pause or resume it. Its schedules count again from now. " +
-      "Only jobs you created: ask the owner (ask_user) to change one they set up.",
+    title: "Change a routine",
+    description: JOB_TOOL_TEXT.update,
     inputSchema: {
       type: "object",
       properties: {
@@ -1029,10 +1020,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: "job_delete",
-    title: "Delete a standing job",
-    description:
-      "Delete one of your standing jobs (job_list gives ids), with its run history. To stop it for a while instead, job_update it with enabled false. " +
-      "Only jobs you created: ask the owner (ask_user) to delete one they set up.",
+    title: "Delete a routine",
+    description: JOB_TOOL_TEXT.delete,
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "The job's id from job_list." } },
@@ -1712,17 +1701,20 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
 
 const jobLine = (j: JobLine) =>
   [
-    `- ${j.name} (id ${j.id})${j.enabled ? "" : " [paused]"}${j.madeBy === "owner" ? " [set up by the owner: read-only, ask them to change it]" : ""}: ${j.when}${j.nextRunAt ? `; next ${new Date(j.nextRunAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`,
+    `- ${j.name} (id ${j.id})${j.suggested ? " [suggested: waiting for the user's Add]" : j.enabled ? "" : " [paused]"}${j.madeBy === "owner" ? " [set up by the user]" : ""}: ${j.when}${j.nextRunAt ? `; next ${new Date(j.nextRunAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`,
     `  instructions: ${j.instructions.length > 300 ? `${j.instructions.slice(0, 300)}…` : j.instructions}`.replace(/\n/g, " "),
   ].join("\n");
 
 /** A job_* tool's answer as text. */
 function renderJobs(r: JobResult): string {
-  if (r.action === "delete") return `Deleted the standing job "${r.name}" (id ${r.id}). The user sees this in the chat.`;
-  if (r.action !== "list") return `${r.action === "create" ? "Created" : "Changed"} the standing job; the user sees this in the chat:\n${jobLine(r.job)}`;
-  const head = `Jobs woke you ${r.wakesToday} of ${r.wakeLimit} times allowed in the last 24 hours.`;
-  if (!r.jobs.length) return `You have no standing jobs (up to ${r.limit}). ${head}`;
-  return [`Your standing jobs (${r.jobs.length} of ${r.limit}). ${head}`, ...r.jobs.map(jobLine)].join("\n");
+  if (r.action === "delete") return `Deleted the routine "${r.name}" (id ${r.id}). The user sees this in the chat.`;
+  if (r.action === "create")
+    return `Suggested the routine: the user sees a card with Add and Dismiss, and it runs only once they add it. Tell them in a line; don't call it set up yet.\n${jobLine(r.job)}`;
+  if (r.action !== "list") return `Changed the routine; the user sees this in the chat:\n${jobLine(r.job)}`;
+  const said = r.unpromptedLimit !== undefined ? ` You sent ${r.unpromptedToday ?? 0} of ${r.unpromptedLimit} unprompted messages allowed since the user last wrote.` : "";
+  const head = `Routines woke you ${r.wakesToday} of ${r.wakeLimit} times allowed in the last 24 hours.${said}`;
+  if (!r.jobs.length) return `You have no routines (up to ${r.limit}). ${head}`;
+  return [`Your routines (${r.jobs.length} of ${r.limit}). ${head}`, ...r.jobs.map(jobLine)].join("\n");
 }
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
@@ -1771,7 +1763,7 @@ const INSTRUCTIONS =
   "To test like production (verification_start and verification_finish), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
   "When Dorks itself misbehaves (the box setup, a Dorks hook or one of these tools) or works differently from what its docs or your instructions say, or the user asks you to tell the Dorks team something, report it with feedback_send and the send-feedback skill (skill://send-feedback/SKILL.md). " +
   "The dork_ tools start, list, follow and message the other workers (dorks) on this machine setup, or your crew's; notes to another worker are for what it needs, never status. " +
-  'When the user wants you to check back later, do something regularly or watch for an event, set up a standing job with job_create: it wakes you with a <dorks-event source="job"> turn, and you tell the user only what is worth their attention.';
+  ROUTINE_GUIDANCE;
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };
 const failure = (code: number, message: string): Reply => ({ error: { code, message } });

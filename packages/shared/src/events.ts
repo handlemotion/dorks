@@ -93,6 +93,10 @@ export const clientEvent = z.discriminatedUnion("type", [
   // to the owner (docs/automations.md, "Standing jobs": a job made, changed or deleted, or one that woke the dork); absent for GitHub.
   questionResponse.extend({ ...base, type: z.literal("question_responded") }),
   z.object({ ...base, type: z.literal("notify"), kinds: z.array(notifyKind), prs: z.array(prRef), text: z.string(), source: z.enum(["preview", "job"]).optional() }),
+  // Routines (docs/automations.md): the dork suggested one with job_create, a card with Add and Dismiss until the owner decides; then
+  // how it ended: `added` (it runs from now), `dismissed` (deleted), or `withdrawn` (the dork deleted or replaced it first).
+  z.object({ ...base, type: z.literal("routine_suggested"), routineId: z.string(), name: z.string(), when: z.string(), instructions: z.string() }),
+  z.object({ ...base, type: z.literal("routine_decision"), routineId: z.string(), name: z.string(), outcome: z.enum(["added", "dismissed", "withdrawn"]) }),
   // A PR subscription changed (subscribed, ended, or stalled after CI_FIX_MAX_ATTEMPTS).
   z.object({ ...base, type: z.literal("subscription"), repo: z.string(), number: z.number(), status: z.enum(["active", "stalled", "ended"]), reason: z.string().optional() }),
   // Builds (docs/builds.md): the agent submitted a draft of its machine for the owner's approval, and the owner's answer.

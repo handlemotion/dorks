@@ -1,8 +1,9 @@
-// Standing jobs (handlemotion/dorks docs/automations.md, "Standing jobs"): an automation with a target dork (`dork_id`) does not start
-// a session. Each run hands the dork its instructions and what woke it as a `notify` turn, the way a crew report or a PR notification
-// reaches a session: held for its turn boundary, waking it if it sleeps. The dork decides whether the user needs to hear anything.
-// The owner sees every wake, and every job the dork makes or changes, as a notice in the dork's chat.
-import { NOTIFY_TAG } from "@dorks/shared";
+// Routines (handlemotion/dorks docs/automations.md): an automation owned by a dork (`dork_id`) does not start a session. Each run hands
+// the dork its instructions and what woke it as a `notify` turn, the way a crew report or a PR notification reaches a session: held
+// for its turn boundary, waking it if it sleeps. The dork decides whether the owner needs to hear anything. The owner sees every wake,
+// and every routine the dork suggests or changes, in the dork's chat. Two fences keep a dork from talking to nobody or too much:
+// routines pause after ROUTINE_SILENCE_DAYS without a word from the owner, and MAX_UNPROMPTED_PER_DAY caps its unprompted messages.
+import { NOTIFY_TAG, ROUTINE_TURN_GUIDANCE } from "@dorks/shared";
 import { sessionCard } from "../runtime/chatCards";
 import type { RuntimeEnv } from "../runtime/env";
 import { dispatch } from "../runtime/lifecycle";
@@ -79,12 +80,42 @@ export function jobMessage(a: Pick<Job, "id" | "name" | "instructions" | "madeBy
     "",
     quote(a.instructions),
     "",
-    "This turn comes from a standing job, not from the user, and nobody is waiting on it. Do what the instructions ask. Write to the user " +
-      "only what is worth their attention (a finding, something that broke, a decision they need to make); when there is nothing, end " +
-      "your turn with one short line saying so. job_list, job_update and job_delete manage your jobs." +
-      (a.madeBy === "owner" ? " The owner set up this job: you cannot change or delete it; ask them (ask_user) if it should change." : ""),
+    ROUTINE_TURN_GUIDANCE,
     `</${NOTIFY_TAG}>`,
   ].join("\n");
+}
+
+/**
+ * When the owner last wrote to the dork (migration 0062's `owner_said_at`, else when the dork started): null when the dork is gone.
+ */
+export async function ownerSilentSince(env: RuntimeEnv, dorkId: string | null, _now: number): Promise<number | null> {
+  if (!dorkId) return null;
+  const r = await env.DB.prepare("select owner_said_at, created_at from runtime_sessions where id = ?").bind(dorkId).first<{ owner_said_at: number | null; created_at: number }>();
+  return r ? (r.owner_said_at ?? r.created_at) : null;
+}
+
+/**
+ * The dork's unprompted messages (replies to its routines' wakes, dork_unprompted) in the last 24 hours and since the owner last
+ * wrote: the count MAX_UNPROMPTED_PER_DAY caps. Writing to the dork starts the count again.
+ */
+export async function unpromptedToday(env: RuntimeEnv, dorkId: string, now: number): Promise<number> {
+  const r = await env.DB.prepare(
+    "select count(*) as n from dork_unprompted u where u.dork_id = ? and u.created_at > ? and u.created_at > coalesce((select owner_said_at from runtime_sessions where id = ?), 0)",
+  )
+    .bind(dorkId, now - DAY_MS, dorkId)
+    .first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/** A routine card event in the dork's chat (routine_suggested, routine_decision), once per routine and outcome. Best effort. */
+export function routineCard(
+  env: RuntimeEnv,
+  dorkId: string,
+  e:
+    | { type: "routine_suggested"; routineId: string; name: string; when: string; instructions: string }
+    | { type: "routine_decision"; routineId: string; name: string; outcome: "added" | "dismissed" | "withdrawn" },
+) {
+  return sessionCard(env, dorkId, [e], `${e.type}|${e.routineId}|${e.type === "routine_decision" ? e.outcome : ""}`);
 }
 
 /**

@@ -367,13 +367,15 @@ export function createApi(config: ApiConfig) {
     // automations (docs/automations.md)
     listAutomations: () => request<AutomationView[]>("GET", "/api/automations"),
     getAutomation: (id: string) => request<AutomationView>("GET", `/api/automations/${enc(id)}`),
-    /** `dorkId`: a standing job, whose runs wake that dork instead of starting sessions (cloud orgs). */
+    /** `dorkId`: the routine's dork, whose runs wake it; absent: the org's primary dork (cloud orgs). */
     createAutomation: (input: AutomationInput & AutomationTarget) => request<{ id: string }>("POST", "/api/automations", input),
     /** Merged over the saved definition: `{enabled}` alone pauses or resumes it. */
     updateAutomation: (id: string, patch: Partial<AutomationInput & AutomationTarget>) => request<object>("PATCH", `/api/automations/${enc(id)}`, patch),
     deleteAutomation: (id: string) => request<object>("DELETE", `/api/automations/${enc(id)}`),
     listAutomationRuns: (id: string) => request<AutomationRunView[]>("GET", `/api/automations/${enc(id)}/runs`),
     runAutomation: (id: string) => request<AutomationRunView>("POST", `/api/automations/${enc(id)}/runs`),
+    /** The owner's answer on a suggested routine's card: `add` turns it on, otherwise it is dismissed (deleted). */
+    decideRoutine: (id: string, add: boolean) => request<object>("POST", `/api/automations/${enc(id)}/decision`, { add }),
     // the Verification (dorks-cloud src/prodlike): Worker-run orgs only; elsewhere these answer 404
     verification: () => request<VerificationView>("GET", "/api/prodlike/data"),
     verificationConnect: (returnTo?: string) => request<{ url: string }>("POST", "/api/prodlike/data/neon/connect", { returnTo }),

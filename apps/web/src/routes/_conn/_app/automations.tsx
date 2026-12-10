@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-/** Automations moved into Settings: an old link opens it there, with its search. */
+/** Automations became routines in each dork's Details (docs/automations.md): an old link opens there, by way of the settings redirect. */
 export const Route = createFileRoute('/_conn/_app/automations')({
   beforeLoad: ({ search }) => {
     throw redirect({ to: '/settings/automations', search: search as never, replace: true })

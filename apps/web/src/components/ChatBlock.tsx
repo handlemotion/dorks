@@ -10,6 +10,7 @@ import { faceSeedOf } from '../lib/faceSeed'
 import { openContextMenu } from '../lib/contextMenu'
 import { HoverActions } from './message-actions/MessageActions'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
+import { RoutineCard } from './RoutineCard'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import { dorkIconState } from './DorkIcon'
@@ -603,6 +604,32 @@ function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, on
   return content
 }
 
+/** The kinds `ownerCard` draws: each waits on the owner until answered. */
+const OWNER_CARD_KINDS = new Set<AgentBlock['kind']>(['local', 'routine', 'merge', 'input', 'vault', 'question'])
+
+/**
+ * A card the agent raised for the owner: its computer (the session's one access card, then a line per command), a routine it
+ * suggests (Add / Dismiss), a merge (Merge / Not now), secure values (a form), vault items (Allow / Deny), or questions.
+ */
+function ownerCard(block: AgentBlock): ReactNode {
+  switch (block.kind) {
+    case 'local':
+      return <LocalRequestCard block={block} />
+    case 'routine':
+      return <RoutineCard block={block} />
+    case 'merge':
+      return <MergeRequestCard block={block} />
+    case 'input':
+      return <InputRequestCard block={block} />
+    case 'vault':
+      return <VaultRequestCard block={block} />
+    case 'question':
+      return <QuestionCard block={block} />
+    default:
+      return null
+  }
+}
+
 export function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => void, { previews = true }: { previews?: boolean } = {}): ReactNode[] {
   const content: ReactNode[] = []
   const cards = new Set(blocks.map((b) => b.kind))
@@ -630,38 +657,12 @@ export function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]
     } else if (block.kind === 'verificationRun') {
       // A candidate verification: its steps live, then the verdict and the check.
       content.push(<VerificationCard key={block.id} block={block} />)
-    } else if (block.kind === 'local') {
-      // The agent asked to use the owner's computer (docs/local-access.md): the session's one access card, then a line per command.
+    } else if (OWNER_CARD_KINDS.has(block.kind)) {
+      // What the agent asks the owner for (docs/local-access.md, docs/automations.md, docs/autonomy.md, docs/secure-inputs.md,
+      // docs/vault.md, questions): a card while it waits, then one line of how it ended.
       content.push(
         <Waiting key={block.id} id={block.id}>
-          <LocalRequestCard block={block} />
-        </Waiting>,
-      )
-    } else if (block.kind === 'merge') {
-      // The agent asked the owner to merge one of its PRs: Merge / Not now while it waits, then one line.
-      content.push(
-        <Waiting key={block.id} id={block.id}>
-          <MergeRequestCard block={block} />
-        </Waiting>,
-      )
-    } else if (block.kind === 'input') {
-      // The agent asked for values it uses without reading them (docs/secure-inputs.md): a form while it waits, then one line.
-      content.push(
-        <Waiting key={block.id} id={block.id}>
-          <InputRequestCard block={block} />
-        </Waiting>,
-      )
-    } else if (block.kind === 'vault') {
-      // The agent asked to use, save or delete vault items (docs/vault.md): Allow / Deny while it waits, then one line.
-      content.push(
-        <Waiting key={block.id} id={block.id}>
-          <VaultRequestCard block={block} />
-        </Waiting>,
-      )
-    } else if (block.kind === 'question') {
-      content.push(
-        <Waiting key={block.id} id={block.id}>
-          <QuestionCard block={block} />
+          {ownerCard(block)}
         </Waiting>,
       )
     } else if (block.kind === 'ship') {
@@ -877,7 +878,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
 const MessagesLook = createContext(false)
 
 /** What a dork's thread keeps in line: only what it asks of the owner (a decision, a login, a merge). Its deploys, builds and checks are its work. */
-const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'input', 'vault', 'question'])
+const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'input', 'vault', 'question', 'routine'])
 
 /**
  * A turn's text that is said to the owner: all of it, text before and between tool calls too, the way a friend's texts stay sent (an
