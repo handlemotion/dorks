@@ -24,6 +24,7 @@ import { connectCloudLive, followSession, type CloudLiveConfig, type SessionCurs
 import { reconnectAll } from "@dorks/shared/s2Reader";
 import type { ReadGrant } from "@dorks/shared/s2Reader";
 import { Query, type Optimistic, type QueryOptions, type Store } from "./store.ts";
+import type { LinkCard } from "@dorks/shared";
 import type {
   BuildInput,
   BuildVarInput,
@@ -118,6 +119,8 @@ export class DorksClient {
   private readonly cfg: ClientConfig;
   private readonly queries = new Map<string, Query<unknown>>();
   private readonly feeds = new Map<string, EventsFeed>();
+  /** Link cards by URL (actions.linkCard): the server reads a page once a day, the chat once per client. */
+  private readonly linkCards = new Map<string, Promise<LinkCard>>();
   /** Where each cloud transcript's s2 read stands: following it again resumes there. */
   private readonly cursors = new Map<string, SessionCursor>();
   /** Each cloud transcript's last read grant, reused while valid when the chat is opened again. */
@@ -851,6 +854,18 @@ export class DorksClient {
     stopSideChat: (id: string, chatId: string) => this.api.stopSideChat(id, chatId),
     openWorkspaceFile: (id: string, path: string) => this.api.openWorkspaceFile(id, path),
     readArtifact: (id: string, artifactId: string) => this.api.readArtifact(id, artifactId),
+    /** A link card, read once per URL for this client (every card of a link in the chat shares it); a failed read is tried again next time. */
+    linkCard: (url: string) => {
+      let card = this.linkCards.get(url);
+      if (!card) {
+        card = this.api.linkCard(url).catch((e: unknown) => {
+          this.linkCards.delete(url);
+          throw e;
+        });
+        this.linkCards.set(url, card);
+      }
+      return card;
+    },
     writeWorkspaceFile: async (id: string, root: string, path: string, contents: string, sha?: string) => {
       try {
         return await this.api.writeWorkspaceFile(id, root, path, contents, sha);

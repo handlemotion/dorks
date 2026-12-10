@@ -280,6 +280,24 @@ describe("MCP tools", () => {
     expect(text(jpeg)).toContain("Quality note:");
     expect(text(jpeg)).toContain("lossless PNG");
   });
+
+  it("link_share returns the line that shows a link as a card, and says why a page could not be read", async () => {
+    let shared: unknown;
+    let answer: unknown = { card: { url: "https://github.com/acme/shop/pull/12", domain: "github.com", title: "Fix login · Pull Request #12", unfurled: true } };
+    const b = await fakeBridge({ "link.share": (p) => ((shared = p), answer) });
+    const s = new McpServer(b.env);
+    const ok = await call(s, "link_share", { url: " https://github.com/acme/shop/pull/12 " });
+    expect(shared).toEqual({ url: "https://github.com/acme/shop/pull/12" });
+    expect(text(ok)).toContain('[Fix login · Pull Request #12](https://github.com/acme/shop/pull/12 "dorks-link")');
+
+    answer = { card: { url: "https://intra.example/runbook", domain: "intra.example", unfurled: false }, reason: "the page needs a sign-in" };
+    const down = await call(s, "link_share", { url: "https://intra.example/runbook", text: "The runbook" });
+    expect(text(down)).toContain("could not be read (the page needs a sign-in)");
+    expect(text(down)).toContain('[The runbook](https://intra.example/runbook "dorks-link")');
+
+    const bad = await call(s, "link_share", { url: "file:///etc/passwd" });
+    expect(bad.result.isError).toBe(true);
+  });
 });
 
 describe("ship_verify", () => {

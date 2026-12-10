@@ -20,6 +20,7 @@ export const FINAL_ANSWER_GUIDANCE = [
   "a config) and it is short enough to read in the chat, put it inline in a fenced code block they can copy. When it is long, link the file",
   "so the app can open it: a markdown link whose target is its path, repo-relative or absolute, e.g. [fill-doppler.md](docs/operations/fill-doppler.md);",
   "a GitHub link is fine too once the file is pushed. Never give a bare path or file name as the only way to reach something.",
+  "Show a PR, deploy or doc link as a card: pass its URL to the dorks `link_share` tool and put the line it returns in your final answer.",
   // Proof. The user reviews work by its evidence, visual work by looking at it; the gates (hooks.ts, verify.ts) send back a change
   // without it. Slow suites are CI's job: time spent re-running them here is time not spent showing the change.
   "Prove your work: a change is done when you have seen it work in the running software, not when it compiles or its tests pass.",

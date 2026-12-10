@@ -173,6 +173,7 @@ export class FakeTransport implements Transport {
   skills = async (names: string[]) => ({ bundles: await Promise.all(names.map((n) => this.skill(n))), rest: [] });
   showPreview = async (port: number, opts: { title?: string }) => ({ port, url: `https://sim-${port}.example/`, ...(opts.title ? { title: opts.title } : {}) });
   shareImage = async (_data: string) => ({ id: "0".repeat(32) });
+  shareLink = async (url: string) => ({ card: { url, domain: new URL(url).hostname, title: "A page", unfurled: true } });
   getImage = async (_id: string) => null;
   local = async (_args: Record<string, unknown>) => ({ requestId: "r1", status: "pending" });
   merge = async (_args: Record<string, unknown>) => ({ requestId: "m1", status: "pending" });

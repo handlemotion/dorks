@@ -1,6 +1,7 @@
 import {
   appError,
   type AppError,
+  type LinkCard,
   type QuestionSubmission,
   type AppErrorCode,
   type AutomationInput,
@@ -262,6 +263,8 @@ export function createApi(config: ApiConfig) {
     readWorkspaceFile: (id: string, root: string, path: string) => request<WorkspaceFile>("GET", `${dork(id)}/workspace/file`, undefined, { root, path }),
     /** A document or table a pi dork's brain saved (its card in the thread, Details › Artifacts). Cloud only. */
     readArtifact: (id: string, artifactId: string) => request<BrainArtifact>("GET", `${dork(id)}/artifacts/${enc(artifactId)}`),
+    /** A link card (a dork's link_share): the page's title, description, image and domain; `unfurled: false` when it could not be read. */
+    linkCard: (url: string) => request<LinkCard>("GET", "/api/links", undefined, { url }),
     /** A file the agent linked in a message, read-only: relative to its repository, or absolute in the work directory or /tmp. */
     openWorkspaceFile: (id: string, path: string) => request<OpenedFile>("GET", `${dork(id)}/workspace/open`, undefined, { path }),
     /** Saves a file; `sha` is the version it was edited from (409 `conflict` when the sandbox has another). */

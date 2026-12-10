@@ -1,4 +1,4 @@
-import { verificationObservations, verificationChecklist } from "@dorks/shared";
+import { linkCardMarkdown, verificationObservations, verificationChecklist } from "@dorks/shared";
 import {
   CREW_WAIT_SLICE_MS,
   crewToolsFor,
@@ -688,6 +688,34 @@ const TOOLS: Tool[] = [
       // Hand the image back so the agent can judge it; above this size it would cost too much context.
       if (bytes.length <= 3.5 * 1048576) content.push({ type: "image", data, mimeType: mime });
       return content;
+    },
+  },
+  {
+    name: "link_share",
+    title: "Show the user a link as a card",
+    description:
+      "Turn a link into a card in the chat (the page's title, description, image and domain) instead of a bare URL: the PR you opened, a " +
+      "deploy, a doc or a dashboard. Returns one markdown line; put it in your final answer, on a line of its own, where the card should be. " +
+      "Anywhere cards are not shown it reads as a plain link. A page the server cannot read (private, behind a sign-in, on this box) still " +
+      "shows as a card with its domain and your `text`, and the result says why.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "The http(s) link, e.g. https://github.com/acme/shop/pull/12." },
+        text: { type: "string", description: "Optional: the link's words where cards are not shown, e.g. \"PR #12: Fix the login redirect\". Default: the page's title." },
+      },
+      required: ["url"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true },
+    async run(args, sock) {
+      const url = typeof args.url === "string" ? args.url.trim() : "";
+      if (!/^https?:\/\/\S+$/i.test(url)) throw new ToolError("`url` must be an http(s) link.");
+      const { card, reason } = await rpcCall<{ card: { url: string; title?: string; unfurled: boolean }; reason?: string }>(sock, "link.share", { url });
+      const text = typeof args.text === "string" && args.text.trim() ? args.text.trim() : card.title || card.url;
+      const line = linkCardMarkdown(card.url, text);
+      const read = card.unfurled ? `The card shows "${card.title ?? card.url}".` : `The page could not be read (${reason ?? "unknown reason"}), so the card shows your text and its domain only.`;
+      return `${read} The user sees it once you put this line in your final answer:\n\n${line}`;
     },
   },
   // ---- local_*: the owner's own computer (docs/local-access.md). A session's first call asks the owner whether it may access their

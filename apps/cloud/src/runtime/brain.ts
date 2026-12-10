@@ -38,7 +38,7 @@ import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
-import { ARTIFACT_TOOL, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
+import { ARTIFACT_TOOL, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -49,6 +49,8 @@ import type { RuntimeEnv } from "./env";
 import { githubReader } from "../github/gate.ts";
 import type { GithubAppEnv } from "../github/app.ts";
 import { saveArtifact } from "./brainArtifacts";
+import { linkCard } from "./linkCards";
+import { keepImage } from "./chatImages";
 import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
 import { brainExtensions, type CrewTool } from "./brainTools";
@@ -207,6 +209,11 @@ export class DorkBrain extends DurableObject<Env> {
         const card = await saveArtifact(env, s, a, key);
         await this.showCard(key, card);
         return { id: card.id };
+      },
+      linkCard: async (url, text) => {
+        const s = await this.session();
+        const { card, reason } = await linkCard(env, s.org_id, url, { keep: (bytes) => keepImage(env, s.org_id, s.id, bytes) });
+        return { markdown: linkCardMarkdown(card.url, text || card.title || card.url), title: card.title, unfurled: card.unfurled, ...(reason ? { reason } : {}) };
       },
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),
       // A script runs in this session's CodemodeSandbox object (codemodeSandbox.ts), so it never blocks this one.

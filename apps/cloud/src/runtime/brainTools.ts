@@ -49,6 +49,11 @@ export type BrainHost = {
   crew: (tool: CrewTool, args: Record<string, unknown>, key: string) => Promise<unknown>;
   /** Keeps an artifact and shows its card in the thread. `key` as for `crew`. */
   saveArtifact: (a: { title: string; kind: "doc" | "table"; content: string }, key: string) => Promise<{ id: string }>;
+  /**
+   * A link's card (linkCards.ts) for `link_share`, with the markdown line that shows it (`text`: the link's words, default the page's
+   * title). Absent (the evals), the function is not offered. Built by the host, so this module stays free of @dorks/shared (pi-brain's evals load it).
+   */
+  linkCard?: (url: string, text?: string) => Promise<{ markdown: string; title?: string; unfurled: boolean; reason?: string }>;
   /** A research run is starting: the brain writes what the dork said so far (its ack), so the owner is not left waiting in silence. */
   onResearch?: () => void;
   sandbox: CodemodeSandboxBase;
@@ -242,6 +247,22 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
     },
   };
 
+  const link: ToolRegistration | null = host.linkCard
+    ? {
+        name: "link_share",
+        description:
+          "Show a link as a card (the page's title, description, image and domain) instead of a bare URL: a PR, a deploy, a doc, a page you recommend. Returns `markdown`, one line: put it in your reply, on a line of its own, where the card should be. A page that cannot be read (private, offline) still shows as a card with its domain; `reason` says why.",
+        parameters: obj({ url: str({ description: "An http(s) URL" }), text: opt(str({ description: "The link's words where cards are not shown; default: the page's title" })) }),
+        structuredOutputSchema: OBJECT,
+        replay: "safe",
+        execute: async (args) => {
+          const { url, text } = args as { url: string; text?: string };
+          const { markdown, title, unfurled, reason } = await host.linkCard!(url, text?.trim() || undefined);
+          return result({ markdown, title: title ?? null, unfurled, ...(reason ? { reason } : {}) });
+        },
+      }
+    : null;
+
   const preamble: Extension = { name: "dork", sections: [{ key: "preamble", tag: false, render: () => host.preamble() } satisfies PromptSection] };
   // Filled below: the research tool removes itself, the crew and artifacts from its subagent.
   const own: ToolRegistration[] = [];
@@ -276,9 +297,9 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
       return result({ goal, done: true, report: textOf(answer?.model?.[0] && "content" in answer.model[0] ? answer.model[0].content : undefined) });
     },
   };
-  own.push(research, artifact, ...crew);
+  own.push(research, artifact, ...(link ? [link] : []), ...crew);
 
-  const tools = [...lookups, ...repoTools(host.repo), research, artifact, ...crew].map((t) => ({ ...t, callers: ["tools"] as const }));
+  const tools = [...lookups, ...repoTools(host.repo), research, artifact, ...(link ? [link] : []), ...crew].map((t) => ({ ...t, callers: ["tools"] as const }));
   return {
     extensions: [preamble, { name: "brain", tools }, createCodemodeExtension({ sandbox: host.sandbox, models: false })],
     names: tools.map((t) => t.name),
