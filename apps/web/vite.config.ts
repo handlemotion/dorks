@@ -43,6 +43,34 @@ export default defineConfig(({ mode }) => ({
           {
             name: 'dorks-mock-runtime',
             apply: 'serve' as const,
+            // The phone preview's load gate (scripts/phone-preview.js): /__preview/hold/<ticket> answers once /__preview/ready/<ticket>
+            // is called, or after 20 s, so the page's load event waits for the thread to draw.
+            configureServer(server: {
+              middlewares: { use: (fn: (req: { url?: string }, res: { setHeader(k: string, v: string): void; end(body?: unknown): void }, next: () => void) => void) => void }
+            }) {
+              const held = new Map<string, (() => void)[]>()
+              const done = new Set<string>()
+              const pixel = Buffer.from('R0lGODlhAQABAAAAACw=', 'base64')
+              server.middlewares.use((req, res, next) => {
+                const match = /^\/__preview\/(hold|ready)\/(\w+)/.exec(req.url ?? '')
+                if (!match) return next()
+                const [, kind, ticket] = match
+                res.setHeader('cache-control', 'no-store')
+                if (kind === 'ready') {
+                  done.add(ticket)
+                  for (const release of held.get(ticket) ?? []) release()
+                  held.delete(ticket)
+                  return res.end()
+                }
+                const release = () => {
+                  res.setHeader('content-type', 'image/gif')
+                  res.end(pixel)
+                }
+                if (done.has(ticket)) return release()
+                held.set(ticket, [...(held.get(ticket) ?? []), release])
+                setTimeout(release, 20000)
+              })
+            },
             transformIndexHtml(html: string) {
               const boot = `<script>window.__DORKS__={apiUrl:location.origin,ownerToken:${JSON.stringify(mockToken)}};</script>`
               // ?phone=<dork id>: the iPhone app's thread, with a stand-in for its host and chrome (scripts/phone-preview.js).

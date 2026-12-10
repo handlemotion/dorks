@@ -44,6 +44,8 @@ const INPUT_MAX = 160;
 const INPUT_PAD = 9;
 /** An attached image's thumbnail, square. */
 const THUMB = 64;
+/** How far an attachment's remove badge hangs past the thumbnail's top and right edges. */
+const BADGE_OUT = 7;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
@@ -251,8 +253,8 @@ function NativeField({ text, setText, placeholder, focusKey, send }: { text: str
 
 /**
  * The attached images, in a row right above the field and lined up with it, as Messages and Photos show a pick: same-size rounded
- * thumbnails cropped to fill, each with a remove button in its corner. A spinner covers one while it uploads; a failed one is outlined
- * red with an alert mark. More than fit scroll sideways. Nothing is drawn behind the row: the thread's soft scroll edge is under it.
+ * thumbnails cropped to fill, each with a small remove badge sitting on its top-right corner, mostly off the picture. A spinner covers
+ * one while it uploads; a failed one is outlined red with an alert mark. More than fit scroll sideways. Nothing is drawn behind the row: the thread's soft scroll edge is under it.
  */
 function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (key: string) => void }) {
   const c = useColors();
@@ -260,20 +262,28 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.tray} contentContainerStyle={s.images}>
       {images.map((i) => (
-        <View key={i.key} style={[s.thumb, { borderColor: i.failed ? c.danger : c.border }, i.failed && s.failed]}>
-          <Image source={{ uri: i.uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
-          {!i.id && !i.failed && (
-            <View style={[StyleSheet.absoluteFill, s.veil]}>
-              <ActivityIndicator color="#fff" />
-            </View>
-          )}
-          {i.failed && (
-            <View style={[StyleSheet.absoluteFill, s.veil]}>
-              <Glyph symbol="exclamationmark.triangle.fill" icon={TriangleAlert} size={18} color="#fff" />
-            </View>
-          )}
-          <Pressable onPress={() => onRemove(i.key)} accessibilityRole="button" accessibilityLabel={`Remove ${i.name}`} hitSlop={8} style={s.remove}>
-            <Glyph symbol="xmark" icon={X} size={10} color="#fff" weight="semibold" />
+        <View key={i.key} style={s.item}>
+          <View style={[s.thumb, { borderColor: i.failed ? c.danger : c.border }, i.failed && s.failed]}>
+            <Image source={{ uri: i.uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+            {!i.id && !i.failed && (
+              <View style={[StyleSheet.absoluteFill, s.veil]}>
+                <ActivityIndicator color="#fff" />
+              </View>
+            )}
+            {i.failed && (
+              <View style={[StyleSheet.absoluteFill, s.veil]}>
+                <Glyph symbol="exclamationmark.triangle.fill" icon={TriangleAlert} size={18} color="#fff" />
+              </View>
+            )}
+          </View>
+          <Pressable
+            onPress={() => onRemove(i.key)}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${i.name}`}
+            hitSlop={10}
+            style={[s.remove, { backgroundColor: c.text, borderColor: c.thread }]}
+          >
+            <Glyph symbol="xmark" icon={X} size={9} color={c.thread} weight="semibold" />
           </Pressable>
         </View>
       ))}
@@ -293,11 +303,14 @@ const s = StyleSheet.create({
   // The row runs edge to edge, so thumbnails scroll off the screen's sides, and rests with the first one where the field starts (past
   // the + and its gap).
   tray: { marginHorizontal: -12, flexGrow: 0 },
-  images: { gap: 8, paddingLeft: 12 + GLASS_CIRCLE + 8, paddingRight: 12 },
-  thumb: { width: THUMB, height: THUMB, borderRadius: 14, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  // Room above and between the thumbnails for the remove badges, which hang off their corners.
+  images: { gap: 12, paddingLeft: 12 + GLASS_CIRCLE + 8, paddingRight: 12 + BADGE_OUT, paddingTop: BADGE_OUT },
+  item: { width: THUMB, height: THUMB },
+  thumb: { flex: 1, borderRadius: 14, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
   failed: { borderWidth: 2 },
   veil: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
-  remove: { position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" },
+  // Messages' badge: a small solid circle on the corner, ringed in the page's colour so it reads apart from the picture.
+  remove: { position: "absolute", top: -BADGE_OUT, right: -BADGE_OUT, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   error: { fontSize: size.small, paddingHorizontal: 8 },
   native: { flex: 1, minWidth: 0, gap: 6 },
   webInput: { outlineStyle: "none" } as object,
