@@ -284,9 +284,10 @@ describe("MCP tools", () => {
 
 describe("ship_verify", () => {
   const shared: { caption: string }[] = [];
+  const recorded: { image?: string }[] = [];
   const ship = (shareId = "b".repeat(32)) =>
     fakeBridge({
-      ship: (p: any) => ({ text: `Recorded: ${p.repo}#${p.number} ${p.ok ? "works" : "broken"} live.` }),
+      ship: (p: any) => (recorded.push(p), { text: `Recorded: ${p.repo}#${p.number} ${p.ok ? "works" : "broken"} live.` }),
       "image.share": (p: any) => (shared.push(p), { id: shareId, width: 2880, height: 1800 }),
     });
 
@@ -295,6 +296,7 @@ describe("ship_verify", () => {
     const r = await call(new McpServer(b.env), "ship_verify", { pr: "acme/shop#42", ok: true, note: "Logins land back on the cart." });
     expect(text(r)).toBe("Recorded: acme/shop#42 works live.");
     expect(shared).toEqual([]);
+    expect(recorded.at(-1)?.image).toBeUndefined();
   });
 
   it("refuses a `url` that is not http(s), before recording anything", async () => {
@@ -311,6 +313,8 @@ describe("ship_verify", () => {
     const s = new McpServer(b.env);
     const r = await call(s, "ship_verify", { pr: "acme/shop#42", ok: true, note: "Signed in, the cart shows the discount.", path: png });
     expect(text(r)).toContain(`![Live: what shipped](dorks-image:${"b".repeat(32)})`);
+    // The ship card shows it: the check is recorded with the shared image's id.
+    expect(recorded.at(-1)?.image).toBe("b".repeat(32));
     const both = await call(s, "ship_verify", { pr: "acme/shop#42", ok: true, note: "ok", path: png, url: "https://shop.example" });
     expect(both.result.isError).toBe(true);
     expect(text(both)).toContain("not both");

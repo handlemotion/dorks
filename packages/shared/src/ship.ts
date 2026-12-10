@@ -27,6 +27,11 @@ export const shipStage = z.object({
   environmentUrl: z.string().optional(),
   /** A few words: `Cancelled`, `with 1a2b3c4` (a later commit's deploy that includes this one). */
   detail: z.string().optional(),
+  /**
+   * `verify`: the agent's screenshot of the live page (`ship_verify`), a `dorks-image` id of the session's org. The card shows it under
+   * the agent's note; the web resolves the id to its server's image URL.
+   */
+  image: z.string().optional(),
   startedAt: z.number().optional(),
   endedAt: z.number().optional(),
 });

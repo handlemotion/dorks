@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { decide, deploymentStage, involveAgent, SHIP_SETTLE_MS, SHIP_VERIFY_MS, shipEventOf } from "../../src/runtime/shipLogic.ts";
+import { decide, deploymentStage, involveAgent, SHIP_SETTLE_MS, SHIP_VERIFY_MS, shipEventOf, verifyStage } from "../../src/runtime/shipLogic.ts";
 
 const T0 = 1_700_000_000_000;
 const ship = { sha: "abcdef1234567890", baseRef: "main" };
@@ -46,4 +46,12 @@ test("CI on a pull request branch is news for no ship; a finished run or a deplo
   assert.deepEqual(shipEventOf("deployment_status", { deployment: { sha: "later", ref: "main" } }), { sha: "later", branch: "main" });
   assert.equal(shipEventOf("pull_request", { action: "synchronize" }), null);
   assert.equal(shipEventOf("check_run", { action: "completed" }), null);
+});
+
+test("the agent's screenshot of the live page rides on the verify stage, under its note", () => {
+  const id = "0123456789abcdef0123456789abcdef";
+  const s = verifyStage({ state: "passed", env: "production", url: "https://app.example.com", note: "Settings save.", image: id, at: T0 + 5 }, T0);
+  assert.equal(s.image, id);
+  assert.equal(s.detail, "Settings save.");
+  assert.equal(verifyStage({ state: "pending", env: "production", url: "https://app.example.com" }, T0).image, undefined);
 });

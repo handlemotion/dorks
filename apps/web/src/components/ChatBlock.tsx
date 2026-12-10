@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, type Block, type DorkState, type QuestionSubmission, type ShipStage } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -66,6 +66,10 @@ function transcriptImages(blocks: Block[], refs: Map<string, string>): LightboxI
   if (!cache) blockImages.set(refs, (cache = new WeakMap()))
   const images: LightboxImage[] = []
   for (const block of blocks) {
+    if (block.kind === 'ship') {
+      for (const image of shipImages(block)) images.push(image)
+      continue
+    }
     if (block.kind !== 'user' && block.kind !== 'assistant') continue
     let own = cache.get(block)
     if (!own) cache.set(block, (own = imagesIn(block, refs)))
@@ -73,6 +77,18 @@ function transcriptImages(blocks: Block[], refs: Map<string, string>): LightboxI
   }
   return images
 }
+
+/** A ship card's screenshot of the live page, once resolved to a URL (resolveSharedImages), in the transcript's lightbox. */
+function shipImages(block: Extract<Block, { kind: 'ship' }>): LightboxImage[] {
+  return block.ship.stages.flatMap((s) =>
+    s.kind === 'verify' && s.image && LOADABLE.test(s.image)
+      ? [{ id: `${block.id}:${s.id}`, src: s.image, thumb: sizedImage(s.image, THUMB_WIDTH), alt: shipShotAlt(s), caption: shipShotAlt(s) }]
+      : [],
+  )
+}
+
+/** What the ship card's screenshot shows, for its alt text and the lightbox caption. */
+const shipShotAlt = (s: ShipStage) => `${s.name}: the live page`
 
 function imagesIn(block: Extract<Block, { kind: 'user' | 'assistant' }>, refs: Map<string, string>): LightboxImage[] {
   const images: LightboxImage[] = []
@@ -92,6 +108,7 @@ function imagesIn(block: Extract<Block, { kind: 'user' | 'assistant' }>, refs: M
  * server, so the id becomes that server's image URL before the markdown renders.
  */
 const SHARED_IMAGE = /\(\s*dorks-image:([0-9a-f]{32})/g
+const IMAGE_ID = /^[0-9a-f]{32}$/
 /**
  * Per `imageUrl` (one per server): each resolved URL remembers its id, so a reply to that image can name it to the agent again, and
  * each block resolved once keeps its resolved copy, so a memoized message sees the same block on every render.
@@ -103,13 +120,24 @@ export function resolveSharedImages(blocks: Block[], imageUrl?: (id: string) => 
   let cache = resolved.get(imageUrl)
   if (!cache) resolved.set(imageUrl, (cache = { refs: new Map(), blocks: new WeakMap() }))
   const { refs, blocks: done } = cache
-  const resolve = (_: string, id: string) => {
+  const urlOf = (id: string) => {
     const url = imageUrl(id)
     refs.set(url, `dorks-image:${id}`)
-    return `(${url}`
+    return url
   }
+  const resolve = (_: string, id: string) => `(${urlOf(id)}`
   const resolveIn = (s: string) => s.replace(SHARED_IMAGE, resolve)
   const one = (b: Block): Block => {
+    // A ship card's verify row carries the agent's screenshot of the live page by id (ship_verify).
+    if (b.kind === 'ship') {
+      if (!b.ship.stages.some((s) => s.image && IMAGE_ID.test(s.image))) return b
+      let r = done.get(b)
+      if (!r) {
+        const stages = b.ship.stages.map((s) => (s.image && IMAGE_ID.test(s.image) ? { ...s, image: urlOf(s.image) } : s))
+        done.set(b, (r = { ...b, ship: { ...b.ship, stages } }))
+      }
+      return r
+    }
     if (b.kind !== 'assistant' && b.kind !== 'user') return b
     // A long final answer's condensed version (yapgate) names the same screenshots, and is the one the chat shows first.
     const condensed = b.kind === 'assistant' ? b.condensed : undefined
@@ -677,7 +705,7 @@ export function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]
       )
     } else if (block.kind === 'ship') {
       // What a merged PR set off (docs/shipping.md): CI on the base, migrations, deploys, as the server follows them.
-      content.push(<ShipCard key={block.id} block={block} />)
+      content.push(<ShipCard key={block.id} block={block} shot={(s) => <ChatImage src={s.image} alt={shipShotAlt(s)} />} />)
     } else if (block.kind === 'crew') {
       content.push(<CrewCard key={block.id} block={block} />)
     } else if (block.kind === 'turn' && block.outcome === 'stopped') {

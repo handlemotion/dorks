@@ -643,7 +643,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
       (t) => {
         if (fails) return;
-        Object.assign(ship.stages[5], { state: "passed", endedAt: t, detail: "Opened /settings on the live site; the new toggle saves and survives a reload." });
+        // With the agent's screenshot of the live page (ship_verify): the newest image shared with this server, else a drawn stand-in.
+        Object.assign(ship.stages[5], { state: "passed", endedAt: t, detail: "Opened /settings on the live site; the new toggle saves and survives a reload.", image: liveShot() });
         Object.assign(ship, { status: "shipped", endedAt: t });
       },
     ];
@@ -2364,6 +2365,20 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const img = images.get(decodeURIComponent(path.slice("/images/".length)));
     if (!img) return fail(res, "not_found", "No such image.");
     return void res.writeHead(200, { "content-type": img.type }).end(img.bytes);
+  };
+  /** A ship's screenshot of the live page: the newest image shared with this server, else a drawn settings page (an SVG). */
+  const liveShot = () => {
+    const newest = [...images.keys()].at(-1);
+    if (newest) return newest;
+    const id = randomUUID().replace(/-/g, "");
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900"><rect width="1440" height="900" fill="#fafafa"/>' +
+      '<rect width="1440" height="64" fill="#fff" stroke="#e5e5e5"/><text x="40" y="40" font-family="system-ui" font-size="22" font-weight="600" fill="#111">demo.pages.dev</text>' +
+      '<text x="40" y="150" font-family="system-ui" font-size="40" font-weight="600" fill="#111">Settings</text>' +
+      '<rect x="40" y="200" width="760" height="88" rx="12" fill="#fff" stroke="#e5e5e5"/><text x="72" y="252" font-family="system-ui" font-size="24" fill="#111">Email me a weekly summary</text>' +
+      '<rect x="700" y="228" width="64" height="32" rx="16" fill="#10b981"/><circle cx="748" cy="244" r="12" fill="#fff"/></svg>';
+    images.set(id, { type: "image/svg+xml", bytes: Buffer.from(svg) });
+    return id;
   };
   const uploadImage = async (req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = [];
