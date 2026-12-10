@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   back: { width: 32, height: 44, justifyContent: "center", marginLeft: -4 },
   head: { gap: 8, paddingTop: 12 },
-  title: { fontFamily: fonts.semibold, fontSize: 28, lineHeight: 34, letterSpacing: -0.6 },
+  title: { fontFamily: fonts.medium, fontSize: 24, lineHeight: 30, letterSpacing: -0.4 },
   detail: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
   content: { flex: 1, paddingTop: 28, gap: 16 },
   footer: { gap: 12 },

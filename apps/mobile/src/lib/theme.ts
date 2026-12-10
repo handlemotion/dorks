@@ -1,8 +1,8 @@
 import { useColorScheme } from "react-native";
 
 // DESIGN.md on a phone: flat pages, no shadows, hairlines only where fill cannot separate, 6px controls; the floating chrome is glass
-// (Glass.tsx) and keeps its own round shapes. 400 and 500 weights, with 600 for a name and 700 for the inbox's large title, as iOS
-// sets them. The theme follows the phone's light or dark setting.
+// (Glass.tsx) and keeps its own round shapes. Only 400 and 500 weights: hierarchy comes from size, colour
+// and spacing, never a heavy weight. The theme follows the phone's light or dark setting.
 
 const light = {
   background: "#fafafa",
@@ -63,7 +63,7 @@ export type Colors = typeof light;
 export const radius = { control: 6 };
 export const composerControl = { height: 32, sendWidth: 40, target: 44 };
 /** Inter, loaded in the root layout (sign-in uses it, as Wok's app does). */
-export const fonts = { regular: "Inter_400Regular", medium: "Inter_500Medium", semibold: "Inter_600SemiBold" };
+export const fonts = { regular: "Inter_400Regular", medium: "Inter_500Medium" };
 export const type = { message: 16, ui: 15, small: 13, mono: "Menlo" };
 
 export function useColors(): Colors {

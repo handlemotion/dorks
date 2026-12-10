@@ -6,10 +6,11 @@ import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle }
 import Animated from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Icon, type LucideIcon } from "@/components/Icon";
+import { NativeCircleButton } from "@/components/NativeControls";
 import { useColors, useIsDark } from "@/lib/theme";
 
 /** Liquid Glass on iOS 26; before it, the system's blur material with a hairline edge. Decided once: it cannot change while running. */
-const LIQUID = isLiquidGlassAvailable();
+export const LIQUID = isLiquidGlassAvailable();
 
 /** The 44pt circle every floating control is drawn in (Apple's minimum target). */
 export const GLASS_CIRCLE = 44;
@@ -61,6 +62,8 @@ export function GlassCircle({
   children?: ReactNode;
 }) {
   const c = useColors();
+  // On iOS a plain round button is SwiftUI's own (NativeCircleButton): Liquid Glass on iOS 26, bordered before it.
+  if (Platform.OS === "ios" && onPress && symbol && !children) return <NativeCircleButton symbol={symbol} label={label} onPress={onPress} />;
   const body = (pressed: boolean) => (
     <Animated.View style={[s.press, pressed && s.pressed]}>
       <GlassSurface interactive style={[s.center, { width: size, height: size, borderRadius: size / 2 }]}>

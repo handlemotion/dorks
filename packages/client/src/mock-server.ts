@@ -34,6 +34,7 @@ import {
   inputSaveChoice,
   QUESTION_TOOL,
   questionNotification,
+  SILENT_REPLY,
   questionSubmission,
   VAULT_TEMPLATES,
   vaultKind,
@@ -163,8 +164,9 @@ const attentionOf = (d: MockDork): Attention | undefined => {
 const view = (d: MockDork): Dork => {
   const { events: _events, deleting: _deleting, statusNeedsYou: _needsYou, ...row } = d;
   const attention = attentionOf(d);
-  // The agent's last words, as the cloud's bridge reports them (its `preview` frame), for the sidebar's second line.
-  const last = d.events.findLast((e) => e.type === "assistant_message");
+  // The agent's last words, as the cloud's bridge reports them (its `preview` frame), for the sidebar's second line. A reply that
+  // says nothing (`(pass)`) is not words: the line keeps what it said before.
+  const last = d.events.findLast((e) => e.type === "assistant_message" && !SILENT_REPLY.test(e.text));
   const preview = row.preview ?? (last?.type === "assistant_message" ? last.text.slice(0, 280) : undefined);
   const out = preview ? { ...row, preview } : row;
   return attention ? { ...out, needsAttention: true, attention } : out;
@@ -1014,7 +1016,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
             : routine
               ? "I can do that every morning at 8. Tap Add on the card and it's set."
               : firstCrew
-                ? "I'm starting two coding workers, one for the invoices table and one for the billing API. I'll text you when there's something to look at."
+                ? "(pass)" // its "On it." ack and the two worker cards say it all (docs/modes.md, "The voice")
                 : "Got it, I'll pass that on."
         : long
           ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`

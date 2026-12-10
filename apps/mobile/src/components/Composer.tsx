@@ -1,13 +1,27 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Button, Host } from "@expo/ui/swift-ui";
+import { Button, HStack, Host, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  background,
+  buttonBorderShape,
+  buttonStyle,
+  disabled as disabledModifier,
+  glassEffect,
+  labelStyle,
+  lineLimit,
+  onLongPressGesture,
+  padding,
+  shapes,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
 import Plus from "lucide-react-native/icons/plus";
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { ActionSheetIOS, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { ActionSheetIOS, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { KeyboardController, useKeyboardState } from "react-native-keyboard-controller";
-import { GlassSurface } from "@/components/Glass";
+import { GlassSurface, LIQUID } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
@@ -28,6 +42,8 @@ type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
 
 const INPUT_MAX = 160;
 const INPUT_PAD = 9;
+/** The native pill at its six lines (22pt each, with the field's and the pill's padding), less a little for rounding. */
+const NATIVE_MAX = 150;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
@@ -42,7 +58,6 @@ export function Composer({
   onSend,
   onQueue,
   onStop,
-  modelMenu,
   placeholder = "Ask anything",
   focusKey,
   text: ownedText,
@@ -56,7 +71,6 @@ export function Composer({
   onSend: Deliver;
   onQueue?: Deliver;
   onStop?: () => void;
-  modelMenu: ReactNode;
   placeholder?: string;
   /** Focuses the field whenever it changes (after the first render). */
   focusKey?: unknown;
@@ -89,6 +103,8 @@ export function Composer({
   const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
   const ready = (text.trim().length > 0 || uploaded.length > 0 || canSendEmpty) && !uploading && !sending && !disabled;
   const dismiss = useDismissDrag();
+  // The fallback field's height: React Native for web keeps a textarea's height, so it follows the draft's lines (one, up to INPUT_MAX).
+  const fieldHeight = Math.min(INPUT_MAX, Math.max(44, text.split("\n").length * 22 + 2 * (INPUT_PAD + 2)));
 
   async function pick() {
     if (!target) return;
@@ -138,16 +154,15 @@ export function Composer({
   const stop = busy && !ready && !sending ? onStop : undefined;
   const sendDisabled = !stop && !ready;
   const shownError = localError || ownerError;
-  const send = (
-    <SendButton
-      accent={accent}
-      disabled={sendDisabled}
-      sending={sending}
-      stopping={!!stop}
-      onPress={() => (stop ? stop() : void deliver(onSend))}
-      onLongPress={busy && onQueue ? queueMenu : undefined}
-    />
-  );
+  const sendProps = {
+    accent,
+    disabled: sendDisabled,
+    sending,
+    stopping: !!stop,
+    onPress: () => (stop ? stop() : void deliver(onSend)),
+    onLongPress: busy && onQueue ? queueMenu : undefined,
+  };
+  const attachments = <Attachments images={images} onRemove={(key) => setImages((xs) => xs.filter((x) => x.key !== key))} />;
   return (
     <View style={s.root}>
       {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
@@ -156,33 +171,89 @@ export function Composer({
           <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
         </GlassMenu>
         <GestureDetector gesture={dismiss.gesture}>
-          <GlassSurface style={s.composer}>
-            <Attachments images={images} onRemove={(key) => setImages((xs) => xs.filter((x) => x.key !== key))} />
-            <View style={s.line}>
-              <TextInput
-                ref={input}
-                value={text}
-                onChangeText={setText}
-                placeholder={placeholder}
-                placeholderTextColor={c.muted}
-                accessibilityLabel="Message"
-                multiline
-                onLayout={dismiss.onFieldLayout}
-                onContentSizeChange={dismiss.onFieldContentSize}
-                style={[s.input, { color: c.text }]}
-              />
-              {!modelMenu && send}
+          {Platform.OS === "ios" ? (
+            <View style={s.native} onLayout={dismiss.onNativeLayout(text)}>
+              {attachments}
+              <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} />
             </View>
-            {modelMenu && (
-              <View style={s.actions}>
-                <Host matchContents>{modelMenu}</Host>
-                {send}
+          ) : (
+            <GlassSurface style={s.composer}>
+              {attachments}
+              <View style={s.line}>
+                <TextInput
+                  ref={input}
+                  value={text}
+                  onChangeText={setText}
+                  placeholder={placeholder}
+                  placeholderTextColor={c.muted}
+                  accessibilityLabel="Message"
+                  multiline
+                  onLayout={dismiss.onFieldLayout}
+                  onContentSizeChange={dismiss.onFieldContentSize}
+                  style={[s.input, s.webInput, { color: c.text }, Platform.OS === "web" && { height: fieldHeight }]}
+                />
+                <SendButton {...sendProps} />
               </View>
-            )}
-          </GlassSurface>
+            </GlassSurface>
+          )}
         </GestureDetector>
       </View>
     </View>
+  );
+}
+
+type SendProps = { accent?: string; disabled: boolean; sending: boolean; stopping: boolean; onPress: () => void; onLongPress?: () => void };
+
+/**
+ * The iOS field: SwiftUI's own TextField, one line that grows as you type (up to six, then it scrolls), in a Liquid Glass pill on
+ * iOS 26 (the regular material before it), with SwiftUI's Send beside the text. The draft is the owner's: typing goes out through
+ * `setText`, and what the owner writes in (a sent message cleared, a refused one put back) goes in through the field's ref.
+ */
+function NativeField({ text, setText, placeholder, focusKey, send }: { text: string; setText: (t: string) => void; placeholder: string; focusKey?: unknown; send: SendProps }) {
+  const c = useColors();
+  const state = useNativeState(text);
+  const field = useRef<TextFieldRef>(null);
+  const typed = useRef(text);
+  useEffect(() => {
+    if (text === typed.current) return;
+    typed.current = text;
+    void field.current?.setText(text);
+  }, [text]);
+  useEffect(() => {
+    if (focusKey !== undefined) void field.current?.focus();
+  }, [focusKey]);
+  const pill = LIQUID
+    ? glassEffect({ glass: { variant: "regular", interactive: true }, shape: "roundedRectangle", cornerRadius: 22 })
+    : background({ type: "material", material: "regular" }, shapes.roundedRectangle({ cornerRadius: 22 }));
+  return (
+    <Host matchContents={{ vertical: true }} style={s.host}>
+      <HStack alignment="bottom" spacing={6} modifiers={[padding({ leading: 16, trailing: 5, vertical: 5 }), pill]}>
+        <TextField
+          ref={field}
+          axis="vertical"
+          text={state}
+          placeholder={placeholder}
+          onTextChange={(t) => {
+            typed.current = t;
+            setText(t);
+          }}
+          modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 7 }), accessibilityLabel("Message")]}
+        />
+        <Button
+          label={send.stopping ? "Stop" : "Send"}
+          systemImage={send.stopping ? "stop.fill" : "arrow.up"}
+          onPress={send.onPress}
+          modifiers={[
+            labelStyle("iconOnly"),
+            buttonStyle(LIQUID ? "glassProminent" : "borderedProminent"),
+            buttonBorderShape("circle"),
+            tint(send.accent ?? c.text),
+            disabledModifier(send.disabled || send.sending),
+            ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : []),
+          ]}
+        />
+      </HStack>
+    </Host>
   );
 }
 
@@ -204,7 +275,7 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
 /**
  * A downward drag on the box that puts the keyboard away, only while it is up. It starts past a 12pt drag down and gives up on a drag
  * up or sideways, so taps, long presses and text selection go to the field and buttons. Once the text is taller than the field, the
- * field scrolls it, and only the part of the box under the field starts the drag.
+ * field scrolls it, and only the part of the box under the field starts the drag (on iOS, where the field is the whole box, none).
  */
 function useDismissDrag() {
   const keyboard = useKeyboardState((state) => state.isVisible);
@@ -222,19 +293,30 @@ function useDismissDrag() {
   return {
     gesture,
     onFieldLayout: ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => setFieldBottom(layout.y + layout.height),
+    // SwiftUI's field doesn't report its content size: it scrolls once the pill stops growing (six lines) or the draft has more lines.
+    onNativeLayout:
+      (text: string) =>
+      ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => {
+        setFieldBottom(layout.height);
+        setScrolls(layout.height >= NATIVE_MAX || text.split("\n").length > 6);
+      },
     onFieldContentSize: ({ nativeEvent: { contentSize } }: { nativeEvent: { contentSize: { height: number } } }) => setScrolls(contentSize.height > INPUT_MAX - 2 * INPUT_PAD),
   };
 }
 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
-  // v0's and Grok's composer: a round + on its own, then the field in a glass pill that grows with the text.
+  // v0's and Grok's composer: a round + on its own, then one line in a glass pill the height of the + (it grows with the text), Send
+  // inside it. No model picker: the dork chooses its model, or is told in the chat. On iOS the field is SwiftUI's (NativeField); this
+  // React Native one is the fallback elsewhere.
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  composer: { flex: 1, minWidth: 0, borderRadius: 24, paddingLeft: 6, paddingRight: 2 },
-  line: { flexDirection: "row", alignItems: "flex-end" },
+  composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
+  line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
-  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 2 },
   images: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 6, paddingTop: 8 },
   thumb: { width: 56, height: 56, borderRadius: 12, borderWidth: 1 },
   error: { fontSize: size.small, paddingHorizontal: 8 },
+  native: { flex: 1, minWidth: 0, gap: 6 },
+  webInput: { outlineStyle: "none" } as object,
+  host: { width: "100%" },
 });

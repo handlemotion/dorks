@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   // The mark and title sit on the screen's optical centre, a little above the middle.
   hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 20, paddingBottom: 32 },
   mark: { width: 44, height: 44 },
-  title: { fontFamily: fonts.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textAlign: "center" },
+  title: { fontFamily: fonts.medium, fontSize: 24, lineHeight: 30, letterSpacing: -0.4, textAlign: "center" },
   error: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, textAlign: "center" },
   footer: { gap: 18 },
   actions: { gap: 10 },
