@@ -694,15 +694,18 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /** The fake agent's `pr_merge_request` (docs/autonomy.md, "Asking to merge"): a Merge / Not now card, answered by `decideMerge`. */
   /**
-   * The fake dork's job_create for "remind me every morning" (docs/automations.md): a suggested routine, with its card in the chat.
-   * It runs only once the owner taps Add; Dismiss deletes it.
+   * The fake dork's job_create for "remind me every morning" (docs/automations.md): a suggested routine, with its card in the chat
+   * after the dork's reply, named from the ask. It runs only once the owner taps Add; Dismiss deletes it.
    */
-  const askRoutine = (dorkId: string) => {
+  const askRoutine = (dorkId: string, prompt: string) => {
+    const prCheck = /\b(prs?|pull requests?)\b/i.test(prompt);
     const toolId = `tool-routine-${randomUUID().slice(0, 8)}`;
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
     const input = {
-      name: "Morning reminder",
-      instructions: "Remind the owner of what is on for today: open pull requests waiting on them, and anything they asked to be reminded of.",
+      name: prCheck ? "Morning PR check" : "Morning reminder",
+      instructions: prCheck
+        ? "Check the open pull requests and tell the owner which ones need them."
+        : "Remind the owner of what is on for today: open pull requests waiting on them, and anything they asked to be reminded of.",
       triggers: [{ kind: "schedule" as const, every: "day" as const, day: 1, time: "08:00", timezone }],
     };
     append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__job_create", summary: input.name, input });
@@ -956,9 +959,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (/\bquestion\b/i.test(prompt)) later(tick, () => askQuestion(dorkId));
     if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
     if (/\bmachine\b/i.test(prompt)) later(tick * 2, () => askMachine(dorkId));
-    const routine = d.mode === "nerd" && /\b(remind me|every (morning|day))\b/i.test(prompt);
-    if (routine) later(tick, () => askRoutine(dorkId));
-    return routine;
+    // A routine's card comes after the dork's reply (runTurn), which points at it.
+    return d.mode === "nerd" && /\b(remind me|every (morning|day))\b/i.test(prompt);
   };
 
   const runTurn = (dorkId: string, prompt: string, localDone = false): void => {
@@ -1068,6 +1070,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     later(tick * 5, () => {
       if (!alive()) return;
       append(dorkId, { type: "assistant_message", messageId: msg, text: answer });
+      if (routine) askRoutine(dorkId, prompt);
       if (/\bpr\b/i.test(prompt)) {
         // Every "pr" turn opens another one; "stack" stacks it on the previous PR in a GitHub stack (gh stack), "chain" only opens it on
         // the previous PR's branch by hand (no stack, as GitHub sees it).
