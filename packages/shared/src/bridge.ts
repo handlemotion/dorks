@@ -89,6 +89,8 @@ export const toBridge = z.discriminatedUnion("t", [
     mcpServers: z.array(mcpServerConfig).max(50).optional(),
     // The dork's place in a crew (docs/crew.md): its guidance and which crew tools the in-box MCP server lists. Absent: a plain dork.
     role: z.enum(["coordinator", "worker"]).optional(),
+    // The dork's name (its title), so a dork the user texts introduces itself by it (dorkVoice.ts). Absent from an older server: no name.
+    name: z.string().max(120).optional(),
     // A plain session that reaches the other threads on its build (docs/crew.md, "Threads"): the `peer` tools and guidance. Ignored with
     // a `role`. A field of its own, not a third role, so a bridge from before it still parses the configure.
     threads: z.boolean().optional(),

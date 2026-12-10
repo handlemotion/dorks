@@ -408,6 +408,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         t: "configure",
         provider,
         mode: row?.mode ?? "chat",
+        // A dork the user texts (a nerd) answers as itself: its name is its title (packages/shared dorkVoice.ts), unless that is still the first message standing in until a name is generated (name_from).
+        ...(role === "coordinator" && s.title && !row?.name_from ? { name: s.title } : {}),
         // @dorks/shared configure: the repository to clone and the session's own branch in it, or null (a chat session)
         repo: row?.repo ? { fullName: row.repo, branch: row.branch || `agent/${s.id.slice(0, 8)}` } : null,
         // Codex's pair (absent: Codex's default), as the Mac sends it (services/bridge.ts modelFields); the others' model and effort.

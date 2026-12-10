@@ -98,7 +98,8 @@ so the work done stays in view.
   close to the panel's edges (12px, its composer 10px).
 - **A coding worker's composer** is one row too (attach, the text, send), with where it runs, the model and usage in a bar under it,
   the same bar as the new worker form (`ChatComposer.tsx`).
-- **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`): one to three short messages split by `---`, the result
+- **Who it is** is its own name (the dork's title, sent in configure as `name`) and "a dork you text", from `dorkIdentity` in `packages/shared/src/dorkVoice.ts`. Every runtime (Claude Code, Codex, OpenCode, the Pi brains) gets it, and it overrides the CLI's "You are Claude Code". Asked to introduce itself it says so in one short sentence.
+- **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`) and `DORK_TEXTING`: one to three short messages split by `---`, the result
   first, no narration or closing offers, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
   no promised follow-up without something that will wake it.
 

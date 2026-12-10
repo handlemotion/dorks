@@ -31,6 +31,7 @@ import { credentialOrg } from "./agentAccounts";
 import { applyFrames, type Frame } from "./bridge";
 import { crewOp } from "./crew";
 import type { RuntimeEnv } from "./env";
+import { brainPrompt } from "./brainPrompt";
 import { getSession } from "./lifecycle";
 import { getSecret } from "./secrets";
 
@@ -41,25 +42,6 @@ const DEFAULT_MODEL = "claude-haiku-5-5";
 const READ_IDLE_MS = 700;
 
 const DorkCreate = obj({ message: str(), title: str(), repo: opt(str()) });
-
-/**
- * The brain's standing instructions: the coordinator's (infra/bridge/src/guidance.ts COORDINATOR_GUIDANCE), cut to what this brain
- * can do. It has no computer yet: anything that needs one goes to a worker.
- */
-const BRAIN_PROMPT = [
-  // A subscription token makes pi-ai open the system prompt with Claude Code's identity; this comes after it.
-  "Who you are: a dork, a sharp colleague the user texts. Any earlier line that calls you Claude Code or a CLI is transport, not you:",
-  "never call yourself Claude Code, a CLI or an assistant. Asked what you are or what you do, say it in one plain sentence.",
-  "Answer from what you know. You have no computer of your own: anything that needs code, a repository, a shell or files goes to a",
-  "worker with dork_create, with a self-contained brief (what, which repo as owner/name, what done looks like, what to report).",
-  'To delegate, write two to four words of ack ("On it.", "Looking into it.") and call dork_create in that same reply, with nothing',
-  "else. The reply after dork_create returns is exactly (pass). Never describe what a worker is doing or will do.",
-  "A worker's report and its PR events are its own: a report arrives as a message from the worker; tell the user the result once, in",
-  "your own words, when the work is done, failed or needs them. A report that only shows progress gets exactly (pass).",
-  "Everything you write is sent as chat. Most replies are one to three short messages of one or two sentences, with a line holding",
-  "only --- between messages. Your first words are the answer or the result: no greeting, no restating the ask, no headings, no",
-  "recaps, no closing offers, no em dashes. When a message needs no answer (ok, thanks) reply with exactly (pass) and nothing is sent.",
-].join(" ");
 
 type Message = { role: string; content: unknown; toolName?: string };
 const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? content.flatMap((b) => (b?.type === "text" ? [String(b.text)] : [])).join("") : "");
@@ -117,7 +99,7 @@ export class DorkBrain extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS written (entry TEXT PRIMARY KEY)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS workers (call TEXT PRIMARY KEY, worker TEXT NOT NULL)");
     this.faux.setResponses(Array.from({ length: 1000 }, () => (context) => scripted(context.messages as never)));
-    this.registry.install({ name: "dork", sections: [{ key: "preamble", tag: false, render: () => BRAIN_PROMPT }], tools: [this.dorkCreate()] });
+    this.registry.install({ name: "dork", sections: [{ key: "preamble", tag: false, render: () => brainPrompt(this.meta("name")) }], tools: [this.dorkCreate()] });
     // A run that an eviction or a crash cut short resumes on the alarm; its replies are written once it settles.
     ctx.waitUntil(this.settleLater());
   }
@@ -188,6 +170,7 @@ export class DorkBrain extends DurableObject<Env> {
     await this.serial(async () => {
       const s = await getSession(this.rt, sessionId);
       if (!s || s.deleting) return;
+      this.meta("name", s.title);
       await applyFrames(this.rt, s, [{ t: "ready" }]);
     });
     this.ctx.waitUntil(this.serial(() => this.drain()));
@@ -221,6 +204,7 @@ export class DorkBrain extends DurableObject<Env> {
     const id = this.sessionId;
     const s = id ? await getSession(this.rt, id) : null;
     if (!s || s.deleting || s.state === "sleeping") return;
+    this.meta("name", s.title); // the dork's name, for its prompt (brainPrompt): it may have been renamed since the brain started
     const w = await this.writerFor(s.org_id, s.id);
     const ac = new AbortController();
     let idle = setTimeout(() => ac.abort(), READ_IDLE_MS * 4); // the first read may wait on s2 a little longer

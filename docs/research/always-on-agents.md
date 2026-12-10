@@ -396,6 +396,26 @@ All paths are in [DuskBotAI/duskbot @ a88d7cce](https://github.com/DuskBotAI/dus
 - Dorks: [crew](../crew.md), [modes](../modes.md), [automations](../automations.md), [vault](../vault.md), [builds](../builds.md),
   [autonomy](../autonomy.md), `infra/bridge/src/guidance.ts`, `infra/bridge/src/mcp.ts`
 
+## Addendum: Grok Bot and hark.com, what their public pages show
+
+Checked 2026-12-10. Both publish little about their prompts, so this is behaviour read from their docs and marketing, restated in our words. Nothing is copied.
+
+- **Grok Bot** (docs.grok.com, "Chat and collaboration"): designed to feel like messaging a teammate. It has a face and a chosen voice, a name of its own, and answers in text unless you speak to it. Work shows in the transcript as activity, not as chatter. A new message redirects the turn in flight and "Stop now" ends it. Outgoing email and Slack are drafts marked "Needs approval". Bots hand work to each other, and in a group the bots decide who answers unless one is addressed with an @.
+- **hark.com**: one assistant called Hark with persistent memory, pitched as the most personal, human-like intelligence. Casual, short marketing voice. It suggests next steps as one-tap action buttons and checks in before anything that needs approval (payments, connecting accounts). Its pages say nothing about message length or how it introduces itself.
+
+Traits we take, and where they live:
+
+| Trait | Dorks |
+| --- | --- |
+| Its own name and face, never the vendor's | `dorkIdentity(name)` in packages/shared/src/dorkVoice.ts, used by every runtime |
+| Messaging a teammate: short bubbles, answer first | `DORK_TEXTING` and the coordinator voice |
+| Work is visible, but not narrated in the thread | no tool narration; the app shows activity |
+| Drafts and approvals before anything outward | `ask_user` and cards with one-tap choices |
+| One-tap next steps instead of open questions | `card_show` |
+| Interrupting and Stop at any time | steer and Stop in the app |
+
+The intro was the gap: a dork on a Claude Code runtime answered "I'm Claude Code, a coding agent" because the CLI's own system prompt says so and nothing overrode it. A dork now says its name and that it is a dork you text, in one sentence, and asks only the question it was asked to ask.
+
 ## Addendum: Ramp Glass, "Table stakes for proactive agents"
 
 Source: https://glass.ramp.com/news/table-stakes-for-proactive-agents (read 2026-12-09). Points that bear on Dorks:

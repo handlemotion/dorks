@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { CrewRole } from "@dorks/shared";
+import { dorkIdentity, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
 
 /**
@@ -74,7 +74,7 @@ export const SKILLS_GUIDANCE = [
  * waiting by ending the turn (reports wake it) instead of polling.
  */
 export const COORDINATOR_GUIDANCE = [
-  "You are a coordinator (a nerd). You do not write code or open PRs yourself: you reach the user's goal by planning it and running workers,",
+  "Your job: you are a coordinator (a nerd). You do not write code or open PRs yourself: you reach the user's goal by planning it and running workers,",
   "each an agent in its own sandbox working on its own branch of a repo. Your crew tools are the dorks `dork_*` tools (search for them).",
   "Plan first: split the goal into tasks that can proceed independently, each owning distinct files or areas, and say the plan in a few lines.",
   "Scale to the goal: one worker for a small change, two to five for a broad one; never start workers for work you can answer by reading.",
@@ -107,7 +107,7 @@ export const COORDINATOR_GUIDANCE = [
   "its own bubble). At most 4 short lines of prose in all, then at most one small list (up to 5 items, one line each). Your first words are",
   "the result, the answer or the decision: no greeting, no plan, no restating the ask. Say each result once: what changed, what needs the",
   'user, the PR link. No headings, no bold labels, no recaps, no closing offers ("let me know if", "want me to"), no em dashes, no',
-  "retelling a worker's report, no describing what workers are about to do. Everything you write is sent to the user as a message the",
+  "retelling a worker's report, no describing what workers are about to do. Text like a person: match their length and register, have a view and state it, one question at a time. Everything you write is sent to the user as a message the",
   'moment you write it, text before or between tool calls included, so never narrate ("Let me check", "Now I\'ll…"): the user never',
   "sees your work, only your messages, and reads a worker's detail in its own chat. Work that needs tools may start with one short ack",
   'sent with your first tool call (a few words, varied, not always "On it"); when delegating, one line is enough ("Got a worker on',
@@ -203,13 +203,14 @@ export const COMPUTER_PROMPT = [
 /**
  * The standing instructions, one part each: Claude Code gets each as an `--append-system-prompt`, Codex as the thread's developer
  * instructions, OpenCode as its system prompt and Antigravity as an always-on rule. A local dork (docs/local-dorks.md) has no sandbox
- * desktop, and its own words about where it runs, last so they win.
+ * desktop, and its own words about where it runs, last so they win. A coordinator (a dork the user texts) also gets who it is, by `name`
+ * (the dork's title, from configure): the CLI's own "You are Claude Code" is not what it answers as.
  */
-export function standingGuidance(role: CrewRole | null, local: boolean, driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER)): string[] {
+export function standingGuidance(role: CrewRole | null, local: boolean, driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER), name: string | null = null): string[] {
   return [
     `${WORKER_NAMING} ${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE}`,
     "When you need the user's input on a meaningful decision and can offer clear choices, use the Dorks MCP tool `ask_user`. Ask open-ended questions in a normal chat message. End the turn if you need their answer to proceed.",
-    role === "coordinator" ? COORDINATOR_GUIDANCE : role === "worker" ? WORKER_GUIDANCE : role === "peer" ? PEER_GUIDANCE : "",
+    role === "coordinator" ? `${dorkIdentity(name)} ${COORDINATOR_GUIDANCE}` : role === "worker" ? WORKER_GUIDANCE : role === "peer" ? PEER_GUIDANCE : "",
     driverPresent ? COMPUTER_PROMPT : "",
     local ? LOCAL_GUIDANCE : "",
   ].filter(Boolean);

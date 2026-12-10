@@ -23,14 +23,16 @@ import { obj, str } from "@earendil-works/pi-schema";
 import { PiHarness, type PiWhenBusy } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { BoxExecutionEnv } from "./box";
-import { BRAIN_PROMPT } from "./prompt";
 import { FakeBox } from "./fake-box";
+import { brainPrompt, BRAIN_PROMPT } from "./prompt";
 import { tier1, type WebMode } from "./tier1";
 
 const CREW_REPORT = "dorks.crew_report";
 
 type ChatMessage = { id: string; at: number; text: string };
 type Worker = { id: string; title: string; message: string; at: number };
+export { brainPrompt, BRAIN_PROMPT };
+
 type Op = { operationId: string; kind: string; submittedAt: number; settledAt: number | null; status: string | null; reason: string | null };
 
 const DorkCreate = obj({ message: str(), title: str() });
