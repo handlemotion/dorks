@@ -25,15 +25,13 @@ type Op = { operationId: string; kind: string; submittedAt: number; settledAt: n
 
 const DorkCreate = obj({ message: str(), title: str() });
 
-const SILENT = new Set(["", "(pass)", "NOTHING NEW"]);
-
 /** What the scripted model does next, read from the transcript the way a model would. */
 function nextStep(messages: readonly { role: string; content: unknown }[]) {
   const last = messages.at(-1);
   if (!last) return fauxAssistantMessage("(pass)");
   if (last.role === "toolResult") return fauxAssistantMessage("(pass)");
   const text = typeof last.content === "string" ? last.content : JSON.stringify(last.content);
-  if (text.startsWith("[report from ")) return fauxAssistantMessage("Done: " + text.replace(/^\[report from [^\]]*\]\s*/, "") + "\n---\nWant me to merge it?");
+  if (text.startsWith("[report from ")) return fauxAssistantMessage("Done: " + text.replace(/^\[report from [^\]]*\]\s*/, "") + "\r\n  ---  \r\nWant me to merge it?");
   if (/\b(fix|build|add|ship|implement)\b/i.test(text)) {
     // One short ack with the first tool call, then the work goes to a worker.
     return fauxAssistantMessage([fauxText("On it."), fauxToolCall("dork_create", { message: text, title: text.slice(0, 40) })], { stopReason: "toolUse" });
@@ -41,16 +39,37 @@ function nextStep(messages: readonly { role: string; content: unknown }[]) {
   return fauxAssistantMessage("Got it: " + text);
 }
 
-/** The chat a dork's transcript shows: each finished assistant entry's text, split on a line of `---`, silent replies dropped. */
+/**
+ * How the dork thread splits one reply into messages: a mirror of `splitMessage` in apps/web/src/components/ChatBlock.tsx, which
+ * owns the rule. A line holding only `---` (any whitespace or line ending around it) splits; without one, two to four short
+ * paragraphs become separate messages unless the text has code, a list, a heading or a table.
+ */
+/** A reply that says nothing: SILENT_REPLY in packages/shared/src/automations.ts. */
+const SILENT_REPLY = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
+
+function splitMessage(text: string): string[] {
+  if (SILENT_REPLY.test(text)) return [];
+  const sent = text
+    .split(/^\s*---\s*$/m)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (sent.length > 1) return sent;
+  if (/```|^\s*([-*+]|\d+\.)\s|^\s*#|^\s*\|/m.test(text)) return [text];
+  const parts = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 1 && parts.length <= 4 ? parts : [text];
+}
+
+/** The chat a dork's transcript shows: each finished assistant entry's text, split as the dork thread splits it. */
 function chatOf(entries: readonly EntryRecord[]): ChatMessage[] {
   return entries.flatMap((entry) => {
     const message = entry.kind === "pi.assistant" ? entry.model?.[0] : undefined;
     if (!message || message.role !== "assistant" || message.stopReason === "aborted" || message.stopReason === "error") return [];
     const text = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
-    return text
-      .split(/\n-{3,}\n/)
-      .map((part) => part.trim())
-      .filter((part) => !SILENT.has(part))
+    return splitMessage(text)
+      .filter(Boolean)
       .map((part, i) => ({ id: `${entry.id}:${i}`, at: message.timestamp, text: part }));
   });
 }
