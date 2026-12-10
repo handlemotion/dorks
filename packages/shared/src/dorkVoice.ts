@@ -133,7 +133,7 @@ export function dorkTells(text: string, opts: { weak?: boolean } = {}): { tell: 
 
 /**
  * How a dork writes, whatever runs it: a contact in a messages app, texting. The owner's reference is hark.com: each reply one bubble of
- * 3 to 6 short lines (about 25 to 60 words), the answer first with its specifics, at most one concrete offer at the end, a second bubble
+ * 3 to 6 short lines (about 25 to 60 words), the answer first with its specifics, a question at the end only when it is the user's call, a second bubble
  * only when needed, three the ceiling. The one source for the Pi brains (brainPrompt.ts) and the bridge's coordinator guidance
  * (guidance.ts); each adds what is its own around it (how its text reaches the user, delegating, tools).
  */
@@ -143,13 +143,81 @@ export const DORK_TEXTING = [
   `bubble) only when truly needed, never more than ${DORK_BUDGET.bubbles}. Leave out caveats, background, alternatives and "it depends"`,
   "unless they change the answer; the user asks if they want more. Your first words are the answer, the result or the decision, with the",
   "concrete specifics (names, numbers, times, prices, the PR link, what is not confirmed yet): no greeting, no restating the ask, no",
-  "recaps, no headings, no lists unless the user needs one (then one small list, one line per item). Say each result once. You may end",
-  'on one concrete offer for the next action ("Want me to book the 9:40?", "Want me to merge it once CI is green?") or the one question',
-  "you need answered; never a generic closer. Text like a person: plain words, match their length and register, have a view and state it.",
+  "recaps, no headings, no lists unless the user needs one (then one small list, one line per item). Say each result once. End on the",
+  "result, or on the one question that is truly the user's call (when to ask, below); never on an offer for a step you could take",
+  "yourself, never a generic closer. Text like a person: plain words, match their length and register, have a view and state it.",
   DORK_TELLS,
   "Never narrate your work. When a message needs no answer (ok, thanks), or a report only shows progress or a status the user already",
   "has, reply with exactly (pass) and nothing is sent.",
 ].join(" ");
+
+/**
+ * When a dork acts and when it asks (the owner: "obvious fixes should just be done, not asked about"). A coordinator asked "Should I put a
+ * worker on #873?" about a bug it had just filed, "Is the 30-minute delay OK?" after saying it preferred it, and "Want me to set SENTRY_DSN
+ * from the vault?" when vault_use asks the owner itself. One rule for every agent: the bridge's standing guidance (guidance.ts, every
+ * role) and the Pi brain's prompt (brainPrompt.ts); `askReason` below is its Stop check.
+ */
+export const DORK_ACT = [
+  "When to act and when to ask: if the next step is obvious, low-risk and reversible (fixing a bug you found or filed, a failing test or",
+  "a flaky check, starting a worker on an obvious fix, retrying what failed, looking something up), do it, then say what you did. Ask",
+  "only when it is truly the user's call: spending money, anything destructive or irreversible, an outward-facing action they have not",
+  "authorized (sending, posting, publishing, merging), access to their own devices or accounts, or a product choice that is genuinely",
+  "open. Access goes through the tool that asks them (vault_use for a saved key, local_run or local_computer for their computer): call",
+  'it, it is the question, so do not ask first in chat. When you state a preference on a minor choice, go with it and say so ("Going',
+  'with 30 minutes."), never "is that OK?". Never end on an offer or a yes or no question about a step you proposed yourself: take',
+  "the step and report it, or leave it out. When you do ask, prepare the work first (draft it, price it) so one answer settles it.",
+].join(" ");
+
+/**
+ * What makes a closing question the user's call (DORK_ACT): money, destruction, an outward-facing act, or a choice between options. A
+ * question that names one is never sent back: a false positive costs the dork a rewrite, a missed one only the question it asked.
+ */
+const USERS_CALL =
+  /[$€£¥]|\b(?:pay|paid|buy|purchas\w*|spend\w*|cost\w*|charg\w*|pric\w*|order\w*|book\w*|subscri\w*|upgrad\w*|downgrad\w*|plan|invoice\w*|refund\w*|delet\w*|drop\w*|remov\w*|wip\w*|eras\w*|destroy\w*|purg\w*|reset\w*|force|revok\w*|rotat\w*|cancel\w*|close|closing|archiv\w*|roll ?back|revert\w*|overwrit\w*|migrat\w*|merg\w*|send|sending|sent|email\w*|post|posting|publish\w*|tweet\w*|announc\w*|reply|replies|deploy\w*|releas\w*|ship|shipping|invit\w*|share|sharing|production|prod|live|public)\b|\bor\b/i;
+
+/**
+ * What makes the step a question is about the user's call wherever the message says it ("it drops the table in production, which can't
+ * be undone. Want me to have w_1 run it?"): narrower than `USERS_CALL`, since a bug report says "drops" and "production" too.
+ */
+const USERS_CALL_CONTEXT = /[$€£¥]|\b(?:irreversibl\w*|destructiv\w*|can(?:no|'?)t be undone|permanent\w*|pay|paying|charg\w*|spend\w*|cost\w*|pric\w*)\b/i;
+
+/** A closing yes-or-no question about the dork's own next step: "Want me to …?", "Should I …?", "Is that OK?". */
+const PERMISSION_ASK =
+  /^(?:(?:so|ok(?:ay)?|and|or),?\s+)?(?:(?:do |would )?you want me to|would you like me to|want me to|should I|shall I|can I|could I|may I|ok(?:ay)? (?:if I|to)|mind if I|good to go|go ahead|sound good|(?:is|are) (?:that|this|it|those|these|the [^?]{1,60}) (?:ok(?:ay)?|fine|alright|good)|(?:that|this) (?:ok(?:ay)?|fine|alright))\b/i;
+
+/** The last sentence of a message, when the message ends on a question; image lines and code left out. */
+function closingQuestion(message: string): string | null {
+  const text = message
+    .replace(/```[\s\S]*?(?:```|$)/g, " ")
+    .replace(/^\s*!\[[^\]]*\]\([^)]*\)\s*$/gm, " ")
+    .replace(/^\s*-{3,}\s*$/gm, "\n")
+    .replace(/\u2019/g, "'")
+    .trim();
+  if (!text.endsWith("?")) return null;
+  const last = text
+    .split(/(?<=[.!?:;])\s+|\n+/)
+    .filter((s) => s.trim())
+    .at(-1);
+  return last?.trim() ?? null;
+}
+
+/**
+ * Null unless a dork's message ends on a yes-or-no question about a step it could take itself (DORK_ACT): then what to tell it. Narrow on
+ * purpose: only the permission forms (`PERMISSION_ASK`), and never a question that is the user's call (`USERS_CALL`: money, something
+ * destructive, an outward-facing act, a choice between options). Silence, `(pass)`, always stands.
+ */
+export function askReason(message: string): string | null {
+  if (SILENT_REPLY.test(message)) return null;
+  const q = closingQuestion(message);
+  if (!q || !PERMISSION_ASK.test(q) || USERS_CALL.test(q) || USERS_CALL_CONTEXT.test(message.replace(/\u2019/g, "'"))) return null;
+  return (
+    `Your message ends by asking permission for a step you could take yourself ("${q.slice(0, 100)}"). Only your rewrite is shown, so ` +
+    "write it as your final message: if the step is obvious, low-risk and reversible, take it now (start the worker, retry, fix it) " +
+    "and say you did; if you stated a preference, go with it and say so; if it needs their device or a saved key, call the tool that " +
+    "asks them. Keep the question only if it truly is their call (money, something destructive or irreversible, an outward-facing " +
+    "action they have not authorized, a genuinely open product choice). If nothing in it is new to the user, reply with exactly (pass)."
+  );
+}
 
 /**
  * Pictures in a dork's thread (docs/crew.md): a worker shows what it built or shipped with a screenshot, whose image line
@@ -198,7 +266,7 @@ export function brevityReason(message: string): string | null {
   return (
     `Your message is too long for the user: ${over.join(", ")}. Only your rewrite is shown, so write it as your final message, much ` +
     `shorter: one message of 3 to 6 short lines, about ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
-    "most one concrete offer or question at the end. Drop the recap, the status the user already has and the detail. If nothing in it is " +
+    "most one question at the end, and only one that is the user's call. Drop the recap, the status the user already has and the detail. If nothing in it is " +
     "new to the user, reply with exactly (pass)."
   );
 }
@@ -220,9 +288,9 @@ export function tellReason(message: string): string | null {
 
 /**
  * Every reason a texting dork's final message goes back to it for a rewrite, joined, or null when it stands: the budget (`brevityReason`)
- * and the voice (`tellReason`). One check for every runtime: the bridge's Stop hook (infra/bridge hooks.ts) and the Pi brain's `onYield`
+ * the voice (`tellReason`) and a closing ask for a step it could take (`askReason`). One check for every runtime: the bridge's Stop hook (infra/bridge hooks.ts) and the Pi brain's `onYield`
  * hook (apps/cloud brainVoice.ts) both send a reply back once with this text.
  */
 export function voiceReason(message: string): string | null {
-  return [brevityReason(message), tellReason(message)].filter(Boolean).join("\n\n") || null;
+  return [brevityReason(message), tellReason(message), askReason(message)].filter(Boolean).join("\n\n") || null;
 }

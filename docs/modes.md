@@ -124,9 +124,10 @@ so the work done stays in view.
   the same bar as the new worker form (`ChatComposer.tsx`).
 - **Who it is** is its own name (the dork's title, sent in configure as `name`) and "a dork you text", from `dorkIdentity` in `packages/shared/src/dorkVoice.ts`. Every runtime (Claude Code, Codex, OpenCode, the Pi brains) gets it, and it overrides the CLI's "You are Claude Code". Asked to introduce itself it says so in one short sentence.
 - **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`) and `DORK_TEXTING`, after hark.com: one message of 3 to 6 short
-  lines (at most about 60 words; a second split by `---` only when needed, three at most), the result first with its specifics, at most
-  one concrete offer for the next action and never a generic closer, no narration, `(pass)` for progress and for status the owner already has, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
+  lines (at most about 60 words; a second split by `---` only when needed, three at most), the result first with its specifics,
+  no offer for a step it could take itself and never a generic closer, no narration, `(pass)` for progress and for status the owner already has, `(pass)` when nothing needs saying, and
   no promised follow-up without something that will wake it.
+- **When it acts and when it asks** is `DORK_ACT` (`packages/shared/src/dorkVoice.ts`), in every agent's standing guidance and the Pi brain's prompt: an obvious, low-risk, reversible next step (a bug it found or filed, a failing test, a flaky check, a worker on an obvious fix, a retry) it takes and reports; it asks only for the user's call (money, something destructive or irreversible, an outward-facing act not authorized, access to their devices or accounts through the tool that asks them, a genuinely open product choice), after preparing the work, with one-click choices. A preference on a minor choice it goes with and says so. The Stop check `askReason` sends back, once, a final message that ends on a yes-or-no ask for a step it could take itself ("Should I put a worker on #873?", "Is the 30-minute delay OK?"); a question about money, deletion, merging, sending or a choice between options stands.
 
 One rule decides which screen a thread gets, everywhere (its page, a narrow window, the phone, a dork's panel): `screenKind` in
 `apps/web/src/lib/screenKind.ts`. A top-level session in `nerd` mode is a **dork**: the pill header, bubbles, its face on the ball in the rail, typing

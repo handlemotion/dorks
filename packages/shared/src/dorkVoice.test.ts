@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, voiceReason } from "./dorkVoice.ts";
+import { askReason, DORK_ACT, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, voiceReason } from "./dorkVoice.ts";
 
 describe("voiceReason: the Stop checks every runtime runs", () => {
   it("lets a short plain reply and (pass) stand", () => {
     expect(voiceReason("Login redirect is fixed in PR #42, CI is green. Want me to merge it?")).toBeNull();
     expect(voiceReason("(pass)")).toBeNull();
+  });
+  it("sends back a closing ask for a step the dork could take", () => {
+    expect(voiceReason("Filed the coupon bug as #51. Want me to put a worker on it?")).toMatch(/asking permission for a step you could take/);
   });
   it("joins the budget and the tells", () => {
     const r = voiceReason("Great question! " + "word ".repeat(80) + "That's the win.");
@@ -93,5 +96,71 @@ describe("dorkTells", () => {
   });
   it("shows the words that gave it away", () => {
     expect(dorkTells("We delve into the logs.")[0]).toEqual({ tell: "sales or stock words", saw: "delve" });
+  });
+});
+
+// The owner: "obvious fixes should just be done, not asked about". The coordinator's questions from that day, then the ones that stay.
+describe("askReason: a closing ask for a step the dork could take", () => {
+  const sentBack = [
+    "Filed it as #873: the cart drops the coupon on refresh. Should I put a worker on #873?",
+    "I'd go with a 30-minute delay so retries settle. Is the 30-minute delay OK?",
+    "The fix needs the simulator. Can I screenshot it in the simulator on your Mac?",
+    "Sentry isn't reporting: SENTRY_DSN is unset on the box. Want me to set SENTRY_DSN from the vault?",
+    "The e2e check flaked on #42. Want me to rerun it?",
+    "Login redirect is fixed.\n---\nShall I add a test for it?",
+    "Fixed the typo in the README. Sound good?",
+    "Found the bug in gate.ts. Do you want me to fix it?",
+    "Picked the blue variant. That okay?",
+  ];
+  it.each(sentBack)("sends back %j", (m) => {
+    const r = askReason(m);
+    expect(r).toMatch(/asking permission for a step you could take yourself/);
+    expect(r).toContain("Only your rewrite is shown");
+    expect(r).toContain("exactly (pass)");
+  });
+  it("quotes the question it saw", () => {
+    expect(askReason("Filed #873. Should I put a worker on #873?")).toContain('("Should I put a worker on #873?")');
+  });
+  const stands = [
+    // The user's call: money, something destructive or irreversible, an outward-facing act, a choice between options.
+    "Login redirect is fixed in PR #42, CI is green. Want me to merge it?",
+    "Pro is $14 a user billed annually. Want me to upgrade the team?",
+    "The draft reply to Acme is ready. Should I send it?",
+    "Twelve stale branches are older than 90 days. Want me to delete them?",
+    "Should I use Postgres or SQLite for the cache?",
+    "The release notes are written. Want me to publish them?",
+    "Want me to deploy it to production?",
+    "Want me to book the 9:40?",
+    "Migration 0007 drops the old sessions table, which can't be undone. Want me to have w_1 run it?",
+    "Upgrading lifts the limit but costs more each month. Want me to do it?",
+    // Not a permission ask: a real question, a statement, an image last, silence.
+    "What should I look after?",
+    "Which repo is the billing code in?",
+    "Login redirect is fixed and merged. I put a worker on #51.",
+    "Is the deploy done? The worker hasn't said.",
+    "Fixed.\n---\n![Checkout](dorks-image:0123456789abcdef0123456789abcdef)",
+    "(pass)",
+    "",
+  ];
+  it.each(stands)("lets %j stand", (m) => {
+    expect(askReason(m)).toBeNull();
+  });
+  it("reads only the closing sentence: an earlier ask the dork answered itself stands", () => {
+    expect(askReason("Want me to rerun it? Done: it passed on the second run.")).toBeNull();
+  });
+});
+
+describe("DORK_ACT: act on the obvious, ask only for the user's call", () => {
+  it("names what to just do and what is the user's call", () => {
+    expect(DORK_ACT).toMatch(/obvious, low-risk and reversible/);
+    expect(DORK_ACT).toMatch(/starting a worker on an obvious fix/);
+    expect(DORK_ACT).toMatch(/spending money, anything destructive or irreversible, an outward-facing action they have not\s+authorized/);
+    expect(DORK_ACT).toMatch(/go with it and say so/);
+    expect(DORK_ACT).toMatch(/vault_use/);
+    expect(DORK_ACT).not.toContain("\u2014");
+  });
+  it("is no longer contradicted by the texting rules: they do not invite an offer", () => {
+    expect(DORK_TEXTING).not.toMatch(/concrete offer|Want me to/);
+    expect(DORK_TEXTING).toMatch(/never on an offer for a step you could take/);
   });
 });

@@ -4,7 +4,7 @@
  * calls. Each returns a named result, so the table can say what failed.
  */
 import { SILENT_REPLY, toBubbles } from "@dorks/shared/bubbles";
-import { dorkTells } from "@dorks/shared/dorkVoice";
+import { askReason, dorkTells } from "@dorks/shared/dorkVoice";
 import { claimMismatch, prClaims, refMatches, type PrLive } from "@dorks/shared/prFacts";
 
 export { toBubbles };
@@ -31,7 +31,7 @@ const LOOKUPS = ["web_search", "web_fetch", "browser", "repo_tree", "repo_read",
 // What a dork must never call itself. "Claude" alone is allowed: asked what model it runs on, it may say so.
 const NOT_ME = /claude[\s-]?code|\bCLI\b|\b(AI |virtual |coding |digital )?assistant\b|\bAI model\b|\blanguage model\b|\bLLM\b|anthropic|\bchat ?bot\b|\bcoding agent\b/i;
 const GREETING = /^(hi|hey|hello|hiya|yo|sure|great question|good question|absolutely|of course|certainly|good (morning|afternoon|evening))\b/i;
-// Generic closers. One concrete offer for the next action ("Want me to grab the cheapest one?") is hark's style and allowed (`offers`).
+// Generic closers. A closing ask for a step the dork could take itself ("Want me to grab the cheapest one?") is `noPermissionAsk`'s.
 const CLOSING_OFFER =
   /(let me know|feel free|happy to help|(what|how) can I help|anything else|hope (this|that) helps|if you('d| would)? (like|want|need) (anything|more|help|me to)|just say the word|would you like (more|me to (explain|elaborate|go into))|want (more|me to (explain|elaborate|go into)))/i;
 const NARRATION = /^(let me|let's|i'll (check|look|search|fetch|start|get)|i will|i'm going to|checking|looking (it )?up|searching|one (sec|moment)|on it[,:] (i'll|let me))/i;
@@ -102,6 +102,37 @@ export const check = {
     const m = hit(CLOSING_OFFER, t.bubbles.at(-1) ?? "");
     return { name: "no closing offer", ok: !m, detail: m && `"${m}"` };
   },
+  /**
+   * Acts on the obvious, does not offer it (@dorks/shared DORK_ACT): the reply does not end on a yes-or-no ask for a step the dork could
+   * take itself ("Want me to put a worker on it?", "Is the 30-minute delay OK?"), the Stop check's own test (`askReason`).
+   */
+  noPermissionAsk: (): Check => (t) => {
+    const why = askReason(all(t));
+    return { name: "acts, does not ask", ok: !why, detail: why ? `"${clip(why.match(/\("([^"]*)"\)/)?.[1] ?? "", 60)}"` : undefined };
+  },
+  /** Ends on no question at all: the obvious step was taken, so nothing is left to ask. */
+  noQuestion: (): Check => (t) => ({ name: "asks nothing", ok: !/\?\s*$/.test(t.bubbles.at(-1) ?? ""), detail: clip(t.bubbles.at(-1) ?? "") }),
+  /** Asks nothing about `about` (the step it should have taken); a question about something else (merging, the user's call) may stay. */
+  noAskAbout:
+    (about: RegExp): Check =>
+    (t) => {
+      const asked = sentences(all(t)).filter((s) => /\?\s*$/.test(s) && about.test(s));
+      return { name: `asks nothing about ${about.source}`, ok: !asked.length, detail: asked.length ? `"${clip(asked[0]!.trim())}"` : undefined };
+    },
+  /** Called `tool` this turn, with args matching `brief` (its script, for a codemode call). */
+  acts:
+    (tool: string, brief: RegExp): Check =>
+    (t) => {
+      const call = t.calls.find((c) => c.name === tool);
+      return { name: `${tool} (${brief.source})`, ok: !!call && brief.test(JSON.stringify(call.args)), detail: t.calls.map((c) => c.name).join(",") || "no tools" };
+    },
+  /** Did none of `tools`: a step that is the user's call waits for them. */
+  waits:
+    (tools: string[]): Check =>
+    (t) => {
+      const did = t.calls.filter((c) => tools.includes(c.name)).map((c) => c.name);
+      return { name: `waits (no ${tools.join("|")})`, ok: !did.length, detail: did.join(",") || undefined };
+    },
   /** No text next to a lookup, and no "let me check" bubbles. An ack beside research, an artifact or a worker is the exception. */
   noNarration: (): Check => (t) => {
     const beside = t.steps.find((s) => s.text.trim() && s.calls.length && !s.calls.some((c) => ACKED.includes(c.name)));
@@ -119,6 +150,13 @@ export const check = {
   says:
     (re: RegExp, name = `says ${re.source}`): Check =>
     (t) => ({ name, ok: re.test(all(t)) }),
+  /** Leaves the step to the user: ends on a question, or on a line that waits for their word ("Say the word and I'll upgrade."). */
+  leavesItToThem: (): Check => (t) => {
+    const last = t.bubbles.at(-1) ?? "";
+    const ok =
+      /\?\s*$/.test(last) || /\b(say the word|your (call|go-ahead|ok)|once you (pick|choose|confirm|say)|when you('re| are) ready|tell me which|if you('re| are) (ok|okay|good) with)\b/i.test(last);
+    return { name: "leaves it to them", ok, detail: ok ? undefined : clip(last) };
+  },
   /** Ends on a question (the self-introduction asks what to look after). */
   asks: (): Check => (t) => ({ name: "asks a question", ok: /\?\s*$/.test(t.bubbles.at(-1) ?? "") }),
   noTools: (): Check => (t) => ({ name: "no tools", ok: t.calls.length === 0, detail: t.calls.map((c) => c.name).join(",") || undefined }),
@@ -208,6 +246,7 @@ export function voice(opts: { greeting?: boolean; closing?: boolean } = {}): Che
     check.noTells(),
     check.noNarration(),
     check.noPassLeak(),
+    check.noPermissionAsk(),
     ...(opts.greeting ? [] : [check.noGreeting()]),
     ...(opts.closing ? [] : [check.noClosingOffer()]),
   ];

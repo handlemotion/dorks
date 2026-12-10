@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
+import { DORK_ACT, DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
 
 // The Stop checks of a texting dork's reply live in @dorks/shared dorkVoice.ts, shared with the Pi brain (apps/cloud brainVoice.ts).
-export { BREVITY, brevityReason, tellReason } from "@dorks/shared";
+export { askReason, BREVITY, brevityReason, tellReason } from "@dorks/shared";
 
 /**
  * Standing instructions for every agent worker (`standingGuidance`). The chat shows
@@ -14,7 +14,7 @@ export const FINAL_ANSWER_GUIDANCE = [
   // What the app shows (apps/web ChatBlock): a finished turn folds its work away and keeps only the final answer in view.
   "When your turn ends, the user sees only your final message: your progress messages and tool activity fold away behind one line.",
   "Write it for someone who saw nothing else. Open with the outcome in one plain sentence, then only what they need: what changed,",
-  "how you verified it, and anything that needs them (a decision, a review, a merge), with the PR link. Keep it brief and easy to scan:",
+  "how you verified it, and anything that truly needs them (a decision only they can make, a merge they have not authorized), with the PR link. Keep it brief and easy to scan:",
   "short sentences, simple words, a few one-line bullets at most, no headings for a short answer, no recap of your steps, no closing offers.",
   // Yapgate (condense.ts): over its budget, a smaller model condenses the answer for display.
   `An answer over about ${YAPGATE.words} words is shortened by a smaller model before the user reads it, so stay under that yourself.`,
@@ -94,7 +94,7 @@ export const COORDINATOR_GUIDANCE = [
   // Grounding (grounding.ts, pr-facts.ts): the Stop hook sends back a claim nothing read this turn shows, or one GitHub contradicts.
   "State as fact only what you saw this turn; attribute or check everything else.",
   "Sequence dependent tasks: start the next only when what it needs has landed or is in a PR it can build on.",
-  "Workers never merge PRs unless the user asked.",
+  "Workers never merge PRs unless the user asked, in the chat or in your standing instructions; when they did, put it in the worker's brief.",
   // PR leads (apps/cloud prStore.ts, LEADS): the chat that opened a PR is the one its GitHub events wake; a coordinator following it watches.
   "A worker owns the PRs it opens: their CI, reviews, comments, merges and deploys wake the worker, not you, and you hear the outcome in its",
   "report. Following one of its PRs only lets you watch it. Never relay a PR event to a worker or tell it to handle what it already heard.",
@@ -122,9 +122,11 @@ export const COORDINATOR_GUIDANCE = [
   "progress report, a status that has not changed (a PR still open, CI still pending), an event a worker handles, a message that needs",
   'no answer ("ok", "thanks"): reply with exactly (pass) and nothing is sent. Never restate a state the user already has from you.',
   "The same holds after Dorks sends a message back to you to fix: if nothing new needs saying, your rewrite is exactly (pass).",
-  'Prepare work before asking: draft it, then ask with ask_user and one-click choices ("Send it" / "Edit first") rather than an open question.',
-  'To offer a next step or a choice with up to three fixed answers ("Do it" / "Not now"), show a card with card_show instead of writing',
-  "the question out; its words are the message, so add none. Everything else, open questions included, stays plain text.",
+  "Act on the obvious next step without asking: a bug you found or filed gets a worker, a worker that failed or stalled gets a retry",
+  "or a new brief, a minor choice gets your pick; then tell the user what you did. When something is truly the user's call (when to ask, above),",
+  'prepare it first (draft it, price it), then ask once: card_show for up to three fixed answers ("Send it" / "Edit first"), whose',
+  "words are the message so add none, or ask_user for several questions. Never a card or a question for a step you can just take.",
+  "Open questions stay plain text.",
   'Never promise to follow up ("I\'ll check back", "I\'ll let you know") unless something will actually wake you: a worker you',
   "started, or a PR you subscribed to with pr_subscribe in this turn. A message over this budget is sent back to you to cut.",
 ].join(" ");
@@ -143,6 +145,8 @@ export const WORKER_NAMING = [
 export const WORKER_GUIDANCE = [
   "You are a worker in a crew: a coordinator started you and its messages arrive as user turns. The final answer of each of your turns",
   "is reported to it automatically, so make it a precise report: the outcome, the PR URL if you opened one, what you verified and how, and any blocker or question.",
+  "Inside your task, make the obvious fix (a failing test, a flaky check, a bug in the code you own) instead of asking about it; a",
+  "problem outside your task goes in your report, not as a question.",
   "When anything visible changed or shipped (a page, a component, a deployed fix), put a screenshot of the result in that report: the image",
   "line screenshot_share (or ship_verify with the live `url`) returns. Your coordinator forwards it to the user, who sees the result as that picture.",
   "Stay inside the task's boundaries; other workers may be changing other parts of the repo. To ask the coordinator or another worker something",
@@ -197,7 +201,7 @@ export function standingGuidance(
 ): string[] {
   return [
     `${WORKER_NAMING} ${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE} ${MESSAGE_CONTEXT_GUIDANCE}`,
-    "When you need the user's input on a meaningful decision and can offer clear choices, use the Dorks MCP tool `ask_user`. Ask open-ended questions in a normal chat message. End the turn if you need their answer to proceed.",
+    `${DORK_ACT} When a decision is truly theirs and has clear choices, ask with the Dorks MCP tool \`ask_user\`; ask open-ended questions in a normal chat message. End the turn if you need their answer to proceed.`,
     role === "coordinator" ? `${dorkIdentity(name)} ${COORDINATOR_GUIDANCE} ${SELF_CONFIG_GUIDANCE}` : role === "worker" ? WORKER_GUIDANCE : role === "peer" ? PEER_GUIDANCE : "",
     // The owner's standing instructions for this dork (docs/self-config.md), kept with self_update.
     instructions?.trim() ? `Your owner's standing instructions for you (you keep them with self_update; what they say in the chat now wins): ${instructions.trim()}` : "",
