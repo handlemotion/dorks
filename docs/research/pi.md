@@ -231,6 +231,25 @@ The cloud brain (`apps/cloud/src/runtime/brain.ts`) on `@earendil-works/pi-durab
 - **`usage()`**: at each turn's end the brain reads Pi's session total (every conversation, subagents included), keeps the turn's share in its
   `turn_usage` table and logs it (`brain: turn usage`).
 
+### Not used: signals and sleep
+
+Checked against the pi-durable 1.8.0 README ("Signals", "Tools that park", "Gates before a tool runs", "Sleeping and Waking Up") and
+`agents` 0.35.1 `docs/harnesses/pi.md` ("Tools that wait"). Both work as documented. Neither fits the brain cleanly today:
+
+- **Signals for ask_user, cards and approvals.** A tool (or a `beforeTool` gate) that parks on a signal keeps its run open until the answer
+  comes: `pending()` lists the operation as running and `busy()` is true. In a chat that means the turn never ends (no `turn_complete`, the
+  dork shows as working), and a message the owner sends meanwhile is a steer that Pi places only after the parked round, so it waits behind
+  the card; Stop would abort the question with the run. The box dorks' cards work the other way: the card is shown, the turn ends, and the
+  answer comes back as the next message (`inputs.ts`, `chatCards.ts`), which the brain already reads like any message. A Pi `ask_user` or
+  `card_show` should follow that model: a tool that writes the card and returns, not one that parks. Signals would fit work that holds no
+  chat turn, such as a background task waiting on a webhook; the brain has none yet.
+- **Sleep for reminders.** A task can sleep until a time (`runtime.sleepUntil`), and `PiHarness`'s lifecycle job wakes the object for it.
+  But a reminder has to start a turn, and the brain's turns start from the session's `commands` stream: that is what acks a message, moves
+  the lifecycle to working, and writes `turn_complete` (`take`, `settle`). A sleeping Pi task would start a run beside that path. The cloud
+  already has routines (`src/automations/jobTools.ts`, the box's `job_create`): a reminder there is a command at a time, which reaches the
+  brain like any message, shows the owner a card to approve, and is the same for every runtime. A Pi dork's reminders should be a routine
+  tool in `brainTools.ts`, not a Pi sleep.
+
 ## Sources
 
 - Pi README and extension docs: `@earendil-works/pi-coding-agent` 0.83 on unpkg; [flaviocopes.com/pi](https://flaviocopes.com/pi/)
