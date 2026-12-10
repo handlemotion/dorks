@@ -48,7 +48,7 @@ function Variables() {
   const add = usePending()
   const { run, pending } = usePending()
   return (
-    <SettingsSection title="Shared variables" description="Every session gets these as environment variables.">
+    <SettingsSection title="Shared variables" description="Every worker gets these as environment variables.">
       {names.data === undefined && names.status !== 'error' ? (
         <SettingsSkeletonGroup rows={2} />
       ) : (
@@ -72,7 +72,7 @@ function Variables() {
         open={adding}
         onOpenChange={setAdding}
         title="Add a shared variable"
-        description="Every new session gets it as an environment variable. Its value is never shown again."
+        description="Every new worker gets it as an environment variable. Its value is never shown again."
         submitLabel="Add"
         disabled={!name.trim() || !value}
         pending={add.pending}
@@ -202,7 +202,7 @@ function SnapshotRows({ snap, inUse, pending, build }: { snap: SnapshotStatus; i
 /** What the snapshot in use needs said, when no build is running: why it failed, that it is out of date, or that it was entered by hand. */
 function SnapshotNotes({ snap, inUse }: { snap: SnapshotStatus; inUse: string | null }) {
   useErrorToast(snap.state === 'failed' ? snap.error || 'The build failed' : undefined)
-  const keeps = snap.snapshot && inUse === snap.snapshot ? ` Sessions keep using ${snap.snapshot}.` : ''
+  const keeps = snap.snapshot && inUse === snap.snapshot ? ` Workers keep using ${snap.snapshot}.` : ''
   return (
     <>
       {snap.state === 'failed' && (
@@ -216,7 +216,7 @@ function SnapshotNotes({ snap, inUse }: { snap: SnapshotStatus; inUse: string | 
       )}
       {snap.managed && snap.stale && (
         <SettingsGroupBody role="status" data-testid="snapshot-stale">
-          <p>Built with an older bridge. Running sessions keep theirs.</p>
+          <p>Built with an older bridge. Running workers keep theirs.</p>
         </SettingsGroupBody>
       )}
       {inUse && !snap.managed && (

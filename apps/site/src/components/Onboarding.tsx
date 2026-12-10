@@ -226,7 +226,7 @@ function PlanStep({ progress, onNext, onSkip }: StepProps) {
     >
       <Body>
         {org.cloudAvailable ? (
-          <Heading title="Choose a plan">Free includes cloud sessions on your own Boat account. Teams adds collaboration and Verification.</Heading>
+          <Heading title="Choose a plan">Free includes cloud workers on your own Boat account. Teams adds collaboration and Verification.</Heading>
         ) : trial ? (
           <Heading title="Start your free trial">
             {days} days of Dorks Teams for {org.name}. It takes a card and charges nothing today. Cancel any time.
@@ -504,7 +504,7 @@ function Agents({ progress, onNext, onSkip }: StepProps) {
   return (
     <>
       <Body>
-        <Heading title="Connect your AI">Your team’s sessions run on the plans you already pay for. One is enough to start.</Heading>
+        <Heading title="Connect your AI">Your team’s workers run on the plans you already pay for. One is enough to start.</Heading>
         <List>
           <Row icon={<Logo {...LOGOS.claude} />} name="Claude" connected={claude} onOpen={() => setOpen(true)} />
           {/* Cloud sessions run Claude today; the others the desktop app runs come to cloud teams next. */}

@@ -294,7 +294,7 @@ async function memberCallback(c: Context<GEnv>, who: { orgId: string; userId: st
     return page(403, "Sign in to Dorks", "Sign in to your Dorks account in this browser, then start GitHub authorization again from Settings.", link);
   try {
     const account = await finishMember(c, who, state, code);
-    const message = `Your sessions can now commit and open pull requests as @${account}.`;
+    const message = `Your workers can now commit and open pull requests as @${account}.`;
     if (!who.returnTo) return page(200, "GitHub account connected", message);
     return c.redirect(back(who.returnTo, "connected", account), 302);
   } catch (e) {

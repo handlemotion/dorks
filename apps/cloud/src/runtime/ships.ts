@@ -480,7 +480,7 @@ export async function shipOp(env: RuntimeEnv, s: SessionRow, args: Record<string
     throw new ShipError(
       404,
       "not_found",
-      pr ? pr.repo + "#" + pr.number + " is not waiting for a check." : "No merged PR of this session is waiting for verification: ship_verify answers a `deployed` notification.",
+      pr ? pr.repo + "#" + pr.number + " is not waiting for a check." : "No merged PR of this worker is waiting for verification: ship_verify answers a `deployed` notification.",
     );
   const now = Date.now();
   const verify = { ...ship.agent.verify, state: ok ? ("passed" as const) : ("failed" as const), note: note.trim().slice(0, 300), at: now };

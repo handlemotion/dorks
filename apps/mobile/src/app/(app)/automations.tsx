@@ -58,7 +58,7 @@ function AutomationRow({ automation: a, onError }: { automation: AutomationView;
       <Host matchContents>
         <Menu label={<HostedIcon icon={Ellipsis} size={18} color={c.muted} box={32} />} modifiers={[accessibilityLabel(`${a.name} actions`)]}>
           <Button label="Run now" onPress={() => void act(actions.runAutomation(a.id))} />
-          {session && <Button label="Open last session" onPress={() => router.push({ pathname: "/chat/[id]", params: { id: session.id } })} />}
+          {session && <Button label="Open last worker" onPress={() => router.push({ pathname: "/chat/[id]", params: { id: session.id } })} />}
         </Menu>
       </Host>
       <Switch value={a.enabled} onValueChange={(enabled) => void act(actions.updateAutomation(a.id, { enabled }))} />

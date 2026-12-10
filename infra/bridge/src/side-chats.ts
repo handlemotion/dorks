@@ -219,7 +219,7 @@ export class SideChats {
         configure: { ...ctx.configure, codeMode: chat.codeMode },
         sideChat: { fork },
         userMcp: {},
-        guidance: ["This is a discussion branch of the current Dorks session. Use the inherited conversation to answer. Keep work and decisions in this branch and answer in chat."],
+        guidance: ["This is a discussion branch of the current Dorks worker. Use the inherited conversation to answer. Keep work and decisions in this branch and answer in chat."],
       });
     } catch {
       finish("Could not start the side chat.");

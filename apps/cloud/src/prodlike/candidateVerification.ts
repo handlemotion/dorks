@@ -164,7 +164,7 @@ export async function candidateVerificationOp(env: RuntimeEnv, session: Session,
   if (args.action !== "get" && typeof args.runId !== "string") throw new GateError(400, "invalid", "runId is required");
   const run = await lookup(env, session.id, args.runId);
   if (args.action === "get") return run ? view(run) : null;
-  if (!run) throw new GateError(404, "not_found", "No such verification in this session");
+  if (!run) throw new GateError(404, "not_found", "No such verification in this worker");
   if (run.state === "done" || run.state === "blocked") return view(run);
   const steps = readSteps.safeParse(args.steps);
   if (!steps.success || steps.data.some((step, i) => step.label !== candidateVerificationStages[i])) throw new GateError(400, "invalid", "Invalid verification stages");

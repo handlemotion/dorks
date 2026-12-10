@@ -144,7 +144,7 @@ function Meter({ label, meter, unit }: { label: string; meter: VerificationMeter
 function UpgradePrompt() {
   // Without Dorks Teams the page is one action: an empty state pointing to Billing, not a section holding one row.
   return (
-    <SettingsEmptyState figure="plot" title="Verification comes with Dorks Teams" description="Sessions test against a masked copy of production.">
+    <SettingsEmptyState figure="plot" title="Verification comes with Dorks Teams" description="Workers test against a masked copy of production.">
       <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: 'billing' }} />}>
         See plans
       </Button>
@@ -229,11 +229,11 @@ function Privacy({ view }: { view: VerificationView }) {
     <SettingsFeatureCard
       graphic={<VerificationScene run={STACK} tone="white" className="h-40 w-auto max-w-full" />}
       graphicClassName="bg-emerald-600 dark:bg-emerald-700"
-      title="Sessions use a masked copy of production"
+      title="Workers use a masked copy of production"
       description={
         own
-          ? 'Dorks copies production into your Neon with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values before any session uses the copy.'
-          : 'Dorks copies production with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values during the copy, so sessions never see them.'
+          ? 'Dorks copies production into your Neon with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values before any worker uses the copy.'
+          : 'Dorks copies production with a read-only login. Names, emails, phone numbers and other personal data are replaced with fake values during the copy, so workers never see them.'
       }
       action={
         <Button size="sm" onClick={() => openExternal(VERIFICATION_DATA_DOCS)}>

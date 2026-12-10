@@ -16,7 +16,7 @@ export function SessionsPage({ settings }: { settings: Settings }) {
       <SettingsSection title="Behaviour">
         <SettingsGroup label="behaviour">
           <SettingsValueRow label="Sleep after idle" value={`${settings.sleepMinutes} minutes`} tone="muted" />
-          <SettingsRow label="Claude Code Mode" description="New Claude sessions start in Code Mode" htmlFor="code-mode" control={<CodeModeSwitch settings={settings} />} />
+          <SettingsRow label="Claude Code Mode" description="New Claude workers start in Code Mode" htmlFor="code-mode" control={<CodeModeSwitch settings={settings} />} />
         </SettingsGroup>
       </SettingsSection>
     </SettingsSections>

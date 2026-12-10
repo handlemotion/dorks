@@ -375,7 +375,7 @@ function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onSt
       </Tip>
     )
   }
-  const label = isNewSession ? 'Create session' : onStop ? (showQueueShortcut ? `Steer now (${SEND_KEY} Enter queues it instead)` : 'Steer now') : 'Send message'
+  const label = isNewSession ? 'Create worker' : onStop ? (showQueueShortcut ? `Steer now (${SEND_KEY} Enter queues it instead)` : 'Steer now') : 'Send message'
   return (
     <Tip
       label={

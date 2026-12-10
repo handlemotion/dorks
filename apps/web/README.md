@@ -6,7 +6,7 @@ The Dorks UI: a static React single-page app (Vite, TanStack Router with hash ro
 
 In order:
 
-1. **The desktop app.** The Tauri shell sets `window.__DORKS__ = { apiUrl, ownerToken, ... }` before the page loads ([docs/desktop.md](../../docs/desktop.md)). It also provides native commands the UI uses: reading the `gh` CLI token (with a consent dialog) and keeping the Mac awake while sessions work.
+1. **The desktop app.** The Tauri shell sets `window.__DORKS__ = { apiUrl, ownerToken, ... }` before the page loads ([docs/desktop.md](../../docs/desktop.md)). It also provides native commands the UI uses: reading the `gh` CLI token (with a consent dialog) and keeping the Mac awake while workers work.
 2. **A browser.** The first screen asks for the server address and owner token and keeps them in `localStorage`. In `vp dev` only, `?server=<url>&token=<token>` skips that screen.
 
 The server must allow the page's origin (`DORKS_UI_ORIGINS`; only the Tauri origin is allowed by default, and `pnpm dev` adds the web app's).
@@ -20,7 +20,7 @@ pnpm --filter @dorks/web build      # static output in dist/client (what apps/de
 pnpm --filter @dorks/web test       # unit tests
 ```
 
-`dev:mock` prints the one URL to open. The mock implements the API contract in [docs/architecture.md](../../docs/architecture.md) with a scripted fake agent, so the whole flow (setup, sessions, streaming, settings) works with no Boat account.
+`dev:mock` prints the one URL to open. The mock implements the API contract in [docs/architecture.md](../../docs/architecture.md) with a scripted fake agent, so the whole flow (setup, workers, streaming, settings) works with no Boat account.
 
 ## Layout
 

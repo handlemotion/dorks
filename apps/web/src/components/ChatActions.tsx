@@ -103,7 +103,7 @@ type Actions = ReturnType<typeof useDorksClient>['actions']
 /** Stop session while the agent works: it stops the turn. A message wakes a sleeping session. */
 function lifecycleAction(dork: Dork, actions: Actions): Action | undefined {
   if (dork.archived || dork.state !== 'working') return undefined
-  return { label: 'Stop session', icon: CircleXIcon, run: () => void actions.interrupt(dork.id).catch(fail('stop the session')) }
+  return { label: 'Stop worker', icon: CircleXIcon, run: () => void actions.interrupt(dork.id).catch(fail('stop the worker')) }
 }
 
 const present = <T,>(xs: (T | undefined | false)[]) => xs.filter(Boolean) as T[]
@@ -364,7 +364,7 @@ function FeedbackDialog({ id, onClose }: { id: string; onClose: () => void }) {
             {dork && (
               <Field orientation="horizontal">
                 <Checkbox id="feedback-attach" checked={attach} onCheckedChange={(v) => setAttach(v === true)} />
-                <SettingsCheckboxLabel htmlFor="feedback-attach">Include this session's ID, agent and status, not its messages</SettingsCheckboxLabel>
+                <SettingsCheckboxLabel htmlFor="feedback-attach">Include this worker's ID, agent and status, not its messages</SettingsCheckboxLabel>
               </Field>
             )}
           </div>
@@ -390,7 +390,7 @@ export function feedbackUrl(note: string, dork?: Dork) {
       ? [
           '',
           '---',
-          `Session: ${dork.id}`,
+          `Worker: ${dork.id}`,
           `Agent: ${AGENT_NAMES[dork.provider]}${dork.agentModel || dork.model ? ` (${dork.agentModel ?? dork.model})` : ''}`,
           `Status: ${dork.state}`,
           `Where: ${dork.location ?? 'cloud'}`,

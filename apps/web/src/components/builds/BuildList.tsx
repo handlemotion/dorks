@@ -80,7 +80,7 @@ export function BuildList() {
                   {reviews.map(({ b, d }) => (
                     <div key={d.id} className={ROW}>
                       <SparklesIcon aria-hidden className="size-4 shrink-0 text-brand" />
-                      <RowText title={`An agent proposed changes to ${b.name}`} description={`${d.note ? `${firstLine(d.note)} · ` : ''}from ${d.dorkTitle || 'a session'} · ${ago(d.updatedAt)}`} />
+                      <RowText title={`An agent proposed changes to ${b.name}`} description={`${d.note ? `${firstLine(d.note)} · ` : ''}from ${d.dorkTitle || 'a worker'} · ${ago(d.updatedAt)}`} />
                       <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" search={{ build: b.id, review: d.id }} />}>
                         Review
                       </Button>

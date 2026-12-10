@@ -29,7 +29,7 @@ const member = createMiddleware<RtEnv>(async (c, next) => {
 /** The session must be one of this org's runtime sessions (runtime_sessions), not being deleted: 404 otherwise. */
 const orgSession = createMiddleware<RtEnv>(async (c, next) => {
   const row = await c.env.DB.prepare("select org_id, deleting from runtime_sessions where id = ?").bind(c.req.param("sessionId")!).first<{ org_id: string; deleting: number }>();
-  if (!row || row.org_id !== c.req.param("orgId") || row.deleting) return fail(404, "not_found", "No such session");
+  if (!row || row.org_id !== c.req.param("orgId") || row.deleting) return fail(404, "not_found", "No such worker");
   await next();
 });
 

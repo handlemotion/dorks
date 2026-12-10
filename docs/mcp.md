@@ -1,6 +1,6 @@
 # MCP servers (Customize)
 
-The owner adds MCP servers in **Customize**; every session's agent gets their tools next to the built-in `dorks` server
+The owner adds MCP servers in **Customize**; every worker's agent gets their tools next to the built-in `dorks` server
 (`infra/bridge/src/mcp.ts`). A server's tools show up as `mcp__<name>__<tool>`. The org's servers live on the Worker (dorks-cloud
 `src/runtime/mcp.ts`, routes `/v1/orgs/:org/api/mcp-servers*` in `src/runtime/customize.ts`): members see them, owners and admins
 change them.
@@ -25,7 +25,7 @@ change them.
 3. The bridge (`userMcpServers` in `infra/bridge/src/hooks.ts`) writes them into `claude-mcp.json` as `${DORKS_MCP_<i>_…}`
    references, URL included, and puts the values in the agent's environment. Claude Code expands the references when it loads
    `--mcp-config`, so no value is written to disk.
-4. A change sends `fetch_configure` to every awake session of the org (`reconfigureAwake`); each restarts its agent once the current
+4. A change sends `fetch_configure` to every awake worker of the org (`reconfigureAwake`); each restarts its agent once the current
    turn ends. Sleeping ones get it on their next wake.
 
 ## OAuth
@@ -41,7 +41,7 @@ box (dorks-cloud `src/runtime/mcpOAuthFlow.ts` for the protocol, `src/runtime/mc
    dynamic registration (RFC 7591).
 3. `POST …/api/mcp-servers/:name/oauth` returns the authorization URL (PKCE S256, a `resource` indicator). The callback
    (`GET /oauth/mcp/callback` on the Worker; the single-use random `state` is the capability) swaps the code for tokens, seals them
-   with the server's other values, marks it `signed_in` and reconfigures awake sessions. Pending sign-ins last ten minutes.
+   with the server's other values, marks it `signed_in` and reconfigures awake workers. Pending sign-ins last ten minutes.
 4. Agents never hold the refresh token. `configure` marks the server `oauth: true` without a token; the bridge points the agent at
    its loopback proxy (`infra/bridge/src/mcp-proxy.ts`), which adds a current `Authorization` from the bridge op
    `mcp_token {name, stale?}`. The Worker refreshes a token within a minute of expiry, or when the bridge reports it refused
@@ -49,6 +49,6 @@ box (dorks-cloud `src/runtime/mcpOAuthFlow.ts` for the protocol, `src/runtime/mc
 5. A refresh the authorization server rejects signs the server out; Customize offers the sign-in again.
    `DELETE …/api/mcp-servers/:name/oauth` signs out by hand.
 
-Names are lowercase (`^[a-z][a-z0-9_-]{0,31}$`); `dorks` and `computer` (Boat's computer-use server) are reserved. Codex sessions get
+Names are lowercase (`^[a-z][a-z0-9_-]{0,31}$`); `dorks` and `computer` (Boat's computer-use server) are reserved. Codex workers get
 the same servers as per-thread config overrides on `thread/start` (`mcp_servers.<name>`, over Codex's stdin, never argv or a file); a
 header that is one `${DORKS_MCP_…}` reference stays a reference through `env_http_headers` (`infra/bridge/src/codex.ts`, `codexMcpConfig`).

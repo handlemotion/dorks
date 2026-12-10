@@ -130,7 +130,7 @@ profile.get("/v1/me/sessions", session, async (c) => {
 
 profile.delete("/v1/me/sessions/:id", session, async (c) => {
   const gone = await c.env.DB.prepare('delete from "session" where id = ? and "userId" = ?').bind(c.req.param("id"), c.get("userId")).run();
-  if (gone.meta.changes !== 1) return fail(404, "not_found", "No such session");
+  if (gone.meta.changes !== 1) return fail(404, "not_found", "No such worker");
   forgetAuth();
   return c.json({});
 });

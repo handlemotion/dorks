@@ -248,7 +248,7 @@ appRoutes.get(S, session, member, async (c) => {
 });
 appRoutes.post(S, session, member, async (c) => {
   const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   const p = await pr(c);
   if (!p) return fail(400, "invalid", "repo and number are required");
   try {
@@ -261,7 +261,7 @@ appRoutes.post(S, session, member, async (c) => {
 });
 appRoutes.delete(S, session, member, async (c) => {
   const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   const p = await pr(c);
   if (!p) return fail(400, "invalid", "repo and number are required");
   try {
@@ -275,7 +275,7 @@ appRoutes.delete(S, session, member, async (c) => {
 /** Chat details' PR panel (src/runtime/pullRequest.ts): a PR the session follows, read with the org's App installation. */
 appRoutes.get(`${A}/dorks/:id/pr`, session, member, async (c) => {
   const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   try {
     const pr = await getPullRequest(renv(c), s.org_id, s.id, c.req.query("url"));
     c.header("Cache-Control", "no-store");
@@ -289,7 +289,7 @@ const prBody = async (c: Context<REnv>) => ((await c.req.json().catch(() => null
 /** A panel action on the session's PR: 404 for another org's session, PrError as apps/server answers it. */
 const prAction = (run: (env: RuntimeEnv, s: SessionRow, b: Awaited<ReturnType<typeof prBody>>, userId: string) => Promise<unknown>) => async (c: Context<REnv>) => {
   const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   try {
     return c.json((await run(renv(c), s, await prBody(c), c.get("userId"))) ?? {});
   } catch (e) {
@@ -318,7 +318,7 @@ appRoutes.post(
 // A stalled subscription resumes in apps/server; the Worker does not stall one (no CI-fix counting yet), so there is nothing to do.
 appRoutes.post(`${S}/resume`, session, member, async (c) => {
   const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   if (!(await pr(c))) return fail(400, "invalid", "repo and number are required");
   return c.json({});
 });
@@ -327,7 +327,7 @@ appRoutes.post(`${S}/resume`, session, member, async (c) => {
 // panel's Merge is. Merge merges the commit the agent asked about.
 appRoutes.post(`${A}/dorks/:id/merge-requests/:requestId`, session, member, async (c) => {
   const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   const b = (await c.req.json().catch(() => null)) as { merge?: unknown } | null;
   try {
     return c.json(await decideMerge(renv(c), s, c.req.param("requestId")!, b?.merge, c.get("userId")));
@@ -341,7 +341,7 @@ appRoutes.post(`${A}/dorks/:id/merge-requests/:requestId`, session, member, asyn
 // starter only, as apps/server's POST /api/dorks/:id/local/:requestId.
 appRoutes.post(`${A}/dorks/:id/local/:requestId`, session, member, async (c) => {
   const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   const b = (await c.req.json().catch(() => null)) as { decision?: unknown } | null;
   try {
     return c.json(await decideLocal(renv(c), s, c.req.param("requestId")!, b?.decision, c.get("userId")));

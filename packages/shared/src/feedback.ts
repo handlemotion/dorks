@@ -164,7 +164,7 @@ Dorks repository on GitHub, where the Dorks team triages it. One good report is 
 ## When to send one
 
 - **setup**: the box or its build is broken: a tool or runtime is missing or outdated, a setup step fails, a variable or service the
-  build should have is absent. (To fix the build for this owner's future sessions, also propose a change with the machine-setup skill;
+  build should have is absent. (To fix the build for this owner's future workers, also propose a change with the machine-setup skill;
   feedback is for what Dorks itself should fix.)
 - **hook**: a Dorks hook blocked, rewrote or injected something it should not have, or failed to (the push guard, the gh shim, a turn
   gate that sent a finished turn back).
@@ -212,7 +212,7 @@ Example:
 - **It is public.** Never include a secret, token, password, private code, a private repository's or company's name, a customer's data
   or the user's personal details. Describe the problem in Dorks' own terms instead. The server also strips known token shapes, but do
   not rely on it.
-- One report per problem. If you already sent it this session, point to that issue's URL instead of sending it again.
+- One report per problem. If you already sent it in this worker, point to that issue's URL instead of sending it again.
 - Keep working on the user's task: sending feedback is a side note, not a reason to stop.
 - Tell the user, in one line of your final answer, that you sent feedback and give the issue URL the tool returned.
 `;

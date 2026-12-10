@@ -8,7 +8,7 @@ const { showAuthorizeGithub } = await import('./githubApp')
 const refusal = (message: string) => new ApiError(412, { code: 'onboarding_incomplete', message })
 const github = (memberAccount: string | null | undefined) => ({ admin: false, connection: { configured: true, app: 'dorks-agents', installations: [], memberAccount } })
 const actions = {} as never
-const NEEDS_GITHUB = 'Authorize your GitHub account in Settings › Organization so your sessions commit and open pull requests as you.'
+const NEEDS_GITHUB = 'Authorize your GitHub account in Settings › Organization so your workers commit and open pull requests as you.'
 
 // The gate on a repository session offers Authorize in place, and only when the member's own account is what is missing.
 it('a missing GitHub account shows Authorize; any other refusal is left to the caller', () => {

@@ -1,6 +1,6 @@
 # Dorks Cloud: plans, teams and identity
 
-Dorks Cloud ([`apps/cloud`](../apps/cloud/README.md)) holds accounts, organizations and their sessions: its Worker runs every session
+Dorks Cloud ([`apps/cloud`](../apps/cloud/README.md)) holds accounts, organizations and their workers: its Worker runs every worker
 ([architecture](architecture.md)). This page covers plans, roles and the identity tokens the Mac app's companion checks. The relay
 protocol is in [mobile](mobile.md).
 
@@ -11,10 +11,10 @@ is simply an org with one member.
 
 | Plan (id) | Price | What it is |
 |---|---|---|
-| **Dorks Free** (`local`) | Free, no subscription | One member. Run sessions in the cloud on your own Boat account. Bring your own AI and GitHub accounts. |
+| **Dorks Free** (`local`) | Free, no subscription | One member. Run workers in the cloud on your own Boat account. Bring your own AI and GitHub accounts. |
 | **Dorks Teams** (`teams`) | $10/month or $96/year per org | Adds members, shared chats and real-time presence, hosted automations, and Verification with a monthly allowance for production-like testing. |
 
-Each organization has a hosted workspace with its own sessions and settings. Upgrading to Teams adds collaboration and Verification.
+Each organization has a hosted workspace with its own workers and settings. Upgrading to Teams adds collaboration and Verification.
 A downgrade keeps the owner’s hosted workspace and BYOB sandboxes, and suspends teammate access and Teams features.
 
 `planOf` (`packages/shared/src/plans.ts`) reads the plan ids `free` as `local`, and `collab` and `cloud` as `teams`, in identity tokens and
@@ -64,12 +64,12 @@ The cloud signs a short-lived JWT for whoever makes a request: Better Auth's `jw
 |---|---|
 | `sub` | The user's id |
 | `name`, `email` | Who they are, for attribution and for the agent |
-| `org` | The org the request is for (not the session's active org) |
+| `org` | The org the request is for (not the worker's active org) |
 | `role` | Their role in that org: `owner`, `admin` or `member` |
 | `plan` | The org's plan: `local`, `teams` or `cloud` (`free` and `collab` read as `local` and `teams`) |
 
 The relay puts it in the `x-dorks-actor` header of every request frame it sends a Mac ([mobile](mobile.md), "Link protocol").
-`GET /api/auth/token` returns the same token for the session's active org.
+`GET /api/auth/token` returns the same token for the worker's active org.
 
 ## Roles
 
@@ -77,13 +77,13 @@ The Worker enforces roles on every request (`workspaceRole` and `can` in dorks-c
 
 | Role | May |
 |---|---|
-| member | Use sessions: create them, message, interrupt, archive, delete. Read settings. |
+| member | Use workers: create them, message, interrupt, archive, delete. Read settings. |
 | admin, owner | Everything a member may, plus manage the org's servers and settings (`server: ["manage"]`): settings and secret writes, Boat's sign-in, imports ([move to cloud](move-to-cloud.md)), members and invitations. The owner also manages billing and may delete the org. |
 
 ### Attribution
 
 A message carries who sent it as `by: {id, name}` (`messageCommand` in dorks-cloud `src/runtime/lifecycle.ts`), and a
-session keeps `created_by`; the web app shows a teammate's message on the left in an outlined bubble under their picture and name and the starter's initials in the sidebar.
+worker keeps `created_by`; the web app shows a teammate's message on the left in an outlined bubble under their picture and name and the starter's initials in the sidebar.
 An automation run's messages carry no `by`.
 
 ### Presence
@@ -102,7 +102,7 @@ stream from s2 with its live token (dorks-cloud `src/realtime/routes.ts`).
   from a compromised relay fails the signature or the expiry. A refused token answers 403 `forbidden` with why ("This server belongs
   to another team").
 - **What the relay reaches** (`remoteLocalAllowed`): only `/api/local-access/remote*` ([local access](local-access.md)) and
-  `/api/mac-boxes*` ([local sessions](local-dorks.md)), and only for the account that paired the computer, whatever their role.
+  `/api/mac-boxes*` ([local workers](local-dorks.md)), and only for the account that paired the computer, whatever their role.
   Encoded slashes, dot segments and malformed escapes are refused before routing.
 
 The relay path hands the request to the companion's API with the owner token and records its actor against the `Request` object

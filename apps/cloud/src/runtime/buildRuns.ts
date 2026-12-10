@@ -205,7 +205,7 @@ export async function runLog(env: RuntimeEnv, orgId: string, buildId: string, ru
 
 /** The agent's way in (machine_run): its own session's build only. */
 export async function startRunForDork(env: RuntimeEnv, s: { id: string; org_id: string }, kind: RunKind) {
-  const b = (await dorkBuild(env, s)) ?? refuse("not_configured", "This session runs on the base machine, not on a build. Propose one with machine_draft first.");
+  const b = (await dorkBuild(env, s)) ?? refuse("not_configured", "This worker runs on the base machine, not on a build. Propose one with machine_draft first.");
   return startRun(env, s.org_id, b.id, { kind, by: `dork:${s.id}`, draftOf: s.id });
 }
 

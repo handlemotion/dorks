@@ -83,7 +83,7 @@ export class DevinAgent extends TurnRunner {
 
   private actionable(error: unknown) {
     if (!this.bin)
-      return this.ctx.bridge.local ? "Install the Devin CLI on this computer, then run `devin auth login`." : "Dorks could not install the official Devin CLI in this box. Retry the session.";
+      return this.ctx.bridge.local ? "Install the Devin CLI on this computer, then run `devin auth login`." : "Dorks could not install the official Devin CLI in this box. Retry the worker.";
     if ((error instanceof Error && AUTH_ERROR.test(error.message)) || (!this.ctx.bridge.local && !this.ctx.configure.devinCredentials))
       return this.ctx.bridge.local ? "Run `devin auth login` on this computer to connect your Devin account, then retry." : "Update your Devin sign-in in Settings › Connections, then retry.";
     if (error instanceof AcpError && error.message) return this.ctx.redactor.scrub(error.message);

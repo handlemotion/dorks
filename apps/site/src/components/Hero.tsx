@@ -142,7 +142,7 @@ export function Hero({ release: built }: { release: MacRelease | null }) {
           <div ref={graphicRef} className="relative z-10 mt-14 flex w-full flex-1 pb-10 will-change-transform sm:mt-[80px] lg:min-h-0 lg:pb-0">
             <img
               src="/hero-app.webp"
-              alt="Dorks desktop workspace showing an agent session alongside a merged pull request"
+              alt="Dorks desktop workspace showing an agent worker alongside a merged pull request"
               width={3360}
               height={2040}
               draggable={false}

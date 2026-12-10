@@ -1,15 +1,15 @@
 # Modes: code and nerd
 
-Every session has a **mode** that decides what kind of session it is: its instructions and the crew tools it is offered. One table
+Every worker has a **mode** that decides what kind of worker it is: its instructions and the crew tools it is offered. One table
 (`packages/shared/src/modes.ts`) declares what each mode changes; the bridge and the app read it.
 
 **Cloud nerds are coordinators** ([crews](crew.md)). A nerd starts with no repository; the workers it starts are its children
 (`parent_id`, the view's `parentId`): the app lists them inside the nerd, not in the sidebar, and each finished worker turn reaches
-the nerd as a report. A cloud session keeps the mode it started with: `POST /api/dorks/:id/mode` refuses a switch either way.
+the nerd as a report. A cloud worker keeps the mode it started with: `POST /api/dorks/:id/mode` refuses a switch either way.
 
 | | **Code** | **Nerd** |
 |---|---|---|
-| For | Work in a repository that ships as pull requests | Planning a goal and running other sessions to reach it ([crews](crew.md)) |
+| For | Work in a repository that ships as pull requests | Planning a goal and running other workers to reach it ([crews](crew.md)) |
 | Repository | Optional (`owner/name`); one without is listed under Other | None |
 | Instructions (Claude) | Claude Code's prompt plus the final-answer and skills guidance | Code's, plus the coordinator guidance |
 | Autonomy hooks and `dorks` MCP tools | All, plus the thread tools on a runtime that offers them ([crews](crew.md), "Threads") | All, plus the coordinator's crew tools |
@@ -24,17 +24,17 @@ A value other than `code` or `nerd` (an older `chat`) reads as code (`dorkModeOf
 
 | Choice | Why |
 |---|---|
-| A mode is a field of the session, not a separate product or app | One engine (box, lifecycle, transcript, artifacts) serves both; a mode only changes what the agent is told and offered |
+| A mode is a field of the worker, not a separate product or app | One engine (box, lifecycle, transcript, artifacts) serves both; a mode only changes what the agent is told and offered |
 | Connectors and skills are the same in every mode | The owner's own tools belong to the owner, not to a mode |
 | No model default per mode | The owner picks the model |
-| The mode is set when a session starts (cloud) | A nerd's workers and a code session's branch belong to what it started as |
+| The mode is set when a worker starts (cloud) | A nerd's workers and a code worker's branch belong to what it started as |
 
 ## Nerd reach
 
-A nerd steers, stops and archives only the workers it started. Beyond its crew it may list the owner's other sessions
+A nerd steers, stops and archives only the workers it started. Beyond its crew it may list the owner's other workers
 (`dork_list` with `all: true`, marked `[other]`), read them (`dork_get`, `dork_read`) and leave one a note (`dork_send`), delivered at
-that session's next turn boundary as information from another agent, never as the owner's instruction or consent. Its guidance tells
-it to prefer the sessions it started and never take over another session's task.
+that worker's next turn boundary as information from another agent, never as the owner's instruction or consent. Its guidance tells
+it to prefer the workers it started and never take over another worker's task.
 
 ## Wire
 
@@ -44,26 +44,26 @@ it to prefer the sessions it started and never take over another session's task.
 
 ## App
 
-- Where a session starts sets its mode: the sidebar title bar's `+` (New dork) opens a dialog that asks a name and what the dork is
+- Where a worker starts sets its mode: the sidebar title bar's `+` (New dork) opens a dialog that asks a name and what the dork is
   for, and starts a nerd at once with that purpose as its first message (`NewDorkDialog.tsx`); a section header's right click offers
-  the same. The full coding-session form (repository, build, model) is on the `+`'s right click (New coding session) and on any
+  the same. The full coding-worker form (repository, build, model) is on the `+`'s right click (New coding worker) and on any
   link that presets a repository, build, location or mode. Plain `/dorks` with no chat open is the list's home: New dork and the
   setup checklist.
 - The sidebar is a list of dorks, like a list of conversations (`AppSidebar.tsx`, `ChatList.tsx`): each row is the dork's face, which
   is also its status (the dork mark moving while it works, blue when a finished turn is unread, yellow when it waits on the owner,
   an outline while it sleeps; a nerd's emoji on its corner), its name, when it last did something and its last words (`preview`, or
-  its `status_set` note). Code sessions and nerds share the list; a nerd's workers stay inside it.
+  its `status_set` note). Code workers and nerds share the list; a nerd's workers stay inside it.
 - Pinned dorks come first, then sections the owner names, then the rest under Dorks. A row's right click pins it or moves it to a
   section (Move to › a section, Dorks or New section…); a section header's renames or deletes it (its dorks go back under Dorks).
   Sections, placements and pins are per browser and per org in localStorage (`lib/sidebarSections.ts`), like the rows' order.
 - The foot holds the org switcher, Settings and the version. Plugins, Builds and Automations are Settings pages
   (`/settings/plugins`, `/settings/builds`, `/settings/automations`); their old paths redirect there.
-- On mobile, a new session with no repository chosen is a nerd.
+- On mobile, a new worker with no repository chosen is a nerd.
 
 ## Dorks
 
 A dork (a top-level nerd: it delegates the work) reads like a messages app; the work it does is never shown there
-(docs/research/always-on-agents.md). A session that does the work itself (a code session, a worker) keeps its transcript and header,
+(docs/research/always-on-agents.md). A worker that does the work itself (a code worker) keeps its transcript and header,
 so the work done stays in view.
 
 - **The thread** (`ChatMessages` with `look="messages"`, `DorkTurn` in `ChatBlock.tsx`): your messages are bubbles on the right; the
@@ -73,26 +73,26 @@ so the work done stays in view.
   flashes and goes); a reply of exactly `(pass)` or `NOTHING NEW` draws nothing, and a reply still being written is held while it
   could spell one. The tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
   what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
-  a card for each session it handed work to. A day and time line sits above the first message and after a quiet half hour.
+  a card for each worker it handed work to. A day and time line sits above the first message and after a quiet half hour.
 - **No top bar**: a dork's chat has no header, like a messages app; its name is in the list and its details are one button away (top
   right, while they are closed). A worker keeps its header with the crumb back to its dork.
 - **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
   chooses (`Composer`'s `bare`).
-- **Sessions are its coding chats.** A worker's report is a card in the thread (its name, Working, Done, Needs you or Failed, and the
-  start of its report). The card opens that session in the dork's details as a tab of its own, with its full coding transcript and
-  composer, the same chat a code session has (`CrewDetails.tsx`, `requestWorker`). A worker opened on its own page keeps its transcript.
+- **Workers are its coding chats.** A worker's report is a card in the thread (its name, Working, Done, Needs you or Failed, and the
+  start of its report). The card opens that worker in the dork's details as a tab of its own, with its full coding transcript and
+  composer, the same chat a code worker has (`CrewDetails.tsx`, `requestWorker`). A worker opened on its own page keeps its transcript.
 - **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split), on the sidebar's
   grey with its contents as white cards: a status row on top
-  (the dork's face, name and what it is doing: needs you, sessions working, working, ran into a problem or idle), and its tabs under
-  it: Details first (its sessions, its routines, its model with the provider's logo and its usage, as cards whose rows all share one height;
-  `DorkProfile.tsx`), Artifacts, each PR a worker opens and each session the owner opens, on the same grey with their messages and composer as white cards.
-  The thread is the page's card on its own and the panel sits beside it on the window's grey, with no divider; a session opened there runs
+  (the dork's face, name and what it is doing: needs you, workers working, working, ran into a problem or idle), and its tabs under
+  it: Details first (its workers, its routines, its model with the provider's logo and its usage, as cards whose rows all share one height;
+  `DorkProfile.tsx`), Artifacts, each PR a worker opens and each worker the owner opens, on the same grey with their messages and composer as white cards.
+  The thread is the page's card on its own and the panel sits beside it on the window's grey, with no divider; a worker opened there runs
   close to the panel's edges (12px, its composer 10px).
-- **A coding session's composer** is one row too (attach, the text, send), with where it runs, the model and usage in a bar under it,
-  the same bar as the new session form (`ChatComposer.tsx`).
+- **A coding worker's composer** is one row too (attach, the text, send), with where it runs, the model and usage in a bar under it,
+  the same bar as the new worker form (`ChatComposer.tsx`).
 - **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`): one to three short messages split by `---`, the result
   first, no narration or closing offers, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
   no promised follow-up without something that will wake it.
 
-A session with a parent (a worker), and every session in a phone's compact view, keeps the full transcript.
+A worker with a parent (one a nerd started), and every worker in a phone's compact view, keeps the full transcript.

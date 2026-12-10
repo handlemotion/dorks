@@ -52,7 +52,7 @@ appHandoff.post("/v1/app-handoff/redeem", async (c) => {
   if (!row || row.state !== state) return fail(403, "forbidden", "This sign-in link has expired or was already used. Sign in again from the app.");
   const ctx = await getAuth(c.env).$context;
   const s = await ctx.internalAdapter.createSession(row.user_id);
-  if (!s) return fail(500, "internal", "Could not start a session");
+  if (!s) return fail(500, "internal", "Could not start a worker");
   c.header("Cache-Control", "no-store");
   return c.json({ token: s.token, expiresAt: new Date(s.expiresAt).getTime() });
 });

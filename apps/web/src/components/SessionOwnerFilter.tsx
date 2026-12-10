@@ -13,7 +13,7 @@ export function SessionOwnerFilter({ owners, scope, setScope }: { owners: string
   if (owners.length < 2 && !scope) return null
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Filter sessions by GitHub owner, currently ${scope || 'all owners'}`} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Filter workers by GitHub owner, currently ${scope || 'all owners'}`} />}>
         {scope ? <OwnerAvatar owner={scope} size={16} /> : <Logo {...LOGOS.github} className="size-4 shrink-0" />}
         <span className="max-w-24 truncate">{scope || 'All owners'}</span>
         <ChevronDownIcon aria-hidden className="text-muted-foreground" />

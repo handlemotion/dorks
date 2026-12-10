@@ -33,7 +33,7 @@ export function VarDialog({ build, variable, onClose }: { build: BuildView; vari
             })
           }}
         >
-          <SettingsDialogHeader title={varTitle(variable)} description={variable?.secret ? 'Secret values are stored encrypted and never shown again.' : 'Set in every session on this machine.'} />
+          <SettingsDialogHeader title={varTitle(variable)} description={variable?.secret ? 'Secret values are stored encrypted and never shown again.' : 'Set in every worker on this machine.'} />
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             {!variable && (
               <Field>

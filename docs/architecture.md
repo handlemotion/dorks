@@ -1,10 +1,10 @@
 # Dorks architecture
 
-The Worker owns accounts, workspaces, sessions and provisioning. Web and iPhone clients read that state. The desktop shell embeds the web app and starts the Mac companion. The companion forwards workspace requests with the stored account session. It also hosts local access and starts the bridge for local sessions. A local session still has its transcript and lifecycle on the Worker.
+The Worker owns accounts, workspaces, workers and provisioning. Web and iPhone clients read that state. The desktop shell embeds the web app and starts the Mac companion. The companion forwards workspace requests with the stored account session. It also hosts local access and starts the bridge for local workers. A local worker still has its transcript and lifecycle on the Worker.
 
 ## The companion (`apps/server`)
 
-The companion binds to loopback. A cloud session reaches it through a WebSocket the companion opened to the relay after pairing. Relay admission follows the identity that paired the Mac, even if an org member can see the same cloud session. Session switches for local access still apply after relay admission. See [local access](local-access.md) and [local sessions](local-dorks.md).
+The companion binds to loopback. A cloud worker reaches it through a WebSocket the companion opened to the relay after pairing. Relay admission follows the identity that paired the Mac, even if an org member can see the same cloud worker. Worker switches for local access still apply after relay admission. See [local access](local-access.md) and [local workers](local-dorks.md).
 
 ### Companion API (loopback HTTP)
 
@@ -20,7 +20,7 @@ For a transcript, the cursor returned with the newest page is the boundary betwe
 
 Optimistic writes stay applied across reads that started before the server confirmed the write. GitHub merges keep their optimistic state until the poller records the result. See [the client](../packages/client/src/client.ts) and [store](../packages/client/src/store.ts).
 
-## Session API
+## Worker API
 
 Follow the [Worker routes](../apps/cloud/src/runtime/api.ts), [client types](../packages/client/src/types.ts), and [shared wire schemas](../packages/shared/src). Make changes additive so installed clients and bridges can roll forward independently.
 
@@ -36,7 +36,7 @@ Adapters normalize provider output for the shared transcript pipeline. Claude st
 
 ### Final answers (yapgate)
 
-The transcript keeps the agent's original answer. Condensation affects its display and session preview. [The acceptance checks](../infra/bridge/src/condense.ts) preserve evidence links, images and code fences.
+The transcript keeps the agent's original answer. Condensation affects its display and worker preview. [The acceptance checks](../infra/bridge/src/condense.ts) preserve evidence links, images and code fences.
 
 ### Transport (`S2Transport`)
 

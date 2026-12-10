@@ -18,7 +18,7 @@ const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0
 /** New teams start in the site's onboarding, which offers the trial through Stripe Checkout. */
 const TEAMS_URL = "/login?next=/onboarding";
 
-const FREE_PERKS = ["Sessions on your Mac or in the cloud", "Cloud sandboxes on your own Boat account", "Your own AI and GitHub accounts", "One member"];
+const FREE_PERKS = ["Workers on your Mac or in the cloud", "Cloud sandboxes on your own Boat account", "Your own AI and GitHub accounts", "One member"];
 
 const TEAMS_PERKS = ["Everything in Free", "Up to 50 members, one price", "Shared chats with live presence", "Hosted automations that run around the clock", "Changes checked on production-like data"];
 

@@ -38,7 +38,7 @@ export function NameAndDelete({ build }: { build: BuildView }) {
         <DialogContent>
           <SettingsDialogHeader
             title={<>Delete {build.name}?</>}
-            description="Its saved image is removed from Boat. Sessions on it keep their machines; one that loses its machine starts again from the base."
+            description="Its saved image is removed from Boat. Workers on it keep their machines; one that loses its machine starts again from the base."
           />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>

@@ -48,7 +48,7 @@ const notice = (env: RuntimeEnv, s: SessionRow, what: string, a: AutomationRow) 
 export async function jobOp(env: RuntimeEnv, s: SessionRow, args: Record<string, unknown>): Promise<JobResult> {
   if (!isPaidPlan(await planForOrg(env, s.org_id))) throw new AutomationError(403, "plan_required", "Standing jobs come with Dorks Teams.");
   const row = await env.DB.prepare("select deleting from runtime_sessions where id = ?").bind(s.id).first<{ deleting: number }>();
-  if (!row || row.deleting) throw new AutomationError(403, "forbidden", "This session is gone.");
+  if (!row || row.deleting) throw new AutomationError(403, "forbidden", "This worker is gone.");
   switch (args.action) {
     case "list": {
       const { results } = await env.DB.prepare("select id from automations where org_id = ? and dork_id = ? order by lower(name)").bind(s.org_id, s.id).all<{ id: string }>();

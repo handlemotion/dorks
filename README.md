@@ -1,8 +1,8 @@
 # dorks
 
-![Dorks: a session chat beside the PR it opened and merged](docs/assets/hero.jpg)
+![Dorks: a worker chat beside the PR it opened and merged](docs/assets/hero.jpg)
 
-Run coding agents in your own [Boat](https://boat.dev) sandboxes. Dorks hosts your workspace, chats, and automations. You connect your Boat account, agent sign-in, and GitHub repositories. Sessions keep working through CI failures and review comments while your devices are offline.
+Run coding agents in your own [Boat](https://boat.dev) sandboxes. Dorks hosts your workspace, chats, and automations. You connect your Boat account, agent sign-in, and GitHub repositories. Workers keep working through CI failures and review comments while your devices are offline.
 
 ## Get started
 
@@ -10,7 +10,7 @@ Run coding agents in your own [Boat](https://boat.dev) sandboxes. Dorks hosts yo
 
 ## How it works
 
-The [Dorks Cloud Worker](apps/cloud/README.md) runs each organization’s workspace and starts sessions in that organization’s Boat account. The bridge inside each sandbox drives the agent and streams its transcript back to the workspace. The Mac app uses a loopback companion for its hosted account and API connection. The iPhone app connects to Dorks Cloud directly.
+The [Dorks Cloud Worker](apps/cloud/README.md) runs each organization’s workspace and starts workers in that organization’s Boat account. The bridge inside each sandbox drives the agent and streams its transcript back to the workspace. The Mac app uses a loopback companion for its hosted account and API connection. The iPhone app connects to Dorks Cloud directly.
 
 Read [docs/architecture.md](docs/architecture.md) for the wire protocols and [SECURITY.md](SECURITY.md) for vulnerability reporting.
 

@@ -1,28 +1,28 @@
 # GitHub and the owner token
 
-Sessions reach GitHub through the **Dorks GitHub App** ("Dorks Agents", dorks-cloud `src/github`). An owner or admin installs it
+Workers reach GitHub through the **Dorks GitHub App** ("Dorks Agents", dorks-cloud `src/github`). An owner or admin installs it
 on the GitHub accounts and organizations whose repositories the workspace uses (Settings › Organization, or the setup checklist's
 Connect GitHub row). The installation decides which repositories appear in the picker (`GET /api/github/repos`, dorks-cloud
-`src/runtime/appRoutes.ts`) and which send the webhooks that wake sessions ([autonomy](autonomy.md)).
+`src/runtime/appRoutes.ts`) and which send the webhooks that wake workers ([autonomy](autonomy.md)).
 
-## The token a session gets
+## The token a worker gets
 
 The Worker hands the bridge one token in `configure` (and again on the `gh_token` op), used by git and `gh` in the box
 (`sessionGithub` in dorks-cloud `src/runtime/github.ts`):
 
 - **Personal workspace**: the owner's GitHub App user authorization (Settings › Organization › GitHub installations), refreshed by the
   Worker (`src/github/member.ts`). Commits use the account's GitHub name and noreply address; pushes, PRs and comments are the
-  owner's. A repository session needs it (`412` until authorized), and the repository's owner must have the App installed.
-- **Team workspace**: the authorization of the member the session runs for (`account_user_id`, its starter). A member authorizes
+  owner's. A repository worker needs it (`412` until authorized), and the repository's owner must have the App installed.
+- **Team workspace**: the authorization of the member the worker runs for (`account_user_id`, its starter). A member authorizes
   their GitHub account once, from any workspace's Settings › Organization; it is saved in their personal workspace and used for
-  their sessions everywhere. A member's repository session never falls back to the App's bot: it does not start (and an existing
+  their workers everywhere. A member's repository worker never falls back to the App's bot: it does not start (and an existing
   one does not configure, `412`) until they authorize, and one without push access pushes as them and gets GitHub's refusal.
   `configure` records the account in `github_user_id`; token refreshes keep to that account, and ask for a reconfigure when the
-  authorization is gone. Only a session run for nobody (an automation's) gets an installation token minted per `configure` (one
+  authorization is gone. Only a worker run for nobody (an automation's) gets an installation token minted per `configure` (one
   hour, never stored) and the App's bot as the commit identity. The PR panel's merges and comments in
   a team are likewise the acting member's when they have authorized.
 
-A local session ([local sessions](local-dorks.md)) gets the same token as a cloud one.
+A local worker ([local workers](local-dorks.md)) gets the same token as a cloud one.
 
 The token reaches everything the authorization or installation can, and it lives inside the box while it runs. Read
 [what a sandbox can read](../SECURITY.md#what-a-sandbox-can-read).
@@ -47,7 +47,7 @@ installation goes through that installation's **gate** (dorks-cloud `src/github/
 
 ## Identity and comments
 
-Reviews and comments by the App's bot, by a personal workspace's owner's authorized login, and by the login a team session commits
+Reviews and comments by the App's bot, by a personal workspace's owner's authorized login, and by the login a team worker commits
 as, wake nobody: they are the agent's own. Talk to the dork in the chat instead. Every other author wakes it; the workspace's `commentPolicy` is always `all`.
 
 ## Webhooks and catch-up

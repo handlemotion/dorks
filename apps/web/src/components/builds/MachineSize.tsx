@@ -12,7 +12,7 @@ export function MachineSize({ build }: { build: BuildView }) {
       <SettingsGroup label="machine">
         <SettingsSelectRow
           label="Size"
-          description={`${sizeOf(build.machineType).price} while a session runs`}
+          description={`${sizeOf(build.machineType).price} while a worker runs`}
           value={build.machineType}
           options={SIZES}
           onValueChange={(v) => void run(() => actions.updateBuild(build.id, { machineType: v }))}

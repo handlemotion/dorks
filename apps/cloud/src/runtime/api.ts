@@ -134,7 +134,7 @@ async function sessionOf(c: Context<ApiEnv>): Promise<Row | null> {
   const row = (await getSession(renv(c), c.req.param("id")!)) as Row | null;
   return row && row.org_id === c.req.param("orgId") && !row.deleting ? row : null;
 }
-const noSession = () => fail(404, "not_found", "No such session");
+const noSession = () => fail(404, "not_found", "No such worker");
 
 const readJson = async <T>(c: Context<ApiEnv>): Promise<Partial<T>> => ((await c.req.json().catch(() => ({}))) ?? {}) as Partial<T>;
 const by = (c: Context<ApiEnv>) => ({ id: c.get("userId"), name: c.get("user").name, email: c.get("user").email });
@@ -169,11 +169,11 @@ api.post("/dorks", async (c) => {
   if (b.location !== undefined && b.location !== "cloud" && b.location !== "local") return fail(400, "invalid", "location must be cloud or local");
   // Local: on the starter's own Mac, connected now (Settings' `local`); its agents use the CLI logins there.
   const macId = b.location === "local" ? await connectedMac(renv(c), c.get("userId")) : null;
-  if (b.location === "local" && !macId) return fail(412, "onboarding_incomplete", "Open the Dorks app on your Mac, signed in, to start a local session.");
+  if (b.location === "local" && !macId) return fail(412, "onboarding_incomplete", "Open the Dorks app on your Mac, signed in, to start a local worker.");
   // OpenCode is not in cloud sessions yet.
   const provider = b.provider ?? "claude";
   if (provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
-    return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud sessions yet" : "provider must be claude, antigravity, codex or devin");
+    return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud workers yet" : "provider must be claude, antigravity, codex or devin");
   if (provider === "devin") {
     // Devin's login is one person's: a team session uses its starter's (src/runtime/agentAccounts.ts); a personal workspace, its owner's.
     const owner = await personalOwner(renv(c), c.req.param("orgId")!);
@@ -268,19 +268,19 @@ function checkText(text: unknown): string | Response {
  * only if the machine accepts the message, in the same batch (lifecycle.ts outbox): a session archived meanwhile gets nothing.
  */
 async function deliverNow(env: RuntimeEnv, row: Row, text: string, who: { id: string; name: string } | null): Promise<Response | null> {
-  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (row.archived) return fail(409, "archived", "This worker is archived");
   if (!realtimeFromEnv(env)) return fail(412, "not_configured", "Realtime is not configured");
   // Before the command exists, so the bridge finds the attachments it names (get_image) as soon as it takes the message.
   await claimImages(env, row.org_id, row.id, text);
   const r = await dispatch(env, row.id, { t: "user_message" }, { queued: true, command: messageCommand(text, who), read: true });
-  if (!r || r.rejected) return fail(409, "archived", "This session is archived");
+  if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
   return null;
 }
 
 async function deliverQuestionResponse(env: RuntimeEnv, row: Row, raw: unknown): Promise<Response | null> {
   const submitted = questionSubmission.safeParse(raw);
   if (!submitted.success) return fail(400, "invalid", "Select valid options for each question.");
-  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (row.archived) return fail(409, "archived", "This worker is archived");
   if (!realtimeFromEnv(env)) return fail(412, "not_configured", "Realtime is not configured");
 
   const key = new TextEncoder().encode(`${row.id}|${submitted.data.id.toLowerCase()}`);
@@ -293,7 +293,7 @@ async function deliverQuestionResponse(env: RuntimeEnv, row: Row, raw: unknown):
   const command = { cid, body: JSON.stringify({ t: "notify", id: cid, text, response, kinds: [], prs: [] }), by: "question" };
   try {
     const result = await dispatch(env, row.id, { t: "notify" }, { queued: true, command, read: true });
-    return !result || result.rejected ? fail(409, "archived", "This session is archived") : null;
+    return !result || result.rejected ? fail(409, "archived", "This worker is archived") : null;
   } catch (error) {
     // A concurrent submission can win the outbox insert. The committed response is the one the agent sees.
     if (!(await exists())) throw error;
@@ -334,7 +334,7 @@ api.post("/dorks/:id/queue", async (c) => {
   const env = renv(c);
   const who = by(c);
   for (let attempt = 0; attempt < 6; attempt++) {
-    if (row.archived) return fail(409, "archived", "This session is archived");
+    if (row.archived) return fail(409, "archived", "This worker is archived");
     if (!BUSY.has(row.state)) return (await deliverNow(env, row, text, { id: who.id, name: who.name })) ?? c.json({ queued: false });
     const n = (await env.DB.prepare("select count(*) as n from runtime_queued_messages where session_id = ?").bind(row.id).first<{ n: number }>())?.n ?? 0;
     if (n >= MAX_QUEUED_MESSAGES) return fail(429, "limit", `at most ${MAX_QUEUED_MESSAGES} messages can wait in the queue`);
@@ -355,7 +355,7 @@ api.post("/dorks/:id/queue", async (c) => {
     row = await sessionOf(c);
     if (!row) return noSession();
   }
-  return fail(409, "conflict", "The session kept changing; try again");
+  return fail(409, "conflict", "The worker kept changing; try again");
 });
 
 /**
@@ -413,7 +413,7 @@ async function takeQueued(c: Context<ApiEnv>, send: boolean) {
     .bind(qid, row.id)
     .first<{ text: string; by_id: string | null; by_name: string | null }>();
   if (!q) return fail(404, "not_found", "that message is no longer queued");
-  if (send && row.archived) return fail(409, "archived", "This session is archived");
+  if (send && row.archived) return fail(409, "archived", "This worker is archived");
   if (send && row.state === "working" && realtimeFromEnv(env)) {
     const stopped = await sendFirst(c, row, qid);
     if (stopped !== false) return stopped === true ? c.json({}) : stopped;
@@ -473,7 +473,7 @@ async function reconfigure(env: RuntimeEnv, row: Row, set: Record<string, string
 api.post("/dorks/:id/model", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
-  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (row.archived) return fail(409, "archived", "This worker is archived");
   const env = renv(c);
   const b = await readJson<{ model: unknown; effort: unknown; fast: unknown }>(c);
   const offered = list<AgentModelChoice>(row.model_choices) ?? [];
@@ -512,7 +512,7 @@ api.post("/dorks/:id/model", async (c) => {
 api.post("/dorks/:id/codex-model", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
-  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (row.archived) return fail(409, "archived", "This worker is archived");
   const b = await readJson<{ model: unknown; effort: unknown }>(c);
   const model = typeof b.model === "string" ? b.model : "";
   const effort = typeof b.effort === "string" ? b.effort : "";
@@ -523,7 +523,7 @@ api.post("/dorks/:id/codex-model", async (c) => {
     .bind(model, effort, row.id)
     .run();
   const r = await dispatch(renv(c), row.id, { t: "user_message" });
-  if (!r || r.rejected) return fail(409, "archived", "This session is archived");
+  if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
   return c.json({});
 });
 
@@ -536,7 +536,7 @@ api.post("/dorks/:id/mode", async (c) => {
   if (!row) return noSession();
   const { mode } = await readJson<{ mode: unknown }>(c);
   if (mode !== "code" && mode !== "nerd") return fail(400, "invalid", "mode must be code or nerd");
-  if (row.archived) return fail(409, "archived", "This session is archived");
+  if (row.archived) return fail(409, "archived", "This worker is archived");
   if (mode !== (row.mode === "nerd" ? "nerd" : "code")) return fail(400, "invalid", mode === "nerd" ? "Start a nerd from the Nerds strip instead" : "A nerd stays a nerd");
   return c.json({});
 });

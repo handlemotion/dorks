@@ -27,13 +27,13 @@ export function SkillsTab({ onAdd }: { onAdd: (source?: string) => void }) {
   return (
     <SettingsSections>
       {skills && skills.length === 0 ? (
-        <SettingsEmptyState figure="riffle" title="No skills yet" description="Skills you add here reach every session, in each sandbox.">
+        <SettingsEmptyState figure="riffle" title="No skills yet" description="Skills you add here reach every worker, in each sandbox.">
           <Button variant="outline" size="sm" onClick={() => onAdd()}>
             Add skill
           </Button>
         </SettingsEmptyState>
       ) : (
-        <SettingsSection title="Installed" description="Shared by every session, in each sandbox’s ~/.claude/skills.">
+        <SettingsSection title="Installed" description="Shared by every worker, in each sandbox’s ~/.claude/skills.">
           <SettingsGroup label="installed skills">
             {skills?.map((s) => (
               <SkillRow key={s.name} skill={s} />
@@ -172,8 +172,8 @@ export function AddSkillDialog({ initial, onClose }: { initial?: string; onClose
             <DialogTitle className="text-sm font-medium">{found ? found.repo : 'Add skill'}</DialogTitle>
             <DialogDescription className="text-sm leading-5">
               {found
-                ? `${found.skills.length === 1 ? 'One skill' : `${found.skills.length} skills`} at ${found.ref ?? 'the default branch'} (${found.sha.slice(0, 7)}). Every session gets the ones you choose.`
-                : 'Installed once from GitHub and shared by every session. Sessions can still add their own when you ask them to.'}
+                ? `${found.skills.length === 1 ? 'One skill' : `${found.skills.length} skills`} at ${found.ref ?? 'the default branch'} (${found.sha.slice(0, 7)}). Every worker gets the ones you choose.`
+                : 'Installed once from GitHub and shared by every worker. Workers can still add their own when you ask them to.'}
             </DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="min-h-0 overflow-y-auto">

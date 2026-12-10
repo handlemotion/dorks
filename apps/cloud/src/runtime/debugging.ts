@@ -159,7 +159,7 @@ const devBoat = (env: RuntimeEnv, base: typeof fetch = fetch): typeof fetch => {
 
 /** Boat on the account that made the box (jobs.ts boatOptionsFor), and its key for scrubbing. */
 async function boatCall(env: RuntimeEnv, s: Row): Promise<{ call: BoatCall; key: string }> {
-  if (s.box_provider === "mac") throw new Error("a local session's box is on its starter's Mac, not on Boat");
+  if (s.box_provider === "mac") throw new Error("a local worker's box is on its starter's Mac, not on Boat");
   const o = await boatOptionsFor(env, s.org_id, s.box_provider ?? undefined);
   return { call: makeBoatCall({ ...o, fetch: devBoat(env, o.fetch) }), key: o.apiKey };
 }

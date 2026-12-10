@@ -1,6 +1,6 @@
 # Prod-like data, sanitized
 
-Use the session's masked database branch when one is configured. Require a fresh masked branch for candidate checks that depend on data shape.
+Use the worker's masked database branch when one is configured. Require a fresh masked branch for candidate checks that depend on data shape.
 
 - For synthetic data, use [aggregate shape and deterministic seeds](references/shape.md). Commit the generator.
 - For a supplied export, keep it outside the repository and follow [the inspection procedure](references/sanitize.md) before use. If a check finds personal data or secrets, stop and report the column and kind. Leave values out of the report.

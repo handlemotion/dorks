@@ -1,9 +1,9 @@
 # Builds
 
-A **build** is a named machine setup, separate from repositories: the tools a session's sandbox has installed, the environment
-variables it gets and the repositories already cloned into it. A session starts on a build, so its machine is ready when it boots
-instead of the agent spending its first minutes installing things. A session on no build starts from the base snapshot
-([Boat](boat.md#base-snapshot)). Local sessions on the Mac never use builds.
+A **build** is a named machine setup, separate from repositories: the tools a worker's sandbox has installed, the environment
+variables it gets and the repositories already cloned into it. A worker starts on a build, so its machine is ready when it boots
+instead of the agent spending its first minutes installing things. A worker on no build starts from the base snapshot
+([Boat](boat.md#base-snapshot)). Local workers on the Mac never use builds.
 
 Code: the dorks-cloud Worker runs builds (`src/runtime/builds.ts` definitions, variables and drafts; `buildSpec.ts` validation, the spec
 hash and the setup script; `buildRuns.ts` runs; `buildAgent.ts` the agent's op; `buildRoutes.ts` the API). In this repository: the wire
@@ -15,13 +15,13 @@ types (`packages/shared/src/builds.ts`), the agent's `machine_*` tools (`infra/b
 | # | Decision |
 |---|---|
 | 1 | **A build is a Boat saved snapshot layered on the base snapshot.** A run executes the build's setup in a fresh sandbox created `from` the base, then saves it under one name per build (`dorks-b-<org hash>-<build id>`). No Dockerfile: Boat has none, a saved snapshot is its image. |
-| 2 | **Setup runs once, at build time**, never at every session start. Sessions wake from their own disk. |
-| 3 | **Variables and secrets reach the session through `configure`**, with the org's shared variables (a build variable of the same name wins), not through Boat environments: a changed value reaches a session at its next wake, and nothing is written into the box's shell files or stop snapshots. |
+| 2 | **Setup runs once, at build time**, never at every worker start. Workers wake from their own disk. |
+| 3 | **Variables and secrets reach the worker through `configure`**, with the org's shared variables (a build variable of the same name wins), not through Boat environments: a changed value reaches a worker at its next wake, and nothing is written into the box's shell files or stop snapshots. |
 | 4 | **Per-repository setup scripts: yes. Per-repository variables: no.** A repository entry has an optional script run in its clone at build time. Variables are process-wide. |
-| 5 | **Agents edit a draft, never the build.** Every session gets five deferred MCP tools scoped to its own build: read it, edit a draft, run the draft in a throwaway sandbox, read the logs, submit the draft. Only an owner or admin turns a draft into the build. |
+| 5 | **Agents edit a draft, never the build.** Every worker gets five deferred MCP tools scoped to its own build: read it, edit a draft, run the draft in a throwaway sandbox, read the logs, submit the draft. Only an owner or admin turns a draft into the build. |
 | 6 | **No image from a spec nobody approved, and no secret value in a script nobody approved.** Every spec has a hash. Saving an image and exporting build-time secrets both require the approved hash (an owner's or admin's edit approves itself; an agent's draft is approved by their click). Trial runs (no save, no secrets) do not. |
-| 7 | **"Set up a machine" is an ordinary session**, opened from a build's page (`POST …/api/dorks {setup: true, buildId}`, `setupBrief` in `apps/web/src/components/builds/SetupDialog.tsx`): no repository required, and the build needs no image yet (it starts from the base). A session on the base machine can propose a new build: its first `machine_draft` creates an empty, unapproved build and moves the session onto it. Rejecting that draft deletes the build. |
-| 8 | **Tools load on demand.** Claude Code defers MCP tool schemas: only the tool names, one sentence of the server's instructions and the `machine-setup` skill's description reach every session. |
+| 7 | **"Set up a machine" is an ordinary worker**, opened from a build's page (`POST …/api/dorks {setup: true, buildId}`, `setupBrief` in `apps/web/src/components/builds/SetupDialog.tsx`): no repository required, and the build needs no image yet (it starts from the base). A worker on the base machine can propose a new build: its first `machine_draft` creates an empty, unapproved build and moves the worker onto it. Rejecting that draft deletes the build. |
+| 8 | **Tools load on demand.** Claude Code defers MCP tool schemas: only the tool names, one sentence of the server's instructions and the `machine-setup` skill's description reach every worker. |
 
 ## Concepts
 
@@ -32,7 +32,7 @@ types (`packages/shared/src/builds.ts`), the agent's `machine_*` tools (`infra/b
   The build's Verification (`previewEnv`, [services](services.md#verification-ab-on-the-box-dorks-teams)) is outside the spec.
 - **Build-time values**: the values of those variables. Not in the spec hash, but tracked for staleness through a keyed digest.
 - **Run**: one execution of a spec. `image` runs save the image; `trial` runs do the same steps and save nothing.
-- **Draft**: an agent's proposed spec and variable changes for its session's build, one per (build, session).
+- **Draft**: an agent's proposed spec and variable changes for its worker's build, one per (build, worker).
 - **Staleness**: an image is out of date when the spec changed, the base snapshot changed under it, a build-time value changed, the
   org changed plans (another Boat account), or its repositories' setup files changed ([drift](#drift)). The build's page shows Rebuild
   with the reason; only drift rebuilds by itself.
@@ -58,7 +58,7 @@ account, plus sandbox time while it runs ([Boat](boat.md#cost)).
 ## Drift
 
 An image holds its repositories as they were cloned and set up. When the product moves on (a new dependency, a new Node version), every
-new session would install the difference before it can start anything, and verification pays the same on every run. Drift keeps the
+new worker would install the difference before it can start anything, and verification pays the same on every run. Drift keeps the
 image in step without anyone remembering to rebuild (`apps/cloud/src/runtime/buildDrift.ts`, `refreshDriftedBuilds` in `buildRuns.ts`).
 
 | Step | What happens |
@@ -75,7 +75,7 @@ branch, without a pull request, are not seen.
 
 Use the [Worker routes](../apps/cloud/src/runtime/buildRoutes.ts) and [shared schemas](../packages/shared/src/builds.ts). Build variables expose secret names and flags only. Draft approval checks the revision the owner reviewed so a changed draft cannot be approved by a stale screen.
 
-Setup sessions can start on a build without an image. Ordinary sessions wait for a ready image. Rebuilding leaves existing boxes alone.
+Setup workers can start on a build without an image. Ordinary workers wait for a ready image. Rebuilding leaves existing boxes alone.
 
 ## Agent tooling
 
@@ -85,18 +85,18 @@ authenticated session: there is no build id to forge, and no secret value crosse
 
 | Tool | What it does |
 |---|---|
-| `machine_get` | The session's build (secrets by name only), image status, the last run and this session's draft. On the base machine it says so. |
-| `machine_draft` | Writes this session's draft: any of `setupScript`, `repos`, `machineType`, `services`, `verification`, `vars` (merged by name; a secret with a value is refused, so a value never passes through a transcript), and `name` on the base machine. Editing a submitted draft withdraws it. |
+| `machine_get` | The worker's build (secrets by name only), image status, the last run and this worker's draft. On the base machine it says so. |
+| `machine_draft` | Writes this worker's draft: any of `setupScript`, `repos`, `machineType`, `services`, `verification`, `vars` (merged by name; a secret with a value is refused, so a value never passes through a transcript), and `name` on the base machine. Editing a submitted draft withdraws it. |
 | `machine_run` | `kind: "trial"` (default) runs the draft without saving or secrets; `kind: "image"` rebuilds the approved spec, never the draft. |
 | `machine_logs` | A run's status and redacted log: `tail` lines (default 200) or lines containing `grep` (a plain substring), at most 64 KB. |
 | `machine_submit` | Submits the draft with a `note` for approval. |
 
-Caps: per session, 10 trial runs a day; per build, 5 agent-started image runs a day. Past them the tool tells the agent to ask.
+Caps: per worker, 10 trial runs a day; per build, 5 agent-started image runs a day. Past them the tool tells the agent to ask.
 
-**In the chat** the Worker sends cards through the session's command stream (dorks-cloud `src/runtime/chatCards.ts`): the submitted
+**In the chat** the Worker sends cards through the worker's command stream (dorks-cloud `src/runtime/chatCards.ts`): the submitted
 draft (`build_draft`, with the agent's note and a diff of what it changes, taken at submission: setup script, repositories, services,
 Verification, variables and size; Review and Approve), the decision (`build_decision`, which also reaches the
-agent as a turn), and a run of the session's build (`build_run`, updated in place at each step). An owner's own runs show on the Builds
+agent as a turn), and a run of the worker's build (`build_run`, updated in place at each step). An owner's own runs show on the Builds
 page only.
 
 **The `machine-setup` skill** (`infra/bridge/src/mcp-skills.ts`) says when a change is worth proposing and the loop: try in the box,
@@ -107,5 +107,5 @@ serves it over the MCP Skills extension (`skill://machine-setup/SKILL.md`, also 
 ## Still open
 
 1. **Secret files** (`.env`): not supported. Through `configure` the bridge would write them into the clone, which puts them on the
-   session's disk and its stop snapshots.
+   worker's disk and its stop snapshots.
 2. **Boat environments** for variables: revisit if agents ever sign in through one ([Boat](boat.md#signing-in-an-agent)).

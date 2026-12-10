@@ -2,7 +2,7 @@
 
 The iPhone app uses Dorks Cloud's organization API directly ([the iPhone app](#iphone-app-appsmobile)). The **relay** links a Mac to
 Dorks Cloud: the Worker reaches the Mac app's companion through it for local access ([local access](local-access.md)) and local
-sessions' boxes ([local sessions](local-dorks.md)).
+workers' boxes ([local workers](local-dorks.md)).
 
 ```
  iPhone (apps/mobile) ──HTTPS──► dorks-cloud Worker ──► s2 (live reads)
@@ -14,7 +14,7 @@ sessions' boxes ([local sessions](local-dorks.md)).
 ## Decisions
 
 - **The Mac dials out.** The relay carries requests to the Mac over a socket the Mac opens itself, so the Mac opens no inbound port
-  and needs no public URL. The Mac must be awake and running Dorks for local access and local sessions; cloud sessions run on Boat
+  and needs no public URL. The Mac must be awake and running Dorks for local access and local workers; cloud workers run on Boat
   either way.
 - **The Mac decides.** The relay only forwards. The companion runs a relayed request only when its `x-dorks-actor` token (checked
   against the cloud's keys) names the computer's owner, and only on its relay paths ([cloud](cloud.md), "The companion"). A
@@ -33,7 +33,7 @@ The companion pairs itself when the Mac app signs in to Dorks Cloud (`cloudAccou
 every few minutes):
 
 1. `POST /v1/pair/start` with the Mac's name answers a code, a pair id and a poll token. The companion claims the code itself with
-   the account's session (`POST /v1/pair/claim {code, orgId}`, the account's personal org).
+   the account's worker (`POST /v1/pair/claim {code, orgId}`, the account's personal org).
 2. It polls `POST /v1/pair/poll` every 2 s until claimed, receives `{macId, macToken, orgId}` once, stores the token encrypted in
    settings (`cloud_mac_token_enc`) and opens the link. Each time the link opens it calls `PATCH /v1/mac` and keeps the `orgId` and
    `pairedBy` it answers ([cloud](cloud.md), "Workspace routing").
@@ -71,20 +71,20 @@ Hono on Cloudflare Workers, Better Auth on D1, one Durable Object per Mac (`MacR
 |---|---|---|
 | `/api/auth/*` | | Better Auth (Apple ID token, Google OAuth, email code (`emailOTP`), `bearer`, `expo`, `organization` and `jwt` plugins) |
 | `GET /api/auth/jwks` | none | The keys identity tokens are signed with (EdDSA, Ed25519) |
-| `GET /api/auth/token` | session | An identity token for the session's active org |
-| `/api/auth/organization/*` | session | Teams: `create`, `invite-member`, `accept-invitation` (only the invited address), `update-member-role`, `remove-member`, `leave`, `set-active`, `delete`, `list-members`. Members plus open invitations up to the plan's `memberLimit` (`403 MEMBER_LIMIT_REACHED`; a fair-use cap on Teams) |
-| `GET /v1/orgs` | session | `{id, name, slug, logo, personal, role, active, plan}[]`: my orgs |
-| `GET /v1/orgs/:orgId/entitlements` | session, member | The org's plan ([cloud](cloud.md), "Plans") |
+| `GET /api/auth/token` | worker | An identity token for the worker's active org |
+| `/api/auth/organization/*` | worker | Teams: `create`, `invite-member`, `accept-invitation` (only the invited address), `update-member-role`, `remove-member`, `leave`, `set-active`, `delete`, `list-members`. Members plus open invitations up to the plan's `memberLimit` (`403 MEMBER_LIMIT_REACHED`; a fair-use cap on Teams) |
+| `GET /v1/orgs` | worker | `{id, name, slug, logo, personal, role, active, plan}[]`: my orgs |
+| `GET /v1/orgs/:orgId/entitlements` | worker, member | The org's plan ([cloud](cloud.md), "Plans") |
 | `GET /v1/sign-in-methods` | none | `{google, apple, email}`: which sign-in methods are configured |
 | `POST /v1/pair/start` | none | `{pairId, pollToken, code, expiresAt}` (rate limited per IP) |
 | `POST /v1/pair/poll` | `pollToken` | `{status: "pending"}`, or once `{status: "claimed", macId, macToken, orgId}`; 404 when expired |
-| `POST /v1/pair/claim` | session, owner or admin of the org | `{code, orgId?}` → `{macId, name, orgId}` |
-| `GET /v1/macs` | session | `{id, name, online, lastSeenAt, kind: "mac"\|"hosted", orgId, org: {id, name, logo, personal}, role}[]`: the servers of every org I am in, personal first |
-| `DELETE /v1/macs/:id` | session, admin | `{}`: revokes the Mac's token, closes its socket |
+| `POST /v1/pair/claim` | worker, owner or admin of the org | `{code, orgId?}` → `{macId, name, orgId}` |
+| `GET /v1/macs` | worker | `{id, name, online, lastSeenAt, kind: "mac"\|"hosted", orgId, org: {id, name, logo, personal}, role}[]`: the servers of every org I am in, personal first |
+| `DELETE /v1/macs/:id` | worker, admin | `{}`: revokes the Mac's token, closes its socket |
 | `PATCH /v1/mac` | Mac token | `{macId, name, orgId, kind, pairedBy?: {id, name, email}}`: which org owns this server and who paired it (empty body) |
 | `DELETE /v1/mac` | Mac token | `{}`: the Mac unpairs itself |
 | `GET /v1/mac/connect` | Mac token | WebSocket upgrade into the Mac's `MacRelay` |
-| `* /v1/macs/:id/api/*` | session, member of the Mac's org | Relayed to the Mac as `/api/*` with the caller's `x-dorks-actor`; the response streams back |
+| `* /v1/macs/:id/api/*` | worker, member of the Mac's org | Relayed to the Mac as `/api/*` with the caller's `x-dorks-actor`; the response streams back |
 
 Mac tokens and poll tokens are 32 random bytes, stored as SHA-256 hashes. A caller's own bearer token never reaches the Mac; the
 `x-dorks-actor` token tells it the user's id, name, email, org, role and plan. Deleting an org closes its Macs' sockets with 4401.
@@ -106,26 +106,26 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
 - **Navigation**: the home page is the desktop sidebar on a phone. At the top, the workspace switcher shows the workspace's mark
   (your picture, else your GitHub avatar, for the personal one; a team's logo, else its initial) and opens a native menu of
   workspaces and Invitations. Under it come Automations (a team's), Plugins and Settings, then the
-  nerds, then the code sessions grouped by build or repository, newest first. A composer sits at the bottom of home: sending
+  nerds, then the code workers grouped by build or repository, newest first. A composer sits at the bottom of home: sending
   starts a new chat and opens it. A group folds from its label, and its + points the composer at its repository or build. Each row has the dork mark in its state (grey with moving flaps while it works, yellow when it needs your answer,
   its flaps moving while the turn still runs, blue when a finished turn is unread, still grey once read, an outline asleep, red on error) and its pull requests. A chat and every page open pushed on top of home, so the back chevron
   and the edge swipe return to it. A chat's top rail is the same native header, in the thread's colour with no hairline: Back, the
   chat's title and New tab at the opposite edge, so New tab stays in reach while the tab strip scrolls below. The thread tab shows the
   chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content
-  below. Each pull request has its own closable tab, labeled by number. New tab lists the session’s pull requests and can reopen a
+  below. Each pull request has its own closable tab, labeled by number. New tab lists the worker’s pull requests and can reopen a
   closed tab.
-- **Chat**: the home composer picks the agent, model, repository and build from native menus, and attaches from the photo library. An open session loads the same transcript,
+- **Chat**: the home composer picks the agent, model, repository and build from native menus, and attaches from the photo library. An open worker loads the same transcript,
   cards and Chat details as desktop from a bundled local document. Chat details opens full-screen at phone widths and always spans the
   screen; transcripts keep their text 16px from the edges, with cards 8px from them (`[data-phone-thread]` in `apps/web/src/styles.css`). Progress, previews,
   Verification, files and pull request panels use the desktop controls. Home and a chat share one native composer
   (`Composer.tsx`), so both ride the keyboard the same way: + (Photos) and the model pill (with the thinking level; a sheet for both)
   on the left, Send on the right; while a turn runs, Send steers it, a long press queues the message, and Stop shows when the field is
   empty. A downward drag on the composer, or down the chat's transcript, puts the keyboard away. In a chat the box is native but the
-  session logic stays in the thread (`SessionChat`: replies, `/btw`, the queue, steering, model switching): the thread tells the app
+  worker logic stays in the thread (`SessionChat`: replies, `/btw`, the queue, steering, model switching): the thread tells the app
   what the box offers, the draft is kept equal both ways (Chat details' "Ask for…" lands in the native field), and the queued messages
   and the reply being written stay at the bottom of the thread (`apps/web/src/phone/composer.tsx`, `ThreadComposer.tsx`). Dictation is
   the keyboard's own.
-- **Session transport**: the shared `@dorks/client` in the thread reads the newest history first and follows the same s2 streams.
+- **Worker transport**: the shared `@dorks/client` in the thread reads the newest history first and follows the same s2 streams.
   A scoped bridge uses Expo fetch for workspace requests, protected images and s2 reads. It passes stream chunks as they arrive, keeps
   account credentials native and reopens the streams when the app returns to the foreground. Previews run in sandboxed iframes.
 - **Pull requests**: a native tab shows the title, branches, checks, changed files with stats, and **Slide to merge** (the repository’s
@@ -133,7 +133,7 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
 - **Customize**: skills (install from a source, update, remove), MCP servers and connected apps (read only for v1).
 - **Settings**: the current organization, invitations and sign out.
 - **Native first**: menus, context menus and haptics are native components (`@expo/ui`,
-  `expo-glass-effect`, `expo-symbols`); Open sessions use the same WebView UI as desktop.
+  `expo-glass-effect`, `expo-symbols`); Open workers use the same WebView UI as desktop.
 
 ### Updates and releases
 
@@ -148,7 +148,7 @@ Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components),
 ## Desktop: Dorks Cloud
 
 The desktop (and the web UI) works in Dorks Cloud **organizations** ([dorks-cloud](../apps/cloud/README.md), teams):
-every account has a personal org, made at sign-up, and can create or join others. Every org's sessions run on the Worker
+every account has a personal org, made at sign-up, and can create or join others. Every org's workers run on the Worker
 ([cloud](cloud.md)).
 
 - **Sign-in** happens in the browser, started from Settings › Account or the sidebar switcher's *Sign in to Dorks Cloud*; the app
@@ -157,11 +157,11 @@ every account has a personal org, made at sign-up, and can create or join others
   account) the site gets a one-time code from `POST /v1/app-handoff {state}` and opens `dorks://auth?code=<code>&state=<state>`; the
   desktop shell opens `#/auth` with both, and the companion checks the state is one it opened (once) and trades the code for a
   Better Auth session token (`POST /v1/app-handoff/redeem {code, state}`, the account from `/api/auth/get-session` unless the answer
-  names it). The companion holds the session, encrypted in settings (`cloud_session_enc`), and never hands it to the UI. Signed in, the companion links the computer to the relay ("Pairing" above).
+  names it). The companion holds the worker, encrypted in settings (`cloud_session_enc`), and never hands it to the UI. Signed in, the companion links the computer to the relay ("Pairing" above).
 - **The switcher** (the sidebar's top row) lists orgs: the personal org first (your name), the others with their logo and plan, then
   *Create organization*.
 - **Reaching an org**: the UI keeps the owner token of its companion and calls `/api/cloud/orgs/:id/api/*` there; the companion
-  forwards it to the Worker's `/v1/orgs/:id/api/*` with the session, and `realtime/*` to `/v1/realtime/orgs/:id/*` for s2 read tokens
+  forwards it to the Worker's `/v1/orgs/:id/api/*` with the worker, and `realtime/*` to `/v1/realtime/orgs/:id/*` for s2 read tokens
   ([architecture](architecture.md), "Cloud orgs (s2)"). Shared images load from `/cloud/orgs/:id/images/:image`, outside `/api` (the
   image id is the capability).
 - **Settings** follow your role in the org ([cloud](cloud.md), "Roles"): an admin or owner edits the org's settings, a member sees them

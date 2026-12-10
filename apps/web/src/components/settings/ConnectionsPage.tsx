@@ -43,7 +43,7 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
   const pick = (agent: 'claude' | 'codex') => (source: AgentSource) => void run(() => actions.setAgentAccounts({ [agent]: source }))
   return (
     <SettingsSections>
-      <SettingsSection title="Your sessions use">
+      <SettingsSection title="Your workers use">
         <SettingsGroup>
           <SettingsSelectRow icon={MARKS.claude} label="Claude Code" description={missing('claude')} value={use.claude} options={SOURCES} onValueChange={pick('claude')} />
           <SettingsSelectRow icon={MARKS.codex} label="Codex" description={missing('codex')} value={use.codex} options={SOURCES} onValueChange={pick('codex')} />
@@ -59,7 +59,7 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
           </Account>
         </SettingsGroup>
       </SettingsSection>
-      <SettingsSection title="Your subscriptions" description="Your own, the same in every workspace. Only your sessions use them.">
+      <SettingsSection title="Your subscriptions" description="Your own, the same in every workspace. Only your workers use them.">
         <SettingsGroup>
           <OwnAccounts settings={settings} own={own} account="personal" />
         </SettingsGroup>

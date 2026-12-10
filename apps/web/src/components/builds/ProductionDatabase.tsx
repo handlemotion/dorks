@@ -110,14 +110,14 @@ function ProductionSettings({ build, view, setView }: { build: BuildView; view: 
       >
         <SettingsValueRow label="Masked copy" description={facts(view)} value={state.label} tone={state.tone} />
         {view.state === 'failed' && view.error && (
-          <SettingsRow label="Why it failed" description={view.parent ? `${view.error}. Sessions keep the copy from ${when(view.parent.builtAt)}.` : view.error} />
+          <SettingsRow label="Why it failed" description={view.parent ? `${view.error}. Workers keep the copy from ${when(view.parent.builtAt)}.` : view.error} />
         )}
         {view.awaitingUrl && (
           <SettingsRow
-            label="A setup session asks for it"
+            label="A setup worker asks for it"
             control={
               <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/dorks" search={{ dork: view.awaitingUrl.sessionId }} />}>
-                Open the session
+                Open the worker
               </Button>
             }
           />
@@ -126,7 +126,7 @@ function ProductionSettings({ build, view, setView }: { build: BuildView; view: 
         <SettingsInputRow
           id="production-url"
           label={set ? 'Replace the read-only URL' : 'Read-only URL'}
-          description={`Any Postgres. Stored encrypted, never shown again${envVar ? `. Sessions get a masked copy as ${envVar}` : ''}`}
+          description={`Any Postgres. Stored encrypted, never shown again${envVar ? `. Workers get a masked copy as ${envVar}` : ''}`}
           type="password"
           autoComplete="off"
           placeholder="postgresql://readonly:…@host/db"

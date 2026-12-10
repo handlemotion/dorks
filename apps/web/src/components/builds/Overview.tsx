@@ -53,7 +53,7 @@ export function Overview({ build }: { build: BuildView }) {
               label: 'Size',
               value: sizeOf(build.machineType).short,
             },
-            { label: 'Sessions on it', value: build.dorkCount },
+            { label: 'Workers on it', value: build.dorkCount },
             {
               label: 'Last run',
               value: last ? (
@@ -69,7 +69,7 @@ export function Overview({ build }: { build: BuildView }) {
         />
         <Notices build={build} />
         <SettingsRow
-          label="Use for new sessions"
+          label="Use for new workers"
           htmlFor="build-default"
           description={build.image ? undefined : 'Build it first.'}
           control={<Switch id="build-default" checked={build.isDefault} disabled={pending || !build.image} onCheckedChange={(on) => void run(() => actions.setDefaultBuild(build.id, on))} />}

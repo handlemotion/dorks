@@ -10,7 +10,7 @@ import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, Settings
 // sessions' requests. All of it is this computer's own server's, whatever org the app shows, so the page reads the app's home server.
 
 const MODES = [
-  { value: 'ask', label: 'Ask once per session' },
+  { value: 'ask', label: 'Ask once per worker' },
   { value: 'off', label: 'Off' },
 ] as const
 
@@ -67,7 +67,7 @@ function CloudLink() {
   const link = LINK[phone.link]
   return (
     <SettingsRow
-      label="Cloud sessions"
+      label="Cloud workers"
       description={
         <span className="inline-flex items-center gap-1.5">
           <StatusDot tone={link.tone} />

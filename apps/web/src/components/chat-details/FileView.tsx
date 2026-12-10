@@ -39,7 +39,7 @@ export function FileView({ path, read }: { path: string; read?: (path: string) =
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto has-[>[data-slot=empty]]:flex has-[>[data-slot=empty]]:flex-col">
-        <Body s={read ? s : { state: 'error', message: 'Files open here from a session in a sandbox.' }} />
+        <Body s={read ? s : { state: 'error', message: 'Files open here from a worker in a sandbox.' }} />
       </div>
     </div>
   )

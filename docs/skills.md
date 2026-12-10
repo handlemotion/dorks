@@ -3,9 +3,9 @@
 [Agent Skills](https://agentskills.io) are folders with a `SKILL.md` (YAML frontmatter `name` and `description`, then instructions)
 and any scripts, references and assets beside it. Claude Code loads them from `~/.claude/skills` and reloads that folder by itself.
 
-Most harnesses only install skills from their own marketplace or by uploading a folder by hand, and a cloud session's skills vanish
+Most harnesses only install skills from their own marketplace or by uploading a folder by hand, and a cloud worker's skills vanish
 with its sandbox. Skills are actually shared as commands (`npx skills add owner/repo --skill name`) and GitHub links. So in Dorks the
-owner pastes that command or link **once** in **Customize, Skills**; the Worker keeps the files, and every session's box, now and
+owner pastes that command or link **once** in **Customize, Skills**; the Worker keeps the files, and every worker's box, now and
 later, gets them.
 
 ## Installing
@@ -45,19 +45,19 @@ Skills already on the owner's computer (`~/.agents/skills`, `~/.claude/skills`) 
 - The bridge (`infra/bridge/src/skills.ts`) compares them with `<state dir>/skills.json` (what it wrote before), asks for changed ones
   with the `skills` rpc (up to 50 names a call, all calls at once; the Worker answers within a size budget and names the `rest`
   to ask for again; an older Worker refuses it, and the bridge falls back to one `skill` rpc each), writes each to a fresh folder beside `~/.claude/skills/<name>` (the run-as user's home, or
-  `CLAUDE_CONFIG_DIR`; a local session's own `DORKS_SKILLS_ROOT`, see [local sessions](local-dorks.md)), owned by that user, and
+  `CLAUDE_CONFIG_DIR`; a local worker's own `DORKS_SKILLS_ROOT`, see [local workers](local-dorks.md)), owned by that user, and
   swaps it in. Skills the owner removed are deleted. It runs before the agent starts, alongside the
   repository's clone or fetch, so the first turn has them.
-- An install, update or removal sends `fetch_configure` to every awake session of the org. Skills are not part of the agent's restart key:
-  Claude Code reloads the folder, so the session keeps going.
+- An install, update or removal sends `fetch_configure` to every awake worker of the org. Skills are not part of the agent's restart key:
+  Claude Code reloads the folder, so the worker keeps going.
 - A path that would leave the skill folder is dropped; a script keeps its executable bit.
 
-## Skills for one session
+## Skills for one worker
 
 The agent is told (`SKILLS_GUIDANCE` in `infra/bridge/src/guidance.ts`) that the shared skills are managed by Dorks, and that when the
-user asks for a skill in this session only it runs `npx -y skills add <source> -g -a claude-code -y` (never into the repo). That lasts
-as long as the sandbox. The bridge only touches folders it wrote, so a session's own skill stays, and wins over a shared one of the same
+user asks for a skill in this worker only it runs `npx -y skills add <source> -g -a claude-code -y` (never into the repo). That lasts
+as long as the sandbox. The bridge only touches folders it wrote, so a worker's own skill stays, and wins over a shared one of the same
 name.
 
-Codex sessions get the same skills: the bridge syncs the folder for them too and adds it as a Codex skills root
+Codex workers get the same skills: the bridge syncs the folder for them too and adds it as a Codex skills root
 (`skills/extraRoots/set`). Codex's skills fill the composer's `/` menu, and a message that starts with `/<skill>` invokes it.

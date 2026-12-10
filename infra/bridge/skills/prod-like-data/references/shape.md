@@ -24,7 +24,7 @@ value the column allows.
 
 ## 2. Write the seed
 
-- Deterministic: a fixed random seed, so base and head (and every session) get the same data.
+- Deterministic: a fixed random seed, so base and head (and every worker) get the same data.
 - Scaled: production's row counts divided by a factor you state (`SCALE=100`), with the tail kept: generate the few huge customers
   on purpose, they are where the N+1 and the timeouts live.
 - Edge cases on purpose: unicode and right-to-left names, emoji, the longest allowed strings, zero-row and one-row relations,

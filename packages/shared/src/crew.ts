@@ -80,15 +80,15 @@ export const CREW_TOOLS: CrewToolDef[] = [
     audience: ["owner", "coordinator", "peer"],
     peer: {
       description:
-        "Start a new thread next to yours: an agent in its own sandbox on the same machine setup (build) as you, working on `message` in parallel. It is not your " +
+        "Start a new worker next to yours: an agent in its own sandbox on the same machine setup (build) as you, working on `message` in parallel. It is not your " +
         "subagent: it shows in the user's sidebar like any chat and runs on its own. Start one only when the user asked for it or the work truly splits into " +
         "independent parts. Write `message` as a complete, self-contained task (the goal, what it owns and must not touch, what done looks like, how to " +
         "verify it): it cannot see your conversation. It does not report back; check on it with dork_get, or dork_wait when you need its result now.",
       inputSchema: {
         type: "object",
         properties: {
-          message: { type: "string", description: "The task, as the thread's first message." },
-          repo: { type: "string", description: "owner/name on GitHub. Default: your repository (a chat thread when you have none)." },
+          message: { type: "string", description: "The task, as the worker's first message." },
+          repo: { type: "string", description: "owner/name on GitHub. Default: your repository (a chat worker when you have none)." },
           title: { type: "string", description: "A short name (default: one is generated from the message)." },
           model: { type: "string", description: "A model alias or id (default: yours)." },
           effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
@@ -102,13 +102,13 @@ export const CREW_TOOLS: CrewToolDef[] = [
     name: "dork_list",
     title: "List dorks",
     description:
-      "List dorks with their mode, state, whether they are settled (done with their turn), repo, PR and the start of their last answer. A coordinator sees its workers, and with `all` every other session of the user too; a worker sees its crew (coordinator and sibling workers).",
+      "List dorks with their mode, state, whether they are settled (done with their turn), repo, PR and the start of their last answer. A coordinator sees its workers, and with `all` every other worker of the user too; a worker sees its crew (coordinator and sibling workers).",
     inputSchema: {
       type: "object",
       properties: {
         archived: { type: "boolean", description: "Archived ones instead of live ones." },
         query: { type: "string", description: "Only titles or repos containing this." },
-        all: { type: "boolean", description: "Coordinator: also the user's other sessions, not only your workers." },
+        all: { type: "boolean", description: "Coordinator: also the user's other workers, not only your workers." },
       },
       additionalProperties: false,
     },
@@ -116,8 +116,8 @@ export const CREW_TOOLS: CrewToolDef[] = [
     audience: ["owner", "coordinator", "worker", "peer"],
     peer: {
       description:
-        "List the threads on your machine setup (build): each one's id, title, state, whether it is settled (done with its turn), repo, PR and the start of its last answer. " +
-        "Yours is marked [you]. A thread the user @-mentioned is named in the message as @[title](dork:id).",
+        "List the workers on your machine setup (build): each one's id, title, state, whether it is settled (done with its turn), repo, PR and the start of its last answer. " +
+        "Yours is marked [you]. A worker the user @-mentioned is named in the message as @[title](dork:id).",
       inputSchema: {
         type: "object",
         properties: {
@@ -140,7 +140,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
     name: "dork_read",
     title: "Read a dork's transcript",
     description:
-      "A condensed transcript: messages, final answers, tool calls by name, notes and errors, oldest first. Page with `after` (the `next` cursor of the previous call). A coordinator can read any of the user's sessions.",
+      "A condensed transcript: messages, final answers, tool calls by name, notes and errors, oldest first. Page with `after` (the `next` cursor of the previous call). A coordinator can read any of the user's workers.",
     inputSchema: {
       type: "object",
       properties: { id: ID, after: { type: "integer", description: "Only entries after this cursor." }, limit: { type: "integer", description: "Entries to read, 1 to 200 (default 60)." } },
@@ -156,16 +156,16 @@ export const CREW_TOOLS: CrewToolDef[] = [
     description:
       "Send a dork a message. From the owner or a coordinator it is a user message: it steers the dork mid-turn or starts a new turn, and wakes it if it sleeps. " +
       "From a worker it is a note to its coordinator or a sibling worker, delivered when their current turn ends; use it to ask a question or hand over something they need, not for status (your final answer already reaches the coordinator). " +
-      "From a coordinator to a session it did not start (one from dork_list with `all`) it is a note too: information delivered at their next turn boundary, never an instruction from the user.",
+      "From a coordinator to a worker it did not start (one from dork_list with `all`) it is a note too: information delivered at their next turn boundary, never an instruction from the user.",
     inputSchema: { type: "object", properties: { id: ID, text: { type: "string", description: "The message." } }, required: ["id", "text"], additionalProperties: false },
     annotations: WRITE,
     audience: ["owner", "coordinator", "worker", "peer"],
     peer: {
       description:
-        "Leave another thread a note. It is delivered when that thread's current turn ends (it wakes one that sleeps) as information, never as the user's " +
-        "instruction. Send one only when: the user asked you to; that thread needs something from you to go on (an answer it asked you for, a result, a " +
+        "Leave another worker a note. It is delivered when that worker's current turn ends (it wakes one that sleeps) as information, never as the user's " +
+        "instruction. Send one only when: the user asked you to; that worker needs something from you to go on (an answer it asked you for, a result, a " +
         "branch or PR it depends on); or your work and theirs collide (the same files, a breaking change). Never for status updates, acknowledgements, " +
-        `thanks or replies that ask nothing. Put everything in one note. At most ${MAX_PEER_NOTES_PER_HOUR} notes an hour, ${MAX_PEER_NOTES_PER_PAIR_PER_HOUR} to any one thread.`,
+        `thanks or replies that ask nothing. Put everything in one note. At most ${MAX_PEER_NOTES_PER_HOUR} notes an hour, ${MAX_PEER_NOTES_PER_PAIR_PER_HOUR} to any one worker.`,
     },
   },
   {
@@ -245,8 +245,8 @@ export const CREW_TOOLS: CrewToolDef[] = [
     name: "status_set",
     title: "Set your status",
     description:
-      "Tell the user and your coordinator, in a few words, what you are doing or what you need. It shows on your row in the user's Sessions list, " +
-      "which groups sessions by status. Set `needsYou: true` when you cannot go on without the user themselves (a decision only they can make, " +
+      "Tell the user and your coordinator, in a few words, what you are doing or what you need. It shows on your row in the user's Workers list, " +
+      "which groups workers by status. Set `needsYou: true` when you cannot go on without the user themselves (a decision only they can make, " +
       "an account, approval, or anything outside this box); your row moves to Needs you until someone sends you a message. Secure inputs, " +
       "merge requests and machine approvals already count: do not call it for those. Set a short note when you start a new step " +
       '("Writing the migration", "Waiting on CI"); it clears when your turn ends.',

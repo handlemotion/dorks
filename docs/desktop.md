@@ -1,6 +1,6 @@
 # Desktop app (macOS)
 
-`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It shows the static web UI and supervises the loopback companion (`apps/server`). The companion stores the device’s hosted sign-in and forwards API requests to Dorks Cloud. It also keeps this computer linked to the signed-in account through the cloud relay, so cloud sessions can ask to run a command or read a file on it ([local access](local-access.md), "The Mac's side"). The companion's API and the bridge protocol: [architecture.md](architecture.md).
+`apps/desktop` is a [Tauri 2](https://tauri.app) shell. It shows the static web UI and supervises the loopback companion (`apps/server`). The companion stores the device’s hosted sign-in and forwards API requests to Dorks Cloud. It also keeps this computer linked to the signed-in account through the cloud relay, so cloud workers can ask to run a command or read a file on it ([local access](local-access.md), "The Mac's side"). The companion's API and the bridge protocol: [architecture.md](architecture.md).
 
 ```
 Dorks.app
@@ -14,8 +14,8 @@ Dorks.app
 - **First run:** creates `~/Library/Application Support/Dorks` (0700; override with `DORKS_APP_DIR`), generates the owner token (`owner-token`, 0600), picks the UI port (tries 4747, then a free one, and remembers it in `settings.json`).
 - **Supervises the server:** spawns it with the environment below, polls `GET /api/health`, restarts it when it exits or stops answering (exponential backoff, gives up after 5 failures in 2 minutes and shows "failed" until you choose Restart Server), stops it with SIGTERM and then SIGKILL after 5 s on quit. Its output goes to `logs/server.log`. A server orphaned by a killed shell is stopped on the next start (`server.pid`).
 - **Menu bar icon:** server status, Open Dorks, Open Data Folder, Open Server Log, Restart Server, Quit. Closing the window leaves the app running in the menu bar.
-- **App menus** (macOS, `src/menu.rs`): Dorks (About, Check for Updates…, Settings… `⌘,`, Hide, Quit), File (New Session `⌘N`, New Nerd `⇧⌘N`, Close Window), Edit, View (Toggle Sidebar `⌘B`, Full Screen), Go (Back `⌘[`, Forward `⌘]`, Builds, Plugins), Window, and Help (Docs, What's New, Report a Problem, Open Data Folder, Show Server Log, Restart Server). Items that act on the page show the window and send it `dorks://menu` with the command (`MenuCommand` in `shell.ts`); `MenuCommands` in the web app carries it out. The page handles `⌘,` and `⌘B` itself first, so those keys never run twice.
-- **Workspaces:** Dorks Cloud manages sessions, builds and automations. Each organization connects its own Boat account.
+- **App menus** (macOS, `src/menu.rs`): Dorks (About, Check for Updates…, Settings… `⌘,`, Hide, Quit), File (New Worker `⌘N`, New Nerd `⇧⌘N`, Close Window), Edit, View (Toggle Sidebar `⌘B`, Full Screen), Go (Back `⌘[`, Forward `⌘]`, Builds, Plugins), Window, and Help (Docs, What's New, Report a Problem, Open Data Folder, Show Server Log, Restart Server). Items that act on the page show the window and send it `dorks://menu` with the command (`MenuCommand` in `shell.ts`); `MenuCommands` in the web app carries it out. The page handles `⌘,` and `⌘B` itself first, so those keys never run twice.
+- **Workspaces:** Dorks Cloud manages workers, builds and automations. Each organization connects its own Boat account.
 - **Updates:** checks GitHub Releases shortly after launch and every 15 minutes, offers a newer version in the sidebar and the Dorks menu, and installs it in place (see [Updates](#updates)).
 On upgrade, Dorks removes the login item previously registered for local schedules if its settings record that it created the entry.
 
@@ -103,8 +103,8 @@ the UI and refuses everything else:
 |---|---|
 | `dorks://invite/<id>` (a Dorks Cloud invitation email) | `#/invite/<id>`: Join or Decline |
 | `dorks://auth?code=...&state=...` (the website, after a Dorks Cloud sign-in) | `#/auth`: the companion redeems the code ([mobile](mobile.md), "Desktop: Dorks Cloud") |
-| `dorks://github?from=settings\|new` (Dorks Cloud, after a cloud org's GitHub App install) | Settings, Organization (`from=settings`), else a new session; the app reads the org's GitHub connection again |
-| `dorks://github?from=settings\|new&code=...&state=...` (Dorks Cloud, after authorizing your own GitHub account, or an install the app asked to finish with `handoff=1`) | `from`'s screen: the app finishes with its own session (an install links the installation and authorizes the installer too) |
+| `dorks://github?from=settings\|new` (Dorks Cloud, after a cloud org's GitHub App install) | Settings, Organization (`from=settings`), else a new worker; the app reads the org's GitHub connection again |
+| `dorks://github?from=settings\|new&code=...&state=...` (Dorks Cloud, after authorizing your own GitHub account, or an install the app asked to finish with `handoff=1`) | `from`'s screen: the app finishes with its own worker (an install links the installation and authorizes the installer too) |
 | `dorks://prodlike` (Dorks Cloud, after connecting Neon) | Settings, Verification |
 
 The shell keeps the route until the UI takes it (`take_open_route`, called once the UI has loaded, so a link that launched the app is

@@ -62,7 +62,7 @@ by accident, and `pnpm test` enforces the first one.
    (white sheet with an `--app` footer band). Toasts are the raised `--surface` in either theme, bottom right, with the kind (success,
    error, warning) only in the icon's colour.
 6. **Nothing heavier than medium (500), and two UI text sizes.** `text-sm` (13px) for the UI, `text-xs` (12px) for secondary text; only the user's bubbles and the agent's replies use `text-message` (14px) (a focused page's one title: an onboarding step, the connect screen,
-   the new-session page, is `text-lg`). The heavier weights are mapped to 500 in `src/theme.css`, and `pnpm test` fails on `font-semibold` or
+   the new-worker page, is `text-lg`). The heavier weights are mapped to 500 in `src/theme.css`, and `pnpm test` fails on `font-semibold` or
    heavier in app code.
 
 | Pair (from `contrast.mjs`) | Light | Dark |

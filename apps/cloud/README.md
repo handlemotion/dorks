@@ -1,7 +1,7 @@
 # Dorks Cloud Worker
 
-The Worker owns accounts, organizations, session state, permissions and sandbox orchestration. It runs on Cloudflare Workers with
-D1, Queues, Durable Objects, R2, Images and Email Service. Session commands and transcripts use s2. The bridge runs the agent inside
+The Worker owns accounts, organizations, worker state, permissions and sandbox orchestration. It runs on Cloudflare Workers with
+D1, Queues, Durable Objects, R2, Images and Email Service. Worker commands and transcripts use s2. The bridge runs the agent inside
 the org's Boat sandbox or on its paired Mac. See [architecture](../../docs/architecture.md).
 
 ## Run locally
@@ -14,7 +14,7 @@ Use `localhost` consistently so the browser can send the local authentication co
 local log. The desktop app can accept the `dorks://auth` link. In a web-only dev session, pass its `code` and `state` to the loopback
 companion's [sign-in finish endpoint](../../docs/architecture.md#companion-api-loopback-http) with the dev owner token.
 
-For sessions, set `S2_BASIN` and `S2_ACCESS_TOKEN` to your own s2 basin and a token that can manage its streams and issue scoped
+For workers, set `S2_BASIN` and `S2_ACCESS_TOKEN` to your own s2 basin and a token that can manage its streams and issue scoped
 tokens. For an encrypted basin, also set a persistent random `S2_ENCRYPTION_KEK`. Set `S2_EVENTS_RETENTION_DAYS` to a retention
 period your plan supports. Then connect the org's Boat account and agent credentials. Set the org's `BOAT_SNAPSHOT` to a dorks base
 snapshot; the Worker installs its own bridge (built by `wrangler.jsonc`'s build command) over the box's before starting it. See [building a base snapshot](../../infra/snapshot/README.md#building-one-by-hand). To run a Boat

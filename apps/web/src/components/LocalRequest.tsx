@@ -38,7 +38,7 @@ export function LocalRequestCard({ block }: { block: LocalBlock }) {
           <TraceIcon>
             <ShieldCheckIcon />
           </TraceIcon>
-          <TraceTitle>{block.via === 'session' ? `You allowed ${agent} to access your computer in this session` : 'You allowed every session to access your computer'}</TraceTitle>
+          <TraceTitle>{block.via === 'session' ? `You allowed ${agent} to access your computer in this worker` : 'You allowed every worker to access your computer'}</TraceTitle>
         </TraceLine>
       ) : null}
       <LocalLine block={block} />
@@ -68,7 +68,7 @@ function AccessPrompt({ block, agent }: { block: LocalBlock; agent: string }) {
       {ctx && (
         <div className="flex flex-wrap gap-2 pl-6.5">
           <Button size="sm" disabled={pending} onClick={() => answer('session')}>
-            Allow for this session
+            Allow for this worker
           </Button>
           <Button size="sm" variant="outline" disabled={pending} onClick={() => answer('always')}>
             Always allow

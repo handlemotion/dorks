@@ -12,9 +12,9 @@ subscription stops. It follows the merge commit until what it set off has finish
 
 ## What is watched (v1)
 
-When a PR a session follows merges into the repository's **default branch** (seen by a webhook or a GitHub read; a stacked PR
-merging into its parent's branch is not a release), `startShip` inserts a `runtime_ships` row for that PR and session (once per PR
-per session). The box is not involved: the Worker watches while the box sleeps, and wakes the agent only as "The agent" below says.
+When a PR a worker follows merges into the repository's **default branch** (seen by a webhook or a GitHub read; a stacked PR
+merging into its parent's branch is not a release), `startShip` inserts a `runtime_ships` row for that PR and worker (once per PR
+per worker). The box is not involved: the Worker watches while the box sleeps, and wakes the agent only as "The agent" below says.
 
 The Dorks GitHub App's `workflow_run`, `workflow_job`, `check_run`, `check_suite`, `status`, `deployment` and `deployment_status`
 webhooks read again at once the open ships they are news for (`shipWebhook`, `shipEventOf` in `shipLogic.ts`): those of the
@@ -47,7 +47,7 @@ a 304 rebuilds the same stages.
 |---|---|---|
 | `watching` | Something is pending or running, or everything finished less than `SHIP_SETTLE_MS` (1 min) ago: a deploy workflow that CI starts appears in that gap | no |
 | `shipped` | Everything finished, nothing failed, and the settle minute passed | yes |
-| `failed` | A stage failed. Shown at once; the agent is woken (`ship_failed`) to fix forward or revert, so the session does not ask for the owner (`needsAttention`). A re-run on the same commit can still turn it to `shipped` | at `SHIP_MAX_MS` |
+| `failed` | A stage failed. Shown at once; the agent is woken (`ship_failed`) to fix forward or revert, so the worker does not ask for the owner (`needsAttention`). A re-run on the same commit can still turn it to `shipped` | at `SHIP_MAX_MS` |
 | `stalled` | Still running `SHIP_MAX_MS` (1 h) after the merge | yes |
 | `quiet` | Nothing at all on the merge commit after `SHIP_QUIET_MS` (5 min) | yes |
 
@@ -73,7 +73,7 @@ while it updates (`ShipCard.tsx`); nothing is pinned to the end of the chat, and
 places, so a merge shows only its own card. A stage two ships see (a deploy that included both) shows on each.
 A merge that started nothing is one line.
 
-Archived sessions are still watched (people archive after merging); deleting a session drops its ships.
+Archived workers are still watched (people archive after merging); deleting a worker drops its ships.
 
 ### Limits
 
@@ -81,20 +81,20 @@ Archived sessions are still watched (people archive after merging); deleting a s
   its own (it is still inside its workflow's or deployment's state).
 - Deploys that report nothing to GitHub (a `wrangler deploy` from a laptop, a Cloudflare Workers Build without the GitHub app) are
   invisible.
-- Several sessions subscribed to one PR each watch it.
+- Several workers subscribed to one PR each watch it.
 
 ## The agent (v2)
 
 Code: `involveAgent` in `shipLogic.ts` and `shipOp` in `ships.ts` (dorks-cloud), the `ship_verify` MCP tool (the bridge op `ship`, `infra/bridge/src/mcp.ts`), the `deployed` and
 `ship_failed` instructions in `packages/core/src/notifyRender.ts`.
 
-The ship wakes the session's agent at most twice, through the same `<dorks-event>` notifications as CI and reviews (the PR's ended
+The ship wakes the worker's agent at most twice, through the same `<dorks-event>` notifications as CI and reviews (the PR's ended
 subscription carries them, so they render as that PR's section):
 
 - **`deployed`**, once per ship: the first time a deployment stage passes with a live URL while nothing has failed. The agent is told the
   URL and asked to verify **the change it made** there (the page or endpoint the PR changed, with a browser, Playwright or curl, a test
   login from [secure inputs](secure-inputs.md) when it needs one), never to deploy or touch production data, and to report with
-  `ship_verify { pr, ok, note }` (the PR it checked: several merged PRs of one session can wait at once, and the Worker never
+  `ship_verify { pr, ok, note }` (the PR it checked: several merged PRs of one worker can wait at once, and the Worker never
   guesses which). A `verify` stage (`Verify on production`) joins the card as pending, so the ship waits for it; the
   agent's note becomes its detail. A failed check fails the ship (and the tool's answer asks for a fix-forward or revert PR). With no
   answer after `SHIP_VERIFY_MS` (20 minutes) the stage is skipped (`Not verified in time`) and the ship settles without it; a watch
@@ -103,7 +103,7 @@ that ends (stalled) while it is still open closes it the same way.
   merge commit, and is asked to read the logs, find the cause and open a fix-forward PR, or a revert PR when the fix is not obvious or
   production is broken. The new PR is an ordinary subscribed PR: when it merges, it gets its own ship.
 
-Nothing is sent for an archived session (or a ship whose subscription was purged): the card still shows the ship, and no verify stage
+Nothing is sent for an archived worker (or a ship whose subscription was purged): the card still shows the ship, and no verify stage
 waits.
 
 Guardrails: the agent never deploys, rolls back, merges, or changes production data; the instructions and the tool say so. A ship
@@ -122,5 +122,5 @@ Not yet: a **Revert** button on a failed card (GitHub's `revertPullRequest` Grap
 - **`.dorks/ship.yml`** in the repository, for what auto-detection gets wrong: which workflows count, which environment is
   production, health URLs, the migration job's name, smoke steps in plain words, timeouts, the error-watch window. The agent drafts it
   after the first ship it watches and the owner approves it, like a build draft ([builds](builds.md)).
-- **History**: ships listed per repository (what shipped, when, how long it took, what failed), so a session's PR history includes
+- **History**: ships listed per repository (what shipped, when, how long it took, what failed), so a worker's PR history includes
   whether each merge reached production.

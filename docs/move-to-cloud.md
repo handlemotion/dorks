@@ -1,20 +1,20 @@
 # Move to cloud
 
-A Mac's stored workspace (sessions, builds, automations and settings in its own database) moves into a Dorks Cloud organization
-through the Worker's import API: an exporter opens an import, uploads a manifest, every session's events and every chat image, and
+A Mac's stored workspace (workers, builds, automations and settings in its own database) moves into a Dorks Cloud organization
+through the Worker's import API: an exporter opens an import, uploads a manifest, every worker's events and every chat image, and
 commits. The format is shared (`packages/shared/src/cloudExport.ts`), so the Worker validates exactly what an exporter builds.
 
 No exporter ships in this repository: the Mac app's companion serves no `/api/cloud/move` or `/api/cloud/export`, though
 `@dorks/client` still has `cloudMove` and `cloudStartMove` for them.
 
-What moves: sessions with their transcripts and images, **builds** (definition and variables; the image is rebuilt in the cloud for a
-build the owner had approved), automations (on their builds), MCP servers, skills, shared variables and settings. A **local** session
+What moves: workers with their transcripts and images, **builds** (definition and variables; the image is rebuilt in the cloud for a
+build the owner had approved), automations (on their builds), MCP servers, skills, shared variables and settings. A **local** worker
 moves without its worktree: in the cloud its next message starts a sandbox from the pushed branch, so work that was never committed
 and pushed stays on the Mac.
 
 ## The format (`packages/shared/src/cloudExport.ts`)
 
-The [shared schemas](../packages/shared/src/cloudExport.ts) define the export. Session events must cover the entire sequence without gaps. Images are uploaded separately and required at commit.
+The [shared schemas](../packages/shared/src/cloudExport.ts) define the export. Worker events must cover the entire sequence without gaps. Images are uploaded separately and required at commit.
 
 Sealed values are bound to their organization, import, and secret name or purpose. The private key remains on the Worker and can be dropped after commit.
 
@@ -30,6 +30,6 @@ non-member `404`), on any plan. Errors are `{code, message}`.
 | `PUT …/imports/:id/sessions/:sessionId/events` | `exportEventsPart`: `{events}` (≤ `maxPartBytes`, ≤ 5000) | `200 {expectedSeq}`. Seqs already stored are skipped; a gap is `409 {code: "conflict", expectedSeq}` and the exporter resumes there. A part over `maxPartBytes`: `413` |
 | `PUT …/imports/:id/images/:imageId` | `exportImageData`: `{mime, data}` (base64), for an image the manifest lists | `200`; served afterwards at the org's image URL under the same id |
 | `GET …/imports/:id` | | `{status: "open" \| "committed", sessions: {<id>: {nextSeq}}}` |
-| `POST …/imports/:id/commit` | `{}` | `200 importCommitted`: `{runtime: "cloud", kind: "takeover" \| "copy", sessions, events, builds, automations, mcpServers, skills, variables, images, skipped: [{what, name, why}], reenter, macRemoved}`, after it checked every session has `count` events, opened the secrets and wrote the org (D1 rows, s2 `events` streams in seq order, org secrets, builds with their variables re-sealed and approved images rebuilt, automations with fresh schedules). Names the org already has (variables, MCP servers, skills) stay and come back in `skipped`. A team taken over loses its Mac (`macRemoved: true`); the personal workspace keeps it, and a copy leaves the Mac where it is. `GET /v1/orgs` then lists the org with `runtime: "cloud"` and the app runs it on the Worker. `409 {missing: [{sessionId, nextSeq}], missingImages}` if events or images are missing. Idempotent in effect: a commit retried after a lost answer finds the import `committed` (`GET`) |
+| `POST …/imports/:id/commit` | `{}` | `200 importCommitted`: `{runtime: "cloud", kind: "takeover" \| "copy", sessions, events, builds, automations, mcpServers, skills, variables, images, skipped: [{what, name, why}], reenter, macRemoved}`, after it checked every worker has `count` events, opened the secrets and wrote the org (D1 rows, s2 `events` streams in seq order, org secrets, builds with their variables re-sealed and approved images rebuilt, automations with fresh schedules). Names the org already has (variables, MCP servers, skills) stay and come back in `skipped`. A team taken over loses its Mac (`macRemoved: true`); the personal workspace keeps it, and a copy leaves the Mac where it is. `GET /v1/orgs` then lists the org with `runtime: "cloud"` and the app runs it on the Worker. `409 {missing: [{sessionId, nextSeq}], missingImages}` if events or images are missing. Idempotent in effect: a commit retried after a lost answer finds the import `committed` (`GET`) |
 
 An import that is never committed changes nothing and expires (`expiresAt`).

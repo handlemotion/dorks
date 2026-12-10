@@ -135,7 +135,7 @@ export async function telemetryOp(env: RuntimeEnv, s: { id: string; org_id: stri
   const environments = [boxEnvironment(s.id)];
   if (typeof runId === "string") {
     const run = await env.DB.prepare("select id from candidate_verifications where id = ? and session_id = ?").bind(runId, s.id).first<{ id: string }>();
-    if (!run) throw new TelemetryError(400, "invalid", "No such verification in this session");
+    if (!run) throw new TelemetryError(400, "invalid", "No such verification in this worker");
     environments[0] = verificationEnvironment(s.id, run.id);
   }
   const route = typeof args.route === "string" && args.route ? `transaction:${quoted(args.route)}` : "";

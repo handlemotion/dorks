@@ -272,7 +272,7 @@ export class Workspace {
     const primary = this.o.primary();
     const work = real(this.o.workDir);
     const dir = primary ? real(primary) : null;
-    if (!work || !dir || !isRepo(dir) || (dir !== work && !dir.startsWith(work + sep))) throw new WorkspaceError("not_found", "The session has no repository yet.");
+    if (!work || !dir || !isRepo(dir) || (dir !== work && !dir.startsWith(work + sep))) throw new WorkspaceError("not_found", "The worker has no repository yet.");
     return { dir, root: relative(work, dir) || "." };
   }
 

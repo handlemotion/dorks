@@ -211,7 +211,7 @@ export const exportFile = exportManifest.extend({ events: z.record(z.string(), z
     const dense = evs.length === s.events.count && evs.every((e, i) => e.seq === i + 1) && (evs.at(-1)?.seq ?? 0) === s.events.lastSeq;
     if (!dense) ctx.addIssue({ code: "custom", path: ["events", s.id], message: `expected ${s.events.count} events numbered 1..${s.events.lastSeq}` });
   }
-  for (const k of Object.keys(f.events)) if (!f.sessions.some((s) => s.id === k)) ctx.addIssue({ code: "custom", path: ["events", k], message: "no such session" });
+  for (const k of Object.keys(f.events)) if (!f.sessions.some((s) => s.id === k)) ctx.addIssue({ code: "custom", path: ["events", k], message: "no such worker" });
   for (const i of f.images) if (!(i.id in f.imageData)) ctx.addIssue({ code: "custom", path: ["imageData", i.id], message: "missing image bytes" });
 });
 export type ExportFile = z.infer<typeof exportFile>;

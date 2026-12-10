@@ -17,7 +17,7 @@ export interface ModeSpec {
 
 export const MODES: Record<DorkMode, ModeSpec> = {
   code: { label: "Code", description: "Work in a repository and open pull requests", needsRepo: true, crewRole: null },
-  nerd: { label: "Nerd", description: "Plan a goal and run sessions to reach it", needsRepo: false, crewRole: "coordinator" },
+  nerd: { label: "Nerd", description: "Plan a goal and run workers to reach it", needsRepo: false, crewRole: "coordinator" },
 };
 
 export const isDorkMode = (v: unknown): v is DorkMode => typeof v === "string" && (DORK_MODES as readonly string[]).includes(v);

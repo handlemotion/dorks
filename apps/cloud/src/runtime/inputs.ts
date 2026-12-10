@@ -204,7 +204,7 @@ export async function waitInput(env: RuntimeEnv, s: SessionRow, requestId: unkno
   const deadline = Date.now() + budget;
   for (;;) {
     const r = await current(env, await row(env, requestId));
-    if (!r || r.session_id !== s.id) throw new InputError("not_found", "There is no such request for this session.");
+    if (!r || r.session_id !== s.id) throw new InputError("not_found", "There is no such request for this worker.");
     if (r.status !== "pending" || Date.now() >= deadline) return resultOf(env, r);
     await sleep(500);
   }

@@ -3,13 +3,13 @@ title: "Production data in Verification"
 description: "How Verification gets a copy of your production database, and how it keeps your users' data out of it."
 ---
 
-Verification tests each change against your production's **shape** (real tables, row counts and query plans) without its **people**. Sessions get a masked copy of production; nobody, agents included, ever sees a real name, email or credential from it.
+Verification tests each change against your production's **shape** (real tables, row counts and query plans) without its **people**. Workers get a masked copy of production; nobody, agents included, ever sees a real name, email or credential from it.
 
-Dorks Teams only. Production belongs to a build: each build (each app) has its own production database, set on the build's page under **Verification › Production database**, or by a setup session that finds your database and asks for it. **Settings › Verification** chooses where the copies are kept, for the whole team.
+Dorks Teams only. Production belongs to a build: each build (each app) has its own production database, set on the build's page under **Verification › Production database**, or by a setup worker that finds your database and asks for it. **Settings › Verification** chooses where the copies are kept, for the whole team.
 
 ## Where production can be
 
-Production can be any Postgres: Neon, Supabase, Amazon RDS, PlanetScale Postgres, a server of your own. MySQL (including PlanetScale's MySQL) isn't supported yet; sessions on a MySQL app seed realistic made-up data instead.
+Production can be any Postgres: Neon, Supabase, Amazon RDS, PlanetScale Postgres, a server of your own. MySQL (including PlanetScale's MySQL) isn't supported yet; workers on a MySQL app seed realistic made-up data instead.
 
 There are two ways to keep the copies (Settings › Verification):
 
@@ -20,7 +20,7 @@ There are two ways to keep the copies (Settings › Verification):
 
 You give Dorks a connection string for a **read-only** database user, once per build:
 
-- In a secure form (on the build's page, or the card a setup session on that build shows). The value goes straight to Dorks' server, sealed with a key of your team's own. It's never shown again, never sent to a session, and no agent sees it, including the one that asked for it.
+- In a secure form (on the build's page, or the card a setup worker on that build shows). The value goes straight to Dorks' server, sealed with a key of your team's own. It's never shown again, never sent to a worker, and no agent sees it, including the one that asked for it.
 - Dorks only reads with it: once when you set it, again when you click **Copy again**, and once a night if the nightly refresh is on.
 - After each read, the copy's link to production (the connection and its password) is deleted.
 
@@ -54,7 +54,7 @@ You review and change each build's rules under **Masking** on its page; saving c
 
 ## Checked, or not used
 
-A copy fails, and sessions keep the copy they had, when:
+A copy fails, and workers keep the copy they had, when:
 
 - a column that may hold personal data has no reviewed rule, or
 - after masking, any masked value isn't one its mask wrote, or a kept text or JSON column still holds an email address.
@@ -64,9 +64,9 @@ Masking by column can't see everything: names in free text, JSON or files can sl
 ## Who can reach the copy
 
 - **Your team only.** Hosted, each team has a database project of its own, with one masked copy per build in it; nothing is shared with another team.
-- **Each session uses its build's copy.** Each session gets its own branch of the masked copy, with a database login that works on that branch only. The branch is deleted when the session ends.
-- **Nobody connects to the masked copy itself.** Sessions only get branches of it.
-- Sessions send only `GET` and `HEAD` requests in their load tests unless you allow writes, since your app's email, payments and webhooks are real even when the data isn't.
+- **Each worker uses its build's copy.** Each worker gets its own branch of the masked copy, with a database login that works on that branch only. The branch is deleted when the worker ends.
+- **Nobody connects to the masked copy itself.** Workers only get branches of it.
+- Workers send only `GET` and `HEAD` requests in their load tests unless you allow writes, since your app's email, payments and webhooks are real even when the data isn't.
 
 ## Deleting it
 
@@ -76,4 +76,4 @@ Masking by column can't see everything: names in free text, JSON or files can sl
 
 ## Limits
 
-Hosted data comes with Dorks Teams' monthly allowance: 2 GB and 20 compute hours. Past a limit, sessions test without the copy until the 1st of next month (UTC); nothing is billed extra. With your own Neon, data isn't limited by Dorks.
+Hosted data comes with Dorks Teams' monthly allowance: 2 GB and 20 compute hours. Past a limit, workers test without the copy until the 1st of next month (UTC); nothing is billed extra. With your own Neon, data isn't limited by Dorks.

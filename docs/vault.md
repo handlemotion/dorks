@@ -5,9 +5,9 @@ never read them. Every use needs a person's Allow in the chat.
 
 ## Two levels
 
-- **Team vault** (`shared`): every member sees the item (its title and kind, never its value), and an agent in any member's session
+- **Team vault** (`shared`): every member sees the item (its title and kind, never its value), and an agent in any member's worker
   can ask to use it. Any member can add one. Changing or deleting one is for its creator or an owner or admin of the org.
-- **My vault** (`personal`): only its owner sees the item. Only the owner's own sessions can ask for it, and only the owner can allow it.
+- **My vault** (`personal`): only its owner sees the item. Only the owner's own workers can ask for it, and only the owner can allow it.
 
 ## Kinds
 
@@ -31,13 +31,13 @@ an empty field keeps the old value.
 
 ## Agents ([dorks MCP server](../infra/bridge/src/mcp.ts), bridge op `vault`)
 
-- `vault_list`: names, titles, kinds, scopes, sites and references, with no prompt. The session sees the team vault and the personal
+- `vault_list`: names, titles, kinds, scopes, sites and references, with no prompt. The worker sees the team vault and the personal
   vault of the member who started it.
-- `vault_use {items, reason}`: an Allow / Deny card. Allow copies the items' values into the session's secure inputs
-  (`runtime_input_values`, sealed per session). From there they work exactly like a value the owner typed
+- `vault_use {items, reason}`: an Allow / Deny card. Allow copies the items' values into the worker's secure inputs
+  (`runtime_input_values`, sealed per worker). From there they work exactly like a value the owner typed
   ([secure inputs](secure-inputs.md)): filled in by the PreToolUse hook, scrubbed from output, never in the model's context. Claude
   Code agents only.
-- `vault_save {title, kind, scope?, fields: {key: input name}}`: saves values the session already holds under their input names. The
+- `vault_save {title, kind, scope?, fields: {key: input name}}`: saves values the worker already holds under their input names. The
   agent never sees them. Only what a person typed into a secure input can be saved: a value that came from the vault (so a personal
   item cannot be moved to the team vault) and a one-time code are refused, when asked and again on Allow. The card shows which value
   fills each field. A name already used in that vault replaces that item, and the card then says **replace** with the item's current
@@ -46,10 +46,10 @@ an empty field keeps the old value.
 - `vault_wait {requestId}`.
 
 Nothing is ever allowed for later: each use, save and delete gets its own card. A card expires after 30 minutes. One request waits at a
-time per session. An Allow keeps the request pending until what it allowed has run, then publishes the outcome; one that never
+time per worker. An Allow keeps the request pending until what it allowed has run, then publishes the outcome; one that never
 finishes (the Worker died) fails after a minute.
 
-**Who answers:** the member who started the session, or an owner or admin of the org. A card naming a personal item can be answered
+**Who answers:** the member who started the worker, or an owner or admin of the org. A card naming a personal item can be answered
 only by that item's owner. A save over, or a delete of, a shared item needs its creator or an owner or admin.
 
 ## Secure inputs save to the vault
@@ -70,14 +70,14 @@ key-encryption key (`ORG_SECRETS_KEK`), as it does for org secrets, so the vault
 Worker. The KEK has one version: rotating it is not supported yet (every org secret, secure input and vault item would need
 re-sealing).
 
-A session's transcript is visible to the team, so a `vault_list` there shows the starter's personal item titles (never values).
+A worker's transcript is visible to the team, so a `vault_list` there shows the starter's personal item titles (never values).
 
 ## Hardening
 
 - **Revocation:** deleting an item, changing its values, replacing it with a save, or its owner leaving the team deletes every
-  session copy an allowed use made. The bridge treats the backend's values as the whole set and re-reads them at most 30 seconds
+  worker copy an allowed use made. The bridge treats the backend's values as the whole set and re-reads them at most 30 seconds
   before a tool uses one, so a revoked value stops working within that; its forms stay masked in output.
-- **Members who leave:** their personal items are deleted (`afterRemoveMember`), and until then no session or check reaches them
+- **Members who leave:** their personal items are deleted (`afterRemoveMember`), and until then no worker or check reaches them
   (`personalOwner`, `performUse`).
 - **Where values go:** a secret reference is filled into commands and files only. It is refused in tools whose input goes to a model or
   a person (subagents, web search and fetch, to-dos, plans, questions).

@@ -218,7 +218,7 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
     Effect.gen(function* () {
       const sandbox = yield* get(id);
       if (!sandbox || isGone(sandbox)) return yield* Effect.fail(notFound());
-      if (onlyIfRunning && (!READY.has(sandbox.state) || stopping(sandbox))) return yield* new BoatError("boat: sandbox is offline; wake the session to resume it");
+      if (onlyIfRunning && (!READY.has(sandbox.state) || stopping(sandbox))) return yield* new BoatError("boat: sandbox is offline; wake the worker to resume it");
       if (stopping(sandbox) || stopped(sandbox.state) || sandbox.state === "error") yield* resume(id);
       else if (sandbox.ttlSeconds === null) {
         const path = yield* sandboxPath(id);

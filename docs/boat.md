@@ -1,13 +1,13 @@
 # Boat sandboxes
 
-[Boat](https://boat.dev) is the sandbox provider for cloud sessions. The Dorks Cloud Worker runs every session
-([architecture](architecture.md)); for a cloud session it creates one Boat sandbox and the bridge in it talks to s2 and the Worker
-over HTTPS. A local session's box is on the owner's Mac instead ([local sessions](local-dorks.md)) and involves no Boat account. The Boat
+[Boat](https://boat.dev) is the sandbox provider for cloud workers. The Dorks Cloud Worker runs every worker
+([architecture](architecture.md)); for a cloud worker it creates one Boat sandbox and the bridge in it talks to s2 and the Worker
+over HTTPS. A local worker's box is on the owner's Mac instead ([local workers](local-dorks.md)) and involves no Boat account. The Boat
 driver is `packages/core/src/boat.ts`, which `apps/cloud` imports from the workspace.
 
 ## Whose Boat account
 
-Cloud sessions use the workspace's own Boat account. An owner or admin connects it with **Sign in with Boat** (Boat OAuth,
+Cloud workers use the workspace's own Boat account. An owner or admin connects it with **Sign in with Boat** (Boat OAuth,
 `apps/cloud/src/runtime/boatAuth.ts`), or pastes a [Boat API key](https://docs.boat.dev/api-keys/scopes) and can select
 an organization wallet. The Worker refreshes the OAuth token once per org at a time and uses a pasted key as a fallback.
 Disconnecting revokes the OAuth grant at Boat. The retired Dorks Cloud credit account is used for cleanup of its existing boxes.
@@ -15,7 +15,7 @@ Disconnecting revokes the OAuth grant at Boat. The retired Dorks Cloud credit ac
 ## Cost
 
 Boat's `default` machine is 4 vCPU and 8 GB RAM at $0.036/hour, billed per second while running. A stopped sandbox costs no machine
-time and keeps its disk for at least 14 days. A session's box sleeps after 5 idle minutes (the Worker's `RUNTIME_SLEEP_MS`). Each
+time and keeps its disk for at least 14 days. A worker's box sleeps after 5 idle minutes (the Worker's `RUNTIME_SLEEP_MS`). Each
 [build](builds.md) image is one saved snapshot in the account: Boat includes 10 per $20 of plan and bills each one above that daily; a
 free trial cannot save snapshots. Prices and limits change: [Boat pricing](https://docs.boat.dev/pricing).
 
@@ -30,28 +30,28 @@ A team's sandboxes are created `from` that code in the team's own account, so th
 `baseSnapshotId` (a name or a `bsh_` code) overrides it; how to build one by hand is in the
 [snapshot README](../infra/snapshot/README.md#building-one-by-hand).
 
-A box runs the bridge its image holds. A new bridge reaches cloud sessions with the next base snapshot; local sessions run the bridge
+A box runs the bridge its image holds. A new bridge reaches cloud workers with the next base snapshot; local workers run the bridge
 bundled in the Mac app.
 
 ## Builds
 
 A [build](builds.md) is a named machine setup layered on the base snapshot: its own saved snapshot (`dorks-b-…`), made by running the
-build's setup in a sandbox created `from` the base, at the build's size (`small`, `default`, `large`, `xlarge`). Sessions on a build
+build's setup in a sandbox created `from` the base, at the build's size (`small`, `default`, `large`, `xlarge`). Workers on a build
 start from its image at its size.
 
 ## Signing in an agent
 
 Boat boxes use `noEnv: true` to withhold account secrets. Each agent's sign-in is an org secret the Worker hands only to the
-session's bridge, in `configure`
-(`apps/cloud/src/runtime/bridge.ts`); a local session gets none of them and uses the Mac's own CLI logins.
+worker's bridge, in `configure`
+(`apps/cloud/src/runtime/bridge.ts`); a local worker gets none of them and uses the Mac's own CLI logins.
 
 **Team and personal subscriptions** (`apps/cloud/src/runtime/agentAccounts.ts`). A personal workspace's sign-ins are its owner's own. A
 team holds shared subscriptions for Claude Code and Codex, connected by an owner or admin as the team's org secrets. Each member also
 has their own, which are their personal workspace's sign-ins, for every agent; Settings › Connections in a team signs them in and out
 with the same routes plus `?account=personal`, and runs the sign-in's sandbox on the team's Boat. For Claude Code and Codex each member
-picks which one their sessions use (`PUT /api/agent-accounts`; unset: the team's when it has one, else their own). Antigravity's Google
-sign-in and Devin's login are always the member's own. A session keeps the member it runs for (`runtime_sessions.account_user_id`: its
-starter, or the starter of the session that started it; none for an automation's, which uses the team's), and `configure` reads each
+picks which one their workers use (`PUT /api/agent-accounts`; unset: the team's when it has one, else their own). Antigravity's Google
+sign-in and Devin's login are always the member's own. A worker keeps the member it runs for (`runtime_sessions.account_user_id`: its
+starter, or the starter of the worker that started it; none for an automation's, which uses the team's), and `configure` reads each
 sign-in from the team or from that member's personal workspace, never falling back from one to the other. A member who leaves the team
 gets the team's again.
 
@@ -62,13 +62,13 @@ gets the team's again.
   which the person's browser cannot reach. In the Mac app the companion listens on that port on the Mac while the sign-in waits and hands
   the address the browser lands on to the Worker itself (`apps/server/src/services/signInCatcher.ts`); from a browser elsewhere the person
   pastes it. The Worker relays it to the sandbox. The Worker keeps the saved sign-in (`CODEX_AUTH_JSON`)
-  and lists the plan's models. A session never gets the refresh token: `configure` carries a current access token (`codexAuth`), which
+  and lists the plan's models. A worker never gets the refresh token: `configure` carries a current access token (`codexAuth`), which
   the bridge gives Codex with `chatgptAuthTokens`, in memory only; when Codex reports it refused, the bridge's `codex_token` op gets a
   fresh one, refreshed by the Worker one org at a time.
 - **Antigravity (Gemini)**: **Sign in with Google** runs agy's own sign-in (`agy acp`'s `authenticate`) the same way, in a sandbox, with the
   same localhost redirect (`apps/cloud/src/runtime/antigravity.ts`); the token file is saved as `ANTIGRAVITY_OAUTH_TOKEN`. A Google sign-in is one
   person's entitlement, which Antigravity's terms (clause 6) do not let anyone share or pool: it is saved only in that person's personal
-  workspace, reaches only the Antigravity sessions they start (in any workspace, never another agent's environment) and is read only by
+  workspace, reaches only the Antigravity workers they start (in any workspace, never another agent's environment) and is read only by
   the unmodified `agy`. Dorks never calls Google with it. A team's `GEMINI_API_KEY` variable serves members without a sign-in. The bridge drives `agy` over its Agent
   Client Protocol server (`agy acp`, as an editor does; [infra/bridge/src/antigravity.ts](../infra/bridge/src/antigravity.ts)); the title
   uses its headless `agy -p`.
@@ -84,15 +84,15 @@ The Worker's lifecycle (`apps/cloud/src/runtime/lifecycle.ts`, on the reducer in
 Queue consumer runs with the driver (`apps/cloud/src/runtime/jobs.ts`):
 
 - **Create** uses the build image or base snapshot as `from`, the build's machine type, and the bridge's environment
-  (`apps/cloud/src/runtime/boxEnv.ts`). An idempotency key and a label scoped to the org, session, and operation generation let a
+  (`apps/cloud/src/runtime/boxEnv.ts`). An idempotency key and a label scoped to the org, worker, and operation generation let a
   retried job find the same sandbox. The Worker records its ID as soon as Boat allocates it, before starting the bridge.
 - **Pause** uses Boat's normal stop so the disk is saved. **Resume** uses the same sandbox ID and needs no base image. A wake can
   supersede an in-flight stop so Boat can hand the machine back without a cold start. The driver honors Boat's retry delay and
   uses the command endpoint's readiness wait to start the bridge under `flock -n /tmp/dorks-bridge.lock`. A box handed back warm
   still runs its old bridge, so that start exits at once and the old bridge may never reconnect: after each resume the Worker queues
-  a `fetch_configure`, which the bridge answers with `ready`. Without it the session stays waking until its watchdog pauses it.
+  a `fetch_configure`, which the bridge answers with `ready`. Without it the worker stays waking until its watchdog pauses it.
 - **Auto-stop** gives Boat a 30-minute deadline on create and resume. While an agent is working, its authenticated bridge heartbeat
-  extends that deadline every five minutes. Idle sessions normally pause after five minutes. If Dorks loses contact or cannot renew
+  extends that deadline every five minutes. Idle workers normally pause after five minutes. If Dorks loses contact or cannot renew
   for the rest of the deadline, Boat can stop the box even if the agent was still working.
 - **Recovery** keeps the recorded sandbox when bridge startup fails or a wake times out, so a retry can recover the same workspace
   and agent files. If Boat confirms the sandbox is missing or its disk expired, the Worker can provision a replacement. The
@@ -109,7 +109,7 @@ Boat API reference: [create](https://docs.boat.dev/api/reference/sandboxes/creat
 ## Hosted ports
 
 When its dev server is up, the agent calls the `preview_show` MCP tool (`infra/bridge/src/mcp.ts`). The bridge sends `show_preview`, and
-the Worker hosts the port with Boat's `POST /sandboxes/{id}/host` (`public: true`) and keeps the URL for the session's current box
+the Worker hosts the port with Boat's `POST /sandboxes/{id}/host` (`public: true`) and keeps the URL for the worker's current box
 (`apps/cloud/src/runtime/previews.ts`). Boat answers `https://<sandbox subdomain>-<port>.on.boat.dev`; Chat details' Artifacts shows it
 as a running preview. See [hosting](https://docs.boat.dev/hosting).
 

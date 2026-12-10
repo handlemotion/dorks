@@ -91,12 +91,12 @@ export class CandidateVerification {
   }
 
   async shutdown() {
-    await this.run?.abort("The agent session ended.", true).catch(() => {});
+    await this.run?.abort("The agent worker ended.", true).catch(() => {});
     this.run = undefined;
   }
 
   private active(runId: string) {
-    if (this.busy || this.run?.id !== runId) throw new PlanError("No matching active verification in this agent session.");
+    if (this.busy || this.run?.id !== runId) throw new PlanError("No matching active verification in this agent worker.");
     return this.run;
   }
 }

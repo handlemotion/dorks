@@ -75,7 +75,7 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         "File",
         true,
         &[
-            &page("new-session", "New Session", Some("CmdOrCtrl+N"))?,
+            &page("new-session", "New Worker", Some("CmdOrCtrl+N"))?,
             &page("new-nerd", "New Nerd", Some("CmdOrCtrl+Shift+N"))?,
             &separator()?,
             &PredefinedMenuItem::close_window(app, Some("Close Window"))?,

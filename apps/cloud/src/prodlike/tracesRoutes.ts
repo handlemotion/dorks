@@ -44,7 +44,7 @@ tracesRoutes.put("/v1/orgs/:orgId/api/prodlike/settings", session, member, async
 
 tracesRoutes.get("/v1/orgs/:orgId/api/dorks/:id/prodlike-run", session, member, async (c) => {
   const s = await getSession(renv(c), c.req.param("id")!);
-  if (!s || s.org_id !== c.req.param("orgId") || s.deleting) return fail(404, "not_found", "No such session");
+  if (!s || s.org_id !== c.req.param("orgId") || s.deleting) return fail(404, "not_found", "No such worker");
   if (!(await prodlikeAllowed(renv(c), s.org_id))) return c.json({ run: null });
   return c.json({ run: await candidateVerificationOp(renv(c), s, { action: "get" }) });
 });

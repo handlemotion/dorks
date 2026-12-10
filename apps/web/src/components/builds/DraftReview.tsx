@@ -42,7 +42,7 @@ function DraftNote({ build, draft }: { build: BuildView; draft: DraftView }) {
           <span>
             From{' '}
             <Link to="/dorks" search={{ dork: draft.dorkId }} className="underline underline-offset-4">
-              {draft.dorkTitle || 'a session'}
+              {draft.dorkTitle || 'a worker'}
             </Link>{' '}
             <span className="text-muted-foreground">· {ago(draft.updatedAt)}</span>
           </span>
