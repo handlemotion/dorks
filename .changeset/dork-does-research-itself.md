@@ -1,4 +1,5 @@
 ---
+"@dorks/desktop": patch
 "@dorks/shared": patch
 ---
 
