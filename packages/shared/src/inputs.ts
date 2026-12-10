@@ -44,3 +44,47 @@ export type InputLink = z.infer<typeof inputLink>;
 /** `{{secret:NAME}}` anywhere in a tool's input. */
 export const SECRET_REF = /\{\{secret:([A-Za-z][A-Za-z0-9_]{0,63})\}\}/g;
 export const secretRef = (name: string) => `{{secret:${name}}}`;
+
+// ---- hiding values in output (docs/secure-inputs.md): the bridge scrubs tool output and the transcript; a pi dork's brain its fetches.
+
+/** Shorter values would shred ordinary output; a 4-digit code is the shortest worth hiding. */
+const MIN_SCRUB = 4;
+const base64 = (s: string) => {
+  let bin = "";
+  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b);
+  return btoa(bin);
+};
+
+/** The forms a value commonly takes in output: as typed, base64 (a Basic auth header), base64url, URL-encoded, JSON-escaped. */
+export function secretVariants(value: string): string[] {
+  const b64 = base64(value);
+  const all = [value, b64, b64.replace(/=+$/, ""), b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), encodeURIComponent(value), JSON.stringify(value).slice(1, -1)];
+  return [...new Set(all)].filter((v) => v.length >= MIN_SCRUB);
+}
+
+/**
+ * Every form to hide for a set of values, longest first (so a value containing another is masked whole): each value's variants, plus
+ * what values become together. A login's `<item>_username` and `<item>_password` make a Basic auth header (base64 of
+ * "user:password"), and a card number shows up with or without its spaces and dashes.
+ */
+export function secretMasks(values: ReadonlyMap<string, string>): string[] {
+  const out = new Set<string>();
+  for (const [name, v] of values) {
+    for (const m of secretVariants(v)) out.add(m);
+    if (/^[\d -]{12,}$/.test(v)) {
+      const digits = v.replace(/\D/g, "");
+      for (const m of [digits, digits.replace(/(\d{4})(?=\d)/g, "$1 "), digits.replace(/(\d{4})(?=\d)/g, "$1-")]) for (const x of secretVariants(m)) out.add(x);
+    }
+    const user = /^(.+)_username$/.exec(name);
+    const password = user ? values.get(`${user[1]}_password`) : undefined;
+    if (password) for (const m of secretVariants(`${v}:${password}`)) out.add(m);
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** `text` with every mask (secretMasks) replaced by [redacted]. */
+export function scrubSecrets(text: string, masks: readonly string[]): string {
+  let out = text;
+  for (const m of masks) if (out.includes(m)) out = out.split(m).join("[redacted]");
+  return out;
+}

@@ -36,7 +36,7 @@ an empty field keeps the old value.
 - `vault_use {items, reason}`: an Allow / Deny card. Allow copies the items' values into the worker's secure inputs
   (`runtime_input_values`, sealed per worker). From there they work exactly like a value the owner typed
   ([secure inputs](secure-inputs.md)): filled in by the PreToolUse hook, scrubbed from output, never in the model's context. Claude
-  Code agents only.
+  Code, Codex and OpenCode workers, and dorks (below); Antigravity and Devin are refused.
 - `vault_save {title, kind, scope?, fields: {key: input name}}`: saves values the worker already holds under their input names. The
   agent never sees them. Only what a person typed into a secure input can be saved: a value that came from the vault (so a personal
   item cannot be moved to the team vault) and a one-time code are refused, when asked and again on Allow. The card shows which value
@@ -51,6 +51,22 @@ finishes (the Worker died) fails after a minute.
 
 **Who answers:** the member who started the worker, or an owner or admin of the org. A card naming a personal item can be answered
 only by that item's owner. A save over, or a delete of, a shared item needs its creator or an owner or admin.
+
+## Agents without hooks
+
+- **Codex and OpenCode** have no PreToolUse hook, so their own shell never fills a reference in. Their dorks MCP server lists one more
+  tool, `secret_run {command, cwd?, timeoutSeconds?}` (listed for those agents only, from the bridge's `crew.role` answer). The bridge
+  (`secret.run` in [inputs.ts](../infra/bridge/src/inputs.ts)) runs the command in bash as the agent's user, in its working directory
+  and environment, with each reference turned into a `${DORKS_SECRET_NAME}` variable whose value sits in the child's environment only,
+  never on its command line. stdout and stderr are collected apart, scrubbed like any tool output, and the end of each is returned.
+  Codex runs it without asking again (`approval_mode = "approve"`): the person already allowed the use on its card.
+- **Dorks** (pi, [brainTools.ts](../apps/cloud/src/runtime/brainTools.ts)) get `vault_list`, `vault_use` and `vault_wait` as functions
+  of their codemode scripts, with the same card. An allowed value is used only in `secret_fetch {url, method?, headers?, body?}`: the
+  brain (not the script) fills the references into an HTTPS request, does not follow redirects, and returns the answer with every
+  value the dork holds as `[redacted]`. A call asks once: a rerun after an eviction waits on the card it already showed.
+
+What a command or request does with a value is still up to it (see below): a Codex command can write a value to a file its own shell
+then reads back unscrubbed. The transcript is scrubbed either way.
 
 ## Secure inputs save to the vault
 

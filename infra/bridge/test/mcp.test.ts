@@ -123,6 +123,22 @@ describe("MCP tools", () => {
     expect(shown.roles).toBeUndefined();
   });
 
+  it("lists secret_run only for agents without Claude Code's hooks, and forwards it to the bridge", async () => {
+    const claude = await fakeBridge({ "crew.role": () => ({ role: null, provider: "claude" }) });
+    expect(await listed(new McpServer(claude.env))).not.toContain("secret_run");
+    expect(text(await call(new McpServer(claude.env), "secret_run", { command: "true" }))).toBe('Unknown tool "secret_run".');
+    const sent: unknown[] = [];
+    const codex = await fakeBridge({
+      "crew.role": () => ({ role: null, provider: "codex" }),
+      "secret.run": (p) => (sent.push(p), { exitCode: 0, timedOut: false, stdout: "ok [redacted]", stderr: "", truncated: false }),
+    });
+    const s = new McpServer(codex.env);
+    expect(await listed(s)).toContain("secret_run");
+    const command = 'curl -H "Authorization: Bearer {{secret:stripe_key}}" https://api.stripe.com/v1/charges';
+    expect(text(await call(s, "secret_run", { command }))).toBe("Exit code 0.\nstdout:\nok [redacted]");
+    expect(sent).toEqual([{ command, timeoutMs: 120_000 }]);
+  });
+
   it("card_show stores nothing, says what a tap sends back, and refuses a malformed card", async () => {
     const b = await fakeBridge({ "crew.role": () => ({ role: "coordinator" }) });
     const s = new McpServer(b.env);

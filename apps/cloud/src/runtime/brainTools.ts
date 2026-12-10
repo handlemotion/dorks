@@ -13,6 +13,12 @@
  * - Artifacts: `artifact_save` keeps a document or a table, which the thread shows as a card (brainArtifacts.ts).
  * - Workers: `dork_create`, `dork_list`, `dork_send`. A worker is for a change to a repository that ends in a PR, nothing less.
  * - PR facts: `pr_status`, a PR as GitHub says it is now (crew.ts, prLive.ts): the only source the dork states PR facts from.
+ * - The vault (docs/vault.md): `vault_list`, `vault_use` (the owner's Allow / Deny card, as for a box worker) and `vault_wait`; an
+ *   allowed value is used only in `secret_fetch`, an HTTPS request the host fills it into and scrubs it from the answer of, so the
+ *   value never reaches a script or the model.
+ * - A computer: `computer_task` hands a task that needs a real desktop to a worker on a box (each has one, the owner watches it in
+ *   the Computer tab). The brain has no desktop of its own: a box is already the computer, and starting one per question would
+ *   cost a sandbox anyway.
  *
  * Every function is `callers: ["tools"]`, so the model is offered `codemode` alone. The host (brain.ts, or the evals) supplies the
  * sources: the web's (live bindings or fixed pages, brainFixtures.ts), the repository reader, the crew, the artifact store, and the
@@ -21,12 +27,13 @@
 import { configure, type Extension, type PromptSection, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
-import { arr, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import { arr, int, map, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import type { Context } from "@earendil-works/chord/context";
 import type { WebFetchSource, WebFetchToolOptions } from "agents/webfetch";
 import { webFetchTool } from "agents/webfetch/pi";
 import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
+import { SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
 export type RepoReader = (repo: string, path: string) => Promise<{ status: number; json: unknown; limitedUntil?: number; timeout?: true }>;
@@ -54,6 +61,15 @@ export type BrainHost = {
    * title). Absent (the evals), the function is not offered. Built by the host, so this module stays free of @dorks/shared (pi-brain's evals load it).
    */
   linkCard?: (url: string, text?: string) => Promise<{ markdown: string; title?: string; unfurled: boolean; reason?: string }>;
+  /**
+   * The vault (vault.ts) for this dork: list, use (asks the owner on a card; `key` is the call's id, so a rerun asks no second time
+   * and waits on the first card) or wait. Resolves the vault's answer; absent in the evals.
+   */
+  vault?: (action: "list" | "use" | "wait", args: Record<string, unknown>, key: string) => Promise<unknown>;
+  /** The values this dork holds, by reference name (an allowed vault use made them): read for each secret_fetch, never kept. */
+  secrets?: () => Promise<Record<string, string>>;
+  /** secret_fetch's network (the Worker's fetch; tests pass their own). */
+  fetch?: typeof fetch;
   /** A research run is starting: the brain writes what the dork said so far (its ack), so the owner is not left waiting in silence. */
   onResearch?: () => void;
   sandbox: CodemodeSandboxBase;
@@ -200,6 +216,128 @@ function crewTools(host: BrainHost): ToolRegistration[] {
   ];
 }
 
+/** How much of an answer secret_fetch returns. */
+export const FETCH_WINDOW = 100_000;
+const TEXTUAL = /^(text\/|application\/(json|xml|x-www-form-urlencoded|[\w.+-]+\+(json|xml)))/i;
+
+/**
+ * The vault, and the one place its values are used: an HTTPS request. The references are filled in here (the host side of the
+ * script), the request goes out without following redirects (a header never travels to another host), and the answer comes back with
+ * every form of every value this dork holds replaced by [redacted].
+ */
+function vaultTools(host: BrainHost): ToolRegistration[] {
+  const vault = host.vault;
+  if (!vault) return [];
+  const list: ToolRegistration = {
+    name: "vault_list",
+    description:
+      "The team's vault items this dork may ask for (the team's shared ones and the owner's personal ones): name, title, kind, scope, site and the references each gives once allowed. Never a value.",
+    parameters: obj({ kind: opt(oneOf(["secret", "login", "card", "note"] as const)) }),
+    structuredOutputSchema: OBJECT,
+    replay: "safe",
+    execute: async (args, api) => {
+      const r = (await vault("list", {}, api.callId)) as { items?: Array<{ kind: string; refs: string[] }> };
+      const kind = (args as { kind?: string }).kind;
+      const items = (r.items ?? []).filter((i) => !kind || i.kind === kind).map((i) => ({ ...i, refs: i.refs.map(secretRef) }));
+      return result({ items });
+    },
+  };
+  const use: ToolRegistration = {
+    name: "vault_use",
+    description:
+      "Ask the owner to let you use vault items (by name, from vault_list): they get an Allow / Deny card; every use is asked. Waits up to 3 minutes; still pending, call vault_wait with its requestId. Once allowed, use the references it returns only in secret_fetch: you never see the values.",
+    parameters: obj({ items: arr(str(), { minItems: 1, maxItems: 8 }), reason: str({ description: "One short sentence the owner reads on the card" }) }),
+    structuredOutputSchema: OBJECT,
+    replay: "safe",
+    execute: async (args, api) => result(refsOf(await vault("use", args as Record<string, unknown>, api.callId))),
+  };
+  const wait: ToolRegistration = {
+    name: "vault_wait",
+    description: "Keep waiting (up to 3 more minutes) for the owner's answer on a vault_use card that was still pending.",
+    parameters: obj({ requestId: str() }),
+    structuredOutputSchema: OBJECT,
+    replay: "safe",
+    execute: async (args, api) => result(refsOf(await vault("wait", args as Record<string, unknown>, api.callId))),
+  };
+  const secretFetch: ToolRegistration = {
+    name: "secret_fetch",
+    description: `An HTTPS request that uses vault values: write their references (from vault_use) in the url, a header or the body, e.g. headers {Authorization: "Bearer {{secret:${"stripe_key"}}}"}. They are filled in outside your script, redirects are not followed (the answer says where it points), and every value comes back as [redacted]. Returns status, contentType and up to ${FETCH_WINDOW} characters of the body.`,
+    parameters: obj({
+      url: str(),
+      method: opt(oneOf(["GET", "POST", "PUT", "PATCH", "DELETE"] as const)),
+      headers: opt(map(str())),
+      body: opt(str()),
+    }),
+    structuredOutputSchema: OBJECT,
+    execute: async (args) => result(await sendWithSecrets(host, args as SecretRequest)),
+  };
+  return [list, use, wait, secretFetch];
+}
+
+/** A vault answer as the script reads it: the references as written in a request. */
+function refsOf(r: unknown) {
+  const v = (r ?? {}) as { refs?: string[]; status?: string };
+  const out = { ...v, ...(v.refs ? { refs: v.refs.map(secretRef) } : {}) };
+  return v.status === "allowed" ? { ...out, use: "only in secret_fetch" } : out;
+}
+
+type SecretRequest = { url: string; method?: string; headers?: Record<string, string>; body?: string };
+
+export async function sendWithSecrets(host: Pick<BrainHost, "secrets" | "fetch">, req: SecretRequest) {
+  const values = new Map(Object.entries((await host.secrets?.()) ?? {}));
+  const missing = new Set<string>();
+  const fill = (s: string) =>
+    s.replace(SECRET_REF, (m, n: string) => {
+      const v = values.get(n);
+      if (v === undefined) missing.add(n);
+      return v ?? m;
+    });
+  const url = fill(req.url);
+  const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k, fill(String(v))]));
+  const body = req.body === undefined ? undefined : fill(req.body);
+  if (missing.size) throw new Error(`No value for ${[...missing].map(secretRef).join(", ")}: ask the owner for it with vault_use first.`);
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new Error("url must be an absolute https:// URL");
+  }
+  if (target.protocol !== "https:") throw new Error("secret_fetch sends values over https only");
+  const masks = secretMasks(values);
+  const res = await (host.fetch ?? fetch)(target, { method: req.method ?? "GET", headers, body, redirect: "manual" });
+  const contentType = res.headers.get("content-type") ?? "";
+  const location = res.headers.get("location");
+  const raw = !contentType || TEXTUAL.test(contentType) ? scrubSecrets(await res.text(), masks) : null;
+  return {
+    status: res.status,
+    contentType,
+    ...(location ? { location: scrubSecrets(location, masks) } : {}),
+    ...(raw === null ? { body: "", note: `not text (${contentType}); not returned` } : { body: raw.slice(0, FETCH_WINDOW), ...(raw.length > FETCH_WINDOW ? { truncated: true } : {}) }),
+  };
+}
+
+/** What a worker started by computer_task is told, before the task itself. */
+export const COMPUTER_BRIEF =
+  "A computer task from your dork, not a code change: there is no repository and no pull request. Do it on your computer (its " +
+  "desktop and Chrome; the owner can watch it in the Computer tab). If it needs a login or a key, look in the vault (vault_list, " +
+  "vault_use). Show what you saw with screenshot_share, and finish with a short report of the result.";
+
+function computerTool(host: BrainHost): ToolRegistration {
+  return {
+    name: "computer_task",
+    description:
+      "Hand a task that needs a real computer (a desktop app, clicking through a site or a dashboard, a sign-in, a download) to a worker on a box: it does it on its desktop, which the owner can watch, and reports back as a message. Not for a page a fetch or the browser tool can read. Returns at once.",
+    parameters: obj({ title: str({ description: "A few words" }), task: str({ description: "What to do and what to report, self-contained" }) }),
+    structuredOutputSchema: OBJECT,
+    replay: "safe",
+    execute: async (args, api) => {
+      const { title, task } = args as { title: string; task: string };
+      if (!task.trim()) throw new Error("task is required");
+      return result({ ...((await host.crew("dork_create", { title, message: `${COMPUTER_BRIEF}\n\nTask: ${task.trim()}` }, api.callId)) as object), computer: true });
+    },
+  };
+}
+
 /** Waits for `p` at most `ms`; on time running out, runs `onTimeout` and resolves undefined. */
 async function within<T>(p: Promise<T>, ms: number, onTimeout: () => Promise<unknown>): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -297,9 +435,10 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
       return result({ goal, done: true, report: textOf(answer?.model?.[0] && "content" in answer.model[0] ? answer.model[0].content : undefined) });
     },
   };
-  own.push(research, artifact, ...(link ? [link] : []), ...crew);
+  const computer = computerTool(host);
+  own.push(research, artifact, ...(link ? [link] : []), ...crew, computer);
 
-  const tools = [...lookups, ...repoTools(host.repo), research, artifact, ...(link ? [link] : []), ...crew].map((t) => ({ ...t, callers: ["tools"] as const }));
+  const tools = [...lookups, ...repoTools(host.repo), research, artifact, ...(link ? [link] : []), ...crew, computer, ...vaultTools(host)].map((t) => ({ ...t, callers: ["tools"] as const }));
   return {
     extensions: [preamble, { name: "brain", tools }, createCodemodeExtension({ sandbox: host.sandbox, models: false })],
     names: tools.map((t) => t.name),

@@ -76,6 +76,8 @@ interface Tool {
   run: (args: Record<string, unknown>, sock: string) => Promise<string | Content[]>;
   /** Listed only for these crew roles (a tool whose result shows only in a dork's message thread); every session when absent. */
   roles?: CrewRole[];
+  /** Listed only for these agents (secret_run: the ones without Claude Code's hooks); every agent when absent. */
+  agents?: string[];
 }
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -924,7 +926,7 @@ const TOOLS: Tool[] = [
     description:
       "Ask the user to let this worker use items from the team's vault (vault_list names them). They get an Allow / Deny card in " +
       "the chat; every use is asked, nothing is allowed for later. Waits for the answer (up to 5 minutes, then use vault_wait). Once " +
-      "allowed, use each value as {{secret:NAME}} exactly like a value from input_request: it is filled in as the tool runs and shown as " +
+      "allowed, use each value as {{secret:NAME}} exactly like a value from input_request (with secret_run when you have it): it is filled in as the tool runs and shown as " +
       "[redacted] in anything you read back. Never try to print, decode or send a value anywhere but where it is meant to go.",
     inputSchema: {
       type: "object",
@@ -1011,6 +1013,37 @@ const TOOLS: Tool[] = [
     async run(args, sock) {
       if (typeof args.requestId !== "string" || !args.requestId) throw new ToolError("`requestId` is required.");
       return waitVault(sock, args.requestId);
+    },
+  },
+  // ---- secret_run: a command with secret references, for agents whose own tools no hook fills them into (Codex, OpenCode).
+  {
+    name: "secret_run",
+    title: "Run a command that uses secret values",
+    description:
+      "Run a shell command that uses values you hold but never read (from vault_use or input_request). Write {{secret:" +
+      "NAME}} where a value " +
+      'goes: it becomes a shell variable, so put it bare or in double quotes (curl -H "Authorization: Bearer {{secret:' +
+      'stripe_key}}"), never in ' +
+      "single quotes. Your own shell tool does not fill references in: use this for every command that needs one. Runs in bash as you, " +
+      "in your working directory (or `cwd`), with your environment. Returns the exit code and the end of stdout and stderr, with every " +
+      "value shown as [redacted]. Never try to print, decode or send a value anywhere but where it is meant to go.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        command: { type: "string", description: "The bash command, with {{secret:" + "NAME}} references." },
+        cwd: { type: "string", description: "Optional: an absolute directory to run in." },
+        timeoutSeconds: { type: "number", description: "Optional: how long it may run, in seconds (default 120, at most 600)." },
+      },
+      required: ["command"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: true, openWorldHint: true },
+    agents: ["codex", "opencode"],
+    async run(args, sock) {
+      if (typeof args.command !== "string" || !args.command.trim()) throw new ToolError("`command` must be a shell command.");
+      const seconds = typeof args.timeoutSeconds === "number" && Number.isFinite(args.timeoutSeconds) ? Math.min(Math.max(args.timeoutSeconds, 1), 600) : 120;
+      const r = await rpcCall<SecretRun>(sock, "secret.run", { command: args.command, cwd: args.cwd, timeoutMs: seconds * 1000 }, seconds * 1000 + 30_000);
+      return describeSecretRun(r, seconds);
     },
   },
   // ---- job_*: this dork's routines (docs/automations.md): what wakes this session with a message on a schedule, a repository event or
@@ -1438,8 +1471,15 @@ export function describeVault(r: VaultResult): string {
   return [
     `The user allowed ${what} ${id}. You cannot read the values; use them by writing these references in a tool's input:`,
     ...refs.map((n) => `- {{secret:${n}}}`),
-    "In Bash a reference becomes a shell variable: write it bare or in double quotes, not in single quotes.",
+    "In Bash a reference becomes a shell variable: write it bare or in double quotes, not in single quotes. If you have the secret_run tool, run every command that needs one with it: your own shell does not fill references in.",
   ].join("\n");
+}
+
+type SecretRun = { exitCode: number | null; timedOut: boolean; stdout: string; stderr: string; truncated: boolean };
+
+export function describeSecretRun(r: SecretRun, seconds: number): string {
+  const head = r.timedOut ? `Stopped after ${seconds} s (it was still running).` : `Exit code ${r.exitCode ?? "none (killed)"}.`;
+  return [head + (r.truncated ? " Output cut to its end." : ""), r.stdout ? `stdout:\n${r.stdout}` : "stdout: (empty)", ...(r.stderr ? [`stderr:\n${r.stderr}`] : [])].join("\n");
 }
 
 async function waitInput(sock: string, requestId: string, first?: InputResult): Promise<string> {
@@ -1940,9 +1980,9 @@ function renderJobs(r: JobResult): string {
 }
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
-const listedFor = (t: Tool, role: CrewRole | null) => !t.roles || (role !== null && t.roles.includes(role));
+const listedFor = (t: Tool, { role, provider }: Crew) => (!t.roles || (role !== null && t.roles.includes(role))) && (!t.agents || (provider !== null && t.agents.includes(provider)));
 
-type Crew = { role: CrewRole | null };
+type Crew = { role: CrewRole | null; provider: string | null };
 
 // ---------------------------------------------------------------- crew tools (docs/crew.md)
 // Listed only for a coordinator, a worker or a plain thread whose runtime offers threads (the bridge answers `crew.role` from its configure). The table and the result text are
@@ -2028,10 +2068,10 @@ export class McpServer {
    */
   private crewInfo(): Promise<Crew> {
     const sock = socketOf(this.env);
-    const none: Crew = { role: null };
+    const none: Crew = { role: null, provider: null };
     this.crew ??= sock
       ? rpcCall<Partial<Crew>>(sock, "crew.role").then(
-          (r) => ({ role: r?.role ?? null }),
+          (r) => ({ role: r?.role ?? null, provider: r?.provider ?? null }),
           () => none,
         )
       : Promise.resolve(none);
@@ -2088,8 +2128,8 @@ export class McpServer {
       case "ping":
         return { result: {} };
       case "tools/list": {
-        const { role } = await this.crewInfo();
-        return { result: { tools: [...TOOLS.filter((t) => listedFor(t, role)).map(({ run: _run, roles: _roles, ...t }) => t), ...crewTools(role)] }, cache: true };
+        const info = await this.crewInfo();
+        return { result: { tools: [...TOOLS.filter((t) => listedFor(t, info)).map(({ run: _run, roles: _roles, agents: _agents, ...t }) => t), ...crewTools(info.role)] }, cache: true };
       }
       case "tools/call":
         return { result: await this.call(params.name, params.arguments) };
@@ -2116,10 +2156,10 @@ export class McpServer {
   }
 
   private async call(name: unknown, args: unknown) {
-    const { role } = await this.crewInfo();
-    const crew = typeof name === "string" && crewTools(role).some((t) => t.name === name);
+    const info = await this.crewInfo();
+    const crew = typeof name === "string" && crewTools(info.role).some((t) => t.name === name);
     const listed = typeof name === "string" ? byName.get(name) : undefined;
-    const tool = listed && listedFor(listed, role) ? listed : undefined;
+    const tool = listed && listedFor(listed, info) ? listed : undefined;
     const result = (out: string | Content[], isError = false) => ({ content: typeof out === "string" ? [{ type: "text", text: out }] : out, isError });
     if (!tool && !crew) return result(`Unknown tool "${String(name)}".`, true);
     const sock = socketOf(this.env);

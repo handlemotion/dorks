@@ -100,6 +100,10 @@ export function fakeBoat(port = 8789) {
       // A session box's bridge check, update and start: every command succeeds and runs nothing (whoever drives the fake runs the bridge).
       if (req.method === "POST" && action === "/commands") return send(200, { ok: true, exitCode: 0, stdout: "", stderr: "" });
       if (req.method === "PUT" && action === "/files") return send(200, { ok: true });
+      // The live desktop (core's desktopUrl): a stream URL with its token in the fragment, as Boat answers.
+      // FAKE_BOAT_DESKTOP_URL: a page to show instead (the Computer tab frames it), for a look at the tab without Boat.
+      if (req.method === "POST" && action === "/desktop")
+        return send(200, { desktopUrl: process.env.FAKE_BOAT_DESKTOP_URL || `https://${s.id}-6080.on.boat.dev/stream?theme=${url.searchParams.get("theme")}#token=fake` });
       if (req.method === "DELETE" && !action) {
         if (req.headers["x-ascii-confirm-delete"] !== s.id) return err(409, "confirm_required");
         state.sandboxes.delete(s.id);

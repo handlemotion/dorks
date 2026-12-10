@@ -199,7 +199,8 @@ export class Bridge {
     this.github = new GithubToken(["github.com", host].filter(Boolean), () => this.fetchGithubToken(), d.githubAccepts ?? (host === "github.com" ? githubAccepts : undefined), this.log);
     this.prs = new PrSubscriptions(this.t, this.log);
     const env = this.d.baseEnv ?? process.env;
-    this.inputs = new SecretInputs(this.t, this.redactor, this.log);
+    // secret_run runs where the agent works, as its user (agents without hooks: Codex, OpenCode).
+    this.inputs = new SecretInputs(this.t, this.redactor, this.log, () => (this.agentCtx ? { cwd: this.agentCtx.dir, env: this.agentCtx.env, runAs: this.runAs } : null));
     this.live = new LiveChecks({
       workDir: this.cfg.workDir,
       env,
@@ -239,7 +240,7 @@ export class Bridge {
       grounding: () => (this.role === "coordinator" ? { turn: () => this.turnEvidence.snapshot(), ask: (prompt) => this.small(prompt, GROUNDING_TIMEOUT_MS) } : null),
       log: this.log,
     });
-    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, {
+    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, provider: this.provider }), this.previews, {
       shared: () => void this.live.shown(),
       shown: (p) => void this.shownPreviews.add(p.url),
       crew: (r) => this.prFacts.note(r),

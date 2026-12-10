@@ -204,6 +204,8 @@ export class CodexAgent extends TurnRunner {
           `mcp_servers.dorks.env.DORKS_SOCK=${JSON.stringify(ctx.sock)}`,
           // Showing a preview hosts a port, so Codex's default MCP approval mode blocks it under approvalPolicy: "never".
           'mcp_servers.dorks.tools.preview_show.approval_mode="approve"',
+          // secret_run is the only way Codex can use a vault value (inputs.ts); the user already allowed that use on its card.
+          'mcp_servers.dorks.tools.secret_run.approval_mode="approve"',
         ];
     this.proc = new AgentProcess({
       name: "Codex",

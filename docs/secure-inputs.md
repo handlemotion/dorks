@@ -4,8 +4,9 @@ An agent sometimes needs something only the owner has: a login, a password, a on
 puts it in the transcript and the model's context for good. A secure input lets the agent **use** such a value without ever **reading**
 it: the owner types it into a form in the chat, and the agent only holds a reference, `{{secret:NAME}}`.
 
-Claude Code agents only: the value is filled in and hidden by Claude Code hooks, which the other agents do not have. A request from
-another agent is refused with a message saying so.
+Asking with `input_request` is for Claude Code agents only: the value is filled in and hidden by Claude Code hooks, which the other
+agents do not have. A request from another agent is refused with a message saying so. Codex and OpenCode can use values from the
+vault through the `secret_run` tool instead ([vault](vault.md#agents-without-hooks)).
 
 ## Flow
 
