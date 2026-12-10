@@ -163,6 +163,6 @@ The [Worker routes](../apps/cloud/src/automations/routes.ts) define the API, und
 runs change. Members read. Owners and admins create, edit, delete and Run now; so does the member who started the routine's dork,
 which is how its Details pause and delete and its card adds or dismisses (`POST …/:id/decision {add}`).
 
-The mock server (`pnpm dev:mock`) keeps routines in memory, supports Run now, and its dorks suggest a "Morning reminder" routine with
-a card when told "remind me" or "every morning"; schedules and events need the Worker. It lists three made-up projects while a
+The mock server (`pnpm dev:mock`) keeps routines in memory, supports Run now, and its dorks suggest a routine named from the ask ("Morning PR check"
+for pull requests, else "Morning reminder"), its card after their reply, when told "remind me" or "every morning"; schedules and events need the Worker. It lists three made-up projects while a
 `sentry` plugin is saved (it has one to start with).
