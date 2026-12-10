@@ -7,16 +7,15 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { DORK_ICON_LABEL, dorkIconState } from "@/components/DorkIcon";
+import { dorkIconState } from "@/components/DorkIcon";
 import { Glyph } from "@/components/Glass";
 import { WorkerRow } from "@/components/WorkerRow";
-import { since } from "@/lib/format";
 import { faceSeedOf, primaryDorkOf } from "@/lib/screenKind";
 import { type as size, useColors } from "@/lib/theme";
 
 /**
- * A dork's Details, as a native sheet over its thread (the contact card Messages opens from a name): its face, name and what it is
- * doing, then the workers it started, if any (each opens its own thread, with its tabs), then Mark done. No headings: the rows say what they are.
+ * A dork's Details, as a native sheet over its thread (the contact card Messages opens from a name): its face and name (no status under
+ * them), then the workers it started, if any (each opens its own thread, with its tabs), then Mark done. No headings: the rows say what they are.
  */
 export default function DorkDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,17 +41,12 @@ export default function DorkDetails() {
         <Text accessibilityRole="header" numberOfLines={2} style={[s.name, { color: c.text }]}>
           {name}
         </Text>
-        <View style={s.meta}>
-          {primary && (
-            <View style={[s.chip, { backgroundColor: c.fill }]}>
-              <Glyph symbol="pin.fill" icon={Pin} size={10} color={c.muted} />
-              <Text style={[s.chipText, { color: c.muted }]}>Primary</Text>
-            </View>
-          )}
-          <Text style={[s.status, { color: c.muted }]}>
-            {dork.needsAttention ? "Needs you" : DORK_ICON_LABEL[state]} · {since(dork.lastActivityAt)}
-          </Text>
-        </View>
+        {primary && (
+          <View style={[s.chip, { backgroundColor: c.fill }]}>
+            <Glyph symbol="pin.fill" icon={Pin} size={10} color={c.muted} />
+            <Text style={[s.chipText, { color: c.muted }]}>Primary</Text>
+          </View>
+        )}
       </View>
 
       {workers.length > 0 && (
@@ -88,11 +82,9 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   body: { paddingHorizontal: 16, paddingTop: 28, gap: 8 },
   who: { alignItems: "center", gap: 10, paddingBottom: 18 },
-  name: { fontSize: 22, lineHeight: 28, fontWeight: "600", textAlign: "center" },
-  meta: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { fontSize: 20, lineHeight: 26, fontWeight: "500", textAlign: "center" },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   chipText: { fontSize: 12, fontWeight: "500" },
-  status: { fontSize: size.small },
   group: { borderRadius: 16, overflow: "hidden", marginBottom: 16 },
   rule: { height: StyleSheet.hairlineWidth, marginLeft: 50 },
   action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, paddingHorizontal: 16 },

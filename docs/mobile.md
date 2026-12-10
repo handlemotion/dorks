@@ -115,11 +115,14 @@ background for `splash.png` and `splash-dark.png`.
   swipe either way marks it done.
 - **Chrome**: no page draws a filled bar. The inbox and a thread float glass circles at the top corners over content that scrolls
   under them and fades out at the edge (`FloatingBar`, `EdgeFade`). Glass is Liquid Glass on iOS 26 and the system's blur material
-  before it (`GlassSurface`); the glyphs are SF Symbols. The inbox has your avatar at the left (a native menu that switches
+  before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
+  button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
+  React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). The inbox has your avatar at the left (a native menu that switches
   workspace and opens Invitations) and More (Automations for a team, Plugins, Settings) at the right, and no title. A
-  thread has Back at the left, the dork's face, name and state in a glass pill at the centre (it opens Details) and More (Details,
+  thread has Back at the left, the dork's face and name in a glass pill at the centre (it opens Details) and More (Details,
   Mark done) at the right; a worker's thread has New tab there instead, so it stays in reach while the tab strip scrolls below.
-  The composer floats at the bottom: a round + (Photos) beside a glass pill that holds the field, the model chip and Send. The
+  The composer floats at the bottom: a round + (Photos) beside a one-line glass pill that holds the field and Send, with no
+  model picker (the dork picks its model, or is told in the chat). The
   thread is told the bar's and the composer's heights (`insets` in the thread protocol) and keeps its first and last messages clear
   of them. Settings, Plugins, Automations and Invitations keep the native header, transparent.
 - **Details**: a dork's Details is a native sheet (half height, pulled up to full): its face, name and state, the workers it started

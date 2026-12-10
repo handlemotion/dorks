@@ -1,5 +1,5 @@
 import type { Dork } from "@dorks/client";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 import Animated from "react-native-reanimated";
 import { DorkFace } from "@/components/DorkFace";
 import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from "@/components/DorkIcon";
@@ -8,8 +8,8 @@ import { faceSeedOf } from "@/lib/screenKind";
 import { type as size, useColors } from "@/lib/theme";
 
 /**
- * A thread's title, floating in a glass pill at the top centre, as Muse shows its bot: a dork's face and name with what it is doing
- * under it; a worker's state mark and title. Tapping a dork's opens its Details, as a contact's name does in Messages.
+ * A thread's title, floating in a glass pill at the top centre, as Muse shows its bot: a dork's face and name, nothing under them (the
+ * face shows its state; VoiceOver reads it); a worker's state mark and title. Tapping a dork's opens its Details, as a contact's name does in Messages.
  */
 export function ThreadTitle({ dork, title, dorkThread, onPress }: { dork?: Dork; title: string; dorkThread: boolean; onPress?: () => void }) {
   const c = useColors();
@@ -18,16 +18,9 @@ export function ThreadTitle({ dork, title, dorkThread, onPress }: { dork?: Dork;
   const body = (
     <GlassSurface interactive={!!onPress} style={s.pill}>
       {dork && dorkThread ? <DorkFace seed={faceSeedOf(dork)} state={state} size={30} label="" /> : <DorkIcon state={state} size={15} />}
-      <View style={s.text}>
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[s.name, { color: c.text }]}>
-          {title}
-        </Text>
-        {dork ? (
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[s.status, { color: c.muted }]}>
-            {status}
-          </Text>
-        ) : null}
-      </View>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[s.name, { color: c.text }]}>
+        {title}
+      </Text>
     </GlassSurface>
   );
   if (!onPress) return body;
@@ -40,9 +33,7 @@ export function ThreadTitle({ dork, title, dorkThread, onPress }: { dork?: Dork;
 
 const s = StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 22, paddingLeft: 7, paddingRight: 16, maxWidth: 250 },
-  text: { flexShrink: 1, minWidth: 0 },
-  name: { fontSize: size.ui, lineHeight: 18, fontWeight: "600" },
-  status: { fontSize: 11, lineHeight: 14 },
+  name: { flexShrink: 1, minWidth: 0, fontSize: size.ui, lineHeight: 18, fontWeight: "500" },
   press: { transitionProperty: "transform", transitionDuration: 120, transitionTimingFunction: "ease-out" },
   pressed: { transform: [{ scale: 0.97 }] },
 });

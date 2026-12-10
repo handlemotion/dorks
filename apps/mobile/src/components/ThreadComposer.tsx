@@ -1,11 +1,8 @@
-import { CODEX_EFFORTS } from "@dorks/shared";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { Composer, type ComposerParts } from "@/components/Composer";
-import { ModelMenu } from "@/components/ComposerMenus";
 import type { SessionThreadHandle } from "@/components/SessionThread";
-import { AGENT_NAMES, optionsFrom, startingEffort, type Agent, type ModelOption } from "@/lib/models";
-import type { ThreadComposerState, ThreadModel, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
+import type { ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 
 export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" }>;
 
@@ -14,7 +11,7 @@ export type ThreadComposerLink = { receive: (message: ThreadComposerRequest) => 
 
 /**
  * The chat's composer state. The box is native; the chat's session logic stays in its thread (SessionChat: replies, `/btw`, the queue,
- * steering, model switching), which says what the box offers (`composer`) and keeps a copy of the draft. The draft goes both ways:
+ * steering), which says what the box offers (`composer`) and keeps a copy of the draft. The draft goes both ways:
  * each edit here goes to the thread, and what the thread writes into it (Chat details' "Ask for…", a queued message taken back, a
  * refused message put back) comes here.
  */
@@ -88,8 +85,6 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */
 export function ThreadComposer({ composer, accent }: { composer: ReturnType<typeof useThreadComposer>; accent?: string }) {
   const { state, text, setText, focusKey, send, emit } = composer;
-  const model = state?.model;
-  const models = useMemo(() => model && sessionModels(model), [model]);
   const hidden = !!state && !state.visible;
   useEffect(() => {
     if (hidden) Keyboard.dismiss();
@@ -103,16 +98,6 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
         onSend={(_message, parts) => send(parts, false)}
         onQueue={state?.busy ? (_message, parts) => send(parts, true) : undefined}
         onStop={state?.stop ? () => emit({ kind: "stop" }) : undefined}
-        modelMenu={
-          models && (
-            <ModelMenu
-              options={models.options}
-              option={models.option}
-              effort={models.effort}
-              onChange={(option, effort) => emit({ kind: "model", model: option.model, effort: effort ?? startingEffort(option) })}
-            />
-          )
-        }
         placeholder={state?.placeholder}
         error={state?.error}
         disabled={!state || state.disabled}
@@ -122,28 +107,6 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
       />
     </View>
   );
-}
-
-const AGENTS = Object.keys(AGENT_NAMES) as Agent[];
-
-/**
- * A running chat's model menu: its own agent's models (a running session keeps its agent) with the one it runs checked: the session's
- * choice, else what the agent confirmed, else what its default resolves to. None for an agent the app does not offer.
- */
-function sessionModels(m: ThreadModel): { options: ModelOption[]; option?: ModelOption; effort?: string } | undefined {
-  const provider = AGENTS.find((a) => a === m.provider);
-  if (!provider) return undefined;
-  const options = optionsFrom(provider, m.choices);
-  const find = (model?: string) => (model ? (options.find((o) => o.model === model) ?? options.find((o) => o.resolved === model)) : undefined);
-  let option = find(m.model) ?? find(m.active?.model) ?? find(m.choices.find((c) => c.model === "default")?.resolved);
-  // A model the agent has not listed (Codex lists its models only once a session runs): named by its id.
-  if (!option && m.model) {
-    option = { provider, model: m.model, name: m.model, efforts: provider === "codex" ? [...CODEX_EFFORTS] : [] };
-    options.unshift(option);
-  }
-  if (!options.length) return undefined;
-  const effort = m.effort ?? m.active?.effort;
-  return { options, option, effort: option && (effort && option.efforts.includes(effort) ? effort : startingEffort(option)) };
 }
 
 const s = StyleSheet.create({ hidden: { display: "none" } });
