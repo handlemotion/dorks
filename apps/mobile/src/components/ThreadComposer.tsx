@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { Composer, type ComposerParts } from "@/components/Composer";
+import { imageDataUrl } from "@/lib/images";
 import type { SessionThreadHandle } from "@/components/SessionThread";
-import type { ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
+import type { ThreadAttachment, ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 
 export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" | "scroll" }>;
 
@@ -74,17 +75,30 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
     };
   }, [id, thread]);
 
-  /** Resolves false when the thread did not send it; it puts the text back itself, and the box keeps the images. */
-  const send = (parts: ComposerParts, queue: boolean) =>
-    new Promise<boolean>((resolve) => {
+  /**
+   * Resolves false when the thread did not send it; it puts the text back itself, and the box keeps the images. An image still
+   * uploading goes with its bytes, so the thread shows it at once, and `uploaded` follows with its id (one too large to hand over
+   * waits for its upload).
+   */
+  const send = async (parts: ComposerParts, queue: boolean) => {
+    const images = await Promise.all(parts.images.map(handOver));
+    return new Promise<boolean>((resolve) => {
       if (!live.current.connected) {
         setText(parts.text);
         return resolve(false);
       }
       const sendId = ++sequence.current;
       sends.current.set(sendId, resolve);
-      emit({ kind: "send", id: sendId, text: parts.text, images: parts.images, queue });
+      emit({ kind: "send", id: sendId, text: parts.text, images, queue });
+      for (const i of parts.images) {
+        if (!("upload" in i) || !images.some((a) => "key" in a && a.key === i.key)) continue;
+        i.upload.then(
+          (id) => emit({ kind: "uploaded", key: i.key, id }),
+          () => emit({ kind: "uploaded", key: i.key }),
+        );
+      }
     });
+  };
 
   // Shown while the chat's tab is the open one (Chat details' other tabs hide the composer, and this with it).
   const jump = { shown: away && !!state?.visible, onPress: () => emit({ kind: "scrollToEnd", session: id }) };
@@ -111,11 +125,19 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
         error={state?.error}
         disabled={!state || state.disabled}
         canSendEmpty={!!state?.sendEmpty}
+        sendsWhileUploading
         focusKey={focusKey}
         accent={accent}
       />
     </View>
   );
+}
+
+/** An image as the thread takes it: uploaded, or its bytes while it uploads (one too large for that waits for its upload). */
+async function handOver(image: ComposerParts["images"][number]): Promise<ThreadAttachment> {
+  if (!("upload" in image)) return image;
+  const preview = await imageDataUrl(image.uri, image.mime);
+  return preview ? { key: image.key, name: image.name, preview } : { id: await image.upload, name: image.name };
 }
 
 const s = StyleSheet.create({ hidden: { display: "none" } });

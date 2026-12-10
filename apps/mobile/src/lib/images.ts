@@ -12,3 +12,17 @@ export async function uploadImage(baseUrl: string, token: string, uri: string, m
   if (!res.ok || !json.id) throw new Error(json.error?.message ?? `Upload failed (${res.status}).`);
   return json.id;
 }
+
+/** The largest photo the thread shows from its bytes while it uploads; a larger one waits for its upload. */
+const PREVIEW_LIMIT = 8_000_000;
+
+/** A picked photo as a data URL, for the thread to show before it has uploaded; undefined when it is too large or unreadable. */
+export async function imageDataUrl(uri: string, mime: string): Promise<string | undefined> {
+  try {
+    const file = new File(uri);
+    if (!file.exists || (file.size ?? Infinity) > PREVIEW_LIMIT) return undefined;
+    return `data:${mime};base64,${await file.base64()}`;
+  } catch {
+    return undefined;
+  }
+}

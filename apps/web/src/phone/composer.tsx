@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react'
-import type { ThreadComposerState, ThreadResponse } from '../../../mobile/src/lib/threadProtocol'
+import type { ThreadAttachment, ThreadComposerState, ThreadResponse } from '../../../mobile/src/lib/threadProtocol'
 import type { AttachedImage, ModelPicker } from '../components/ChatComposer'
 import { ReplyBanner } from '../components/Reply'
 import { getDraft, setDraft, useDraft } from '../lib/draft'
@@ -7,13 +7,35 @@ import type { Reply } from '../lib/reply'
 import { postToHost } from './transport'
 
 type ComposerMessage = Extract<ThreadResponse, { kind: 'draft' | 'send' | 'stop' | 'model' }>
+type Uploaded = Extract<ThreadResponse, { kind: 'uploaded' }>
 type Send = (images: AttachedImage[]) => Promise<boolean>
 
 const events = new EventTarget()
 
-/** What the iPhone app's native composer did: an edit, a send, Stop, a model picked. */
-export function receiveComposer(message: ComposerMessage) {
-  events.dispatchEvent(new CustomEvent('composer', { detail: message }))
+/** What the iPhone app's native composer did: an edit, a send, Stop, a model picked, the upload of an image it sent finishing. */
+export function receiveComposer(message: ComposerMessage | Uploaded) {
+  if (message.kind === 'uploaded') settleUpload(message)
+  else events.dispatchEvent(new CustomEvent('composer', { detail: message }))
+}
+
+/** The images the native composer sent before they had uploaded, by key, until `uploaded` says how each went. */
+const uploads = new Map<string, { resolve: (id: string) => void; reject: (error: Error) => void }>()
+
+function settleUpload({ key, id }: Uploaded) {
+  const upload = uploads.get(key)
+  uploads.delete(key)
+  if (id) upload?.resolve(id)
+  else upload?.reject(new Error('Could not upload the image'))
+}
+
+/**
+ * A native attachment as the chat's: one still uploading shows from its bytes under a stand-in id, and `ready` resolves its real id
+ * (the send waits for it; after a failure, Retry uploads it again from those bytes).
+ */
+function attached(image: ThreadAttachment): AttachedImage {
+  if ('id' in image) return image
+  const ready = new Promise<string>((resolve, reject) => uploads.set(image.key, { resolve, reject }))
+  return { id: crypto.randomUUID().replaceAll('-', ''), name: image.name, preview: image.preview, ready }
 }
 
 /** How far a finger drags the transcript down before the keyboard goes, past a tap's jitter. */
@@ -110,7 +132,7 @@ function useDraftSync(dorkId: string, handlers: { onSend: Send; onQueue?: Send; 
         field.current = message.text
         setDraft(dorkId, message.text)
         const send = (message.queue && handlers.onQueue) || handlers.onSend
-        const ok = await send(message.images).catch(() => false)
+        const ok = await send(message.images.map(attached)).catch(() => false)
         // Not sent (another send still running, a refusal): the field gets the draft back.
         if (!ok) syncField(getDraft(dorkId))
         postToHost({ kind: 'sent', id: message.id, ok })
