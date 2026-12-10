@@ -11,8 +11,8 @@ import type { IndexPr } from './chat-details/prStack'
 import type { Artifact } from './chat-details/types'
 import { useOpenTabs, type TabsConfig } from './chat-details/useOpenTabs'
 import { EmptyState } from './EmptyState'
-import { DorkIcon, dorkIconState } from './DorkIcon'
-import { DorkFace } from './DorkFace'
+import { dorkIconState } from './DorkIcon'
+import { DorkFace, WorkerFace } from './DorkFace'
 import { BAR_BUTTON, PreviewBrowser, type PreviewServer } from './PreviewBrowser'
 import { PrIcon, prStatus } from './PrStatus'
 import { PullRequestPanel, type PullRequestPanelData } from './PullRequestPanel'
@@ -101,7 +101,11 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     if (key.startsWith('session:')) {
       const worker = crew.find((w) => w.id === key.slice(8))
       const title = worker?.title ?? 'Session'
-      return { icon: <DorkIcon size={12} state={dorkIconState(worker?.state, { attention: worker?.needsAttention })} />, text: <span className="max-w-32 truncate">{title}</span>, title }
+      return {
+        icon: <WorkerFace size={16} id={key.slice(8)} state={dorkIconState(worker?.state, { attention: worker?.needsAttention })} />,
+        text: <span className="max-w-32 truncate">{title}</span>,
+        title,
+      }
     }
     if (key.startsWith('pr:')) {
       const url = key.slice(3)
@@ -305,10 +309,10 @@ function SessionRow({ worker: w, onOpen }: { worker: Worker; onOpen: () => void 
       onClick={onOpen}
       title={`${w.title}\n${w.repo}`}
       data-state={w.state}
-      className="grid w-full min-w-0 grid-cols-[14px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-0.5 rounded-[6px] px-2.5 py-2 text-left outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05]"
+      className="grid w-full min-w-0 grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-0.5 rounded-[6px] px-2.5 py-2 text-left outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05]"
     >
-      <DorkIcon size={14} state={dorkIconState(w.state, { attention: w.needsAttention, unread: w.unread })} label={stateLabel} className="mt-[3px]" />
-      <span className={`min-w-0 truncate text-sm ${w.state === 'working' ? 'status-shimmer title-shimmer' : ''}`}>{w.title}</span>
+      <WorkerFace size={24} id={w.id} state={dorkIconState(w.state, { attention: w.needsAttention, unread: w.unread })} label={stateLabel} className="-my-0.5" />
+      <span className={`min-w-0 truncate text-sm ${w.unread ? 'font-medium' : ''} ${w.state === 'working' ? 'status-shimmer title-shimmer' : ''}`}>{w.title}</span>
       <span className="flex shrink-0 items-center justify-end gap-1.5 text-xs text-muted-foreground tabular-nums">
         {w.prUrl ? (
           <span data-pr={w.prState} className={prStatus(w.prState).className}>
@@ -341,11 +345,12 @@ function WorkerPanel({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <section aria-label={`Session ${worker.title}`} className="flex min-h-0 flex-1 flex-col" data-state={worker.state}>
       <div className="flex h-10 min-w-0 shrink-0 items-center gap-0.5 border-b pr-(--details-edge) pl-(--details-text)">
-        <DorkIcon
-          size={14}
+        <WorkerFace
+          size={24}
+          id={worker.id}
           state={dorkIconState(worker.state, { attention: worker.needsAttention })}
           label={worker.needsAttention ? 'Needs attention' : (STATE_LABEL[worker.state] ?? worker.state)}
-          className="mr-2"
+          className="mr-1.5"
         />
         <span className="min-w-0 flex-1 truncate text-sm" title={worker.title}>
           {worker.title}
