@@ -102,8 +102,8 @@
 }
 
 .dark [data-app-sidebar] {
-  --app-sidebar-selection: oklch(0.26 0 0);
-  --app-sidebar-hover: oklch(0.21 0 0);
+  --app-sidebar-selection: oklch(0.25 0 0);
+  --app-sidebar-hover: oklch(0.2 0 0);
   --muted-foreground: #b6b6b6;
 }
 
@@ -118,8 +118,8 @@
 }
 
 .dark [data-dork-details] {
-  --app-sidebar-selection: oklch(0.31 0 0);
-  --app-sidebar-hover: oklch(0.28 0 0);
+  --app-sidebar-selection: oklch(0.27 0 0);
+  --app-sidebar-hover: oklch(0.24 0 0);
   --muted-foreground: #b6b6b6;
 }
 

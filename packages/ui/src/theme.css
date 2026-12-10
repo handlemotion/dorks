@@ -113,6 +113,8 @@ html:root {
   /* No white in dark mode: your message is a raised dark chip with light text. */
   --user-bubble: oklch(0.31 0 0);
   --user-bubble-foreground: oklch(0.985 0 0);
+  /* Your message in the wine, deeper and less saturated than light's #36050d, which glows on a dark page. */
+  --sent-bubble: oklch(0.2 0.06 20);
   --brand: #3b6be8;
   --brand-foreground: #ffffff;
   /* Brighter on the dark surface. */
@@ -127,9 +129,10 @@ html:root {
   /* Lighter in dark, to read on the dark app. */
   --link: #8aabff;
   --app: oklch(0.165 0 0);
-  --surface: oklch(0.24 0 0);
-  /* Dark fills separate on their own (1.17:1), so no hairline. */
-  --surface-line: transparent;
+  /* A small step (0.045) above --app, so a card on the frame still reads without a bright lift. */
+  --surface: oklch(0.21 0 0);
+  /* The raised fill is 1.09:1 off --app, under the 1.15 that separates on its own, so dark carries a hairline too. */
+  --surface-line: oklch(1 0 0 / 8%);
   /* Over the dark frame a shadow needs more weight to read. */
   --card-shadow: 0 2px 3px -3px oklch(0 0 0 / 30%), 0 10px 12px -12px oklch(0 0 0 / 50%);
   /* A step above --surface, so a tooltip over a raised panel still reads as its own layer. */
