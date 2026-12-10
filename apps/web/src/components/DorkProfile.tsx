@@ -57,13 +57,13 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
           sorted.map((s) => (
             <button key={s.id} type="button" onClick={() => onOpenSession(s.id)} className={`${ROW} text-left outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.05]`}>
               <WorkerFace size={24} id={s.id} state={dorkIconState(s.state, { attention: s.needsAttention })} label={s.needsAttention ? 'Needs you' : (SESSION_STATE[s.state] ?? s.state)} />
-              <RowText label={s.title} detail={`${s.needsAttention ? 'Needs you' : (SESSION_STATE[s.state] ?? s.state)} · ${since(s.lastActivityAt)}`} />
+              <RowText label={s.title} detail={s.needsAttention ? `Needs you · ${since(s.lastActivityAt)}` : s.state === 'error' ? `Failed · ${since(s.lastActivityAt)}` : since(s.lastActivityAt)} />
               <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             </button>
           ))
         ) : (
           <div className={ROW}>
-            <RowText label="None yet" detail="It starts one when there is code to write." />
+            <RowText label="None yet" />
           </div>
         )}
       </ProfileSection>
@@ -72,7 +72,7 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
           <RoutineRow key={job.id} routine={job} onDelete={() => setDeleting(job)} />
         ))}
         <div className={ROW}>
-          <RowText label={jobs.length ? 'Another routine' : 'No routines yet'} detail="Ask it for a reminder or a regular check." />
+          <RowText label={jobs.length ? 'Another routine' : 'No routines yet'} />
           {ask}
         </div>
       </ProfileSection>
