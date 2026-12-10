@@ -79,7 +79,18 @@ describe("Stop gate", () => {
     expect(await nerd.stop({ last_assistant_message: short })).toBeNull();
     const list = "Status:\n" + Array.from({ length: 9 }, (_, i) => `- item ${i}`).join("\n");
     expect((await nerd.stop({ last_assistant_message: list })).reason).toContain("9 list or table rows");
+    expect(await nerd.stop({ last_assistant_message: "(pass)" })).toBeNull();
+    expect(blocked.reason).toContain("Only your rewrite is shown");
+    expect(blocked.reason).toContain("exactly (pass)");
     expect(await service(w.work).stop({ last_assistant_message: wall })).toBeNull();
+  });
+
+  it("does not hold a coordinator to the ship gate: a branch it fetched to read a worker's PR is not its work", async () => {
+    const w = checkout();
+    w.git("checkout", "-q", "-b", "pr804");
+    w.commit("a.txt");
+    expect((await service(w.work).stop()).decision).toBe("block");
+    expect(await service(w.work, { skipShip: () => true, brevity: () => true }).stop({ last_assistant_message: "PR #804 is green." })).toBeNull();
   });
 
   it("lets a clean repo stop, without output", async () => {

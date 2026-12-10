@@ -55,8 +55,9 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 | `status_set {note, needsYou?}` | no | yes: its row's second line in the owner's Workers list (cleared when its turn ends), and whether it waits on the owner (cleared when it takes a message) |
 
 `dork_delete` and `build_run` are owner-only. A dork is **settled** when it is idle, sleeping or failed with no unacknowledged
-message. A nerd writes to the owner in at most 4 short lines plus one small list or table; the Stop hook (`brevityReason` in
-`infra/bridge/src/hooks.ts`) sends a longer final answer back once to be cut.
+message. A nerd writes to the owner in one message of 3 to 6 short lines (about 60 words, three `---` bubbles at most, one small list when
+needed); the Stop hook (`brevityReason` in `infra/bridge/src/guidance.ts`) sends a longer final answer back once to be cut, and the
+thread shows only the rewrite. A nerd has no checkout, so the Stop hook's ship gate (unpushed work, a branch without a PR) skips it.
 
 Transcript events (`packages/shared/src/events.ts`): `user_message` has an optional `from {id, title}` (sent by a coordinator: the
 `user_message` command frame carries it, and `transcriptEvents` keeps it);

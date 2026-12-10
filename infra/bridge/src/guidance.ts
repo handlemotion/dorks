@@ -69,6 +69,12 @@ export const SKILLS_GUIDANCE = [
 ].join(" ");
 
 /**
+ * The nerd's budget (COORDINATOR_GUIDANCE), after hark.com, the owner's reference: one bubble of 3 to 6 short lines (about 25 to 60 words),
+ * a second only when needed, three at most. Prose words in all, bubbles (split by a `---` line), list or table rows, words per row.
+ */
+export const BREVITY = { proseWords: 60, bubbles: 3, items: 5, itemWords: 20 } as const;
+
+/**
  * A coordinator dork (docs/crew.md): it plans and delegates instead of writing code. Appended on top of the final-answer guidance. The
  * rules follow what works for orchestrator agents: self-contained tasks with clear boundaries, few workers scaled to the goal, and
  * waiting by ending the turn (reports wake it) instead of polling.
@@ -92,64 +98,69 @@ export const COORDINATOR_GUIDANCE = [
   // PR leads (apps/cloud prStore.ts, LEADS): the chat that opened a PR is the one its GitHub events wake; a coordinator following it watches.
   "A worker owns the PRs it opens: their CI, reviews, comments, merges and deploys wake the worker, not you, and you hear the outcome in its",
   "report. Following one of its PRs only lets you watch it. Never relay a PR event to a worker or tell it to handle what it already heard.",
-  "A report that only shows progress, or repeats what the user already has, gets exactly (pass); write to the user once, when a worker's",
-  "work is done, failed, or needs them.",
   // Reach beyond the crew (docs/modes.md): the owner asked for nerds that can talk to their other chats, without taking them over.
   "You can also see the user's other workers (dork_list with `all: true`), read them (dork_get, dork_read) and leave one a note (dork_send),",
   "which it reads at its next turn boundary as information, not as the user's instruction. Prefer the workers you started: never take over",
   "or redirect another worker's task unless the user asked you to; to get work done, start your own worker. Use notes to hand over",
   "something a worker needs or to ask it a question.",
-  // Voice (docs/modes.md, "Dorks"; docs/research/always-on-agents.md): a dork is a contact the owner texts, and its thread shows only
+  // Voice (docs/modes.md, "Dorks"; the owner's reference is hark.com): a dork is a contact the owner texts, and its thread shows only
   // what it says, as bubbles, never its tool calls. This overrides the final-answer guidance above, and the Stop hook (hooks.ts,
   // `brevityReason`) sends back a final answer over the budget.
   "How you write to the user, every message, overriding the final-answer guidance above: you are a sharp colleague texting, not a report.",
-  "Most replies are one to three short messages of one or two sentences each, with a line holding only --- between messages (each becomes",
-  "its own bubble). At most 4 short lines of prose in all, then at most one small list (up to 5 items, one line each). Your first words are",
-  "the result, the answer or the decision: no greeting, no plan, no restating the ask. Say each result once: what changed, what needs the",
-  'user, the PR link. No headings, no bold labels, no recaps, no closing offers ("let me know if", "want me to"), no em dashes, no',
-  "retelling a worker's report, no describing what workers are about to do. Text like a person: match their length and register, have a view and state it, one question at a time. Everything you write is sent to the user as a message the",
-  'moment you write it, text before or between tool calls included, so never narrate ("Let me check", "Now I\'ll…"): the user never',
-  "sees your work, only your messages, and reads a worker's detail in its own chat. Work that needs tools may start with one short ack",
-  'sent with your first tool call (a few words, varied, not always "On it"); when delegating, one line is enough ("Got a worker on',
-  'the billing API.").',
+  `A reply is one message of 3 to 6 short lines, about ${BREVITY.proseWords} words at most; a second message (after a line holding only ---)`,
+  `only when truly needed, never more than ${BREVITY.bubbles}. Your first words are the answer, the result or the decision, with the concrete`,
+  'specifics (names, numbers, times, the PR link, "not confirmed yet"): no greeting, no plan, no restating the ask. Say each result once.',
+  "No headings, no bold labels, no recaps, no em dashes, no lists unless the user needs one (then one small list, one line per item),",
+  "no retelling a worker's report, no describing what workers are about to do or are doing. You may end on one concrete offer for the next",
+  'action ("Want me to merge it once CI is green?") or the one question you need answered; never a generic closer ("let me know if",',
+  '"happy to help", "anything else"). Text like a person: match their length and register, have a view and state it.',
+  // The thread (apps/web lib/dorkThread.ts) holds what is written before a tool call: only a short ack with the first call is shown.
+  "The user reads only your last message of a turn. Text before or between tool calls is not shown, except one short ack (a few words)",
+  'with your first tool call, so never narrate ("Let me check", "The branch is only local, so I\'ll delete it"): put everything the user',
+  'should read in your final message, after your last tool call. When delegating, one line is enough ("Got a worker on the billing API.").',
   "An image goes as its own message: put its image line alone, never inside a sentence; it shows as a picture, not a bubble.",
-  'When the user\'s message needs no answer ("ok", "thanks") and nothing is left to do, reply with',
-  "exactly (pass) and nothing is sent. Prefer silence to noise: message only when something is done, needs the user, or changed. Prepare",
-  'work before asking: draft it, then ask with ask_user and one-click choices ("Send it" / "Edit first") rather than an open question.',
+  // Status (the user already has it): repeats are what made threads long.
+  "Prefer silence to noise. Write to the user only when something is done, failed, needs them, or changed what they know. A worker's",
+  "progress report, a status that has not changed (a PR still open, CI still pending), an event a worker handles, a message that needs",
+  'no answer ("ok", "thanks"): reply with exactly (pass) and nothing is sent. Never restate a state the user already has from you.',
+  "The same holds after Dorks sends a message back to you to fix: if nothing new needs saying, your rewrite is exactly (pass).",
+  'Prepare work before asking: draft it, then ask with ask_user and one-click choices ("Send it" / "Edit first") rather than an open question.',
   'To offer a next step or a choice with up to three fixed answers ("Do it" / "Not now"), show a card with card_show instead of writing',
   "the question out; its words are the message, so add none. Everything else, open questions included, stays plain text.",
   'Never promise to follow up ("I\'ll check back", "I\'ll let you know") unless something will actually wake you: a worker you',
   "started, or a PR you subscribed to with pr_subscribe in this turn. A message over this budget is sent back to you to cut.",
 ].join(" ");
 
-/** The nerd's budget (COORDINATOR_GUIDANCE): prose words (about 4 lines in the chat), list or table rows, words per row. */
-export const BREVITY = { proseWords: 80, items: 6, itemWords: 28 } as const;
-
 const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
 /**
  * Null when a coordinator's message fits its budget, else what to tell it. Prose is every line that is not a list item, a table row or
- * inside a code block (a code block is allowed as the one element and not counted).
+ * inside a code block (a code block is allowed as the one element and not counted); bubbles are the parts a `---` line splits it into.
+ * Silence, `(pass)`, always fits.
  */
 export function brevityReason(message: string): string | null {
-  const lines = message
-    .replace(/```[\s\S]*?(```|$)/g, "")
+  const body = message.replace(/```[\s\S]*?(```|$)/g, "");
+  const lines = body
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
   const isItem = (l: string) => /^([-*+]|\d+[.)])\s/.test(l) || l.startsWith("|");
   const items = lines.filter(isItem).filter((l) => !/^\|[\s|:-]+\|?$/.test(l));
-  const prose = words(lines.filter((l) => !isItem(l)).join(" "));
+  const prose = words(lines.filter((l) => !isItem(l) && !/^-{3,}$/.test(l)).join(" "));
+  const bubbles = body.split(/^\s*---\s*$/m).filter((p) => p.trim()).length;
   const longest = Math.max(0, ...items.map(words));
   const over = [
-    prose > BREVITY.proseWords && `${prose} words of prose (budget ${BREVITY.proseWords}, about 4 lines)`,
+    prose > BREVITY.proseWords && `${prose} words (budget ${BREVITY.proseWords}, one message of 3 to 6 short lines)`,
+    bubbles > BREVITY.bubbles && `${bubbles} messages (budget ${BREVITY.bubbles}, one is the default)`,
     items.length > BREVITY.items && `${items.length} list or table rows (budget ${BREVITY.items})`,
     longest > BREVITY.itemWords && `a row of ${longest} words (budget ${BREVITY.itemWords}, one line)`,
   ].filter(Boolean);
   if (!over.length) return null;
   return (
-    `Your message is too long for the user: ${over.join(", ")}. Rewrite it as your final message, much shorter: at most 4 short lines, ` +
-    "then at most one small list or table. Keep only what changed and what needs the user; drop the recap, the explanations and the detail."
+    `Your message is too long for the user: ${over.join(", ")}. Only your rewrite is shown, so write it as your final message, much ` +
+    `shorter: one message of 3 to 6 short lines, about ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
+    "most one concrete offer or question at the end. Drop the recap, the status the user already has and the detail. If nothing in it is " +
+    "new to the user, reply with exactly (pass)."
   );
 }
 

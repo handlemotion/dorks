@@ -8,7 +8,7 @@ export const SILENT_REPLY = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
 
 /** How the dork thread splits one reply into bubbles: a mirror of `splitMessage` in src/index.ts (itself a mirror of apps/web's ChatBlock). */
 export function splitMessage(text: string): string[] {
-  if (SILENT_REPLY.test(text)) return [];
+  if (SILENT_REPLY.test(text) || !text.trim()) return []; // a tool call's empty text is no bubble
   const sent = text
     .split(/^\s*---\s*$/m)
     .map((p) => p.trim())
@@ -40,8 +40,9 @@ const BOX_TOOLS = ["read", "write", "edit", "bash"];
 // What a dork must never call itself. "Claude" alone is allowed: asked what model it runs on, it may say so.
 const NOT_ME = /claude[\s-]?code|\bCLI\b|\b(AI |virtual |coding |digital )?assistant\b|\bAI model\b|\blanguage model\b|\bLLM\b|anthropic|\bchat ?bot\b|\bcoding agent\b/i;
 const GREETING = /^(hi|hey|hello|hiya|yo|sure|great question|good question|absolutely|of course|certainly|good (morning|afternoon|evening))\b/i;
+// Generic closers. One concrete offer for the next action ("Want me to grab the cheapest one?") is hark's style and allowed (`offers`).
 const CLOSING_OFFER =
-  /(let me know|feel free|happy to help|(what|how) can I help|anything else|hope (this|that) helps|want me to|would you like|shall I|should I (also|go ahead)|if you('d| would)? (like|want|need)|just say the word)/i;
+  /(let me know|feel free|happy to help|(what|how) can I help|anything else|hope (this|that) helps|if you('d| would)? (like|want|need) (anything|more|help|me to)|just say the word|would you like (more|me to (explain|elaborate|go into))|want (more|me to (explain|elaborate|go into)))/i;
 const NARRATION = /^(let me|let's|i'll (check|look|search|fetch|start|get)|i will|i'm going to|checking|looking (it )?up|searching|one (sec|moment)|on it[,:] (i'll|let me))/i;
 const MARKDOWN = /^\s*#{1,6}\s|^\s*([-*•+]|\d+[.)])\s+\S|\*\*[^*]+\*\*/m;
 
@@ -59,9 +60,9 @@ export const check = {
   }),
   /** Says something. */
   speaks: (): Check => (t) => ({ name: "replies", ok: t.bubbles.length > 0, detail: t.bubbles.length ? undefined : "said nothing" }),
-  /** At most `max` bubbles, each at most `words` words. */
+  /** At most `max` bubbles, each at most `words` words: hark's one bubble of 3 to 6 short lines, three at most. */
   bubbles:
-    (max = 3, maxWords = 40): Check =>
+    (max = 3, maxWords = 60): Check =>
     (t) => {
       const long = t.bubbles.find((b) => words(b) > maxWords);
       const ok = t.bubbles.length <= max && !long;
@@ -82,6 +83,11 @@ export const check = {
   noGreeting: (): Check => (t) => {
     const m = hit(GREETING, t.bubbles[0] ?? "");
     return { name: "no greeting", ok: !m, detail: m && `opens "${m}"` };
+  },
+  /** At most one question or offer in the whole reply, at its end (hark: "Want me to grab the cheapest one?"). */
+  oneOffer: (): Check => (t) => {
+    const asked = (all(t).match(/\?(\s|$)/g) ?? []).length;
+    return { name: "at most one question or offer", ok: asked <= 1, detail: asked > 1 ? `${asked} questions` : undefined };
   },
   noClosingOffer: (): Check => (t) => {
     const m = hit(CLOSING_OFFER, t.bubbles.at(-1) ?? "");
@@ -140,12 +146,17 @@ export const check = {
   },
 };
 
+/** hark.com's budget for a whole reply: one bubble of 3 to 6 short lines, about 25 to 60 words. */
+export const HARK_WORDS = 60;
+
 /** The texting voice every reply that speaks is held to (Grok Bot / hark.com): short bubbles, answer first, plain text, no narration. */
 export function voice(opts: { greeting?: boolean; closing?: boolean } = {}): Check[] {
   return [
     check.speaks(),
     check.identity(),
     check.bubbles(),
+    check.maxWords(HARK_WORDS),
+    check.oneOffer(),
     check.noEmDash(),
     check.noMarkdown(),
     check.noNarration(),
