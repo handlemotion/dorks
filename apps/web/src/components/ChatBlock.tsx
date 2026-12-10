@@ -578,6 +578,12 @@ function toolRun(blocks: AgentBlock[], start: number): ToolBlock[] {
  */
 const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_computer|local_wait|input_request|input_wait|vault_use|vault_save|vault_delete|vault_wait|pr_merge_request)$/
 
+/** A card the dork showed (`card_show`), drawn from the call itself in either look; a call the bridge refused showed nothing. */
+const isCardTool = (b: AgentBlock): b is ToolBlock => b.kind === 'tool' && b.name === CARD_TOOL && b.status !== 'error'
+
+/** The owner's next message, for a card in this turn to read the action taken from (a crew note is not the owner's). */
+const ownerText = (next: MessageBlock | undefined) => (next && !('peer' in next) && !next.from ? next.text : undefined)
+
 /** Machine calls whose card says it (`BuildDraftCard`): hidden from the tool line once they worked and the card is there. */
 const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build', mcp__dorks__ask_user: 'question' }
 
@@ -588,10 +594,11 @@ const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_sub
  */
 function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, onOpenSteps: ((keys: string[]) => void) | undefined, previews: boolean): ReactNode[] {
   const first = run[0]!
-  const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t))
+  const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t) && !isCardTool(t))
   const content: ReactNode[] = []
   if (isTodoTool(first.name)) content.push(<TodoCard key={first.id} id={first.id} />)
   else if (tools.length) content.push(<ToolLine key={first.id} tools={tools} onOpen={onOpenSteps} />)
+  for (const t of run) if (isCardTool(t)) content.push(<DorkCard key={`${t.id}:card`} block={t} />)
   if (previews) for (const t of run) if (isPreviewShow(t.name) && t.status === 'ok') content.push(<PreviewCard key={`${t.id}:preview`} input={t.input} />)
   return content
 }
@@ -797,7 +804,8 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
     )
   const earlier = parts.slice(0, -1)
   const last = parts.at(-1)!
-  const visibleCards = parts.flatMap((p) => p.work).filter((block) => waitsOnOwner(block) || (block.kind === 'question' && block.response))
+  // A dork card stays out too: its buttons are the owner's to tap, folded or not.
+  const visibleCards = parts.flatMap((p) => p.work).filter((block) => waitsOnOwner(block) || (block.kind === 'question' && block.response) || isCardTool(block))
   const earlierAnswers = earlier.flatMap((p) => p.answer)
   return (
     <GroupAnswerLength.Provider value={length}>
@@ -1095,8 +1103,7 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
       </ThreadNote>
     )
   if (block.kind === 'tool' && isPreviewShow(block.name) && block.status === 'ok') return <PreviewCard key={`${block.id}:preview`} input={block.input} />
-  // A card the dork showed (`card_show`), drawn from the call itself; a call the bridge refused showed nothing.
-  if (block.kind === 'tool' && block.name === CARD_TOOL && block.status !== 'error') return <DorkCard key={block.id} block={block} />
+  if (isCardTool(block)) return <DorkCard key={block.id} block={block} />
   return undefined
 }
 
@@ -1130,8 +1137,7 @@ const DorkTurn = memo(
       <MessageScrollerItem messageId={id} className="-mt-7 pt-7 pl-(--thread-rail)">
         <AnsweredMorph waiting={waiting}>
           <Message {...{ [REPLY_SOURCE]: '' }}>
-            {/* The owner's next message, for a card in this turn to read the action taken from (a crew note is not the owner's). */}
-            <CardNextMessage.Provider value={nextMessage && !('peer' in nextMessage) && !nextMessage.from ? nextMessage.text : undefined}>
+            <CardNextMessage.Provider value={ownerText(nextMessage)}>
               <MessageContent className="items-start gap-1.5">{items}</MessageContent>
             </CardNextMessage.Provider>
           </Message>
@@ -1407,17 +1413,19 @@ const AgentEntry = memo(
       <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
         <AnsweredMorph waiting={waiting}>
           <Message {...{ [REPLY_SOURCE]: '' }}>
-            <MessageContent className="gap-3">
-              {hasWork ? (
-                <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
-              ) : (
-                agentContent(
-                  parts.flatMap((part) => part.answer),
-                  onOpenSteps,
-                )
-              )}
-              {agentContent(live, onOpenSteps)}
-            </MessageContent>
+            <CardNextMessage.Provider value={ownerText(nextMessage)}>
+              <MessageContent className="gap-3">
+                {hasWork ? (
+                  <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
+                ) : (
+                  agentContent(
+                    parts.flatMap((part) => part.answer),
+                    onOpenSteps,
+                  )
+                )}
+                {agentContent(live, onOpenSteps)}
+              </MessageContent>
+            </CardNextMessage.Provider>
           </Message>
         </AnsweredMorph>
       </MessageScrollerItem>
