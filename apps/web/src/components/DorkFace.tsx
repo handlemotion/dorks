@@ -108,6 +108,9 @@ export type FaceMood = 'happy' | 'delighted' | 'focused' | 'surprised' | 'calm' 
 
 export const FACE_MOODS: FaceMood[] = ['happy', 'delighted', 'focused', 'surprised', 'calm', 'sad']
 
+/** Whether the face moves. A worker's face also moves while it asks the owner (`asking`: its turn still runs), as its old mark did. */
+const isMoving = (state: DorkIconState, bare: boolean) => MOVING.has(state) || (bare && state === 'asking')
+
 /** How much larger a bare face is drawn than it sits on the orb, so it fills the box a worker's mark is given. */
 const BARE_SCALE = 1.45
 
@@ -480,7 +483,7 @@ export function DorkFace({
   const { color, inside, stroke } = lineStyle(bare, state, p, inkOf, size)
   // Looking up (the app icon) tips the face up the ball.
   const project = sphere({ yaw: look.yaw, pitch: look.pitch + (lookUp ?? 0) * 0.42 })
-  const moving = MOVING.has(state)
+  const moving = isMoving(state, bare)
   // Fine grain on small faces (about a pixel), a little coarser on big ones (about two), so it still shows once an icon is scaled down.
   const grain = (Math.max(0.475, 0.85 * Math.min(1, 112 / size)) * size) / 100
   // The layers are sized inline: rows size their icons (`[&_svg]:size-4`), which would shrink them.
