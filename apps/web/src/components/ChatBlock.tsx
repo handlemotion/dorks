@@ -1202,7 +1202,13 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
   const teammate = team && identityKnown && block.by?.name && block.by.name !== 'Owner' && !isSelf(block.by.id) ? block.by : undefined
   if (block.from || teammate) {
     return (
-      <OtherMessage id={block.id} at={block.at} text={text} sender={block.from ? <DorkSender dork={block.from} /> : <PersonSender person={teammate!} />}>
+      <OtherMessage
+        id={block.id}
+        at={block.at}
+        text={text}
+        sender={block.from ? <DorkSender dork={block.from} /> : <PersonSender person={teammate!} />}
+        rail={block.from ? <DorkRail dork={block.from} /> : undefined}
+      >
         {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
         {own.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -1249,14 +1255,14 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
 
 /** Another dork's note to this chat (docs/crew.md), as a message from it. */
 const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
-  return <OtherMessage id={block.id} at={block.at} text={block.text.trim()} sender={<DorkSender dork={block.peer} />} />
+  return <OtherMessage id={block.id} at={block.at} text={block.text.trim()} sender={<DorkSender dork={block.peer} />} rail={<DorkRail dork={block.peer} />} />
 })
 
 /**
  * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined on the page's own
  * white (a card on a dork's grey details), under who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
  */
-function OtherMessage({ id, at, text, sender, children }: { id: string; at?: number; text: string; sender: ReactNode; children?: ReactNode }) {
+function OtherMessage({ id, at, text, sender, rail, children }: { id: string; at?: number; text: string; sender: ReactNode; rail?: ReactNode; children?: ReactNode }) {
   const messages = useContext(MessagesLook)
   return (
     // The same air and toolbar room as your own messages (UserEntry), and in a dork's thread the same rail.
@@ -1266,13 +1272,17 @@ function OtherMessage({ id, at, text, sender, children }: { id: string; at?: num
           {sender}
           {children}
           {text && (
-            <HoverActions className="flex w-fit max-w-[80%] flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
-              <Bubble variant="outline" className="max-w-full">
-                <BubbleContent className="rounded-[10px]! border-border! bg-background! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
-                  <MentionedText text={text} />
-                </BubbleContent>
-              </Bubble>
-            </HoverActions>
+            // In a dork's thread the sender's face floats in the rail beside the bubble, bottom to bottom, like beside the dork's own (ThreadAvatar).
+            <div className="relative w-fit max-w-[80%]">
+              {messages && rail}
+              <HoverActions className="flex w-fit max-w-full flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
+                <Bubble variant="outline" className="max-w-full">
+                  <BubbleContent className="rounded-[10px]! border-border! bg-background! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
+                    <MentionedText text={text} />
+                  </BubbleContent>
+                </Bubble>
+              </HoverActions>
+            </div>
           )}
         </MessageContent>
       </Message>
@@ -1290,9 +1300,9 @@ function PersonSender({ person }: { person: { id: string; name: string } }) {
   )
 }
 
-/** Another dork over its message: its mark, its title (a link to its chat) and the repository it works in, when this client knows it. */
-function DorkSender({ dork }: { dork: { id: string; title: string } }) {
-  const store = useOptionalDorksClient()?.dork(dork.id)
+/** What this client knows of another dork: its repository and the seed of its face. */
+function useDorkMeta(id: string) {
+  const store = useOptionalDorksClient()?.dork(id)
   const repo = useSyncExternalStore(
     store?.subscribe ?? noSubscribe,
     () => store?.getSnapshot().data?.repo,
@@ -1303,17 +1313,34 @@ function DorkSender({ dork }: { dork: { id: string; title: string } }) {
     () => store?.getSnapshot().data?.faceSeed,
     () => store?.getSnapshot().data?.faceSeed,
   )
+  return { repo, faceSeed }
+}
+
+/**
+ * Another dork over its message: its title (a link to its chat) and the repository it works in, when this client knows it. In a
+ * transcript its mark leads the line; in a dork's thread the mark is in the rail beside the bubble (DorkRail) and the line is a small
+ * caption on the bubble's own left edge.
+ */
+function DorkSender({ dork }: { dork: { id: string; title: string } }) {
+  const messages = useContext(MessagesLook)
+  const { repo, faceSeed } = useDorkMeta(dork.id)
   return (
-    <span className="inline-flex min-w-0 items-center gap-2 px-0.5 text-sm">
-      <DorkFace state="awake" seed={faceSeedOf({ id: dork.id, faceSeed })} size={24} />
+    <span className={`inline-flex min-w-0 items-center gap-2 text-sm ${messages ? 'text-xs' : 'px-0.5'}`}>
+      {!messages && <DorkFace state="awake" seed={faceSeedOf({ id: dork.id, faceSeed })} size={24} />}
       <span className="inline-flex min-w-0 items-baseline gap-1">
-        <Link to="/dorks" search={{ dork: dork.id }} className="truncate font-medium text-foreground hover:underline">
+        <Link to="/dorks" search={{ dork: dork.id }} className={'truncate font-medium text-foreground hover:underline'}>
           {dork.title}
         </Link>
         <span className="shrink-0 text-muted-foreground">· {repo ? `dork in ${repo}` : 'dork'}</span>
       </span>
     </span>
   )
+}
+
+/** Another dork's face in a dork thread's left rail, beside its note: the same place and size as the thread owner's own. */
+function DorkRail({ dork }: { dork: { id: string } }) {
+  const { faceSeed } = useDorkMeta(dork.id)
+  return <ThreadAvatar of={{ seed: faceSeedOf({ id: dork.id, faceSeed }) }} />
 }
 
 const noSubscribe = () => () => {}
