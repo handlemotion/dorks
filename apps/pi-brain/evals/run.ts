@@ -22,6 +22,7 @@ import { fakeFetch, fakeRepo, fakeSearch } from "../../cloud/src/runtime/brainFi
 import { brainPrompt } from "../../cloud/src/runtime/brainPrompt.ts";
 import { brainExtensions } from "../../cloud/src/runtime/brainTools.ts";
 import { sentBack, voiceExtension } from "../../cloud/src/runtime/brainVoice.ts";
+import { budgetExtension, COMPACTION, MAX_TURNS } from "../../cloud/src/runtime/brainBudget.ts";
 import { groundingCheck, type TurnItem } from "../../../infra/bridge/src/grounding.ts";
 import { CASES, DORK_NAME, type Case, type Scripted } from "./cases.ts";
 import { check, toBubbles, type Call, type Result, type Step, type Turn } from "./checks.ts";
@@ -164,11 +165,12 @@ async function play(c: Case): Promise<Turn> {
   const effects: Effects = { workers: 0, artifacts: [] };
   const brain = tools(effects, c.github);
   for (const extension of brain.extensions) registry.install(extension);
+  registry.install(budgetExtension()); // the brain's turn budget (brainBudget.ts)
   if (voiced(c)) registry.install(voiceCheck(c));
-  const harness = await Harness.open(new MemoryStorage(), { models, registry }, ctx);
+  const harness = await Harness.open(new MemoryStorage(), { models, registry, settings: { compaction: COMPACTION, afterFailedRun: "continue" } }, ctx);
   try {
     const model = live ? { provider: "anthropic", modelId } : { provider: "scripted", modelId: "scripted-brain" };
-    const root = await harness.root(ctx, { agent: { model, maxTurns: 8 } });
+    const root = await harness.root(ctx, { agent: { model, maxTurns: MAX_TURNS } });
     // Entries come newest first; ids grow, so the last message's turn is every entry past the newest one before it.
     const newest = async () => [...(await root.entries({}, 10_000, undefined, ctx)).items].sort((a, b) => Number(a.id) - Number(b.id));
     let from = 0;

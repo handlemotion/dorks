@@ -223,6 +223,11 @@ The cloud brain (`apps/cloud/src/runtime/brain.ts`) on `@earendil-works/pi-durab
   reaches the model as a pi-ai image part. The brain fits each with pi-durable's `fitImage` on pi-images (WebAssembly,
   `images/pi-images/cloudflare`) before it submits the message, to 1568 px a side and a shared 1.5 MB of base64 per message: Pi keeps a message
   in one row of the object's SQLite, which holds at most 2 MB. What was converted or resized is noted in the text, as Pi's own tools note it.
+- **Turn budget and compaction** (`brainBudget.ts`): a run takes at most 40 tool rounds (`maxTurns`, was 8; a dork made before is set to it
+  before its next run). The round that reaches the limit would end the run with no answer (`turn_limit`), so a `beforeRequest` hook adds a
+  note to the request before it, for that request only, telling the model to answer with what it has. Compaction starts in the background 40k
+  tokens before the blocking threshold (the window less 20k reserved) and keeps the newest 40k tokens verbatim. `afterFailedRun: "continue"`
+  runs the messages queued behind a failed run at once, instead of when the next message arrives.
 - **`usage()`**: at each turn's end the brain reads Pi's session total (every conversation, subagents included), keeps the turn's share in its
   `turn_usage` table and logs it (`brain: turn usage`).
 

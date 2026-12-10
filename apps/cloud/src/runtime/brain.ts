@@ -33,7 +33,7 @@ import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { RemoteCodemodeSandbox } from "@earendil-works/pi-codemode/portable";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, Harness, type EntryRecord, type Report, type UsageState, type UserInput } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, ROOT_CONVERSATION_ID, type EntryRecord, type Report, type UsageState, type UserInput } from "@earendil-works/pi-durable";
 import { fitImage } from "@earendil-works/pi-durable/images/fit";
 import { createCloudflarePiImages } from "@earendil-works/pi-durable/images/pi-images/cloudflare";
 import { Browser, browserRun } from "agents/browser";
@@ -57,6 +57,7 @@ import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
 import { brainExtensions, type CrewTool } from "./brainTools";
 import { SENT_BACK, sentBack, voiceExtension } from "./brainVoice";
+import { budgetExtension, COMPACTION, LAST_ROUND, MAX_TURNS } from "./brainBudget";
 import { reportError } from "./sentryReport";
 import { getSession } from "./lifecycle";
 import { sessionMember } from "./agentAccounts";
@@ -76,13 +77,34 @@ const IMAGE_SIDE = 1568;
 type Message = { role: string; content: unknown; toolName?: string };
 const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? content.flatMap((b) => (b?.type === "text" ? [String(b.text)] : [])).join("") : "");
 
+/** The scripted model's "keep looking": a tool round after another until the turn budget's last request (brainBudget.ts), then the answer. */
+function scriptedLooking(messages: readonly Message[], last: Message) {
+  const ask = messages.findLastIndex((m) => m.role === "user" && textOf(m.content) !== LAST_ROUND);
+  const from = ask >= 0 && /\bkeep looking\b/i.test(textOf(messages[ask]!.content)) ? ask : -1;
+  const looked = from < 0 ? 0 : messages.slice(from).filter((m) => m.role === "toolResult").length;
+  if (from >= 0 && last.role === "user" && textOf(last.content) === LAST_ROUND) return fauxAssistantMessage(`Looked ${looked} times and stopped there. The rest is not checked yet.`);
+  if (from >= 0 && (from === messages.length - 1 || last.role === "toolResult")) return fauxAssistantMessage([fauxToolCall("codemode", { code: 'text("looked")' })], { stopReason: "toolUse" });
+  return undefined;
+}
+
+/** The scripted model on attached images (brain.ts input): it says how many it was shown, and their types. */
+function scriptedImages(last: Message) {
+  const text = textOf(last.content);
+  const shown = Array.isArray(last.content) ? (last.content as { type?: string; mimeType?: string }[]).filter((b) => b?.type === "image") : [];
+  if (shown.length) return fauxAssistantMessage(`I see ${shown.length} image${shown.length === 1 ? "" : "s"} (${shown.map((b) => b.mimeType).join(", ")}): ${text}`);
+  return undefined;
+}
+
 /**
  * The scripted model (PI_BRAIN_MODEL=scripted): delegates "fix/build/add" asks that name a repository, runs "write up" asks as research plus an artifact, passes on reports and thanks, takes about thirty
  * seconds to answer "slowly" (for Stop), echoes the rest.
  */
 function scripted(messages: readonly Message[]) {
-  const last = messages.at(-1);
+  // A changed prompt is a system entry after the user's message: the scripted model answers that message.
+  const last = messages.findLast((m) => m.role !== "system");
   if (!last) return fauxAssistantMessage("(pass)");
+  const special = scriptedLooking(messages, last) ?? scriptedImages(last);
+  if (special) return special;
   if (last.role === "toolResult") return fauxAssistantMessage(/saved/.test(textOf(last.content)) ? "Done, the write-up is in the card above." : "(pass)");
   // The voice check (brainVoice.ts) sent the last answer back: the rewrite.
   if (textOf(last.content).startsWith(SENT_BACK)) return fauxAssistantMessage("Pi dorks run on Pi now. Want the details?");
@@ -90,9 +112,6 @@ function scripted(messages: readonly Message[]) {
   if (JSON.stringify(messages.filter((m) => m.role === "system")).includes("You are a research subagent"))
     return fauxAssistantMessage("Findings: the Pi harness is the default for new agents (developers.cloudflare.com/agents/harnesses).");
   const text = textOf(last.content);
-  // Attached images (brain.ts input): it says how many it was shown, and their types.
-  const shown = Array.isArray(last.content) ? (last.content as { type?: string; mimeType?: string }[]).filter((b) => b?.type === "image") : [];
-  if (shown.length) return fauxAssistantMessage(`I see ${shown.length} image${shown.length === 1 ? "" : "s"} (${shown.map((b) => b.mimeType).join(", ")}): ${text}`);
   if (/source="crew"/.test(text)) return fauxAssistantMessage("Your worker finished: " + (text.match(/> (.+)/)?.[1] ?? "done") + ".");
   if (/<dorks-event/.test(text) || /^\s*(thanks|ok)\b/i.test(text)) return fauxAssistantMessage("(pass)");
   if (/\bslowly\b/i.test(text)) return fauxAssistantMessage("Counting slowly:" + " one two three".repeat(1800));
@@ -171,8 +190,19 @@ export class DorkBrain extends DurableObject<Env> {
   private readonly browser = this.liveWeb && this.rt.BROWSER && this.rt.LOADER ? new Browser({ provider: browserRun(this.rt.BROWSER) }) : undefined;
 
   private readonly harness = new PiHarness({
-    harness: ({ storage, context, instrument }) => Harness.open(storage, instrument({ models: this.models(), registry: this.registry, onReport: (r: Report) => this.report(r) }), context),
-    defaults: { model: this.model, maxTurns: 8 },
+    harness: ({ storage, context, instrument }) =>
+      Harness.open(
+        storage,
+        instrument({
+          models: this.models(),
+          registry: this.registry,
+          onReport: (r: Report) => this.report(r),
+          // brainBudget.ts. After a failed run, the messages queued behind it run now, not when the next one arrives.
+          settings: { compaction: COMPACTION, afterFailedRun: "continue" },
+        }),
+        context,
+      ),
+    defaults: { model: this.model, maxTurns: MAX_TURNS },
     agentName: "dork-brain",
   });
   readonly lifecycle = this.browser ? Lifecycle.install(this).use(this.browser).use(this.harness) : Lifecycle.install(this).use(this.harness);
@@ -195,6 +225,8 @@ export class DorkBrain extends DurableObject<Env> {
     );
     for (const extension of this.tools().extensions) this.registry.install(extension);
     // The box Stop hook's budget and AI-tell check, on each final answer (brainVoice.ts).
+    // The last request of a run's turn budget tells the model to answer (brainBudget.ts).
+    this.registry.install(budgetExtension());
     this.registry.install(voiceExtension({ onSentBack: (reason) => console.log("brain: reply sent back:", reason.split(":")[0]) }));
     // A run that an eviction or a crash cut short resumes on the alarm; its replies are written once it settles.
     ctx.waitUntil(this.settleLater());
@@ -242,6 +274,7 @@ export class DorkBrain extends DurableObject<Env> {
   private async useCredential() {
     const c = await this.credential();
     if (!c) return false;
+    await this.useBudget();
     if (this.scriptedModel) return true;
     const m = this.modelFor(c.provider);
     if (this.meta("model") !== m.provider + "/" + m.id) {
@@ -249,6 +282,14 @@ export class DorkBrain extends DurableObject<Env> {
       this.meta("model", m.provider + "/" + m.id);
     }
     return true;
+  }
+
+  /** A dork made before MAX_TURNS keeps the budget its root was created with (8): set it once, before its next run. */
+  private async useBudget() {
+    if (this.meta("maxTurns") === String(MAX_TURNS)) return;
+    await this.harness.root();
+    await (await (await this.harness.pi()).conversation(ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT))?.configure({ maxTurns: MAX_TURNS }, BACKGROUND_CONTEXT);
+    this.meta("maxTurns", String(MAX_TURNS));
   }
 
   /** The brain's one tool and the functions its scripts call (brainTools.ts), over this session's sources. */
