@@ -1,4 +1,4 @@
-import { DORK_TEXTING, dorkIdentity } from "@dorks/shared";
+import { DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
 
 /**
  * The dork's standing instructions for a real model: who it is (by its name), the dork voice of infra/bridge/src/guidance.ts and
