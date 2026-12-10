@@ -76,7 +76,9 @@ so the work done stays in view.
   flashes and goes); a reply of exactly `(pass)` or `NOTHING NEW` draws nothing, and a reply still being written is held while it
   could spell one. The tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
   what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
-  a card for each worker it handed work to. A day and time line sits above the first message and after a quiet half hour.
+  a card for each worker it handed work to. A dork card (`card_show`, `DorkCard.tsx`) is the dork's offer or choice: a title, a sentence
+  or two and up to three buttons; it is drawn from the tool call, a tap sends the button's reply as your message, and the card marks
+  that action and closes once you write. A day and time line sits above the first message and after a quiet half hour.
 - **A slim top bar** (`DorkHeader.tsx`, 48px): the dork's face and name in a solid, hairline-bordered pill (no shadow, no status line) centred over
   the thread, the name truncating. It floats: the messages scroll under it, and under the composer, with no fill band behind either
   (`FloatingComposer.tsx` pads the thread by the composer's height, `--composer-h`). It is there with its details open or closed,

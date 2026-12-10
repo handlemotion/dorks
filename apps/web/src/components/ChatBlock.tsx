@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { SILENT_REPLY as SILENT, splitChatMentions, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
+import { CARD_TOOL, SILENT_REPLY as SILENT, splitChatMentions, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -31,6 +31,7 @@ import { MergeRequestCard } from './MergeRequest'
 import { InputRequestCard } from './InputRequest'
 import { VaultRequestCard } from './VaultRequest'
 import { QuestionCard, SendQuestionReply } from './QuestionCard'
+import { CardNextMessage, DorkCard, SendCardReply } from './DorkCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
@@ -577,6 +578,12 @@ function toolRun(blocks: AgentBlock[], start: number): ToolBlock[] {
  */
 const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_computer|local_wait|input_request|input_wait|vault_use|vault_save|vault_delete|vault_wait|pr_merge_request)$/
 
+/** A card the dork showed (`card_show`), drawn from the call itself in either look; a call the bridge refused showed nothing. */
+const isCardTool = (b: AgentBlock): b is ToolBlock => b.kind === 'tool' && b.name === CARD_TOOL && b.status !== 'error'
+
+/** The owner's next message, for a card in this turn to read the action taken from (a crew note is not the owner's). */
+const ownerText = (next: MessageBlock | undefined) => (next && !('peer' in next) && !next.from ? next.text : undefined)
+
 /** Machine calls whose card says it (`BuildDraftCard`): hidden from the tool line once they worked and the card is there. */
 const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build', mcp__dorks__ask_user: 'question' }
 
@@ -587,10 +594,11 @@ const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_sub
  */
 function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, onOpenSteps: ((keys: string[]) => void) | undefined, previews: boolean): ReactNode[] {
   const first = run[0]!
-  const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t))
+  const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t) && !isCardTool(t))
   const content: ReactNode[] = []
   if (isTodoTool(first.name)) content.push(<TodoCard key={first.id} id={first.id} />)
   else if (tools.length) content.push(<ToolLine key={first.id} tools={tools} onOpen={onOpenSteps} />)
+  for (const t of run) if (isCardTool(t)) content.push(<DorkCard key={`${t.id}:card`} block={t} />)
   if (previews) for (const t of run) if (isPreviewShow(t.name) && t.status === 'ok') content.push(<PreviewCard key={`${t.id}:preview`} input={t.input} />)
   return content
 }
@@ -796,7 +804,8 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
     )
   const earlier = parts.slice(0, -1)
   const last = parts.at(-1)!
-  const visibleCards = parts.flatMap((p) => p.work).filter((block) => waitsOnOwner(block) || (block.kind === 'question' && block.response))
+  // A dork card stays out too: its buttons are the owner's to tap, folded or not.
+  const visibleCards = parts.flatMap((p) => p.work).filter((block) => waitsOnOwner(block) || (block.kind === 'question' && block.response) || isCardTool(block))
   const earlierAnswers = earlier.flatMap((p) => p.answer)
   return (
     <GroupAnswerLength.Provider value={length}>
@@ -1094,6 +1103,7 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
       </ThreadNote>
     )
   if (block.kind === 'tool' && isPreviewShow(block.name) && block.status === 'ok') return <PreviewCard key={`${block.id}:preview`} input={block.input} />
+  if (isCardTool(block)) return <DorkCard key={block.id} block={block} />
   return undefined
 }
 
@@ -1106,6 +1116,7 @@ const DorkTurn = memo(
   function DorkTurn({
     id,
     blocks,
+    nextMessage,
     faceless,
     onOpenSteps,
   }: {
@@ -1126,7 +1137,9 @@ const DorkTurn = memo(
       <MessageScrollerItem messageId={id} className="-mt-7 pt-7 pl-(--thread-rail)">
         <AnsweredMorph waiting={waiting}>
           <Message {...{ [REPLY_SOURCE]: '' }}>
-            <MessageContent className="items-start gap-1.5">{items}</MessageContent>
+            <CardNextMessage.Provider value={ownerText(nextMessage)}>
+              <MessageContent className="items-start gap-1.5">{items}</MessageContent>
+            </CardNextMessage.Provider>
           </Message>
         </AnsweredMorph>
       </MessageScrollerItem>
@@ -1399,17 +1412,19 @@ const AgentEntry = memo(
       <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
         <AnsweredMorph waiting={waiting}>
           <Message {...{ [REPLY_SOURCE]: '' }}>
-            <MessageContent className="gap-3">
-              {hasWork ? (
-                <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
-              ) : (
-                agentContent(
-                  parts.flatMap((part) => part.answer),
-                  onOpenSteps,
-                )
-              )}
-              {agentContent(live, onOpenSteps)}
-            </MessageContent>
+            <CardNextMessage.Provider value={ownerText(nextMessage)}>
+              <MessageContent className="gap-3">
+                {hasWork ? (
+                  <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
+                ) : (
+                  agentContent(
+                    parts.flatMap((part) => part.answer),
+                    onOpenSteps,
+                  )
+                )}
+                {agentContent(live, onOpenSteps)}
+              </MessageContent>
+            </CardNextMessage.Provider>
           </Message>
         </AnsweredMorph>
       </MessageScrollerItem>
@@ -1435,6 +1450,7 @@ export function ChatMessages({
   onReply: replyHandler,
   onReplySend: sendHandler,
   onQuestionReply: questionHandler,
+  onCardReply: cardHandler,
   agent,
   onOpenSteps: openSteps,
   look = 'transcript',
@@ -1458,6 +1474,8 @@ export function ChatMessages({
   onReply?: ReplyHandlers['onReply']
   onReplySend?: ReplyHandlers['onSend']
   onQuestionReply?: (response: QuestionSubmission) => Promise<void>
+  /** Sends a dork card's tapped reply as the owner's message (`DorkCard`). */
+  onCardReply?: (text: string) => Promise<unknown>
   /** The agent's name, for "Reply to Claude". */
   agent?: string
   /** Opens Progress on these tool calls (a tool line was clicked). Without it the lines are plain text. */
@@ -1467,6 +1485,7 @@ export function ChatMessages({
   const onReply = useStableHandler(replyHandler)
   const onReplySend = useStableHandler(sendHandler)
   const onQuestionReply = useStableHandler(questionHandler)
+  const onCardReply = useStableHandler(cardHandler)
   const onOpenSteps = useStableHandler(openSteps)
   // The transcript changes far less often than this renders (the composer, the status clock): walk it only when it changed.
   const { blocks, refs } = useMemo(() => resolveSharedImages(raw, imageUrl), [raw, imageUrl])
@@ -1516,13 +1535,15 @@ export function ChatMessages({
       <ThreadAvatarContext.Provider value={avatar}>
         <ReplyContext.Provider value={reply}>
           <SendQuestionReply.Provider value={onQuestionReply}>
-            <TaskSnapshots.Provider value={snapshots}>
-              <LatestVerification.Provider value={latestRun}>
-                <ImageLightbox images={images} label="Images in this chat">
-                  {messages}
-                </ImageLightbox>
-              </LatestVerification.Provider>
-            </TaskSnapshots.Provider>
+            <SendCardReply.Provider value={onCardReply}>
+              <TaskSnapshots.Provider value={snapshots}>
+                <LatestVerification.Provider value={latestRun}>
+                  <ImageLightbox images={images} label="Images in this chat">
+                    {messages}
+                  </ImageLightbox>
+                </LatestVerification.Provider>
+              </TaskSnapshots.Provider>
+            </SendCardReply.Provider>
           </SendQuestionReply.Provider>
           <SelectionReply />
         </ReplyContext.Provider>
