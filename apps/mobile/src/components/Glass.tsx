@@ -93,8 +93,10 @@ export function EdgeFade({ edge, height, color }: { edge: "top" | "bottom"; heig
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id={id} x1="0" y1={top ? "0" : "1"} x2="0" y2={top ? "1" : "0"}>
-            <Stop offset="0" stopColor={tint} stopOpacity={0.94} />
-            <Stop offset="0.45" stopColor={tint} stopOpacity={0.78} />
+            <Stop offset="0" stopColor={tint} stopOpacity={0.96} />
+            {/* At the top it stays solid down to the floating bar's lower edge, so text scrolling under the faces never reads through
+                them, and fades out over the last 18pt. */}
+            <Stop offset={top ? String(Math.max(0, 1 - 18 / height)) : "0.45"} stopColor={tint} stopOpacity={top ? 0.94 : 0.78} />
             <Stop offset="1" stopColor={tint} stopOpacity={0} />
           </LinearGradient>
         </Defs>
