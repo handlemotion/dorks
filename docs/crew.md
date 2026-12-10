@@ -100,7 +100,7 @@ bubble shows it as a link to that chat (`splitChatMentions`).
 - **The nerd's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text; notes it receives are messages (above).
 - **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: **Workers** (the workers grouped Needs you, In
   progress, In review, Failed and Done), **Artifacts** (the screenshots and previews of the nerd and every worker) and one tab per worker
-  pull request. A worker opens in place inside Workers, with its chat, or full screen with a crumb back to the nerd.
+  pull request. A worker opens in place inside Workers, with its chat, or full screen with a crumb back to the nerd, as a card stacked on the nerd's card (the strip of the nerd's card on its left goes back).
 
 ## Checking it
 

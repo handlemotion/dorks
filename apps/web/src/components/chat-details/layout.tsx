@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useDefaultLayout, usePanelRef } from 'react-resizable-panels'
+import { Link } from '@tanstack/react-router'
 import { PanelLeftIcon } from 'lucide-react'
 import { usePhoneThread } from '../../phone/context'
 import { Button } from '@dorks/ui/button'
@@ -13,6 +14,37 @@ const ACTION = BAR_BUTTON
 
 /** A page on the window's solid fill: 12px corners, an 8% hairline and the page's own solid fill (styles.css). */
 export const PAGE_CARD = 'min-h-0 overflow-hidden rounded-[12px] border border-(--card-edge) bg-(--page-fill)'
+
+/** How far each card in a stack is inset from the one beneath it (px), so a sliver of that card shows on the left. */
+export const STACK_STEP = 14
+
+/**
+ * A page that sits on top of the card(s) it was opened from, like stacked drawers: a worker opened full width from its dork. Each
+ * card beneath is drawn full height behind it and is a link back to it; the card on top is inset one step per card beneath, so a sliver
+ * of each shows on the left (card n is inset n steps, so it stacks deeper). Same radius, hairline and shadow as any page card, one step
+ * above. It slides in from the right (styles.css; not under reduced motion).
+ */
+export function StackedCard({ under, children }: { under: { id: string; title: string }[]; children: ReactNode }) {
+  return (
+    <div data-card-stack className="relative flex min-h-0 min-w-0 flex-1">
+      {under.map((card, i) => (
+        <Link
+          key={card.id}
+          to="/dorks"
+          search={{ dork: card.id }}
+          data-stack-under
+          aria-label={`Back to ${card.title}`}
+          title={`Back to ${card.title}`}
+          className="absolute inset-y-0 right-0 rounded-[12px] border border-(--card-edge) bg-(--page-fill) transition-colors hover:bg-muted"
+          style={{ left: i * STACK_STEP }}
+        />
+      ))}
+      <div data-own-card className={`relative flex min-w-0 flex-1 flex-col ${PAGE_CARD}`} style={{ marginLeft: under.length * STACK_STEP }}>
+        {children}
+      </div>
+    </div>
+  )
+}
 
 const OPEN_KEY = 'dorks.chat-details-open'
 

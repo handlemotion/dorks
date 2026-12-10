@@ -87,6 +87,7 @@
 /* The cards sit on the frame with the app's one soft shadow (--card-shadow, theme.css). */
 [data-page-card]:not(:has([data-own-card])),
 [data-own-card],
+[data-stack-under],
 [data-dork-details] {
   box-shadow: var(--card-shadow); /* ui-rules: allow */
 }
@@ -327,6 +328,20 @@
   100% {
     opacity: 0;
     transform: translateY(-115%) scale(0);
+  }
+}
+
+/* A page stacked on its dork's card (StackedCard) slides in from the right; popping back is the plain route change. */
+@keyframes stack-push {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-card-stack] > [data-own-card] {
+    animation: stack-push 200ms ease-out;
   }
 }
 
