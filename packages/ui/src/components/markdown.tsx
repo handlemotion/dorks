@@ -91,15 +91,16 @@ const withClass = (className: string) => withAttrs(`class="${className}"`)
 // hands them to the default browser (boot.rs, `on_new_window`).
 const LINK = withAttrs('target="_blank" rel="noreferrer" class="wrap-anywhere font-medium text-link underline decoration-link/30 underline-offset-2 transition-colors hover:decoration-link"')
 
-// The look Streamdown gave each element, kept as it was. Hooks return HTML strings: Words renders no React elements of its own.
+// Quiet type (DESIGN.md): headings are medium, never bold, and stay near the body size; hierarchy is size, colour and spacing.
+// Hooks return HTML strings: Words renders no React elements of its own.
 const COMPONENTS: Components = {
-  h1: withClass("mt-6 mb-2 font-semibold text-3xl"),
-  h2: withClass("mt-6 mb-2 font-semibold text-2xl"),
-  h3: withClass("mt-6 mb-2 font-semibold text-xl"),
-  h4: withClass("mt-6 mb-2 font-semibold text-lg"),
-  h5: withClass("mt-6 mb-2 font-semibold text-base"),
-  h6: withClass("mt-6 mb-2 font-semibold text-sm"),
-  strong: withClass("font-semibold"),
+  h1: withClass("mt-5 mb-1.5 font-medium text-lg"),
+  h2: withClass("mt-5 mb-1.5 font-medium text-base"),
+  h3: withClass("mt-4 mb-1 font-medium text-base"),
+  h4: withClass("mt-4 mb-1 font-medium text-sm"),
+  h5: withClass("mt-4 mb-1 font-medium text-sm"),
+  h6: withClass("mt-4 mb-1 font-medium text-sm text-muted-foreground"),
+  strong: withClass("font-medium"),
   ul: withClass("list-inside list-disc whitespace-normal [li_&]:pl-6"),
   ol: withClass("list-inside list-decimal whitespace-normal [li_&]:pl-6"),
   li: withClass("py-1 [&>p]:inline"),
@@ -112,7 +113,7 @@ const COMPONENTS: Components = {
   thead: withClass("bg-muted/80"),
   tbody: withClass("divide-y divide-border"),
   tr: withClass("border-border"),
-  th: withClass("whitespace-nowrap px-4 py-2 text-left font-semibold text-sm"),
+  th: withClass("whitespace-nowrap px-4 py-2 text-left font-medium text-sm"),
   td: withClass("px-4 py-2 text-sm"),
   // A paragraph of nothing but images is a row of them, wrapping. Still a block, so it keeps the paragraph gap below as well as above.
   p: (html) => (html.replace(IMAGE_ISLANDS, "").replace(/^<p data-markdown="p">\s*<\/p>$/, "") === "" ? withClass("flex flex-wrap items-start gap-2")(html) : html),

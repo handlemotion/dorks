@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { CARD_TOOL, SILENT_REPLY as SILENT, splitChatMentions, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
+import { CARD_TOOL, SILENT_REPLY as SILENT, splitChatMentions, withoutDoneLead, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -1010,8 +1010,6 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
 /** Opens one of the dork's sessions (a worker) beside the chat; without it a crew line links to the session's own page. */
 export const OpenSession = createContext<((id: string) => void) | undefined>(undefined)
 
-const CREW_STATE: Record<string, string> = { creating: 'Starting', waking: 'Starting', working: 'Working', idle: 'Done', sleeping: 'Done', error: 'Failed' }
-
 /** A session's live state, from this client's store when it has one (a worker it has not loaded reads as unknown). */
 function useSessionState(id: string) {
   const store = useOptionalDorksClient()?.dork(id)
@@ -1031,13 +1029,15 @@ function useSessionState(id: string) {
 function SessionCard({ block }: { block: CrewBlock }) {
   const open = useContext(OpenSession)
   const { state, attention } = useSessionState(block.peer.id)
-  const status = attention ? 'Needs you' : state ? (CREW_STATE[state] ?? state) : block.note ? 'Note' : 'Report'
-  const first = block.text
+  // Only what the face cannot say: that it waits on you, or failed. Working, done and asleep are on the face.
+  const status = attention ? 'Needs you' : state === 'error' ? 'Failed' : undefined
+  const line = block.text
     .replace(/^Its turn ended:[^\n]*\n(Final answer:\n)?/, '')
     .trim()
     .split('\n')[0]
     ?.replace(/[#*_`>[\]]|\(http[^)]*\)/g, '')
     .trim()
+  const first = line && withoutDoneLead(line)
   const body = (
     <>
       {/* A worker wears its face alone, as in the sessions lists; a worker that needs you says so in its words, not on its face. */}
@@ -1045,7 +1045,7 @@ function SessionCard({ block }: { block: CrewBlock }) {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-sm font-medium text-foreground">{block.peer.title}</span>
-          <span className={`shrink-0 text-xs ${attention ? 'text-foreground' : 'text-muted-foreground'}`}>{status}</span>
+          {status && <span className={`shrink-0 text-xs ${attention ? 'text-foreground' : 'text-destructive'}`}>{status}</span>}
         </span>
         {first && <span className="truncate text-xs text-muted-foreground">{first}</span>}
       </span>

@@ -18,6 +18,7 @@ Keep the agent's work in the foreground. Use solid fill and spacing to separate 
 ## Components and states
 
 - Compose settings pages from the [settings kit](apps/web/src/components/settings/README.md). Extend its shared parts when a new kind of control is needed.
+- Type is regular and medium, never bold or semibold, at modest sizes; hierarchy comes from size, colour and spacing. A page needs no title the sidebar already gives it, and an empty state at most one short line. A name stands alone: its face shows the state, so no "Awake" or "Working" under it; only what the face cannot say (needs you, failed) is written.
 - Use `EmptyState` for a surface with no content. Pick a Hairline figure that represents what will go there. Keep the title brief and include actions only when the user can take them there.
 - Use `openContextMenu` for a context menu. It adapts to the native menu on desktop. Keep ordinary chrome unselectable and mark content people may need to copy.
 - Preserve the thread's reading order. Fold agent activity behind the work checkpoint. Keep the answer or last substantive assistant text and visible Stop or error notices below it. Result cards and requests awaiting the owner stay accessible.
