@@ -363,7 +363,8 @@ const ago = (now: number, at: number) => {
 
 function dorkLine(d: CrewDork, now: number, answerChars: number): string {
   const head = `- ${d.title} (id ${d.id})${d.role && d.role !== "worker" ? ` [${d.role}]` : ""} (${d.mode}): ${d.state}${d.settled ? ", settled" : ""}${d.archived ? ", archived" : ""}`;
-  const status = [d.needsYou && `needs the user: ${d.needsYou}`, !d.needsYou && d.statusNote && `doing: ${d.statusNote}`].filter(Boolean).join("");
+  // The status note is the worker's own (status_set): its words, a claim.
+  const status = [d.needsYou && `needs the user: ${workerSaid(d.needsYou)}`, !d.needsYou && d.statusNote && `doing: ${workerSaid(d.statusNote)}`].filter(Boolean).join("");
   const where = [status, d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl} (${prNow(d)})`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
   const a = d.lastAnswer;
   const answer = a

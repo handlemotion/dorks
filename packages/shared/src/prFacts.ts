@@ -244,4 +244,5 @@ export const CLAIMS_NOTE =
  * block is what Dorks records (state, active-ago, live PR state) and counts as evidence (infra/bridge grounding.ts splits on it).
  */
 export const WORKER_SAID = { open: "<worker-said>", close: "</worker-said>" } as const;
-export const workerSaid = (text: string) => `${WORKER_SAID.open}${text}${WORKER_SAID.close}`;
+/** The worker's text inside the block, with any marker it carries escaped: it cannot end its own block early. */
+export const workerSaid = (text: string) => `${WORKER_SAID.open}${text.replace(/<(\/?)worker-said/gi, "&lt;$1worker-said")}${WORKER_SAID.close}`;
