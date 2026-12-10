@@ -111,7 +111,7 @@ test("OpenRouter's callback: the code and verifier become the member's key, the 
   const { state, verifier } = db.prepare("select state, verifier from model_oauth_states").get() as { state: string; verifier: string };
   let body: Record<string, string> = {};
   const or = async (url: string | URL | Request, init?: RequestInit) => {
-    assert.equal((url as string), "https://openrouter.ai/api/v1/auth/keys");
+    assert.equal(url as string, "https://openrouter.ai/api/v1/auth/keys");
     body = JSON.parse(init?.body as string);
     return Response.json({ key: "sk-or-v1-abc", user_id: "u" });
   };
