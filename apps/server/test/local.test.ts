@@ -80,7 +80,9 @@ describe("running a command on the owner's computer", () => {
   });
 
   it("stops a command at its time limit", async () => {
-    const out = await runCommand("echo started; sleep 30", "/", 1_000);
+    // A login shell can take over a second to start on a loaded CI runner, before `echo started` ever runs: give it 5 s, still
+    // far short of the sleep, so the command is stopped by the limit with its first output kept.
+    const out = await runCommand("echo started; sleep 30", "/", 5_000);
     expect(out.ok).toBe(false);
     expect(out.error).toContain("time limit");
     expect(out.output).toContain("started");
