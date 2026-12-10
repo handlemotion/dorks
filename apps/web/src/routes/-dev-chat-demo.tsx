@@ -701,7 +701,7 @@ const messageBlocks: Block[] = [
     text: 'Its turn ended: done\nFinal answer:\nBoth workflows now run on Node 24 and the nightly job passed.',
     at: Date.now() - 21 * 60_000,
   },
-  { kind: 'crew', id: 'mc1', direction: 'in', peer: { id: 'demo-api', title: 'api' }, note: true, text: 'Heads up: the nightly job also builds the invoices service.', at: Date.now() - 20.5 * 60_000 },
+  { kind: 'crew', id: 'mc1', direction: 'in', peer: { id: 'api-dork', title: 'api' }, note: true, text: 'Heads up: the nightly job also builds the invoices service.', at: Date.now() - 20.5 * 60_000 },
   { kind: 'assistant', id: 'ma1', text: 'Done: both workflows run on Node 24 now.', streaming: false, final: true, at: Date.now() - 20 * 60_000 },
   {
     kind: 'user',
