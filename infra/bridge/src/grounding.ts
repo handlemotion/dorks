@@ -111,8 +111,13 @@ export function splitWorkerSaid(output: string): { output: string; claim: boolea
 function inputText(v: unknown): string {
   if (typeof v === "string") return v.slice(0, MAX_INPUT);
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-  const main = o.command ?? o.url ?? o.file_path ?? o.path ?? o.query ?? o.pattern;
-  return (typeof main === "string" ? main : JSON.stringify(v ?? "")).slice(0, MAX_INPUT);
+  const key = ["command", "url", "file_path", "path", "query", "pattern"].find((k) => typeof o[k] === "string");
+  if (!key) return JSON.stringify(v ?? "").slice(0, MAX_INPUT);
+  // The call's other short settings ("width=390") say what it read, too.
+  const extras = Object.entries(o)
+    .filter(([k, x]) => k !== key && (typeof x === "number" || typeof x === "boolean" || (typeof x === "string" && x.length <= 80)))
+    .map(([k, x]) => `${k}=${String(x)}`);
+  return [o[key] as string, ...extras].join(" ").slice(0, MAX_INPUT);
 }
 
 /** Image blocks in a tool result (Claude's stream-json keeps them as {type: "image"}). */
