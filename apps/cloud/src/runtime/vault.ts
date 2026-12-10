@@ -42,6 +42,7 @@ import type { RuntimeEnv } from "./env";
 import { canAnswerInput, inputValues, sealInput } from "./inputs";
 import type { SessionRow } from "./lifecycle";
 import { openOrg, sealOrg, SecretsUnavailable } from "./secrets";
+import { sitesOf } from "./secretSites";
 
 export const VAULT_REQUEST_TTL_MS = 30 * 60_000;
 export const MAX_VAULT_WAIT_MS = 8_000;
@@ -514,7 +515,8 @@ async function askUse(env: RuntimeEnv, s: Session, args: Record<string, unknown>
   } catch (e) {
     throw new VaultError("invalid", (e as Error).message);
   }
-  const hosts = Object.fromEntries(rows.map((r) => [r.id, [...new Set([hostOfUrl(r.url), ...extra].filter((h): h is string => !!h))]]));
+  // Each as its site (secretSites.ts): the card names what the value may really reach.
+  const hosts = Object.fromEntries(rows.map((r) => [r.id, sitesOf([hostOfUrl(r.url), ...extra].filter((h): h is string => !!h))]));
   const missing = rows.find((r) => !hosts[r.id]!.length);
   if (missing) throw new VaultError("invalid", `${missing.title} has no saved web address: name the hosts its values go to in hosts, e.g. ["api.example.com"].`);
   return ask(env, s, "use", rows.map(reqItem), reason, { hosts }, [...new Set(Object.values(hosts).flat())]);

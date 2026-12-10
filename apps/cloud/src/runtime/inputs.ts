@@ -20,6 +20,7 @@ import { sessionCard } from "./chatCards";
 import { saveInputToVault } from "./vault";
 import { modelCredentialAnswered } from "./modelCredentials";
 import { CLAUDE_SIGN_IN_CUSTODY, claudeTokenAnswered } from "./claudeSignIn";
+import { sitesOf } from "./secretSites";
 
 export const REQUEST_TTL_MS = 30 * 60_000;
 export const MAX_WAIT_MS = 8_000;
@@ -213,7 +214,7 @@ export async function requestInput(env: RuntimeEnv, s: SessionRow & { provider?:
   let hosts: string[] | null = null;
   if (s.provider === "pi") {
     try {
-      hosts = parseHosts(args.hosts);
+      hosts = sitesOf(parseHosts(args.hosts));
     } catch (e) {
       throw new InputError("invalid", (e as Error).message);
     }
