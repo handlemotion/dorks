@@ -815,6 +815,11 @@ export class DorksClient {
       await this.api.interrupt(id);
       this.invalidate(`dork:${id}`);
     },
+    /** Makes a dork the reader's primary (docs/modes.md, "Primary dork"): the one home opens. */
+    setPrimaryDork: async (id: string) => {
+      const mark = (rows: Dork[]) => rows.map((d) => (d.primary === (d.id === id) ? d : { ...d, primary: d.id === id }));
+      await this.optimistic([["dorks:false", mark as Apply]], () => this.api.setPrimaryDork(id), { refetch: [`dork:${id}`] });
+    },
     /** Switches the session's mode (docs/modes.md); an awake agent restarts with it once its turn ends. */
     setMode: async (id: string, mode: DorkMode) => {
       await this.optimistic(

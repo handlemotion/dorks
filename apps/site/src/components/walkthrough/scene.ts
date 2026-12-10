@@ -70,7 +70,7 @@ export const CHAPTERS = [
     id: "ship",
     section: "sidebar",
     title: "Ummm, ackshually",
-    body: "Give a nerd an outcome. It runs several agents to build it, ship it and check it on production, end to end.",
+    body: "Give your dork an outcome. It runs several agents to build it, ship it and check it on production, end to end.",
     beats: [1400, 1400, 1400],
   },
   {

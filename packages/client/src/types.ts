@@ -140,6 +140,11 @@ export interface Dork {
   location?: DorkLocation;
   /** code or nerd (docs/modes.md); a nerd plans and runs worker dorks instead of coding (docs/crew.md). Absent on older servers: code. */
   mode?: DorkMode;
+  /**
+   * The reader's primary dork (docs/modes.md, "Primary dork"): home opens it, and it alone messages first. On one dork in the list;
+   * absent on the others and on older servers (`primaryDork` in @dorks/shared falls back to the oldest).
+   */
+  primary?: boolean;
   /** The coordinator that started this worker; null otherwise. Absent on older servers. */
   parentId?: string | null;
   /** A coordinator's emoji. */

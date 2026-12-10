@@ -132,12 +132,12 @@ function Sidebar({ s }: { s: Scene }) {
         <SideRow icon={<BoxIcon />}>Builds</SideRow>
         <SideRow icon={<BlocksIcon />}>Plugins</SideRow>
       </div>
-      <div className="wt-strip" aria-label="Nerds">
+      <div className="wt-strip" aria-label="Dorks">
         <span className={"wt-nerd wt-nerd--api" + (apiWorking ? " wt-nerd--working" : "")} title="api">
           <DorksMark size={14} />
           <i className={"wt-nerd-dot wt-nerd-dot--" + (apiWorking ? "working" : "asleep")} />
         </span>
-        <span className="wt-nerd wt-nerd--web" data-selected={viewing(s, "ship") || undefined} title="Invoice Search Nerd">
+        <span className="wt-nerd wt-nerd--web" data-selected={viewing(s, "ship") || undefined} title="Invoice Search Dork">
           {viewing(s, "ship") ? <Dork tone={nerdWorking ? "working" : "awake"} /> : <DorksMark size={14} />}
           {!viewing(s, "ship") ? <i className={"wt-nerd-dot wt-nerd-dot--" + (shipped || !at(s, "ask", 1) ? "awake" : "working")} /> : null}
         </span>
@@ -933,7 +933,7 @@ function NerdChat({ s }: { s: Scene }) {
     <section className="wt-chat wt-crew-chat">
       <header className="wt-header">
         <MenuIcon className="wt-bar-icon" />
-        <span className="wt-header-title">Invoice Search Nerd</span>
+        <span className="wt-header-title">Invoice Search Dork</span>
         <span className="wt-grow" />
         <InfoIcon className="wt-bar-icon" />
       </header>
