@@ -11,6 +11,7 @@ import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
 import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/ThreadComposer";
 import { threadNetwork } from "@/lib/threadNetwork";
+import { readThreadPage, writeThreadPage } from "@/lib/threadPages";
 import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
@@ -62,6 +63,8 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     session: id,
     // The row the app's list already has draws the thread's header and state at once; the thread reads the full one.
     dork: client.dorks(false).data?.find((d) => d.id === id),
+    // The chat's newest page as the last visit read it: the transcript draws at once, and the thread's own read replaces it.
+    page: readThreadPage(user.id, id),
     baseUrl: target!.baseUrl,
     realtimeUrl: target!.cloud.realtimeUrl,
     presence: target!.cloud.presence,
@@ -70,7 +73,10 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     org,
     user: { id: user.id, name: user.name, email: user.email },
   }));
-  const net = useMemo(() => threadNetwork(config.baseUrl, config.realtimeUrl, token, emit, expoFetch as unknown as typeof fetch), [config, token, emit]);
+  const net = useMemo(
+    () => threadNetwork(config.baseUrl, config.realtimeUrl, token, emit, expoFetch as unknown as typeof fetch, (session, body) => writeThreadPage(user.id, session, body)),
+    [config, token, emit, user.id],
+  );
   useEffect(() => net.reset, [net]);
   useEffect(() => net.prefetch(id), [net, id]);
   const [uri, setUri] = useState<string>();
@@ -85,8 +91,8 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
   useEffect(load, []);
 
   useEffect(() => {
-    if (loaded.current) emit({ kind: "session", id });
-  }, [id, emit]);
+    if (loaded.current) emit({ kind: "session", id, page: readThreadPage(user.id, id) });
+  }, [id, emit, user.id]);
   useEffect(() => {
     if (loaded.current) emit({ kind: "appearance", value: appearance });
   }, [appearance, emit]);

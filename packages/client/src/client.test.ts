@@ -165,6 +165,27 @@ describe("events feed", () => {
     expect(view.blocks[2]).toMatchObject({ kind: "tool", status: "ok" });
   });
 
+  it("opens on a kept page, then swaps in the first read, keeping the blocks it did not change", async () => {
+    const dork = await createIdleDork();
+    const c = connect();
+    const page = await c.api.events(dork, { limit: 40 });
+    const user = page.events.find((e) => e.type === "user_message")!;
+    const ghost = { ...user, seq: 9999, text: "only in the kept page" }; // a row the server no longer serves
+    const feed = c.events(dork);
+    feed.seed([...page.events, ghost]);
+    const kept = feed.getSnapshot();
+    expect(kept.loading).toBe(false);
+    expect(kept.view.blocks.some((b) => b.kind === "user" && b.text === ghost.text)).toBe(true);
+    server.append(dork, { type: "assistant_delta", messageId: "m-new", text: "new since" });
+    watch(feed);
+    await waitFor(() => feed.getSnapshot().view.blocks.some((b) => b.kind === "assistant" && b.text === "new since"), "first read");
+    const blocks = feed.getSnapshot().view.blocks;
+    expect(blocks.some((b) => b.kind === "user" && b.text === ghost.text)).toBe(false);
+    const same = kept.view.blocks.filter((b) => !(b.kind === "user" && b.text === ghost.text));
+    expect(same.length).toBeGreaterThan(0);
+    expect(same.every((b) => blocks.includes(b))).toBe(true);
+  });
+
   it("re-reads a row rewritten in place (same seq)", async () => {
     const dork = await createIdleDork();
     const c = connect();
