@@ -20,9 +20,12 @@ export function primaryDorkOf<T extends Ranked>(dorks: readonly T[] | undefined)
   return live.find((d) => d.primary) ?? live.reduce<T | undefined>((oldest, d) => (!oldest || d.createdAt < oldest.createdAt ? d : oldest), undefined);
 }
 
-/** The inbox: dorks only, the primary pinned first, then the rest by their latest activity, as Messages orders conversations. */
-export function inboxOf<T extends Ranked>(dorks: readonly T[] | undefined): T[] {
+/**
+ * The home pager's pages: live dorks only, the primary first, then the rest in the order they were made. The order is stable (activity
+ * does not move a page), so a swipe always lands where it did last time.
+ */
+export function dorkPagesOf<T extends Ranked>(dorks: readonly T[] | undefined): T[] {
   const primary = primaryDorkOf(dorks);
-  const rest = (dorks ?? []).filter((d) => isDork(d) && !d.archived && d !== primary).sort((a, b) => b.lastActivityAt - a.lastActivityAt || a.id.localeCompare(b.id));
+  const rest = (dorks ?? []).filter((d) => isDork(d) && !d.archived && d !== primary).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   return primary ? [primary, ...rest] : rest;
 }

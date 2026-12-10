@@ -1,70 +1,176 @@
-import { useAutomations, useDorks } from "@dorks/client/react";
+import type { Dork } from "@dorks/client";
+import { useDorks, useDorksClient } from "@dorks/client/react";
 import { Button, Divider } from "@expo/ui/swift-ui";
-import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DorkRowsSkeleton } from "@/components/Bones";
-import { DorkRow } from "@/components/DorkRow";
-import { FloatingBar, useBarInset } from "@/components/FloatingBar";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, FlatList, Platform, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
+import { Button as ActionButton } from "@/components/Button";
+import { sentBubble } from "@/components/DorkFace";
+import { DorkSwitcher } from "@/components/DorkSwitcher";
+import { FloatingBar } from "@/components/FloatingBar";
 import { GlassMenu } from "@/components/GlassMenu";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
-import { inboxOf, primaryDorkOf } from "@/lib/screenKind";
+import { ThreadPage } from "@/components/ThreadPage";
+import { dorkPagesOf, faceSeedOf, primaryDorkOf } from "@/lib/screenKind";
 import { type as size, useColors } from "@/lib/theme";
-import { useWorkspace } from "@/lib/workspaces";
+
+/** How many threads stay loaded: the current one, its neighbours once it has settled, and the last ones visited. */
+const KEEP = 4;
+/** New dork's first message, as on desktop (NewDorkDialog): it says hello and asks what it is for. */
+const FIRST_MESSAGE = "Introduce yourself in one short line, then ask me what you should look after.";
+
+/** Asks for the new dork's name: the system's text alert on iOS. */
+function askName(then: (name: string) => void) {
+  if (Platform.OS === "ios") {
+    Alert.prompt(
+      "New dork",
+      "What should it be called?",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Create", isPreferred: true, onPress: (v?: string) => v?.trim() && then(v.trim()) },
+      ],
+      "plain-text",
+    );
+    return;
+  }
+  const name = globalThis.prompt?.("New dork: what should it be called?")?.trim();
+  if (name) then(name);
+}
+
+/** Keeps `id` first, then `near`, then the rest by recency, at most KEEP. */
+const keep = (warm: string[], id: string, near: string[] = []) => [...new Set([id, ...near, ...warm])].slice(0, KEEP);
 
 /**
- * The inbox: the workspace's dorks as conversations in Messages, the primary pinned first (docs/research/dork-product-model-2026.md,
- * "UI"). Workers are no longer listed here; each lives in its dork's Details. There is no bar and no title, as in v0 and Grok: your
- * avatar (which switches workspace) and More float as glass circles over the list, which scrolls under them and fades out at the top.
- *
- * On launch the app goes straight into the primary dork's thread, pushed over the inbox, so the back button and the edge swipe come
- * here.
+ * The app is the dorks' threads (docs/mobile.md, "Layout"): one page per dork, the primary first, side by side in a native paging
+ * scroll view. A swipe left or right goes to the next dork; vertical scrolling stays the thread's (UIKit locks a drag to one axis), and
+ * a swipe that starts puts the keyboard away. Each page is its own thread, kept loaded while it is one of the last few visited, so it
+ * keeps its place and its draft. The title is the dork switcher (DorkSwitcher), your avatar at the top left is the account menu, and
+ * More at the top right holds the current dork's Details and Mark done. Workers open from their cards and the Details sheet.
  */
-export default function Inbox() {
+export default function Home() {
   const c = useColors();
   const router = useRouter();
-  const { bottom } = useSafeAreaInsets();
-  const inset = useBarInset();
-  const { org } = useWorkspace();
+  const { width, height } = useWindowDimensions();
+  const { actions } = useDorksClient();
   const dorks = useDorks();
-  const automations = useAutomations();
-  const inbox = useMemo(() => inboxOf(dorks), [dorks]);
+  const pages = useMemo(() => dorkPagesOf(dorks), [dorks]);
   const primary = useMemo(() => primaryDorkOf(dorks), [dorks]);
-  const openDetails = useCallback((id: string) => router.push({ pathname: "/dork/[id]", params: { id } }), [router]);
 
-  // Once per workspace (this screen remounts with each one): open the primary as soon as the list says which it is.
-  const opened = useRef(false);
+  // The current dork by id, so a page added or done elsewhere does not move it; a dork asked for (a link, New dork) that the list does
+  // not have yet becomes current when it arrives.
+  const { dork: asked } = useLocalSearchParams<{ dork?: string }>();
+  const [currentId, setCurrentId] = useState<string>();
+  const [wanted, setWanted] = useState<string | undefined>(asked);
+  useEffect(() => setWanted(asked), [asked]);
   useEffect(() => {
-    if (opened.current || !primary) return;
-    opened.current = true;
-    router.push({ pathname: "/chat/[id]", params: { id: primary.id, home: "1" } });
-  }, [primary, router]);
+    if (!wanted || !pages.some((d) => d.id === wanted)) return;
+    setCurrentId(wanted);
+    setWanted(undefined);
+  }, [wanted, pages]);
+  const found = pages.findIndex((d) => d.id === currentId);
+  const index = Math.max(found, 0);
+  const current = pages[index] as Dork | undefined;
 
-  // Automations are a team's (a personal workspace has no always-on server); a personal one keeps the page while it still has some.
-  const showAutomations = (!!org && !org.personal && org.plan === "teams") || (automations?.length ?? 0) > 0;
+  const [warm, setWarm] = useState<string[]>([]);
+  const near = [pages[index - 1]?.id, pages[index + 1]?.id].filter((id): id is string => !!id).join(" ");
+  useEffect(() => {
+    if (!current) return;
+    setWarm((w) => keep(w, current.id));
+    const timer = setTimeout(() => setWarm((w) => keep(w, current.id, near ? near.split(" ") : [])), 1500);
+    return () => clearTimeout(timer);
+  }, [current?.id, near]);
+
+  // The page the list rests on, so a programmatic scroll and the swipe that follows it do not both count as a change.
+  const list = useRef<FlatList<Dork>>(null);
+  const shown = useRef(0);
+  useEffect(() => {
+    if (shown.current === index || !pages.length) return;
+    shown.current = index;
+    list.current?.scrollToOffset({ offset: index * width, animated: false });
+  }, [index, width, pages.length]);
+
+  const select = useCallback(
+    (i: number) => {
+      const dork = pages[i];
+      if (!dork || i === shown.current) return;
+      shown.current = i;
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void KeyboardController.dismiss();
+      setCurrentId(dork.id);
+      list.current?.scrollToOffset({ offset: i * width, animated: true });
+    },
+    [pages, width],
+  );
+  // A page is current once the pager rests on it. Read from the scroll position itself, not the end of momentum: a slow drag let go
+  // exactly on a page never decelerates, so it sends no momentum event.
+  const settled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const i = Math.round(x / width);
+    if (Math.abs(x - i * width) > 1 || i === shown.current || !pages[i]) return;
+    shown.current = i;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setCurrentId(pages[i].id);
+  };
+
+  const newDork = () =>
+    askName((title) => {
+      const faceSeed = Math.random().toString(36).slice(2, 10);
+      actions.createDork({ mode: "nerd", title, message: FIRST_MESSAGE, faceSeed }).then(
+        ({ id }) => setWanted(id),
+        (error: unknown) => Alert.alert("Could not start the dork", error instanceof Error ? error.message : String(error)),
+      );
+    });
+  const markDone = (dork: Dork) => {
+    // The page goes; the one before it takes its place.
+    setCurrentId(pages[index - 1]?.id ?? pages[index + 1]?.id);
+    void actions.archiveDork(dork.id, true);
+  };
+
   return (
-    <View style={[s.fill, { backgroundColor: c.background }]}>
-      <FlatList
-        data={inbox}
-        keyExtractor={(d) => d.id}
-        renderItem={({ item }) => <DorkRow chat={item} primary={item.id === primary?.id} openDetails={openDetails} />}
-        contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={[s.body, { paddingTop: inset + 4, paddingBottom: bottom + 24 }]}
-        scrollIndicatorInsets={{ top: inset - 8 }}
-        initialNumToRender={12}
-        ListEmptyComponent={dorks === undefined ? <DorkRowsSkeleton /> : <Text style={[s.empty, { color: c.muted }]}>Start your dork on the desktop.</Text>}
-      />
+    <View style={[s.fill, { backgroundColor: c.thread }]}>
+      {dorks !== undefined && pages.length === 0 ? (
+        <View style={s.empty}>
+          <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
+          <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={newDork} />
+        </View>
+      ) : (
+        <FlatList
+          ref={list}
+          data={pages}
+          extraData={warm}
+          keyExtractor={(d) => d.id}
+          horizontal
+          pagingEnabled
+          bounces={pages.length > 1}
+          showsHorizontalScrollIndicator={false}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          onScroll={settled}
+          scrollEventThrottle={16}
+          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+          renderItem={({ item }) => <View style={{ width, height }}>{warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item))} /> : null}</View>}
+        />
+      )}
       <FloatingBar
+        fade={c.thread}
         left={<OrgSwitcher />}
+        center={<DorkSwitcher dorks={pages} index={index} onSelect={select} onNew={newDork} />}
         right={
-          <GlassMenu symbol="ellipsis" icon={Ellipsis} label="More">
-            {showAutomations && <Button label="Automations" systemImage="clock.arrow.circlepath" onPress={() => router.push("/automations")} />}
-            <Button label="Plugins" systemImage="puzzlepiece.extension" onPress={() => router.push("/customize")} />
-            <Divider />
-            <Button label="Settings" systemImage="gearshape" onPress={() => router.push("/settings")} />
-          </GlassMenu>
+          current && (
+            <GlassMenu symbol="ellipsis" icon={Ellipsis} label="More">
+              <Button label="Details" systemImage="info.circle" onPress={() => router.push({ pathname: "/dork/[id]", params: { id: current.id } })} />
+              <Button label="New dork" systemImage="plus" onPress={newDork} />
+              {current.id !== primary?.id && (
+                <>
+                  <Divider />
+                  <Button label="Mark done" systemImage="checkmark.circle" onPress={() => markDone(current)} />
+                </>
+              )}
+            </GlassMenu>
+          )
         }
       />
     </View>
@@ -73,6 +179,6 @@ export default function Inbox() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  body: { paddingHorizontal: 8 },
-  empty: { fontSize: size.ui, lineHeight: 21, paddingHorizontal: 12, paddingTop: 24 },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
+  emptyText: { fontSize: size.ui, lineHeight: 21 },
 });

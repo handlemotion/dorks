@@ -43,7 +43,7 @@ export function ChatPage({
   children,
 }: {
   background: string;
-  bar: ReactNode;
+  bar?: ReactNode;
   composer: ReactNode;
   jump?: { shown: boolean; onPress: () => void };
   onKeyboard?: (keyboard: ChatKeyboard) => void;

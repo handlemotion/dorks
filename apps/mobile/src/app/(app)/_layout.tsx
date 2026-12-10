@@ -21,9 +21,8 @@ function AppStack() {
     <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Protected guard={!!target}>
         <Stack.Screen name="index" />
-        {/* The inbox and a thread draw their own floating chrome (FloatingBar): glass circles and a pill, no bar. */}
-        {/* Launch opens the primary's thread over the inbox at once (`home`), with no slide; every other thread pushes as usual. */}
-        <Stack.Screen name="chat/[id]" options={({ route }) => ({ animation: (route.params as { home?: string } | undefined)?.home ? "none" : "default" })} />
+        {/* The dorks' pager and a worker's thread draw their own floating chrome (FloatingBar): glass circles and a pill, no bar. */}
+        <Stack.Screen name="chat/[id]" />
         {/* A dork's Details: a native sheet over its thread, half height first, pulled up to full. */}
         <Stack.Screen
           name="dork/[id]"
