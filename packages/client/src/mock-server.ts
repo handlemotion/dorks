@@ -1241,8 +1241,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     touched(parent);
   };
 
-  const startTurn = (dorkId: string, text: string, from?: { id: string; title: string }) => {
-    append(dorkId, { type: "user_message", text, ...(from ? { from } : {}) });
+  const startTurn = (dorkId: string, text: string, from?: { id: string; title: string }, cid?: string) => {
+    append(dorkId, { type: "user_message", text, ...(from ? { from } : {}), ...(cid ? { cid } : {}) });
     append(dorkId, { type: "status", state: "working" });
     runTurn(dorkId, text);
   };
@@ -1521,7 +1521,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         if (!text) return fail(res, "invalid", "text is required");
         if (d.archived) return fail(res, "archived", "This worker is archived.");
         d.unread = false; // writing in a chat reads it
-        startTurn(d.id, text);
+        // Like the cloud: the echo names the client's id for the message.
+        startTurn(d.id, text, undefined, typeof body.cid === "string" ? body.cid : undefined);
         return json(res, 200, {});
       },
     ],

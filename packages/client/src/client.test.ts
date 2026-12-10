@@ -307,15 +307,35 @@ describe("events feed", () => {
     await waitFor(() => !feed.getSnapshot().loading, "first page");
     const before = feed.getSnapshot().view.blocks.length;
     const sending = c.actions.sendMessage(dork, "second task");
-    expect(feed.getSnapshot().view.blocks.at(-1)).toMatchObject({ kind: "user", text: "second task" }); // optimistic, before the server answered
+    const optimistic = feed.getSnapshot().view.blocks.at(-1);
+    expect(optimistic).toMatchObject({ kind: "user", text: "second task", send: "sending" }); // optimistic, before the server answered
+    expect(feed.getSnapshot().awaitingReply).toBe(true);
     await sending;
-    await waitFor(() => feed.getSnapshot().view.state === "idle" && feed.getSnapshot().view.blocks.filter((b) => b.kind === "assistant").length === 2, "second turn done");
+    await waitFor(() => !feed.getSnapshot().view.blocks.some((b) => b.kind === "user" && b.send), "the echo");
+    await waitFor(() => !feed.getSnapshot().awaitingReply, "the agent's turn");
     const users = feed.getSnapshot().view.blocks.filter((b) => b.kind === "user");
-    expect(users.map((b) => (b as { text: string }).text).filter((t) => t === "second task")).toHaveLength(1);
+    const mine = users.filter((b) => b.text === "second task");
+    expect(mine).toHaveLength(1);
+    // The transcript's row, keyed as the optimistic one was: the bubble is not drawn again.
+    expect(mine[0]).toMatchObject({ key: optimistic!.id });
+    expect(mine[0]!.id).not.toBe(optimistic!.id);
+    expect(mine[0]).not.toHaveProperty("send");
+    expect(feed.getSnapshot().awaitingReply).toBe(false);
     expect(feed.getSnapshot().view.blocks.length).toBeGreaterThan(before);
   });
 
-  it("removes the optimistic row and rethrows when the server refuses", async () => {
+  it("sends messages written in a row in that order, each once", async () => {
+    const dork = await createIdleDork();
+    const c = connect();
+    const feed = watch(c.events(dork));
+    await waitFor(() => !feed.getSnapshot().loading, "first page");
+    await Promise.all(["one", "two", "three"].map((t) => c.actions.sendMessage(dork, t)));
+    const sent = () => server.dorks.get(dork)!.events.flatMap((e) => (e.type === "user_message" && ["one", "two", "three"].includes(e.text) ? [e.text] : []));
+    await waitFor(() => sent().length === 3, "all three sent");
+    expect(sent()).toEqual(["one", "two", "three"]);
+  });
+
+  it("keeps a refused message in the thread, failed, to retry or delete", async () => {
     const dork = await createIdleDork();
     await connectAndArchive(dork);
     const c = connect();
@@ -324,7 +344,23 @@ describe("events feed", () => {
     const before = feed.getSnapshot().view.blocks.length;
     const err = await c.actions.sendMessage(dork, "too late").catch((e) => e);
     expect(toAppError(err).code).toBe("archived");
-    expect(feed.getSnapshot().view.blocks).toHaveLength(before);
+    const failed = feed.getSnapshot().view.blocks.at(-1)!;
+    expect(failed).toMatchObject({ kind: "user", text: "too late", send: "failed" });
+    expect(feed.getSnapshot().awaitingReply).toBe(false);
+
+    // Unarchived, Retry sends it once and the transcript's row replaces it.
+    await createApi({ baseUrl: server.url, token: server.token }).setArchived(dork, false);
+    await feed.retry(failed.id);
+    await waitFor(() => !feed.getSnapshot().view.blocks.some((b) => b.kind === "user" && b.send), "retried row confirmed");
+    expect(feed.getSnapshot().view.blocks.filter((b) => b.kind === "user" && b.text === "too late")).toHaveLength(1);
+
+    // Delete drops a failed one and hands its text back.
+    await connectAndArchive(dork);
+    await c.actions.sendMessage(dork, "dropped").catch(() => {});
+    const dropped = feed.getSnapshot().view.blocks.at(-1)!;
+    expect(feed.discard(dropped.id)).toBe("dropped");
+    expect(feed.getSnapshot().view.blocks.some((b) => b.id === dropped.id)).toBe(false);
+    expect(feed.getSnapshot().view.blocks.length).toBeGreaterThan(before);
   });
 
   async function createIdleDork() {
