@@ -341,14 +341,20 @@ export async function linkCard(env: Pick<RuntimeEnv, "DB">, orgId: string, raw: 
     }
   })();
   // The page is the same whatever its fragment, so one card serves every #section of it; the card keeps the link as given.
-  const key = url.href.replace(/#.*$/, "");
+  const page = new URL(url.href);
+  page.hash = "";
+  const target = page.href;
+  // Never a user name or password in D1: the key is the link without them (such a link is refused, and its card has none either).
+  page.username = "";
+  page.password = "";
+  const key = page.href;
   const row = await env.DB.prepare("select card, unfurled, fetched_at from link_cards where org_id = ? and url = ?").bind(orgId, key).first<{ card: string; unfurled: number; fetched_at: number }>();
   if (row && now - row.fetched_at < (row.unfurled ? CARD_TTL_MS : FAILED_TTL_MS)) {
     const kept = JSON.parse(row.card) as LinkCard & { reason?: string };
     const { reason, ...card } = kept;
     return { card: { ...card, url: card.url + url.hash }, ...(reason ? { reason } : {}) };
   }
-  const read = await unfurl(key, deps);
+  const read = await unfurl(target, deps);
   await env.DB.batch([
     env.DB.prepare("insert or replace into link_cards (org_id, url, card, unfurled, fetched_at) values (?, ?, ?, ?, ?)").bind(
       orgId,

@@ -184,6 +184,17 @@ describe("link cards: the org's cache", () => {
     expect(fetched.filter((u) => u === "https://down.example/")).toHaveLength(2);
   });
 
+  it("keeps no user name or password in D1, and still refuses to read such a link", async () => {
+    const db = fakeDb();
+    const { deps, fetched } = web({ "https://example.com/x": () => html("<title>X</title>") });
+    const { card, reason } = await linkCard(db, "org1", "https://ada:secret@example.com/x", deps, 1);
+    expect(card).toEqual({ url: "https://example.com/x", domain: "example.com", unfurled: false });
+    expect(reason).toMatch(/password/);
+    expect(fetched).toEqual([]);
+    expect([...db.rows.keys()]).toEqual(["org1|https://example.com/x"]);
+    expect(JSON.stringify([...db.rows.values()])).not.toContain("secret");
+  });
+
   it("refuses a URL that is not a web link", async () => {
     await expect(linkCard(fakeDb(), "org1", "javascript:alert(1)", web({}).deps)).rejects.toThrow(LinkError);
     await expect(linkCard(fakeDb(), "org1", "", web({}).deps)).rejects.toThrow(LinkError);
