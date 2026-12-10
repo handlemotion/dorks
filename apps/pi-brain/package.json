@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --port 8799",
+    "dev:real": "doppler run -p dorks -c dev_live -- env CLOUDFLARE_INCLUDE_PROCESS_ENV=true wrangler dev --local --port 8799",
     "typecheck": "pnpm types && tsc --noEmit",
     "types": "wrangler types worker-configuration.d.ts --strict-vars false",
     "smoke": "node scripts/smoke.mjs"

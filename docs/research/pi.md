@@ -61,10 +61,26 @@ from Pi. Check Anthropic's own terms before relying on this.
 
 ## Next steps
 
-1. A real model behind the brain (pi-ai's Anthropic or OpenAI provider, or AI Gateway), and a prompt written for chat voice.
-2. `dork_create` and reports through the real crew runtime (`apps/cloud/src/runtime/crew.ts`), keyed by Pi's call id.
-3. An `ExecutionEnv` that reaches the box through the bridge, woken on first use, for the few things the brain does itself.
-4. Measure a real eviction on Cloudflare: alarm wake latency and cost of an idle dork.
+1. **A real model.** Done in the spike: `pnpm dev:real` takes `ANTHROPIC_API_KEY` from Doppler (`dorks/dev_live`, through
+   `CLOUDFLARE_INCLUDE_PROCESS_ENV`, so the key never lands in the checkout) and the brain runs on Anthropic through pi-ai
+   (`BRAIN_MODEL`, default `claude-haiku-5-5`) with `BRAIN_PROMPT`, the dork voice of `infra/bridge/src/guidance.ts` cut to chat and
+   `dork_create`; without one it stays on the scripted model. `node scripts/smoke-real.mjs` checks the shape of what it does (a few short
+   messages, one worker and a short ack, the result told once, `(pass)` for "thanks") and prints what it said.
+2. **Plug the brain into crew** (a design, not built; it touches what the always-on rail work is changing):
+   - A dork stays a `runtime_sessions` row (mode `nerd`, location `cloud`) with a new engine, `pi`: no box, and its turns run in a
+     `DorkBrain` Durable Object named by the session id, bound in `apps/cloud`'s wrangler config.
+   - The owner's message goes to the object (`submit`, `whenBusy: "steer"` while it runs) instead of a box's bridge.
+   - `dork_create` calls `crewOp(env, nerdRow, {tool: "dork_create", args})` with Pi's call id as an idempotency key, so a rerun after a
+     crash finds the worker it already started (`create` needs to accept and store that key).
+   - `reportOne` hands a worker's report to the object (`submit` with entry kind `dorks.crew_report`, `onAbort: "keep"`) when the nerd's
+     engine is `pi`, instead of `notify` to a box.
+   - The object writes each finished assistant entry to the session's events as an `assistant_message`, so the thread renders it as it
+     renders a box's turn today (`splitMessage`, `SILENT_REPLY`).
+3. **Reach the box when the brain needs one** (rare: workers do the work). An `ExecutionEnv` whose `exec` and file calls go to the
+   dork's box through the bridge's ops, starting the box on first use; Pi's built-in file and shell tools then work unchanged.
+4. **Measure a real eviction on Cloudflare.** Deploy `apps/pi-brain` to a Workers account (not the production Worker), leave a dork idle
+   until it is evicted, then time a message's first byte and an alarm's wake, and read the object's duration and storage billing for an
+   idle day.
 
 ## Sources
 
