@@ -21,6 +21,8 @@ import { EventPipeline } from "./events";
 import { prepareRepo, prepareWorkDir, SetupError } from "./git";
 import { Outbox } from "./outbox";
 import { previewMethods } from "./previews";
+import { PrFactsLedger } from "./pr-facts";
+import { callBackend } from "./prs";
 import { PreviewProxies } from "./preview-proxy";
 import { prLabel } from "./pr-ref";
 import { prLookup } from "./pr-lookup";
@@ -150,6 +152,8 @@ export class Bridge {
   private readonly previews: PreviewProxies;
   /** The URLs this session opened in the user's Artifacts (preview_show, a UI service, a screenshot's page). */
   private readonly shownPreviews = new Set<string>();
+  /** What pr_status read this turn: the Stop hook holds a coordinator's PR claims to it (pr-facts.ts). */
+  private readonly prFacts = new PrFactsLedger();
   private readonly sideChats: SideChats;
 
   constructor(private d: BridgeDeps) {
@@ -203,11 +207,22 @@ export class Bridge {
       skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
       brevity: () => this.role === "coordinator",
       skipShip: () => this.role === "coordinator",
+      prFacts: () =>
+        this.role === "coordinator"
+          ? {
+              checked: () => this.prFacts.checked(),
+              fetch: async (prs) => {
+                const r = (await callBackend(this.t, this.log, () => this.t.crew({ tool: "pr_status", args: { prs } }))) as { prs?: unknown } | null;
+                return Array.isArray(r?.prs) ? (r.prs as never[]) : null;
+              },
+            }
+          : null,
       log: this.log,
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, {
       shared: () => void this.live.shown(),
       shown: (p) => void this.shownPreviews.add(p.url),
+      crew: (r) => this.prFacts.note(r),
       verified: (repo, tree, masked) => this.live.verifiedCandidate(repo, tree, masked),
       ended: (run) => this.live.candidateEnded(run),
     });
@@ -471,7 +486,10 @@ export class Bridge {
       this.written.add(id);
       this.persistWritten(id);
       // Folded into the running turn, what the turn was started for still decides its Stop.
-      if (!midTurn) this.hooks.noteTurn(notify?.kinds ?? []);
+      if (!midTurn) {
+        this.hooks.noteTurn(notify?.kinds ?? []);
+        this.prFacts.reset(); // a new turn: PR facts read before it are not fresh
+      }
       if (notify) this.log(midTurn ? "notify steered:" : "notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
     }
     this.acked.add(id);

@@ -17,6 +17,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { createRegistry, Harness, MemoryStorage, type EntryRecord } from "@earendil-works/pi-durable";
 import { DEFAULT_BRAIN_MODEL } from "@dorks/shared/claudeModels";
+import { refMatches, type PrLive } from "@dorks/shared/prFacts";
 import { fakeFetch, fakeRepo, fakeSearch } from "../../cloud/src/runtime/brainFixtures.ts";
 import { brainPrompt } from "../../cloud/src/runtime/brainPrompt.ts";
 import { brainExtensions } from "../../cloud/src/runtime/brainTools.ts";
@@ -58,13 +59,26 @@ function liveModels() {
 /** What the brain's crew and artifact store did in a run: they record, start no one and store nothing. */
 type Effects = { workers: number; artifacts: string[] };
 
+/** pr_status over the case's GitHub (none: it knows no PRs), answering as crew.ts does. */
+function prStatus(github: PrLive[], args: Record<string, unknown>) {
+  const asked = (Array.isArray(args.prs) ? args.prs : []).map((s) => String(s).trim());
+  const open = asked.some((s) => s.toLowerCase() === "open");
+  const refs = asked.flatMap((s) => {
+    const m = /(?:github\.com\/([\w.-]+\/[\w.-]+)\/pull\/|([\w.-]+\/[\w.-]+)#|#)?(\d+)$/.exec(s);
+    return m ? [{ repo: m[1] ?? m[2], number: Number(m[3]) }] : [];
+  });
+  const prs = open ? github : github.filter((p) => refs.some((r) => refMatches(r, p)));
+  const errors = refs.filter((r) => !prs.some((p) => refMatches(r, p))).map((r) => ({ ref: `#${r.number}`, error: "GitHub could not find this pull request" }));
+  return { tool: "pr_status", prs, errors, ...(open ? { open: { repos: ["acme/shop"] } } : {}) };
+}
+
 /** The cloud brain's tools over fixed sources (brainFixtures.ts), scripts in pi-codemode's Node sandbox. */
-function tools(effects: Effects) {
+function tools(effects: Effects, github: PrLive[] = []) {
   return brainExtensions({
     preamble: () => SYSTEM,
     web: { fetch: fakeFetch, search: fakeSearch },
     repo: fakeRepo,
-    crew: async (tool) => (tool === "dork_create" ? { worker: "w_" + ++effects.workers, started: true } : { workers: [] }),
+    crew: async (tool, args) => (tool === "dork_create" ? { worker: "w_" + ++effects.workers, started: true } : tool === "pr_status" ? prStatus(github, args) : { workers: [] }),
     saveArtifact: async (a) => (effects.artifacts.push(a.title), { id: "a" + effects.artifacts.length }),
     sandbox: new CodemodeSandbox(),
   });
@@ -113,7 +127,7 @@ async function play(c: Case): Promise<Turn> {
   if (!live) models.setProvider(faux.provider);
   const registry = createRegistry();
   const effects: Effects = { workers: 0, artifacts: [] };
-  const brain = tools(effects);
+  const brain = tools(effects, c.github);
   for (const extension of brain.extensions) registry.install(extension);
   const harness = await Harness.open(new MemoryStorage(), { models, registry }, ctx);
   try {

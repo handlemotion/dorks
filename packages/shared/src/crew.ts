@@ -1,5 +1,6 @@
 import type { DorkState, TurnOutcome } from "./events.ts";
 import type { DorkMode } from "./modes.ts";
+import { prLiveLine, type PrLive, type PrLiveError } from "./prFacts.ts";
 
 // Crews and threads (docs/crew.md): the session tools, served from this one table. The in-box `dorks` MCP server serves them to
 // coordinators, workers and plain sessions (`peer`: a thread that starts, lists and notes the other threads on its own build), each
@@ -242,6 +243,27 @@ export const CREW_TOOLS: CrewToolDef[] = [
     audience: ["owner", "coordinator"],
   },
   {
+    name: "pr_status",
+    title: "Live PR state",
+    description:
+      "What GitHub says about pull requests right now, read through the Dorks GitHub App (it works whatever login your box's gh has): for each, open, merged or closed; " +
+      "whether it merges cleanly or conflicts; every check's result; the review state; and the head SHA, with the time it was read. " +
+      '`prs` lists PRs as #123, owner/name#123 or a PR URL, or is ["open"]: the open PRs of your crew\'s repositories and every PR your crew follows, open or not. ' +
+      "A bare #123 is in `repo` (default: your crew's repository). State a PR's state, CI or merge facts only from this tool called in the same turn: " +
+      "a worker's report, dork_list's PR column read earlier or your memory is a claim to verify, not a fact.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        prs: { type: "array", items: { type: "string" }, description: 'PRs to read (#123, owner/name#123, a URL), or ["open"].' },
+        repo: { type: "string", description: "owner/name for bare #123 numbers and for open." },
+      },
+      required: ["prs"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true },
+    audience: ["coordinator", "worker", "peer"],
+  },
+  {
     name: "status_set",
     title: "Set your status",
     description:
@@ -290,7 +312,11 @@ export interface CrewDork {
   branch: string;
   parentId: string | null;
   prUrl?: string;
+  /** What the subscription last recorded (a webhook, a worker's own read): not verified now. */
   prState?: string;
+  /** The headline PR as GitHub says it is now (read when the list was asked for), or why it could not be read. */
+  prLive?: PrLive;
+  prLiveError?: string;
   lastAnswer?: CrewAnswer;
   /** What it says it is doing (`status_set`), and whether it waits on the owner (its own word or a pending request). */
   statusNote?: string;
@@ -327,7 +353,8 @@ export type CrewResult =
   | { tool: "build_list"; builds: CrewBuild[] }
   | { tool: "build_run"; buildId: string; runId: string; kind: string }
   | { tool: "repo_list"; repos: string[]; login: string | null }
-  | { tool: "status_set"; note: string; needsYou: boolean };
+  | { tool: "status_set"; note: string; needsYou: boolean }
+  | { tool: "pr_status"; prs: PrLive[]; errors: PrLiveError[]; open?: { repos: string[] } };
 
 const ago = (now: number, at: number) => {
   const s = Math.max(0, Math.round((now - at) / 1000));
@@ -337,14 +364,25 @@ const ago = (now: number, at: number) => {
 function dorkLine(d: CrewDork, now: number, answerChars: number): string {
   const head = `- ${d.title} (id ${d.id})${d.role && d.role !== "worker" ? ` [${d.role}]` : ""} (${d.mode}): ${d.state}${d.settled ? ", settled" : ""}${d.archived ? ", archived" : ""}`;
   const status = [d.needsYou && `needs the user: ${d.needsYou}`, !d.needsYou && d.statusNote && `doing: ${d.statusNote}`].filter(Boolean).join("");
-  const where = [status, d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl}${d.prState ? ` (${d.prState})` : ""}`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
+  const where = [status, d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl} (${prNow(d)})`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
   const a = d.lastAnswer;
   const answer = a ? `\n  last turn ${a.outcome ?? "ended"}: ${a.text.length > answerChars ? a.text.slice(0, answerChars).trimEnd() + "…" : a.text}`.replace(/\n(?!  last)/g, "\n    ") : "";
   return `${head}\n  ${where}${answer}`;
 }
 
+/** The PR column: live when the read worked, else the record, marked as not verified. */
+function prNow(d: CrewDork): string {
+  if (d.prLive) {
+    const p = d.prLive;
+    const facts = [p.state, p.state === "open" && p.mergeable === "conflicting" && "conflicting", p.state === "open" && p.ci !== "none" && `CI ${p.ci}`].filter(Boolean).join(", ");
+    return `live: ${facts}, read ${new Date(p.fetchedAt).toISOString().slice(11, 19)}Z${p.stale ? " (GitHub's last answer)" : ""}`;
+  }
+  return `last recorded ${d.prState ?? "unknown"}, not verified${d.prLiveError ? `: ${d.prLiveError}` : ""}; check with pr_status`;
+}
+
 function fullDork(d: CrewDork, now: number): string {
   const lines = [dorkLine({ ...d, lastAnswer: undefined }, now, 0)];
+  if (d.prLive) lines.push(`PR now: ${prLiveLine(d.prLive)}`);
   if (d.lastAnswer) lines.push("", `Last turn: ${d.lastAnswer.outcome ?? "ended"}. Final answer:`, d.lastAnswer.text + (d.lastAnswer.truncated ? "\n[truncated]" : ""));
   else lines.push("", d.settled ? "No finished turn yet." : "Still on its first turn.");
   return lines.join("\n");
@@ -368,6 +406,13 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
   build_run: (r) => `Started a ${r.kind} run (${r.runId}) of build ${r.buildId}.`,
   status_set: (r) =>
     r.needsYou ? `Marked as needing the user: "${r.note}". Say what you need in your final answer and end your turn; the next message you get clears it.` : `Status set: "${r.note}".`,
+  pr_status: (r) =>
+    [
+      ...(r.open ? [`Open PRs in ${r.open.repos.join(", ") || "your crew's repositories"}, and the PRs your crew follows:`] : []),
+      ...[...r.prs].sort((a, b) => Number(a.state !== "open") - Number(b.state !== "open") || b.number - a.number).map((p) => `- ${prLiveLine(p)}`),
+      ...r.errors.map((e) => `- ${e.ref}: could not read it (${e.error})`),
+      ...(r.prs.length || r.errors.length ? [] : [r.open ? "No open PRs, and your crew follows none." : "No PRs named."]),
+    ].join("\n"),
   repo_list: (r) => (r.repos.length ? r.repos.join("\n") : r.login ? "No matching repositories." : "GitHub is not connected."),
 };
 

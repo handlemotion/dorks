@@ -37,6 +37,8 @@ export function previewMethods(
     verified?: (repo: string, tree: string, masked: boolean) => Promise<void>;
     /** A candidate verification ended, passed or not: the gates ask for another run after one that did not pass (verify.ts). */
     ended?: (run: EndedRun) => void;
+    /** A crew call answered: pr_status's answer is what the Stop hook checks PR claims against (pr-facts.ts). */
+    crew?: (result: unknown) => void;
   } = {},
 ): RpcMethods {
   const shown = new Map<number, ShownPreview>();
@@ -47,7 +49,9 @@ export function previewMethods(
     crew: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
       if (typeof p.tool !== "string") throw new RpcError("invalid", "tool is required");
-      return callBackend(t, log, () => t.crew({ tool: p.tool, args: p.args ?? {} }), true);
+      const r = await callBackend(t, log, () => t.crew({ tool: p.tool, args: p.args ?? {} }), true);
+      on.crew?.(r);
+      return r;
     },
     "preview.show": async (params) => {
       const p = (params ?? {}) as { port?: unknown; title?: unknown; localhost?: unknown; reuse?: unknown };
