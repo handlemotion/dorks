@@ -24,7 +24,8 @@
     "./s2Reader": "./src/s2Reader.ts",
     "./s2Records": "./src/s2Records.ts",
     "./s2Writer": "./src/s2Writer.ts",
-    "./modelProviders": "./src/modelProviders.ts"
+    "./modelProviders": "./src/modelProviders.ts",
+    "./inputs": "./src/inputs.ts"
   },
   "publishConfig": {
     "exports": {
@@ -67,6 +68,10 @@
       "./s2Writer": {
         "types": "./dist/s2Writer.d.ts",
         "default": "./dist/s2Writer.js"
+      },
+      "./inputs": {
+        "types": "./dist/inputs.d.ts",
+        "default": "./dist/inputs.js"
       },
       "./package.json": "./package.json"
     },

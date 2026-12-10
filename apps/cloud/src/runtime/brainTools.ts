@@ -33,7 +33,7 @@ import type { WebFetchSource, WebFetchToolOptions } from "agents/webfetch";
 import { webFetchTool } from "agents/webfetch/pi";
 import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
-import { SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared";
+import { SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
 export type RepoReader = (repo: string, path: string) => Promise<{ status: number; json: unknown; limitedUntil?: number; timeout?: true }>;
