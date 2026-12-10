@@ -124,6 +124,9 @@ export class DorkBrain extends DurableObject<Env> {
 
   readonly lifecycle = Lifecycle.install(this).use(this.harness);
 
+  /** This instance of the object: a new one after every eviction or crash, so a client can tell a cold start from a warm one. */
+  readonly instance = { id: crypto.randomUUID().slice(0, 8), startedAt: Date.now() };
+
   /** Anthropic with the Worker's credential when there is one (pi-ai reads it through `authContext`), else the scripted provider. */
   models() {
     if (this.model.provider === "spike") {
@@ -210,6 +213,7 @@ export class DorkBrain extends DurableObject<Env> {
     const transcript = await this.harness.messages();
     return {
       model: { ...this.model, credential: this.credential?.source ?? null },
+      instance: this.instance,
       chat: chatOf(transcript),
       workers: this.ctx.storage.sql.exec<Worker>("SELECT * FROM workers ORDER BY at").toArray(),
       ops: await this.ops(),
