@@ -70,9 +70,13 @@ only by that item's owner. A save over, or a delete of, a shared item needs its 
 - **Dorks** (pi, [brainTools.ts](../apps/cloud/src/runtime/brainTools.ts)) get `vault_list`, `vault_use`, `vault_wait`,
   `input_request` and `input_wait` as functions of their codemode scripts, with the same cards. An allowed value is used only in
   `secret_fetch {url, method?, headers?, body?}`: the brain (not the script) fills the references into an HTTPS request, does not
-  follow redirects, and returns the answer with every value the dork holds as `[redacted]`. A value goes only to the hosts tied to
-  it, and their subdomains: a vault item's saved web address, plus the hosts the dork named in `vault_use {hosts}`, all shown on the
-  card the owner allows; for `input_request` the dork must name them (`hosts`, 1 to 5), shown on the form. A request to any other
+  follow redirects, and returns the answer with every value the dork holds as `[redacted]`. A value goes only to the sites tied to
+  it: a vault item's saved web address, plus the hosts the dork named in `vault_use {hosts}`, all shown on the card the owner
+  allows; for `input_request` the dork must name them (`hosts`, 1 to 5), shown on the form. A site is a host's registrable domain
+  (eTLD+1 by the public suffix list, private section included, [secretSites.ts](../apps/cloud/src/runtime/secretSites.ts)), so
+  `dashboard.stripe.com` shows as and allows `stripe.com` and every subdomain, `api.stripe.com` too. A tenant of a shared suffix
+  stays its own site (`foo.github.io` does not allow `bar.github.io`; the same for `vercel.app`, `workers.dev`), and a host
+  that is itself a public suffix, or an IP, allows only that exact host. A request to any other
   host is refused before anything is sent (kept per value in `runtime_input_values.hosts`). An item with no web address needs
   `hosts`. A call asks once: a rerun after an eviction waits on the card it already showed.
 

@@ -143,7 +143,7 @@ describe("the brain's vault and computer", () => {
     );
   });
 
-  it("sends a value only to a host its card showed, or a subdomain of one, and refuses every other host before sending", async () => {
+  it("sends a value only to the site (registrable domain) of a host its card showed, and refuses every other host before sending", async () => {
     const sent: string[] = [];
     const fetcher = (async (url: URL) => (sent.push(String(url)), new Response("ok"))) as unknown as typeof fetch;
     const held = { secrets: async () => ({ values: { stripe: "sk_live_abcdef123", note: "plain" }, hosts: { stripe: ["stripe.com", "hooks.example.dev"] } }), fetch: fetcher };
@@ -154,10 +154,12 @@ describe("the brain's vault and computer", () => {
     await expect(use("https://evil.example/steal")).rejects.toThrow(/may only go to stripe\.com, hooks\.example\.dev, not evil\.example/);
     await expect(use("https://stripe.com.evil.example/")).rejects.toThrow(/not stripe\.com\.evil\.example/);
     await expect(use("https://notstripe.com/")).rejects.toThrow(/not notstripe\.com/);
-    await expect(use("https://example.dev/")).rejects.toThrow(/not example\.dev/);
+    // hooks.example.dev widens to its site, example.dev.
+    expect((await use("https://example.dev/")).status).toBe(200);
+    await expect(use("https://example.com/")).rejects.toThrow(/not example\.com/);
     // A value with no hosts (held before hosts were kept) goes nowhere.
     await expect(use("https://stripe.com/", "note")).rejects.toThrow(/may only go to no host/);
-    expect(sent).toEqual(["https://stripe.com/v1", "https://api.stripe.com/v1/balance", "https://hooks.example.dev/in"]);
+    expect(sent).toEqual(["https://stripe.com/v1", "https://api.stripe.com/v1/balance", "https://hooks.example.dev/in", "https://example.dev/"]);
   });
 
   it("passes the hosts a vault use names, and asks the owner for a value with a form naming its hosts", async () => {

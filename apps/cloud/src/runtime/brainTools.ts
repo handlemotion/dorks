@@ -34,7 +34,8 @@ import type { WebFetchSource, WebFetchToolOptions } from "agents/webfetch";
 import { webFetchTool } from "agents/webfetch/pi";
 import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
-import { hostAllowed, MAX_SECRET_HOSTS, SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
+import { MAX_SECRET_HOSTS, SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
+import { siteAllowed } from "./secretSites";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
 export type RepoReader = (repo: string, path: string) => Promise<{ status: number; json: unknown; limitedUntil?: number; timeout?: true }>;
@@ -262,7 +263,8 @@ function vaultTools(host: BrainHost): ToolRegistration[] {
       hosts: opt(
         arr(str(), {
           maxItems: MAX_SECRET_HOSTS,
-          description: 'Other hosts you will send these values to, besides each item\'s own site, e.g. ["api.stripe.com"]. Each allows its subdomains too. Required for an item with no site.',
+          description:
+            'Other hosts you will send these values to, besides each item\'s own site, e.g. ["api.stripe.com"]. Each allows its whole site (registrable domain: api.stripe.com allows *.stripe.com; foo.github.io only itself). Required for an item with no site.',
         }),
       ),
     }),
@@ -314,7 +316,11 @@ function inputTools(host: BrainHost): ToolRegistration[] {
         title: str({ description: 'A short title naming what you ask for, e.g. "Stripe API key"' }),
         description: opt(str({ description: "One short sentence on what you will use it for" })),
         fields: arr(field, { minItems: 1, maxItems: 8 }),
-        hosts: arr(str(), { minItems: 1, maxItems: MAX_SECRET_HOSTS, description: 'The hosts these values go to, e.g. ["api.stripe.com"]. Each allows its subdomains too.' }),
+        hosts: arr(str(), {
+          minItems: 1,
+          maxItems: MAX_SECRET_HOSTS,
+          description: 'The hosts these values go to, e.g. ["api.stripe.com"]. Each allows its whole site (registrable domain: api.stripe.com allows *.stripe.com; foo.github.io only itself).',
+        }),
       }),
       structuredOutputSchema: OBJECT,
       replay: "safe",
@@ -364,11 +370,11 @@ export async function sendWithSecrets(host: Pick<BrainHost, "secrets" | "fetch">
     throw new Error("url must be an absolute https:// URL");
   }
   if (target.protocol !== "https:") throw new Error("secret_fetch sends values over https only");
-  // Only to a host the owner's card showed for every value in the request (with its subdomains). The host is the one the request
-  // really goes to: read after filling in, so a value cannot pick it.
+  // Only to a site the owner's card showed for every value in the request (secretSites.ts: the same registrable domain, or the
+  // exact host when it has none). The host is the one the request really goes to: read after filling in, so a value cannot pick it.
   for (const n of used) {
     const allowed = held.hosts[n] ?? [];
-    if (!hostAllowed(target.hostname, allowed))
+    if (!siteAllowed(target.hostname, allowed))
       throw new Error(
         `${secretRef(n)} may only go to ${allowed.length ? allowed.join(", ") : "no host"}, not ${target.hostname}. To send it there, ask the owner again (vault_use or input_request) naming that host in hosts.`,
       );
