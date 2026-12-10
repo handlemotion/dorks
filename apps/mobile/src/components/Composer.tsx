@@ -53,6 +53,7 @@ export function Composer({
   error: ownerError,
   disabled = false,
   canSendEmpty = false,
+  accent,
 }: {
   busy: boolean;
   onSend: Deliver;
@@ -72,6 +73,8 @@ export function Composer({
   disabled?: boolean;
   /** A message can go with an empty field (the owner adds what it carries, such as a reply's note). */
   canSendEmpty?: boolean;
+  /** Send's colour: a dork's own (its bubbles' colour in the thread); without one, ink. */
+  accent?: string;
 }) {
   const c = useColors();
   const { target, token } = useWorkspace();
@@ -186,7 +189,14 @@ export function Composer({
               </Host>
               {modelMenu && <Host matchContents>{modelMenu}</Host>}
             </View>
-            <SendButton disabled={sendDisabled} sending={sending} stopping={!!stop} onPress={() => (stop ? stop() : void deliver(onSend))} onLongPress={busy && onQueue ? queueMenu : undefined} />
+            <SendButton
+              accent={accent}
+              disabled={sendDisabled}
+              sending={sending}
+              stopping={!!stop}
+              onPress={() => (stop ? stop() : void deliver(onSend))}
+              onLongPress={busy && onQueue ? queueMenu : undefined}
+            />
           </View>
         </View>
       </GestureDetector>
@@ -219,8 +229,24 @@ function useDismissDrag() {
   };
 }
 
-function SendButton({ disabled, sending, stopping, onPress, onLongPress }: { disabled: boolean; sending: boolean; stopping: boolean; onPress: () => void; onLongPress?: () => void }) {
+function SendButton({
+  accent,
+  disabled,
+  sending,
+  stopping,
+  onPress,
+  onLongPress,
+}: {
+  accent?: string;
+  disabled: boolean;
+  sending: boolean;
+  stopping: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+}) {
   const c = useColors();
+  // A dork's colours are deep in light and dark mode alike: white reads on each.
+  const on = accent ? "#ffffff" : c.surface;
   return (
     <Pressable
       disabled={disabled}
@@ -231,13 +257,11 @@ function SendButton({ disabled, sending, stopping, onPress, onLongPress }: { dis
       accessibilityState={{ disabled, busy: sending }}
       style={s.actionTarget}
     >
-      <View style={[s.action, s.send, { backgroundColor: disabled ? c.selected : c.text }]}>
+      <View style={[s.action, s.send, { backgroundColor: disabled ? c.selected : (accent ?? c.text) }]}>
         {sending ? (
           <ActivityIndicator size="small" color={c.muted} />
         ) : (
-          <View style={disabled ? s.disabledIcon : undefined}>
-            {stopping ? <Icon icon={Square} size={12} color={c.surface} fill /> : <SendArrow size={16} color={disabled ? c.muted : c.surface} />}
-          </View>
+          <View style={disabled ? s.disabledIcon : undefined}>{stopping ? <Icon icon={Square} size={12} color={on} fill /> : <SendArrow size={16} color={disabled ? c.muted : on} />}</View>
         )}
       </View>
     </Pressable>

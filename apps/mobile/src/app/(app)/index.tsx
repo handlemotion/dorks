@@ -19,12 +19,16 @@ import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
 import { Icon, PrIcon, type LucideIcon } from "@/components/Icon";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
 import { SwipeToArchive } from "@/components/SwipeToArchive";
+import { DorkRow } from "@/components/DorkRow";
+import { isDork } from "@/lib/screenKind";
 import { prColor, radius, type as size, useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
 // The home page is the desktop sidebar on a phone (apps/web/src/components/AppSidebar.tsx): where you work and the app's pages, then
-// the nerds, then the code sessions grouped by build or repository, with the composer that starts a new chat at the bottom. A chat
-// opens as its own page, pushed on top.
+// the dorks as a messaging inbox (each with its face, name, last message and time, as in Messages), then the code sessions grouped by
+// build or repository, with the composer that starts a new chat at the bottom. A chat opens as its own page, pushed on top.
+
+const DORKS = "dorks";
 
 type Section = { key: string; label: string; local?: boolean; add?: { repo?: string; buildId?: string }; data: Dork[] };
 
@@ -83,12 +87,12 @@ export default function Home() {
   const groups = useMemo(() => {
     // Newest first by creation, as on desktop: a row stays where it is while its chat works. Workers live inside their nerd.
     const chats = (dorks ?? []).filter((d) => !d.parentId).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-    const nerds = chats.filter((d) => d.mode === "nerd");
+    const nerds = chats.filter(isDork);
     const groups = sections(
-      chats.filter((d) => d.mode !== "nerd"),
+      chats.filter((d) => !isDork(d)),
       builds ?? [],
     );
-    if (nerds.length) groups.unshift({ key: "nerds", label: "Nerds", data: nerds });
+    if (nerds.length) groups.unshift({ key: DORKS, label: "Dorks", data: nerds });
     return groups;
   }, [dorks, builds]);
   const visible = useMemo(() => groups.map((group) => (collapsed.has(group.key) ? { ...group, data: [] } : group)), [groups, collapsed]);
@@ -118,7 +122,7 @@ export default function Home() {
         initialNumToRender={18}
         windowSize={7}
         keyExtractor={(chat) => chat.id}
-        renderItem={({ item }) => <ChatRow chat={item} openChat={openChat} />}
+        renderItem={({ item, section }) => (section.key === DORKS ? <DorkRow chat={item} openChat={openChat} /> : <ChatRow chat={item} openChat={openChat} />)}
         renderSectionHeader={({ section: g }) => (
           <Group label={g.label} local={g.local} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onAdd={g.add ? () => setPreset({ ...g.add, at: Date.now() }) : undefined} />
         )}
