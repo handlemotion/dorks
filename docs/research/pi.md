@@ -27,7 +27,8 @@ Claude Code and Codex as the workers in boxes, as [crew](../crew.md) does today.
 ## What the spike shows
 
 `apps/pi-brain` is a standalone Worker (not deployed, not wired into `apps/cloud`) with one `DorkBrain` Durable Object per dork. The brain never codes:
-it talks only through `say` (one call, one chat message; its final text is not shown) and delegates with `dork_create`. A worker's report comes back as
+it delegates with `dork_create`. What it says follows the dork message model of #755: its free text is the chat, split into messages on a line of
+`---`, and `(pass)` or `NOTHING NEW` sends nothing; an assistant entry cut off by a crash (`stopReason` `aborted` or `error`) is never shown. A worker's report comes back as
 input with its own entry kind, `dorks.crew_report`, kept across an abort (`onAbort: "keep"`). The model is pi-ai's scripted faux provider, so the
 numbers below measure the harness, not a model. `pnpm dev`, then `pnpm smoke` (`scripts/smoke.mjs`) runs every case.
 
@@ -36,16 +37,17 @@ Local `wrangler dev`, 2026-12-09:
 | Case | Result |
 |---|---|
 | A message is durable (`submit` resolves) | 5 to 31 ms |
-| "hi there" → one `say` | answered in about 300 ms |
-| "fix the login redirect bug" → `dork_create` + ack | about 570 ms |
-| A worker's report wakes the dork, which reports once | about 300 ms; the transcript holds a `dorks.crew_report` entry |
+| "hi there" → one message | answered in about 330 ms |
+| "fix the login redirect bug" → "On it." with `dork_create`; the round after the tool is `(pass)` | about 830 ms |
+| A worker's report wakes the dork, which replies in two messages split by `---` | about 580 ms; the transcript holds a `dorks.crew_report` entry |
 | A message sent mid-run with `whenBusy: "steer"` | joins after the tool round; both operations end `done` in one run |
-| The object is killed (`ctx.abort()`) 2 s into an 18 s run | the run resumes from SQLite and posts its message once (21.7 s in all, about 4 s more than an uninterrupted run) |
+| The object is killed (`ctx.abort()`) 2 s into an 18 s run | the run resumes from SQLite and its message shows once (21.5 s in all, about 4 s more than an uninterrupted run) |
 
 Findings while building it:
 
 - A faux (or any) assistant message with tool calls must carry `stopReason: "toolUse"`, or the run ends without running them.
-- `say` and `dork_create` key their writes by Pi's `callId` and are `replay: "safe"`, so a rerun after a crash cannot post twice or start two workers.
+- `dork_create` keys its write by Pi's `callId` and is `replay: "safe"`, so a rerun after a crash cannot start two workers. The chat needs no such key:
+  it is read from the transcript, where the interrupted attempt is an aborted entry.
   The real `dork_create` needs the same idempotency on the cloud side (the crew tool would take the call id as its key).
 - A Worker module may only export handlers and classes: exporting a plain constant broke `wrangler dev` at startup.
 - Hibernation and alarm wake after a real eviction were not measured: local `workerd` does not evict on its own.

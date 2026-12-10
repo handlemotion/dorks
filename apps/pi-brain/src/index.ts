@@ -2,16 +2,17 @@
  * Spike: a dork's always-on brain as Pi Durable in a Durable Object (docs/research/pi.md).
  *
  * One object per dork. Pi owns the run: transcript, inbox (steer / follow-up), retries and crash recovery, in this
- * object's SQLite. The brain never codes; it talks through \`say\` (one call, one chat message; its final text is not
- * shown) and hands work to a worker with \`dork_create\`. A worker's report comes back as input with its own entry kind.
+ * object's SQLite. The brain never codes; it hands work to a worker with `dork_create`. A worker's report comes back as
+ * input with its own entry kind. What the dork says follows the dork message model (PR #755): its free text is the chat,
+ * split into messages on a line of `---`, and a reply that is only `(pass)` or `NOTHING NEW` sends nothing.
  *
  * The model is a scripted pi-ai faux provider, so the spike measures the harness (wake, durability, steering), not a
- * model. Swap \`brainModels()\` for a real provider to try one.
+ * model. Give the factory's `Models` a real provider to try one.
  */
 import { DurableObject } from "cloudflare:workers";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxProvider, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { createRegistry, Harness, type ToolRegistration } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, type EntryRecord, type ToolRegistration } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { PiHarness, type PiWhenBusy } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
@@ -22,20 +23,36 @@ type ChatMessage = { id: string; at: number; text: string };
 type Worker = { id: string; title: string; message: string; at: number };
 type Op = { operationId: string; kind: string; submittedAt: number; settledAt: number | null; status: string | null; reason: string | null };
 
-const Say = obj({ text: str() });
 const DorkCreate = obj({ message: str(), title: str() });
 
-/** What the scripted model does next, read from the transcript the way a model would. */
-const call = (name: string, args: Record<string, string>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+const SILENT = new Set(["", "(pass)", "NOTHING NEW"]);
 
-function nextStep(messages: readonly { role: string; content: unknown; toolName?: string }[]) {
+/** What the scripted model does next, read from the transcript the way a model would. */
+function nextStep(messages: readonly { role: string; content: unknown }[]) {
   const last = messages.at(-1);
-  if (!last) return fauxAssistantMessage("");
-  if (last.role === "toolResult") return fauxAssistantMessage(fauxText(""), { stopReason: "stop" });
+  if (!last) return fauxAssistantMessage("(pass)");
+  if (last.role === "toolResult") return fauxAssistantMessage("(pass)");
   const text = typeof last.content === "string" ? last.content : JSON.stringify(last.content);
-  if (text.startsWith("[report from ")) return call("say", { text: "Done: " + text.replace(/^\[report from [^\]]*\]\s*/, "") });
-  if (/\b(fix|build|add|ship|implement)\b/i.test(text)) return call("dork_create", { message: text, title: text.slice(0, 40) });
-  return call("say", { text: "Got it: " + text });
+  if (text.startsWith("[report from ")) return fauxAssistantMessage("Done: " + text.replace(/^\[report from [^\]]*\]\s*/, "") + "\n---\nWant me to merge it?");
+  if (/\b(fix|build|add|ship|implement)\b/i.test(text)) {
+    // One short ack with the first tool call, then the work goes to a worker.
+    return fauxAssistantMessage([fauxText("On it."), fauxToolCall("dork_create", { message: text, title: text.slice(0, 40) })], { stopReason: "toolUse" });
+  }
+  return fauxAssistantMessage("Got it: " + text);
+}
+
+/** The chat a dork's transcript shows: each finished assistant entry's text, split on a line of `---`, silent replies dropped. */
+function chatOf(entries: readonly EntryRecord[]): ChatMessage[] {
+  return entries.flatMap((entry) => {
+    const message = entry.kind === "pi.assistant" ? entry.model?.[0] : undefined;
+    if (!message || message.role !== "assistant" || message.stopReason === "aborted" || message.stopReason === "error") return [];
+    const text = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+    return text
+      .split(/\n-{3,}\n/)
+      .map((part) => part.trim())
+      .filter((part) => !SILENT.has(part))
+      .map((part, i) => ({ id: `${entry.id}:${i}`, at: message.timestamp, text: part }));
+  });
 }
 
 export class DorkBrain extends DurableObject<Env> {
@@ -56,33 +73,24 @@ export class DorkBrain extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS workers (id TEXT PRIMARY KEY, title TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS ops (operationId TEXT PRIMARY KEY, kind TEXT NOT NULL, submittedAt INTEGER NOT NULL, settledAt INTEGER, status TEXT, reason TEXT)");
     // Every response is decided from the transcript, so a rerun after a crash decides the same thing.
     this.faux.setResponses(Array.from({ length: 1000 }, () => (context) => nextStep(context.messages as never)));
     this.registry.install({
       name: "dork",
-      sections: [{ key: "preamble", tag: false, render: () => "You are a dork. Talk only with say, one short message per call. Never code: hand work to a worker with dork_create." }],
-      tools: [this.sayTool(), this.dorkCreateTool()],
+      sections: [
+        {
+          key: "preamble",
+          tag: false,
+          render: () => "You are a dork. Write short chat messages, split by a line of ---; reply (pass) to say nothing. Never code: hand work to a worker with dork_create.",
+        },
+      ],
+      tools: [this.dorkCreateTool()],
     });
   }
 
-  /** Keyed by Pi's call id, so a replay after a crash cannot post a message twice. */
-  sayTool(): ToolRegistration<typeof Say> {
-    return {
-      name: "say",
-      description: "Send the person one chat message.",
-      parameters: Say,
-      replay: "safe",
-      execute: async ({ text }, api) => {
-        this.ctx.storage.sql.exec("INSERT OR IGNORE INTO chat (id, at, text) VALUES (?, ?, ?)", api.callId, Date.now(), text);
-        return { output: [{ type: "text", text: "sent" }] };
-      },
-    };
-  }
-
-  /** In the spike a worker is a row; the real one is a cloud session started through crew.ts. */
+  /** In the spike a worker is a row, keyed by Pi's call id so a replay after a crash cannot start two; the real one is a cloud session started through crew.ts. */
   dorkCreateTool(): ToolRegistration<typeof DorkCreate> {
     return {
       name: "dork_create",
@@ -92,7 +100,6 @@ export class DorkBrain extends DurableObject<Env> {
       execute: async ({ message, title }, api) => {
         const id = "w_" + api.callId;
         this.ctx.storage.sql.exec("INSERT OR IGNORE INTO workers (id, title, message, at) VALUES (?, ?, ?, ?)", id, title, message, Date.now());
-        this.ctx.storage.sql.exec("INSERT OR IGNORE INTO chat (id, at, text) VALUES (?, ?, ?)", "ack_" + api.callId, Date.now(), "On it, handed to " + title + ".");
         return { output: [{ type: "text", text: "worker " + id + " started" }] };
       },
     };
@@ -133,12 +140,13 @@ export class DorkBrain extends DurableObject<Env> {
   }
 
   async state() {
+    const transcript = await this.harness.messages();
     return {
-      chat: this.ctx.storage.sql.exec<ChatMessage>("SELECT * FROM chat ORDER BY at").toArray(),
+      chat: chatOf(transcript),
       workers: this.ctx.storage.sql.exec<Worker>("SELECT * FROM workers ORDER BY at").toArray(),
       ops: await this.ops(),
       pending: await this.harness.pending(),
-      transcript: (await this.harness.messages()).map((e) => ({ kind: e.kind, model: JSON.stringify(e.model ?? e.data ?? null).slice(0, 300) })),
+      transcript: transcript.map((e) => ({ kind: e.kind, model: JSON.stringify(e.model ?? e.data ?? null).slice(0, 300) })),
     };
   }
 
