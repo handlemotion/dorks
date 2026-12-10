@@ -31,6 +31,9 @@ const TURNS = [
 /** The statuses a face shows: moving, grey and red. Unread and attention are in the row. */
 const STATES: DorkIconState[] = ['awake', 'working', 'asleep', 'error']
 
+/** A worker also moves while it asks the owner (its turn still runs). */
+const WORKER_STATES: DorkIconState[] = [...STATES, 'asking']
+
 const AGENTS = Array.from({ length: 24 }, (_, i) => `agent-${i}`)
 
 /**
@@ -105,8 +108,8 @@ export function Faces() {
             ))}
           </div>
           <div className="mb-2 text-xs font-medium text-muted-foreground">Workers: the same faces without the ball, in each status</div>
-          <div className="mb-8 grid w-max gap-x-8 gap-y-2 rounded-xl bg-(--app-sidebar-fill) p-4" style={{ gridTemplateColumns: `repeat(${STATES.length}, 24px)` }}>
-            {AGENTS.slice(0, 5).flatMap((seed) => STATES.map((s) => <WorkerFace key={seed + s} state={s} id={seed} />))}
+          <div className="mb-8 grid w-max gap-x-8 gap-y-2 rounded-xl bg-(--app-sidebar-fill) p-4" style={{ gridTemplateColumns: `repeat(${WORKER_STATES.length}, 24px)` }}>
+            {AGENTS.slice(0, 5).flatMap((seed) => WORKER_STATES.map((s) => <WorkerFace key={seed + s} state={s} id={seed} />))}
           </div>
           <div className="mb-2 text-xs font-medium text-muted-foreground">Status</div>
           <div className="grid w-max gap-x-8 gap-y-3 rounded-xl bg-(--app-sidebar-fill) p-4" style={{ gridTemplateColumns: `repeat(${STATES.length}, 40px)` }}>
