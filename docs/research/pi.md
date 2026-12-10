@@ -52,6 +52,87 @@ Findings while building it:
 - A Worker module may only export handlers and classes: exporting a plain constant broke `wrangler dev` at startup.
 - Hibernation and alarm wake after a real eviction were not measured: local `workerd` does not evict on its own.
 
+## Three tiers of tools
+
+The brain picks by the size of the task, not by being a computer: a dork is not one always-on machine per dork (the Grok bot or OpenClaw
+model). Its brain is cheap and always on; a sleeping box gets most of the benefit. `BRAIN_PROMPT` states the rule (answer from knowledge, then
+lookups, then the box only for a shell or files, then `dork_create`), and the voice rules are unchanged: no narration next to a tool call,
+one ack with `dork_create`, then `(pass)`.
+
+| Tier | Tools | Where it runs | Cost shape |
+|---|---|---|---|
+| 1. Cheap, inside the brain | `web_fetch`, `web_search`, `browser`, `codemode` (`src/tier1.ts`) | The Durable Object, Workers AI, AI Gateway, Browser Run | Cents per call; no box wakes |
+| 2. The dork's own box, on demand | Pi's `read`, `write`, `edit`, `bash` through an `ExecutionEnv` (`src/box.ts`) | The box, booted on first use, asleep after its idle time | A box wake, then box time |
+| 3. Delegation | `dork_create` | A worker session with a repo and a review loop | A worker session |
+
+**Tier 1.** `web_fetch` and `web_search` come from `agents/webfetch/pi` and `agents/websearch/pi` (the `AI` binding); `browser` from
+`agents/browser/pi` (a `Browser` on the object's Lifecycle with `browserRun(env.BROWSER)`, plus `BROWSER`, `LOADER` and `@cloudflare/codemode`);
+`codemode` is pi-durable's code mode over pi-codemode's `InlineCodemodeSandbox` (QuickJS in WebAssembly, `models: false` so scripts cannot call
+models). Things to know:
+
+- `BRAIN_WEB` picks the sources: `fake` (the default: fixed pages and results, free, no login) or `live` (the bindings). Under
+  `wrangler dev --local` the `AI` binding is "not supported", so `live` needs `wrangler dev` without `--local` (a logged-in account) or a deployed
+  Worker. The browser tool is installed in `live` only.
+- A search is billed to the account's AI Gateway credits, and `web_search` is `replay: "safe"`: a search cut off by an eviction runs again, billed twice;
+  completed results are stored and never rerun. `browser` is never rerun after a cut-off (its code may have clicked something).
+- `web_fetch` wraps page text in `<untrusted_web_content>`, which the model sees; fetched pages and search results are still prompt-injection input.
+- `codemode` runs inline, so a script that computes blocks the object (every other request to the dork waits). The way to deploy it is
+  `RemoteCodemodeSandbox` against a `CodemodeSandboxDurableObject` Worker of its own (pi-codemode measured about 50 ms of delay against 10 s inline).
+  Scripts can call every registered tool, `bash` and `dork_create` included, under those tools' own replay rules.
+- Bundle: 1.96 MB to 2.73 MB of JavaScript, plus the 0.64 MB QuickJS module (`wrangler deploy --dry-run`, uncompressed).
+
+**Tier 2.** `BoxExecutionEnv` implements Pi's `ExecutionEnv` over a `BoxClient`: `wake`, `exec`, `stat`, `list`, `read`, `write`, `mkdir`, `remove`, `rename`.
+Every file or shell call wakes the box first (cheap when it is up), so a turn that uses no box tool never wakes it, and the brain does nothing to
+put it to sleep: the box's own idle timer does. Pi's four coding tools use only `absolutePath`, `canonicalPath`, `joinPath`, `exists`, `fileInfo`,
+`readTextFile`, `openBinaryReader`, `writeFile`, `exec` and `id` of the environment; the rest is implemented over the same client (`watch` is `not_supported`).
+The spike's box is `FakeBox` (`src/fake-box.ts`): files in the object's SQLite, a shell of a dozen commands, a wake that pauses `BOX_WAKE_MS`, and an idle
+timer of `BOX_IDLE_MS`. It models the shape (when the box wakes, that files outlive sleep), not the speed.
+
+What the cloud wiring needs, from `apps/cloud` and `infra/bridge` as of 2026-12-10 (a `TODO` in `src/box.ts` too):
+
+- **Wake.** `bridgeCall` (`runtime/files.ts`) refuses a sleeping box with 409 and never wakes one. The wake is a separate step: `dispatch` with an input
+  that makes the machine `resume_box`, then wait for the bridge to connect. `runtime/lifecycle.ts` says a box create or resume takes about 10 s.
+- **Files.** The bridge's `call` ops are `fs.roots`, `fs.tree`, `fs.read`, `fs.write` (with a sha), `fs.open` and `fs.changes`, which cover `read`, `write`,
+  `list` and `stat`.
+- **Shell.** No op runs a command. A new `exec` op (command, cwd, timeout, output streamed back as `events` records) is the one piece of bridge work that
+  `bash`, `mkdir`, `remove` and `rename` wait on; it is also what makes the box's idle timer see the brain's activity.
+
+**Tier 3** is `dork_create`, as before.
+
+### Measured
+
+Local `wrangler dev --local`, scripted model, fake sources and fake box, 2026-12-10. These measure the harness, not the network or a real box.
+
+| Case | Result |
+|---|---|
+| "search for …": `web_search`, then `web_fetch`, then one answer | 1.5 to 1.7 s; no box wake |
+| "fetch <url>" | 1.35 s |
+| "compute 6 times 7": `codemode` in the inline sandbox | 0.4 to 0.6 s; the script itself 25 to 29 ms |
+| First box tool (`write`, then `bash`), box asleep | 1.9 s, of which 0.8 s is the fake wake |
+| Next box tool while the box is up | 0.3 to 0.4 s, no wake |
+| After `BOX_IDLE_MS` (4 s here) | box asleep; the next box tool wakes it (wake 2), and the file written before is still there |
+
+With a real model (`pnpm dev:real`, Haiku 5.5 on the subscription token, one run of seven turns, fake sources): it chose the tier correctly every time.
+"What is the capital of France?" answered "Paris." with no tool (1.0 s). A lookup called `web_search` only, no box (2.2 s). "In your box, write a line to
+note.txt and tell me how many lines it has" used `bash`, woke the box once and started no worker (3.5 s with the 0.8 s fake wake). The login bug went to one
+worker with one ack, then `(pass)` (2.8 s). A first attempt asked it to search for the brain's own setup, and it declined to search ("about my internal
+setup"), a prompt-level judgment rather than a defect. In the first run its `bash` attempt failed in the fake shell (I did not capture the command; `printf` and `<` redirects were
+added after) and it wrote "Let me retry" next to the next call, a narrating message: the rule against narrating next to a call is followed most of the time,
+not always.
+
+### Open
+
+- **Cost per call.** Not measured: no Cloudflare credentials in the build box. Needs a logged-in `wrangler dev` (or a staging Worker) and the account's AI
+  Gateway log for `web_search` (by provider: `ceramic`, `exa`, `linkup`; the spike's live path says `exa`), Workers AI neurons for `toMarkdown` in `web_fetch`,
+  and Browser Run's session and idle time (`keepAliveMs` defaults to 10 minutes and bills idle time).
+- **Tier-2 wake time.** Not measured: the spike's wake is a pause. The cloud's number is about 10 s for a create or resume, per `lifecycle.ts`; time a real
+  `resume_box` to bridge-connected, and a first file read after it. Ranged reads (`openBinaryReader` reads the whole file today) and output streaming also
+  wait on the bridge.
+- **The live path end to end.** `BRAIN_WEB=live` was run only far enough to see the four tools install and a fetch of an unresolvable host come back as an error the model
+  can read.
+- **Prompt hardening for tools.** Narration next to a tool call (above), and whether Haiku reaches for `browser` over `web_fetch` too early or at all.
+- **The sandbox Worker.** Replace the inline sandbox with `RemoteCodemodeSandbox` before anything is deployed.
+
 ## Claude subscriptions
 
 Since 2026-06-15, Claude Pro and Max use from third-party harnesses (and `claude -p` and the Agent SDK) draws from a monthly Agent SDK credit, then
@@ -89,8 +170,8 @@ from Pi. Check Anthropic's own terms before relying on this.
      engine is `pi`, instead of `notify` to a box.
    - The object writes each finished assistant entry to the session's events as an `assistant_message`, so the thread renders it as it
      renders a box's turn today (`splitMessage`, `SILENT_REPLY`).
-3. **Reach the box when the brain needs one** (rare: workers do the work). An `ExecutionEnv` whose `exec` and file calls go to the
-   dork's box through the bridge's ops, starting the box on first use; Pi's built-in file and shell tools then work unchanged.
+3. **Reach the box when the brain needs one** (rare: workers do the work). The seam is built: an `ExecutionEnv` over a `BoxClient`, with a fake box in the
+   spike; see [Three tiers of tools](#three-tiers-of-tools) for what the cloud wiring still needs (a wake step, and an `exec` op in the bridge).
 4. **A real eviction on Cloudflare.** Measured on 2026-12-10: `apps/pi-brain` deployed as its own Worker (`dorks-pi-brain`, not the
    production one), on the scripted model, driven by `node scripts/evict.mjs <url>` from a Dorks box. `GET /dorks/:id` returns the
    object's `instance` (an id and start time made when the object starts), so a new id means Cloudflare evicted it and started it again.
