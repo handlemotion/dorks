@@ -1,5 +1,27 @@
 # @dorks/desktop
 
+## 0.45.0
+
+### Minor Changes
+
+- [#780](https://github.com/handlemotion/dorks/pull/780) [`7e1106b`](https://github.com/handlemotion/dorks/commit/7e1106b2958a1dc59f7c5a0b5ea4295a271358fb) Thanks [@handlemotion](https://github.com/handlemotion)! - The app is nested again: the window is the off white in light (the dark base in dark), and a dork's thread and its details are cards on it, solid white in light and a raised dark in dark, with a hairline and a soft shadow. Nothing is white in dark mode any more: your messages in a coding session are now a raised dark chip.
+
+### Patch Changes
+
+- [#790](https://github.com/handlemotion/dorks/pull/790) [`5246112`](https://github.com/handlemotion/dorks/commit/524611250dcea435a5f85647b261188ac3a67a98) Thanks [@handlemotion](https://github.com/handlemotion)! - Dark mode: the raised surface is darker (a small step above the page frame) and your messages are a deeper, less saturated wine. Light mode is unchanged.
+
+- [#784](https://github.com/handlemotion/dorks/pull/784) [`943d619`](https://github.com/handlemotion/dorks/commit/943d6197a007ea20087f23768d58d1b900dd35d0) Thanks [@handlemotion](https://github.com/handlemotion)! - New dorks start in a colour few of your other dorks wear, so the first few orbs no longer land on the same one by chance, and the dice always change the colour.
+
+- [#786](https://github.com/handlemotion/dorks/pull/786) [`379d72f`](https://github.com/handlemotion/dorks/commit/379d72f3540534ccf7ff789f6fe2be1bd67630c3) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's details panel opens wider by default (about 500px instead of 420px), so a worker's chat and a pull request's tabs fit without dragging it. A width you have dragged it to is kept.
+
+- [#789](https://github.com/handlemotion/dorks/pull/789) [`df7da35`](https://github.com/handlemotion/dorks/commit/df7da3563780b03ce30998f7e992163b1bb759b9) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's thread no longer has bands behind its header and composer: the messages scroll under the name pill at the top and the message box at the bottom, which are solid cards of their own, instead of being cut off at a hard edge.
+
+- [#783](https://github.com/handlemotion/dorks/pull/783) [`0e91883`](https://github.com/handlemotion/dorks/commit/0e91883aed975c67a432e163639e632a04528120) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's thread header is now just its face and name in a white pill, without a status line. Another dork's note sits on the left like the other messages, with that dork's face in the rail beside the bubble, and the faces in the rail sit a little higher and further from their bubbles, level with the last line of text.
+
+- [#788](https://github.com/handlemotion/dorks/pull/788) [`e87c431`](https://github.com/handlemotion/dorks/commit/e87c431a60de58ce0a1a05470fd2106d9f73e589) Thanks [@handlemotion](https://github.com/handlemotion)! - Worker faces now fill their box and centre on their row in lists, tabs and bars, with an even 8px gap to the title, and the asleep face is drawn in full. In a worker's own tab the bar's last button goes back to the Workers list instead of closing the tab; only the tab's X closes it.
+
+- [#785](https://github.com/handlemotion/dorks/pull/785) [`7ea8eb9`](https://github.com/handlemotion/dorks/commit/7ea8eb9d3f9161f7afde3ceb3eb06745141e420d) Thanks [@handlemotion](https://github.com/handlemotion)! - A worker opened full width now sits on its dork's card, like stacked drawers: it slides in from the right, a thin strip of the dork's card stays visible on its left, and clicking that strip goes back to the dork.
+
 ## 0.44.0
 
 ### Minor Changes
