@@ -79,16 +79,6 @@ export function GlassCircle({
   );
 }
 
-/** The menu button and the image viewer's close: kept for the screens that pass a Lucide icon only. */
-export function GlassIconButton({ icon, label, onPress, size = GLASS_CIRCLE }: { icon: LucideIcon; label: string; onPress: () => void; size?: number }) {
-  const c = useColors();
-  return (
-    <GlassCircle label={label} onPress={onPress} size={size}>
-      <Icon icon={icon} size={Math.round(size * 0.45)} color={c.text} />
-    </GlassCircle>
-  );
-}
-
 /**
  * The edge content scrolls under: the page's colour, solid at the screen's edge and fading out over the floating controls, as iOS 26's
  * soft scroll edge does, so a control always has something calm behind it and no bar is ever drawn. `edge` is the side it hangs from.

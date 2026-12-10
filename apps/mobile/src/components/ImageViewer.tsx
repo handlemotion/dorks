@@ -3,11 +3,12 @@ import { Image, type ImageSource } from "expo-image";
 import { SymbolView, type SFSymbol } from "expo-symbols";
 import { toByteArray } from "base64-js";
 import { useEffect, useState } from "react";
-import { Modal, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Modal, Platform, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView, useExclusiveGestures, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withDecay, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { NativeCircleButton } from "@/components/NativeControls";
 import { radius, type as size, useColors } from "@/lib/theme";
 
 /** One image in the viewer: where it loads from (with the workspace's credentials when it is the workspace's), an optional smaller copy shown until it does, and its pixel size when known. */
@@ -406,6 +407,8 @@ function Page({
 
 function BarButton({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) {
   const c = useColors();
+  // On iOS SwiftUI's own round button: Liquid Glass on iOS 26, bordered before it.
+  if (Platform.OS === "ios") return <NativeCircleButton symbol={icon} label={label} onPress={onPress} />;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [s.button, { backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 }]}>
       <SymbolView name={icon} size={17} weight="medium" tintColor={c.text} />

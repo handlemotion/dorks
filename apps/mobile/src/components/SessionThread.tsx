@@ -3,11 +3,12 @@ import { Asset } from "expo-asset";
 import { fetch as expoFetch } from "expo/fetch";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from "react";
-import { AppState, Keyboard, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
-import type { ThreadComposerLink } from "@/components/ThreadComposer";
+import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/ThreadComposer";
 import { threadNetwork } from "@/lib/threadNetwork";
 import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
@@ -32,7 +33,18 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
   const latest = useRef({ id, appearance, insets });
   latest.current = { id, appearance, insets };
   const emit = useCallback((message: ThreadResponse) => view.current?.injectJavaScript(`window.receiveDorksPhoneMessage?.(${JSON.stringify(message)});true;`), []);
-  useImperativeHandle(ref, () => ({ send: emit }), [emit]);
+  // The keyboard as last told, for a thread that reloads while it is up.
+  const keyboard = useRef<Extract<ThreadResponse, { kind: "keyboard" }>>(undefined);
+  useImperativeHandle(
+    ref,
+    () => ({
+      send: (message) => {
+        if (message.kind === "keyboard") keyboard.current = message;
+        emit(message);
+      },
+    }),
+    [emit],
+  );
   const [config] = useState<ThreadConfig>(() => ({
     channel: uuid.v4(),
     session: id,
@@ -108,6 +120,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
       return;
     }
     if (message?.channel !== config.channel) return;
+    if (isComposerRequest(message)) return composer?.receive(message);
     switch (message.kind) {
       case "ready":
         // A reload (after a crash, Try again) starts the composer over: a send in flight never gets its answer.
@@ -116,6 +129,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
         emit({ kind: "session", id: latest.current.id });
         emit({ kind: "appearance", value: latest.current.appearance });
         if (latest.current.insets) emit({ kind: "insets", value: latest.current.insets });
+        if (keyboard.current) emit({ ...keyboard.current, duration: 0 });
         syncActive();
         break;
       case "cancel":
@@ -127,15 +141,9 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
       case "external":
         openExternal(message.url);
         break;
-      case "composer":
-      case "draft":
-      case "sent":
-      case "focusComposer":
-        composer?.receive(message);
-        break;
       case "dismissKeyboard":
-        // Only the native field's keyboard: a field in the thread keeps its own.
-        Keyboard.dismiss();
+        // The focused field's keyboard, whichever it is: Keyboard.dismiss only blurs React Native's own TextInput, not SwiftUI's field.
+        void KeyboardController.dismiss();
         break;
       case "session":
         router.push({ pathname: "/chat/[id]", params: { id: message.id } });
@@ -212,6 +220,9 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     </View>
   );
 }
+
+const COMPOSER_KINDS = new Set<string>(["composer", "draft", "sent", "focusComposer", "scroll"] satisfies ThreadComposerRequest["kind"][]);
+const isComposerRequest = (message: ThreadRequest): message is ThreadComposerRequest => COMPOSER_KINDS.has(message.kind);
 
 /** The thread's images as the viewer loads them: web and inline images only, and the account's token only for the workspace's own. */
 function viewerImages(list: unknown, baseUrl: string, token: string): ViewerImage[] | null {

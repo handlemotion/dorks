@@ -1,8 +1,9 @@
+import * as AppleAuthentication from "expo-apple-authentication";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import Mail from "lucide-react-native/icons/mail";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { AppleLogo, GithubLogo, Icon } from "@/components/Icon";
@@ -51,15 +52,7 @@ export default function SignIn() {
           </Text>
         ) : null}
         <View style={styles.actions}>
-          <Button
-            intent="apple"
-            size="lg"
-            icon={({ size, color }) => <AppleLogo size={size} color={color} />}
-            label="Continue with Apple"
-            isPending={pending === "apple"}
-            disabled={finishing || methods?.apple === false}
-            onPress={() => social.run("apple")}
-          />
+          <AppleButton pending={pending === "apple"} disabled={finishing || methods?.apple === false} onPress={() => social.run("apple")} />
           <Button
             intent="outline"
             size="lg"
@@ -95,7 +88,29 @@ export default function SignIn() {
   );
 }
 
+/** Apple's own Sign in with Apple button on iOS (its look, label and sizes are Apple's: black, white in dark); ours elsewhere. */
+function AppleButton({ pending, disabled, onPress }: { pending: boolean; disabled: boolean; onPress: () => void }) {
+  const dark = useIsDark();
+  if (Platform.OS !== "ios")
+    return (
+      <Button intent="apple" size="lg" icon={({ size, color }) => <AppleLogo size={size} color={color} />} label="Continue with Apple" isPending={pending} disabled={disabled} onPress={onPress} />
+    );
+  return (
+    <View pointerEvents={disabled ? "none" : "auto"} style={disabled && styles.dimmed}>
+      <AppleAuthentication.AppleAuthenticationButton
+        buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+        buttonStyle={dark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+        cornerRadius={24}
+        style={styles.apple}
+        onPress={onPress}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  apple: { height: 48, alignSelf: "stretch" },
+  dimmed: { opacity: 0.5 },
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   // The mark and title sit on the screen's optical centre, a little above the middle.
   hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 20, paddingBottom: 32 },

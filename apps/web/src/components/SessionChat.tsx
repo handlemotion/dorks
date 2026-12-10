@@ -26,6 +26,7 @@ import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { rememberModel } from '../lib/lastModel'
 import { usePhoneThread } from '../phone/context'
 import { PhoneComposer } from '../phone/composer'
+import { PhoneJump } from '../phone/jump'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, subagents } from '../lib/progress'
@@ -582,6 +583,7 @@ export function SessionChat({
           <ChatToc blocks={shown} hidden={!chrome.toc || compact} />
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />
+          <PhoneJump dorkId={dorkId} viewport={viewport} />
         </MessageScroller>
       </MessageScrollerProvider>
       {phone ? (

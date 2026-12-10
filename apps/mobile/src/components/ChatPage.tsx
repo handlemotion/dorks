@@ -1,40 +1,103 @@
-import { useState, type ReactNode } from "react";
+import ArrowDown from "lucide-react-native/icons/arrow-down";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
+import { KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useBarInset } from "@/components/FloatingBar";
-import { EdgeFade } from "@/components/Glass";
+import { EdgeFade, GlassCircle } from "@/components/Glass";
 
 /** The composer's clearance over the home indicator: the bottom inset less what the indicator itself leaves free. */
 const INDICATOR_SLACK = 16;
 /** The gap under the composer, over the indicator or the keyboard. */
 const GAP = 6;
+/** The scroll-to-end button's gap over the composer. */
+const JUMP_GAP = 10;
 
 /** How far the thread's content must keep clear of the floating chrome: the bar at the top, the composer at the bottom. */
 export type ChatInsets = { top: number; bottom: number };
 
 /**
- * A chat, edge to edge: the thread fills the screen and scrolls under the floating bar and the floating composer, which fade it out at
- * either edge. The keyboard pushes the composer and the thread's bottom up with it (the system keyboard's own motion, frame by frame,
- * through keyboard-controller). The thread is told the insets so its first and last messages rest clear of the chrome.
+ * The keyboard as the thread needs it, once per change (not per frame): its height over the screen's bottom edge, how much higher
+ * the composer rides with it (the keyboard less the room the composer keeps under it for the home indicator), and how long it moves.
  */
-export function ChatPage({ background, bar, composer, children }: { background: string; bar: ReactNode; composer: ReactNode; children: (insets: ChatInsets) => ReactNode }) {
+export type ChatKeyboard = { height: number; lift: number; duration: number };
+
+/**
+ * A chat, edge to edge: the thread fills the screen and scrolls under the floating bar and the floating composer, which fade it out at
+ * either edge. The thread is never resized. The composer rides the keyboard by a transform on the UI thread (KeyboardStickyView: the
+ * keyboard's own curve, frame by frame, with no layout pass and no React state), and the thread is told the keyboard's height once
+ * as it starts to move (`onKeyboard`), so it eases its own bottom room over the same duration. The thread is told the insets so its
+ * first and last messages rest clear of the chrome. (iPhone only: the app does not support iPad, whose windowed keyboard heights
+ * keyboard-controller 1.22.7 misreads, issue 1680.)
+ *
+ * `jump` is the thread's scroll-to-end button: a native glass circle floating over the composer, riding with it.
+ */
+export function ChatPage({
+  background,
+  bar,
+  composer,
+  jump,
+  onKeyboard,
+  children,
+}: {
+  background: string;
+  bar: ReactNode;
+  composer: ReactNode;
+  jump?: { shown: boolean; onPress: () => void };
+  onKeyboard?: (keyboard: ChatKeyboard) => void;
+  children: (insets: ChatInsets) => ReactNode;
+}) {
   const top = useBarInset();
+  // The one source of the bottom safe area: the composer keeps `rest` under it with the keyboard down and gives it back as it rises.
   const { bottom } = useSafeAreaInsets();
-  const keyboard = useKeyboardState((state) => state.isVisible);
+  const rest = Math.max(bottom - INDICATOR_SLACK, 0);
   const [height, setHeight] = useState(0);
+  const handler = useRef(onKeyboard);
+  useEffect(() => {
+    handler.current = onKeyboard;
+  });
+  const post = useCallback((keyboard: ChatKeyboard) => handler.current?.(keyboard), []);
+  useKeyboardHandler(
+    {
+      // At keyboardWillShow / WillHide (and a height change, such as the emoji keyboard): the destination height, once.
+      onStart: (e) => {
+        "worklet";
+        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: e.duration });
+      },
+    },
+    [rest, post],
+  );
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={s.fill}>
-        {children({ top, bottom: height })}
+      {children({ top, bottom: height })}
+      <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <EdgeFade edge="bottom" height={height + 20} color={background} />
-        <View style={[s.composer, { paddingBottom: keyboard ? GAP : Math.max(bottom - INDICATOR_SLACK, 0) + GAP }]} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
+        {jump && (
+          <Animated.View
+            pointerEvents={jump.shown ? "box-none" : "none"}
+            accessibilityElementsHidden={!jump.shown}
+            importantForAccessibility={jump.shown ? "auto" : "no-hide-descendants"}
+            style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown ? 1 : 0 }]}
+          >
+            {/* SwiftUI's glass button on iOS (GlassCircle → NativeCircleButton), the same as the + beside the composer. */}
+            <GlassCircle symbol="arrow.down" icon={ArrowDown} label="Scroll to latest" onPress={jump.onPress} />
+          </Animated.View>
+        )}
+        <View style={[s.composer, { paddingBottom: rest + GAP }]} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
           {composer}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardStickyView>
       {bar}
     </View>
   );
 }
 
-const s = StyleSheet.create({ fill: { flex: 1 }, composer: { position: "absolute", left: 0, right: 0, bottom: 0 } });
+const s = StyleSheet.create({
+  fill: { flex: 1 },
+  composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  jump: { position: "absolute", alignSelf: "center" },
+  // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.
+  fade: { transitionProperty: "opacity", transitionDuration: 180, transitionTimingFunction: "ease-out" } as object,
+});

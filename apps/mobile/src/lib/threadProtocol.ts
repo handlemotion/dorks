@@ -46,7 +46,9 @@ export type ThreadRequest =
   /** Puts the cursor in the native field (a reply was attached). */
   | { kind: "focusComposer" }
   /** The transcript was dragged down: the keyboard goes, as a native list's interactive dismissal does. */
-  | { kind: "dismissKeyboard" };
+  | { kind: "dismissKeyboard" }
+  /** The chat's transcript is more than about a screen from its end (`away`), or back near it: the app's scroll-to-end button shows or hides. */
+  | { kind: "scroll"; session: string; away: boolean };
 
 export type ThreadResponse =
   | { kind: "head"; id: number; status: number; contentType?: string }
@@ -55,8 +57,15 @@ export type ThreadResponse =
   | { kind: "error"; id: number }
   | { kind: "session"; id: string }
   | { kind: "appearance"; value: ThreadConfig["appearance"] }
-  /** The floating chrome changed size (the composer grew, the keyboard came up). */
+  /** The floating chrome changed size (the composer grew). */
   | { kind: "insets"; value: ThreadInsets }
+  /**
+   * The keyboard starts to move, once per change: its height over the screen's bottom edge, how much higher the composer rides
+   * (`lift`, which the transcripts' bottom room grows by), and its duration in ms. The web view itself is never resized.
+   */
+  | { kind: "keyboard"; height: number; lift: number; duration: number }
+  /** The app's scroll-to-end button: the chat's transcript goes to its end. */
+  | { kind: "scrollToEnd"; session: string }
   | { kind: "active"; value: boolean }
   /** The native viewer covers the thread (the tapped thumbnail hides under it) or has finished closing. */
   | { kind: "images"; open: boolean }

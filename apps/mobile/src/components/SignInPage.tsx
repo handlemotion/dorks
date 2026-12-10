@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "@/components/Icon";
+import { GlassCircle } from "@/components/Glass";
 import { fonts, useColors } from "@/lib/theme";
 
 /** A sign-in step pushed over the first page (swipe back or the chevron): a heading and a line at the top, the input, and the action pinned above the keyboard. */
@@ -14,9 +14,9 @@ export function SignInPage({ title, detail, children, footer }: { title: string;
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
       <View style={styles.body}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={() => router.back()} style={styles.back}>
-          <Icon icon={ChevronLeft} size={22} color={c.text} />
-        </Pressable>
+        <View style={styles.back}>
+          <GlassCircle symbol="chevron.left" icon={ChevronLeft} label="Back" onPress={() => router.back()} />
+        </View>
         <View style={styles.head}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
             {title}
@@ -77,7 +77,7 @@ export function CodeBoxes({ value, onChange, onSubmit, invalid }: { value: strin
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   body: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
-  back: { width: 32, height: 44, justifyContent: "center", marginLeft: -4 },
+  back: { height: 48, justifyContent: "center", alignSelf: "flex-start", marginLeft: -6 },
   head: { gap: 8, paddingTop: 12 },
   title: { fontFamily: fonts.medium, fontSize: 24, lineHeight: 30, letterSpacing: -0.4 },
   detail: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
