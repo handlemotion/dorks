@@ -595,26 +595,7 @@ export class Bridge {
       this.syncSkills(provider, env, cfg.skills),
     ]);
     prepared.catch(() => {}); // awaited below; marked handled meanwhile (stopForRestart can wait out a whole turn)
-    const key = createHash("sha256")
-      .update(
-        JSON.stringify([
-          provider,
-          cfg.codexModel,
-          cfg.devinCredentials,
-          cfg.claudeFallbackToken ?? null,
-          cfg.model ?? null,
-          cfg.effort ?? null,
-          !!cfg.fast,
-          !!cfg.codeMode,
-          cfg.repo,
-          Object.entries(cfg.env).sort(),
-          cfg.mcpServers ?? [],
-          crewRoleOf(cfg),
-          cfg.mode, // absent (an older server) is code
-          cfg.instructions ?? null, // part of its guidance, read when the agent starts
-        ]),
-      )
-      .digest("hex");
+    const key = agentKeyOf(cfg, provider);
     if (this.agent?.alive && key === this.agentKey) {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
       await prepared;
@@ -932,4 +913,28 @@ export class Bridge {
       /* in-memory dedupe still applies */
     }
   }
+}
+
+/** What a running agent was started with: a configure that changes any of it restarts the agent; one that matches is a reconnect. */
+function agentKeyOf(cfg: Configure, provider: string): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        provider,
+        cfg.codexModel,
+        cfg.devinCredentials,
+        cfg.claudeFallbackToken ?? null,
+        cfg.model ?? null,
+        cfg.effort ?? null,
+        !!cfg.fast,
+        !!cfg.codeMode,
+        cfg.repo,
+        Object.entries(cfg.env).sort(),
+        cfg.mcpServers ?? [],
+        crewRoleOf(cfg),
+        cfg.mode, // absent (an older server) is code
+        cfg.instructions ?? null, // part of its guidance, read when the agent starts
+      ]),
+    )
+    .digest("hex");
 }
