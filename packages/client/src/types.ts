@@ -142,6 +142,8 @@ export interface Dork {
   parentId?: string | null;
   /** A coordinator's emoji. */
   icon?: string;
+  /** The seed its face is drawn from, when New dork picked one; absent: the face is drawn from `id`. Absent on older servers. */
+  faceSeed?: string;
   /** The teammate who started it on a team server (docs/cloud.md); absent for the local owner, automations and older servers. */
   createdBy?: Person;
   /** In a Teams org: the teammates added to it besides `createdBy` (docs/cloud.md). Absent elsewhere and on older servers. */
@@ -169,6 +171,8 @@ export interface CreateDorkInput {
   effort?: string;
   /** Claude: fast mode, for a model that offers it. */
   fast?: boolean;
+  /** The seed of the face New dork previewed (a short URL-safe string): the dork keeps it, so its avatar is the one shown. */
+  faceSeed?: string;
   /** cloud (default) or local: on the owner's computer, only when `Settings.local.available` (docs/local-dorks.md). */
   location?: DorkLocation;
 }

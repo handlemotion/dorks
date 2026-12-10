@@ -188,7 +188,7 @@ export function createApi(config: ApiConfig) {
     },
     listDorks: (archived = false) => request<Dork[]>("GET", "/api/dorks", undefined, { archived: archived ? true : undefined }),
     getDork: (id: string) => request<Dork>("GET", dork(id)),
-    createDork: (input: CreateDorkInput) => request<{ id: string }>("POST", "/api/dorks", input),
+    createDork: (input: CreateDorkInput) => request<{ id: string; /** The Claude model stored on it; absent: the agent's default. */ model?: string }>("POST", "/api/dorks", input),
     renameDork: (id: string, title: string) => request<object>("PATCH", dork(id), { title }),
     setDorkPeople: (id: string, people: Person[]) => request<object>("PATCH", dork(id), { people }),
     deleteDork: (id: string) => request<object>("DELETE", dork(id)),

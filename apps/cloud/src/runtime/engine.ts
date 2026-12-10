@@ -42,6 +42,8 @@ export interface SessionEngine {
       accountUser?: string | null;
       /** The nerd that started it (src/runtime/crew.ts). */
       parentId?: string | null;
+      /** The seed its face is drawn from (the New dork dialog's preview); omitted: its id. */
+      faceSeed?: string | null;
       /** The nerd that wrote its first message (src/runtime/crew.ts). */
       from?: { id: string; title: string };
     },

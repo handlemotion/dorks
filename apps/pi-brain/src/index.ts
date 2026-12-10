@@ -12,6 +12,7 @@
  * The model is a scripted pi-ai faux provider, so the spike measures the harness (wake, durability, steering), not a
  * model. Give the factory's `Models` a real provider to try one.
  */
+import { claudeModelError, claudeModelId, DEFAULT_BRAIN_MODEL } from "@dorks/shared/claudeModels";
 import { DurableObject } from "cloudflare:workers";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
@@ -84,7 +85,17 @@ function anthropicCredential(v: BrainVars): { name: "ANTHROPIC_API_KEY" | "ANTHR
   if (v.CLAUDE_CODE_OAUTH_TOKEN) return { name: "ANTHROPIC_OAUTH_TOKEN", value: v.CLAUDE_CODE_OAUTH_TOKEN, source: "CLAUDE_CODE_OAUTH_TOKEN" };
   return null;
 }
-const DEFAULT_MODEL = "claude-haiku-5-5";
+
+/**
+ * The dork's persona record, in its object's SQLite: what makes this brain this dork's, so it outlives eviction. For now its model, set
+ * with `PUT /dorks/:id/persona` (a known alias or id of @dorks/shared KNOWN_CLAUDE_MODELS, or null to clear it). Read once, synchronously,
+ * when the object starts: the stored model, else the Worker's BRAIN_MODEL, else claude-haiku-5-5 (DEFAULT_BRAIN_MODEL).
+ */
+function readPersona(sql: DurableObjectStorage["sql"]): { model: string | null } {
+  sql.exec("CREATE TABLE IF NOT EXISTS persona (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const row = sql.exec<{ value: string }>("SELECT value FROM persona WHERE key = 'model'").toArray()[0];
+  return { model: claudeModelId(row?.value) ?? null };
+}
 
 type Message = { role: string; content: unknown; toolName?: string; isError?: boolean };
 const textOf = (content: unknown) =>
@@ -198,7 +209,8 @@ export class DorkBrain extends DurableObject<Env> {
 
   readonly vars = this.env as unknown as BrainVars;
   readonly credential = anthropicCredential(this.vars);
-  readonly model = this.credential ? { provider: "anthropic", id: this.vars.BRAIN_MODEL || DEFAULT_MODEL } : { provider: "spike", id: "scripted-brain" };
+  readonly persona = readPersona(this.ctx.storage.sql);
+  readonly model = this.credential ? { provider: "anthropic", id: this.persona.model ?? (this.vars.BRAIN_MODEL || DEFAULT_BRAIN_MODEL) } : { provider: "spike", id: "scripted-brain" };
 
   /** Tier 1 (tier1.ts): web fetch and search, a browser (live only), a code sandbox. Cents each, no box wakes. */
   readonly web: WebMode = this.vars.BRAIN_WEB === "live" ? "live" : "fake";
@@ -269,6 +281,25 @@ export class DorkBrain extends DurableObject<Env> {
     };
   }
 
+  /**
+   * Stores the dork's model (null clears it, back to BRAIN_MODEL or the default). The brain reads it when the object starts, so it
+   * is applied by starting the object again, which Pi resumes from its SQLite: now when nothing is running, else at its next wake.
+   */
+  async setPersona(model: string | null) {
+    const error = claudeModelError(model);
+    if (error) return { error };
+    const id = claudeModelId(model) ?? null;
+    if (id) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO persona (key, value) VALUES ('model', ?)", id);
+    else this.ctx.storage.sql.exec("DELETE FROM persona WHERE key = 'model'");
+    const idle = (await this.harness.pending()).length === 0;
+    return { model: id, applied: idle };
+  }
+
+  /** Starts the object again, so it reads its persona (see setPersona). */
+  async restart() {
+    this.ctx.abort("persona changed");
+  }
+
   async send(text: string, whenBusy: PiWhenBusy = "followUp") {
     return this.submit(text, "pi.user", whenBusy);
   }
@@ -337,13 +368,31 @@ export default {
     const url = new URL(request.url);
     const [, dorks, id, action] = url.pathname.split("/");
     if (dorks !== "dorks" || !id)
-      return json({ routes: ["POST /dorks/:id/messages {text, whenBusy?}", "POST /dorks/:id/report {worker, text}", "GET /dorks/:id", "POST /dorks/:id/abort", "POST /dorks/:id/crash"] }, 404);
+      return json(
+        {
+          routes: [
+            "POST /dorks/:id/messages {text, whenBusy?}",
+            "POST /dorks/:id/report {worker, text}",
+            "GET /dorks/:id",
+            "PUT /dorks/:id/persona {model: alias | id | null}",
+            "POST /dorks/:id/abort",
+            "POST /dorks/:id/crash",
+          ],
+        },
+        404,
+      );
     const brain = env.BRAIN.get(env.BRAIN.idFromName(id));
-    const body = request.method === "POST" ? ((await request.json().catch(() => ({}))) as Record<string, string>) : {};
+    const body = request.method === "POST" || request.method === "PUT" ? ((await request.json().catch(() => ({}))) as Record<string, string>) : {};
     if (request.method === "GET" && !action) return json(await brain.state());
     if (action === "messages") return json(await brain.send(body.text ?? "", (body.whenBusy as PiWhenBusy) ?? "followUp"));
     if (action === "report") return json(await brain.report(body.worker ?? "w_unknown", body.text ?? ""));
     if (action === "abort") return json({ aborted: await brain.abort() });
+    if (action === "persona" && request.method === "PUT") {
+      const set = await brain.setPersona((body.model as string | null | undefined) ?? null);
+      if ("error" in set) return json(set, 400);
+      if (set.applied) await brain.restart().catch(() => {});
+      return json(set);
+    }
     if (action === "crash") {
       await brain.crash().catch(() => {});
       return json({ crashed: true });

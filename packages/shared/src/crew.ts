@@ -52,7 +52,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
       "Start a new dork: an agent in its own cloud sandbox that works on `message`. It works on its own branch of `repo` and opens PRs. It runs in the background; " +
       'a coordinator hears back automatically when the worker finishes a turn (a <dorks-event source="crew"> turn), anyone else can use dork_wait. ' +
       "Write `message` as a complete, self-contained task: the goal, the boundaries (which files or area it owns), what done looks like, how to verify it, and what to report back. " +
-      "`model` is a Claude model alias such as opus or sonnet; `buildId` picks a machine setup from build_list (default: one set up for `repo`, else the owner's default build).",
+      "`model` is one of opus, fable, sonnet or haiku (or its full id, e.g. claude-opus-5-5; anything else is refused) and is kept on the dork; `buildId` picks a machine setup from build_list (default: one set up for `repo`, else the owner's default build).",
     inputSchema: {
       type: "object",
       properties: {
@@ -68,7 +68,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
         },
         title: { type: "string", description: "A short name (default: one is generated from the message)." },
         buildId: { type: "string", description: "A build id from build_list." },
-        model: { type: "string", description: "A Claude model alias or id." },
+        model: { type: "string", description: "A Claude model alias (opus, fable, sonnet, haiku) or its full id." },
         effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
         coordinator: { type: "boolean", description: "Owner only, the same as mode nerd: start a coordinator, which plans and delegates to worker dorks instead of writing code." },
         icon: { type: "string", description: "One emoji shown beside its name in the app." },
@@ -315,7 +315,7 @@ export interface CrewBuild {
 }
 
 export type CrewResult =
-  | { tool: "dork_create"; id: string; title: string }
+  | { tool: "dork_create"; id: string; title: string; model?: string }
   | { tool: "dork_list"; dorks: CrewDork[] }
   | { tool: "dork_get"; dork: CrewDork }
   | { tool: "dork_read"; id: string; lines: CrewLine[]; next: number; hasMore: boolean }
@@ -351,7 +351,7 @@ function fullDork(d: CrewDork, now: number): string {
 }
 
 const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>, now: number) => string } = {
-  dork_create: (r) => `Started "${r.title}" (id ${r.id}). It works in the background.`,
+  dork_create: (r) => `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}` : ""}. It works in the background.`,
   dork_list: (r, now) => (r.dorks.length ? r.dorks.map((d) => dorkLine(d, now, 300)).join("\n") : "No dorks."),
   dork_get: (r, now) => fullDork(r.dork, now),
   dork_read: (r) =>

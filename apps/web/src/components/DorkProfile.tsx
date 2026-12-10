@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
-import { useAutomations, useUsage } from '@dorks/client/react'
+import { claudeModelChoices, modelLabel } from '@dorks/shared'
+import { toast } from 'sonner'
+import { errorMessage, useAutomations, useDorksClient, useSettings, useUsage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
+import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { dorkIconState } from './DorkIcon'
 import { WorkerFace } from './DorkFace'
 import { fullestUsed } from './UsageMenu'
@@ -24,6 +27,15 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
   const usage = useUsage()
   const used = usage ? fullestUsed(usage, dork.provider) : undefined
   const model = dork.agentModel ?? dork.model
+  const { actions } = useDorksClient()
+  const settings = useSettings()
+  // A Claude dork's model is changed here; its next turn runs on it (the other agents pick theirs in the composer).
+  const choices = dork.provider === 'claude' ? claudeModelChoices(dork.modelChoices?.length ? dork.modelChoices : settings?.claudeModels).filter((c) => c.model !== 'default') : []
+  const choose = (next: string) => {
+    const picked = choices.find((c) => c.model === next)
+    const effort = picked?.efforts.some((e) => e === dork.effort) ? dork.effort : undefined
+    actions.chooseModel(dork.id, next || null, effort ?? null, false).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) }))
+  }
   const sorted = [...sessions].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   // Its standing jobs (docs/automations.md, "Standing jobs"): automations whose runs wake this dork.
   const jobs = (useAutomations() ?? []).filter((a) => a.dorkId === dork.id)
@@ -63,10 +75,30 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
       <ProfileSection title="Runs on">
         <div className={ROW}>
           <RowText label="Model" />
-          <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-            <ProviderIcon provider={dork.provider} />
-            <span className="truncate">{model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]}</span>
-          </span>
+          {choices.length ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+              <ProviderIcon provider={dork.provider} />
+              <NativeSelect
+                aria-label="Model"
+                size="sm"
+                value={choices.find((c) => c.model === dork.model || c.resolved === (dork.model ?? dork.agentModel))?.model ?? ''}
+                onChange={(e) => choose(e.target.value)}
+                disabled={dork.archived}
+              >
+                {!choices.some((c) => c.model === dork.model || c.resolved === (dork.model ?? dork.agentModel)) && <NativeSelectOption value="">{model ?? 'Default'}</NativeSelectOption>}
+                {choices.map((c) => (
+                  <NativeSelectOption key={c.model} value={c.model}>
+                    {modelLabel(c)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </span>
+          ) : (
+            <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+              <ProviderIcon provider={dork.provider} />
+              <span className="truncate">{model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]}</span>
+            </span>
+          )}
         </div>
         {used !== undefined && (
           <div className={ROW}>

@@ -2,7 +2,7 @@
 // REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
 // interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
-import { questionNotification, questionSubmission } from "@dorks/shared";
+import { claudeModelError, questionNotification, questionSubmission } from "@dorks/shared";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { personalOwner } from "../github/member";
@@ -59,6 +59,7 @@ type Row = SessionRow & {
   location?: string;
   // Migration 0055: the nerd that started it (src/runtime/crew.ts).
   parent_id?: string | null;
+  face_seed?: string | null;
   // Migration 0056: a worker's status_set (src/runtime/crew.ts).
   status_note?: string | null;
   needs_you?: string | null;
@@ -112,6 +113,8 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   mode: r.mode,
   location: r.location === "local" ? ("local" as const) : ("cloud" as const),
   parentId: r.parent_id ?? null,
+  // The seed its face is drawn from (the New dork dialog's preview); absent: the face is drawn from its id.
+  ...(r.face_seed ? { faceSeed: r.face_seed } : {}),
   // A worker's own word on what it does, and that only the owner can unblock it (status_set): its row in the nerd's Sessions list.
   ...(r.status_note ? { statusNote: r.status_note } : {}),
   ...(r.needs_you ? { needsAttention: true, attention: { kind: "agent" as const, text: r.needs_you } } : {}),
@@ -121,6 +124,9 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   lastActivityAt: r.last_activity_at,
   createdAt: r.created_at,
 });
+
+/** A face seed (apps/web DorkFace): what New dork picked, short and URL-safe. */
+const FACE_SEED = /^[A-Za-z0-9_-]{1,64}$/;
 
 const member = createMiddleware<ApiEnv>(async (c, next) => {
   const role = await workspaceRole(c.env, c.req.param("orgId")!, c.get("userId"));
@@ -163,10 +169,21 @@ api.get("/dorks", async (c) => {
 });
 
 api.post("/dorks", async (c) => {
-  const b = await readJson<{ repo: string; message: string; title: string; provider: string; model: string; effort: string; mode: string; buildId: string | null; setup: boolean; location: string }>(
-    c,
-  );
+  const b = await readJson<{
+    repo: string;
+    message: string;
+    title: string;
+    provider: string;
+    model: string;
+    effort: string;
+    mode: string;
+    buildId: string | null;
+    setup: boolean;
+    location: string;
+    faceSeed: string;
+  }>(c);
   if (b.location !== undefined && b.location !== "cloud" && b.location !== "local") return fail(400, "invalid", "location must be cloud or local");
+  if (b.faceSeed !== undefined && (typeof b.faceSeed !== "string" || !FACE_SEED.test(b.faceSeed))) return fail(400, "invalid", "faceSeed must be 1 to 64 letters, digits, - or _");
   // Local: on the starter's own Mac, connected now (Settings' `local`); its agents use the CLI logins there.
   const macId = b.location === "local" ? await connectedMac(renv(c), c.get("userId")) : null;
   if (b.location === "local" && !macId) return fail(412, "onboarding_incomplete", "Open the Dorks app on your Mac, signed in, to start a local worker.");
@@ -174,6 +191,9 @@ api.post("/dorks", async (c) => {
   const provider = b.provider ?? "claude";
   if (provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
     return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud workers yet" : "provider must be claude, antigravity, codex or devin");
+  // Claude takes a model from the known list (the agent's own list is checked once it reports one, in POST /dorks/:id/model).
+  const modelError = provider === "claude" ? claudeModelError(b.model) : undefined;
+  if (modelError) return fail(400, "invalid", modelError);
   if (provider === "devin") {
     // Devin's login is one person's: a team session uses its starter's (src/runtime/agentAccounts.ts); a personal workspace, its owner's.
     const owner = await personalOwner(renv(c), c.req.param("orgId")!);
@@ -222,8 +242,10 @@ api.post("/dorks", async (c) => {
       by: by(c),
       local: macId ? { macId } : null,
       accountUser: c.get("userId"),
+      faceSeed: b.faceSeed,
     });
-    return c.json({ id });
+    // The model it will run on, as stored (omitted: the agent's default).
+    return c.json({ id, ...(provider !== "codex" && provider !== "antigravity" && b.model && b.model !== "default" ? { model: b.model } : {}) });
   } catch (e) {
     if (e instanceof SessionRefused) return fail(412, "onboarding_incomplete", e.message);
     throw e;
@@ -493,6 +515,9 @@ api.post("/dorks/:id/model", async (c) => {
       }
       next = { model: (m as string) || null, effort: null, fast: 0 };
     } else {
+      // Before the agent reports its models, the known list decides; after, the agent's own list does.
+      const unknown = row.provider === "claude" && !offered.length ? claudeModelError(b.model) : undefined;
+      if (unknown) return fail(400, "invalid", unknown);
       const v = claudeChoice(offered, b.model, b.effort, row.provider === "devin" ? false : b.fast);
       next = { model: v.model ?? null, effort: v.effort ?? null, fast: v.fast ? 1 : 0 };
     }

@@ -25,7 +25,19 @@ import type {
   VaultKind,
   VaultScope,
 } from "@dorks/shared";
-import { freeVaultName, inputSaveChoice, QUESTION_TOOL, questionNotification, questionSubmission, VAULT_TEMPLATES, vaultKind, vaultNameFrom, vaultRefs, vaultScope } from "@dorks/shared";
+import {
+  claudeModelError,
+  freeVaultName,
+  inputSaveChoice,
+  QUESTION_TOOL,
+  questionNotification,
+  questionSubmission,
+  VAULT_TEMPLATES,
+  vaultKind,
+  vaultNameFrom,
+  vaultRefs,
+  vaultScope,
+} from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
@@ -1165,6 +1177,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return null;
   };
 
+  /** What the Worker refuses in a new dork's model and face seed: Claude takes a model of the known list, and a seed is short and URL-safe. */
+  const invalidChoice = (provider: string, body: Record<string, unknown>) => {
+    const modelError = provider === "claude" ? claudeModelError(body.model) : undefined;
+    if (modelError) return modelError;
+    if (body.faceSeed !== undefined && !(typeof body.faceSeed === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.faceSeed))) return "faceSeed must be 1 to 64 letters, digits, - or _";
+    return undefined;
+  };
+
   const createDork = ({ body, res }: Ctx) => {
     const mode = modeOf(body);
     if (!mode) return fail(res, "invalid", "mode must be code or nerd");
@@ -1173,11 +1193,13 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (!(mode !== "code" && !repo) && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail(res, "invalid", "repo must look like owner/name");
     if (!message) return fail(res, "invalid", "message is required");
     const provider = body.provider === "codex" || body.provider === "opencode" || body.provider === "antigravity" || body.provider === "devin" ? body.provider : "claude";
+    const invalid = invalidChoice(provider, body);
+    if (invalid) return fail(res, "invalid", invalid);
     const blocked = cannotCreate(provider);
     if (blocked) return fail(res, "onboarding_incomplete", blocked);
     const id = addDork({ ...body, repo, message, provider });
     later(tick, () => startTurn(id, message));
-    return json(res, 200, { id });
+    return json(res, 200, { id, ...(provider === "claude" && str(body.model) && body.model !== "default" ? { model: str(body.model) } : {}) });
   };
 
   const automations = mockAutomations({
@@ -1203,6 +1225,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       location: parent?.location ?? (body.location === "local" ? "local" : "cloud"),
       parentId: parent?.id ?? null,
       ...(str(body.icon) ? { icon: str(body.icon) } : {}),
+      ...(str(body.faceSeed) ? { faceSeed: str(body.faceSeed) } : {}),
       repo,
       branch: `dorks/${id.slice(0, 8)}`,
       provider,

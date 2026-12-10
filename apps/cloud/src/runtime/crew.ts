@@ -17,6 +17,7 @@ import {
   MAX_PEER_NOTES_PER_PAIR_PER_HOUR,
   MAX_WORKER_STARTS_PER_HOUR,
   NOTIFY_TAG,
+  claudeModelError,
   type CrewBuild,
   type ClientEvent,
   type CrewDork,
@@ -191,7 +192,6 @@ async function fullDork(env: RuntimeEnv, r: Row, scope: Scope): Promise<CrewDork
   return { ...d, ...(answer ? { lastAnswer: answer } : { lastAnswer: undefined }) };
 }
 
-const MODEL = /^[a-zA-Z0-9._:[\]-]{1,64}$/;
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -229,7 +229,8 @@ function createMessage(a: Record<string, unknown>): string {
   if (!message) throw new CrewError(400, "invalid", "message is required");
   if (new TextEncoder().encode(message).length > MAX_MESSAGE_BYTES) throw new CrewError(400, "invalid", "message is too long");
   if (a.repo !== undefined && (typeof a.repo !== "string" || !REPO.test(a.repo))) throw new CrewError(400, "invalid", "repo must be owner/name");
-  if (a.model !== undefined && (typeof a.model !== "string" || !MODEL.test(a.model))) throw new CrewError(400, "invalid", "model must be a model alias or id");
+  const modelError = claudeModelError(a.model);
+  if (modelError) throw new CrewError(400, "invalid", modelError);
   if (a.effort !== undefined && (typeof a.effort !== "string" || !EFFORTS.has(a.effort))) throw new CrewError(400, "invalid", "effort must be low, medium, high, xhigh or max");
   return message;
 }
@@ -279,7 +280,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   }
   await env.DB.prepare("update runtime_sessions set started_by_session = ? where id = ?").bind(me.id, id).run();
   const row = await env.DB.prepare("select title from runtime_sessions where id = ?").bind(id).first<{ title: string }>();
-  return { tool: "dork_create", id, title: row?.title ?? "" };
+  return { tool: "dork_create", id, title: row?.title ?? "", ...(model ? { model } : {}) };
 }
 
 const QUERY = "and (instr(lower(title), ?) > 0 or instr(lower(coalesce(repo, '')), ?) > 0)";

@@ -15,6 +15,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./claudeModels": "./src/claudeModels.ts",
     "./s2": "./src/s2.ts",
     "./s2Reader": "./src/s2Reader.ts",
     "./s2Records": "./src/s2Records.ts",
@@ -25,6 +26,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./claudeModels": {
+        "types": "./dist/claudeModels.d.ts",
+        "default": "./dist/claudeModels.js"
       },
       "./s2": {
         "types": "./dist/s2.d.ts",
