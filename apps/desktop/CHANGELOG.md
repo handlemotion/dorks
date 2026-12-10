@@ -1,5 +1,31 @@
 # @dorks/desktop
 
+## 0.44.0
+
+### Minor Changes
+
+- [#775](https://github.com/handlemotion/dorks/pull/775) [`2ac3bf8`](https://github.com/handlemotion/dorks/commit/2ac3bf83cc01d44a576e5a338e0c02d01de83608) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's name, face and status ("6 workers working") now sit centred at the top of its chat, whether its details are open or hidden, instead of at the top of the details panel. The panel's top row is now its tabs, with the hide button at the right end.
+
+- [#762](https://github.com/handlemotion/dorks/pull/762) [`bcc36e8`](https://github.com/handlemotion/dorks/commit/bcc36e8ff9b7494db027a88e93a49e2d0343ec69) Thanks [@handlemotion](https://github.com/handlemotion)! - In a dork's chat your messages are now dark maroon bubbles with light text, and the dork's ball floats at the left beside the last bubble of each run of its messages. A fixed left rail always holds the ball's place, so the bubbles and the message box keep the same left edge whether or not a ball shows. Messages you send one after another sit close together as a run.
+
+- [#770](https://github.com/handlemotion/dorks/pull/770) [`0ca537f`](https://github.com/handlemotion/dorks/commit/0ca537fca3d7a6e9b88c761fa11f9bbd10cc31ed) Thanks [@handlemotion](https://github.com/handlemotion)! - New dork asks only for a name and shows the face it will have, with a dice to roll another; that face is the one it keeps in the sidebar and its details. A dork's model can be chosen when it is created and changed under Runs on in its Details, and an unknown model is refused with the list to choose from.
+
+- [#769](https://github.com/handlemotion/dorks/pull/769) [`e6fc4b9`](https://github.com/handlemotion/dorks/commit/e6fc4b9ae90704e08193b03c2798b35bf5a1f140) Thanks [@handlemotion](https://github.com/handlemotion)! - Sessions are now called workers everywhere you read the word: New worker, the Workers list and settings page, empty states, menus, and the guidance and tool descriptions your agents see.
+
+- [#764](https://github.com/handlemotion/dorks/pull/764) [`5dc0534`](https://github.com/handlemotion/dorks/commit/5dc0534bde72707d7deaf626f8b386184cb125d6) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks is solid now, with no glass. The window, sidebar, page, menus, dialogs and the image viewer are plain solid white in light mode and solid dark in dark mode, with hairline borders and quiet grey highlights. Nothing blurs or shows the desktop behind it any more, and the Mac app no longer uses the translucent sidebar material.
+
+### Patch Changes
+
+- [#778](https://github.com/handlemotion/dorks/pull/778) [`1bd1a99`](https://github.com/handlemotion/dorks/commit/1bd1a9911de723b5a9a5f2949e5fed140e039486) Thanks [@handlemotion](https://github.com/handlemotion)! - The all-sessions page shows each dork on its ball and each worker as its face alone, the same avatars as the sidebar and the dork's details, instead of the grey stacked-bars mark.
+
+- [#777](https://github.com/handlemotion/dorks/pull/777) [`f1cfab6`](https://github.com/handlemotion/dorks/commit/f1cfab64a01e0f8866098824dfa32d05c8322042) Thanks [@handlemotion](https://github.com/handlemotion)! - In a dork's chat, the card for a worker it started shows the worker's face alone, and another dork's note shows that dork's own face, in place of the old stacked-bars mark.
+
+- [#771](https://github.com/handlemotion/dorks/pull/771) [`98505a3`](https://github.com/handlemotion/dorks/commit/98505a3ed619a1189d39afa470e73765bc37449f) Thanks [@handlemotion](https://github.com/handlemotion)! - In a dork's chat the icon beside its messages is now the dork's own face on its ball, the same one the sidebar shows, and a worker's thread shows its face alone. The face also appears beside the typing dots while the dork is working, and then not beside the message above them.
+
+- [#767](https://github.com/handlemotion/dorks/pull/767) [`6369453`](https://github.com/handlemotion/dorks/commit/636945385f8830c007b5c7829b9d431381345b5b) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's workers now show their own face in the Workers lists and tabs, in place of the grey stacked-bars mark: the same face a dork wears, drawn alone in muted grey without the ball.
+
+- [#779](https://github.com/handlemotion/dorks/pull/779) [`b72b6cd`](https://github.com/handlemotion/dorks/commit/b72b6cd5deac4a366f3d0ec42906b2aafa759e73) Thanks [@handlemotion](https://github.com/handlemotion)! - A worker now owns the PRs it opens. CI, reviews, comments, merges and deploys on them wake the worker, not the dork that started it: the dork only watches them and hears the outcome in the worker's report. Dorks no longer relay those events to their workers or post a message for each one.
+
 ## 0.43.0
 
 ### Minor Changes
