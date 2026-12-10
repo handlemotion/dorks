@@ -1202,13 +1202,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
   const teammate = team && identityKnown && block.by?.name && block.by.name !== 'Owner' && !isSelf(block.by.id) ? block.by : undefined
   if (block.from || teammate) {
     return (
-      <OtherMessage
-        id={block.id}
-        at={block.at}
-        text={text}
-        sender={block.from ? <DorkSender dork={block.from} /> : <PersonSender person={teammate!} />}
-        rail={block.from ? <DorkRail dork={block.from} /> : undefined}
-      >
+      <OtherMessage id={block.id} at={block.at} text={text} from={block.from} person={teammate}>
         {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
         {own.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -1255,26 +1249,41 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
 
 /** Another dork's note to this chat (docs/crew.md), as a message from it. */
 const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
-  return <OtherMessage id={block.id} at={block.at} text={block.text.trim()} sender={<DorkSender dork={block.peer} />} rail={<DorkRail dork={block.peer} />} />
+  return <OtherMessage id={block.id} at={block.at} text={block.text.trim()} from={block.peer} />
 })
 
 /**
  * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined on the page's own
  * white (a card on a dork's grey details), under who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
  */
-function OtherMessage({ id, at, text, sender, rail, children }: { id: string; at?: number; text: string; sender: ReactNode; rail?: ReactNode; children?: ReactNode }) {
+function OtherMessage({
+  id,
+  at,
+  text,
+  from,
+  person,
+  children,
+}: {
+  id: string
+  at?: number
+  text: string
+  /** Another dork's note, or a teammate's message (`person`). */
+  from?: { id: string; title: string }
+  person?: { id: string; name: string }
+  children?: ReactNode
+}) {
   const messages = useContext(MessagesLook)
   return (
     // The same air and toolbar room as your own messages (UserEntry), and in a dork's thread the same rail.
     <MessageScrollerItem messageId={id} className={messages ? '-mt-7 pt-10 pb-3 pl-(--thread-rail)' : '-mt-7 pt-10 pb-3'} data-testid="other-message">
       <Message>
         <MessageContent className="items-start gap-1.5">
-          {sender}
+          {from ? <DorkSender dork={from} /> : person && <PersonSender person={person} />}
           {children}
           {text && (
             // In a dork's thread the sender's face floats in the rail beside the bubble, bottom to bottom, like beside the dork's own (ThreadAvatar).
             <div className="relative w-fit max-w-[80%]">
-              {messages && rail}
+              {messages && from && <DorkRail dork={from} />}
               <HoverActions className="flex w-fit max-w-full flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
                 <Bubble variant="outline" className="max-w-full">
                   <BubbleContent className="rounded-[10px]! border-border! bg-background! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">

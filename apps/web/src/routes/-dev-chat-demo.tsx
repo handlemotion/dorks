@@ -356,6 +356,18 @@ const dorkChats = [
 /** The open dork as the thread's header reads it. */
 const DEWEY = { id: 'preview', title: 'Dewey', faceSeed: 'dewey', mode: 'nerd', state: 'working' } as unknown as DorkView
 
+/** The sidebar's rows: a dork's thread (Dewey) beside other dorks, a worker's page beside other workers. */
+function sidebarChats(messages: boolean, stopped: boolean) {
+  const rows = messages ? dorkChats : chats
+  return rows.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? ('idle' as const) : ('working' as const) } : c))
+}
+
+/** A dork's thread has its centred name header and nothing else; a worker's page has its title and a button for its details. */
+function DemoHeader({ messages, stopped, showNew, detailsOpen, onShowDetails }: { messages: boolean; stopped: boolean; showNew: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
+  if (messages) return <DorkHeader dork={{ ...DEWEY, state: stopped ? 'idle' : 'working' }} />
+  return <PageHeader title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'} actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={onShowDetails} />}</>} />
+}
+
 /** Sample `git diff` output for the Changes tab. */
 const RECONNECT_PATCH = `diff --git a/infra/bridge/src/reconnect.ts b/infra/bridge/src/reconnect.ts
 --- a/infra/bridge/src/reconnect.ts
@@ -810,14 +822,7 @@ export function Demo() {
         }
       >
         <div className="flex min-w-0 flex-1 flex-col">
-          {messages ? (
-            <DorkHeader dork={{ ...DEWEY, state: stopped ? 'idle' : 'working' }} />
-          ) : (
-            <PageHeader
-              title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'}
-              actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}</>}
-            />
-          )}
+          <DemoHeader messages={messages} stopped={stopped} showNew={showNew} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />
           {showNew ? (
             <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-4 py-8">
               <div className="space-y-2">
