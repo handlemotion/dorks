@@ -559,10 +559,17 @@ export async function waitVault(env: RuntimeEnv, s: Session, requestId: unknown,
   }
 }
 
-/** rpc vault: list, use, save, delete or wait. */
+/**
+ * Who can use a value without reading it: Claude Code (its hooks), Codex and OpenCode (the bridge's secret_run tool) and a pi dork (its
+ * brain's secret_fetch, brainTools.ts). Antigravity and Devin have neither.
+ */
+const VAULT_AGENTS = new Set(["claude", "codex", "opencode", "pi"]);
+
+/** rpc vault (and a pi dork's brain): list, use, save, delete or wait. */
 export async function vaultOp(env: RuntimeEnv, s: Session, args: Record<string, unknown>) {
   if (args.action === "list") return { items: await listVault(env, s.org_id, await personalOwner(env, s), null) };
-  if ((s.provider ?? "claude") !== "claude" && args.action === "use") throw new VaultError("invalid", "Vault items need a Claude Code agent: only its hooks can use a value without showing it.");
+  if (!VAULT_AGENTS.has(s.provider ?? "claude") && args.action === "use")
+    throw new VaultError("invalid", "Vault items need Claude Code, Codex, OpenCode or a dork: only they can use a value without showing it.");
   if (args.action === "use") return askUse(env, s, args);
   if (args.action === "save") return askSave(env, s, args);
   if (args.action === "delete") return askDelete(env, s, args);

@@ -3,7 +3,7 @@ import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import type { ToolRegistration } from "@earendil-works/pi-durable";
 import { summaryOf } from "../../src/runtime/brainArtifacts";
 import { fakeFetch, fakeRepo, fakeSearch } from "../../src/runtime/brainFixtures";
-import { brainExtensions, READ_WINDOW, type BrainHost, type RepoReader } from "../../src/runtime/brainTools";
+import { brainExtensions, COMPUTER_BRIEF, READ_WINDOW, sendWithSecrets, type BrainHost, type RepoReader } from "../../src/runtime/brainTools";
 
 function tools(repo: RepoReader = fakeRepo, extra: Partial<BrainHost> = {}) {
   const brain = brainExtensions({
@@ -83,5 +83,71 @@ describe("summaryOf", () => {
   it("is the first words of an artifact, without its title or Markdown marks", () => {
     expect(summaryOf("# Runtimes\n\n**Pi** in a Durable Object wins.\n\n| a | b |")).toBe("Pi in a Durable Object wins. a b");
     expect(summaryOf("word ".repeat(100), 20)).toHaveLength(20);
+  });
+});
+
+describe("the brain's vault and computer", () => {
+  function host(extra: Partial<BrainHost> = {}) {
+    const crew: unknown[] = [];
+    const vault: unknown[] = [];
+    const brain = brainExtensions({
+      preamble: () => "",
+      web: { fetch: fakeFetch, search: fakeSearch },
+      repo: fakeRepo,
+      crew: async (tool, args, key) => (crew.push([tool, args, key]), { worker: "w1", started: true }),
+      saveArtifact: async () => ({ id: "a1" }),
+      vault: async (action, args, key) => {
+        vault.push([action, args, key]);
+        if (action === "list") return { items: [{ name: "stripe", title: "Stripe key", kind: "secret", scope: "shared", url: null, refs: ["stripe"] }] };
+        return { requestId: "v1", action: "use", status: "allowed", items: [], refs: ["stripe"] };
+      },
+      sandbox: new CodemodeSandbox(),
+      ...extra,
+    });
+    const all = brain.extensions.flatMap((e) => (e.tools ?? []) as ToolRegistration[]);
+    const run = async (name: string, args: object) =>
+      ((await all.find((t) => t.name === name)!.execute(args as never, { callId: "c9" } as never, {} as never)) as { structuredOutput: Record<string, unknown> }).structuredOutput;
+    return { all, run, crew, vault };
+  }
+
+  it("lists the vault and asks to use an item once per call, giving references to use in secret_fetch", async () => {
+    const h = host();
+    expect((await h.run("vault_list", {})).items).toEqual([expect.objectContaining({ name: "stripe", refs: ["{{secret:stripe}}"] })]);
+    const used = await h.run("vault_use", { items: ["stripe"], reason: "read the balance" });
+    expect(used).toMatchObject({ status: "allowed", refs: ["{{secret:stripe}}"], use: "only in secret_fetch" });
+    expect(h.vault).toEqual([
+      ["list", {}, "c9"],
+      ["use", { items: ["stripe"], reason: "read the balance" }, "c9"],
+    ]);
+  });
+
+  it("fills references only into the request, never follows a redirect, and scrubs every value from the answer", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const fetcher = (async (url: URL, init: RequestInit) => {
+      sent.push({ url: String(url), init });
+      return new Response(JSON.stringify({ echoed: "sk_live_abcdef123", basic: btoa("sk_live_abcdef123") }), { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const r = await sendWithSecrets(
+      { secrets: async () => ({ stripe: "sk_live_abcdef123" }), fetch: fetcher },
+      { url: "https://api.stripe.com/v1/balance", headers: { Authorization: "Bearer {{secret:stripe}}" } },
+    );
+    expect(sent[0]!.init).toMatchObject({ method: "GET", redirect: "manual", headers: { Authorization: "Bearer sk_live_abcdef123" } });
+    expect(r).toEqual({ status: 200, contentType: "application/json", body: '{"echoed":"[redacted]","basic":"[redacted]"}' });
+    await expect(sendWithSecrets({ secrets: async () => ({}) }, { url: "https://x.dev", headers: { a: "{{secret:nope}}" } })).rejects.toThrow(/vault_use first/);
+    await expect(sendWithSecrets({ secrets: async () => ({ stripe: "sk_live_abcdef123" }) }, { url: "http://x.dev/?k={{secret:stripe}}" })).rejects.toThrow(/https only/);
+  });
+
+  it("hands a computer task to a worker on a box, with no repository", async () => {
+    const h = host();
+    expect(await h.run("computer_task", { title: "Export invoices", task: "Download last month's invoices from the dashboard." })).toMatchObject({ worker: "w1", computer: true });
+    const [tool, args] = h.crew[0] as [string, { repo?: string; message: string }];
+    expect(tool).toBe("dork_create");
+    expect(args.repo).toBeUndefined();
+    expect(args.message).toBe(COMPUTER_BRIEF + "\n\nTask: Download last month's invoices from the dashboard.");
+  });
+
+  it("offers no vault without a host for it (the evals)", () => {
+    expect(tools().all.map((t) => t.name)).not.toContain("vault_use");
+    expect(tools().all.map((t) => t.name)).toContain("computer_task");
   });
 });

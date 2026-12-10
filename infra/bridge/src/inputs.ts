@@ -1,8 +1,11 @@
-import { SECRET_REF } from "@dorks/shared";
+import { spawn } from "node:child_process";
+import { SECRET_REF, secretMasks, secretVariants } from "@dorks/shared";
 import { shellQuote } from "./credentials";
 import { callBackend } from "./prs";
+import { signalGroup } from "./process-group";
 import { errTag, type Log, type Redactor } from "./redact";
 import { RpcError, type RpcMethods } from "./rpc";
+import { asIdentity, type Identity } from "./runas";
 import type { Transport } from "./transport";
 
 // Secure inputs (docs/secure-inputs.md), the bridge's side. The owner's values live only in this process's memory (fetched from the
@@ -13,10 +16,10 @@ import type { Transport } from "./transport";
 //                shell syntax.
 //   PostToolUse  replaces the value (and its common encodings) with [redacted] in what the tool returns, for every tool, so a value
 //                echoed, written to a file and read back, or printed by a server never reaches the model.
-// The transcript (Bridge.onRaw) and the bridge's logs are scrubbed the same way.
+// The transcript (Bridge.onRaw) and the bridge's logs are scrubbed the same way. Agents without those hooks (Codex, OpenCode) run a
+// command that needs a value through the dorks MCP tool secret_run (`secret.run` below): the same fill-in as Bash, in a shell this
+// process starts as the agent's user, and the same scrubbing of what it prints.
 
-/** Shorter values would shred ordinary output; a 4-digit code is the shortest worth hiding. */
-const MIN_SCRUB = 4;
 const REDACTED = "[redacted]";
 /** The `dorks` MCP server's own tools take references as text (a request's description), never values. */
 const OWN_TOOLS = "mcp__dorks__";
@@ -31,32 +34,11 @@ const STALE_MS = 30_000;
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : null);
 
-/** The forms a value commonly takes in output: as typed, base64 (a Basic auth header), URL-encoded, JSON-escaped. */
-export function variants(value: string): string[] {
-  const b64 = Buffer.from(value, "utf8").toString("base64");
-  const all = [value, b64, b64.replace(/=+$/, ""), b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), encodeURIComponent(value), JSON.stringify(value).slice(1, -1)];
-  return [...new Set(all)].filter((v) => v.length >= MIN_SCRUB);
-}
+/** The forms a value commonly takes in output (@dorks/shared `secretVariants`). */
+export const variants = secretVariants;
 
-/**
- * Every form to hide for a set of values: each value's variants, plus what values become together. A login's
- * `<item>_username` and `<item>_password` make a Basic auth header (base64 of "user:password"), and a card number shows up with or
- * without its spaces and dashes.
- */
-export function masksFor(values: ReadonlyMap<string, string>): string[] {
-  const out = new Set<string>();
-  for (const [name, v] of values) {
-    for (const m of variants(v)) out.add(m);
-    if (/^[\d -]{12,}$/.test(v)) {
-      const digits = v.replace(/\D/g, "");
-      for (const m of [digits, digits.replace(/(\d{4})(?=\d)/g, "$1 "), digits.replace(/(\d{4})(?=\d)/g, "$1-")]) for (const x of variants(m)) out.add(x);
-    }
-    const user = /^(.+)_username$/.exec(name);
-    const password = user ? values.get(`${user[1]}_password`) : undefined;
-    if (password) for (const m of variants(`${v}:${password}`)) out.add(m);
-  }
-  return [...out];
-}
+/** Every form to hide for a set of values (@dorks/shared `secretMasks`). */
+export const masksFor = (values: ReadonlyMap<string, string>) => secretMasks(values);
 
 /** Every string in `v` through `f`, keeping the shape (a tool's output must keep its own). */
 export function mapStrings(v: unknown, f: (s: string) => string): unknown {
@@ -69,6 +51,16 @@ export function mapStrings(v: unknown, f: (s: string) => string): unknown {
 const refsIn = (s: string) => [...new Set([...s.matchAll(SECRET_REF)].map((m) => m[1]!))];
 const envName = (name: string) => `DORKS_SECRET_${name}`;
 
+/** Where secret_run runs a command: the agent's working directory, environment and user (null until the agent started). */
+export type AgentShell = { cwd: string; env: NodeJS.ProcessEnv; runAs: Identity | null };
+/** secret_run's wait for a command, by default and at most. */
+const RUN_DEFAULT_MS = 2 * 60_000;
+const RUN_MAX_MS = 10 * 60_000;
+/** How much of each stream secret_run returns: its end, where errors are. */
+const RUN_TAIL = 30_000;
+/** What a stream keeps while the command runs: dropped from its start, far ahead of the tail, so a value cut in two never reaches it. */
+const RUN_KEEP = 1_000_000;
+
 export class SecretInputs {
   private values = new Map<string, string>();
   /** Every form of every value, longest first (so a value containing another is masked whole). Kept for values taken back too. */
@@ -79,6 +71,7 @@ export class SecretInputs {
     private t: Pick<Transport, "input" | "vault" | "errorCode">,
     private redactor: Redactor,
     private log: Log,
+    private shell: () => AgentShell | null = () => null,
   ) {}
 
   get size() {
@@ -129,7 +122,47 @@ export class SecretInputs {
       if (r?.status === "allowed" && r.action === "use") await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
       return r;
     },
+    // secret_run (agents without hooks: Codex, OpenCode): a command with its references filled in as shell variables, run as the
+    // agent; what it prints comes back scrubbed. The values are in the child's environment only, never in its command line.
+    "secret.run": async (params) => {
+      const p = obj(params) ?? {};
+      const command = typeof p.command === "string" ? p.command : "";
+      if (!command.trim()) throw new RpcError("invalid", "command is required");
+      const shell = this.shell();
+      if (!shell) throw new RpcError("unavailable", "The agent is not running yet.");
+      const names = refsIn(command);
+      const refused = await this.unfilled(names);
+      if (refused) throw new RpcError("invalid", refused);
+      const env: NodeJS.ProcessEnv = { ...shell.env };
+      for (const n of names) env[envName(n)] = this.values.get(n)!;
+      const body = command.replace(SECRET_REF, (_m, n: string) => `\${${envName(n)}}`);
+      const cwd = typeof p.cwd === "string" && p.cwd.startsWith("/") ? p.cwd : shell.cwd;
+      const timeoutMs = typeof p.timeoutMs === "number" && Number.isFinite(p.timeoutMs) ? Math.min(Math.max(p.timeoutMs, 1_000), RUN_MAX_MS) : RUN_DEFAULT_MS;
+      if (names.length) this.log("secret.run: filled", names.length, "secure input(s) for a command");
+      const r = await runShell(body, { cwd, env, runAs: shell.runAs, timeoutMs });
+      const tail = (s: string) => {
+        const clean = this.scrub(s);
+        return clean.length > RUN_TAIL ? { text: clean.slice(-RUN_TAIL), cut: true } : { text: clean, cut: false };
+      };
+      const stdout = tail(r.stdout);
+      const stderr = tail(r.stderr);
+      return { exitCode: r.exitCode, timedOut: r.timedOut, stdout: stdout.text, stderr: stderr.text, truncated: stdout.cut || stderr.cut || r.dropped };
+    },
   };
+
+  /**
+   * Why these references cannot be filled in now, or null when they can: every one has a value, read from the backend within STALE_MS.
+   * Fails closed: values older than that may have been taken back meanwhile (a vault item deleted or changed), so without a fresh
+   * read none is filled in. Their masks stay, so output is still scrubbed.
+   */
+  private async unfilled(names: string[]): Promise<string | null> {
+    if (!names.length) return null;
+    if (names.some((n) => !this.values.has(n)) || Date.now() - this.fetchedAt > STALE_MS) await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
+    if (Date.now() - this.fetchedAt > STALE_MS) return "Could not confirm the secure inputs with the Dorks server just now, so none were filled in. Try the call again in a moment.";
+    const missing = names.filter((n) => !this.values.has(n));
+    if (!missing.length) return null;
+    return `The user has not given a value for ${missing.map((n) => `{{secret:${n}}}`).join(", ")}. Ask for it with the input_request tool first.`;
+  }
 
   /**
    * The references in a dorks tool's input that stores values for the team (self_connection's url, headers and env), filled here: the
@@ -161,19 +194,8 @@ export class SecretInputs {
         permissionDecision: "deny",
         permissionDecisionReason: `Secret references are filled into commands and files only, never into ${tool}: its text goes to a model or a person. Use the value in a Bash command or a file instead.`,
       });
-    if (names.some((n) => !this.values.has(n)) || Date.now() - this.fetchedAt > STALE_MS) await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
-    // Fail closed: values older than STALE_MS may have been taken back meanwhile (a vault item deleted or changed), so without a
-    // fresh read none is filled in. Their masks stay, so output is still scrubbed.
-    if (Date.now() - this.fetchedAt > STALE_MS)
-      return pre({
-        permissionDecision: "deny",
-        permissionDecisionReason: "Could not confirm the secure inputs with the Dorks server just now, so none were filled in. Try the call again in a moment.",
-      });
-    const missing = names.filter((n) => !this.values.has(n));
-    if (missing.length) {
-      const list = missing.map((n) => `{{secret:${n}}}`).join(", ");
-      return pre({ permissionDecision: "deny", permissionDecisionReason: `The user has not given a value for ${list}. Ask for it with the input_request tool first.` });
-    }
+    const refused = await this.unfilled(names);
+    if (refused) return pre({ permissionDecision: "deny", permissionDecisionReason: refused });
     this.log("hook pre-tool-use: filled", names.length, "secure input(s) for", isBash ? "Bash" : "a tool");
     if (isBash) {
       const exports = names.map((n) => `export ${envName(n)}=${shellQuote(this.values.get(n)!)}`).join("; ");
@@ -194,3 +216,37 @@ export class SecretInputs {
 }
 
 const pre = (out: Json) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", ...out } });
+
+/**
+ * Runs `command` in bash as the agent (its own process group, so a timeout stops what it started too), and collects stdout and
+ * stderr apart: a value printed to one is never split by the other's output. Each keeps at most RUN_KEEP while it runs (dropped:
+ * some was).
+ */
+export function runShell(command: string, o: { cwd: string; env: NodeJS.ProcessEnv; runAs: Identity | null; timeoutMs: number }) {
+  return new Promise<{ exitCode: number | null; timedOut: boolean; stdout: string; stderr: string; dropped: boolean }>((resolve) => {
+    const [bin, argv] = asIdentity(o.runAs, "bash", ["-c", command]);
+    const out = { stdout: "", stderr: "", dropped: false, timedOut: false };
+    const child = spawn(bin, argv, { cwd: o.cwd, env: o.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const keep = (k: "stdout" | "stderr") => (chunk: string) => {
+      out[k] += chunk;
+      if (out[k].length > 2 * RUN_KEEP) {
+        out[k] = out[k].slice(-RUN_KEEP);
+        out.dropped = true;
+      }
+    };
+    child.stdout.setEncoding("utf8").on("data", keep("stdout"));
+    child.stderr.setEncoding("utf8").on("data", keep("stderr"));
+    const timer = setTimeout(() => {
+      out.timedOut = true;
+      if (child.pid) signalGroup(child.pid, "SIGKILL");
+    }, o.timeoutMs);
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ ...out, stderr: out.stderr + String(e.message), exitCode: null });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ ...out, exitCode: code });
+    });
+  });
+}

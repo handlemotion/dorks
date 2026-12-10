@@ -63,6 +63,8 @@ import { getSession } from "./lifecycle";
 import { sessionMember } from "./agentAccounts";
 import { activeCredential, connectCard } from "./modelCredentials";
 import { getImage, keepImage } from "./chatImages";
+import { inputValues } from "./inputs";
+import { vaultOp, waitVault, type VaultResult } from "./vault";
 
 const SILENT = SILENT_REPLY;
 /** How long the command read waits for another command before it lets go. */
@@ -73,6 +75,8 @@ const READ_IDLE_MS = 700;
  */
 const IMAGE_BUDGET = 1_500_000;
 const IMAGE_SIDE = 1568;
+/** How long vault_use and vault_wait wait for the owner's answer before they return `pending` (the card lives 30 minutes). */
+const VAULT_WAIT_MS = 3 * 60_000;
 
 type Message = { role: string; content: unknown; toolName?: string };
 const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? content.flatMap((b) => (b?.type === "text" ? [String(b.text)] : [])).join("") : "");
@@ -97,7 +101,8 @@ function scriptedImages(last: Message) {
 
 /**
  * The scripted model (PI_BRAIN_MODEL=scripted): delegates "fix/build/add" asks that name a repository, runs "write up" asks as research plus an artifact, passes on reports and thanks, takes about thirty
- * seconds to answer "slowly" (for Stop), echoes the rest.
+ * seconds to answer "slowly" (for Stop), hands "on your computer" asks to computer_task, answers a "vault" ask with the first vault item
+ * through vault_use and secret_fetch (to the https URL it names), echoes the rest.
  */
 function scripted(messages: readonly Message[]) {
   // A changed prompt is a system entry after the user's message: the scripted model answers that message.
@@ -105,7 +110,11 @@ function scripted(messages: readonly Message[]) {
   if (!last) return fauxAssistantMessage("(pass)");
   const special = scriptedLooking(messages, last) ?? scriptedImages(last);
   if (special) return special;
-  if (last.role === "toolResult") return fauxAssistantMessage(/saved/.test(textOf(last.content)) ? "Done, the write-up is in the card above." : "(pass)");
+  if (last.role === "toolResult") {
+    const fetched = /fetched (.*)$/s.exec(textOf(last.content));
+    if (fetched) return fauxAssistantMessage("Fetched: " + fetched[1]);
+    return fauxAssistantMessage(/saved/.test(textOf(last.content)) ? "Done, the write-up is in the card above." : "(pass)");
+  }
   // The voice check (brainVoice.ts) sent the last answer back: the rewrite.
   if (textOf(last.content).startsWith(SENT_BACK)) return fauxAssistantMessage("Pi dorks run on Pi now. Want the details?");
   // A research subagent (brainTools.ts): it reports, as if it had looked.
@@ -119,6 +128,12 @@ function scripted(messages: readonly Message[]) {
   if (/\bpitch\b/i.test(text)) return fauxAssistantMessage("Great question! Pi dorks are not just fast, but seamless \u2014 a real game-changer. That's the win.");
   const repo = text.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
   const code = (script: string) => fauxAssistantMessage([fauxText("On it."), fauxToolCall("codemode", { code: script })], { stopReason: "toolUse" });
+  if (/\bon your computer\b/i.test(text)) return code(`await tools.computer_task(${JSON.stringify({ title: "Computer task", task: text })})`);
+  const site = text.match(/https:\/\/\S+/)?.[0];
+  if (/\bvault\b/i.test(text) && site)
+    return code(
+      `const l = await tools.vault_list({}); const u = await tools.vault_use({ items: [l.items[0].name], reason: "check the API" }); const r = await tools.secret_fetch({ url: ${JSON.stringify(site)}, headers: { "x-api-key": u.refs[0] } }); text("fetched " + r.status + " " + r.body.slice(0, 600))`,
+    );
   if (/\b(fix|build|add|implement)\b/i.test(text) && repo) return code(`await tools.dork_create(${JSON.stringify({ repo, title: text.slice(0, 40), message: text })})`);
   // "write up ...": research, then an artifact, both through one script; the card shows before the answer.
   if (/\bwrite (it |that )?up\b/i.test(text))
@@ -223,6 +238,8 @@ export class DorkBrain extends DurableObject<Env> {
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS turn_usage (ended INTEGER PRIMARY KEY, duration_ms INTEGER NOT NULL, outcome TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL NOT NULL, models TEXT NOT NULL)",
     );
+    // A vault_use's card, by the call that asked: a rerun after an eviction waits on it instead of asking again.
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS vault_calls (call TEXT PRIMARY KEY, request TEXT NOT NULL)");
     for (const extension of this.tools().extensions) this.registry.install(extension);
     // The box Stop hook's budget and AI-tell check, on each final answer (brainVoice.ts).
     // The last request of a run's turn budget tells the model to answer (brainBudget.ts).
@@ -317,6 +334,9 @@ export class DorkBrain extends DurableObject<Env> {
         return { markdown: linkCardMarkdown(card.url, text || card.title || card.url), title: card.title, unfurled: card.unfurled, ...(reason ? { reason } : {}) };
       },
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),
+      vault: (action, args, key) => this.vault(action, args, key),
+      // An allowed vault use made them this session's secure inputs (vault.ts performUse): read per request, never kept here.
+      secrets: async () => (await inputValues(env, await this.session())).values,
       // A script runs in this session's CodemodeSandbox object (codemodeSandbox.ts), so it never blocks this one.
       sandbox: new RemoteCodemodeSandbox({ remote: () => env.CODEMODE_SANDBOX.get(env.CODEMODE_SANDBOX.idFromName(this.sessionId ?? "brain")) as never }),
     });
@@ -343,6 +363,23 @@ export class DorkBrain extends DurableObject<Env> {
     const worker = r.dork?.id ?? "unknown";
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO workers (call, worker) VALUES (?, ?)", key, worker);
     return { worker, started: true };
+  }
+
+  /** The vault (vault.ts) for this dork's session. A use asks once per call; what the dork said so far lands before its card. */
+  private async vault(action: "list" | "use" | "wait", args: Record<string, unknown>, key: string) {
+    const s = await this.session();
+    if (action === "list") return vaultOp(this.rt, s, { action: "list" });
+    let requestId = action === "wait" ? String(args.requestId ?? "") : this.ctx.storage.sql.exec<{ request: string }>("SELECT request FROM vault_calls WHERE call = ?", key).toArray()[0]?.request;
+    if (!requestId) {
+      this.ctx.waitUntil(this.serial(() => this.settle()));
+      requestId = ((await vaultOp(this.rt, s, { action: "use", items: args.items, reason: args.reason })) as VaultResult).requestId;
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO vault_calls (call, request) VALUES (?, ?)", key, requestId);
+    }
+    const deadline = Date.now() + VAULT_WAIT_MS;
+    for (;;) {
+      const r = await waitVault(this.rt, s, requestId, 8_000);
+      if (r.status !== "pending" || Date.now() >= deadline) return r;
+    }
   }
 
   /**

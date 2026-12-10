@@ -1,6 +1,6 @@
 # ADR: Computer use
 
-Status: accepted (2026-11-10). Built on Boat's native desktop; verified by a spike on a sandbox made from our base snapshot (results below). The dorks-cloud Worker does not serve `POST /api/dorks/:id/desktop` yet, so the Computer tab cannot show a cloud worker's desktop; the agent's computer tools and screenshots work.
+Status: accepted (2026-11-10). Built on Boat's native desktop; verified by a spike on a sandbox made from our base snapshot (results below). The Worker serves `POST /api/dorks/:id/desktop` (2026-12-10), so the Computer tab shows a cloud worker's desktop.
 
 ## Context
 
@@ -84,7 +84,7 @@ Use Boat's native desktop for both halves.
   - It accepts only `https://` URLs and adds `overlay=0` before the fragment, which hides Boat's viewer chrome.
   - It is an optional method on the `BoxProvider` seam (`packages/core/src/box.ts`).
   - The mock server (`pnpm dev:mock`) returns a `data:` page.
-- **UI API**: `POST /api/dorks/:id/desktop` → `{url}` with `Cache-Control: no-store` is the client's contract (`desktopUrl` in `packages/client/src/http.ts`): `sleeping` unless the dork is `working` or `idle`, never waking it, never storing or logging the URL. The Worker has no such route yet.
+- **UI API**: `POST /api/dorks/:id/desktop` → `{url}` with `Cache-Control: no-store` is the client's contract (`desktopUrl` in `packages/client/src/http.ts`): `sleeping` unless the dork is `working` or `idle`, never waking it, never storing or logging the URL. The Worker serves it ([desktop.ts](../apps/cloud/src/runtime/desktop.ts)) on the Boat account that made the box (`box_provider`): `sleeping` (409) for a worker not awake or a box that is gone, `not_configured` (409) for a dork, a local worker or a Mac box, `timeout` (503) while the stream starts, `failed` (502) otherwise. The fake Boat (`apps/cloud/scripts/fake-boat.mjs`) answers it too.
 - **Bridge** (`infra/bridge/src/guidance.ts`, `standingGuidance`):
   - Boat's own `computer` server is used as is. Boat registers it for both agents: in `~/.claude.json` for Claude Code and in `~/.codex/config.toml` for Codex.
   - When `/opt/ascii/cua-driver/cua-driver` exists, the standing guidance gets one paragraph (Claude: an `--append-system-prompt`). It says the desktop exists, that the owner watches it, and to use it to check what the agent builds.
@@ -117,7 +117,8 @@ the message is sent, and handed to the agent (the bridge loads them with `get_im
 
 ## Next
 
-- **Serve `POST /api/dorks/:id/desktop` on the Worker** (core's `desktopUrl`, on the Boat account that made the box).
+- **Serve `POST /api/dorks/:id/desktop` on the Worker**: done.
+- **A dork's computer.** A dork (pi) has no box. Its `computer_task` tool ([brainTools.ts](../apps/cloud/src/runtime/brainTools.ts)) starts a worker with no repository on a box, which has this desktop; the owner watches it in that worker's Computer tab and its report comes back to the dork. Chosen over a desktop on demand for the dork itself: a box already is the computer, its agent already drives it, and the brain would otherwise need a computer-use loop and screenshots in its own context.
 - **Run one real turn.**
   - Check the WebRTC stream plays inside the desktop app.
   - Ask a dork to "open the dev server in Chrome and screenshot it" and confirm the tab follows.

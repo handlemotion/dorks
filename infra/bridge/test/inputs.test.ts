@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vite-plus/test";
-import { SecretInputs } from "../src/inputs";
+import { tmpdir } from "node:os";
+import { SecretInputs, type AgentShell } from "../src/inputs";
 import { Redactor } from "../src/redact";
 
 // Secure inputs (docs/secure-inputs.md): a reference becomes the value only in what the tool runs, and the value never comes back.
 
 const password = `p@ss w'rd $HOME "x"`;
-function setup() {
+function setup(shell?: () => AgentShell | null) {
   const values: Record<string, string> = {};
   const net = { down: false };
   const t = {
@@ -22,7 +23,7 @@ function setup() {
     errorCode: () => undefined,
   };
   const redactor = new Redactor();
-  return { values, net, redactor, inputs: new SecretInputs(t, redactor, () => {}) };
+  return { values, net, redactor, inputs: new SecretInputs(t, redactor, () => {}, shell) };
 }
 const updated = (out: unknown) => (out as { hookSpecificOutput: { updatedInput?: Record<string, unknown>; permissionDecision?: string } }).hookSpecificOutput;
 
@@ -128,5 +129,35 @@ describe("secure inputs in the bridge", () => {
     const stdout = `Authorization: Basic ${basic}\ncard 4242424242424242 / 4242-4242-4242-4242`;
     const out = s.inputs.postToolUse({ tool_name: "Bash", tool_response: { stdout } }) as { hookSpecificOutput: { updatedToolOutput: { stdout: string } } };
     expect(out.hookSpecificOutput.updatedToolOutput.stdout).toBe("Authorization: Basic [redacted]\ncard [redacted] / [redacted]");
+  });
+});
+
+// secret_run (Codex, OpenCode): no hook fills their own tools, so the bridge runs the command itself.
+describe("secret.run", () => {
+  const shell = () => ({ cwd: tmpdir(), env: { PATH: process.env.PATH }, runAs: null });
+  type Run = { exitCode: number | null; timedOut: boolean; stdout: string; stderr: string; truncated: boolean };
+  const run = (s: ReturnType<typeof setup>, params: object) => s.inputs.methods["secret.run"]!(params) as Promise<Run>;
+
+  it("fills a reference through the child's environment, never its command line, and scrubs what it prints", async () => {
+    const s = setup(shell);
+    s.values.password = password;
+    const r = await run(s, { command: 'printf "%s\\n" "{{secret:password}}"; printf %s "{{secret:password}}" | base64; tr "\\0" " " < /proc/$$/cmdline' });
+    expect(r.exitCode).toBe(0);
+    const [shown, encoded, ...rest] = r.stdout.split("\n");
+    const cmdline = rest.join("\n");
+    expect([shown, encoded]).toEqual(["[redacted]", "[redacted]"]);
+    expect(cmdline).toContain("DORKS_SECRET_password");
+    expect(cmdline).not.toContain("[redacted]");
+  });
+
+  it("refuses a name the user has not given, and a call before the agent runs", async () => {
+    const s = setup(shell);
+    await expect(Promise.resolve().then(() => run(s, { command: "echo {{secret:nope}}" }))).rejects.toThrow(/has not given a value/);
+    await expect(Promise.resolve().then(() => run(setup(), { command: "echo hi" }))).rejects.toThrow(/not running yet/);
+  });
+
+  it("stops a command that runs past its time", async () => {
+    const r = await run(setup(shell), { command: "sleep 5", timeoutMs: 1_000 });
+    expect(r.timedOut).toBe(true);
   });
 });

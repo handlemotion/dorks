@@ -34,6 +34,7 @@ import { mintDebugId } from "./debugging";
 import { prFields, type SubRow } from "./prState";
 import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
 import { connectedMac } from "./local";
+import { DesktopError, desktopUrl } from "./desktop";
 import { selfChanges } from "./selfConfig";
 
 type ApiEnv = AppEnv & { Variables: { role: string } };
@@ -685,6 +686,20 @@ api.post("/dorks/:id/interrupt", async (c) => {
   const cid = crypto.randomUUID().replaceAll("-", "");
   await dispatch(renv(c), row.id, { t: "interrupt" }, realtimeFromEnv(renv(c)) ? { command: { cid, body: JSON.stringify({ t: "interrupt", id: cid }), by: c.get("userId") } } : {});
   return c.json({});
+});
+
+/** {theme} -> {url}: a fresh live view of the worker's computer for the Computer tab (src/runtime/desktop.ts). Never wakes it. */
+api.post("/dorks/:id/desktop", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  c.header("Cache-Control", "no-store");
+  const { theme } = await readJson<{ theme: string }>(c);
+  try {
+    return c.json({ url: await desktopUrl(renv(c), row, { theme: theme === "dark" ? "dark" : "light" }) });
+  } catch (e) {
+    if (e instanceof DesktopError) return fail(e.status, e.code, e.message);
+    throw e;
+  }
 });
 
 /** {archived: boolean}: archiving pauses the box (and stops a running turn); unarchiving never wakes it. */

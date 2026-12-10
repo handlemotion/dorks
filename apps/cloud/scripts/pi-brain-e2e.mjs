@@ -305,6 +305,37 @@ async function main() {
   assert.ok(report[0].startsWith("Your worker finished: "), report[0]);
   check("a worker's finished turn reaches the brain as a crew report and gets one message", { said: report });
 
+  // --- the vault: a team item, asked for on a card, used only inside secret_fetch; the value never reaches the transcript
+  const secretValue = "e2e-vault-" + randomBytes(12).toString("hex");
+  await ok(call("POST", api("/vault"), { token: alice.token, body: { kind: "secret", scope: "shared", title: "Echo key", name: "echo_key", values: { value: secretValue } } }), "vault item");
+  const saidBeforeVault = (await said(id)).length;
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "use the vault key on https://postman-echo.com/headers" } }), "vault ask");
+  const vaultCard = await until("vault card", async () => (await allEvents(id)).find((e) => e.type === "vault_request"), 30_000);
+  assert.deepEqual(
+    vaultCard.items.map((i) => [i.name, i.scope]),
+    [["echo_key", "shared"]],
+  );
+  await ok(call("POST", api("/dorks/" + id + "/vault-requests/" + vaultCard.requestId), { token: alice.token, body: { allow: true } }), "allow");
+  await until("vault answer", async () => ((globalThis.last = await said(id)), globalThis.last.length >= saidBeforeVault + 2) && row(id).state === "idle", 60_000);
+  const vaultSaid = (await said(id)).slice(saidBeforeVault);
+  const transcript = JSON.stringify(await allEvents(id));
+  assert.ok(vaultSaid.at(-1).startsWith("Fetched: 200"), vaultSaid.at(-1));
+  assert.ok(vaultSaid.at(-1).includes("[redacted]"), "the echoed header comes back scrubbed: " + vaultSaid.at(-1));
+  assert.ok(!transcript.includes(secretValue), "the value is nowhere in the transcript");
+  assert.ok(transcript.includes('"vault_decision"'), "the card says it was allowed");
+  check("a pi dork asks for a vault item on a card, uses it in secret_fetch, and never shows it", { card: vaultCard.items.map((i) => i.title), said: vaultSaid.at(-1).slice(0, 160) });
+
+  // --- a computer: a task that needs a desktop goes to a worker on a box, with no repository
+  const before = d1("select count(*) as n from runtime_sessions where parent_id = '" + id + "'")[0].n;
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "export last month's invoices on your computer" } }), "computer ask");
+  const computerWorker = await until("computer worker", async () => {
+    const workers = d1("select id, provider, mode, repo from runtime_sessions where parent_id = '" + id + "' order by created_at desc");
+    return workers.length > before && workers[0];
+  });
+  assert.deepEqual([computerWorker.provider, computerWorker.mode, computerWorker.repo], ["claude", "chat", null]);
+  await until("computer turn", async () => row(id).state === "idle");
+  check("a computer task starts a box worker with no repository", { worker: { provider: computerWorker.provider, mode: computerWorker.mode } });
+
   // --- Stop: the scripted model takes about 30 s to answer "slowly"; a Stop 1.5 s in aborts Pi, the turn ends `stopped` with no reply
   const turnsBeforeStop = (await ends(id)).length;
   const saidBeforeStop = (await said(id)).length;

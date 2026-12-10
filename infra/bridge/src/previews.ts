@@ -27,7 +27,8 @@ const reserved = (port: number) => [22, 6080, 8090, 8911].includes(port) || (por
 export function previewMethods(
   t: Transport,
   log: Log,
-  crew: () => { role: CrewRole | null } = () => ({ role: null }),
+  /** The crew role, and the agent (which tools its MCP server lists: secret_run only for agents without hooks). */
+  crew: () => { role: CrewRole | null; provider?: string } = () => ({ role: null }),
   proxies?: PreviewProxies,
   on: {
     /** A screenshot went to the chat: the live-test record stamps the trees as shown (verify.ts). */
@@ -43,7 +44,7 @@ export function previewMethods(
 ): RpcMethods {
   const shown = new Map<number, ShownPreview>();
   return {
-    // `crew.role`: which crew tools (docs/crew.md) the in-box MCP server lists. Answered here from the last configure.
+    // `crew.role`: which crew tools (docs/crew.md) and agent-specific tools the in-box MCP server lists. Answered here from the last configure.
     "crew.role": () => crew(),
     // `crew`: a crew tool call. The server checks the tool against this dork's role and scopes every id to its crew; this only forwards.
     crew: async (params) => {
