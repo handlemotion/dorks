@@ -7,9 +7,14 @@ export const Route = createFileRoute('/dev/app-icon-export')({
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw notFound()
   },
-  validateSearch: (s: Record<string, unknown>): { canvas: number; tile: number } => ({ canvas: Number(s.canvas) || 1024, tile: Number(s.tile) || 824 }),
+  validateSearch: (s: Record<string, unknown>): { canvas: number; tile: number; square?: boolean; gray?: boolean } => ({
+    canvas: Number(s.canvas) || 1024,
+    tile: Number(s.tile) || 824,
+    ...(String(s.square) === '1' || s.square === true ? { square: true } : {}),
+    ...(String(s.gray) === '1' || s.gray === true ? { gray: true } : {}),
+  }),
   component: function Export() {
-    const { canvas, tile } = Route.useSearch()
-    return <AppIconExport canvas={canvas} tile={tile} />
+    const { canvas, tile, square, gray } = Route.useSearch()
+    return <AppIconExport canvas={canvas} tile={tile} square={square} gray={gray} />
   },
 })
