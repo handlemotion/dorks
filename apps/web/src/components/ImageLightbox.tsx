@@ -61,7 +61,7 @@ function WebLightbox({ images, label, children }: { images: LightboxImage[]; lab
     <Lightbox.Root count={images.length} onValueChange={(value) => setIndex(value)}>
       <IndexContext.Provider value={images}>{children}</IndexContext.Provider>
       <Lightbox.Portal>
-        <Lightbox.Backdrop className="fixed inset-0 z-50 bg-background/85 opacity-0 backdrop-blur-md transition-opacity duration-(--lightbox-vt-duration,300ms) data-open:opacity-[calc(1_-_var(--lightbox-pull-progress,0)*0.6)] data-open:starting:opacity-0 data-pulling:transition-none" />
+        <Lightbox.Backdrop className="fixed inset-0 z-50 bg-background opacity-0 transition-opacity duration-(--lightbox-vt-duration,300ms) data-open:opacity-[calc(1_-_var(--lightbox-pull-progress,0)*0.6)] data-open:starting:opacity-0 data-pulling:transition-none" />
         <Lightbox.Content aria-label={label} className="group/lb fixed inset-0 z-50 flex flex-col outline-none">
           <Lightbox.Slides preload={2} aria-roledescription="carousel" aria-label={label} className="flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {images.map((image, i) => (

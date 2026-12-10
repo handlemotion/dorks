@@ -11,7 +11,7 @@ import { Tip } from '../Tip'
 /** The hide/show buttons: 30px, like the tabs, with the tabs' hover. */
 const ACTION = BAR_BUTTON
 
-/** A page on the window's material: 12px corners, an 8% hairline and a see-through white (styles.css). */
+/** A page on the window's solid fill: 12px corners, an 8% hairline and the page's own solid fill (styles.css). */
 export const PAGE_CARD = 'min-h-0 overflow-hidden rounded-[12px] border border-(--card-edge) bg-(--page-fill)'
 
 const OPEN_KEY = 'dorks.chat-details-open'
