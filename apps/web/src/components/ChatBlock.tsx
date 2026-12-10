@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { SILENT_REPLY as SILENT, splitChatMentions, type Block, type QuestionSubmission } from '@dorks/shared'
+import { SILENT_REPLY as SILENT, splitChatMentions, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { openContextMenu } from '../lib/contextMenu'
@@ -11,7 +11,8 @@ import { HoverActions } from './message-actions/MessageActions'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
-import { DorkIcon } from './DorkIcon'
+import { dorkIconState } from './DorkIcon'
+import { DorkFace, WorkerFace } from './DorkFace'
 import { ThreadAvatar, ThreadAvatarContext, type ThreadAvatarOf } from './ThreadAvatar'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type ReplyHandlers } from './Reply'
@@ -1009,9 +1010,8 @@ function SessionCard({ block }: { block: CrewBlock }) {
     .trim()
   const body = (
     <>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06]">
-        <DorkIcon size={16} state={attention ? 'attention' : state === 'working' || state === 'creating' ? 'working' : 'awake'} still={state !== 'working'} />
-      </span>
+      {/* A worker wears its face alone, as in the sessions lists; a worker that needs you says so in its words, not on its face. */}
+      <WorkerFace id={block.peer.id} state={dorkIconState((state as DorkState | undefined) ?? 'idle')} size={32} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-sm font-medium text-foreground">{block.peer.title}</span>
@@ -1299,9 +1299,7 @@ function DorkSender({ dork }: { dork: { id: string; title: string } }) {
   )
   return (
     <span className="inline-flex min-w-0 items-center gap-2 px-0.5 text-sm">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
-        <DorkIcon state="awake" still size={12} />
-      </span>
+      <DorkFace state="awake" seed={dork.id} size={24} />
       <span className="inline-flex min-w-0 items-baseline gap-1">
         <Link to="/dorks" search={{ dork: dork.id }} className="truncate font-medium text-foreground hover:underline">
           {dork.title}
