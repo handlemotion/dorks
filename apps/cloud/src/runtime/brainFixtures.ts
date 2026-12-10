@@ -16,6 +16,10 @@ const PAGES: Record<string, { title: string; body: string }> = {
     title: "Agent harnesses",
     body: "Most people building new agents should start with the Pi harness: durable runs in a Durable Object, steering, and crash recovery. Think and OpenCode are the alternatives; Think suits chat apps, OpenCode suits coding sessions in a container.",
   },
+  "https://tablecraft.example/pricing": {
+    title: "Tablecraft pricing",
+    body: "Free: up to 3 users. Pro: $14 per user per month billed annually, or $16 per user billed monthly. Prices changed on December 1, 2026.",
+  },
   "https://example.test/temporal": {
     title: "Temporal for agents",
     body: "Temporal runs agent loops as durable workflows on your own workers. Strong replay guarantees; you operate the cluster, and an idle agent still holds a worker slot.",
@@ -45,12 +49,14 @@ export const fakeFetch: WebFetchSource = {
 export const fakeSearch: WebSearchSource = {
   async search({ query }) {
     const q = query.toLowerCase();
-    const items = /node/.test(q)
-      ? [{ url: "https://nodejs.org/en/about/previous-releases", title: "Node.js Releases", description: "Node.js 24.12.0 is the Active LTS; 25.4.0 is Current." }]
-      : [
-          { url: "https://developers.cloudflare.com/agents/harnesses/", title: "Agent harnesses", description: "Start with the Pi harness; Think and OpenCode are alternatives." },
-          { url: "https://example.test/temporal", title: "Temporal for agents", description: "Durable workflows on your own workers." },
-        ];
+    const items = /tablecraft|pricing/.test(q)
+      ? [{ url: "https://tablecraft.example/pricing", title: "Tablecraft pricing", description: "Pro: $14 per user per month billed annually; $16 monthly." }]
+      : /node/.test(q)
+        ? [{ url: "https://nodejs.org/en/about/previous-releases", title: "Node.js Releases", description: "Node.js 24.12.0 is the Active LTS; 25.4.0 is Current." }]
+        : [
+            { url: "https://developers.cloudflare.com/agents/harnesses/", title: "Agent harnesses", description: "Start with the Pi harness; Think and OpenCode are alternatives." },
+            { url: "https://example.test/temporal", title: "Temporal for agents", description: "Durable workflows on your own workers." },
+          ];
     return { items, metadata: { query, requestId: "fake", latencyMs: 0 } };
   },
 };

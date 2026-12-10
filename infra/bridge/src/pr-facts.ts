@@ -33,6 +33,8 @@ export interface PrFactsDeps {
   checked: () => PrLive[];
   /** Reads PRs now (pr_status through the backend): null when it could not (GitHub or the backend is down). */
   fetch: (refs: string[]) => Promise<PrLive[] | null>;
+  /** Whether another live read this turn returned this PR (gh pr view, gh api, curl api.github.com, a fetch: grounding.ts). */
+  readLive?: (ref: PrClaim["ref"]) => boolean;
 }
 
 const MAX_SHOWN = 8;
@@ -58,7 +60,8 @@ export async function prFactsReason(message: string, d: PrFactsDeps): Promise<st
     if (!pr || pr.stale) continue; // not read now, and GitHub could not say anything fresh: fail open
     const key = `${pr.repo.toLowerCase()}#${pr.number}`;
     const why = claimMismatch(c, pr);
-    if (!why && read) continue;
+    // Read this turn (pr_status, or gh or curl) and true now: fine. The fact the read returned is checked against GitHub now.
+    if (!why && (read || d.readLive?.(c.ref))) continue;
     const entry = wrong.get(key) ?? { pr, why: [], unread: !read };
     if (why) entry.why.push(why);
     wrong.set(key, entry);

@@ -1,0 +1,109 @@
+import type { PrLive } from "@dorks/shared";
+import { describe, expect, it } from "vite-plus/test";
+import { GROUNDING, TurnEvidence, groundingCheck, groundingPrompt, parseGrounding } from "../src/grounding";
+import { prFactsReason } from "../src/pr-facts";
+
+const use = (id: string, name: string, input: unknown) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+const result = (id: string, content: unknown, is_error = false) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error }] } });
+
+// What the owner ran: #831 read through the GitHub API with curl, no pr_status.
+const CURL = "curl -s -H 'Authorization: Bearer $GH' https://api.github.com/repos/handlemotion/dorks/pulls/831";
+const CURL_OUT = '{"url":"https://api.github.com/repos/handlemotion/dorks/pulls/831","number": 831,"state":"closed","merged":true}';
+
+const pr831: PrLive = {
+  repo: "handlemotion/dorks",
+  number: 831,
+  url: "https://github.com/handlemotion/dorks/pull/831",
+  title: "Fix the release PR",
+  state: "merged",
+  draft: false,
+  mergeable: "unknown",
+  checks: [],
+  ci: "passing",
+  review: "none",
+  headSha: "d2184147aaaaaaaa",
+  fetchedAt: Date.now(),
+};
+
+function turn(...lines: unknown[]) {
+  const t = new TurnEvidence();
+  t.reset("Is #831 in?", false);
+  for (const l of lines) t.note(l);
+  return t;
+}
+
+describe("TurnEvidence", () => {
+  it("keeps tool results as evidence and workers' words (dork_read, a crew notification) as claims", () => {
+    const t = new TurnEvidence();
+    t.reset('<dorks-event source="crew">Report from your worker: deployed and verified</dorks-event>', true);
+    t.note(use("a", "mcp__dorks__dork_read", { id: "w1" }));
+    t.note(result("a", [{ type: "text", text: "[4] answer: the bug is fixed" }]));
+    t.note(use("b", "Read", { file_path: "/srv/app/config.json" }));
+    t.note(result("b", '{"port": 8080}'));
+    t.steered("a note: tests pass");
+    const { ask, items } = t.snapshot();
+    expect(ask).toBe("");
+    expect(items.map((i) => [i.tool, i.claim])).toEqual([
+      ["incoming notification", true],
+      ["mcp__dorks__dork_read", true],
+      ["Read", false],
+      ["incoming notification", true],
+    ]);
+    expect(items[2]).toMatchObject({ input: "/srv/app/config.json", output: '{"port": 8080}' });
+    t.reset("new turn", false);
+    expect(t.snapshot()).toEqual({ ask: "new turn", items: [] });
+  });
+
+  it("counts a live GitHub read (curl to api.github.com, gh pr view) as a read of the PR it returned, not of any other", () => {
+    expect(turn(use("a", "Bash", { command: CURL }), result("a", CURL_OUT)).readPr({ repo: "handlemotion/dorks", number: 831 })).toBe(true);
+    expect(turn(use("a", "Bash", { command: CURL }), result("a", CURL_OUT)).readPr({ number: 831 })).toBe(true);
+    expect(turn(use("a", "Bash", { command: CURL }), result("a", CURL_OUT)).readPr({ number: 828 })).toBe(false);
+    const gh = turn(use("a", "Bash", { command: "gh pr view 831 -R handlemotion/dorks --json state" }), result("a", '{"state":"MERGED"}'));
+    expect(gh.readPr({ repo: "handlemotion/dorks", number: 831 })).toBe(true);
+    expect(gh.readPr({ repo: "acme/other", number: 831 })).toBe(false);
+    // A call that returned nothing, failed, or a worker's word about it: not a read.
+    expect(turn(use("a", "Bash", { command: CURL }), result("a", "")).readPr({ number: 831 })).toBe(false);
+    expect(turn(use("a", "Bash", { command: CURL }), result("a", "rate limited", true)).readPr({ number: 831 })).toBe(false);
+    expect(turn(use("a", "mcp__dorks__dork_read", { id: "w" }), result("a", "#831 merged")).readPr({ number: 831 })).toBe(false);
+  });
+});
+
+describe("prFactsReason with other live reads", () => {
+  it("lets a claim through that a curl read this turn returned and GitHub still confirms; sends back one it contradicts", async () => {
+    const t = turn(use("a", "Bash", { command: CURL }), result("a", CURL_OUT));
+    const deps = { checked: () => [], fetch: async () => [pr831], readLive: (ref: { repo?: string; number: number }) => t.readPr(ref) };
+    expect(await prFactsReason("#831 merged.", deps)).toBeNull();
+    expect(await prFactsReason("#831 is still open.", deps)).toContain("not open");
+    // Without the read, the same true claim goes back to be checked.
+    expect(await prFactsReason("#831 merged.", { ...deps, readLive: () => false })).toContain("did not read it");
+  });
+});
+
+describe("grounding", () => {
+  it("labels evidence and claims in one capped prompt", () => {
+    const t = new TurnEvidence();
+    t.reset("worker report: deployed", true);
+    for (let i = 0; i < 40; i++) {
+      t.note(use(`r${i}`, "WebFetch", { url: `https://shop.example/p/${i}` }));
+      t.note(result(`r${i}`, "x".repeat(5000)));
+    }
+    const p = groundingPrompt("Deployed. The plan costs $12.", t.snapshot());
+    expect(p).toContain('kind="CLAIM (another agent\'s words, not evidence)"');
+    expect(p).toContain('kind="EVIDENCE (tool result)" tool="WebFetch"');
+    expect(p).toContain("<message>\nDeployed. The plan costs $12.\n</message>");
+    expect(p.length).toBeLessThan(GROUNDING.maxChars + 12_000);
+  });
+
+  it("reads the model's list, sends it back once, and fails open on a bad answer, an error or a timeout", async () => {
+    expect(parseGrounding('Sure:\n{"unsupported":[{"claim":"deployed and verified","why":"only a worker\'s report"}]}')).toEqual([{ claim: "deployed and verified", why: "only a worker's report" }]);
+    expect(parseGrounding('{"unsupported":[]}')).toEqual([]);
+    expect(parseGrounding("I cannot tell")).toBeNull();
+    const t = new TurnEvidence().snapshot();
+    const why = await groundingCheck("Deployed and verified.", t, async () => '{"unsupported":[{"claim":"Deployed and verified","why":"no evidence"}]}');
+    expect(why).toContain('- "Deployed and verified" (no evidence)');
+    expect(why).toContain("the worker says");
+    expect(await groundingCheck("Deployed.", t, async () => '{"unsupported":[]}')).toBeNull();
+    expect(await groundingCheck("Deployed.", t, async () => null)).toBeNull();
+    expect(await groundingCheck("Deployed.", t, async () => "{broken")).toBeNull();
+  });
+});

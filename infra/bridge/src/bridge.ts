@@ -21,6 +21,7 @@ import { EventPipeline } from "./events";
 import { prepareRepo, prepareWorkDir, SetupError } from "./git";
 import { Outbox } from "./outbox";
 import { previewMethods } from "./previews";
+import { TurnEvidence } from "./grounding";
 import { PrFactsLedger } from "./pr-facts";
 import { callBackend } from "./prs";
 import { PreviewProxies } from "./preview-proxy";
@@ -43,6 +44,8 @@ import type { CommandEntry, Transport } from "./transport";
 
 /** The verify judge must answer inside the Stop hook's 60 s, beside the git scan. */
 const JUDGE_TIMEOUT_MS = 40_000;
+/** The grounding check (grounding.ts) runs beside the other Stop checks; past this the message goes out unchecked. */
+const GROUNDING_TIMEOUT_MS = 20_000;
 const PROVIDERS: Record<Provider, AgentProvider> = { claude, codex, opencode, antigravity, devin };
 
 /** Goes ahead of the messages a Stop left unread (Agent.interrupt), sent with the user's next message. */
@@ -154,6 +157,8 @@ export class Bridge {
   private readonly shownPreviews = new Set<string>();
   /** What pr_status read this turn: the Stop hook holds a coordinator's PR claims to it (pr-facts.ts). */
   private readonly prFacts = new PrFactsLedger();
+  /** What this turn read, for the grounding check: tool results are evidence, what other agents said is a claim. */
+  private readonly turnEvidence = new TurnEvidence();
   private readonly sideChats: SideChats;
 
   constructor(private d: BridgeDeps) {
@@ -211,12 +216,14 @@ export class Bridge {
         this.role === "coordinator"
           ? {
               checked: () => this.prFacts.checked(),
+              readLive: (ref) => this.turnEvidence.readPr(ref),
               fetch: async (prs) => {
                 const r = (await callBackend(this.t, this.log, () => this.t.crew({ tool: "pr_status", args: { prs } }))) as { prs?: unknown } | null;
                 return Array.isArray(r?.prs) ? (r.prs as never[]) : null;
               },
             }
           : null,
+      grounding: () => (this.role === "coordinator" ? { turn: () => this.turnEvidence.snapshot(), ask: (prompt) => this.judge(prompt, GROUNDING_TIMEOUT_MS) } : null),
       log: this.log,
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, {
@@ -489,7 +496,8 @@ export class Bridge {
       if (!midTurn) {
         this.hooks.noteTurn(notify?.kinds ?? []);
         this.prFacts.reset(); // a new turn: PR facts read before it are not fresh
-      }
+        this.turnEvidence.reset(text, !!notify); // a notification is other agents' words: claims
+      } else this.turnEvidence.steered(text);
       if (notify) this.log(midTurn ? "notify steered:" : "notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
     }
     this.acked.add(id);
@@ -738,7 +746,9 @@ export class Bridge {
       onRaw: (raw) => {
         const sid = agent.sessionId;
         if (sid) this.lastSessionId = sid;
-        this.pipeline.ingest(this.inputs.scrubDeep(raw)); // a secure input never reaches the transcript
+        const clean = this.inputs.scrubDeep(raw); // a secure input never reaches the transcript
+        this.pipeline.ingest(clean);
+        this.turnEvidence.note(clean);
         // A turn boundary: a notify held back while the agent was busy (see deliver) can go out now.
         if (isIdle(raw) && this.agent === agent) this.process();
       },
@@ -834,12 +844,12 @@ export class Bridge {
 
   // ------------------------------------------------------------------ verify judge
   /** One answer from the small model beside the agent (agent.oneShot), for an agent with the verify gate. */
-  private async judge(prompt: string): Promise<string | null> {
+  private async judge(prompt: string, timeoutMs = JUDGE_TIMEOUT_MS): Promise<string | null> {
     const agent = this.agent;
     if (!agent || !PROVIDERS[this.provider].capabilities.verifyGate) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await Promise.race([agent.oneShot(prompt, JUDGE_TIMEOUT_MS), new Promise<null>((r) => (timer = setTimeout(() => r(null), JUDGE_TIMEOUT_MS)))]);
+      return await Promise.race([agent.oneShot(prompt, timeoutMs), new Promise<null>((r) => (timer = setTimeout(() => r(null), timeoutMs)))]);
     } finally {
       clearTimeout(timer);
     }

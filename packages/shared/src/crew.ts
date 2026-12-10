@@ -380,6 +380,9 @@ function prNow(d: CrewDork): string {
   return `last recorded ${d.prState ?? "unknown"}, not verified${d.prLiveError ? `: ${d.prLiveError}` : ""}; check with pr_status`;
 }
 
+const RELAYED = "(A worker's words: claims, not evidence. Check before you state them as fact, or attribute them.)";
+const LIVE = "Read live from GitHub now (evidence):";
+
 function fullDork(d: CrewDork, now: number): string {
   const lines = [dorkLine({ ...d, lastAnswer: undefined }, now, 0)];
   if (d.prLive) lines.push(`PR now: ${prLiveLine(d.prLive)}`);
@@ -390,12 +393,17 @@ function fullDork(d: CrewDork, now: number): string {
 
 const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>, now: number) => string } = {
   dork_create: (r) => `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}` : ""}. It works in the background.`,
-  dork_list: (r, now) => (r.dorks.length ? r.dorks.map((d) => dorkLine(d, now, 300)).join("\n") : "No dorks."),
-  dork_get: (r, now) => fullDork(r.dork, now),
+  dork_list: (r, now) => (r.dorks.length ? r.dorks.map((d) => dorkLine(d, now, 300)).join("\n") + (r.dorks.some((d) => d.lastAnswer) ? `\n\n${RELAYED}` : "") : "No dorks."),
+  dork_get: (r, now) => fullDork(r.dork, now) + (r.dork.lastAnswer ? `\n\n${RELAYED}` : ""),
   dork_read: (r) =>
-    (r.lines.length ? r.lines.map((l) => `[${l.seq}] ${l.kind}: ${l.text}`).join("\n") : "Nothing new.") + (r.hasMore ? `\n\nMore: call again with after ${r.next}.` : `\n\n(cursor ${r.next})`),
+    (r.lines.length ? r.lines.map((l) => `[${l.seq}] ${l.kind}: ${l.text}`).join("\n") : "Nothing new.") +
+    (r.hasMore ? `\n\nMore: call again with after ${r.next}.` : `\n\n(cursor ${r.next})`) +
+    (r.lines.length ? `\n${RELAYED}` : ""),
   dork_send: (r) => (r.delivery === "message" ? `Sent to ${r.id}.` : `Note queued for ${r.id}; it is delivered when their current turn ends.`),
-  dork_wait: (r, now) => (r.timedOut ? "Timed out; still waiting on some. Call dork_wait again to keep waiting.\n\n" : "") + r.dorks.map((d) => fullDork(d, now)).join("\n\n---\n\n"),
+  dork_wait: (r, now) =>
+    (r.timedOut ? "Timed out; still waiting on some. Call dork_wait again to keep waiting.\n\n" : "") +
+    r.dorks.map((d) => fullDork(d, now)).join("\n\n---\n\n") +
+    (r.dorks.some((d) => d.lastAnswer) ? `\n\n${RELAYED}` : ""),
   dork_stop: (r) => `Stopped ${r.id}'s turn.`,
   dork_archive: (r) => `Done: ${r.id}.`,
   dork_delete: (r) => `Deleting ${r.id}.`,
@@ -408,6 +416,7 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
     r.needsYou ? `Marked as needing the user: "${r.note}". Say what you need in your final answer and end your turn; the next message you get clears it.` : `Status set: "${r.note}".`,
   pr_status: (r) =>
     [
+      ...(r.prs.length ? [LIVE] : []),
       ...(r.open ? [`Open PRs in ${r.open.repos.join(", ") || "your crew's repositories"}, and the PRs your crew follows:`] : []),
       ...[...r.prs].sort((a, b) => Number(a.state !== "open") - Number(b.state !== "open") || b.number - a.number).map((p) => `- ${prLiveLine(p)}`),
       ...r.errors.map((e) => `- ${e.ref}: could not read it (${e.error})`),

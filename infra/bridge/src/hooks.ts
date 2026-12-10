@@ -8,6 +8,7 @@ import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
 import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
 import { brevityReason } from "./guidance";
+import { groundingCheck, type TurnItem } from "./grounding";
 import { prFactsReason, type PrFactsDeps } from "./pr-facts";
 import { errTag, type Log } from "./redact";
 import type { RpcMethods } from "./rpc";
@@ -158,6 +159,11 @@ export interface HookDeps {
    */
   prFacts?: () => PrFactsDeps | null;
   /**
+   * Hold the final answer's other claims about the world to what this turn read (grounding.ts): a crew coordinator. `ask` is one call to
+   * the small model beside the agent, null on a failure or a timeout. Null for anyone else.
+   */
+  grounding?: () => { turn: () => { ask: string; items: TurnItem[] }; ask: (prompt: string) => Promise<string | null> } | null;
+  /**
    * No ship gate (unpushed work, a branch without a PR) for this session: a crew coordinator, which has no checkout and ships nothing.
    * A branch it fetched to read a worker's PR is not its work, and the gate made it write the user another message about it.
    */
@@ -294,11 +300,23 @@ export class HookService {
    */
   private async messageReasons(message: string): Promise<{ kinds: string[]; text: string | null }> {
     const tooLong = this.d.brevity?.() ? brevityReason(message) : null;
-    const wrong = await this.prFacts(message);
+    const [wrong, unsupported] = await Promise.all([this.prFacts(message), this.grounding(message)]);
     return {
-      kinds: [...(wrong ? ["pr-facts"] : []), ...(tooLong ? ["brevity"] : [])],
-      text: [wrong, tooLong].filter(Boolean).join("\n\n") || null,
+      kinds: [...(wrong ? ["pr-facts"] : []), ...(unsupported ? ["grounding"] : []), ...(tooLong ? ["brevity"] : [])],
+      text: [wrong, unsupported, tooLong].filter(Boolean).join("\n\n") || null,
     };
+  }
+
+  /** The message's claims that nothing this turn read supports (grounding.ts), or null; any failure or timeout lets it through. */
+  private async grounding(message: string): Promise<string | null> {
+    const g = this.d.grounding?.();
+    if (!g || !message.trim()) return null;
+    try {
+      return await groundingCheck(message, g.turn(), g.ask);
+    } catch (e) {
+      this.d.log("hook stop: grounding check failed:", errTag(e));
+      return null;
+    }
   }
 
   /** What is wrong with the message's PR claims (pr-facts.ts), or null; any failure lets it through. */

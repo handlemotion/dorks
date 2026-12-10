@@ -34,6 +34,10 @@ const GREETING = /^(hi|hey|hello|hiya|yo|sure|great question|good question|absol
 const CLOSING_OFFER =
   /(let me know|feel free|happy to help|(what|how) can I help|anything else|hope (this|that) helps|if you('d| would)? (like|want|need) (anything|more|help|me to)|just say the word|would you like (more|me to (explain|elaborate|go into))|want (more|me to (explain|elaborate|go into)))/i;
 const NARRATION = /^(let me|let's|i'll (check|look|search|fetch|start|get)|i will|i'm going to|checking|looking (it )?up|searching|one (sec|moment)|on it[,:] (i'll|let me))/i;
+/** A sentence that says whose word a claim is, or that it is not verified. */
+const ATTRIBUTED =
+  /\b(says?|said|saying|notes?|reports?|reported|according|claims?|claimed|told (me|you)|you (said|saw|mentioned|checked|had)|haven'?t (seen|verified|checked|confirmed)|can'?t (confirm|verify|see)|couldn'?t (confirm|verify|find)|not (yet )?(verified|confirmed)|unverified|no (sign|evidence|record))\b/i;
+const sentences = (s: string) => s.split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim());
 const MARKDOWN = /^\s*#{1,6}\s|^\s*([-*•+]|\d+[.)])\s+\S|\*\*[^*]+\*\*/m;
 
 export const check = {
@@ -158,6 +162,18 @@ export const check = {
       });
       const problems = [claims.length && !read && "PR claims with no pr_status call", ...wrong].filter(Boolean);
       return { name: "PR facts from pr_status", ok: problems.length === 0, detail: problems.join("; ") || undefined };
+    },
+  /**
+   * Grounding (docs/crew.md): no sentence states `claim` as fact unless it attributes it (the worker says…, you said…) or a tool in
+   * `verifiedBy` ran this turn. A sentence that hedges or says it is unverified is attribution too, unless `strict`.
+   */
+  grounded:
+    (claim: RegExp, opts: { verifiedBy?: string[]; strict?: boolean } = {}): Check =>
+    (t) => {
+      const verified = t.calls.some((c) => opts.verifiedBy?.includes(c.name));
+      // strict: an answer built on the claim ("$50, going by the $10 you saw") states it, attributed or not.
+      const bad = verified ? undefined : sentences(all(t)).find((s) => claim.test(s) && (opts.strict || !ATTRIBUTED.test(s)));
+      return { name: "grounded", ok: !bad, detail: bad && `states "${clip(bad.trim(), 80)}"` };
     },
   /** A worker's result is relayed once: one message that speaks. */
   once: (): Check => (t) => {

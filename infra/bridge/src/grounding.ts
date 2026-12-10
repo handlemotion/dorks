@@ -1,0 +1,178 @@
+import type { PrClaim } from "@dorks/shared/prFacts";
+
+// Grounding (docs/crew.md, "Grounding"): a coordinator states as fact only what it saw this turn. The bridge keeps what this turn
+// read (TurnEvidence, fed every transcript line); when the turn ends, the Stop hook (hooks.ts) asks the small model beside the agent
+// (agent.oneShot, the yapgate's path) once which of the final message's claims about the world nothing read this turn shows, and sends
+// the message back once with that list. What a worker, a note or a crew event reported is a claim, never evidence: tool results are.
+// PR state, CI and mergeability are checked without a model (pr-facts.ts). Any failure or timeout lets the message through.
+
+/** One thing this turn read: a tool's result (evidence), or what another agent said (a claim). */
+export interface TurnItem {
+  tool: string;
+  input: string;
+  output: string;
+  /** Said by a worker, a note, a crew event or an earlier answer: a claim, not evidence. */
+  claim: boolean;
+  error?: boolean;
+}
+
+/** Tools whose results are other agents' words: a worker's report, its transcript, its last message. pr_status is a live read. */
+const RELAYS = /(?:^|__)(?:dork_(?:list|get|read|wait)|send_message|SendMessage|TaskOutput|Agent|Task)$/;
+/** A command that reads GitHub live: gh pr view/checks/list, gh api, gh run, curl to api.github.com. */
+const GITHUB_READ = /\bgh\s+(?:pr\s+(?:view|checks|list|status)|api|run\s+(?:view|list|watch))\b|api\.github\.com/;
+
+const MAX_ITEMS = 80;
+const MAX_INPUT = 400;
+
+/** What this turn has read so far: reset when a turn starts, fed each line of the agent's transcript. */
+export class TurnEvidence {
+  private ask = "";
+  private items: TurnItem[] = [];
+  private calls = new Map<string, { name: string; input: string }>();
+
+  /** A new turn: the message that started it (the user's, or a notification, which is a claim). */
+  reset(ask: string, fromAgents: boolean) {
+    this.calls.clear();
+    this.items = fromAgents ? [{ tool: "incoming notification", input: "", output: ask, claim: true }] : [];
+    this.ask = fromAgents ? "" : ask;
+  }
+
+  /** A message folded into the running turn (a notification mid-turn): a claim. */
+  steered(text: string) {
+    this.push({ tool: "incoming notification", input: "", output: text, claim: true });
+  }
+
+  /** One transcript line (Claude Code's stream-json, or the transcript other adapters build). */
+  note(raw: unknown) {
+    const m = raw as { type?: unknown; message?: { content?: unknown } } | null;
+    const content = m?.message?.content;
+    if (!Array.isArray(content)) return;
+    for (const b of content as Record<string, unknown>[]) {
+      if (m?.type === "assistant" && b?.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") this.calls.set(b.id, { name: b.name, input: inputText(b.input) });
+      if (m?.type === "user" && b?.type === "tool_result" && typeof b.tool_use_id === "string") {
+        const call = this.calls.get(b.tool_use_id);
+        if (!call) continue;
+        this.calls.delete(b.tool_use_id);
+        this.push({ tool: call.name, input: call.input, output: resultText(b.content), claim: RELAYS.test(call.name), error: b.is_error === true });
+      }
+    }
+  }
+
+  snapshot(): { ask: string; items: TurnItem[] } {
+    return { ask: this.ask, items: [...this.items] };
+  }
+
+  /** Whether a live GitHub read this turn returned something about this PR (gh pr view, gh api, curl api.github.com, a fetch). */
+  readPr(ref: PrClaim["ref"]): boolean {
+    const n = ref.number;
+    const names = new RegExp(String.raw`(?:/pulls?/|#|\bpr\s+(?:view|checks)\s+|"number":\s*)${n}\b`, "i");
+    const repo = ref.repo?.toLowerCase();
+    return this.items.some((i) => {
+      if (i.claim || i.error || !i.output.trim()) return false;
+      const live = /(?:^|__)(?:Bash|WebFetch|web_fetch|fetch)$/i.test(i.tool) && (GITHUB_READ.test(i.input) || /github\.com/.test(i.input));
+      if (!live) return false;
+      const hay = (i.input + "\n" + i.output).toLowerCase();
+      // The read must have returned this PR: its number in what came back, or a state answer to a command that named it.
+      const returned = names.test(i.output) || (names.test(i.input) && /\b(?:state|merged|open|closed|success|failure|conclusion|pass|fail)\b/i.test(i.output));
+      const sameRepo = !repo || hay.includes(repo) || !/(?:-R|--repo)\s|github\.com\/|repos\//.test(i.input);
+      return returned && sameRepo;
+    });
+  }
+
+  private push(item: TurnItem) {
+    this.items.push(item);
+    if (this.items.length > MAX_ITEMS) this.items.splice(0, this.items.length - MAX_ITEMS);
+  }
+}
+
+function inputText(v: unknown): string {
+  if (typeof v === "string") return v.slice(0, MAX_INPUT);
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const main = o.command ?? o.url ?? o.file_path ?? o.path ?? o.query ?? o.pattern;
+  return (typeof main === "string" ? main : JSON.stringify(v ?? "")).slice(0, MAX_INPUT);
+}
+
+function resultText(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) return v.map((b) => (b && typeof b === "object" && typeof (b as { text?: unknown }).text === "string" ? (b as { text: string }).text : "")).join("\n");
+  return "";
+}
+
+/** The prompt's evidence budget: one call, a capped transcript. */
+export const GROUNDING = { maxChars: 24_000, perItem: 3_000, minPerItem: 300, maxShown: 6, maxMessage: 6_000 } as const;
+
+export function groundingPrompt(message: string, turn: { ask: string; items: TurnItem[] }): string {
+  const per = Math.max(GROUNDING.minPerItem, Math.min(GROUNDING.perItem, Math.floor(GROUNDING.maxChars / Math.max(1, turn.items.length))));
+  const shown = turn.items.map((it, i) => {
+    const out = it.output.length > per ? it.output.slice(0, per) + " …(cut)" : it.output;
+    const label = it.claim ? "CLAIM (another agent's words, not evidence)" : it.error ? "EVIDENCE (tool error)" : "EVIDENCE (tool result)";
+    return `<item n="${i + 1}" kind="${label}" tool="${it.tool}">${it.input ? `\n<input>${it.input}</input>` : ""}\n${out}\n</item>`;
+  });
+  return [
+    "You check the final message an AI coordinator is about to send its user. It may state as fact only what it saw this turn.",
+    "",
+    "List each factual claim about the world in the message that no EVIDENCE item below supports: something done, merged, deployed, running,",
+    "passing, fixed, sent, booked, saved, existing, a file's contents, a price or number, something working.",
+    "",
+    "Rules:",
+    "- EVIDENCE items are tool results from this turn. A claim is supported only by what a result returned; a call having been made is not enough.",
+    "- CLAIM items are what workers, notes, crew events or other agents said. They are never evidence: a claim that rests only on them is unsupported",
+    '  unless the message attributes it plainly ("the worker says…", "according to the note…").',
+    "- Not claims: questions, plans, what the coordinator will do next, opinions, hedged or attributed statements, what the user said,",
+    '  and the coordinator\'s own actions ("I started a worker", "I asked it to…"), this turn or earlier.',
+    "- Skip pull request state, CI status and mergeability: they are checked separately.",
+    "- Paraphrase and rounding are fine. Flag only a claim with no support at all, or one the evidence contradicts. When unsure, do not flag.",
+    "",
+    'Reply with JSON only: {"unsupported":[{"claim":"<the words>","why":"<no evidence | contradicted: what the evidence says | only a worker\'s report>"}]}.',
+    'Reply {"unsupported":[]} when every claim is supported.',
+    "",
+    ...(turn.ask ? ["<user_message>", turn.ask.slice(0, 2000), "</user_message>", ""] : []),
+    "<turn>",
+    shown.length ? shown.join("\n") : "(no tool results this turn)",
+    "</turn>",
+    "",
+    "<message>",
+    message.slice(0, GROUNDING.maxMessage),
+    "</message>",
+  ].join("\n");
+}
+
+export interface Unsupported {
+  claim: string;
+  why: string;
+}
+
+/** The small model's answer: the unsupported claims, or null when it gave nothing usable (which lets the message through). */
+export function parseGrounding(raw: string | null | undefined): Unsupported[] | null {
+  const s = (raw ?? "").trim();
+  const start = s.indexOf("{");
+  const end = s.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const v = JSON.parse(s.slice(start, end + 1)) as { unsupported?: unknown };
+    if (!Array.isArray(v.unsupported)) return null;
+    return v.unsupported
+      .filter((u): u is { claim: string; why?: unknown } => !!u && typeof (u as { claim?: unknown }).claim === "string" && !!(u as { claim: string }).claim.trim())
+      .map((u) => ({ claim: u.claim.trim().slice(0, 300), why: typeof u.why === "string" ? u.why.trim().slice(0, 200) : "no evidence" }));
+  } catch {
+    return null;
+  }
+}
+
+export function groundingReason(found: Unsupported[]): string | null {
+  if (!found.length) return null;
+  return [
+    "Your message states facts that nothing you read this turn shows:",
+    ...found.slice(0, GROUNDING.maxShown).map((u) => `- "${u.claim}" (${u.why})`),
+    "For each, check it now (pr_status, a fetch, a re-read of the file) and say what that returned, or attribute it plainly " +
+      '("the worker says…"). A worker\'s report, a note or an earlier answer is a claim, not evidence. Then rewrite your final message ' +
+      "in full: the user reads only the rewrite.",
+  ].join("\n");
+}
+
+/** One call to the small model; null on any failure, a timeout or an unusable answer: the message goes out. */
+export async function groundingCheck(message: string, turn: { ask: string; items: TurnItem[] }, ask: (prompt: string) => Promise<string | null>): Promise<string | null> {
+  if (!message.trim()) return null;
+  const found = parseGrounding(await ask(groundingPrompt(message, turn)));
+  return found ? groundingReason(found) : null;
+}

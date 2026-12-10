@@ -148,8 +148,12 @@ function repoTools(read: RepoReader): ToolRegistration[] {
   return [tree, readFile, search];
 }
 
+const RELAYS = new Set<string>(["dork_list", "dork_get", "dork_read", "dork_wait"]);
+
 function crewTools(host: BrainHost): ToolRegistration[] {
-  const run = (tool: CrewTool) => async (args: unknown, api: ToolExecutionApi) => result({ ...((await host.crew(tool, args as Record<string, unknown>, api.callId)) as object) });
+  // Provenance (docs/crew.md, "Grounding"): a live read is evidence; what workers said is a claim to check or attribute.
+  const provenance = (tool: CrewTool) => (tool === "pr_status" ? { provenance: "evidence: read live from GitHub now" } : RELAYS.has(tool) ? { provenance: "claims: workers' words, unverified" } : {});
+  const run = (tool: CrewTool) => async (args: unknown, api: ToolExecutionApi) => result({ ...((await host.crew(tool, args as Record<string, unknown>, api.callId)) as object), ...provenance(tool) });
   return [
     {
       name: "dork_create",

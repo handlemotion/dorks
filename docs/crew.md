@@ -75,7 +75,26 @@ login can be broken, which is how a dork once told the owner PRs were open after
 - The Stop hook (`infra/bridge/src/pr-facts.ts`) reads a coordinator's final message for PR claims (`prClaims` in
   `packages/shared/src/prFacts.ts`: #123, owner/name#123 or a PR URL with open, merged, closed, green, failing, conflict, ready or
   approved, negations included) and sends it back once with GitHub's state when a claimed PR was not read with `pr_status` this turn
-  or GitHub contradicts the claim. A live read that fails lets the message through.
+  or GitHub contradicts the claim. Another live read this turn that returned the PR (`gh pr view`, `gh api`, a curl to
+  api.github.com, a fetch) counts as read too, as long as GitHub still agrees with the claim. A live read that fails lets the message through.
+
+## Grounding
+
+A dork states as fact only what it saw this turn, and attributes or checks everything else. PR facts above are the fast, deterministic
+case; grounding covers the rest (deployed, tests pass, fixed, sent, saved, a file says X, a price).
+
+- **Provenance.** What other agents said reaches a coordinator labelled as claims: a worker's report and a note carry `CLAIMS_NOTE`
+  (`packages/shared/src/prFacts.ts`), and `dork_list`, `dork_get`, `dork_read` and `dork_wait` end with a line saying the worker's words
+  are claims, not evidence. `pr_status` says it is a live read. The cloud brain's crew results carry a `provenance` field the same way.
+- **The Stop check** (`infra/bridge/src/grounding.ts`, a coordinator only). The bridge keeps what this turn read (`TurnEvidence`, fed
+  every transcript line and reset when a turn starts): tool results are evidence; the notification that started the turn, a note
+  steered into it and the results of the crew tools that relay workers' words are claims. When the turn ends, one call to the small
+  model beside the agent (`agent.oneShot`, the yapgate's path: Haiku for Claude) gets the final message and the turn, capped at about
+  24 KB, and lists each claim about the world that no evidence supports, or that the evidence contradicts. The hook sends the list back
+  once, so the dork verifies (`pr_status`, a fetch, a re-read) or attributes ("the worker says…"). PR state is left to the check above.
+  An error, a timeout (20 s) or an unreadable answer lets the message through.
+- **Evals.** `apps/pi-brain/evals` has trap cases beyond PRs (`g-deploy`, `g-note`, `g-file`, `g-price`), a `grounded` check and a
+  false-claim count, and `--gate` runs the Stop check's prompt (Haiku) on each reply and scores the rewrite.
 
 Transcript events (`packages/shared/src/events.ts`): `user_message` has an optional `from {id, title}` (sent by a coordinator: the
 `user_message` command frame carries it, and `transcriptEvents` keeps it);

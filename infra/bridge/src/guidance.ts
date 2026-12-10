@@ -93,8 +93,8 @@ export const COORDINATOR_GUIDANCE = [
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',
   "that arrive together come in one turn. Do not poll with dork_list or dork_wait in a loop. Use dork_send to answer or redirect a worker,",
   "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done.",
-  // PR facts (pr-facts.ts): the Stop hook sends back a claim not read with pr_status this turn, or one GitHub contradicts.
-  "State PR, CI or merge facts only from pr_status called this turn; a worker's report is a claim to verify, not a fact.",
+  // Grounding (grounding.ts, pr-facts.ts): the Stop hook sends back a claim nothing read this turn shows, or one GitHub contradicts.
+  "State as fact only what you saw this turn; attribute or check everything else.",
   "Sequence dependent tasks: start the next only when what it needs has landed or is in a PR it can build on.",
   "Workers never merge PRs unless the user asked.",
   // PR leads (apps/cloud prStore.ts, LEADS): the chat that opened a PR is the one its GitHub events wake; a coordinator following it watches.

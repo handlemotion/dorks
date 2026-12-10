@@ -122,6 +122,26 @@ describe("Stop gate", () => {
     expect(await down.stop({ last_assistant_message: "#827 is open and green." })).toBeNull();
   });
 
+  it("sends a nerd's unsupported claims back once (grounding), beside PR facts; fails open when the small model does not answer", async () => {
+    const w = checkout();
+    const prompts: string[] = [];
+    const grounded = (answer: string | null) =>
+      service(w.work, {
+        skipShip: () => true,
+        grounding: () => ({
+          turn: () => ({ ask: "is it live?", items: [{ tool: "incoming notification", input: "", output: "worker: deployed and verified", claim: true }] }),
+          ask: async (p) => (prompts.push(p), answer),
+        }),
+      });
+    const blocked = await grounded('{"unsupported":[{"claim":"It is deployed","why":"only a worker\'s report"}]}').stop({ last_assistant_message: "It is deployed." });
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toContain('"It is deployed" (only a worker\'s report)');
+    expect(prompts[0]).toContain("worker: deployed and verified");
+    expect(await grounded('{"unsupported":[]}').stop({ last_assistant_message: "The worker says it is deployed." })).toBeNull();
+    expect(await grounded(null).stop({ last_assistant_message: "It is deployed." })).toBeNull();
+    expect(await grounded('{"unsupported":[{"claim":"x","why":"y"}]}').stop({ last_assistant_message: "x", stop_hook_active: true })).toBeNull();
+  });
+
   it("does not hold a coordinator to the ship gate: a branch it fetched to read a worker's PR is not its work", async () => {
     const w = checkout();
     w.git("checkout", "-q", "-b", "pr804");

@@ -74,7 +74,8 @@ const WORDS: [PrClaimKind, RegExp][] = [
   ["merged", /\b(?:merged|landed)\b/gi],
   ["closed", /\bclosed\b/gi],
   ["ready", /\bready(?: to merge| for merge| to ship)?\b|\bmergeable\b|\bcan (?:be )?merge(?:d)?\b/gi],
-  ["open", /\b(?:open|still open|awaiting review|up for review)\b/gi],
+  // "an open redirect", "open source": names of other things, not a PR's state.
+  ["open", /\b(?:open(?![\s-]+(?:redirects?|source|questions?|issues?|tabs?|ports?|files?)\b)|still open|awaiting review|up for review)\b/gi],
   ["passing", /\b(?:green|passing|passed|passes|all checks pass(?:ed)?|ci (?:is )?(?:ok|good|clean))\b/gi],
   ["failing", /\b(?:red|failing|failed|fails|broken ci|ci (?:is )?broken)\b/gi],
   ["pending", /\b(?:ci|checks?) (?:are |is )?(?:still )?(?:pending|running|in progress)\b/gi],
@@ -229,3 +230,11 @@ export const refMatches = (ref: PrClaim["ref"], p: Pick<PrLive, "repo" | "number
 
 /** The ref as pr_status takes it. */
 export const refArg = (ref: PrClaim["ref"]) => (ref.repo ? `${ref.repo}#${ref.number}` : `#${ref.number}`);
+
+/**
+ * Provenance (docs/crew.md, "Grounding"): what other agents said reaches a coordinator labelled as claims, what a live read returned as
+ * evidence. The coordinator states as fact only the second; the Stop hook holds it to that (infra/bridge grounding.ts).
+ */
+export const CLAIMS_NOTE =
+  "What it says was done or found (merged, deployed, fixed, tests pass, sent, saved, a file's contents, a price) is an unverified claim, not evidence: " +
+  'before you state any of it as fact, check it now (pr_status for a PR, a fetch, a re-read), or attribute it plainly ("the worker says…").';
