@@ -1,5 +1,12 @@
 # @dorks/core
 
+## 0.2.11
+
+### Patch Changes
+
+- Updated dependencies [[`6f3d226`](https://github.com/handlemotion/dorks/commit/6f3d226db63f7aad4fa3492102ca53c01cf2722b), [`fba80c1`](https://github.com/handlemotion/dorks/commit/fba80c1c22cd58b1743db75565033c5661e107ee), [`a8c847d`](https://github.com/handlemotion/dorks/commit/a8c847d8345597fdea120ec083f00888d190adb7), [`52bf1cc`](https://github.com/handlemotion/dorks/commit/52bf1ccc9a49ccbada0e9603b5ce293611eb5de3), [`9c64127`](https://github.com/handlemotion/dorks/commit/9c641278490cd7f85d2c56b807e5adbe2b5c1aa3), [`38947c6`](https://github.com/handlemotion/dorks/commit/38947c6bbf83049c27730995d03828a86a62fe23), [`838729c`](https://github.com/handlemotion/dorks/commit/838729cad9e014a3722770190dd2b33329661f04), [`a4cb157`](https://github.com/handlemotion/dorks/commit/a4cb157624013ba31c5613f43831d22aa45a708b), [`ac2bd15`](https://github.com/handlemotion/dorks/commit/ac2bd15c3d849d8ce2efe0ccd0a0a160545f8d98), [`91aaaf2`](https://github.com/handlemotion/dorks/commit/91aaaf2515cef74f5b9dfcd20d890caff2015aeb), [`8857b45`](https://github.com/handlemotion/dorks/commit/8857b45f4a5841b100ae8442419c2625cc4a611f), [`810c608`](https://github.com/handlemotion/dorks/commit/810c608565b8900bab0b8dd989b7010ef9aea50b)]:
+  - @dorks/shared@0.9.0
+
 ## 0.2.10
 
 ### Patch Changes

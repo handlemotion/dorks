@@ -1,5 +1,27 @@
 # @dorks/desktop
 
+## 0.47.0
+
+### Minor Changes
+
+- [#853](https://github.com/handlemotion/dorks/pull/853) [`6f3d226`](https://github.com/handlemotion/dorks/commit/6f3d226db63f7aad4fa3492102ca53c01cf2722b) Thanks [@handlemotion](https://github.com/handlemotion)! - The Computer tab now shows a cloud worker's screen live. Codex and OpenCode workers can use logins and keys from the vault, and a dork can use vault keys in its own web requests and hand a task that needs a real computer to a worker. Every use still asks you first, and the value never shows in the chat.
+
+- [#844](https://github.com/handlemotion/dorks/pull/844) [`38947c6`](https://github.com/handlemotion/dorks/commit/38947c6bbf83049c27730995d03828a86a62fe23) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks can share links as cards: a PR, a deploy or a doc shows in the chat with its page's title, description, image and domain instead of a bare URL. A page Dorks cannot read (private, or on the dork's own box) still shows as a card with the link's text and domain.
+
+- [#848](https://github.com/handlemotion/dorks/pull/848) [`838729c`](https://github.com/handlemotion/dorks/commit/838729cad9e014a3722770190dd2b33329661f04) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks now know your local time and time zone with every message, so "tonight" or "tomorrow" means yours, and a dork asks where you are when a question needs it.
+
+- [#870](https://github.com/handlemotion/dorks/pull/870) [`91aaaf2`](https://github.com/handlemotion/dorks/commit/91aaaf2515cef74f5b9dfcd20d890caff2015aeb) Thanks [@handlemotion](https://github.com/handlemotion)! - Codex, OpenCode and dork workers can now ask you for a login or key on a form, as Claude Code workers do. A dork sends a key only to the sites named on the card you allowed, and a key never reaches Codex or OpenCode in what their tools print back.
+
+### Patch Changes
+
+- [#850](https://github.com/handlemotion/dorks/pull/850) [`97428cf`](https://github.com/handlemotion/dorks/commit/97428cff18a7f8b83803b478d73f8a4d9888128c) Thanks [@handlemotion](https://github.com/handlemotion)! - Sending a message is instant: it shows in the chat and the box empties the moment you send, attached images show while they upload, and the agent shows as starting at once. A message that could not be sent stays in the chat with Retry and Delete.
+
+- [#852](https://github.com/handlemotion/dorks/pull/852) [`810c608`](https://github.com/handlemotion/dorks/commit/810c608565b8900bab0b8dd989b7010ef9aea50b) Thanks [@handlemotion](https://github.com/handlemotion)! - The ship card shows what shipped: after a merged PR goes live, the agent's screenshot of the live page appears under its verify note, and opens in the image viewer.
+
+- [#856](https://github.com/handlemotion/dorks/pull/856) [`958f0ad`](https://github.com/handlemotion/dorks/commit/958f0ad42858d0f0823f98f4a7e6ca825f83c0e1) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks starts with less code: settings pages load when you open Settings, and the iPhone thread no longer carries the desktop's sidebar, connection screen or image lightbox.
+
+- [#869](https://github.com/handlemotion/dorks/pull/869) [`5a2dce7`](https://github.com/handlemotion/dorks/commit/5a2dce7b6646f98242c2ff6bad7797d25397808f) Thanks [@handlemotion](https://github.com/handlemotion)! - Nothing in a chat is wider than the chat any more. The Merge / Not now card, the computer-access card and the other cards stay inside the thread on iPhone, with long PR titles, repository names, links and words. Code blocks and tables scroll sideways inside their own frame.
+
 ## 0.46.0
 
 ### Minor Changes

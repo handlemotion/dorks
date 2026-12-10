@@ -1,5 +1,29 @@
 # @dorks/mobile
 
+## 0.4.0
+
+### Minor Changes
+
+- [#839](https://github.com/handlemotion/dorks/pull/839) [`a541c1f`](https://github.com/handlemotion/dorks/commit/a541c1f9c49ffb21ca66a0bceb458250d3f458a0) Thanks [@handlemotion](https://github.com/handlemotion)! - The iPhone app is now your dorks' chats, with no inbox. Swipe left or right to move between dorks; each keeps its place and its draft. The title shows every dork as a face, with a dot on any that has something unread: tap a face to go there, or tap the current one for a menu of all dorks and New dork. Your avatar at the top left opens workspaces, Settings and Sign out. Workers open from their cards and a dork's Details.
+
+### Patch Changes
+
+- [#850](https://github.com/handlemotion/dorks/pull/850) [`97428cf`](https://github.com/handlemotion/dorks/commit/97428cff18a7f8b83803b478d73f8a4d9888128c) Thanks [@handlemotion](https://github.com/handlemotion)! - Sending a message is instant: it shows in the chat and the box empties the moment you send, attached images show while they upload, and the agent shows as starting at once. A message that could not be sent stays in the chat with Retry and Delete.
+
+- [#862](https://github.com/handlemotion/dorks/pull/862) [`f9d97c2`](https://github.com/handlemotion/dorks/commit/f9d97c25d6a8e683e01bd56bd520f09dcc6fc006) Thanks [@handlemotion](https://github.com/handlemotion)! - iPhone: a chat opens on the messages it showed last time, at once, and swaps in the newest ones when they arrive (each account keeps its last 30 chats; signing out clears them).
+
+- [#840](https://github.com/handlemotion/dorks/pull/840) [`bde3d0d`](https://github.com/handlemotion/dorks/commit/bde3d0da98da68c72e1687db04b9c07ca526c351) Thanks [@handlemotion](https://github.com/handlemotion)! - Each dork's page now fits the screen exactly, with the composer at the bottom, and messages that scroll under the top bar no longer show through the dork faces.
+
+- [#860](https://github.com/handlemotion/dorks/pull/860) [`906d675`](https://github.com/handlemotion/dorks/commit/906d67559148e8e076e56283d5f8cedea2e4602b) Thanks [@handlemotion](https://github.com/handlemotion)! - iPhone: a message with photos sends the moment you tap Send. The photos show in its bubble while they upload, and the message posts once they are up; when an upload fails, it shows Not Sent with Retry.
+
+- [#843](https://github.com/handlemotion/dorks/pull/843) [`136f5f4`](https://github.com/handlemotion/dorks/commit/136f5f4d822e9f8e5ada34a990e735416afb1f60) Thanks [@handlemotion](https://github.com/handlemotion)! - Messages that scroll under the top bar and the composer now soften into a blur that keeps their colours, as iOS does, instead of a washed-out band. Attached photos wait in a tidy row above the message field, each with a remove button.
+
+- [#855](https://github.com/handlemotion/dorks/pull/855) [`4b3a1b0`](https://github.com/handlemotion/dorks/commit/4b3a1b0caf55d481248d83863ddd25f737d6ec85) Thanks [@handlemotion](https://github.com/handlemotion)! - Chats open faster: the conversation's first paint no longer waits on code it only needs later, and its header shows at once from the chat list.
+
+- [#869](https://github.com/handlemotion/dorks/pull/869) [`5a2dce7`](https://github.com/handlemotion/dorks/commit/5a2dce7b6646f98242c2ff6bad7797d25397808f) Thanks [@handlemotion](https://github.com/handlemotion)! - Nothing in a chat is wider than the chat any more. The Merge / Not now card, the computer-access card and the other cards stay inside the thread on iPhone, with long PR titles, repository names, links and words. Code blocks and tables scroll sideways inside their own frame.
+- Updated dependencies [[`6f3d226`](https://github.com/handlemotion/dorks/commit/6f3d226db63f7aad4fa3492102ca53c01cf2722b), [`fba80c1`](https://github.com/handlemotion/dorks/commit/fba80c1c22cd58b1743db75565033c5661e107ee), [`a8c847d`](https://github.com/handlemotion/dorks/commit/a8c847d8345597fdea120ec083f00888d190adb7), [`52bf1cc`](https://github.com/handlemotion/dorks/commit/52bf1ccc9a49ccbada0e9603b5ce293611eb5de3), [`9c64127`](https://github.com/handlemotion/dorks/commit/9c641278490cd7f85d2c56b807e5adbe2b5c1aa3), [`38947c6`](https://github.com/handlemotion/dorks/commit/38947c6bbf83049c27730995d03828a86a62fe23), [`838729c`](https://github.com/handlemotion/dorks/commit/838729cad9e014a3722770190dd2b33329661f04), [`a4cb157`](https://github.com/handlemotion/dorks/commit/a4cb157624013ba31c5613f43831d22aa45a708b), [`ac2bd15`](https://github.com/handlemotion/dorks/commit/ac2bd15c3d849d8ce2efe0ccd0a0a160545f8d98), [`91aaaf2`](https://github.com/handlemotion/dorks/commit/91aaaf2515cef74f5b9dfcd20d890caff2015aeb), [`8857b45`](https://github.com/handlemotion/dorks/commit/8857b45f4a5841b100ae8442419c2625cc4a611f), [`810c608`](https://github.com/handlemotion/dorks/commit/810c608565b8900bab0b8dd989b7010ef9aea50b)]:
+  - @dorks/shared@0.9.0
+
 ## 0.3.1
 
 ### Patch Changes
