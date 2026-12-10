@@ -1,6 +1,6 @@
 import { DorkAvatar } from '#/components/ChatList'
 import { DORK_ICON_LABEL, type DorkIconState } from '#/components/DorkIcon'
-import { DorkFace, FACE_MOODS, faceCode, faceTraits, PALETTE_CODES, PALETTE_NAMES, type FaceTraits } from '#/components/DorkFace'
+import { DorkFace, WorkerFace, FACE_MOODS, faceCode, faceTraits, PALETTE_CODES, PALETTE_NAMES, type FaceTraits } from '#/components/DorkFace'
 
 /** Every face shape (glasses × eye spacing × eye size), in code order, a row per kind of glasses. Only bare faces go tight or to the sides. */
 const SHAPES: Pick<FaceTraits, 'glasses' | 'gap' | 'eyes'>[][] = (['none', 'round', 'big'] as const).map((glasses) =>
@@ -103,6 +103,10 @@ export function Faces() {
                 </span>
               </div>
             ))}
+          </div>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Workers: the same faces without the ball, in each status</div>
+          <div className="mb-8 grid w-max gap-x-8 gap-y-2 rounded-xl bg-(--app-sidebar-fill) p-4" style={{ gridTemplateColumns: `repeat(${STATES.length}, 24px)` }}>
+            {AGENTS.slice(0, 5).flatMap((seed) => STATES.map((s) => <WorkerFace key={seed + s} state={s} id={seed} />))}
           </div>
           <div className="mb-2 text-xs font-medium text-muted-foreground">Status</div>
           <div className="grid w-max gap-x-8 gap-y-3 rounded-xl bg-(--app-sidebar-fill) p-4" style={{ gridTemplateColumns: `repeat(${STATES.length}, 40px)` }}>
