@@ -61,7 +61,8 @@ from Pi. Check Anthropic's own terms before relying on this.
 
 ## Next steps
 
-1. **A real model.** Done in the spike: with `ANTHROPIC_API_KEY` in `apps/pi-brain/.dev.vars` the brain runs on Anthropic through pi-ai
+1. **A real model.** Done in the spike: `pnpm dev:real` takes `ANTHROPIC_API_KEY` from Doppler (`dorks/dev_live`, through
+   `CLOUDFLARE_INCLUDE_PROCESS_ENV`, so the key never lands in the checkout) and the brain runs on Anthropic through pi-ai
    (`BRAIN_MODEL`, default `claude-haiku-5-5`) with `BRAIN_PROMPT`, the dork voice of `infra/bridge/src/guidance.ts` cut to chat and
    `dork_create`; without one it stays on the scripted model. `node scripts/smoke-real.mjs` checks the shape of what it does (a few short
    messages, one worker and a short ack, the result told once, `(pass)` for "thanks") and prints what it said.

@@ -1,4 +1,4 @@
-// Drives the brain on a real model (ANTHROPIC_API_KEY in .dev.vars): checks the shape of what it does, not its words.
+// Drives the brain on a real model (`pnpm dev:real`, ANTHROPIC_API_KEY from Doppler): checks the shape of what it does, not its words.
 // Usage: node scripts/smoke-real.mjs [base URL, default http://127.0.0.1:8799]
 const base = process.argv[2] ?? "http://127.0.0.1:8799";
 const dork = `real-${crypto.randomUUID().slice(0, 8)}`;
@@ -23,7 +23,7 @@ function step(name, ok, s, before, ms) {
 }
 
 let { s } = await settle();
-if (s.model.provider !== "anthropic") throw new Error("no real model: put ANTHROPIC_API_KEY in .dev.vars and restart");
+if (s.model.provider !== "anthropic") throw new Error("no real model: add ANTHROPIC_API_KEY to Doppler (dorks/dev_live) and run pnpm dev:real");
 console.log(`model ${s.model.provider}/${s.model.id}`);
 
 let before = s.chat.length;

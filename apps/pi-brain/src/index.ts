@@ -41,7 +41,7 @@ const BRAIN_PROMPT = [
   "Never promise to follow up unless a worker you started will report back.",
 ].join(" ");
 
-/** The Worker's vars and secrets the brain reads: a real model when ANTHROPIC_API_KEY is set (.dev.vars), else the scripted one. */
+/** The vars the brain reads: a real model when ANTHROPIC_API_KEY is set (`pnpm dev:real` takes it from Doppler), else the scripted one. */
 type BrainVars = { ANTHROPIC_API_KEY?: string; BRAIN_MODEL?: string };
 const DEFAULT_MODEL = "claude-haiku-5-5";
 
