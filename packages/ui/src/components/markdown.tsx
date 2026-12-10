@@ -11,6 +11,8 @@ type MarkdownCodeBlockProps = { code: string; language: string; incomplete: bool
 type MarkdownImageProps = { src: string; alt: string }
 /** A markdown link whose target is a file path (`[notes.md](docs/notes.md)`, `/tmp/card.png`): the path and the link's text. */
 type MarkdownFileLinkProps = { path: string; text: string }
+/** A link card (`[text](https://… "dorks-link")`, @dorks/shared LINK_CARD): the link's URL and its text. */
+type MarkdownLinkCardProps = { url: string; text: string }
 
 // Shiki is most of this component's weight and only draws the default code block: it loads with the first fence that uses it, so a
 // caller that brings its own code block (the app's Pierre-drawn ones) never loads it.
@@ -38,6 +40,9 @@ function MarkdownImage({ src, alt }: MarkdownImageProps) {
 const CODE = "md-code"
 const IMAGE = "md-image"
 const FILE = "md-file"
+const LINK_CARD = "md-link-card"
+/** The title that makes a link a card (@dorks/shared `LINK_CARD`; this package does not depend on it). */
+const LINK_CARD_TITLE = "dorks-link"
 
 function island(tag: "div" | "span", name: string, data: Record<string, unknown>) {
   const id = `[${name}`
@@ -123,16 +128,26 @@ const COMPONENTS: Components = {
   },
 }
 
+const linkText = (html: string) => decode(html.replace(/^<a[^>]*>|<\/a>$/g, "").replace(/<[^>]*>/g, "")).trim()
+
 // An agent's message (`fileLinks`): a link to a file on its box is a file island, which the caller draws and opens; other links as above.
-const FILE_COMPONENTS: Components = {
-  ...COMPONENTS,
-  a: (html) => {
-    const path = filePath(attr(html, "href"))
-    if (!path) return LINK(html)
-    const text = decode(html.replace(/^<a[^>]*>|<\/a>$/g, "").replace(/<[^>]*>/g, "")).trim()
-    return island("span", FILE, { path, text: text || path })
-  },
+const fileLink = (html: string) => {
+  const path = filePath(attr(html, "href"))
+  if (!path) return LINK(html)
+  return island("span", FILE, { path, text: linkText(html) || path })
 }
+
+// A link titled `dorks-link` (a dork's link_share) is a link card island when the caller draws cards; any other link goes to `rest`.
+const linkCard = (rest: (html: string) => string) => (html: string) => {
+  const href = attr(html, "href")
+  if (attr(html, "title") !== LINK_CARD_TITLE || !/^https?:\/\//i.test(href)) return rest(html)
+  return island("span", LINK_CARD, { url: href, text: linkText(html) })
+}
+
+// Module-level, one per combination: Words compares hooks by identity, and a new set would reformat the whole message.
+const FILE_COMPONENTS: Components = { ...COMPONENTS, a: fileLink }
+const CARD_COMPONENTS: Components = { ...COMPONENTS, a: linkCard(LINK) }
+const FILE_CARD_COMPONENTS: Components = { ...COMPONENTS, a: linkCard(fileLink) }
 
 // The paragraph hook can see its images before or after the image hook has made them islands (it depends on the options): match both.
 const IMAGE_ISLANDS = new RegExp(`<img data-markdown="img"[^>]*>|<span data-words-island="${IMAGE}"[^>]*><span data-words-island-content></span><span data-words-island-fallback></span></span>`, "g")
@@ -188,22 +203,34 @@ type MarkdownProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children" | "da
   image?: React.ComponentType<MarkdownImageProps>
   /** Draws links to file paths (an agent's files on its box) instead of plain links. Pass a module-level component. */
   fileLink?: React.ComponentType<MarkdownFileLinkProps>
+  /** Draws link cards (links titled `dorks-link`) instead of plain links. Pass a module-level component. */
+  linkCard?: React.ComponentType<MarkdownLinkCardProps>
 }
 
-function Markdown({ className, children = "", isAnimating = false, codeBlock: Code = MarkdownCodeBlock, image: Image = MarkdownImage, fileLink: FileLink, ...props }: MarkdownProps) {
+function Markdown({
+  className,
+  children = "",
+  isAnimating = false,
+  codeBlock: Code = MarkdownCodeBlock,
+  image: Image = MarkdownImage,
+  fileLink: FileLink,
+  linkCard: LinkCard,
+  ...props
+}: MarkdownProps) {
   const islands = React.useMemo<ReactiveIslands>(
     () => ({
       [CODE]: { render: (d) => <Code code={str(d.code)} language={str(d.language)} incomplete={d.incomplete === true} /> },
       [IMAGE]: { inline: true, render: (d) => <Image src={str(d.src)} alt={str(d.alt)} /> },
       ...(FileLink ? { [FILE]: { inline: true, render: (d) => <FileLink path={str(d.path)} text={str(d.text)} /> } } : {}),
+      ...(LinkCard ? { [LINK_CARD]: { inline: true, render: (d) => <LinkCard url={str(d.url)} text={str(d.text)} /> } } : {}),
     }),
-    [Code, Image, FileLink],
+    [Code, Image, FileLink, LinkCard],
   )
   return (
     <Words
       data-slot="markdown"
       isAnimating={isAnimating}
-      components={FileLink ? FILE_COMPONENTS : COMPONENTS}
+      components={LinkCard ? (FileLink ? FILE_CARD_COMPONENTS : CARD_COMPONENTS) : FileLink ? FILE_COMPONENTS : COMPONENTS}
       plugins={PLUGINS}
       islands={islands}
       urlTransform={urlTransform}
@@ -217,4 +244,4 @@ function Markdown({ className, children = "", isAnimating = false, codeBlock: Co
   )
 }
 
-export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps }
+export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps, type MarkdownLinkCardProps }

@@ -78,3 +78,43 @@ export const parseArtifactCard = (input: unknown): ArtifactCard | undefined => {
 
 /** A saved artifact as GET /api/dorks/:id/artifacts/:artifactId returns it; `content` is Markdown (a table is a Markdown table). */
 export type BrainArtifact = ArtifactCard & { content: string; createdAt: number };
+
+/**
+ * A link card: a link a dork shared with `link_share` (a PR, a deploy, a doc), drawn in its message as a card with the page's title,
+ * description, image and domain. In the message it is a markdown link whose title is `LINK_CARD`, e.g.
+ * `[Fix login](https://github.com/o/r/pull/12 "dorks-link")`, so anything that does not know cards (a notification, GitHub) shows a
+ * plain link. The app reads the card from the server (GET /api/links?url=, apps/cloud/src/runtime/linkCards.ts); a page that could
+ * not be read is `unfurled: false` and the card shows the link's text and domain only.
+ */
+export const LINK_CARD = "dorks-link";
+
+export const linkCard = z.object({
+  url: z.string().min(1).max(2000),
+  /** The host, without `www.`: "github.com". */
+  domain: z.string().min(1).max(253),
+  title: z.string().max(300).optional(),
+  description: z.string().max(500).optional(),
+  /** An https image (og:image or twitter:image), loaded by the viewer's browser. */
+  image: z.string().max(2000).optional(),
+  siteName: z.string().max(100).optional(),
+  /** False when the page could not be read (private, offline, not HTML, blocked): the card falls back to the link's text and domain. */
+  unfurled: z.boolean(),
+});
+export type LinkCard = z.infer<typeof linkCard>;
+
+export const parseLinkCard = (input: unknown): LinkCard | undefined => {
+  const card = linkCard.safeParse(input);
+  return card.success ? card.data : undefined;
+};
+
+/** The markdown line that shows `url` as a link card, with `text` as the link's words (what a plain renderer shows). */
+export function linkCardMarkdown(url: string, text: string): string {
+  const words =
+    text
+      .replace(/[[\]\n\r]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || url;
+  // Characters that would end or split the link's target are written percent-encoded, so the URL stays one token.
+  const target = url.replace(/[\s()<>"]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+  return `[${words}](${target} "${LINK_CARD}")`;
+}

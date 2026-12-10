@@ -49,6 +49,7 @@ import { telemetryOp, TelemetryError, tracesEnv } from "../prodlike/traces";
 import { GateError } from "../prodlike/access";
 import { candidateVerificationOp } from "../prodlike/candidateVerification";
 import { getImage, ImageError, shareImage } from "./chatImages";
+import { linkCard, LinkError } from "./linkCards";
 import { PreviewError, showPreview } from "./previews";
 import { skillBundle, skillBundles, SkillError, skillRefs } from "./skills";
 import { ShipError, shipOp } from "./ships";
@@ -489,6 +490,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     // Chat images (src/runtime/chatImages.ts): an attachment of this session for the agent's turn, and the agent's screenshot_share.
     if (op === "get_image") return c.json({ result: await getImage(env, s.org_id, s.id, args.id) });
     if (op === "share_image") return c.json({ result: await shareImage(env, s.org_id, s.id, args.data, args.caption) });
+    // The agent's link_share (src/runtime/linkCards.ts): the link's card, read (or found) now so the chat shows it at once.
+    if (op === "share_link") return c.json({ result: await linkCard(env, s.org_id, String(args.url ?? "")) });
     // The agent's preview_show: Boat hosts the port (src/runtime/previews.ts); the dork view lists it under `previews`.
     if (op === "show_preview") return c.json({ result: await showPreview(env, s, args) });
     // One of the org's skills, for a bridge that lacks it (configure lists them by digest).
@@ -519,7 +522,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof GithubAppError) return fail(412, "onboarding_incomplete", e.message);
     if (e instanceof CommentError) return fail(e.status, e.code, e.message);
     if (e instanceof TelemetryError || e instanceof GateError) return fail(e.status, e.code, e.message);
-    if (e instanceof ImageError) return fail(e.status, e.code, e.message);
+    if (e instanceof ImageError || e instanceof LinkError) return fail(e.status, e.code, e.message);
     if (e instanceof MergeRequestError || e instanceof PrError || e instanceof SelfConfigError) return fail(e.status, e.code, e.message);
     if (e instanceof AutomationError) return fail(e.status, e.code, e.message);
     if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)

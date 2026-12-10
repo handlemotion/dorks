@@ -1,4 +1,4 @@
-import { appError, commandFrame, httpProof, skillBundle, skillBundles, type AppErrorCode, type FromBridge, type PrRef, type ToBridge } from "@dorks/shared";
+import { appError, commandFrame, httpProof, skillBundle, skillBundles, type AppErrorCode, type FromBridge, type LinkCard, type PrRef, type ToBridge } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import type { Command } from "@dorks/shared/s2Records";
 import { BridgeWriter, FencedError } from "@dorks/shared/s2Writer";
@@ -447,6 +447,7 @@ export class S2Transport implements Transport {
   debug = (args: Record<string, unknown>) => this.rpc<unknown>("debug", args);
   verification = (args: Record<string, unknown>) => this.rpc<unknown>("candidate_verification", args);
   shareImage = (data: string, caption?: string) => this.rpc<{ id: string; width?: number; height?: number }>("share_image", { data, caption });
+  shareLink = (url: string) => this.rpc<{ card: LinkCard; reason?: string }>("share_link", { url });
 
   subscribeSubscriptions(onList: (views: unknown) => void, onError: () => void) {
     const sub = { on: onList, err: onError };

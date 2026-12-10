@@ -46,6 +46,42 @@ import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, Verifi
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
 
+/** Link cards as the Worker read them from these pages (GET /api/links); the mock serves them for the "links" turn. */
+const MOCK_LINK_CARDS: Record<string, { url: string; domain: string; title: string; description: string; image: string; siteName?: string; unfurled: true }> = {
+  "https://github.com/octocat/Hello-World/pull/1": {
+    url: "https://github.com/octocat/Hello-World/pull/1",
+    domain: "github.com",
+    title: "Edited README via GitHub by unoju · Pull Request #1 · octocat/Hello-World",
+    description: "My first repository on GitHub! Contribute to octocat/Hello-World development by creating an account on GitHub.",
+    image: "https://opengraph.githubassets.com/c697728ff9e7afc375e1482d964237df803fbfde94ca518b2cf38891ea4821de/octocat/Hello-World/pull/1",
+    siteName: "GitHub",
+    unfurled: true,
+  },
+  "https://developers.cloudflare.com/workers/": {
+    url: "https://developers.cloudflare.com/workers/",
+    domain: "developers.cloudflare.com",
+    title: "Cloudflare Workers",
+    description: "Build and deploy serverless applications across Cloudflare's global network with Workers.",
+    image: "https://developers.cloudflare.com/workers/og.png?v=ca5b365c81297410",
+    siteName: "Cloudflare Docs",
+    unfurled: true,
+  },
+};
+/** The answer to a prompt that asks for "links": the PR and docs as link cards, and a private page whose card is the fallback one; else `otherwise`'s. */
+const mockLinksAnswer = (prompt: string, otherwise: () => string) =>
+  /\blinks\b/i.test(prompt)
+    ? `The checkout fix is up for review and deployed to staging.\n\n${Object.values(MOCK_LINK_CARDS)
+        .map((c) => `[${c.title}](${c.url} "dorks-link")`)
+        .join("\n\n")}\n\n[Staging checkout](https://staging.acme.internal/checkout "dorks-link")\n\nStaging is behind the VPN, so its card shows the address only.`
+    : otherwise();
+const mockFallbackCard = (url: string) => {
+  try {
+    return { url, domain: new URL(url).hostname.replace(/^www\./, ""), unfurled: false };
+  } catch {
+    return { url, domain: url, unfurled: false };
+  }
+};
+
 /**
  * What a dork says back to an ask it handles itself, as a person texting would: a short answer about what was asked, matched on its
  * topic, else one of a few general replies, so a thread of asks never reads as the same line over and over.
@@ -1052,7 +1088,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const intro = d.mode === "nerd" && /\bintroduce yourself\b/i.test(prompt);
     // "screenshot" or "image": the dork sends a picture, which is a message of its own between its texts.
     const picture = /\b(screenshot|image)\b/i.test(prompt);
-    const answer =
+    // "links": the answer shows its PR, docs and a private staging page as link cards (link_share), the last one unreadable.
+    const answer = mockLinksAnswer(prompt, () =>
       d.mode === "nerd" && !long
         ? picture
           ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
@@ -1065,7 +1102,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
                 : nerdReply(prompt, turn)
         : long
           ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
-          : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
+          : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`,
+    );
     const condensed = `The reconnect now waits for the bridge handshake before it flushes the queue, so messages sent during a pause are no longer lost.\n\n- Bridge tests pass, with a new one for two messages queued across a pause.\n- PR: [the change](https://github.com/octocat/hello-world/pull/1), CI running.\n- Want the backoff cap (30 s) lower, or the fix on local workers too?${shots}`;
     const progress = `progress-${randomUUID().slice(0, 8)}`;
     later(tick, () => {
@@ -2230,6 +2268,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ],
     // This computer's link to the relay (docs/mobile.md).
     ["GET /api/phone", ({ res }) => json(res, 200, phone)],
+    // Link cards (apps/cloud linkCards.ts): what the Worker read from these pages; any other link is the fallback card.
+    ["GET /api/links", ({ url, res }) => json(res, 200, MOCK_LINK_CARDS[url.searchParams.get("url") ?? ""] ?? mockFallbackCard(url.searchParams.get("url") ?? ""))],
     ["GET /api/me", ({ res }) => json(res, 200, { kind: "local", id: null, name: null, email: null, role: "owner", org: null, plan: null, serverOrg: null, ...opts.me } satisfies Me)],
     // Local access (docs/local-access.md): the switch; the fake agent asks when a prompt mentions "computer".
     ["GET /api/local-access", ({ res }) => json(res, 200, { enabled: localAccessEnabled })],

@@ -156,5 +156,11 @@ export function previewMethods(
       on.shared?.();
       return shared;
     },
+    // `link.share`: the `link_share` MCP tool's link, read into a card by the backend (dorks-cloud src/runtime/linkCards.ts).
+    "link.share": async (params) => {
+      const url = (params as { url?: unknown } | undefined)?.url;
+      if (typeof url !== "string" || !/^https?:\/\//i.test(url.trim())) throw new RpcError("invalid", "url must be an http(s) URL");
+      return callBackend(t, log, () => t.shareLink(url.trim()), true);
+    },
   };
 }

@@ -27,6 +27,7 @@ import { addComment, changeComment, CommentError, deleteComment, listComments, r
 import { bridgeCall, FilesError, readWorkspaceFile, searchFiles, workingChanges, workspaceRoots, workspaceTree, writeWorkspaceFile } from "./files";
 import { getArtifact, listArtifacts } from "./brainArtifacts";
 import { claimImages, ImageError, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
+import { linkCard, LinkError } from "./linkCards";
 import { previewsOf, type Preview } from "./previews";
 import { primaryDorkId, roomForDork, setPrimaryDork } from "./primaryDork";
 import { mintDebugId } from "./debugging";
@@ -163,6 +164,17 @@ api.post("/images", async (c) => {
     return c.json(await uploadImage(renv(c), c.req.param("orgId")!, new Uint8Array(await c.req.arrayBuffer())), 201);
   } catch (e) {
     if (e instanceof ImageError) return fail(e.status, e.code, e.message);
+    throw e;
+  }
+});
+
+/** A link card (src/runtime/linkCards.ts) for a link a dork shared: the page's title, description, image and domain, or the fallback card. */
+api.get("/links", async (c) => {
+  try {
+    const { card } = await linkCard(renv(c), c.req.param("orgId")!, c.req.query("url") ?? "");
+    return c.json(card, 200, { "cache-control": "private, max-age=3600" });
+  } catch (e) {
+    if (e instanceof LinkError) return fail(e.status, e.code, e.message);
     throw e;
   }
 });

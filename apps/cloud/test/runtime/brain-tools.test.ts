@@ -3,9 +3,9 @@ import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import type { ToolRegistration } from "@earendil-works/pi-durable";
 import { summaryOf } from "../../src/runtime/brainArtifacts";
 import { fakeFetch, fakeRepo, fakeSearch } from "../../src/runtime/brainFixtures";
-import { brainExtensions, READ_WINDOW, type RepoReader } from "../../src/runtime/brainTools";
+import { brainExtensions, READ_WINDOW, type BrainHost, type RepoReader } from "../../src/runtime/brainTools";
 
-function tools(repo: RepoReader = fakeRepo) {
+function tools(repo: RepoReader = fakeRepo, extra: Partial<BrainHost> = {}) {
   const brain = brainExtensions({
     preamble: () => "",
     web: { fetch: fakeFetch, search: fakeSearch },
@@ -13,6 +13,7 @@ function tools(repo: RepoReader = fakeRepo) {
     crew: async () => ({}),
     saveArtifact: async () => ({ id: "a1" }),
     sandbox: new CodemodeSandbox(),
+    ...extra,
   });
   const all = brain.extensions.flatMap((e) => (e.tools ?? []) as ToolRegistration[]);
   const run = async (name: string, args: object) => {
@@ -29,6 +30,16 @@ describe("the brain's tools", () => {
     const forModel = all.filter((t) => !t.callers || t.callers.includes("model")).map((t) => t.name);
     expect(forModel).toEqual(["codemode"]);
     expect(all.map((t) => t.name)).toEqual(expect.arrayContaining(["web_search", "web_fetch", "repo_tree", "repo_read", "repo_search", "research", "artifact_save", "dork_create"]));
+  });
+
+  it("link_share returns the line that shows a link as a card, and is offered only where the host reads cards", async () => {
+    expect(tools().all.some((t) => t.name === "link_share")).toBe(false);
+    const linkCard = async (url: string) => ({ card: { url, domain: "github.com", title: "Fix login · Pull Request #12", unfurled: true } });
+    const r = await tools(fakeRepo, { linkCard }).run("link_share", { url: "https://github.com/acme/shop/pull/12" });
+    expect(r).toEqual({ markdown: '[Fix login · Pull Request #12](https://github.com/acme/shop/pull/12 "dorks-link")', title: "Fix login · Pull Request #12", unfurled: true });
+    const down = async (url: string) => ({ card: { url, domain: "intra.example", unfurled: false }, reason: "the page answered 404" });
+    const f = await tools(fakeRepo, { linkCard: down }).run("link_share", { url: "https://intra.example/x", text: "The runbook" });
+    expect(f).toMatchObject({ markdown: '[The runbook](https://intra.example/x "dorks-link")', unfurled: false, reason: "the page answered 404" });
   });
 
   it("dork_create needs a repository: a worker is for a change with a PR", () => {

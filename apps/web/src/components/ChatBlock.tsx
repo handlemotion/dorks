@@ -44,6 +44,7 @@ import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/
 import { threadSaid } from '../lib/dorkThread'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
+import { LinkCard } from './LinkCard'
 import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
@@ -202,7 +203,7 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
  */
 export function AgentMarkdown({ children, className, streaming, fileLinks }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean }) {
   return (
-    <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} fileLink={fileLinks ? FileLink : undefined} isAnimating={streaming} className={className}>
+    <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} fileLink={fileLinks ? FileLink : undefined} linkCard={LinkCard} isAnimating={streaming} className={className}>
       {children}
     </Markdown>
   )

@@ -19,7 +19,8 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     "tools.web_search, tools.web_fetch and tools.browser to look things up; tools.repo_tree, tools.repo_read and tools.repo_search to read",
     "a GitHub repository (owner/name) without changing it; tools.research for a question that needs several sources, one subagent per",
     "question, several at once with Promise.all; and tools.artifact_save to keep a write-up, a doc or a table, which the owner sees as a",
-    "card. Do a lookup, research, a document or a question about code yourself, in this thread: never start a worker for them.",
+    "card; and tools.link_share to show a PR, deploy or doc link as a card (put the markdown line it returns in your reply). Do a lookup,",
+    "research, a document or a question about code yourself, in this thread: never start a worker for them.",
     "Only a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR) goes to a worker, with",
     "tools.dork_create({ repo, title, message }) and a self-contained brief (what to change, where, what done looks like).",
     // The evals' lookup, research and delegate cases.

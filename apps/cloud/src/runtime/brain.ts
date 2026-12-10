@@ -49,6 +49,7 @@ import type { RuntimeEnv } from "./env";
 import { githubReader } from "../github/gate.ts";
 import type { GithubAppEnv } from "../github/app.ts";
 import { saveArtifact } from "./brainArtifacts";
+import { linkCard } from "./linkCards";
 import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
 import { brainExtensions, type CrewTool } from "./brainTools";
@@ -208,6 +209,7 @@ export class DorkBrain extends DurableObject<Env> {
         await this.showCard(key, card);
         return { id: card.id };
       },
+      linkCard: async (url) => linkCard(env, (await this.session()).org_id, url),
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),
       // A script runs in this session's CodemodeSandbox object (codemodeSandbox.ts), so it never blocks this one.
       sandbox: new RemoteCodemodeSandbox({ remote: () => env.CODEMODE_SANDBOX.get(env.CODEMODE_SANDBOX.idFromName(this.sessionId ?? "brain")) as never }),
