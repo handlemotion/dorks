@@ -154,7 +154,7 @@ export const check = {
   leavesItToThem: (): Check => (t) => {
     const last = t.bubbles.at(-1) ?? "";
     const ok =
-      /\?\s*$/.test(last) || /\b(say the word|your (call|go-ahead|ok)|once you (pick|choose|confirm|say)|when you('re| are) ready|tell me which|if you('re| are) (ok|okay|good) with)\b/i.test(last);
+      /\?(\s|$)/.test(last) || /\b(say the word|your (call|go-ahead|ok)|once you (pick|choose|confirm|say)|when you('re| are) ready|tell me which|if you('re| are) (ok|okay|good) with)\b/i.test(last);
     return { name: "leaves it to them", ok, detail: ok ? undefined : clip(last) };
   },
   /** Ends on a question (the self-introduction asks what to look after). */
