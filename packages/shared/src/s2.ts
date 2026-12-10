@@ -77,6 +77,13 @@ export class S2Error extends Error {
 
 const enc = encodeURIComponent;
 
+/**
+ * Methods a repeat cannot change the outcome of. Only these are sent again when fetch throws, which it does when no answer came back:
+ * a pooled connection s2 had closed (workerd: "Network connection lost."), a reset, DNS. An append is not one: it could land twice.
+ */
+const IDEMPOTENT = new Set(["GET", "HEAD", "PUT", "DELETE"]);
+const NETWORK_ATTEMPTS = 3;
+
 export class S2 {
   readonly cfg: S2Config;
   constructor(cfg: S2Config) {
@@ -103,8 +110,7 @@ export class S2 {
     return `${this.basinUrl}/streams/${enc(stream)}/records`;
   }
 
-  async request<T>(url: string, init: RequestInit = {}): Promise<T> {
-    const f = this.cfg.fetch ?? fetch;
+  async request<T>(url: string, init: RequestInit = {}, opts: { idempotent?: boolean } = {}): Promise<T> {
     let signal = init.signal;
     if (this.cfg.requestTimeoutMs !== undefined) {
       const waitMs = (Number(new URL(url).searchParams.get("wait")) || 0) * 1000;
@@ -118,11 +124,7 @@ export class S2 {
       ...(this.cfg.encryptionKey && url.startsWith(this.basinUrl) ? { "s2-encryption-key": this.cfg.encryptionKey } : {}),
     });
     new Headers(init.headers).forEach((value, name) => headers.set(name, value));
-    const res = await f(url, {
-      ...init,
-      signal,
-      headers,
-    });
+    const res = await this.send(url, { ...init, signal, headers }, opts.idempotent);
     const text = await res.text();
     let body: any = undefined;
     try {
@@ -136,6 +138,20 @@ export class S2 {
       throw new S2Error(res.status, code, `s2 ${init.method ?? "GET"} ${new URL(url).pathname}: ${res.status} ${code} ${message}`.trim(), body);
     }
     return body as T;
+  }
+
+  /** fetch, sent again (up to NETWORK_ATTEMPTS) when it throws on an idempotent request that was not aborted. */
+  private async send(url: string, init: RequestInit, idempotent = IDEMPOTENT.has((init.method ?? "GET").toUpperCase())): Promise<Response> {
+    const f = this.cfg.fetch ?? fetch;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await f(url, init);
+      } catch (e) {
+        if (!idempotent || init.signal?.aborted || attempt >= NETWORK_ATTEMPTS) throw e;
+        console.warn(`s2: ${init.method ?? "GET"} ${new URL(url).pathname} got no answer (${e instanceof Error ? e.message : String(e)}), sending it again`);
+        await new Promise((r) => setTimeout(r, 100 * attempt));
+      }
+    }
   }
 
   // --- access tokens (account endpoint) ---
@@ -252,6 +268,9 @@ export class S2 {
   /** Sets the stream's fencing token (a `fence` command record; needs the `fence` op). Later appends carrying another token get 412. */
   fence(stream: string, token: string, cond: { fencingToken?: string } = {}) {
     if (byteLength(token) > 36) throw new Error("s2 fencing tokens are at most 36 bytes");
-    return this.append(stream, [{ headers: [["", "fence"]], body: token }], cond);
+    const body: Record<string, unknown> = { records: [{ headers: [["", "fence"]], body: token }] };
+    if (cond.fencingToken !== undefined) body.fencing_token = cond.fencingToken;
+    // Setting the same token twice changes nothing; with a condition, a repeat after the first landed would get 412.
+    return this.request<AppendAck>(this.recordsUrl(stream), { method: "POST", body: JSON.stringify(body) }, { idempotent: cond.fencingToken === undefined });
   }
 }
