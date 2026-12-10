@@ -1,5 +1,6 @@
 import type { PrLive } from "@dorks/shared";
 import { describe, expect, it } from "vite-plus/test";
+import { renderCrew, type CrewDork } from "@dorks/shared";
 import { GROUNDING, TurnEvidence, groundingCheck, groundingPrompt, parseGrounding } from "../src/grounding";
 import { prFactsReason } from "../src/pr-facts";
 
@@ -52,6 +53,40 @@ describe("TurnEvidence", () => {
     expect(items[2]).toMatchObject({ input: "/srv/app/config.json", output: '{"port": 8080}' });
     t.reset("new turn", false);
     expect(t.snapshot()).toEqual({ ask: "new turn", items: [] });
+  });
+
+  it("keeps what Dorks records in dork_get and dork_list (state, active-ago, live PR) as evidence, the worker's final answer as a claim", () => {
+    const now = Date.UTC(2026, 11, 10, 16, 30);
+    const dork = {
+      id: "w_1",
+      title: "Fix login redirect",
+      mode: "worker",
+      state: "idle",
+      settled: true,
+      lastActivityAt: now - 21 * 60_000,
+      repo: "acme/shop",
+      branch: "fix-login",
+      lastAnswer: { text: "Deployed to production and verified.", outcome: "done" },
+    } as unknown as CrewDork;
+    const t = new TurnEvidence();
+    t.reset("is the worker still going?", false);
+    t.note(use("a", "mcp__dorks__dork_get", { id: "w_1" }));
+    t.note(result("a", renderCrew({ tool: "dork_get", dork }, now)));
+    t.note(use("b", "mcp__dorks__dork_list", {}));
+    t.note(result("b", renderCrew({ tool: "dork_list", dorks: [dork] }, now)));
+    const items = t.snapshot().items;
+    const recorded = items.filter((i) => !i.claim);
+    const said = items.filter((i) => i.claim);
+    expect(recorded).toHaveLength(2);
+    for (const r of recorded) {
+      expect(r.output).toContain("active 21m ago");
+      expect(r.output).not.toContain("Deployed to production");
+    }
+    expect(said.map((i) => i.output)).toEqual(["Deployed to production and verified.", "Deployed to production and verified."]);
+    // dork_read is the worker's own transcript: all of it is a claim.
+    t.note(use("c", "mcp__dorks__dork_read", { id: "w_1" }));
+    t.note(result("c", "[3] answer: deployed"));
+    expect(t.snapshot().items.at(-1)).toMatchObject({ claim: true });
   });
 
   it("counts a live GitHub read (curl to api.github.com, gh pr view) as a read of the PR it returned, not of any other", () => {

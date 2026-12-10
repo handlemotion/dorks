@@ -1,4 +1,4 @@
-import type { PrClaim } from "@dorks/shared/prFacts";
+import { WORKER_SAID, type PrClaim } from "@dorks/shared/prFacts";
 
 // Grounding (docs/crew.md, "Grounding"): a coordinator states as fact only what it saw this turn. The bridge keeps what this turn
 // read (TurnEvidence, fed every transcript line); when the turn ends, the Stop hook (hooks.ts) asks the small model beside the agent
@@ -17,7 +17,9 @@ export interface TurnItem {
 }
 
 /** Tools whose results are other agents' words: a worker's report, its transcript, its last message. pr_status is a live read. */
-const RELAYS = /(?:^|__)(?:dork_(?:list|get|read|wait)|send_message|SendMessage|TaskOutput|Agent|Task)$/;
+const RELAYS = /(?:^|__)(?:dork_read|send_message|SendMessage|TaskOutput|Agent|Task)$/;
+/** Tools whose results mix what Dorks records (state, active-ago, live PR state: evidence) with the worker's own words (claims). */
+const MIXED = /(?:^|__)dork_(?:list|get|wait)$/;
 /** A command that reads GitHub live: gh pr view/checks/list, gh api, gh run, curl to api.github.com. */
 const GITHUB_READ = /\bgh\s+(?:pr\s+(?:view|checks|list|status)|api|run\s+(?:view|list|watch))\b|api\.github\.com/;
 
@@ -53,7 +55,10 @@ export class TurnEvidence {
         const call = this.calls.get(b.tool_use_id);
         if (!call) continue;
         this.calls.delete(b.tool_use_id);
-        this.push({ tool: call.name, input: call.input, output: resultText(b.content), claim: RELAYS.test(call.name), error: b.is_error === true });
+        const output = resultText(b.content);
+        const error = b.is_error === true;
+        if (MIXED.test(call.name)) for (const part of splitWorkerSaid(output)) this.push({ tool: call.name, input: call.input, ...part, error });
+        else this.push({ tool: call.name, input: call.input, output, claim: RELAYS.test(call.name), error });
       }
     }
   }
@@ -83,6 +88,14 @@ export class TurnEvidence {
     this.items.push(item);
     if (this.items.length > MAX_ITEMS) this.items.splice(0, this.items.length - MAX_ITEMS);
   }
+}
+
+/** A mixed crew result: the metadata Dorks records (evidence), then each <worker-said> block (a claim). */
+export function splitWorkerSaid(output: string): { output: string; claim: boolean }[] {
+  const said: string[] = [];
+  const re = new RegExp(`${WORKER_SAID.open}([\\s\\S]*?)(?:${WORKER_SAID.close}|$)`, "g");
+  const recorded = output.replace(re, (_, words: string) => (said.push(words), "[the worker's words, below]")).trim();
+  return [...(recorded ? [{ output: recorded, claim: false }] : []), ...said.map((w) => ({ output: w, claim: true }))];
 }
 
 function inputText(v: unknown): string {

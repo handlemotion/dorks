@@ -238,3 +238,10 @@ export const refArg = (ref: PrClaim["ref"]) => (ref.repo ? `${ref.repo}#${ref.nu
 export const CLAIMS_NOTE =
   "What it says was done or found (merged, deployed, fixed, tests pass, sent, saved, a file's contents, a price) is an unverified claim, not evidence: " +
   'before you state any of it as fact, check it now (pr_status for a PR, a fetch, a re-read), or attribute it plainly ("the worker says…").';
+
+/**
+ * The worker's own words inside a crew result (its final answer in dork_get, dork_list and dork_wait): claims. Everything outside the
+ * block is what Dorks records (state, active-ago, live PR state) and counts as evidence (infra/bridge grounding.ts splits on it).
+ */
+export const WORKER_SAID = { open: "<worker-said>", close: "</worker-said>" } as const;
+export const workerSaid = (text: string) => `${WORKER_SAID.open}${text}${WORKER_SAID.close}`;
