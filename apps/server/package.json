@@ -1,7 +1,7 @@
 {
   "name": "@dorks/server",
   "private": true,
-  "description": "The Mac app's companion: Dorks Cloud sign-in, this computer's relay link, local access for cloud sessions and local sessions' boxes.",
+  "description": "The Mac app's companion: Dorks Cloud sign-in, this computer's relay link, local access for cloud workers and local workers' boxes.",
   "type": "module",
   "scripts": {
     "dev": "bun run src/main.ts",

@@ -34,12 +34,12 @@ const MACHINE_SETUP_DESCRIPTION =
 const MACHINE_SETUP = `# Machine setup
 
 This box starts from a build: a saved image with tools installed, repositories cloned, variables set and services prebuilt, shared by
-every session that starts on it. When you notice something wrong or missing in it while you work, propose a fix so the next session
+every worker that starts on it. When you notice something wrong or missing in it while you work, propose a fix so the next worker
 does not hit it too. The owner approves every change; nothing changes until they do.
 
 ## When to propose a change
 
-- You had to install a tool, CLI, runtime or system package to do your task, and other sessions in this repository would need it too.
+- You had to install a tool, CLI, runtime or system package to do your task, and other workers in this repository would need it too.
 - The build's setup script, or a repository's setup, is broken or out of date: it fails, a lockfile or toolchain version moved, a
   step the repository's docs (README, CONTRIBUTING, AGENTS.md) list is missing.
 - A dev server or backing service you needed to test is not in the build's services, or its command, directory or port is wrong.
@@ -69,12 +69,12 @@ work clearly cannot run on this one. When in doubt, mention it in your final ans
 7. Say in your final answer, in one line, that you proposed a change to the machine and why.
 
 On the base machine (\`machine_get\` says so), \`machine_draft\` with a \`name\` proposes a new build for this repository. Do that only when
-the repository needs real setup (a toolchain, installs, services) that every session would otherwise repeat.
+the repository needs real setup (a toolchain, installs, services) that every worker would otherwise repeat.
 
 ## Rules
 
 - Never put a secret value in a draft, a script or a note, and never print one. Name the variable and say why; the owner fills it in.
-- One draft per session. Editing a submitted draft withdraws it from the owner; fix it with machine_draft and submit again.
+- One draft per worker. Editing a submitted draft withdraws it from the owner; fix it with machine_draft and submit again.
 - \`machine_run\` with \`kind: "image"\` only rebuilds a spec the owner already approved (for example after the base image was updated); to
   change the build, submit a draft.
 `;

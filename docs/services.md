@@ -29,7 +29,7 @@ From the Boat docs ([snapshots](https://docs.boat.dev/snapshots), [long-running 
 
 So there is no way to snapshot a running dev server. What can be prebuilt is everything up to the process: dependencies, compiled
 output, bundler caches (Vite's `node_modules/.vite`, Next.js' `.next/cache`), pulled images, migrated databases on disk. A
-service's start in a session is then a warm start.
+service's start in a worker is then a warm start.
 
 ## Services
 
@@ -42,9 +42,9 @@ Verification on the build's page and reviews proposals on the draft review.
 through `service-check`: started in its own process group from its directory, waited on until its port listens (`ss`, any address)
 or, without a port, until it has run for 5 s; its first page is requested (`curl localhost:<port>/`, which is when dev servers
 compile), then the whole group is stopped. Up to 300 s per service. A service that exits or never listens fails the run with its last
-30 lines of output, so a broken dev server is caught at build time, not in a session.
+30 lines of output, so a broken dev server is caught at build time, not in a worker.
 
-**In a session** (`infra/bridge/src/services.ts`): `configure` carries the build's services. The `service_*` MCP tools reach the bridge's
+**In a worker** (`infra/bridge/src/services.ts`): `configure` carries the build's services. The `service_*` MCP tools reach the bridge's
 `service` RPC:
 
 | Tool | What it does |
@@ -66,13 +66,13 @@ preview (a port already shown keeps its URL), and the tool returns the URL for t
 
 ## Live verification (the live-test gate)
 
-Part of the Stop hook and the PR gate ([autonomy](autonomy.md)). Claude and Codex sessions; not for a crew coordinator. Nothing in it
+Part of the Stop hook and the PR gate ([autonomy](autonomy.md)). Claude and Codex workers; not for a crew coordinator. Nothing in it
 is judged from what the agent did or said.
 
 - **What changed** is read from git (`verify.ts`). Each checkout's working tree, tracked and untracked files but never ignored ones, is
   hashed into a git tree id through a copy of its index (`git add -A` and `git write-tree` under `GIT_INDEX_FILE`; the real index and
   its lock are never touched). An edit tool, a script, a rebase or Codex all show up the same way. The change is the diff from the
-  last tree that passed in that checkout, else from the tree the session started on (`live-checks.json` in the state dir keeps both
+  last tree that passed in that checkout, else from the tree the worker started on (`live-checks.json` in the state dir keeps both
   across a pause).
 - **What ran** is recorded. A service with a port starts on an internal port behind a recording proxy that owns its own port
   (`record-proxy.ts`). The internal port goes in as `PORT` and in place of the service's own port where its command names it
@@ -85,13 +85,13 @@ is judged from what the agent did or said.
   since the last tree that passed, so a request alone never passes a visual change. Health checks (`/health`, `/healthz`,
   `/ready`, `/livez`, `/ping`) do not count. A server started by hand is not recorded, which is why the agent is told to use
   `service_start`.
-- **How much testing** is the one thing a small model decides. Beside the agent and outside its session (Claude: `claude -p --model
+- **How much testing** is the one thing a small model decides. Beside the agent and outside its worker (Claude: `claude -p --model
   haiku`; Codex: the lightest model the ChatGPT plan lists), it reads the diff stat and a trimmed diff and answers `none` (docs,
   comments, tests only, CI and lint configuration), `local` (anything that changes what runs) or `prod_like` (migrations and queries
   over real data, infrastructure and deploy configuration, bindings, caching, real auth providers, hot paths), with one sentence of
   what to exercise, and `visual`: whether a screenshot can demonstrate a change to the running app’s presentation. Runtime behavior
   that a screenshot cannot demonstrate, such as bridge event delivery, needs direct exercise. When the diff also changes presentation,
-  it needs a screenshot of those exact trees. No usable answer means `local`. A session with no production-like environment tests a `prod_like` change
+  it needs a screenshot of those exact trees. No usable answer means `local`. A worker with no production-like environment tests a `prod_like` change
   locally, and the agent is told that is the strongest test available. Verdicts are cached per state of the trees.
 - **The block.** At Stop, a changed tree that did not run, or a visual one with no screenshot, is sent back with the judge's sentence
   and what is missing, once per state of the trees and what it lacks (and never the continuation, `stop_hook_active`). A turn that
@@ -113,24 +113,24 @@ untested and one page load through 3000 passed it.
 
 Production is the build's, not the team's: two builds are two apps with two productions. Each build's page (Verification ›
 Production database) holds its production (a read-only URL, or a Neon project with the team's own Neon), its masked copy's state and
-its masking rules; its sessions branch from that copy, under the variable the build's Verification names. Settings › Verification only
+its masking rules; its workers branch from that copy, under the variable the build's Verification names. Settings › Verification only
 says where the copies are kept and holds the team-wide actions (the nightly refresh, deleting every copy, the allowance).
 
 Production is any Postgres (Neon, Supabase, RDS, PlanetScale Postgres; not MySQL yet). By default Dorks hosts the copies; a team can
-keep them in its own Neon account instead (Neon is what branches a copy per session in seconds). Settings › Verification lists the
+keep them in its own Neon account instead (Neon is what branches a copy per worker in seconds). Settings › Verification lists the
 same facts, and the setup agent tells the owner before they paste anything (`infra/bridge/skills/prod-like-data`). Each is enforced in
 dorks-cloud `src/prodlike/`:
 
-- **Only read.** The owner gives a read-only user's URL once per build, on the build's page or in the setup session's secure form
+- **Only read.** The owner gives a read-only user's URL once per build, on the build's page or in the setup worker's secure form
   (platform custody, which records the build it asks for): stored sealed under the org's key for that build, never sent to the
   bridge or any agent. The foreign server holding it is dropped after every build (`build.ts` `detachSource`).
 - **Masked as it is copied.** A URL source is read through `postgres_fdw` with the masks inside the `SELECT`, so real values never
-  land. A Neon project source (own Neon only) is masked in place on a branch, then vacuumed, before any session branches from it.
+  land. A Neon project source (own Neon only) is masked in place on a branch, then vacuumed, before any worker branches from it.
 - **Fail closed.** An unreviewed personal column stops the build; afterwards every masked value must be one its mask wrote and no kept
-  text or JSON may hold an email. Any failure deletes the branch and sessions keep the copy they had.
+  text or JSON may hold an email. Any failure deletes the branch and workers keep the copy they had.
 - **Isolated.** Hosted: one Neon project per org in Dorks' Neon organization, in the region the owner picks, shared with no other org;
   each build's masked copy is a branch of its own in it.
-  Each session gets its own branch and a login that works on that branch only, deleted with the session.
+  Each worker gets its own branch and a login that works on that branch only, deleted with the worker.
 - **Deleted when it stops.** Removing a build's production (or deleting the build) deletes its copy; deleting every copy (Settings,
   or Disconnect) deletes the project or the branches Dorks made; an org that leaves Teams loses its hosted project on the next cron pass.
 

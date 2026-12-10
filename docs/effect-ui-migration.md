@@ -38,7 +38,7 @@ Then in parallel:
 | Phone (QR as SVG, countdown Subscription) | `components/settings/PhonePage.tsx`, `effect/settings/PhonePage.ts` |
 | AI accounts, GitHub | `components/settings/PersonalPages.tsx` (except Appearance), `AntigravitySignIn.tsx`, `effect/settings/PersonalPages.ts` |
 | Cloud account, Organization, Move to cloud | `settings/CloudPage.tsx`, `TeamPage.tsx`, `MoveToCloud.tsx`, `effect/settings/{Cloud,Team}*.ts` |
-| Server pages (Boat, snapshot, sessions, variables, Sentry, setup) | `settings/OrganizationPages.tsx`, `effect/settings/OrganizationPages.ts` |
+| Server pages (Boat, snapshot, workers, variables, Sentry, setup) | `settings/OrganizationPages.tsx`, `effect/settings/OrganizationPages.ts` |
 
 ### Phase 2: data in Effect, settings as one Effect UI subtree
 

@@ -13,7 +13,7 @@ The bridge forwards the call as the op `feedback`. It also serves the **`send-fe
 
 ## The report
 
-The [shared tool schema](../packages/shared/src/feedback.ts) defines the report. Feedback goes to a public issue. Its authoring context can name the provider, model and mode, while the repository the session works in may be private.
+The [shared tool schema](../packages/shared/src/feedback.ts) defines the report. Feedback goes to a public issue. Its authoring context can name the provider, model and mode, while the repository the worker works in may be private.
 
 ## Rules the Worker enforces
 

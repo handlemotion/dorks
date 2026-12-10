@@ -178,7 +178,7 @@ function Group({ label, local, open, onToggle, onAdd }: { label: string; local?:
         <Icon icon={ChevronRight} size={12} color={c.muted} style={open && s.turned} />
       </Pressable>
       {onAdd && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`New session in ${label}`} onPress={onAdd} hitSlop={6} style={({ pressed }) => [s.add, pressed && { backgroundColor: c.selected }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`New worker in ${label}`} onPress={onAdd} hitSlop={6} style={({ pressed }) => [s.add, pressed && { backgroundColor: c.selected }]}>
           <Icon icon={Plus} size={14} color={c.muted} />
         </Pressable>
       )}
@@ -191,11 +191,11 @@ const ChatRow = memo(function ChatRow({ chat, openChat }: { chat: Dork; openChat
   const { actions } = useDorksClient();
   const state = dorkIconState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
   return (
-    <SwipeToArchive label={chat.title || "New session"} onArchive={() => void actions.archiveDork(chat.id, true)}>
+    <SwipeToArchive label={chat.title || "New worker"} onArchive={() => void actions.archiveDork(chat.id, true)}>
       <Pressable accessibilityRole="button" onPress={() => openChat(chat.id)} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
         <View style={s.icon}>{chat.icon ? <Text style={s.emoji}>{chat.icon}</Text> : <DorkIcon state={state} size={15} />}</View>
         <Text numberOfLines={1} style={[s.label, { color: c.text }]}>
-          {chat.title || "New session"}
+          {chat.title || "New worker"}
         </Text>
         <PrBadge chat={chat} />
       </Pressable>

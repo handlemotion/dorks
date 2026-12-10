@@ -69,7 +69,7 @@ export const PAGES: SettingsPageDef[] = [
   { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} /> },
   // The team's and your own logins, keys and cards (docs/vault.md): on Dorks Cloud's Worker, like the sessions that use them.
   { id: 'vault', title: 'Vault', icon: <VaultIcon />, group: 'workspace', body: () => <VaultPage />, where: ['cloud'] },
-  { id: 'sessions', title: 'Sessions', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
+  { id: 'sessions', title: 'Workers', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
   // What the machine every session runs on holds: shared variables and the base snapshot.
   { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },
   // Local access is this computer's: the companion the app runs with answers it, whatever org the app shows.

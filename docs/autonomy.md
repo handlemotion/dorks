@@ -32,7 +32,7 @@ before the newest uncommitted change in the repository. At the end of a turn, th
 final answer shows an image (`dorks-image:<id>`) shared before the newest change made in that turn, asking for new screenshots.
 Images this bridge did not share are left alone. A turn that made a change the judge called visual and whose answer shows no image
 taken since that change is sent back once to show one: the user reviews visual work by looking at it. The same turn is sent back when
-its answer links none of the running previews the session opened in the user's Artifacts (`preview_show`, a UI service, or a
+its answer links none of the running previews the worker opened in the user's Artifacts (`preview_show`, a UI service, or a
 `screenshot_share` page, below): the user also clicks through visual work, and the preview URL is how they reach it.
 
 ## Stacks
@@ -45,7 +45,7 @@ PRs that depend on each other, or that touch the same lines, go in one GitHub st
 
 ## Why the bridge is the channel
 
-Claude Code's native push-into-session feature, Channels, can't be used: it is a research preview behind an allowlist, and its development flag is ignored in `-p` / SDK mode, which is how `dorks-bridge` runs Claude. We don't need it: the bridge owns Claude's stdin (`--input-format stream-json`), and the Worker already turns commands (its outbox, appended to the session's s2 `commands` stream) into user turns and wakes a sleeping box to deliver them. A notification is one more command kind (`notify`) on that path.
+Claude Code's native push-into-session feature, Channels, can't be used: it is a research preview behind an allowlist, and its development flag is ignored in `-p` / SDK mode, which is how `dorks-bridge` runs Claude. We don't need it: the bridge owns Claude's stdin (`--input-format stream-json`), and the Worker already turns commands (its outbox, appended to the worker's s2 `commands` stream) into user turns and wakes a sleeping box to deliver them. A notification is one more command kind (`notify`) on that path.
 
 Hooks do the parts only something inside Claude Code can do:
 
@@ -66,11 +66,11 @@ box: gh shim / dorks CLI / hooks ──unix socket──▶ dorks-bridge ──s
 
 ### Shared (`packages/shared`)
 
-[Shared autonomy types](../packages/shared/src/autonomy.ts) define PR refs, subscription views and notification kinds. [Lifecycle](../packages/core/src/machine.ts) keeps pending messages ahead of notifications. An unacknowledged notification prevents the session from going idle or sleeping under it. A provider can also start a turn when a background task completes, so its running-state event must reach the Worker.
+[Shared autonomy types](../packages/shared/src/autonomy.ts) define PR refs, subscription views and notification kinds. [Lifecycle](../packages/core/src/machine.ts) keeps pending messages ahead of notifications. An unacknowledged notification prevents the worker from going idle or sleeping under it. A provider can also start a turn when a background task completes, so its running-state event must reach the Worker.
 
 ### The Worker (dorks-cloud)
 
-[The PR runtime](../apps/cloud/src/runtime/github.ts) persists subscriptions and sends notifications. Webhook delivery IDs identify notifications so a retry does not wake the session twice. [GitHub reads](../apps/cloud/src/runtime/pullRequest.ts) supply state the webhook lacks. A default-branch merge ends PR following and starts [ship tracking](shipping.md).
+[The PR runtime](../apps/cloud/src/runtime/github.ts) persists subscriptions and sends notifications. Webhook delivery IDs identify notifications so a retry does not wake the worker twice. [GitHub reads](../apps/cloud/src/runtime/pullRequest.ts) supply state the webhook lacks. A default-branch merge ends PR following and starts [ship tracking](shipping.md).
 
 ### One chat per PR
 
@@ -82,8 +82,8 @@ Bridge-facing operations (rpc to the Worker, see [architecture](architecture.md)
 |---|---|
 | `subscribe_pr { repo, number, source: "auto" \| "agent" }` | Idempotent. |
 | `unsubscribe_pr { repo, number }` | Removes the subscription. |
-| `subscriptions` | The session's subscriptions as `subscriptionView`s, read by the bridge when it connects and after each change it makes. |
-| `configure` / `gh_token` | Return the session's GitHub token ([GitHub](github.md)). |
+| `subscriptions` | The worker's subscriptions as `subscriptionView`s, read by the bridge when it connects and after each change it makes. |
+| `configure` / `gh_token` | Return the worker's GitHub token ([GitHub](github.md)). |
 
 UI operations: `GET/POST/DELETE /api/dorks/:id/subscriptions` (dorks-cloud `src/runtime/appRoutes.ts`).
 
@@ -110,7 +110,7 @@ The notification text: one `<dorks-event>` envelope per notification, one sectio
 
 | Hook | Behaviour |
 |---|---|
-| `Stop` | Two gates, one block. **Verify** (Claude and Codex, [services](services.md)): when the turn changed code, a small model (Haiku, or the lightest model the ChatGPT plan lists, on an ephemeral Codex thread) judges whether it was exercised against the running software; if not, the reason says what to start (the build's services) and exercise. **Ship**: scans the repos under the workdir with local git reads. If a working tree has uncommitted changes (ignored files aside), a branch has commits its remote counterpart doesn't, or has commits beyond the default branch and was never pushed, or was pushed and has no PR (cached subscriptions first, then `gh pr list --head`; any PR state counts; unknown never blocks), it blocks with a reason. The reason tells the agent it is authorized to ship without asking, then to validate locally (tests, typecheck, lint for what changed, using the repo's scripts), commit, push, and open a PR with `gh pr create`; it may skip only work the user said not to PR, or scratch output. Otherwise it allows the stop. It cannot loop: `stop_hook_active` always allows, a condition is raised once per session (persisted, forgotten when it clears), and a turn answering a `ready` notification is not gated. |
+| `Stop` | Two gates, one block. **Verify** (Claude and Codex, [services](services.md)): when the turn changed code, a small model (Haiku, or the lightest model the ChatGPT plan lists, on an ephemeral Codex thread) judges whether it was exercised against the running software; if not, the reason says what to start (the build's services) and exercise. **Ship**: scans the repos under the workdir with local git reads. If a working tree has uncommitted changes (ignored files aside), a branch has commits its remote counterpart doesn't, or has commits beyond the default branch and was never pushed, or was pushed and has no PR (cached subscriptions first, then `gh pr list --head`; any PR state counts; unknown never blocks), it blocks with a reason. The reason tells the agent it is authorized to ship without asking, then to validate locally (tests, typecheck, lint for what changed, using the repo's scripts), commit, push, and open a PR with `gh pr create`; it may skip only work the user said not to PR, or scratch output. Otherwise it allows the stop. It cannot loop: `stop_hook_active` always allows, a condition is raised once per worker (persisted, forgotten when it clears), and a turn answering a `ready` notification is not gated. |
 | `PreToolUse` (Bash) | Besides filling in secure inputs, the **push guard** (`push-guard.ts`): a `git push` (through `cd`, `git -C`, `bash -c`, any refspec form) whose branch's latest PR is merged or closed is denied with "PR #N (url) was already merged at <time>; this push to <branch> would not reach <base>. Create a branch from origin/<base>, cherry-pick your commit, and open a new PR." It asks `gh pr list --head <branch> --state all` (fork PRs and the default branch left out, answers cached 10 s, at most 5 s), and lets a branch that only reuses an old PR's name through (the PR's head is not in what is pushed). When something earlier in the same command may switch branches (`git switch -c`, `checkout`, `branch -m`, a script it cannot read), HEAD is not trusted: only a push naming its destination branch is checked, so `git switch -c followup && git push -u origin HEAD` goes through. It fails open: GitHub unreachable lets the push run, with a warning in `additionalContext`. |
 | `PostToolUse` (Bash) | Detects `gh pr create` / `gh stack submit` URLs in the tool result (a backup for the shim; idempotent) and `gh pr close` results, then subscribes (`auto`) or unsubscribes. A `gh pr merge` keeps its subscription so the merge is recorded and the ship followed. When the command inspected a PR the chat does not follow, adds a one-time reminder that it may subscribe. |
 | `SessionStart` (`startup`, `resume`, `compact`) | Adds `additionalContext` listing the subscribed PRs (`repo#n`, title, CI, review, mergeable, attempts n/2, stalled), a reminder of how autonomy works, the ask to test every change against running software, and the build's services. |

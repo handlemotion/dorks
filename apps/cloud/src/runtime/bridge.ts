@@ -67,7 +67,7 @@ const renv = (c: Context<BridgeEnv>) => c.env as RuntimeEnv;
 const bridgeAuth = createMiddleware<BridgeEnv>(async (c, next) => {
   const env = renv(c);
   const id = c.req.param("id")!;
-  const forbidden = () => fail(403, "forbidden", "Not this session's bridge");
+  const forbidden = () => fail(403, "forbidden", "Not this worker's bridge");
   if (!env.BRIDGE_SECRET_KEY) return fail(503, "not_configured", "BRIDGE_SECRET_KEY is not set");
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return forbidden();
   const body = await c.req.text();
@@ -121,7 +121,7 @@ bridgeRoutes.post("/v1/bridge/:id/connect", bridgeAuth, async (c) => {
   const rt = realtimeFromEnv(renv(c));
   if (!rt) return fail(503, "not_configured", "Realtime (s2) is not configured");
   const s = c.get("session");
-  if (asleep(s)) return fail(409, "sleeping", "This session is asleep");
+  if (asleep(s)) return fail(409, "sleeping", "This worker is asleep");
   try {
     // The box's first contact (stall.ts tells "never reached us" from "connected, never ready" with it); a reconnect keeps the first.
     // Written beside the s2 calls, not after them: the bridge has reached us either way.
@@ -233,7 +233,7 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
           .bind(s.id)
           .run();
       const r = await dispatch(env, s.id, { t: INPUTS[f.t] } as Input, patch);
-      if (!r) return fail(403, "forbidden", "This session was deleted"); // dispatch publishes its own feed invalidation
+      if (!r) return fail(403, "forbidden", "This worker was deleted"); // dispatch publishes its own feed invalidation
       // A nerd's worker reports each finished turn to it (src/runtime/crew.ts); its transcript is durable before this frame.
       if (f.t === "turn_idle") reportTurnLater(env, s.id);
     }
@@ -505,8 +505,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
 /** `codex_token`: only a Codex session's bridge, while it may be configured; refreshed unless another box just did. */
 async function codexTokenOp(env: RuntimeEnv, s: SessionRow) {
   const row = await env.DB.prepare("select provider, account_user_id from runtime_sessions where id = ?").bind(s.id).first<{ provider: string; account_user_id: string | null }>();
-  if (row?.provider !== "codex") throw new CodexError(403, "forbidden", "Not a Codex session");
-  if (!CONFIGURABLE.has(s.state) || s.archived) throw new CodexError(409, "sleeping", "This session is asleep");
+  if (row?.provider !== "codex") throw new CodexError(403, "forbidden", "Not a Codex worker");
+  if (!CONFIGURABLE.has(s.state) || s.archived) throw new CodexError(409, "sleeping", "This worker is asleep");
   const from = await credentialOrg(env, s.org_id, row.account_user_id, "codex");
   const auth = from ? await codexAuth(env, from, { force: true }) : null;
   if (!auth) throw new CodexError(409, "not_configured", "The team has not connected Codex (sign in with ChatGPT in Settings)");

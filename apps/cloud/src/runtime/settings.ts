@@ -183,7 +183,7 @@ const P = "/v1/orgs/:orgId/api/settings";
 settingsApi.get(P, session, member, async (c) => {
   const [settings, macId] = await Promise.all([cloudSettings(renv(c), org(c), c.get("userId")), connectedMac(renv(c), c.get("userId"))]);
   // Local sessions (src/runtime/macBox.ts) run on the reader's own Mac, so whether they can start is the reader's, not the org's.
-  return c.json({ ...settings, local: macId ? { available: true } : { available: false, reason: "Open the Dorks app on your Mac, signed in, to run sessions there." } });
+  return c.json({ ...settings, local: macId ? { available: true } : { available: false, reason: "Open the Dorks app on your Mac, signed in, to run workers there." } });
 });
 settingsApi.put(P, session, member, async (c) => {
   if (!can(c.get("role"), { server: ["manage"] })) return fail(403, "forbidden", "Only an owner or admin of this team can change its settings");

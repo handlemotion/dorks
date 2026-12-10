@@ -78,11 +78,11 @@ export function SessionsPage() {
 
   return (
     <>
-      <PageHeader title="Sessions" actions={<SessionOwnerFilter owners={owners} scope={scope} setScope={setScope} />} />
+      <PageHeader title="Workers" actions={<SessionOwnerFilter owners={owners} scope={scope} setScope={setScope} />} />
       <div ref={scroller} data-scroll-restoration-id="sessions" className="@container flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
         {groups === undefined ? (
           <p role="status" className="px-2.5 py-2 text-sm text-muted-foreground">
-            Loading sessions…
+            Loading workers…
           </p>
         ) : groups.size === 0 && !archiveLink ? (
           <NoSessions scope={scope} clearScope={() => setScope('')} />
@@ -94,7 +94,7 @@ export function SessionsPage() {
               <SessionGroupSection key={id} id={id} anchor={id === ARCHIVED ? ARCHIVED : undefined} label={label} count={rows.length} open={!closed.has(id)} onOpenChange={(open) => toggle(id, open)}>
                 {rows.length === 0 ? (
                   <li>
-                    <EmptyState figure="drawer" title={scope ? `No archived sessions from ${scope}` : 'No archived sessions'} />
+                    <EmptyState figure="drawer" title={scope ? `No archived workers from ${scope}` : 'No archived workers'} />
                   </li>
                 ) : (
                   rows.map((dork) => <SessionRow key={dork.id} dork={dork} />)
@@ -110,14 +110,14 @@ export function SessionsPage() {
 
 function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => void }) {
   return (
-    <SettingsEmptyState figure="drawer" title={scope ? `No sessions from ${scope}` : 'No sessions yet'}>
+    <SettingsEmptyState figure="drawer" title={scope ? `No workers from ${scope}` : 'No workers yet'}>
       {scope ? (
         <Button size="sm" variant="outline" onClick={clearScope}>
           Show all owners
         </Button>
       ) : (
         <Link to="/dorks" search={{}} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          Start a session
+          Start a worker
         </Link>
       )}
     </SettingsEmptyState>

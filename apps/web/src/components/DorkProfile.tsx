@@ -34,7 +34,7 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-(--details-edge) pt-4 pb-6" data-testid="dork-profile">
-      <ProfileSection title="Sessions">
+      <ProfileSection title="Workers">
         {sorted.length ? (
           sorted.map((s) => (
             <button key={s.id} type="button" onClick={() => onOpenSession(s.id)} className={`${ROW} text-left outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.05]`}>

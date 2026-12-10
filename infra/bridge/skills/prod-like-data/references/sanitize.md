@@ -5,7 +5,7 @@ For an export, a dump, a CSV or a JSON fixture someone hands you. Run every step
 ## 1. Where it lives
 
 Move it out of the repository first (`mv export.csv /tmp/`). `git status` must not list it. `.gitignore` is not enough: an agent's
-`git add -A` or a later session can still pick it up.
+`git add -A` or a later worker can still pick it up.
 
 ## 2. Columns by name
 

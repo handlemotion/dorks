@@ -6,14 +6,14 @@ imported unchanged by the Worker; `apps/web/src/routes/_conn/settings/automation
 (the trigger editor and templates). Wire types: `packages/shared/src/automations.ts`.
 
 An **automation** is instructions an agent runs on its own: on a schedule, when something happens in a repository, or when Sentry sees
-trouble (a new error, an error storm, a failing uptime or cron monitor). Every run starts an ordinary session with the instructions,
-then a short note on what started it, unless the automation is a [standing job](#standing-jobs), which wakes an existing dork instead. Nothing about the session is special: it shows in the sidebar, sleeps, wakes, opens pull
+trouble (a new error, an error storm, a failing uptime or cron monitor). Every run starts an ordinary worker with the instructions,
+then a short note on what started it, unless the automation is a [standing job](#standing-jobs), which wakes an existing dork instead. Nothing about the worker is special: it shows in the sidebar, sleeps, wakes, opens pull
 requests and is archived like any other. Automations run on the Worker, per org, and need a paid plan (Dorks Teams or Dorks Cloud):
 on another plan the API answers `plan_required` and no run starts.
 
 ## Triggers
 
-An automation has one to ten triggers; any of them starts a run. Each names the repository the session starts in.
+An automation has one to ten triggers; any of them starts a run. Each names the repository the worker starts in.
 
 Trigger fields and defaults live in the [shared schemas](../packages/shared/src/automations.ts). Repository and
 Sentry payloads are untrusted context for the agent.
@@ -61,7 +61,7 @@ The minute cron (`sentryWatchTick`) reads each project and environment an active
 
 The first read of each list is its baseline: nothing that happened before an automation watched it starts a run. For an event that
 will start a run, the watcher reads the issue's latest event and gives the agent a short digest. An automation does not run again for
-the same issue while its session for it works, nor within an hour. A project the token cannot read is shown on its automations, and
+the same issue while its worker for it works, nor within an hour. A project the token cannot read is shown on its automations, and
 so is the Sentry plugin missing or holding no token.
 
 `GET /v1/orgs/:org/api/sentry/projects` lists `{projects: [{org, slug, name, platform}]}`, every project of every organization the
@@ -69,7 +69,7 @@ token sees, for the trigger editor (`not_configured` until the Sentry plugin is 
 
 ## Standing jobs
 
-A **standing job** is an automation with a target dork (`dork_id`, a session of the same org). Its runs start no session: each one
+A **standing job** is an automation with a target dork (`dork_id`, a worker of the same org). Its runs start no worker: each one
 hands the dork the job's instructions as a `notify` turn, the path crew reports and PR notifications take ([autonomy](autonomy.md)).
 It is held for the dork's turn boundary and wakes the dork if it sleeps. The turn is a `<dorks-event source="job">` envelope that
 names the job, the trigger (`Schedule: Every day at 09:00`, `Pull request opened in acme/app: #12 …`) and the time, in the schedule's
@@ -94,7 +94,7 @@ this rule count as the owner's.
 | `job_delete {id}` | One of the jobs the caller made, with its run history (not its wakes). The owner's are refused |
 
 The tools are MCP tools of the `dorks` server (`infra/bridge/src/mcp.ts`), forwarded to the Worker as the bridge op `job`. The Worker
-scopes every call to the calling session: a dork never sees, changes or targets another dork's jobs, and never sets model, effort
+scopes every call to the calling worker: a dork never sees, changes or targets another dork's jobs, and never sets model, effort
 or build. Every job a dork creates, changes or deletes is a notice in its chat naming the job and its triggers, so the owner sees it.
 
 | Limit | Value | Past it |
@@ -104,7 +104,7 @@ or build. Every job a dork creates, changes or deletes is a notice in its chat n
 | Job wakes per dork in 24 hours | 48 (`MAX_JOB_WAKES_PER_DAY`), Run now not limited but counted | The run is recorded as skipped, with the reason |
 | Runs per hour, the plan | As for every automation | As for every automation |
 
-Jobs do not count toward the org's 50 automations (`MAX_AUTOMATIONS`), which counts only automations that start sessions, and
+Jobs do not count toward the org's 50 automations (`MAX_AUTOMATIONS`), which counts only automations that start workers, and
 automations do not count toward the job caps. Turning an automation into a job (setting `dorkId`), or a job back into an
 automation, checks the cap it moves into; moving a job to another dork checks only that dork's.
 
@@ -130,9 +130,9 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 - **Public repositories:** anyone can open an issue or comment there, and the agent reads that text. On a public repository only events
   by listed `authors` start runs. The page says so on an automation that would otherwise listen to anyone.
 - **Own comments:** comments by the App's bot or by the org's connected GitHub login never start a `comment` run.
-- **Own pull requests:** a pull request on a branch one of the automation's own sessions works on never starts a run of it. For a
+- **Own pull requests:** a pull request on a branch one of the automation's own workers works on never starts a run of it. For a
   standing job that includes its dork's branch, whether or not the job has run yet.
-- **Own pushes:** a push to a pull request the automation ran on in the last 10 minutes, or whose session is still working, is skipped.
+- **Own pushes:** a push to a pull request the automation ran on in the last 10 minutes, or whose worker is still working, is skipped.
 - **Hourly cap:** past 20 runs in an hour, further automatic runs are recorded as skipped.
 - Untrusted text (issue bodies, comments; Sentry titles, culprits and event digests, which carry the app's error data) is quoted to the
   agent, at most 2,000 characters (3,000 for Sentry), and labelled as not the owner's.
@@ -140,14 +140,14 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 ## Data model
 
 [Migrations](../apps/cloud/migrations) own the storage layout. [Shared schemas](../packages/shared/src/automations.ts) own the trigger shapes and limits.
-A standing job's `dork_id` is on the automation and on each of its runs. Names are unique per target (0059). Who made a job is `made_by`, and a dork's wakes are in `job_wakes` (0060). Deleting an automation deletes its run history, not its wakes. The sessions it started stay.
+A standing job's `dork_id` is on the automation and on each of its runs. Names are unique per target (0059). Who made a job is `made_by`, and a dork's wakes are in `job_wakes` (0060). Deleting an automation deletes its run history, not its wakes. The workers it started stay.
 
 ## UI and API
 
 `/settings/automations` lists automations (status, triggers, last run) and templates; `?automation=new[&template=<id>]` creates one;
 `?automation=<id>` is one page: the Active switch beside its title, Run now, Save and Delete (in •••) in the header, then status facts,
-the name, triggers as sentences with inline choices, instructions with the model and machine sessions use, and the run history last,
-each run linking to its session and to the PR, issue or comment.
+the name, triggers as sentences with inline choices, instructions with the model and machine workers use, and the run history last,
+each run linking to its worker and to the PR, issue or comment.
 
 The [Worker routes](../apps/cloud/src/automations/routes.ts) define the API. The org feed invalidates the client's
 automation view when definitions or runs change.

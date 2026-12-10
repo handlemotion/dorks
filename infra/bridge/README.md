@@ -1,8 +1,8 @@
 # dorks-bridge: the in-box bridge
 
-The process that runs inside every box (a Boat sandbox, or a local session's folder on the Mac). It runs the agent CLI (Claude Code,
+The process that runs inside every box (a Boat sandbox, or a local worker's folder on the Mac). It runs the agent CLI (Claude Code,
 Codex, OpenCode, Antigravity over `agy acp` or Devin over `devin acp`) headlessly and connects it to the dorks-cloud Worker with `S2Transport` (`src/s2/transport.ts`): it
-appends the session's transcript to s2, tails its commands there, and calls the Worker over HTTPS for everything else. It listens on
+appends the worker's transcript to s2, tails its commands there, and calls the Worker over HTTPS for everything else. It listens on
 no port. The protocol (ops, s2 records, the signed calls) is specified in [docs/architecture.md](../../docs/architecture.md),
 "Bridge protocol"; the message types are in `packages/shared/src/bridge.ts`.
 
@@ -34,11 +34,11 @@ the credential socket serves the `dorks` CLI and the `gh` shim (see [How it beha
 ### How it is started
 
 The box's creator starts `dorks-bridge` once per boot/resume with these env vars. For a sandbox the Worker sets them at create
-(dorks-cloud `src/runtime/boxEnv.ts`) and starts the bridge as the box user; for a local session the Mac app's companion does
-(`apps/server/src/services/macBoxes.ts`, [local sessions](../../docs/local-dorks.md)):
+(dorks-cloud `src/runtime/boxEnv.ts`) and starts the bridge as the box user; for a local worker the Mac app's companion does
+(`apps/server/src/services/macBoxes.ts`, [local workers](../../docs/local-dorks.md)):
 
 ```
-DORK_ID=<session id>   DORKS_WORKER_URL=<the Worker's base URL>   DORKS_TRANSPORT=s2
+DORK_ID=<worker id>   DORKS_WORKER_URL=<the Worker's base URL>   DORKS_TRANSPORT=s2
 BRIDGE_SECRET_FILE=<path to a 0400 file holding the 64-hex secret>   (or BRIDGE_SECRET)
 CLAUDE_RUN_AS=dork
 ```
@@ -61,7 +61,7 @@ The same binary has other entry points (below): `dorks-bridge credential --sock 
 
 - [Transport](src/s2/transport.ts) tails commands, appends transcript events and fences old writers. The [Worker boundary](../../docs/architecture.md#bridge-protocol) describes delivery and replay.
 - [Turn runner](src/turn-runner.ts) coordinates providers. Reuse an existing checkout and leave local work in place. Resume the provider session if its state is still there.
-- [CLI entry points](src/cli.ts) include the git credential helper, `dorks`, the `gh` shim and the MCP server. The helper keeps credentials off the git remote URL. The shim and hooks coordinate PR subscriptions so a new PR can wake the correct session.
+- [CLI entry points](src/cli.ts) include the git credential helper, `dorks`, the `gh` shim and the MCP server. The helper keeps credentials off the git remote URL. The shim and hooks coordinate PR subscriptions so a new PR can wake the correct worker.
 - [Hook implementation](src/hooks.ts) owns the completion gates and agent startup briefing. [MCP tools](src/mcp.ts) define tool arguments and descriptions. [Skills](src/mcp-skills.ts) serves the on-demand resources.
 
 Use a separate unprivileged user for the agent when the bridge runs as root. The separation protects bridge memory and its Worker identity from the agent. The repository credential helper is intentionally available to processes running as the agent.
@@ -75,7 +75,7 @@ pnpm --filter @dorks/bridge typecheck
 
 `test/fixtures/fake-claude.mjs` replays the stream-json shapes of a turn (state change, init, `message_start`, text deltas, assistant
 text + `tool_use`, `tool_result`, `result`, idle), honours `--resume`, interrupts and EOF, and has hooks for crashes, stderr echo and permission
-requests. Its events follow the Agent SDK types and a live unauthenticated run of the real CLI; no paid session was recorded.
+requests. Its events follow the Agent SDK types and a live unauthenticated run of the real CLI; no paid worker was recorded.
 
 `test/hooks.test.ts` covers the Stop gate on git fixtures (clones of local bare remotes: unpushed, unpublished, no PR, once per condition, restart, `stop_hook_active`,
 `ready`), PostToolUse, SessionStart, the settings file, the argv and the gh lookup; `test/hook-cli.test.ts` runs the built `dorks hook` against a stand-in socket,
@@ -88,7 +88,7 @@ in-process stand-in for the bridge's RPC socket; the bridge-level tests use the 
 ### End to end
 
 The unit and fake-transport tests above are the acceptance bar today. `test/s2-live.test.ts` runs the built bridge on a real s2 basin
-with real Claude; sessions through the Worker end to end are tested in dorks-cloud.
+with real Claude; workers through the Worker end to end are tested in dorks-cloud.
 
 ### Trying it with a real Claude token locally
 

@@ -515,7 +515,7 @@ export function SessionChat({
           <MessageScrollerViewport
             ref={viewport}
             preserveScrollOnPrepend={false}
-            aria-label="Session transcript"
+            aria-label="Worker transcript"
             className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
           >
             {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}

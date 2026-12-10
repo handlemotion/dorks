@@ -91,13 +91,13 @@ prodlikeRoutes.post("/v1/orgs/:orgId/api/data-source/check", session, member, ma
 prodlikeRoutes.delete("/v1/orgs/:orgId/api/data-source", session, member, manager, async (c) => {
   const r = await deleteDataSource(renv(c), c.req.param("orgId")!);
   if (r === "none") return fail(404, "not_found", "No data source");
-  if (r !== "deleted") return fail(409, "conflict", `${r.busy} session(s) still have a database branch; it is deleted with each session`);
+  if (r !== "deleted") return fail(409, "conflict", `${r.busy} worker(s) still have a database branch; it is deleted with each worker`);
   return c.json({});
 });
 
 prodlikeRoutes.get("/v1/orgs/:orgId/api/dorks/:id/data-branch", session, member, async (c) => {
   const s = await getSession(renv(c), c.req.param("id")!);
-  if (!s || s.org_id !== c.req.param("orgId") || s.deleting) return fail(404, "not_found", "No such session");
+  if (!s || s.org_id !== c.req.param("orgId") || s.deleting) return fail(404, "not_found", "No such worker");
   return c.json({ branch: await branchView(renv(c), s.id) });
 });
 

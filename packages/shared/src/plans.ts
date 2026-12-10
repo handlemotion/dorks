@@ -23,7 +23,7 @@ export const PLAN_NAMES: Record<PlanId, string> = { local: "Dorks Free", teams: 
 
 /** One line on what the org gets, for Settings › Organization. */
 export const PLAN_SUMMARIES: Record<PlanId, string> = {
-  local: "Free for one person. Run sessions on your Mac or in the cloud with your own Boat account.",
+  local: "Free for one person. Run workers on your Mac or in the cloud with your own Boat account.",
   teams: "One price for the organization: work together in real time, automations around the clock and production-like checks on every PR.",
 };
 
@@ -38,7 +38,7 @@ export const PLAN_PRICES: Record<PlanId, { monthlyCents: number; yearlyCents: nu
 
 /** What each plan includes, a few short lines for its card on Settings › Billing. */
 export const PLAN_FEATURES: Record<PlanId, string[]> = {
-  local: ["Local and cloud workspaces", "Cloud sessions on your own Boat account", "Your own AI and GitHub accounts", "One member"],
+  local: ["Local and cloud workspaces", "Cloud workers on your own Boat account", "Your own AI and GitHub accounts", "One member"],
   teams: ["Shared chats and real-time presence", "Hosted automations", "Verification and production-like testing", "Up to 50 members, one price"],
 };
 

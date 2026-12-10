@@ -55,7 +55,7 @@ async function storable(env: RuntimeEnv, bytes: Uint8Array): Promise<{ bytes: Ui
   const mime = imageMime(bytes);
   if (!mime) throw new ImageError(415, "invalid", "Only PNG, JPEG, WebP or GIF images can be attached");
   if (bytes.length <= MAX_STORED_BYTES) return { bytes, mime };
-  const tooBig = new ImageError(413, "too_large", "This image is too large for a cloud session; attach one under 2 MB");
+  const tooBig = new ImageError(413, "too_large", "This image is too large for a cloud worker; attach one under 2 MB");
   if (!env.IMAGES || mime === "image/gif") throw tooBig;
   const stream = () => new Blob([bytes]).stream();
   for (const [width, quality] of [

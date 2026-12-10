@@ -6,7 +6,7 @@ import { Skeleton } from 'skullet/react'
  */
 export function SessionSkeleton() {
   return (
-    <Skeleton loading label="Loading session">
+    <Skeleton loading label="Loading worker">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 pt-6 text-(length:--text-message) sm:px-10">
         <p className="ml-auto max-w-[80%] rounded-[10px] bg-user-bubble px-3 py-2 text-user-bubble-foreground">Tighten the checkout flow and open a pull request</p>
         <div className="flex flex-col gap-3">

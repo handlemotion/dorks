@@ -552,7 +552,7 @@ export async function writeDraft(env: RuntimeEnv, s: { id: string; org_id: strin
   return draftViewOf(env, (await draftOfDork(env, b.id, s.id))!, b);
 }
 
-const ON_BASE = "This session runs on the base machine, not on a build. Propose one with machine_draft first.";
+const ON_BASE = "This worker runs on the base machine, not on a build. Propose one with machine_draft first.";
 
 /** The agent asks an owner or admin to approve its draft (on the build's page; chat cards are not on cloud sessions yet). */
 export async function submitDraft(env: RuntimeEnv, s: { id: string; org_id: string }, note: unknown): Promise<DraftView> {
@@ -594,7 +594,7 @@ async function decide(env: RuntimeEnv, d: DraftRow, buildName: string, approved:
   await sessionCard(env, d.dork_id, [{ type: "build_decision", draftId: d.id, buildId: dropped ? null : d.build_id, buildName, approved, ...(reason ? { reason } : {}) }], `decision|${d.id}`);
   const text = approved
     ? `<dorks-event>The owner approved your machine draft for the build "${buildName}"; it is now the build${reason ? ` (${reason})` : ""}. An image build may be running: check it with machine_logs and fix it if it fails.</dorks-event>`
-    : `<dorks-event>The owner rejected your machine draft for the build "${buildName}"${reason ? `: ${reason}` : "."}${dropped ? " That proposed build was deleted and this session is back on the base machine." : ""} Do not resubmit it unchanged.</dorks-event>`;
+    : `<dorks-event>The owner rejected your machine draft for the build "${buildName}"${reason ? `: ${reason}` : "."}${dropped ? " That proposed build was deleted and this worker is back on the base machine." : ""} Do not resubmit it unchanged.</dorks-event>`;
   const cid = crypto.randomUUID().replaceAll("-", "");
   await dispatch(env, d.dork_id, { t: "user_message" }, { queued: true, command: { cid, body: JSON.stringify({ t: "user_message", id: cid, text }), by: "worker" } }).catch((e) =>
     console.error("builds: could not tell the session", e instanceof Error ? e.message : e),

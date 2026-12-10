@@ -75,7 +75,7 @@ vaultApi.delete(`${V}/:itemId`, session, member, async (c) => {
 // The card an agent's vault_use, vault_save or vault_delete shows: {allow: true | false}. Who may answer is decideVault's to say.
 vaultApi.post("/v1/orgs/:orgId/api/dorks/:id/vault-requests/:requestId", session, member, async (c) => {
   const s = await getSession(renv(c), c.req.param("id")!);
-  if (!s || s.org_id !== org(c) || s.deleting) return fail(404, "not_found", "No such session");
+  if (!s || s.org_id !== org(c) || s.deleting) return fail(404, "not_found", "No such worker");
   const b = await body(c);
   try {
     return c.json(await decideVault(renv(c), s, c.req.param("requestId")!, b.allow, c.get("userId")));

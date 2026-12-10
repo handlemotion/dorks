@@ -243,14 +243,14 @@ const TOOLS: Tool[] = [
     name: "service_list",
     title: "List this box's services",
     description:
-      "The dev servers and backing services this session's machine has ready to start (prebuilt and warmed in its image, never running at boot), plus any you started with service_start, " +
+      "The dev servers and backing services this worker's machine has ready to start (prebuilt and warmed in its image, never running at boot), plus any you started with service_start, " +
       "each with its command, directory, port, state and log file.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(_args, sock) {
       const r = await rpcCall<{ services: ServiceLine[] }>(sock, "service", { action: "list" });
       if (!r.services.length)
-        return "This machine defines no services. Start a server with service_start (name, command, port) to have it managed here; propose it for future sessions with machine_draft `services`.";
+        return "This machine defines no services. Start a server with service_start (name, command, port) to have it managed here; propose it for future workers with machine_draft `services`.";
       return r.services.map(serviceLine).join("\n");
     },
   },
@@ -370,7 +370,7 @@ const TOOLS: Tool[] = [
       "Copy, Debug ID; it expires after 24 hours). Returns what the Dorks server knows: the chat's state and runtime (bridge last seen, " +
       "pauses, timers), its private diagnostics log (lifecycle inputs and states, failed box operations, the bridge connection dialing, " +
       "closing and going silent, refused requests) and its sandbox seen from outside: state and health, processes (a stopped sandbox: " +
-      "its last sample), and the commands and processes it recorded (with cmd_ ids for debug_logs). Use it when a session misbehaves " +
+      "its last sample), and the commands and processes it recorded (with cmd_ ids for debug_logs). Use it when a worker misbehaves " +
       "(sleeps, does not wake, loses its bridge, a command hangs) instead of asking the owner for a Boat API key. Secrets are redacted.",
     inputSchema: {
       type: "object",
@@ -444,7 +444,7 @@ const TOOLS: Tool[] = [
         route: { type: "string", description: 'Optional: one route, as Sentry names it, e.g. "GET /customers/:id".' },
         op: { type: "string", description: 'Optional, spans only: an operation, e.g. "db" or "http.client".' },
         since: { type: "string", description: "Optional: how far back, like 15m, 1h (default) or 2d." },
-        runId: { type: "string", description: "Optional verification run ID from this session." },
+        runId: { type: "string", description: "Optional verification run ID from this worker." },
         limit: { type: "integer", minimum: 1, maximum: 50, description: "Rows, default 20." },
       },
       additionalProperties: false,
@@ -648,7 +648,7 @@ const TOOLS: Tool[] = [
     description:
       "Ask the user to run one shell command on their own computer (not this sandbox) and get its output. Use it only for what exists there " +
       "and not here: a CLI signed in to their accounts, a local-only service, their simulators or devices, files outside this repo. The first " +
-      "local_run or local_read of this session asks the user, with your `reason`, whether you may access their computer, and waits for their " +
+      "local_run or local_read of this worker asks the user, with your `reason`, whether you may access their computer, and waits for their " +
       "answer (up to 5 minutes, then use local_wait); once they allow it, later calls run without asking, but every command is in their chat. " +
       "One request at a time. Runs non-interactively in their login shell (stdin closed, no TTY), so pass flags that skip prompts. Prefer " +
       "read-only commands; never ask for secrets, keychains or credential files, and never to delete or change things unless the user asked " +
@@ -676,7 +676,7 @@ const TOOLS: Tool[] = [
     title: "Read a file on the user's computer",
     description:
       "Ask the user to let you read one text file on their own computer (not this sandbox), e.g. a local config, a log, a file they mentioned " +
-      "that is not in the repo. Like local_run, the session's first request asks the user for access to their computer and waits; at most " +
+      "that is not in the repo. Like local_run, the worker's first request asks the user for access to their computer and waits; at most " +
       "256 KB of text. Never ask for keys, tokens, keychains or other credentials.",
     inputSchema: {
       type: "object",
@@ -699,20 +699,20 @@ const TOOLS: Tool[] = [
     title: "Use apps on the user's computer",
     description:
       "Drive the apps on the user's own Mac (not this sandbox) through Cua Driver, in the background: it does not raise windows, move the user's " +
-      "pointer or switch their frontmost app. Each call runs one Cua Driver tool; this session keeps one connection, so element tokens and " +
+      "pointer or switch their frontmost app. Each call runs one Cua Driver tool; this worker keeps one connection, so element tokens and " +
       "screenshots from a read stay valid for the calls after it. Start with list_tools (every tool, one line each) and describe_tool " +
       '{ "name": "click" } (its arguments). Usual flow: agent_display { "action": "create" } once, so windows you open go to a virtual display ' +
       "the user does not see; launch_app (or list_apps / list_windows), set_window_frame onto that display, get_window_state for the window's " +
       "elements and a screenshot, then click / type_text / press_key / run_steps by element_token, and get_window_state again to check. Use it " +
       "for what needs the user's own Mac (a native app, a signed-in app, a simulator, the Dorks app); use this sandbox's own desktop for web " +
-      "pages. The session's first local_* call asks the user for access to their computer, like local_run, and every call shows in their chat. " +
+      "pages. The worker's first local_* call asks the user for access to their computer, like local_run, and every call shows in their chat. " +
       "Never read or type passwords, keys or other credentials, and do not change or delete the user's data unless they asked for exactly that.",
     inputSchema: {
       type: "object",
       properties: {
         tool: { type: "string", description: "A Cua Driver tool, e.g. get_window_state, or list_tools / describe_tool." },
         args: { type: "object", description: 'That tool\'s arguments, e.g. { "pid": 812, "window_id": 4410 }.', additionalProperties: true },
-        reason: { type: "string", description: "For the session's first call: one sentence for the user on why you need their computer." },
+        reason: { type: "string", description: "For the worker's first call: one sentence for the user on why you need their computer." },
         timeoutSeconds: { type: "integer", minimum: 1, maximum: 600, description: "Optional: give up after this many seconds. Default 60." },
       },
       required: ["tool"],
@@ -820,8 +820,8 @@ const TOOLS: Tool[] = [
     name: "vault_list",
     title: "List the vault's logins, secrets and cards",
     description:
-      "List the items in the team's vault that this session may ask for: the team's shared items and the personal items of the user who " +
-      "started this session. Shows each item's name, title, kind (secret, login, card, note), scope (shared or personal), site and the " +
+      "List the items in the team's vault that this worker may ask for: the team's shared items and the personal items of the user who " +
+      "started this worker. Shows each item's name, title, kind (secret, login, card, note), scope (shared or personal), site and the " +
       "references it gives once allowed, never a value. Check here before asking the user with input_request: a login or key they " +
       "already saved can be used with vault_use instead.",
     inputSchema: {
@@ -844,7 +844,7 @@ const TOOLS: Tool[] = [
     name: "vault_use",
     title: "Ask to use vault items",
     description:
-      "Ask the user to let this session use items from the team's vault (vault_list names them). They get an Allow / Deny card in " +
+      "Ask the user to let this worker use items from the team's vault (vault_list names them). They get an Allow / Deny card in " +
       "the chat; every use is asked, nothing is allowed for later. Waits for the answer (up to 5 minutes, then use vault_wait). Once " +
       "allowed, use each value as {{secret:NAME}} exactly like a value from input_request: it is filled in as the tool runs and shown as " +
       "[redacted] in anything you read back. Never try to print, decode or send a value anywhere but where it is meant to go.",
@@ -875,7 +875,7 @@ const TOOLS: Tool[] = [
     name: "vault_save",
     title: "Ask to save values to the vault",
     description:
-      "Ask the user to save values this session holds (names from input_request) as an item in the vault, so later sessions can ask " +
+      "Ask the user to save values this worker holds (names from input_request) as an item in the vault, so later workers can ask " +
       "for it with vault_use instead of asking the user again. The user allows or denies it on a card. You never see the values: " +
       'map each field to the name of a value you hold, e.g. kind login with fields {username: "stripe_email", password: "stripe_password"}. ' +
       "Field keys: secret {value}; login {username, password}; card {holder, number, expiry, cvc}; note {text}. Saving under a name " +
@@ -885,8 +885,8 @@ const TOOLS: Tool[] = [
       properties: {
         title: { type: "string", description: 'What the user sees, e.g. "Stripe login".' },
         kind: { type: "string", enum: ["secret", "login", "card", "note"] },
-        scope: { type: "string", enum: ["personal", "shared"], description: "personal (default): the vault of the user who started this session; shared: the team's." },
-        fields: { type: "object", additionalProperties: { type: "string" }, description: "Field key → the name of a value this session holds." },
+        scope: { type: "string", enum: ["personal", "shared"], description: "personal (default): the vault of the user who started this worker; shared: the team's." },
+        fields: { type: "object", additionalProperties: { type: "string" }, description: "Field key → the name of a value this worker holds." },
         url: { type: "string", description: "Optional: a login's site, e.g. https://dashboard.stripe.com/login." },
         name: { type: "string", description: "Optional: the item's name (lowercase, digits, _); derived from the title when left out." },
       },
@@ -941,7 +941,7 @@ const TOOLS: Tool[] = [
     name: "job_list",
     title: "List your standing jobs",
     description:
-      "List your standing jobs: the schedules and events that wake this session with a message, each with its id, name, triggers, " +
+      "List your standing jobs: the schedules and events that wake this worker with a message, each with its id, name, triggers, " +
       "whether it is on, its next scheduled time and its instructions, and which ones the owner set up (you cannot change or delete those). " +
       "Also shows how many times jobs woke you in the last 24 hours.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -954,10 +954,10 @@ const TOOLS: Tool[] = [
     name: "job_create",
     title: "Create a standing job",
     description:
-      "Create a standing job: something that wakes this session later, on a schedule or when something happens, with your instructions " +
+      "Create a standing job: something that wakes this worker later, on a schedule or when something happens, with your instructions " +
       "and a note on what woke you. Use it when the user asks you to keep an eye on something, check back, or do something regularly. " +
       "The user sees every job you create or change in the chat. When it wakes you, tell the user only what is worth their attention. " +
-      `At most ${MAX_JOBS_PER_DORK} jobs per session, and at most ${MAX_JOB_WAKES_PER_DAY} wakes a day, which deleting jobs does not reset: prefer few, sparse schedules.`,
+      `At most ${MAX_JOBS_PER_DORK} jobs per worker, and at most ${MAX_JOB_WAKES_PER_DAY} wakes a day, which deleting jobs does not reset: prefer few, sparse schedules.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -1021,12 +1021,12 @@ const TOOLS: Tool[] = [
   // touches its machine pays only for these names. The server scopes every call to this dork's own build and never returns a secret.
   {
     name: "machine_get",
-    title: "Read this session's machine (build)",
+    title: "Read this worker's machine (build)",
     description:
-      "Machine setup: what the build this session's machine starts from installs and sets up for every future session: its setup script, pre-cloned " +
+      "Machine setup: what the build this worker's machine starts from installs and sets up for every future worker: its setup script, pre-cloned " +
       "repositories (each with an optional script run in its clone), environment variables (plain values; secrets by name only), machine size, " +
       "whether its saved image is current, its last run, and your draft of changes if you have one. Start here when the user asks you to install " +
-      "a tool, set a variable or pre-clone a repo for future sessions. To change it: try the commands in this box first, then machine_draft, " +
+      "a tool, set a variable or pre-clone a repo for future workers. To change it: try the commands in this box first, then machine_draft, " +
       "machine_run (a trial), machine_logs, and machine_submit for the owner's approval.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
@@ -1034,28 +1034,28 @@ const TOOLS: Tool[] = [
       const r = await rpcCall<{ build: MachineBuild | null; draft: MachineDraft | null }>(sock, "build", { action: "get" });
       if (!r.build)
         return (
-          "This session runs on the base machine, not on a build. To set one up, propose a new build: machine_draft (give it a `name`) " +
-          "creates it with your draft and moves this session onto it; then machine_run (trial), machine_logs and machine_submit as usual. " +
-          "Nothing can be built from it until the owner approves; if they reject it, it is deleted and this session is back on the base machine."
+          "This worker runs on the base machine, not on a build. To set one up, propose a new build: machine_draft (give it a `name`) " +
+          "creates it with your draft and moves this worker onto it; then machine_run (trial), machine_logs and machine_submit as usual. " +
+          "Nothing can be built from it until the owner approves; if they reject it, it is deleted and this worker is back on the base machine."
         );
       return describeBuild(r.build, r.draft);
     },
   },
   {
     name: "machine_draft",
-    title: "Draft a change to this session's machine",
+    title: "Draft a change to this worker's machine",
     description:
-      "Machine setup: write your proposed change to this session's build. Nothing changes for the owner until they approve it (machine_submit). Fields you " +
+      "Machine setup: write your proposed change to this worker's build. Nothing changes for the owner until they approve it (machine_submit). Fields you " +
       "leave out keep their current value. `setupScript` is the whole bash script (run with `bash -e` as `user`, passwordless sudo, in /home/user, at build " +
-      "time only, never at session start): write it idempotent and non-interactive, e.g. `sudo apt-get install -y ...`. `repos` is the whole list; each is " +
+      "time only, never at worker start): write it idempotent and non-interactive, e.g. `sudo apt-get install -y ...`. `repos` is the whole list; each is " +
       "cloned to ~/work/<owner>/<name>, and its `setupScript` runs inside the clone (e.g. `pnpm install`). `vars` changes variables: a plain one may carry " +
       "`value`; for a secret give only the name and why, never a value (the owner types it in). Set `buildTime` only when the setup script needs the " +
-      "value; every variable reaches future sessions' environment anyway. `services` lists the dev servers and services sessions start to test changes (see its schema). Then run it with machine_run. Editing a submitted draft withdraws it from the owner until you machine_submit again. " +
-      "On the base machine (no build yet) this proposes a new build named `name` and moves this session onto it.",
+      "value; every variable reaches future workers' environment anyway. `services` lists the dev servers and services workers start to test changes (see its schema). Then run it with machine_run. Editing a submitted draft withdraws it from the owner until you machine_submit again. " +
+      "On the base machine (no build yet) this proposes a new build named `name` and moves this worker onto it.",
     inputSchema: {
       type: "object",
       properties: {
-        name: { type: "string", description: "Only on the base machine: the name of the build you propose. Default: the session's repository name." },
+        name: { type: "string", description: "Only on the base machine: the name of the build you propose. Default: the worker's repository name." },
         setupScript: { type: "string", description: "The full setup script (bash). Replaces the draft's script." },
         repos: {
           type: "array",
@@ -1076,7 +1076,7 @@ const TOOLS: Tool[] = [
           type: "array",
           description:
             "The full list of dev servers and backing services (replaces the draft's list). Each is started once at build time until its port listens and its first page is requested, " +
-            "which checks it and warms its caches into the image; sessions then start it on demand with service_start. Never started at boot.",
+            "which checks it and warms its caches into the image; workers then start it on demand with service_start. Never started at boot.",
           items: {
             type: "object",
             properties: {
@@ -1140,9 +1140,9 @@ const TOOLS: Tool[] = [
   },
   {
     name: "machine_run",
-    title: "Run this session's machine build",
+    title: "Run this worker's machine build",
     description:
-      "Machine setup: start a run of this session's build in a fresh, throwaway machine. `trial` (the default) runs your draft (or the build as it is) " +
+      "Machine setup: start a run of this worker's build in a fresh, throwaway machine. `trial` (the default) runs your draft (or the build as it is) " +
       "without saving anything and without secrets: use it to check your setup script works. `image` rebuilds and saves the build's image, and is only " +
       "allowed for the spec the owner approved (for example after the base was updated); to change the build, submit your draft instead. Returns at " +
       "once; follow it with machine_logs and `wait`. A run takes a few minutes; trials are limited per day.",
@@ -1161,7 +1161,7 @@ const TOOLS: Tool[] = [
     name: "machine_logs",
     title: "Read a machine build's logs",
     description:
-      "Machine setup: the status and output of this session's latest build run (or `runId`). `wait` (seconds, up to 120) waits for the run to end " +
+      "Machine setup: the status and output of this worker's latest build run (or `runId`). `wait` (seconds, up to 120) waits for the run to end " +
       "first, so you do not need a sleep loop; call again if it is still running. `tail` lines (default 200) or `grep` (a plain substring) narrow the " +
       "output. Secrets are shown as [redacted]. When a run fails, fix the cause in your draft and run a trial again.",
     inputSchema: {
@@ -1261,7 +1261,7 @@ export function describeVault(r: VaultResult): string {
     case "failed":
       return `The user allowed it, but it could not be done ${id}: ${r.failure ?? "the vault refused it"}`;
   }
-  if (r.action === "save") return `Saved ${what} to the vault ${id}. Later sessions can ask for it with vault_use.`;
+  if (r.action === "save") return `Saved ${what} to the vault ${id}. Later workers can ask for it with vault_use.`;
   if (r.action === "delete") return `Deleted ${what} from the vault ${id}.`;
   const refs = r.refs ?? [];
   if (!refs.length) return `The user allowed ${what} ${id}, but those items hold no values.`;
@@ -1378,7 +1378,7 @@ const serviceLines = (services: MachineService[] = []) =>
 /** A build's Verification in one paragraph: the data variable and the candidate service. */
 function describeVerification(t: BuildVerification): string {
   const parts = [
-    t.envVar ? `database ${t.envVar}${t.orm ? ` (${t.orm})` : ""}, a branch of scrubbed production per session` : null,
+    t.envVar ? `database ${t.envVar}${t.orm ? ` (${t.orm})` : ""}, a branch of scrubbed production per worker` : null,
     t.migrations ? `migrations \`${t.migrations}\`` : null,
     t.service ? `verification_start boots ${t.service}${t.ready ? ` (ready at ${t.ready})` : ""}` : null,
     t.seed ? `seed \`${t.seed}\`` : null,
@@ -1737,11 +1737,11 @@ const INSTRUCTIONS =
   "When the user asks for a preview or you start a web server they should see, open it with preview_show once the port answers, unless service_start already returned an Artifacts URL. Share the returned URL after it opens. If opening it fails, report the error and say the preview is unavailable. " +
   "When you change anything visual, prove it with screenshot_share (a `url` on a stopped service's port starts it, and a `url` on this box opens it as a running preview) and put the image and the preview link it returns in your final answer: an image taken after your last change, never an earlier one. A visual change with no screenshot, or no link to its running preview, is sent back. " +
   'The user\'s comments on a running preview arrive as <dorks-event source="preview"> turns: answer them with comment_reply or comment_resolve. ' +
-  "This box starts from a build that every future session shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future sessions, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
+  "This box starts from a build that every future worker shares: when you hit a setup problem in it (a missing tool, a broken or outdated install, a missing variable or service), or the user asks to set something up for future workers, propose a fix to the owner with the machine-setup skill (skill://machine-setup/SKILL.md) and the machine_ tools. " +
   "To test a change against a running dev server or service, start it with service_start (service_list shows what this machine has prebuilt). " +
   "To test like production (verification_start and verification_finish), read the verification skill (skill://verification/SKILL.md); for production data or exports, the prod-like-data skill (skill://prod-like-data/SKILL.md). " +
   "When Dorks itself misbehaves (the box setup, a Dorks hook or one of these tools) or works differently from what its docs or your instructions say, or the user asks you to tell the Dorks team something, report it with feedback_send and the send-feedback skill (skill://send-feedback/SKILL.md). " +
-  "The dork_ tools start, list, follow and message the other threads (dorks) on this machine setup, or your crew's; notes to another thread are for what it needs, never status. " +
+  "The dork_ tools start, list, follow and message the other workers (dorks) on this machine setup, or your crew's; notes to another worker are for what it needs, never status. " +
   'When the user wants you to check back later, do something regularly or watch for an event, set up a standing job with job_create: it wakes you with a <dorks-event source="job"> turn, and you tell the user only what is worth their attention.';
 
 type Reply = { result: Record<string, unknown>; cache?: true } | { error: { code: number; message: string } };

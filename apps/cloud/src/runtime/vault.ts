@@ -390,7 +390,7 @@ async function heldSources(env: RuntimeEnv, s: Session) {
 
 /** A save may only keep what the person typed into a secure input: not a copy of a vault item (that would move a personal item to the team, or duplicate it), and never a one-time code. */
 function checkSource(from: string, src: { fromVault: boolean; otp: boolean } | undefined) {
-  if (!src) throw new VaultError("not_found", `This session holds no value named ${from}. Ask for it with input_request first.`);
+  if (!src) throw new VaultError("not_found", `This worker holds no value named ${from}. Ask for it with input_request first.`);
   if (src.fromVault) throw new VaultError("invalid", `${from} came from the vault: it is already kept there and cannot be saved again.`);
   if (src.otp) throw new VaultError("invalid", `${from} is a one-time code: those are never kept.`);
 }
@@ -512,17 +512,17 @@ async function askSave(env: RuntimeEnv, s: Session, args: Record<string, unknown
   const scope = checkScope(args.scope, "personal");
   const url = checkUrl(args.url);
   const owner = scope === "personal" ? await personalOwner(env, s) : null;
-  if (scope === "personal" && !owner) throw new VaultError("invalid", "This session has no owner to keep a personal item for: save it as shared.");
+  if (scope === "personal" && !owner) throw new VaultError("invalid", "This worker has no owner to keep a personal item for: save it as shared.");
   const name = args.name === undefined || args.name === null || args.name === "" ? null : args.name;
   if (name !== null && (typeof name !== "string" || !VAULT_NAME.test(name))) throw new VaultError("invalid", "name must be a lowercase letter, then lowercase letters, digits or _ (at most 32).");
   const map = args.fields;
-  if (!map || typeof map !== "object" || Array.isArray(map)) throw new VaultError("invalid", "fields must map each field key to the name of a value this session holds (from input_request).");
+  if (!map || typeof map !== "object" || Array.isArray(map)) throw new VaultError("invalid", "fields must map each field key to the name of a value this worker holds (from input_request).");
   const entries = Object.entries(map as Record<string, unknown>);
   if (!entries.length || entries.length > MAX_VAULT_FIELDS) throw new VaultError("invalid", `fields must map 1 to ${MAX_VAULT_FIELDS} fields.`);
   const held = await heldSources(env, s);
   const fields = entries.map(([key, from]) => {
     if (!VAULT_FIELD_KEY.test(key)) throw new VaultError("invalid", `${key} is not a field key: a letter, then letters, digits or _.`);
-    if (typeof from !== "string" || !INPUT_NAME.test(from)) throw new VaultError("invalid", `fields.${key} must name a value this session holds, e.g. stripe_password.`);
+    if (typeof from !== "string" || !INPUT_NAME.test(from)) throw new VaultError("invalid", `fields.${key} must name a value this worker holds, e.g. stripe_password.`);
     checkSource(from, held.get(from));
     const t = VAULT_TEMPLATES[kind].find((f) => f.key === key);
     return { key, label: t?.label ?? key, kind: t?.kind ?? ("secret" as const), from };
@@ -553,7 +553,7 @@ export async function waitVault(env: RuntimeEnv, s: Session, requestId: unknown,
   const deadline = Date.now() + budget;
   for (;;) {
     const r = await current(env, await reqRow(env, requestId));
-    if (!r || r.session_id !== s.id) throw new VaultError("not_found", "There is no such vault request for this session.");
+    if (!r || r.session_id !== s.id) throw new VaultError("not_found", "There is no such vault request for this worker.");
     if (r.status !== "pending" || Date.now() >= deadline) return resultOf(r);
     await sleep(500);
   }
@@ -612,7 +612,7 @@ async function performSave(env: RuntimeEnv, s: Session, r: ReqRow, by: string) {
   for (const f of p.fields) {
     const v = held[f.from];
     if (v) values[f.key] = v;
-    else if (!f.optional) throw new VaultError("conflict", `This session no longer holds ${f.from}.`);
+    else if (!f.optional) throw new VaultError("conflict", `This worker no longer holds ${f.from}.`);
   }
   const fields: VaultField[] = p.fields.map(({ from: _from, ...f }) => f);
   const owner = p.scope === "personal" ? r.user_id : null;
@@ -649,7 +649,7 @@ export async function decideVault(env: RuntimeEnv, s: Session, requestId: string
   if (r.status === "expired") throw new VaultError("conflict", "This request expired.");
   if (r.status !== "pending" || r.decided_at) throw new VaultError("conflict", "This request was already answered.");
   const items = JSON.parse(r.items) as ReqItem[];
-  if (!(await canAnswerInput(env, s, userId))) throw new VaultError("forbidden", "Only who started this session, or an owner or admin of the team, can answer.");
+  if (!(await canAnswerInput(env, s, userId))) throw new VaultError("forbidden", "Only who started this worker, or an owner or admin of the team, can answer.");
   if (items.some((i) => i.scope === "personal") && r.user_id !== userId) throw new VaultError("forbidden", "Only the owner of these personal vault items can answer.");
   if (allow && r.action !== "use") {
     const role = await workspaceRole(env, s.org_id, userId);

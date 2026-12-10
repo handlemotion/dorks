@@ -39,14 +39,14 @@ export async function prRef(env: RuntimeEnv, sessionId: string, url: unknown): P
     const head = await env.DB.prepare("select repo, number from runtime_pr_subscriptions where session_id = ? order by (source = 'auto') desc, created_at desc limit 1")
       .bind(sessionId)
       .first<{ repo: string; number: number }>();
-    return head ?? fail(404, "not_found", "This session has no pull request yet.");
+    return head ?? fail(404, "not_found", "This worker has no pull request yet.");
   }
   const m = typeof url === "string" ? /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d+)$/.exec(url) : null;
   if (!m) return fail(404, "not_found", "Not a pull request URL.");
   const repo = m[1]!.toLowerCase();
   const number = Number(m[2]);
   const row = await env.DB.prepare("select 1 as ok from runtime_pr_subscriptions where session_id = ? and repo = ? and number = ?").bind(sessionId, repo, number).first();
-  if (!row) return fail(404, "not_found", "This session does not follow that pull request.");
+  if (!row) return fail(404, "not_found", "This worker does not follow that pull request.");
   return { repo, number };
 }
 

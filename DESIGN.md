@@ -11,7 +11,7 @@ Keep the agent's work in the foreground. Use solid fill and spacing to separate 
 
 - The sidebar and Chat details keep their widths when space permits. The transcript absorbs the resize. Chat details runs flush to the edge of the window and disappears when space is too narrow.
 - Align the composer and title at the same edge. Inset the transcript so it reads as the content between them. Keep headers to one line, and show actions where the user is already looking.
-- Tabs behave like browser tabs. Focusing an already-open item selects its tab. Closing the selected tab selects its neighbor. Open tabs and selection belong to the session. A PR has a stable tab by URL, with related stacked PRs sharing a tab.
+- Tabs behave like browser tabs. Focusing an already-open item selects its tab. Closing the selected tab selects its neighbor. Open tabs and selection belong to the worker. A PR has a stable tab by URL, with related stacked PRs sharing a tab.
 - The sidebar's peek, picker and drawers should preserve the current reading position. Every surface is solid, never glass: no backdrop blur, translucent fill, gradient wash, wallpaper or native vibrancy, in the app and in the macOS window.
 
 ## Components and states

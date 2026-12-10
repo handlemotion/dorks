@@ -55,7 +55,7 @@ export async function sessionGithub(
   const owner = await personalOwner(env, s.org_id);
   if (owner) {
     if (!repo && !(await memberLogin(env, s.org_id, owner))) return { token: "" };
-    const reconfigure = () => new GithubAppError(412, "This session needs to load your GitHub account. Wake the session again to continue.");
+    const reconfigure = () => new GithubAppError(412, "This worker needs to load your GitHub account. Wake the worker again to continue.");
     if (!options.configure && !s.github_user_id) throw reconfigure();
     if (repo && !(await installationFor(env, s.org_id, repo.split("/")[0]!))) throw new GithubAppError(404, "Connect the Dorks GitHub App to this repository first.");
     const grant = await memberGrant(env, s.org_id, owner);
@@ -94,9 +94,9 @@ async function teamMemberGithub(
   options: { configure?: boolean; authorEmail?: unknown },
 ): Promise<{ token: string; commitEnv: Record<string, string> } | null> {
   if (!userId) return null;
-  const reconfigure = () => new GithubAppError(412, "This session needs to load your GitHub account. Wake the session again to continue.");
+  const reconfigure = () => new GithubAppError(412, "This worker needs to load your GitHub account. Wake the worker again to continue.");
   if (!options.configure && !s.github_user_id) throw reconfigure();
-  if (!(await workspaceRole(env, s.org_id, userId))) throw new GithubAppError(412, "The member this session runs for is no longer in this workspace.");
+  if (!(await workspaceRole(env, s.org_id, userId))) throw new GithubAppError(412, "The member this worker runs for is no longer in this workspace.");
   if (!(await installationFor(env, s.org_id, repo.split("/")[0]!))) throw new GithubAppError(404, "Connect the Dorks GitHub App to this repository first.");
   const grant = await ownGrant(env, userId);
   if (!grant) throw new GithubAppError(412, CONNECT_GITHUB);

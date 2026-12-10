@@ -130,12 +130,12 @@ function NewDorkButton() {
       onContextMenu={(event: React.MouseEvent) =>
         openContextMenu(event, [
           { label: 'New dork…', onSelect: () => (close(), openNewDork()) },
-          { label: 'New coding session', onSelect: () => (close(), void navigate({ to: '/dorks', search: { mode: 'code' }, state: (prev) => ({ ...prev, visit: Date.now() }) })) },
+          { label: 'New coding worker', onSelect: () => (close(), void navigate({ to: '/dorks', search: { mode: 'code' }, state: (prev) => ({ ...prev, visit: Date.now() }) })) },
         ])
       }
       className={SIDEBAR_ICON_BUTTON}
       aria-label="New dork"
-      title="New dork (right-click for a coding session)"
+      title="New dork (right-click for a coding worker)"
     >
       <PlusIcon />
     </Button>

@@ -768,7 +768,7 @@ export function Demo() {
       >
         <div className="flex min-w-0 flex-1 flex-col">
           <PageHeader
-            title={showNew ? 'New session' : 'Fix flaky bridge reconnect after wake'}
+            title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'}
             actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}</>}
           />
           {showNew ? (
@@ -793,7 +793,7 @@ export function Demo() {
             <section className="flex min-h-0 flex-1 flex-col" aria-label="thread">
               <MessageScrollerProvider autoScroll defaultScrollPosition="end">
                 <MessageScroller>
-                  <MessageScrollerViewport aria-label="Session transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
+                  <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
                     <MessageScrollerContent className={`mx-auto w-full max-w-4xl pt-6 pb-12 ${messages ? 'gap-3 px-5' : 'gap-6 px-10'}`} data-testid="transcript">
                       <ShownPreviews.Provider value={demoPreviews}>
                         <ChatMessages

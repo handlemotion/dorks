@@ -961,12 +961,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         ? picture
           ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
           : firstCrew
-            ? "I'm starting two coding sessions, one for the invoices table and one for the billing API. I'll text you when there's something to look at."
+            ? "I'm starting two coding workers, one for the invoices table and one for the billing API. I'll text you when there's something to look at."
             : "Got it, I'll pass that on."
         : long
-          ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local sessions too.${shots}`
+          ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
           : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
-    const condensed = `The reconnect now waits for the bridge handshake before it flushes the queue, so messages sent during a pause are no longer lost.\n\n- Bridge tests pass, with a new one for two messages queued across a pause.\n- PR: [the change](https://github.com/octocat/hello-world/pull/1), CI running.\n- Want the backoff cap (30 s) lower, or the fix on local sessions too?${shots}`;
+    const condensed = `The reconnect now waits for the bridge handshake before it flushes the queue, so messages sent during a pause are no longer lost.\n\n- Bridge tests pass, with a new one for two messages queued across a pause.\n- PR: [the change](https://github.com/octocat/hello-world/pull/1), CI running.\n- Want the backoff cap (30 s) lower, or the fix on local workers too?${shots}`;
     const progress = `progress-${randomUUID().slice(0, 8)}`;
     later(tick, () => {
       if (!alive()) return;
@@ -1158,7 +1158,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   /** Why a new session cannot start yet, or null when it can. */
   const cannotCreate = (provider: Dork["provider"]): string | null => {
     if (provider === "devin" && !settings.devinReady) return "Connect Devin in Settings › Connections.";
-    if (!settings.boatKey || !settings.baseSnapshotId || !settings.github.configured) return "Finish setup (Boat, base snapshot, GitHub) before creating a session.";
+    if (!settings.boatKey || !settings.baseSnapshotId || !settings.github.configured) return "Finish setup (Boat, base snapshot, GitHub) before creating a worker.";
     if (provider === "claude" && !settings.claudeToken) return "Add a Claude token first.";
     if (provider === "antigravity" && !settings.antigravityReady) return "Connect Antigravity first: sign in with Google in Settings.";
     if (provider === "codex" && !settings.codexAccount) return "Connect Codex first: sign in with ChatGPT in Settings.";
@@ -1326,7 +1326,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         }
         const text = str(body.text)?.trim();
         if (!text) return fail(res, "invalid", "text is required");
-        if (d.archived) return fail(res, "archived", "This session is archived.");
+        if (d.archived) return fail(res, "archived", "This worker is archived.");
         d.unread = false; // writing in a chat reads it
         startTurn(d.id, text);
         return json(res, 200, {});
@@ -1337,7 +1337,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ({ body, res }, d) => {
         const text = str(body.text)?.trim();
         if (!text) return fail(res, "invalid", "text is required");
-        if (d.archived) return fail(res, "archived", "This session is archived.");
+        if (d.archived) return fail(res, "archived", "This worker is archived.");
         if (!["creating", "waking", "working"].includes(d.state)) {
           startTurn(d.id, text);
           return json(res, 200, { queued: false });
@@ -1371,7 +1371,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "POST desktop",
       ({ body, res }, d) => {
-        if (d.archived) return fail(res, "archived", "This session is archived.");
+        if (d.archived) return fail(res, "archived", "This worker is archived.");
         const dark = body.theme === "dark";
         const page = `<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;background:${dark ? "#1d1f24" : "#3a6ea5"};color:#fff;font:15px system-ui">Mock desktop</body>`;
         return json(res, 200, { url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}` });
@@ -1401,10 +1401,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ({ body, res }, d) => {
         const mode = body.mode === "code" || body.mode === "nerd" ? body.mode : undefined;
         if (!mode) return fail(res, "invalid", "mode must be code or nerd");
-        if (d.archived) return fail(res, "archived", "This session is archived.");
+        if (d.archived) return fail(res, "archived", "This worker is archived.");
         if (d.parentId && mode !== d.mode) return fail(res, "invalid", "A worker keeps the mode its coordinator gave it.");
         if (d.mode === "nerd" && mode !== "nerd" && [...dorks.values()].some((w) => w.parentId === d.id && !w.archived))
-          return fail(res, "conflict", "This nerd still runs sessions. Archive them before switching.");
+          return fail(res, "conflict", "This nerd still runs workers. Archive them before switching.");
         d.mode = mode;
         touched(d);
         return json(res, 200, {});
@@ -1464,7 +1464,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "GET workspace/changes",
       ({ res }, d) => {
-        if (!d.repo) return fail(res, "not_found", "The session has no repository yet.");
+        if (!d.repo) return fail(res, "not_found", "The worker has no repository yet.");
         const patch =
           "diff --git a/apps/web/src/lib/draft.ts b/apps/web/src/lib/draft.ts\nnew file mode 100644\n--- /dev/null\n+++ b/apps/web/src/lib/draft.ts\n@@ -0,0 +1,2 @@\n+export const draft = new Map<string, string>()\n+export const clear = (id: string) => draft.delete(id)\n";
         return json(res, 200, {
@@ -1504,14 +1504,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       "GET pr",
       ({ url, res }, d) => {
         const pr = prOf(d.id, url.searchParams.get("url"));
-        return pr ? json(res, 200, withStack(d.id, pr)) : fail(res, "not_found", "This session has no pull request yet.");
+        return pr ? json(res, 200, withStack(d.id, pr)) : fail(res, "not_found", "This worker has no pull request yet.");
       },
     ],
     [
       "POST pr/merge",
       ({ body, res }, d) => {
         const pr = prOf(d.id, body.url);
-        if (!pr) return fail(res, "not_found", "This session has no pull request yet.");
+        if (!pr) return fail(res, "not_found", "This worker has no pull request yet.");
         if (pr.state !== "open") return fail(res, "conflict", "Pull Request is not mergeable");
         if (pr.mergeableState === "dirty") return fail(res, "conflict", "Pull Request is not mergeable");
         // A PR of a GitHub stack merges with every open PR below it, asynchronously (merge-async): queued now, merged a moment later.
@@ -1551,7 +1551,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       "POST pr/ready",
       ({ body, res }, d) => {
         const pr = prOf(d.id, body.url);
-        if (!pr) return fail(res, "not_found", "This session has no pull request yet.");
+        if (!pr) return fail(res, "not_found", "This worker has no pull request yet.");
         if (pr.state !== "open") return fail(res, "conflict", "This pull request is no longer open.");
         pr.draft = false;
         if (pr.mergeableState === "draft") pr.mergeableState = "clean";
@@ -1564,7 +1564,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       "POST pr/update-branch",
       ({ body, res }, d) => {
         const pr = prOf(d.id, body.url);
-        if (!pr) return fail(res, "not_found", "This session has no pull request yet.");
+        if (!pr) return fail(res, "not_found", "This worker has no pull request yet.");
         if (pr.mergeableState === "behind") pr.mergeableState = "clean";
         broadcast({ t: "subscriptions", dorkId: d.id });
         return json(res, 200, {});
@@ -1615,7 +1615,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   const routeDork = (c: Ctx, m: RegExpExecArray) => {
     const d = dorks.get(decodeURIComponent(m[1]!));
-    if (!d || d.deleting) return fail(c.res, "not_found", "No such session.");
+    if (!d || d.deleting) return fail(c.res, "not_found", "No such worker.");
     const sub = m[2] ?? "";
     const local = /^local\/([^/]+)$/.exec(sub);
     if (local && c.method === "POST") return decideLocal(c, d, decodeURIComponent(local[1]!));

@@ -6,11 +6,11 @@ description: "What runs where, and what a sandbox can read."
 Dorks hosts your workspace and uses your Boat account to run sandboxes. Organization roles control access to chats and settings.
 
 - **At rest**: Dorks encrypts organization secrets, including Boat credentials and agent tokens. You choose which repositories to share when installing the Dorks Agents GitHub App.
-- **In a session**: the sandbox receives the credentials it needs to run the agent and work with the connected repositories.
+- **In a worker**: the sandbox receives the credentials it needs to run the agent and work with the connected repositories.
 
 ## What a sandbox can read
 
-Code in a sandbox runs with the agent's privileges, so treat it as able to read everything that session was given: its GitHub installation token, the Claude token, your CLI secrets and whatever its desktop shows. Use Dorks on repositories you trust.
+Code in a sandbox runs with the agent's privileges, so treat it as able to read everything that worker was given: its GitHub installation token, the Claude token, your CLI secrets and whatever its desktop shows. Use Dorks on repositories you trust.
 
 Previews the agent shows are public URLs until the sandbox stops. Don't show a server that exposes secrets.
 

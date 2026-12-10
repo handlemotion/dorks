@@ -31,7 +31,7 @@ type CrewPanel = 'details' | 'sessions' | 'artifacts'
 type CrewTabKey = CrewPanel | `pr:${string}` | `new:${string}` | `session:${string}`
 
 const CREW_PANELS: CrewPanel[] = ['details', 'sessions', 'artifacts']
-const CREW_LABEL: Record<CrewPanel, string> = { details: 'Details', sessions: 'Sessions', artifacts: 'Artifacts' }
+const CREW_LABEL: Record<CrewPanel, string> = { details: 'Details', sessions: 'Workers', artifacts: 'Artifacts' }
 const CREW_ICON: Record<CrewPanel, ReactNode> = { details: <CircleUserIcon />, sessions: <UsersIcon />, artifacts: <LayersIcon /> }
 /** A dork opens its details on Details (DorkProfile) and Artifacts; each session it opens gets a tab; each worker's PR gets its tab as it opens. Remembered per dork. */
 const CREW_TABS: TabsConfig<CrewTabKey> = {
@@ -100,7 +100,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     if (key.startsWith('new:')) return { icon: <SearchIcon />, text: 'New tab', title: 'New tab' }
     if (key.startsWith('session:')) {
       const worker = crew.find((w) => w.id === key.slice(8))
-      const title = worker?.title ?? 'Session'
+      const title = worker?.title ?? 'Worker'
       return {
         icon: <WorkerFace size={16} id={key.slice(8)} state={dorkIconState(worker?.state, { attention: worker?.needsAttention })} />,
         text: <span className="max-w-32 truncate">{title}</span>,
@@ -120,11 +120,11 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
         icon: CREW_ICON.sessions,
         text: (
           <>
-            Sessions
+            Workers
             {workers.length > 0 && <span className="ml-1.5 text-muted-foreground tabular-nums">{workers.length}</span>}
           </>
         ),
-        title: 'Sessions',
+        title: 'Workers',
       }
     return { icon: CREW_ICON[panel], text: CREW_LABEL[panel], title: CREW_LABEL[panel] }
   }
@@ -233,7 +233,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
 function crewStatus(dork: DorkView, workers: Worker[]): string {
   if (dork.needsAttention || workers.some((w) => w.needsAttention)) return 'Needs you'
   const working = workers.filter((w) => w.state === 'working' || w.state === 'creating').length
-  if (working) return `${working} ${working === 1 ? 'session' : 'sessions'} working`
+  if (working) return `${working} ${working === 1 ? 'worker' : 'workers'} working`
   if (dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking') return 'Working'
   return dork.state === 'error' ? 'Ran into a problem' : 'Idle'
 }
@@ -259,14 +259,14 @@ function Sessions({ dorkId, workers, loading, onOpen, onAsk }: { dorkId: string;
   if (loading)
     return (
       <p role="status" className="px-(--details-text) text-sm text-muted-foreground">
-        Loading sessions…
+        Loading workers…
       </p>
     )
   if (!workers.length)
     return (
-      <EmptyState figure="hub" title="No sessions yet" description="Sessions this dork starts for its goal appear here.">
+      <EmptyState figure="hub" title="No workers yet" description="Workers this dork starts for its goal appear here.">
         {onAsk && (
-          <Button size="sm" variant="outline" onClick={() => onAsk('Plan the goal and start the sessions it needs.')}>
+          <Button size="sm" variant="outline" onClick={() => onAsk('Plan the goal and start the workers it needs.')}>
             Ask for a plan
           </Button>
         )}
@@ -281,7 +281,7 @@ function Sessions({ dorkId, workers, loading, onOpen, onAsk }: { dorkId: string;
   }
   const sorted = [...workers].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   return (
-    <div aria-label="Sessions" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+    <div aria-label="Workers" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       {SESSION_GROUPS.map(({ id, label }) => {
         const rows = sorted.filter((w) => sessionGroup(w) === id)
         if (!rows.length) return null
@@ -337,13 +337,13 @@ function WorkerPanel({ id, onClose }: { id: string; onClose: () => void }) {
   if (!worker)
     return (
       <p role="status" className="px-(--details-text) text-sm text-muted-foreground">
-        {worker === null ? 'That session is gone.' : 'Loading session…'}
+        {worker === null ? 'That worker is gone.' : 'Loading worker…'}
       </p>
     )
   const working = worker.state === 'working'
   const act = (what: string, f: () => Promise<unknown>) => () => void f().catch((e: unknown) => toast.error(e instanceof Error ? e.message : `Could not ${what}`))
   return (
-    <section aria-label={`Session ${worker.title}`} className="flex min-h-0 flex-1 flex-col" data-state={worker.state}>
+    <section aria-label={`Worker ${worker.title}`} className="flex min-h-0 flex-1 flex-col" data-state={worker.state}>
       <div className="flex h-10 min-w-0 shrink-0 items-center gap-0.5 border-b pr-(--details-edge) pl-(--details-text)">
         <WorkerFace
           size={24}

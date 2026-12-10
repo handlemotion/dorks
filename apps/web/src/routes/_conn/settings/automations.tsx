@@ -401,7 +401,7 @@ function AutomationDetails({ automation: a }: { automation: AutomationView }) {
   const runNow = () =>
     trying.run(async () => {
       const r = await actions.runAutomation(a.id)
-      toast.success('Run started', r.dork ? { action: { label: 'Open session', onClick: () => void navigate({ to: '/dorks', search: { dork: r.dork!.id } }) } } : undefined)
+      toast.success('Run started', r.dork ? { action: { label: 'Open worker', onClick: () => void navigate({ to: '/dorks', search: { dork: r.dork!.id } }) } } : undefined)
     })
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -533,7 +533,7 @@ function DeleteDialog({ automation: a, open, onOpenChange }: { automation: Autom
       <DialogContent>
         <DialogHeader className="gap-2">
           <DialogTitle className="text-sm font-medium">Delete {a.name}?</DialogTitle>
-          <DialogDescription className="text-sm leading-5">It stops running and its history is gone. Sessions it started stay in the sidebar.</DialogDescription>
+          <DialogDescription className="text-sm leading-5">It stops running and its history is gone. Workers it started stay in the sidebar.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>

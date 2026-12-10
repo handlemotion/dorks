@@ -127,7 +127,7 @@ function Sidebar({ s }: { s: Scene }) {
         <SideRow icon={<img className="wt-org" src="/walkthrough/acme.jpg" alt="" width={16} height={16} draggable={false} />}>
           Acme <ChevronDownIcon className="wt-caret-icon" />
         </SideRow>
-        <SideRow icon={<PlusIcon />}>New session</SideRow>
+        <SideRow icon={<PlusIcon />}>New worker</SideRow>
         <SideRow icon={<ClockIcon />}>Automations</SideRow>
         <SideRow icon={<BoxIcon />}>Builds</SideRow>
         <SideRow icon={<BlocksIcon />}>Plugins</SideRow>
@@ -165,7 +165,7 @@ function Sidebar({ s }: { s: Scene }) {
           icon={<Dork tone={!at(s, "ask", 1) ? "asleep" : shipped ? "awake" : "working"} />}
           end={at(s, "pr", 0) ? <PrNumber n={418} state={at(s, "ship", 1) ? "merged" : "open"} /> : undefined}
         >
-          {at(s, "ask", 1) ? "Speed up invoice search" : "New session"}
+          {at(s, "ask", 1) ? "Speed up invoice search" : "New worker"}
         </SideRow>
         <SideRow icon={<Dork tone="asleep" />} end={<PrNumber n={412} state="merged" />}>
           Add CSV export to invoices
@@ -586,7 +586,7 @@ function Chat({ s }: { s: Scene }) {
     <section className="wt-chat">
       <header className="wt-header">
         <MenuIcon className="wt-bar-icon" />
-        <span className="wt-header-title">{at(s, "ask", 1) ? "Speed up invoice search" : "New session"}</span>
+        <span className="wt-header-title">{at(s, "ask", 1) ? "Speed up invoice search" : "New worker"}</span>
         <span className="wt-grow" />
         {team ? (
           <span className="wt-people">
@@ -943,7 +943,7 @@ function NerdChat({ s }: { s: Scene }) {
             <div className="wt-bubble">Ship faster invoice search and check it on production.</div>
           </div>
           <div className="wt-item">
-            <p className="wt-text">I’ll start sessions to build, deploy, and verify it.</p>
+            <p className="wt-text">I’ll start workers to build, deploy, and verify it.</p>
           </div>
           {CREW_SESSIONS.map((worker, i) => (
             <Item key={worker.title} open={at(s, "ship", i + 1)}>
@@ -969,7 +969,7 @@ function CrewDetails({ s }: { s: Scene }) {
     <section className="wt-details">
       <div className="wt-tabs">
         <Tab icon={UsersIcon} on>
-          Sessions
+          Workers
         </Tab>
         <Tab icon={LayersIcon}>Artifacts</Tab>
         <PlusIcon className="wt-bar-icon" />

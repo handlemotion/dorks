@@ -1,15 +1,15 @@
 # Onboarding design brief
 
-**First run is the setup checklist under the new-session composer** (`apps/web/src/components/SetupStatus.tsx`). The app opens straight on the new-session screen, and the checklist lists what stands between the workspace and a first session, one row each, checked off from the workspace's settings (`GET /api/settings`, dorks-cloud `src/runtime/settings.ts`):
+**First run is the setup checklist under the new-worker composer** (`apps/web/src/components/SetupStatus.tsx`). The app opens straight on the new-worker screen, and the checklist lists what stands between the workspace and a first worker, one row each, checked off from the workspace's settings (`GET /api/settings`, dorks-cloud `src/runtime/settings.ts`):
 
 | Row | How it gets done |
 |---|---|
 | Connect Boat | **Sign in** starts Boat's OAuth sign-in (`POST /api/boat/sign-in`, dorks-cloud `src/runtime/boatAuth.ts`) and opens it in the browser. Without the Worker's Boat OAuth app, **Add key** opens Settings › Connections |
 | Connect an agent | Sign in with Claude, or a pasted token. Codex and Antigravity are in Settings |
 | Connect GitHub | An owner or admin installs the Dorks GitHub App (**Connect**, GitHub's round trip comes back to the app); a member sees "Ask an admin" ([GitHub](github.md)) |
-| Prepare Boat | Done as soon as Boat is connected: sessions start from Dorks' published base snapshot (dorks-cloud `src/runtime/baseSnapshot.ts`) |
+| Prepare Boat | Done as soon as Boat is connected: workers start from Dorks' published base snapshot (dorks-cloud `src/runtime/baseSnapshot.ts`) |
 
-The full-page flow below (`apps/web/src/routes/_conn/onboarding.tsx`, `apps/web/src/components/onboarding/`) is kept but not opened: nothing redirects or links to `/onboarding`. The rest of this brief describes it: four full-page steps from nothing to a first session, where only what the owner has to type is a step.
+The full-page flow below (`apps/web/src/routes/_conn/onboarding.tsx`, `apps/web/src/components/onboarding/`) is kept but not opened: nothing redirects or links to `/onboarding`. The rest of this brief describes it: four full-page steps from nothing to a first worker, where only what the owner has to type is a step.
 
 ## What the references taught us
 
@@ -28,7 +28,7 @@ Studied on Mobbin (web, desktop-class onboarding): Linear, Twenty, Air, Sana.
 1. **One step, one page.** A 450px column: a heading, one sentence, the step's content, then the step buttons. A single field stands on its own (no card, no label: the heading names it); a card is only for content that needs grouping, like the intro list or a list of things to connect. No sidebar, no app chrome, no step list. Copy is two lines at most, in the subtitle and in dialogs: if it wraps to three, cut it (details belong in the docs, or in the error when something fails). The design is in Figma (Dorks file, `(1) /intro` and `(3) /ai`); Boat and GitHub follow the same layout.
 2. **Progress is four dots**, bottom center, the current one in the brand blue (`bg-brand`). Not clickable: steps are answered in order. The route renders each step from one `Record<OnboardingStepId, View>` and the dots from the same `step`, so they cannot disagree.
 3. **Step buttons are 40px pills, centered under the card**: Back (ghost, from step two) and the primary action ("Let's go", "Continue"). Pills are only for moving between steps; every other button and input is 6px (`--control-radius`). Controls on these pages are 40px (`lg`), where the app uses 36 or 32. The primary is never disabled for validation: pressing it with something missing toasts what is missing. It is only disabled while it works, and shows `…ing` then.
-4. **No skips.** Every step is required to create a session. Anything that is not a question for the owner (the base snapshot) is not a step.
+4. **No skips.** Every step is required to create a worker. Anything that is not a question for the owner (the base snapshot) is not a step.
 5. **Validation and failures are toasts**, bottom right (`notify` in `Frame.tsx`, the app-wide Sonner `Toaster` in `main.tsx`), in plain words. Nothing is written under the fields, and no stack traces.
 6. **Resumable.** The workspace's settings decide where you start (`onboardingDone` in `apps/web/src/lib/onboarding.ts`). Quit at step three and the app reopens at step three. The intro shows once (`localStorage`), and only when nothing is configured yet. The last step leaves only once the refreshed settings say onboarding is answered, so the app does not bounce back.
 7. **Secrets are write-only.** Token inputs are `type=password`, are cleared after saving, and a saved one shows as a placeholder ("A key is saved"), never its value.
@@ -44,7 +44,7 @@ Studied on Mobbin (web, desktop-class onboarding): Linear, Twenty, Air, Sana.
 | 3 | AI: rows for Claude (Sign in with Claude, or a pasted token), Codex (Sign in with ChatGPT), Antigravity and Grok (Soon, not supported yet). One of them is enough | `claudeToken`, the Codex sign-in |
 | 4 | GitHub: one row; its dialog says what connecting shares | `github.configured` |
 
-Then the app opens on the new-session screen and its checklist.
+Then the app opens on the new-worker screen and its checklist.
 
 ## Window chrome (desktop)
 
@@ -55,6 +55,6 @@ The onboarding window shows no traffic lights; the main app does. The page calls
 - **Progress is derived, not stored.** Which steps are done comes from the settings the Worker already keeps (`cloudSettings`: the org's
   secrets, GitHub App installations and base snapshot); there is no separate onboarding record to drift out of sync. Only "pressed Get
   started" lives in the browser.
-- **One gate for a new session** (dorks-cloud `src/runtime/engine.ts`): in a personal workspace, the owner's GitHub authorization for a
-  repository session; then the build, the agent's sign-in, Boat and the base snapshot, so the refusal (`412 onboarding_incomplete`)
+- **One gate for a new worker** (dorks-cloud `src/runtime/engine.ts`): in a personal workspace, the owner's GitHub authorization for a
+  repository worker; then the build, the agent's sign-in, Boat and the base snapshot, so the refusal (`412 onboarding_incomplete`)
   names the next thing to do.

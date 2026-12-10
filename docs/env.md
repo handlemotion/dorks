@@ -8,7 +8,7 @@ All optional.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DORKS_DATA_DIR` | `~/Library/Application Support/Dorks` on macOS, `$XDG_DATA_HOME/dorks` elsewhere | Holds `dorks.db` (SQLite, WAL), `secrets.json` (mode 600) and local sessions' boxes (`local/`). |
+| `DORKS_DATA_DIR` | `~/Library/Application Support/Dorks` on macOS, `$XDG_DATA_HOME/dorks` elsewhere | Holds `dorks.db` (SQLite, WAL), `secrets.json` (mode 600) and local workers' boxes (`local/`). |
 | `DORKS_UI_PORT` | `4747` (`0` picks a free port) | The companion API's listener, bound to `127.0.0.1`. Its only listener: it dials out to the relay. |
 | `DORKS_OWNER_TOKEN` | generated | Bearer token for the companion API. When unset, one is generated into `secrets.json` on first run. |
 | `DORKS_UI_ORIGINS` | `tauri://localhost`, `http://tauri.localhost` | Comma-separated browser origins allowed by CORS. `pnpm dev` adds the dev web app's. |
@@ -16,8 +16,8 @@ All optional.
 | `DORKS_CLOUD_URL` | `https://api.dorks.build` | Dorks Cloud (the dorks-cloud Worker): sign-in, the relay link and the orgs the app shows. Empty turns it off. `pnpm dev` points it at a local Worker (`http://localhost:8787`). |
 | `DORKS_SITE_URL` | `https://dorks.build` | The website the app opens to sign in to Dorks Cloud; it hands the sign-in back with a `dorks://auth` link ([mobile](mobile.md)). |
 | `DORKS_CLOUD_JWKS_URL` | `<DORKS_CLOUD_URL>/api/auth/jwks` | The cloud's keys for the identity tokens on relayed requests ([cloud](cloud.md)). Tokens must also name `DORKS_CLOUD_URL` as `iss` and `aud`. |
-| `DORKS_NODE_BIN` | `node` on the owner's login PATH | The Node.js (22 or later) local sessions' bridges run with ([local sessions](local-dorks.md)). |
-| `DORKS_BRIDGE_BUNDLE` | the bundle compiled into the binary, else `infra/bridge/dist/cli.mjs` | The bridge bundle local sessions' boxes run, for development. |
+| `DORKS_NODE_BIN` | `node` on the owner's login PATH | The Node.js (22 or later) local workers' bridges run with ([local workers](local-dorks.md)). |
+| `DORKS_BRIDGE_BUNDLE` | the bundle compiled into the binary, else `infra/bridge/dist/cli.mjs` | The bridge bundle local workers' boxes run, for development. |
 
 `secrets.json` holds `encryptionKey` (AES-GCM, 32 bytes, base64) and `ownerToken`, generated on first run; keys an older release wrote stay in it. Back it up together with `dorks.db`: without `encryptionKey` the stored account session and relay token cannot be decrypted.
 
@@ -27,7 +27,7 @@ On start the server prints one JSON line, for example `{"ready":true,"ui":"http:
 
 | Setting | What it is |
 |---|---|
-| `localAlwaysAllow` | Every cloud session may use this computer without asking ([local access](local-access.md)). The only setting the companion takes; `GET /api/settings` answers the client's `Settings` shape with fixed values for the rest. |
+| `localAlwaysAllow` | Every cloud worker may use this computer without asking ([local access](local-access.md)). The only setting the companion takes; `GET /api/settings` answers the client's `Settings` shape with fixed values for the rest. |
 
 ## Desktop app (`apps/desktop`)
 
@@ -55,6 +55,6 @@ Read at build time; `EXPO_PUBLIC_*` values ship inside the app, so never put a s
 
 ## In-sandbox bridge (`infra/bridge`)
 
-Set by whoever starts the box: `DORK_ID` and `BRIDGE_SECRET`, with `DORKS_TRANSPORT=s2` and `DORKS_WORKER_URL` (the Worker's base URL): the bridge reaches s2 and the Worker itself and listens on no port ([architecture](architecture.md), "Sessions"). A local session's bridge on the Mac also gets `DORKS_LOCAL_BOX=1` (its agent is told it runs on the owner's computer), `DORKS_PARENT_PID` (it exits when the companion does) and `DORKS_SKILLS_ROOT` (the box folder that holds Dorks' skills, so the agents keep their own config and login), with `BRIDGE_SECRET_FILE` instead of `BRIDGE_SECRET` ([local sessions](local-dorks.md)). Tuning variables are listed in [infra/bridge/README.md](../infra/bridge/README.md). The bridge starts Claude Code with `MCP_PROTOCOL_NEGOTIATION=legacy` (connect to MCP servers with `initialize`, skipping the newer revision's probe, which some servers leave unanswered for about 25 s) and `CLAUDE_CODE_MCP_STARTUP_WAIT_MS=5000` (the first turn waits at most this long for MCP servers; a slower one joins once it connects). Both are Claude Code's own variables, not read by the server or the bridge: setting either in the bridge's environment, or in the owner's CLI env, overrides the default (`MCP_STARTUP_ENV` in `infra/bridge/src/claude.ts`). The `screenshot_share` tool also reads Playwright's own `PLAYWRIGHT_BROWSERS_PATH` (default `~/.cache/ms-playwright`, `~/Library/Caches/ms-playwright` on macOS) to find a Chromium when no Chrome is installed.
+Set by whoever starts the box: `DORK_ID` and `BRIDGE_SECRET`, with `DORKS_TRANSPORT=s2` and `DORKS_WORKER_URL` (the Worker's base URL): the bridge reaches s2 and the Worker itself and listens on no port ([architecture](architecture.md), "Workers"). A local worker's bridge on the Mac also gets `DORKS_LOCAL_BOX=1` (its agent is told it runs on the owner's computer), `DORKS_PARENT_PID` (it exits when the companion does) and `DORKS_SKILLS_ROOT` (the box folder that holds Dorks' skills, so the agents keep their own config and login), with `BRIDGE_SECRET_FILE` instead of `BRIDGE_SECRET` ([local workers](local-dorks.md)). Tuning variables are listed in [infra/bridge/README.md](../infra/bridge/README.md). The bridge starts Claude Code with `MCP_PROTOCOL_NEGOTIATION=legacy` (connect to MCP servers with `initialize`, skipping the newer revision's probe, which some servers leave unanswered for about 25 s) and `CLAUDE_CODE_MCP_STARTUP_WAIT_MS=5000` (the first turn waits at most this long for MCP servers; a slower one joins once it connects). Both are Claude Code's own variables, not read by the server or the bridge: setting either in the bridge's environment, or in the owner's CLI env, overrides the default (`MCP_STARTUP_ENV` in `infra/bridge/src/claude.ts`). The `screenshot_share` tool also reads Playwright's own `PLAYWRIGHT_BROWSERS_PATH` (default `~/.cache/ms-playwright`, `~/Library/Caches/ms-playwright` on macOS) to find a Chromium when no Chrome is installed.
 
 `DORKS_DRAFT_PRS=1` in a box's environment (set it as a shared variable) lets its agents open draft pull requests; without it the `gh` shim drops `--draft` and PRs open ready for review.

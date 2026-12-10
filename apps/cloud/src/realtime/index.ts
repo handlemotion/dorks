@@ -202,7 +202,7 @@ export class Realtime {
         const ack = await s2.append(commands, [record]);
         return { seq: ack.start.seq_num };
       } catch (e) {
-        if (e instanceof S2Error && e.code === "stream_not_found") throw new RealtimeError(404, "not_found", "No such session");
+        if (e instanceof S2Error && e.code === "stream_not_found") throw new RealtimeError(404, "not_found", "No such worker");
         // Network failures (fetch throws) and retryable s2 errors; a duplicate is harmless (the bridge dedupes on cid).
         if ((e instanceof S2Error && !e.retryable) || attempt >= 3) throw e;
         console.warn("realtime: command append failed, retrying", e instanceof Error ? e.message : e);

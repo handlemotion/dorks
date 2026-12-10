@@ -256,7 +256,7 @@ export function SkillsDirectory({ skills, onAddSkill, onInspectInstalled }: { sk
       )}
 
       {total === 0 ? (
-        <SettingsEmptyState figure="riffle" title={q ? 'No matching skills' : 'No skills yet'} description={q ? 'Try another keyword.' : 'Added skills are available in every session.'}>
+        <SettingsEmptyState figure="riffle" title={q ? 'No matching skills' : 'No skills yet'} description={q ? 'Try another keyword.' : 'Added skills are available in every worker.'}>
           {q ? (
             <Button variant="outline" size="sm" onClick={() => setQuery('')}>
               Clear search
@@ -280,7 +280,7 @@ export function SkillsDirectory({ skills, onAddSkill, onInspectInstalled }: { sk
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate font-mono text-xs leading-4 text-foreground">{s.name}</span>
-                        <span className="truncate text-xs leading-4 text-muted-foreground">{s.description || 'Shared across every session in ~/.claude/skills.'}</span>
+                        <span className="truncate text-xs leading-4 text-muted-foreground">{s.description || 'Shared across every worker in ~/.claude/skills.'}</span>
                       </span>
                       <span title="Installed" aria-label="Installed" className="flex shrink-0 items-center">
                         <StatusDot tone="success" />

@@ -125,7 +125,7 @@ export async function connectedMac(env: RuntimeEnv, userId: string): Promise<str
 }
 
 const NOT_CONNECTED =
-  "The person who started this session has no computer connected to Dorks right now. Ask them in your reply to open Dorks on their Mac (signed in to Dorks Cloud) and say when, or to run it themselves.";
+  "The person who started this worker has no computer connected to Dorks right now. Ask them in your reply to open Dorks on their Mac (signed in to Dorks Cloud) and say when, or to run it themselves.";
 
 /**
  * One request to the Mac's server as the person who paired it, through its relay: its status and JSON body, or "offline" when the
@@ -163,7 +163,7 @@ async function callMac(env: RuntimeEnv, macId: string, method: "GET" | "POST", p
   const code = json?.error?.code;
   // A Dorks from before cloud sessions could use it: its relay knows no such path.
   if (code === "forbidden" && message === "Not available from here")
-    throw new LocalError("failed", "The Dorks app on the session starter's Mac is too old to let cloud sessions use it. Ask them in your reply to update Dorks, or to run it themselves.");
+    throw new LocalError("failed", "The Dorks app on the worker starter's Mac is too old to let cloud workers use it. Ask them in your reply to update Dorks, or to run it themselves.");
   if (code === "forbidden" || code === "not_found" || code === "invalid" || code === "conflict") throw new LocalError(code, message);
   throw new LocalError("failed", message);
 }
@@ -350,7 +350,7 @@ export async function waitLocal(env: RuntimeEnv, s: SessionRow, requestId: unkno
   let images: Image[] | undefined;
   for (;;) {
     let r = await current(env, await row(env, requestId));
-    if (!r || r.session_id !== s.id) throw new LocalError("not_found", "There is no such request for this session.");
+    if (!r || r.session_id !== s.id) throw new LocalError("not_found", "There is no such request for this worker.");
     if (r.status === "running") r = await pollMac(env, r, Math.max(0, deadline - Date.now() - 1_500), (i) => (images = i));
     if (r.status !== "pending" || Date.now() >= deadline) return { ...resultOf(r), ...(images ? { images } : {}) };
     await sleep(500);
@@ -374,7 +374,7 @@ export async function decideLocal(env: RuntimeEnv, s: SessionRow, requestId: str
   if (decision !== "deny" && decision !== "session" && decision !== "always") throw new LocalError("invalid", "decision must be deny, session or always");
   const r = await current(env, await row(env, requestId));
   if (!r || r.session_id !== s.id) throw new LocalError("not_found", "This request no longer exists.");
-  if (r.user_id !== userId) throw new LocalError("forbidden", "Only who started this session can let it use their computer.");
+  if (r.user_id !== userId) throw new LocalError("forbidden", "Only who started this worker can let it use their computer.");
   if (r.status === "expired") throw new LocalError("conflict", "This request expired.");
   if (r.status !== "pending") throw new LocalError("conflict", "This request was already answered.");
   if (decision === "deny") {

@@ -91,7 +91,7 @@ function text(body: unknown): string {
 
 async function room(env: RuntimeEnv, sessionId: string) {
   const n = (await env.DB.prepare("select count(*) as n from runtime_comments where session_id = ?").bind(sessionId).first<{ n: number }>())?.n ?? 0;
-  if (n >= MAX_COMMENTS) fail("limit", `at most ${MAX_COMMENTS} comments per session`);
+  if (n >= MAX_COMMENTS) fail("limit", `at most ${MAX_COMMENTS} comments per worker`);
 }
 
 /** Members' clients refetch the session's comments (the org feed, as /api/live's `comments`). Best effort. */
@@ -132,11 +132,11 @@ const newId = () => crypto.randomUUID();
 // ---------------------------------------------------------------- people (UI API)
 
 export async function addComment(env: RuntimeEnv, s: SessionRow, input: { body: unknown; anchor: unknown; port: unknown }, by: By): Promise<{ id: string }> {
-  if (s.archived) fail("archived", "this session is archived");
+  if (s.archived) fail("archived", "this worker is archived");
   const parsed = commentAnchor.safeParse(input.anchor);
   if (!parsed.success) return fail("invalid", "the comment needs an anchor on the page");
   let anchor = parsed.data;
-  if (anchor.kind === "image") return fail("not_found", "no such image in this session");
+  if (anchor.kind === "image") return fail("not_found", "no such image in this worker");
   // An area's screenshot is an uploaded image; cloud sessions have none yet, so the area stands without it.
   if (anchor.kind === "area" && anchor.image) anchor = (({ image: _, ...rest }) => rest)(anchor);
   const port = input.port;
@@ -152,7 +152,7 @@ export async function addComment(env: RuntimeEnv, s: SessionRow, input: { body: 
 
 export async function replyComment(env: RuntimeEnv, s: SessionRow, parentId: string, body: unknown, author: CommentAuthor, by: By | null): Promise<{ id: string }> {
   // As a new comment: a person's reply would reopen the thread and wait for an agent that is never told (archived sessions are not).
-  if (author === "owner" && s.archived) fail("archived", "this session is archived");
+  if (author === "owner" && s.archived) fail("archived", "this worker is archived");
   const parent = await row(env, s.id, parentId);
   if (parent.parent_id) fail("invalid", "reply to the thread's first comment");
   const t = text(body);

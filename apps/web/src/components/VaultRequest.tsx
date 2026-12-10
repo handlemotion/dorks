@@ -33,7 +33,7 @@ function outcome(b: VaultBlock) {
   if (b.status === 'failed') return `Could not ${b.action} ${what}${b.failure ? `: ${b.failure}` : ''}`
   if (b.action === 'save') return `Saved ${what} to ${where(b)}`
   if (b.action === 'delete') return `Deleted ${what} from ${where(b)}`
-  return `Allowed ${what} for this session`
+  return `Allowed ${what} for this worker`
 }
 
 export function VaultRequestCard({ block }: { block: VaultBlock }) {
@@ -110,7 +110,7 @@ function VaultPrompt({ block }: { block: VaultBlock }) {
           {block.action === 'use' && (
             <p className="ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               <LockIcon aria-hidden className="size-3 shrink-0" />
-              <span className="truncate">{agent} can use these in this session but never sees them</span>
+              <span className="truncate">{agent} can use these in this worker but never sees them</span>
             </p>
           )}
         </div>

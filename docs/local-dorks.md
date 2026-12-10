@@ -1,21 +1,21 @@
-# Local sessions
+# Local workers
 
-A session runs either in the **cloud** (its own Boat sandbox, the default) or **locally**: on the owner's Mac, in the Mac app, with the
-agent CLIs installed there (`claude`, `codex`, …). The choice is per session, made when it starts, and fixed for its life. Either way
-the dorks-cloud Worker runs the session; a local session's box is on the Mac instead of on Boat (`apps/server/src/services/macBoxes.ts`,
+A worker runs either in the **cloud** (its own Boat sandbox, the default) or **locally**: on the owner's Mac, in the Mac app, with the
+agent CLIs installed there (`claude`, `codex`, …). The choice is per worker, made when it starts, and fixed for its life. Either way
+the dorks-cloud Worker runs the worker; a local worker's box is on the Mac instead of on Boat (`apps/server/src/services/macBoxes.ts`,
 dorks-cloud `src/runtime/macBox.ts`).
 
 ## How it runs
 
 - `GET /v1/orgs/:org/api/settings` answers `local.available` for the reader: whether one of their Macs is connected now (the Mac app,
   signed in, links itself: [local access](local-access.md), "The link"). `POST /v1/orgs/:org/api/dorks` with `location: "local"`
-  records the session's `location` and that Mac (`mac_id`); with no connected Mac it answers 412.
+  records the worker's `location` and that Mac (`mac_id`); with no connected Mac it answers 412.
 - The Worker drives the box like a sandbox provider, through the Mac's relay link, as the Mac's owner: `POST /api/mac-boxes` (create,
-  with the session's bridge environment), `POST /api/mac-boxes/:id/resume` and `/pause`, `DELETE /api/mac-boxes/:id`. The companion
+  with the worker's bridge environment), `POST /api/mac-boxes/:id/resume` and `/pause`, `DELETE /api/mac-boxes/:id`. The companion
   admits only the Mac's owner on these paths, and only with these methods (`remoteLocalAllowed` in `services/team.ts`). A Mac that is
   not connected fails a create or a wake with a message to open Dorks; a pause or delete then counts as done.
-- `configure` puts none of the org's agent sign-ins in a local session's environment (the Claude token, Codex's ChatGPT access token,
-  Antigravity's token): each CLI uses its own login on the Mac (below). A Claude session gets the org's Claude token apart from the
+- `configure` puts none of the org's agent sign-ins in a local worker's environment (the Claude token, Codex's ChatGPT access token,
+  Antigravity's token): each CLI uses its own login on the Mac (below). A Claude worker gets the org's Claude token apart from the
   environment (`claudeFallbackToken`), for when that CLI is signed out. The org's other shared variables still reach it. No build image, database
   branch or Boat key is involved.
 
@@ -24,7 +24,7 @@ dorks-cloud `src/runtime/macBox.ts`).
 ```
 <data dir>/local/
   sessions/<session id>/
-    work/                       the bridge's work directory: it clones the session's repository here
+    work/                       the bridge's work directory: it clones the worker's repository here
     state/  skills/  bin/       the bridge's state, Dorks' skills, the dorks and gh shims
     gitconfig                   GIT_CONFIG_GLOBAL for the box: the owner's user.name and user.email
     bridge.log
@@ -52,20 +52,20 @@ to run.
 
 ## Using it
 
-- The new-session composer has a compact **Cloud / Local** menu next to the repository picker (`apps/web/src/components/LocationMenu.tsx`).
-  It appears only when the settings say this reader may start local sessions (`local.available`).
+- The new-worker composer has a compact **Cloud / Local** menu next to the repository picker (`apps/web/src/components/LocationMenu.tsx`).
+  It appears only when the settings say this reader may start local workers (`local.available`).
 - The menu says it once: local agents run **unsandboxed, as the owner**. The agent is told the same (`LOCAL_GUIDANCE`,
   `infra/bridge/src/guidance.ts`) and asked to stay inside its work directory.
 - **Each agent signs in with its own CLI's login on this computer**: Claude Code with its own login (`claude` and `/login`; its config
   dir is the owner's `~/.claude`, or `CLAUDE_CONFIG_DIR` when the app was started with one), Codex with `codex login` (`~/.codex`),
   Antigravity with agy's own Google sign-in. The CLI's own settings, hooks and plugins apply too. Claude Code alone falls back to the
   workspace's Claude sign-in: when `claude auth status` says it is signed out, the bridge starts it with the org's token, checked again
-  on each start, so a `/login` on the computer takes over from the next one. A local Codex or Antigravity session still needs the CLI
+  on each start, so a `/login` on the computer takes over from the next one. A local Codex or Antigravity worker still needs the CLI
   signed in.
 - Previews are `localhost` URLs, which only open on the computer itself.
 
 ## Not supported locally (yet)
 
-- Builds and machine-setup sessions (they are cloud images); the Computer tab.
+- Builds and machine-setup workers (they are cloud images); the Computer tab.
 - Antigravity still writes Dorks' settings, MCP servers and always-on rule into the owner's `~/.gemini` (it has no config dir of its
   own to point elsewhere); only the sign-in is left alone.

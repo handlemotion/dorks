@@ -423,7 +423,7 @@ export function liveTestReason(at: "stop" | "pr" | "push" | "pushed", out: Extra
   return [
     `${lead} ${out.run ? "Test it against the real running software" : "Show it"}${where}.${out.what ? ` ${out.what}` : ""}`,
     ...(out.run && out.tier === "prod_like" && !prodLike
-      ? ["- It would be checked in a production-like environment; none is set up for this session, so the local test is the strongest one here."]
+      ? ["- It would be checked in a production-like environment; none is set up for this worker, so the local test is the strongest one here."]
       : []),
     ...(out.run
       ? [

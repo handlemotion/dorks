@@ -120,18 +120,18 @@ function Dorks() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && <PageHeader title={preset ? 'New session' : 'Dorks'} />}
+      {!selected && <PageHeader title={preset ? 'New worker' : 'Dorks'} />}
       {!phone && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
           <Link to="/settings" className="font-medium underline underline-offset-4">
             Claude token
           </Link>{' '}
-          to start sessions with Claude Code.
+          to start workers with Claude Code.
         </Notice>
       )}
       {selected ? (
-        <CatchBoundary getResetKey={() => selected} errorComponent={() => <SessionUnavailable message="That session could not be opened." />}>
+        <CatchBoundary getResetKey={() => selected} errorComponent={() => <SessionUnavailable message="That worker could not be opened." />}>
           <Thread key={selected} dorkId={selected} />
         </CatchBoundary>
       ) : !preset ? (
@@ -176,7 +176,7 @@ function Dorks() {
 function DorksHome({ settings }: { settings: Settings | undefined }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-12" data-testid="dorks-home">
-      <EmptyState figure="hub" title="Text a dork" description="Give a dork a job. It works in the background, starts sessions for the coding and messages you when there is something to say.">
+      <EmptyState figure="hub" title="Text a dork" description="Give a dork a job. It works in the background, starts workers for the coding and messages you when there is something to say.">
         <Button size="sm" onClick={() => openNewDork()}>
           <PlusIcon />
           New dork
@@ -651,7 +651,7 @@ function Thread({ dorkId }: { dorkId: string }) {
     [setDetailsOpen],
   )
   if (dork === undefined) return <LoadingSession error={dorkError?.message} />
-  if (dork === null) return <SessionUnavailable message="That session could not be found." />
+  if (dork === null) return <SessionUnavailable message="That worker could not be found." />
   const crew = dork.mode === 'nerd'
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>

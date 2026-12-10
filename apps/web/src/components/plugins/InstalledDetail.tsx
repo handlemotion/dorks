@@ -70,7 +70,7 @@ function ConnectorDetail({ connector: c, server, onManage, onRemoved }: { connec
               <SettingsValueRow label="Provider" value={c.by} />
               <SettingsValueRow label="Authentication" value={'keyLabel' in c ? c.keyLabel : 'OAuth'} />
               <SettingsValueRow label="Tool prefix" value={`mcp__${c.id}__*`} mono />
-              <SettingsValueRow label="Availability" value="Shared by every session" tone="muted" />
+              <SettingsValueRow label="Availability" value="Shared by every worker" tone="muted" />
             </SettingsGroup>
           </SettingsSection>
 
@@ -78,7 +78,7 @@ function ConnectorDetail({ connector: c, server, onManage, onRemoved }: { connec
             <SettingsGroup label={`remove ${c.name}`}>
               <SettingsButtonRow
                 label={`Uninstall ${c.name}`}
-                description="Sessions will no longer have access to its tools."
+                description="Workers will no longer have access to its tools."
                 actionLabel="Uninstall"
                 variant="destructive"
                 disabled={pending}
@@ -185,7 +185,7 @@ function SkillDetail({ skill: s, onRemoved }: { skill: SkillView; onRemoved: () 
                 icon={<BookOpenIcon className="size-3.5" />}
                 title={s.name}
                 mono
-                description={s.description || 'Shared across every session in ~/.claude/skills.'}
+                description={s.description || 'Shared across every worker in ~/.claude/skills.'}
                 control={
                   <>
                     <span title="Installed" aria-label="Installed" className="flex items-center">
@@ -229,7 +229,7 @@ function SkillDetail({ skill: s, onRemoved }: { skill: SkillView; onRemoved: () 
             <SettingsGroup label={`remove ${s.name}`}>
               <SettingsButtonRow
                 label={`Remove ${s.name}`}
-                description="Removes this skill from future sessions."
+                description="Removes this skill from future workers."
                 actionLabel="Remove"
                 variant="destructive"
                 disabled={pending}

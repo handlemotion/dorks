@@ -56,7 +56,7 @@ export interface SessionEngine {
  * may start before it (from the base). An image made under the other plan (another Boat account) is no image.
  */
 async function resolveBuild(env: RuntimeEnv, orgId: string, input: string | null | undefined, setup: boolean): Promise<string | null> {
-  if (setup && typeof input !== "string") throw new SessionRefused("A setup session needs the build it sets up.");
+  if (setup && typeof input !== "string") throw new SessionRefused("A setup worker needs the build it sets up.");
   const buildId = typeof input === "string" ? input : input === null ? null : await defaultBuildId(env, orgId);
   if (!buildId) return null;
   const b = await getBuild(env, orgId, buildId);
@@ -68,7 +68,7 @@ async function resolveBuild(env: RuntimeEnv, orgId: string, input: string | null
   const usable = !!b.image && (!b.imageProvider || !base || b.imageProvider === base.provider);
   if (!usable && !setup) {
     if (input === undefined) return null;
-    throw new SessionRefused(b.image ? "This build's image was made under another plan: build it again." : "This build has not been built yet. Build it first, or start a setup session on it.");
+    throw new SessionRefused(b.image ? "This build's image was made under another plan: build it again." : "This build has not been built yet. Build it first, or start a setup worker on it.");
   }
   return buildId;
 }
@@ -100,7 +100,7 @@ export function runtimeEngine(env: RuntimeEnv): SessionEngine {
     async startSession(org, req) {
       if (req.repo) {
         const owner = await personalOwner(env, org);
-        if (owner && !(await memberLogin(env, org, owner))) throw new SessionRefused("Authorize your GitHub account in Settings › Organization before starting a repository session.");
+        if (owner && !(await memberLogin(env, org, owner))) throw new SessionRefused("Authorize your GitHub account in Settings › Organization before starting a repository worker.");
         // A team session run for a member commits and opens PRs as them, never as the App's bot (src/runtime/github.ts).
         if (!owner && req.accountUser && !(await hasOwnGithub(env, req.accountUser))) throw new SessionRefused(CONNECT_GITHUB);
       }

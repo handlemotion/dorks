@@ -64,7 +64,7 @@ export function mockAutomations({ broadcast, startSession }: Deps) {
     if (!t) return { error: "invalid", message: "Add a trigger first: it names the repository." };
     const started = startSession(
       t.repo ?? "",
-      `${a.instructions}\n\n---\nThis session was started by the automation "${a.name}"${t.repo ? ` in ${t.repo}` : ""}. You started this run by hand, to try it.`,
+      `${a.instructions}\n\n---\nThis worker was started by the automation "${a.name}"${t.repo ? ` in ${t.repo}` : ""}. You started this run by hand, to try it.`,
       `${a.name}: Run by you`,
     );
     if ("error" in started) return { error: "invalid", message: started.error };

@@ -2,7 +2,7 @@
 
 An Expo app (SDK 58, Expo Router) for Dorks Cloud workspaces. Sign in, then switch organizations from the top of the home page. It uses
 `@dorks/client` with `expo/fetch` for cloud REST and s2 streams.
-Active sessions use the desktop conversation in a bundled WebView. The native host opens authenticated requests and streams their responses to the thread. See [the mobile contract](../../docs/mobile.md).
+Active workers use the desktop conversation in a bundled WebView. The native host opens authenticated requests and streams their responses to the thread. See [the mobile contract](../../docs/mobile.md).
 
 ```
 src/app/_layout.tsx            sign-in gate, theme, EAS Update on launch, holds the launch screen (src/lib/splash.ts)
@@ -40,7 +40,7 @@ web or shared source changes. Reload the Expo app to see the rebuilt thread.
 
 Sign in with Apple needs a device and a build signed for `build.dorks.ios`; on the simulator use Continue with email (a local
 dev relay prints the code in its log). Cloud workspaces appear after sign-in. A dev relay needs a Teams plan and configured s2 streams
-to exercise live cloud sessions.
+to exercise live cloud workers.
 
 Checks: `pnpm typecheck`, `pnpm export` (bundles without a device), `npx expo-doctor`.
 
@@ -54,10 +54,10 @@ pnpm ios:preview 8082
 ```
 
 The command finds the finished `simulator` build for the current native fingerprint, starts Metro with an Expo tunnel and the thread
-watcher, then prints a private browser preview and session ID. JavaScript edits use Fast Refresh. When there is no compatible build,
+watcher, then prints a private browser preview and worker ID. JavaScript edits use Fast Refresh. When there is no compatible build,
 run `pnpm build:simulator` once, wait for the build to finish, then rerun the preview. Stop the preview command when done.
 
-Capture a screenshot while the session is running:
+Capture a screenshot while the worker is running:
 
 ```sh
 npx --yes eas-cli@27.11.0 simulator:control screenshot.capture --output /tmp/dorks-ios.png --id <session-id>

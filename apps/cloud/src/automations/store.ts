@@ -289,7 +289,7 @@ export interface RunRequest {
 /** The session's first message: the owner's instructions, then why this run started. */
 export function messageOf(a: Pick<AutomationRow, "instructions" | "name" | "mode">, r: RunRequest) {
   const where = !r.repo ? "" : a.mode === "chat" ? ` about the repository ${r.repo}` : ` in ${r.repo}`;
-  return `${a.instructions.trim()}\n\n---\nThis session was started by the automation "${a.name}"${where}. ${r.context}`;
+  return `${a.instructions.trim()}\n\n---\nThis worker was started by the automation "${a.name}"${where}. ${r.context}`;
 }
 
 async function trimHistory(env: RuntimeEnv, a: Pick<AutomationRow, "id">, now: number) {
@@ -384,7 +384,7 @@ export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest,
       if (e instanceof AutomationError) throw e;
       // A refusal (SessionRefused) is written for a person; anything else is ours, said plainly.
       const message = e instanceof SessionRefused ? e.message : e instanceof Error ? e.message : String(e);
-      const what = a.system ? "The refresh could not start" : "The session could not start";
+      const what = a.system ? "The refresh could not start" : "The worker could not start";
       if (r.source === "manual") {
         await env.DB.prepare("delete from automation_runs where id = ?").bind(runId).run();
         throw new AutomationError(409, "refused", `${what}: ${message}`);

@@ -190,7 +190,7 @@ export function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boole
         <form onSubmit={submit} className="flex flex-col">
           <DialogHeader className="gap-2">
             <DialogTitle className="text-sm font-medium">Create organization</DialogTitle>
-            <DialogDescription className="text-sm leading-5">Connect your Boat account to run sessions in this organization.</DialogDescription>
+            <DialogDescription className="text-sm leading-5">Connect your Boat account to run workers in this organization.</DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-2">
             <Input aria-label="Organization name" autoFocus placeholder="Acme" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />

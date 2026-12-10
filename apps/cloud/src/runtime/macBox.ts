@@ -27,7 +27,7 @@ async function call(env: RuntimeEnv, macId: string, method: "POST" | "DELETE", p
   const err = (res.json as { error?: { code?: string; message?: string } } | null)?.error;
   if (res.status === 404 || err?.code === "not_found") throw new BoxNotFoundError(err?.message);
   // A Dorks from before local sessions ran on the Worker: its relay does not let this path through.
-  if (err?.code === "forbidden" && err.message === "Not available from here") throw new MacOffline("The Dorks app on your Mac is too old to run local sessions. Update Dorks.");
+  if (err?.code === "forbidden" && err.message === "Not available from here") throw new MacOffline("The Dorks app on your Mac is too old to run local workers. Update Dorks.");
   throw new Error(`Mac box: ${err?.message ?? `the Mac answered ${res.status}`}`);
 }
 

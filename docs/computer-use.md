@@ -1,12 +1,12 @@
 # ADR: Computer use
 
-Status: accepted (2026-11-10). Built on Boat's native desktop; verified by a spike on a sandbox made from our base snapshot (results below). The dorks-cloud Worker does not serve `POST /api/dorks/:id/desktop` yet, so the Computer tab cannot show a cloud session's desktop; the agent's computer tools and screenshots work.
+Status: accepted (2026-11-10). Built on Boat's native desktop; verified by a spike on a sandbox made from our base snapshot (results below). The dorks-cloud Worker does not serve `POST /api/dorks/:id/desktop` yet, so the Computer tab cannot show a cloud worker's desktop; the agent's computer tools and screenshots work.
 
 ## Context
 
 The agent should drive a computer of its own (a desktop with a browser), and the owner should watch it live in the Computer tab of Chat details and take over when needed. Fast, cheap, no new account.
 
-A cloud session's box is a Boat sandbox ([boat.md](boat.md)), an x86_64 Linux VM at $0.036/hour. The agent is the Claude Code CLI, started by the bridge with `--mcp-config` for our `dorks` MCP server (`infra/bridge/src/mcp.ts`).
+A cloud worker's box is a Boat sandbox ([boat.md](boat.md)), an x86_64 Linux VM at $0.036/hour. The agent is the Claude Code CLI, started by the bridge with `--mcp-config` for our `dorks` MCP server (`infra/bridge/src/mcp.ts`).
 
 ## What Boat ships
 
@@ -40,7 +40,7 @@ Boat has native computer use ([computer use](https://docs.boat.dev/integrated-ag
 |---|---|---|---|---|
 | **Boat native** | full Linux desktop and Chrome, in the agent's own sandbox | iframe, interactive | $0.036 (already paid) | **chosen** |
 | Browser Use Cloud | headless browser | live view | ~$0.02 | browser only, a second vendor, cannot reach the sandbox's dev server unless it is hosted publicly |
-| Steel.dev | browser, CDP, self-hostable | live view | $0.08–0.10 | 15 min sessions on the entry plan; same second-vendor cost |
+| Steel.dev | browser, CDP, self-hostable | live view | $0.08–0.10 | 15 min workers on the entry plan; same second-vendor cost |
 | Browserbase | browser, CDP | iframe | $0.10–0.12 | same |
 | Kernel | browser on a microVM | live view | $0.06 headless, $0.48 headful | same |
 | E2B Desktop, Daytona, Cua cloud | full desktop | VNC or stream URL | ~$0.17 | a second sandbox beside the one we already run |
@@ -107,7 +107,7 @@ The computer tools' screenshots reach only the model. To show the owner its work
 (`infra/bridge/src/mcp.ts`): `url` renders a page in headless Chrome (a throwaway profile, 1440x900 at scale 2 by default, `dark` for
 prefers-color-scheme dark; Chrome, Chromium or a Playwright-downloaded Chromium), `path` shares an image file, and neither grabs the whole
 desktop (`ffmpeg -f x11grab`). The bridge sends the bytes to the Worker (`share_image`, dorks-cloud `src/runtime/chatImages.ts`), which
-stores them as the session's and serves them to the org's members at `/v1/orgs/:org/api/images/:id` (`?w=` serves a smaller WebP copy,
+stores them as the worker's and serves them to the org's members at `/v1/orgs/:org/api/images/:id` (`?w=` serves a smaller WebP copy,
 made on first request and kept in `org_image_thumbs`, for tiles and thumbnails). The tool returns `![caption](dorks-image:<id>)` and the
 image itself, so the agent can check it; the web resolves the id to that URL, and the Artifacts tab lists the dork's screenshots. The
 standing guidance (`guidance.ts`) tells every agent to verify visual work this way and put the images in its final answer.

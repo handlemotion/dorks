@@ -174,7 +174,7 @@ export class AntigravityAgent extends TurnRunner {
       this.bin = await ensureAgy(this.ctx.env, this.ctx.log);
     } catch (e) {
       this.ctx.log("antigravity: could not install the Antigravity CLI:", errTag(e));
-      this.ctx.host.onIssue("This sandbox has no Antigravity CLI and it could not be installed. Rebuild this machine's build (Builds), or start the session on the base machine.");
+      this.ctx.host.onIssue("This sandbox has no Antigravity CLI and it could not be installed. Rebuild this machine's build (Builds), or start the worker on the base machine.");
       return this.exit({ code: null, stderrTail: `agy is not installed (${errTag(e)})`, pending: this.pending() });
     }
     if (!this.alive) return;

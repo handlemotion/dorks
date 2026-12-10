@@ -32,7 +32,7 @@ export const localAccessRoutes: Routes = (api, app) => {
   // A cloud session's request to use this computer, from dorks-cloud through the relay as the person who paired it (services/local.ts,
   // "cloud sessions"). The relay admits only them on these paths (phoneLink.ts); checked here again.
   const owner = (c: Parameters<Parameters<typeof on>[0]>[0]) =>
-    service((a) => (ownsComputer(a, actorOf(c)) ? undefined : fail("forbidden", "Only this computer's owner can use it from a cloud session")));
+    service((a) => (ownsComputer(a, actorOf(c)) ? undefined : fail("forbidden", "Only this computer's owner can use it from a cloud worker")));
   api.post(
     "/api/local-access/remote",
     on((c) =>

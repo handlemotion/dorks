@@ -292,7 +292,7 @@ export async function chooseSource(env: ProdlikeEnv, orgId: string, buildId: str
   const oldParent = parse<Parent | null>(r?.parent ?? null, null);
   if (r && changed && oldParent) {
     const busy = await branchesOf(env, orgId, buildId);
-    if (busy) refuse(409, "conflict", `${busy} session(s) still have a database branch of this build's copy; try again once they end`);
+    if (busy) refuse(409, "conflict", `${busy} worker(s) still have a database branch of this build's copy; try again once they end`);
     const old = sourceOf(org, parse<StoredSource | null>(r.source, null));
     if (old) await retire(env, orgId, [{ projectId: old.projectId, branchId: oldParent.branchId, name: oldParent.name }]);
   }
@@ -344,7 +344,7 @@ export async function removeBuildProduction(env: ProdlikeEnv, orgId: string, bui
   }
   if (!opts.force) {
     const busy = await branchesOf(env, orgId, buildId);
-    if (busy) refuse(409, "conflict", `${busy} session(s) still have a database branch of this build's copy; it goes with each session. Try again after.`);
+    if (busy) refuse(409, "conflict", `${busy} worker(s) still have a database branch of this build's copy; it goes with each worker. Try again after.`);
   }
   const org = await orgRow(env, orgId);
   const parent = parse<Parent | null>(r.parent, null);
@@ -501,7 +501,7 @@ export async function ensureRefreshAutomation(env: RuntimeEnv, orgId: string, ti
     enabled: true,
     triggers: [{ kind: "schedule", every: "day", day: 1, time: "03:00", timezone: tz }],
     instructions:
-      "Verification: copies each build's production again (its page, Verification), masked and checked, then publishes it as what that build's sessions branch from. Runs no agent. Sessions already running keep the copy they started on.",
+      "Verification: copies each build's production again (its page, Verification), masked and checked, then publishes it as what that build's workers branch from. Runs no agent. Workers already running keep the copy they started on.",
   });
   let id: string | null = null;
   for (const [name, tz] of [
@@ -538,7 +538,7 @@ export async function removeSetup(env: ProdlikeEnv, orgId: string, opts: { force
   const org = await orgRow(env, orgId);
   if (!org) refuse(404, "not_found", "The Verification is not set up");
   const busy = await branchesOf(env, orgId);
-  if (busy && !opts.force) refuse(409, "conflict", `${busy} session(s) still have a database branch; they go with each session. Try again after.`);
+  if (busy && !opts.force) refuse(409, "conflict", `${busy} worker(s) still have a database branch; they go with each worker. Try again after.`);
   const neon = org!.token_enc || org!.mode === "hosted" ? await neonFor(env, orgId).catch(() => null) : null;
   if (neon) {
     // The copy project is Dorks': in the team's own account (connect), or Dorks' own (hosted: retention ends here). Deleting it
@@ -607,7 +607,7 @@ export async function chooseHosted(env: ProdlikeEnv, orgId: string, opts: { regi
   const moved = !!r.project_id && region !== r.region;
   if (moved) {
     const busy = await branchesOf(env, orgId);
-    if (busy) refuse(409, "conflict", `${busy} session(s) still have a database branch in ${r.region}; try again once they end`);
+    if (busy) refuse(409, "conflict", `${busy} worker(s) still have a database branch in ${r.region}; try again once they end`);
     const neon = await neonFor(env, orgId);
     await neon.call("DELETE", `/projects/${encodeURIComponent(r.project_id!)}`);
     await env.DB.batch([
@@ -644,7 +644,7 @@ export async function twinApproved(env: ProdlikeEnv, orgId: string, sessionId: s
     "twin_url",
     {
       title: URL_REQUEST_TITLE,
-      description: `A read-only connection string to this build's production. Use a read-only user. Dorks masks personal data as it copies (real values are never stored) into a project of the team's own, and gives each session its own branch as ${twin.envVar}. Stored encrypted; the agent never sees it.`,
+      description: `A read-only connection string to this build's production. Use a read-only user. Dorks masks personal data as it copies (real values are never stored) into a project of the team's own, and gives each worker its own branch as ${twin.envVar}. Stored encrypted; the agent never sees it.`,
       fields: [{ name: URL_FIELD, label: "Production read URL", kind: "secret", description: "postgresql://readonly:…@host/db" }],
     },
     buildId,
@@ -661,7 +661,7 @@ export async function custodyAnswered(env: ProdlikeEnv, orgId: string, custody: 
   const url = values.get(URL_FIELD);
   if (!url) refuse(400, "invalid", "The production read URL is required");
   const buildId = ref ?? (await env.DB.prepare("select build_id from runtime_sessions where id = ?").bind(sessionId).first<{ build_id: string | null }>())?.build_id;
-  if (!buildId) refuse(409, "conflict", "This session has no build to keep production's copy for");
+  if (!buildId) refuse(409, "conflict", "This worker has no build to keep production's copy for");
   await chooseSource(env, orgId, buildId!, { url }, by);
 }
 

@@ -314,7 +314,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   if (!instructions) throw new RangeError("instructions are empty");
   if (input.repo != null && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repo)) throw new RangeError("repo must be owner/name");
   const mode = input.mode ?? (input.repo ? "code" : "chat");
-  if (mode === "code" && !input.repo) throw new RangeError("a code session needs a repo");
+  if (mode === "code" && !input.repo) throw new RangeError("a code worker needs a repo");
   if (mode === "nerd" && input.repo) throw new RangeError("a nerd works in no repository");
   if (input.branch != null && !/^[A-Za-z0-9._/-]{1,200}$/.test(input.branch)) throw new RangeError("not a branch name");
   const rt = realtimeFromEnv(env);

@@ -17,10 +17,10 @@ another agent is refused with a message saying so.
    the bridge appends to the transcript. The chat shows a form (`apps/web/src/components/InputRequest.tsx`): the title and description once, then each field (a lone field shows no label of its
    own: the title names it) with its hint as the placeholder and its link under the input; Continue, Dismiss, and "Claude can use these but never sees them".
 3. The tool waits (bridge op `input`, `action: "wait"`, polled in 8 s steps for up to 5 minutes; `input_wait` continues). An unanswered
-   request expires after 30 minutes (an `input_expiry:<id>` timer, also checked on every read). One request at a time per session.
-4. The member who started the session, or an owner or admin of the org, submits: `POST …/api/dorks/:id/inputs/:requestId {values}`
+   request expires after 30 minutes (an `input_expiry:<id>` timer, also checked on every read). One request at a time per worker.
+4. The member who started the worker, or an owner or admin of the org, submits: `POST …/api/dorks/:id/inputs/:requestId {values}`
    (or `{dismiss: true}`; dorks-cloud `src/runtime/inputs-api.ts`). Other members see the request but may not answer it. Each value is
-   sealed under the org's key, one per name per session: asking again under a name replaces its value (a fresh one-time code). The
+   sealed under the org's key, one per name per worker: asking again under a name replaces its value (a fresh one-time code). The
    Worker sends the `input_response` event as a note command, so the chat shows it before the agent's next wait; it lists the
    names, never a value.
 5. The tool returns the names and their references. The bridge fetches the values (`action: "values"`, an authenticated bridge op) and
@@ -28,7 +28,7 @@ another agent is refused with a message saying so.
 
 ## Saving to the vault
 
-The form also offers **Save to: My vault / Team vault / Don't save**, so the next session can ask for the value with `vault_use` instead
+The form also offers **Save to: My vault / Team vault / Don't save**, so the next worker can ask for the value with `vault_use` instead
 of asking again. One-time codes are never kept. See [the vault](vault.md).
 
 ## How a value is used without being read

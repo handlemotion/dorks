@@ -602,7 +602,7 @@ describe("live-test gate", () => {
     const prod = await gated({ judge: async () => '{"tier": "prod_like", "what": "Run the migration and GET /items."}' });
     writeFileSync(join(prod.c.dir, "001_items.sql"), "alter table items add column price int;\n");
     const r = await prod.h.stop();
-    expect(r.reason).toContain("none is set up for this session, so the local test is the strongest one here");
+    expect(r.reason).toContain("none is set up for this worker, so the local test is the strongest one here");
     await prod.live.exercised({ path: "/items" });
     expect(verifyPart(await prod.h.stop({ session_id: "s2" }))).not.toContain("has not run");
   });

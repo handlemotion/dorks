@@ -150,7 +150,7 @@ const devSession = async (c: Context<RtEnv>) => {
 
 runtimeRoutes.get("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId", devOnly, session, async (c) => {
   const s = await devSession(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   const [jobs, timers, outbox] = await Promise.all([
     c.env.DB.prepare("select kind, gen, box_id, created_at, sent_at, done_at, error from runtime_jobs where session_id = ? order by created_at").bind(s.id).all(),
     c.env.DB.prepare("select name, due_at from runtime_timers where session_id = ?").bind(s.id).all(),
@@ -168,7 +168,7 @@ runtimeRoutes.post("/v1/dev/runtime/faults", devOnly, session, async (c) => {
 
 runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/input", devOnly, session, async (c) => {
   const s = await devSession(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   const { t, queued } = (await c.req.json().catch(() => ({}))) as { t?: Input["t"]; queued?: boolean };
   if (!t || !DEV_INPUTS.has(t)) return fail(400, "invalid", `t must be one of ${[...DEV_INPUTS].join(", ")}`);
   return c.json({ result: await dispatch(renv(c), s.id, { t } as Input, queued === undefined ? {} : { queued }) });
@@ -176,7 +176,7 @@ runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/input", devO
 
 runtimeRoutes.delete("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId", devOnly, session, async (c) => {
   const s = await devSession(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   await deleteSession(renv(c), s.id);
   return c.json({});
 });
@@ -184,7 +184,7 @@ runtimeRoutes.delete("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId", devOnly,
 /** What the bridge's `input` op does when the agent asks (requestInput), for the e2e and smoke: {title, fields, description?}. */
 runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/inputs", devOnly, session, async (c) => {
   const s = await devSession(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   try {
     return c.json(await requestInput(renv(c), s, (await c.req.json().catch(() => ({}))) as Record<string, unknown>));
   } catch (e) {
@@ -197,14 +197,14 @@ runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/inputs", dev
 // session's starter or an org owner/admin.
 runtimeRoutes.get("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/inputs", devOnly, session, async (c) => {
   const s = await devSession(c);
-  if (!s) return fail(404, "not_found", "No such session");
+  if (!s) return fail(404, "not_found", "No such worker");
   return c.json({ inputs: await pendingInputs(renv(c), s.id) });
 });
 
 runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/inputs/:requestId", devOnly, session, async (c) => {
   const s = await devSession(c);
-  if (!s) return fail(404, "not_found", "No such session");
-  if (!(await canAnswerInput(renv(c), s, c.get("userId")))) return fail(403, "forbidden", "Only who started this session, or an owner or admin of the team, can answer");
+  if (!s) return fail(404, "not_found", "No such worker");
+  if (!(await canAnswerInput(renv(c), s, c.get("userId")))) return fail(403, "forbidden", "Only who started this worker, or an owner or admin of the team, can answer");
   const body = (await c.req.json().catch(() => ({}))) as { values?: unknown; dismiss?: unknown };
   try {
     return c.json(await answerInput(renv(c), s, c.req.param("requestId")!, body, c.get("userId")));

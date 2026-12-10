@@ -32,7 +32,7 @@ export async function buildOp(env: RuntimeEnv, s: Session, args: Record<string, 
 }
 
 async function logs(env: RuntimeEnv, s: Session, args: Record<string, unknown>) {
-  const b = (await dorkBuild(env, s)) ?? refuse("not_configured", "This session runs on the base machine, not on a build. Propose one with machine_draft first.");
+  const b = (await dorkBuild(env, s)) ?? refuse("not_configured", "This worker runs on the base machine, not on a build. Propose one with machine_draft first.");
   const runId =
     typeof args.runId === "string" ? args.runId : (await env.DB.prepare("select id from build_runs where build_id = ? order by created_at desc limit 1").bind(b.id).first<{ id: string }>())?.id;
   if (!runId) return refuse("not_found", "This build has no runs yet. Start one with machine_run.");

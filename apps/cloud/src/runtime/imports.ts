@@ -122,7 +122,7 @@ export async function putManifest(env: RuntimeEnv, row: Row, body: unknown, size
     try {
       sessionStreams(row.org_id, s.id);
     } catch {
-      refuse(400, "invalid", "Session id " + s.id.slice(0, 80) + " is not usable here");
+      refuse(400, "invalid", "Worker id " + s.id.slice(0, 80) + " is not usable here");
     }
   }
   // In chunks: D1 binds at most 100 parameters per statement.
@@ -131,7 +131,7 @@ export async function putManifest(env: RuntimeEnv, row: Row, body: unknown, size
     const taken = await env.DB.prepare("select id from runtime_sessions where id in (" + ids.map(() => "?").join(",") + ") limit 1")
       .bind(...ids)
       .first<{ id: string }>();
-    if (taken) refuse(409, "conflict", "Session " + taken.id + " already exists in the cloud");
+    if (taken) refuse(409, "conflict", "Worker " + taken.id + " already exists in the cloud");
   }
   await env.DB.prepare("update runtime_imports set manifest = ? where id = ? and status = 'open'").bind(JSON.stringify(m), row.id).run();
   return { ok: true };
@@ -164,7 +164,7 @@ function recordOf(e: ExportEvent) {
 export async function putEvents(env: RuntimeEnv, row: Row, sessionId: string, body: unknown) {
   open(row);
   const m = manifestOf(row);
-  const s = m.sessions.find((x) => x.id === sessionId) ?? refuse(404, "not_found", "Upload the manifest first, then this session's events");
+  const s = m.sessions.find((x) => x.id === sessionId) ?? refuse(404, "not_found", "Upload the manifest first, then this worker's events");
   const r = exportEventsPart.safeParse(body);
   if (!r.success) refuse(400, "invalid", "Not an events part: " + r.error.message.slice(0, 300));
   const events = r.data!.events;
@@ -175,7 +175,7 @@ export async function putEvents(env: RuntimeEnv, row: Row, sessionId: string, bo
   const fresh = events.filter((e) => e.seq >= next);
   if (fresh.length && fresh[0].seq !== next) refuse(409, "conflict", "Events " + next + " to " + (fresh[0].seq - 1) + " are missing", { expectedSeq: next });
   if (fresh.some((e, i) => e.seq !== next + i)) refuse(400, "invalid", "Events must be consecutive");
-  if (fresh.length && fresh.at(-1)!.seq > s.events.lastSeq) refuse(400, "invalid", "Event past the session's lastSeq (" + s.events.lastSeq + ")");
+  if (fresh.length && fresh.at(-1)!.seq > s.events.lastSeq) refuse(400, "invalid", "Event past the worker's lastSeq (" + s.events.lastSeq + ")");
   // Batches within s2's limits, each conditional on where it must land.
   let batch: ReturnType<typeof recordOf>[] = [];
   let bytes = 0;
@@ -186,7 +186,7 @@ export async function putEvents(env: RuntimeEnv, row: Row, sessionId: string, bo
     } catch (e) {
       // A concurrent part landed first: tell the Mac where the stream stands now.
       if (e instanceof S2Error && e.status === 412 && typeof e.body?.seq_num_mismatch === "number")
-        refuse(409, "conflict", "Another upload of this session got there first", { expectedSeq: e.body.seq_num_mismatch + 1 });
+        refuse(409, "conflict", "Another upload of this worker got there first", { expectedSeq: e.body.seq_num_mismatch + 1 });
       throw e;
     }
     next += batch.length;
@@ -403,7 +403,7 @@ export async function commitImport(env: RuntimeEnv, row: Row, userId: string): P
     ).bind(
       s.id,
       orgId,
-      s.title.slice(0, 120) || "Moved session",
+      s.title.slice(0, 120) || "Moved worker",
       s.provider,
       s.mode,
       s.repo || null,
