@@ -4,16 +4,16 @@ import * as ImagePicker from "expo-image-picker";
 import { Button, Host, Menu, RNHostView } from "@expo/ui/swift-ui";
 import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
 import Plus from "lucide-react-native/icons/plus";
-import Square from "lucide-react-native/icons/square";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { ActionSheetIOS, ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { KeyboardController, useKeyboardState } from "react-native-keyboard-controller";
-import { Icon, SendArrow } from "@/components/Icon";
+import { Icon } from "@/components/Icon";
+import { controls, SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { useWorkspace } from "@/lib/workspaces";
-import { composerControl, radius, type as size, useColors } from "@/lib/theme";
+import { radius, type as size, useColors } from "@/lib/theme";
 
 type Attachment = { key: string; uri: string; name: string; id?: string; failed?: boolean };
 
@@ -25,8 +25,6 @@ export type ComposerParts = { text: string; images: SentImage[] };
 
 /** Sends the message; resolving `false` means the owner did not send it and says why itself (the images stay attached). */
 type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
-
-const { height: ACTION_SIZE, sendWidth: SEND_WIDTH, target: ACTION_TARGET } = composerControl;
 
 const INPUT_MAX = 160;
 const INPUT_PAD = 9;
@@ -176,8 +174,8 @@ export function Composer({
                   modifiers={[accessibilityLabel("Composer options")]}
                   label={
                     <RNHostView matchContents>
-                      <View style={s.actionTarget}>
-                        <View style={[s.action, { backgroundColor: c.fill }]}>
+                      <View style={controls.target}>
+                        <View style={[controls.button, { backgroundColor: c.fill }]}>
                           <Icon icon={Plus} size={16} color={c.text} />
                         </View>
                       </View>
@@ -229,55 +227,12 @@ function useDismissDrag() {
   };
 }
 
-function SendButton({
-  accent,
-  disabled,
-  sending,
-  stopping,
-  onPress,
-  onLongPress,
-}: {
-  accent?: string;
-  disabled: boolean;
-  sending: boolean;
-  stopping: boolean;
-  onPress: () => void;
-  onLongPress?: () => void;
-}) {
-  const c = useColors();
-  // A dork's colours are deep in light and dark mode alike: white reads on each.
-  const on = accent ? "#ffffff" : c.surface;
-  return (
-    <Pressable
-      disabled={disabled}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      accessibilityRole="button"
-      accessibilityLabel={stopping ? "Stop" : "Send"}
-      accessibilityState={{ disabled, busy: sending }}
-      style={s.actionTarget}
-    >
-      <View style={[s.action, s.send, { backgroundColor: disabled ? c.selected : (accent ?? c.text) }]}>
-        {sending ? (
-          <ActivityIndicator size="small" color={c.muted} />
-        ) : (
-          <View style={disabled ? s.disabledIcon : undefined}>{stopping ? <Icon icon={Square} size={12} color={on} fill /> : <SendArrow size={16} color={disabled ? c.muted : on} />}</View>
-        )}
-      </View>
-    </Pressable>
-  );
-}
-
 const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 6, gap: 8 },
   composer: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 7, paddingTop: 6, paddingBottom: 3 },
   input: { fontSize: size.message, lineHeight: 22, minHeight: 40, maxHeight: INPUT_MAX, paddingHorizontal: 8, paddingVertical: INPUT_PAD, textAlign: "left" },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   controlGroup: { flexDirection: "row", alignItems: "center" },
-  actionTarget: { width: ACTION_TARGET, height: ACTION_TARGET, alignItems: "center", justifyContent: "center" },
-  action: { width: ACTION_SIZE, height: ACTION_SIZE, borderRadius: ACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
-  send: { width: SEND_WIDTH },
-  disabledIcon: { opacity: 0.7 },
   images: { flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 6 },
   thumb: { width: 56, height: 56, borderRadius: radius.control, borderWidth: 1 },
   error: { fontSize: size.small, paddingHorizontal: 8 },
