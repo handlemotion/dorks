@@ -91,9 +91,22 @@ from Pi. Check Anthropic's own terms before relying on this.
      renders a box's turn today (`splitMessage`, `SILENT_REPLY`).
 3. **Reach the box when the brain needs one** (rare: workers do the work). An `ExecutionEnv` whose `exec` and file calls go to the
    dork's box through the bridge's ops, starting the box on first use; Pi's built-in file and shell tools then work unchanged.
-4. **Measure a real eviction on Cloudflare.** Deploy `apps/pi-brain` to a Workers account (not the production Worker), leave a dork idle
-   until it is evicted, then time a message's first byte and an alarm's wake, and read the object's duration and storage billing for an
-   idle day.
+4. **A real eviction on Cloudflare.** Measured on 2026-12-10: `apps/pi-brain` deployed as its own Worker (`dorks-pi-brain`, not the
+   production one), on the scripted model, driven by `node scripts/evict.mjs <url>` from a Dorks box. `GET /dorks/:id` returns the
+   object's `instance` (an id and start time made when the object starts), so a new id means Cloudflare evicted it and started it again.
+
+   | Case | First request | Instance | Turn answered |
+   |---|---|---|---|
+   | Warm, back to back | 68 to 86 ms | same | 275 to 287 ms |
+   | After 30 s idle | 156 ms | new | 299 ms |
+   | After 2 min idle | 206 ms | new | 273 ms |
+   | After 5 min idle | 279 ms | new | 286 ms |
+   | After 10 min idle | 188 ms | new | 285 ms |
+   | Killed 2 s into an 18 s run | | new | resumed by the alarm, one message, 21.8 s in all (21.5 s locally) |
+
+   An idle dork is evicted within 30 s and costs only its SQLite storage while it sleeps; waking it adds about 100 to 200 ms to the
+   first request, and Pi reopens its storage within the same request, so a turn after a sleep answers as fast as a warm one. The
+   alarm restarts a crashed run as it did locally. Duration billing for an idle day was not read from Cloudflare's analytics.
 
 ## Sources
 
