@@ -1,5 +1,11 @@
 # @dorks/shared
 
+## 0.5.0
+
+### Minor Changes
+
+- [#753](https://github.com/handlemotion/dorks/pull/753) [`88117d8`](https://github.com/handlemotion/dorks/commit/88117d81044360594e33d2b12db99714f77a6f27) Thanks [@handlemotion](https://github.com/handlemotion)! - Standing jobs have their own limits (20 per dork, 200 per team) and no longer use up the team's 50 automations. Deleting a job no longer resets how often a dork may be woken in a day. A dork can no longer change or delete jobs you set up for it; it asks you instead. A job turn that ends with nothing to report no longer marks the chat unread.
+
 ## 0.4.1
 
 ### Patch Changes

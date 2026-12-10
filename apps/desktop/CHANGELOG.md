@@ -1,5 +1,21 @@
 # @dorks/desktop
 
+## 0.43.0
+
+### Minor Changes
+
+- [#755](https://github.com/handlemotion/dorks/pull/755) [`6c11782`](https://github.com/handlemotion/dorks/commit/6c117821da692a5b75251ffbdeb85831528e2204) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's messages no longer flash in and vanish: everything it writes stays in its thread, an ack sent with its first step included, and a "(pass)" it is still typing never shows. A picture it sends is a message of its own. Only dorks that hand work to sessions read as chats; a session doing the work itself shows its full transcript again. The org switcher is as wide as its name, and Settings moved into its menu and the version menu, replacing the gear.
+
+- [#751](https://github.com/handlemotion/dorks/pull/751) [`5367522`](https://github.com/handlemotion/dorks/commit/5367522754cef7d8223aa7a6a521fdced16a4dfd) Thanks [@handlemotion](https://github.com/handlemotion)! - The Mac app frosts the page: the grey under the page card and the dork details is now the same glass as the sidebar, so the card floats over it. The glass goes flat while Dorks is in the background, and reduced transparency keeps the solid grey.
+
+### Patch Changes
+
+- [#752](https://github.com/handlemotion/dorks/pull/752) [`345f3a1`](https://github.com/handlemotion/dorks/commit/345f3a1ecac1255fb4a19a42415e85d3843fafdf) Thanks [@handlemotion](https://github.com/handlemotion)! - Sleeping dorks all share one face, with eyes closed and looking down, on a solid grey ball. Only working dorks move now: the whole face sways and tilts, not just the eyes. Blinks are quicker and rarer. A dork's colours no longer shift when you hover its row.
+
+- [#749](https://github.com/handlemotion/dorks/pull/749) [`012199c`](https://github.com/handlemotion/dorks/commit/012199c3af212b3e0ead5859d8f89e5df0af6c52) Thanks [@handlemotion](https://github.com/handlemotion)! - Progress names a message you sent with only an image "Image" (or "2 images"), so the agent's work after it no longer shows as "Without a message".
+
+- [#753](https://github.com/handlemotion/dorks/pull/753) [`88117d8`](https://github.com/handlemotion/dorks/commit/88117d81044360594e33d2b12db99714f77a6f27) Thanks [@handlemotion](https://github.com/handlemotion)! - Standing jobs have their own limits (20 per dork, 200 per team) and no longer use up the team's 50 automations. Deleting a job no longer resets how often a dork may be woken in a day. A dork can no longer change or delete jobs you set up for it; it asks you instead. A job turn that ends with nothing to report no longer marks the chat unread.
+
 ## 0.42.0
 
 ### Minor Changes
