@@ -924,13 +924,16 @@ export function splitMessage(text: string): string[] {
   return parts.length > 1 && parts.length <= 4 ? parts : [text]
 }
 
+/** The dork's ball in a thread's left rail: the rail is reserved on every row, so the ball only fills space that is already there. */
+const BALL_SIZE = 20
+
 const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
 
 /**
  * One thing a dork said, as bubbles on the left: its paragraphs one bubble each when they are short. The last bubble carries the hover
  * toolbar (copy, reply, rate a final answer, and the full text of a condensed one).
  */
-function DorkSays({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
+function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assistant' }>; ball?: boolean }) {
   const { onReply } = useReply()
   const [full, setFull] = useState(false)
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
@@ -938,7 +941,13 @@ function DorkSays({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }>
   const rows = splitMessage(text).flatMap((part) => messageRows(part, block.streaming))
   if (!rows.length) return null
   return (
-    <div className="flex max-w-[80%] flex-col items-start gap-1" data-testid="dork-says">
+    <div className="relative flex max-w-[80%] flex-col items-start gap-1" data-testid="dork-says">
+      {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
+      {ball && (
+        <span aria-hidden data-testid="dork-ball" className="pointer-events-none absolute bottom-0 -left-(--thread-rail) flex" style={{ width: BALL_SIZE, height: BALL_SIZE }}>
+          <DorkIcon state="awake" still size={BALL_SIZE} />
+        </span>
+      )}
       {rows.map((row, i) => {
         const markdown = (
           <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
@@ -1041,8 +1050,8 @@ function ThreadNote({ id, error, children }: { id: string; error?: boolean; chil
 }
 
 /** One block of a dork's turn as it reads in the message thread; `undefined` for its work, which is never shown there. */
-function dorkTurnItem(block: AgentBlock, said: Set<string>, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
-  if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} /> : undefined
+function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | undefined, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
+  if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} ball={block.id === ballOn} /> : undefined
   if (IN_LINE.has(block.kind)) return agentContent([block], onOpenSteps)
   if (block.kind === 'crew') return <SessionCard key={block.id} block={block} />
   // The dork's own machinery (PR events, CI, hooks) stays out of sight; only a problem is said.
@@ -1071,10 +1080,12 @@ const DorkTurn = memo(
   function DorkTurn({ id, blocks, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: MessageBlock; onOpenSteps?: (keys: string[]) => void }) {
     const said = saidTexts(blocks)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
-    const items = blocks.map((block) => dorkTurnItem(block, said, onOpenSteps)).filter((item) => item !== undefined)
+    // One ball per run: beside the last thing the dork said in this turn.
+    const ballOn = blocks.findLast((block) => block.kind === 'assistant' && said.has(block.id) && splitMessage(block.text).length > 0)?.id
+    const items = blocks.map((block) => dorkTurnItem(block, said, ballOn, onOpenSteps)).filter((item) => item !== undefined)
     if (!items.length) return null
     return (
-      <MessageScrollerItem messageId={id} className="-mt-7 pt-7">
+      <MessageScrollerItem messageId={id} className="-mt-7 pt-7 pl-(--thread-rail)">
         <AnsweredMorph waiting={waiting}>
           <Message {...{ [REPLY_SOURCE]: '' }}>
             <MessageContent className="items-start gap-1.5">{items}</MessageContent>
@@ -1107,6 +1118,11 @@ function TimeDivider({ at, first }: { at: number; first: boolean }) {
       <time dateTime={new Date(at).toISOString()}>{dayStamp(at)}</time>
     </p>
   )
+}
+
+/** Whether a user message follows another from the same sender with nothing between: they read as one run of bubbles. */
+function isRun(before: Entry | undefined, block: UserBlock): boolean {
+  return before?.kind === 'user' && !before.block.from && !block.from && before.block.by?.id === block.by?.id
 }
 
 /** The same handler on every render (so memoized messages keep theirs), calling the latest one given; `undefined` stays `undefined`. */
@@ -1150,8 +1166,15 @@ function MentionedText({ text }: { text: string }) {
 }
 
 /** Your message's row and bubble: in a dork's message thread closer to the others and rounder, like a messages app. */
-const OWN_ROW = { messages: '-mt-7 pt-7', transcript: '-mt-7 pt-10 pb-3' }
-const OWN_BUBBLE = { messages: 'rounded-[12px]! px-3.5!', transcript: 'rounded-[10px]! px-3!' }
+const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-10 pb-3' }
+/** A message sent right after another of yours: 4px from it, as the bubbles of a dork's run, instead of the thread's 12px. */
+const OWN_ROW_RUN = '-mt-9 pt-7 pl-(--thread-rail)'
+/** In a dork's thread yours are the maroon sent bubble with light text; in a transcript the composer's grey (`!` beats the bubble variant's background). */
+const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run && look === 'messages' ? OWN_ROW_RUN : OWN_ROW[look])
+const OWN_BUBBLE = {
+  messages: 'rounded-[12px]! px-3.5! bg-sent-bubble! text-sent-bubble-foreground!',
+  transcript: 'rounded-[10px]! px-3! bg-user-bubble! text-user-bubble-foreground!',
+}
 const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'messages' : 'transcript')
 
 /**
@@ -1159,7 +1182,7 @@ const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'mess
  * right on the composer's fill; a teammate's (docs/cloud.md) or a coordinator's (docs/crew.md) sit on the left, outlined, under who
  * sent them, the way another dork's note does.
  */
-const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string }) {
+const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string; run?: boolean }) {
   const { team, identityKnown, isSelf } = useTeamView()
   const look = useOwnLook()
   const { reply: quoted, body } = parseReply(block.text)
@@ -1187,7 +1210,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
     // `pt-10 -mt-7` is that 12px on top plus 28px of paint room for the hover toolbar above the bubble, which the item would
     // otherwise clip. Not a scroll anchor: an anchored message is pinned to the top of the view when sent, and the thread
     // should stay at the bottom with the latest content instead.
-    <MessageScrollerItem messageId={block.id} className={OWN_ROW[look]}>
+    <MessageScrollerItem messageId={block.id} className={ownRow(look, run)}>
       <Message align="end">
         <MessageContent className="items-end">
           {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
@@ -1202,8 +1225,8 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
             <HoverActions className="flex w-fit max-w-[80%] flex-col items-end self-end" text={text} sentAt={block.at ? new Date(block.at) : undefined}>
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
-                {/* The composer's grey in light, white in dark (see packages/ui/README.md). `!` beats the bubble variant background. */}
-                <BubbleContent className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap bg-user-bubble! text-(length:--text-message)! text-user-bubble-foreground!`}>
+                {/* Transcript: the composer's grey in light, white in dark (see packages/ui/README.md). Messages: maroon with light text. */}
+                <BubbleContent className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap text-(length:--text-message)!`}>
                   <MentionedText text={text} />
                 </BubbleContent>
               </Bubble>
@@ -1225,9 +1248,10 @@ const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
  * white (a card on a dork's grey details), under who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
  */
 function OtherMessage({ id, at, text, sender, children }: { id: string; at?: number; text: string; sender: ReactNode; children?: ReactNode }) {
+  const messages = useContext(MessagesLook)
   return (
-    // The same air and toolbar room as your own messages (UserEntry).
-    <MessageScrollerItem messageId={id} className="-mt-7 pt-10 pb-3" data-testid="other-message">
+    // The same air and toolbar room as your own messages (UserEntry), and in a dork's thread the same rail.
+    <MessageScrollerItem messageId={id} className={messages ? '-mt-7 pt-10 pb-3 pl-(--thread-rail)' : '-mt-7 pt-10 pb-3'} data-testid="other-message">
       <Message>
         <MessageContent className="items-start gap-1.5">
           {sender}
@@ -1386,7 +1410,7 @@ export function ChatMessages({
         const divider = at !== undefined && (i === 0 || (before !== undefined && at - before > QUIET_MS)) ? <TimeDivider key={`${keyOf[i]}:at`} at={at} first={i === 0} /> : null
         const row =
           entry.kind === 'user' ? (
-            <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
+            <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} run={!divider && isRun(list[i - 1], entry.block)} />
           ) : entry.kind === 'peer' ? (
             <PeerEntry key={keyOf[i]} block={entry.block} />
           ) : (

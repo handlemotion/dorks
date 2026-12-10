@@ -66,7 +66,13 @@ export function DorkTyping({ state, live, outcome, problem }: { state?: DorkStat
     )
   if (!described.moving) return null
   return (
-    <div role="status" aria-live="polite" aria-label="Typing" data-testid="dork-typing" className="flex w-fit items-center gap-1 rounded-[12px] bg-(--dork-bubble) px-3.5 py-3 select-none">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Typing"
+      data-testid="dork-typing"
+      className="ml-(--thread-rail) flex w-fit items-center gap-1 rounded-[12px] bg-(--dork-bubble) px-3.5 py-3 select-none"
+    >
       {[0, 150, 300].map((delay) => (
         <span key={delay} aria-hidden className="size-1.5 rounded-full bg-muted-foreground/70 motion-safe:animate-pulse" style={{ animationDelay: `${delay}ms` }} />
       ))}

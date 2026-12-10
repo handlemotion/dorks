@@ -59,6 +59,8 @@
   --page-fill: rgb(255 255 255 / 80%);
   /* A dork's bubble (and its typing dots). */
   --dork-bubble: var(--muted);
+  /* A dork thread's left rail: always reserved ahead of the bubbles and the composer, so the dork's ball beside a run never moves them. */
+  --thread-rail: 28px;
   --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 

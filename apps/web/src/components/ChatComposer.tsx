@@ -941,7 +941,10 @@ export function Composer({
   bare,
   tight,
 }: {
-  /** A dork's chat: one row, attach, the text and the main button, with no bar of agent, model or repository (a dork picks its own). */
+  /**
+   * A dork's chat: one row, attach, the text and the main button, with no bar of agent, model or repository (a dork picks its own).
+   * It starts where the thread's bubbles do, after the thread's left rail (`--thread-rail`), so both share one left edge.
+   */
   bare?: boolean
   /** A narrow panel's chat: 10px from the panel's edges instead of 20px. */
   tight?: boolean
@@ -1053,7 +1056,7 @@ export function Composer({
   )
   return (
     // The prompt input is published with an 18px group and pill buttons; the app's 6px radius is lifted for it alone.
-    <div className={`mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 ${tight ? 'px-2.5 pb-2.5' : 'px-5 pb-3'} [--control-radius:18px]`}>
+    <div className={`mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : 'px-5 pb-3'} [--control-radius:18px]`}>
       {status}
       <form
         ref={formRef}

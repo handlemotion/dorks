@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearch } from '@tanstack/react-router'
 import { draftChangesOf, type Block } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
@@ -6,7 +7,7 @@ import { MessageScroller, MessageScrollerButton, MessageScrollerContent, Message
 import { FrameLayout } from '../components/AppFrame'
 import { AppSidebarView } from '../components/AppSidebar'
 import { UsageMenuView } from '../components/UsageMenu'
-import { AgentStatus } from '../components/AgentStatus'
+import { AgentStatus, DorkTyping } from '../components/AgentStatus'
 import { ChatMessages } from '../components/ChatBlock'
 import { ChatToc } from '../components/ChatToc'
 import { ChatDetails } from '../components/ChatDetails'
@@ -656,12 +657,43 @@ Reconnects go through one \`ReconnectGate\`: a wake starts at most one attempt, 
   ],
 }
 
+/** A dork's thread (`?look=messages`): a short exchange, a run of bubbles split by `---`, a long message, two of yours in a row. */
+const messageBlocks: Block[] = [
+  { kind: 'user', id: 'm0', text: 'Can you check why the nightly build keeps failing?', at: Date.now() - 50 * 60_000 },
+  {
+    kind: 'assistant',
+    id: 'ma0',
+    text: 'On it.\n\n---\n\nThe nightly job pins Node 22, and the lockfile now needs 24.\n\n---\n\nI will open a PR that bumps it and re-run the job.',
+    streaming: false,
+    final: true,
+    at: Date.now() - 49 * 60_000,
+  },
+  { kind: 'user', id: 'm1', text: 'Thanks!', at: Date.now() - 48 * 60_000 },
+  { kind: 'user', id: 'm2', text: 'Make sure the release workflow gets the same bump, and tell me when the nightly job is green again.', at: Date.now() - 48 * 60_000 + 1000 },
+  { kind: 'assistant', id: 'ma1', text: 'Done: both workflows run on Node 24 now.', streaming: false, final: true, at: Date.now() - 20 * 60_000 },
+  {
+    kind: 'user',
+    id: 'm3',
+    text: 'Please write up what changed for the team, including why Node 22 was pinned in the first place, what else depends on it, and what we should watch for over the next few nightly runs.',
+    at: Date.now() - 10 * 60_000,
+  },
+  {
+    kind: 'assistant',
+    id: 'ma2',
+    text: 'Node 22 was pinned when the bridge tests were flaky on 24, and that has since been fixed upstream, so the pin only kept us on an older runtime with no benefit left. Nothing else depends on it: the sandbox image, the desktop build and the site all install their own Node. Over the next few nightly runs, watch the bridge reconnect test and the native module build, which are the two places a runtime bump has bitten this repository before, and tell me if either one is slower than before.',
+    streaming: false,
+    final: true,
+    at: Date.now() - 9 * 60_000,
+  },
+]
+
 /** The app frame with a scripted conversation and no server: for looking at the design (dev builds only). */
 /** The demo's tool calls carry no times of their own: space them a few minutes apart, oldest first, so Progress shows its "ago" column. */
 const initialBlocks: Block[] = demoBlocks.map((b, i) => (b.kind === 'tool' && b.at === undefined ? { ...b, at: Date.now() - (demoBlocks.length - i) * 3 * 60_000 } : b))
 
 export function Demo() {
-  const [blocks, setBlocks] = useState(initialBlocks)
+  const messages = useSearch({ from: '/dev/chat' }).look === 'messages'
+  const [blocks, setBlocks] = useState(() => (messages ? messageBlocks : initialBlocks))
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(false)
   const [showNew, setShowNew] = useState(false)
@@ -762,9 +794,10 @@ export function Demo() {
               <MessageScrollerProvider autoScroll defaultScrollPosition="end">
                 <MessageScroller>
                   <MessageScrollerViewport aria-label="Session transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-                    <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-6 px-10 pt-6 pb-12" data-testid="transcript">
+                    <MessageScrollerContent className={`mx-auto w-full max-w-4xl pt-6 pb-12 ${messages ? 'gap-3 px-5' : 'gap-6 px-10'}`} data-testid="transcript">
                       <ShownPreviews.Provider value={demoPreviews}>
                         <ChatMessages
+                          look={messages ? 'messages' : 'transcript'}
                           blocks={blocks}
                           agent="Claude"
                           onOpenSteps={openSteps}
@@ -775,15 +808,19 @@ export function Demo() {
                           onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
                         />
                       </ShownPreviews.Provider>
-                      <AgentStatus
-                        state={stopped ? 'idle' : 'working'}
-                        live="live"
-                        tool={demoCurrent.tool}
-                        since={demoCurrent.since}
-                        onOpen={() => openSteps(demoCurrent.tool ? [demoCurrent.tool.id] : [])}
-                        agents={stopped ? [] : subagents(blocks)}
-                        onOpenAgent={(id) => openSteps([id])}
-                      />
+                      {messages ? (
+                        <DorkTyping state={stopped ? 'idle' : 'working'} live="live" />
+                      ) : (
+                        <AgentStatus
+                          state={stopped ? 'idle' : 'working'}
+                          live="live"
+                          tool={demoCurrent.tool}
+                          since={demoCurrent.since}
+                          onOpen={() => openSteps(demoCurrent.tool ? [demoCurrent.tool.id] : [])}
+                          agents={stopped ? [] : subagents(blocks)}
+                          onOpenAgent={(id) => openSteps([id])}
+                        />
+                      )}
                     </MessageScrollerContent>
                   </MessageScrollerViewport>
                   <ChatToc blocks={blocks} />
@@ -800,6 +837,8 @@ export function Demo() {
                 onClearReply={() => setReply(undefined)}
                 pending={false}
                 usage={<UsageMenuView usage={demoUsage} provider="claude" />}
+                bare={messages}
+                placeholder={messages ? 'Message Dork' : undefined}
                 onStop={stopped ? undefined : stop}
               />
             </section>
