@@ -7,16 +7,16 @@ export type ThreadAvatarOf = { seed: string; worker?: boolean }
 
 export const ThreadAvatarContext = createContext<ThreadAvatarOf | undefined>(undefined)
 
-/** The rail icon's edge in px. The rail (`--thread-rail`, styles.css) is this plus an 8px gap. */
+/** The rail icon's edge in px. The rail (`--thread-rail`, styles.css) is this plus an 11px gap. */
 export const RAIL_ICON = 24
 
 /**
  * The icon in a message thread's left rail: the shared avatar (DorkFace), never a status mark. It floats in the rail beside the last
- * bubble of a run (or the typing dots), bottom to bottom, and takes no room of its own.
+ * bubble of a run (or the typing dots), 5px above the bubble's bottom edge so its centre sits on the last line of text, and takes no room of its own.
  */
 export function ThreadAvatar({ of, state = 'awake' }: { of?: ThreadAvatarOf; state?: DorkIconState }) {
   return (
-    <span aria-hidden data-testid="dork-ball" className="pointer-events-none absolute bottom-0 -left-(--thread-rail) flex" style={{ width: RAIL_ICON, height: RAIL_ICON }}>
+    <span aria-hidden data-testid="dork-ball" className="pointer-events-none absolute bottom-[5px] -left-(--thread-rail) flex" style={{ width: RAIL_ICON, height: RAIL_ICON }}>
       <DorkFace state={state} seed={of?.seed} fill={of?.worker ? 'none' : 'ball'} size={RAIL_ICON} />
     </span>
   )

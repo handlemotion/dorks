@@ -10,6 +10,8 @@ import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus, DorkTyping } from '../components/AgentStatus'
 import { ChatMessages } from '../components/ChatBlock'
 import { ChatToc } from '../components/ChatToc'
+import { DorkHeader } from '../components/DorkHeader'
+import type { DorkView } from '../components/SessionChat'
 import { ChatDetails } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../components/chat-details/layout'
@@ -333,6 +335,38 @@ const chats = [
   },
   { id: 'four', title: 'Document the bridge protocol', repo: 'acme/demo', working: true, state: 'working' as const, attention: true, prs: [{ number: 101, state: 'closed' as const }] },
 ]
+
+/** The dorks of the `look=messages` demo: named, each with its own face. The open one is Dewey (id `preview`, what `?dork=` selects). */
+const dorkChats = [
+  { id: 'preview', title: 'Dewey', faceSeed: 'dewey', working: true, state: 'working' as const, mode: 'nerd' as const, preview: 'Both workflows run on Node 24 now.', at: Date.now() - 9 * 60_000 },
+  { id: 'hobbs', title: 'Hobbs', faceSeed: 'hobbs', working: false, state: 'idle' as const, mode: 'nerd' as const, preview: 'The release notes are drafted.', at: Date.now() - 3 * 3_600_000 },
+  {
+    id: 'marlowe',
+    title: 'Marlowe',
+    faceSeed: 'marlowe',
+    working: false,
+    state: 'sleeping' as const,
+    mode: 'nerd' as const,
+    preview: 'Nothing is failing on the site build.',
+    at: Date.now() - 26 * 3_600_000,
+  },
+  { id: 'api', title: 'api', faceSeed: 'api-dork', working: false, state: 'idle' as const, mode: 'nerd' as const, preview: 'Invoices service is on Node 22.', at: Date.now() - 50 * 3_600_000 },
+]
+
+/** The open dork as the thread's header reads it. */
+const DEWEY = { id: 'preview', title: 'Dewey', faceSeed: 'dewey', mode: 'nerd', state: 'working' } as unknown as DorkView
+
+/** The sidebar's rows: a dork's thread (Dewey) beside other dorks, a worker's page beside other workers. */
+function sidebarChats(messages: boolean, stopped: boolean) {
+  const rows = messages ? dorkChats : chats
+  return rows.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? ('idle' as const) : ('working' as const) } : c))
+}
+
+/** A dork's thread has its centred name header and nothing else; a worker's page has its title and a button for its details. */
+function DemoHeader({ messages, stopped, showNew, detailsOpen, onShowDetails }: { messages: boolean; stopped: boolean; showNew: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
+  if (messages) return <DorkHeader dork={{ ...DEWEY, state: stopped ? 'idle' : 'working' }} />
+  return <PageHeader title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'} actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={onShowDetails} />}</>} />
+}
 
 /** Sample `git diff` output for the Changes tab. */
 const RECONNECT_PATCH = `diff --git a/infra/bridge/src/reconnect.ts b/infra/bridge/src/reconnect.ts
@@ -679,7 +713,7 @@ const messageBlocks: Block[] = [
     text: 'Its turn ended: done\nFinal answer:\nBoth workflows now run on Node 24 and the nightly job passed.',
     at: Date.now() - 21 * 60_000,
   },
-  { kind: 'crew', id: 'mc1', direction: 'in', peer: { id: 'demo-api', title: 'api' }, note: true, text: 'Heads up: the nightly job also builds the invoices service.', at: Date.now() - 20.5 * 60_000 },
+  { kind: 'crew', id: 'mc1', direction: 'in', peer: { id: 'api-dork', title: 'api' }, note: true, text: 'Heads up: the nightly job also builds the invoices service.', at: Date.now() - 20.5 * 60_000 },
   { kind: 'assistant', id: 'ma1', text: 'Done: both workflows run on Node 24 now.', streaming: false, final: true, at: Date.now() - 20 * 60_000 },
   {
     kind: 'user',
@@ -703,9 +737,9 @@ const initialBlocks: Block[] = demoBlocks.map((b, i) => (b.kind === 'tool' && b.
 
 export function Demo() {
   const { look, worker: asWorker } = useSearch({ from: '/dev/chat' })
-  const messages = look === 'messages'
-  // `worker=1`: the thread of a worker (a coding session), whose rail icon is the face without the ball.
-  const worker = !!asWorker
+  // `look=messages`: a dork's thread (Dewey): its name in the centred header, no title and no index ticks. `worker=1` (or neither): a
+  // worker's page, a coding session with its own title, the index ticks and its details.
+  const messages = look === 'messages' && !asWorker
   const [blocks, setBlocks] = useState(() => (messages ? messageBlocks : initialBlocks))
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(false)
@@ -763,12 +797,20 @@ export function Demo() {
   return (
     <FrameLayout
       sidebar={
-        <AppSidebarView chats={chats.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? 'idle' : 'working' } : c))} chatTo="/dev/chat" orderKey="dorks.demo.chat-preview" />
+        <AppSidebarView
+          chats={
+            messages
+              ? dorkChats.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? ('idle' as const) : ('working' as const) } : c))
+              : chats.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? 'idle' : 'working' } : c))
+          }
+          chatTo="/dev/chat"
+          orderKey="dorks.demo.chat-preview"
+        />
       }
     >
       <ChatSplit
         details={
-          detailsOpen && !showNew ? (
+          detailsOpen && !showNew && !messages ? (
             <ChatDetails
               sessionId="preview"
               data={{ ...details, progress: progressTurns(blocks), tasks: latestTasks(blocks), pullRequest: demoPullRequest, usePullRequest: useDemoStackPr, workspace: DEMO_WORKSPACE }}
@@ -780,10 +822,7 @@ export function Demo() {
         }
       >
         <div className="flex min-w-0 flex-1 flex-col">
-          <PageHeader
-            title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'}
-            actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={() => setDetailsOpen(true)} />}</>}
-          />
+          <DemoHeader messages={messages} stopped={stopped} showNew={showNew} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />
           {showNew ? (
             <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-4 py-8">
               <div className="space-y-2">
@@ -811,7 +850,7 @@ export function Demo() {
                       <ShownPreviews.Provider value={demoPreviews}>
                         <ChatMessages
                           look={messages ? 'messages' : 'transcript'}
-                          avatar={{ seed: 'preview', worker: worker }}
+                          avatar={{ seed: 'dewey' }}
                           typing={messages && !stopped}
                           blocks={blocks}
                           agent="Claude"
@@ -824,7 +863,7 @@ export function Demo() {
                         />
                       </ShownPreviews.Provider>
                       {messages ? (
-                        <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed: 'preview', worker }} />
+                        <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed: 'dewey' }} />
                       ) : (
                         <AgentStatus
                           state={stopped ? 'idle' : 'working'}
@@ -838,7 +877,7 @@ export function Demo() {
                       )}
                     </MessageScrollerContent>
                   </MessageScrollerViewport>
-                  <ChatToc blocks={blocks} />
+                  <ChatToc blocks={blocks} hidden={messages} />
                   <MessageScrollerButton />
                 </MessageScroller>
               </MessageScrollerProvider>
@@ -853,7 +892,7 @@ export function Demo() {
                 pending={false}
                 usage={<UsageMenuView usage={demoUsage} provider="claude" />}
                 bare={messages}
-                placeholder={messages ? 'Message Dork' : undefined}
+                placeholder={messages ? 'Message Dewey' : undefined}
                 onStop={stopped ? undefined : stop}
               />
             </section>
