@@ -50,5 +50,5 @@ export async function seedPhoneDemo() {
     await sleep(300)
     await idle(id)
   }
-  console.log(`Phone preview: http://localhost:3000/?phone=Dove&attach`)
+  console.log(`Phone preview: http://localhost:${process.env.PORT ?? '3000'}/?phone=Dove&attach`)
 }
