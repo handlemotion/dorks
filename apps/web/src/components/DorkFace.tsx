@@ -12,8 +12,9 @@ import { DORK_ICON_LABEL, type DorkIconState } from './DorkIcon'
  * row (ChatList), not on the face. In dark mode the orb's edge glows; in light mode it deepens into the orb's own colour.
  *
  * A worker (a session a dork started) wears `fill="none"`: the same face, from the same seed, with no orb under it, drawn in the page's
- * muted text colour (destructive on error) so it reads on any surface in light and dark. Its lines thicken a little at
- * small sizes, where an orb's colour would have carried them.
+ * muted text colour (destructive on error) so it reads on any surface in light and dark. With no orb to size it, its lines are
+ * fitted to its box (`fitBare`): scaled up to fill it and centred, so every face, asleep too, has the same visual size and sits on
+ * its row's centre and left edge. Its lines are about 1.2px at least, where an orb's colour would have carried them.
  *
  * The orb is one SVG: a base colour, four blurred colour blobs clipped to the circle (a mesh gradient), a rim of light, and film grain
  * (fractal noise, desaturated and soft-light blended, so it textures the colours without shifting them). Every layer is opaque, so a
@@ -111,8 +112,25 @@ export const FACE_MOODS: FaceMood[] = ['happy', 'delighted', 'focused', 'surpris
 /** Whether the face moves. A worker's face also moves while it asks the owner (`asking`: its turn still runs), as its old mark did. */
 const isMoving = (state: DorkIconState, bare: boolean) => MOVING.has(state) || (bare && state === 'asking')
 
-/** How much larger a bare face is drawn than it sits on the orb, so it fills the box a worker's mark is given. */
+/** How much of its box a bare face's lines fill (the rest is a margin for the line's width), and the most a small face is scaled up. */
+const BARE_FILL = 90
+const BARE_MAX_SCALE = 2.2
+/** A bare face with no ink to measure is drawn this much larger than it sits on the orb. */
 const BARE_SCALE = 1.45
+
+/** Where a bare face sits in its box: scaled about `(cx, cy)` by `scale`, then moved so that point is the box's middle. */
+type Fit = { scale: number; cx: number; cy: number }
+
+/**
+ * A bare face has no orb to give it a size, so its lines are fitted to the box: scaled up until they fill it (to the longer side;
+ * never past BARE_MAX_SCALE) and centred on it both ways, whatever its glasses, spacing, mood or turn, and asleep as awake. A row's
+ * face then centres on its text, and its left edge is the row's own, with no inset and nothing spilling out of the box.
+ */
+function fitBare(box: ReturnType<typeof inkBox>): Fit {
+  if (!box) return { scale: BARE_SCALE, cx: 50, cy: 46 }
+  const [w, h] = [Math.max(box.x1 - box.x0, 1), Math.max(box.y1 - box.y0, 1)]
+  return { scale: Math.min(BARE_FILL / w, BARE_FILL / h, BARE_MAX_SCALE), cx: (box.x0 + box.x1) / 2, cy: (box.y0 + box.y1) / 2 }
+}
 
 /** A bare face's colour by status: muted, destructive on error. */
 const BARE_TONE: Partial<Record<DorkIconState, string>> = { error: 'text-destructive' }
@@ -232,9 +250,12 @@ const MOOD_TURN: Record<FaceMood, FaceTurn> = {
 /** Asleep, every dork has this one face, looking down. */
 const SLEEPING: FaceTraits = { palette: 0, glasses: 'none', gap: 'mid', eyes: 'mid', mood: 'calm' }
 const SLEEPING_TURN: FaceTurn = { yaw: 0, pitch: -0.38 }
+const BARE_SLEEPING_TURN: FaceTurn = { yaw: 0, pitch: -0.08 }
 
 /** What a face shows in a state: asleep, the one sleeping face on grey; on error, its own face on red; else its own face and colours. */
-function resolveFace(state: DorkIconState, seed: string | undefined, fixed: Partial<FaceTraits> | undefined, mood: FaceMood | undefined, turn: Partial<FaceTurn> | undefined) {
+function resolveFace(state: DorkIconState, seed: string | undefined, fixed: Partial<FaceTraits> | undefined, mood: FaceMood | undefined, turn: Partial<FaceTurn> | undefined, bare: boolean) {
+  // Bare, it sleeps with a smile, its head level: tipped down and with a small mouth it would be a sliver in the box, next to the other states' faces.
+  if (state === 'asleep' && bare) return { traits: SLEEPING, feel: 'happy' as FaceMood, p: ASLEEP, look: { ...BARE_SLEEPING_TURN, ...turn } }
   if (state === 'asleep') return { traits: SLEEPING, feel: SLEEPING.mood, p: ASLEEP, look: { ...SLEEPING_TURN, ...turn } }
   const traits = { ...faceTraits(seed), ...fixed }
   const feel = mood ?? traits.mood
@@ -293,31 +314,78 @@ const quadPts = ([x0, y0]: Pt, [cx, cy]: Pt, [x1, y1]: Pt, count = 24): Pt[] =>
 /** An arc of the smile's circle (radius `r`), `sweep` degrees either side of its lowest point, drawn right to left. */
 const smilePts = (l: Layout, r: number, sweep: number) => arcPts(50, l.smileY, r, 90 - sweep, 90 + sweep)
 
-function Mouth({ mood, l, color, inside, stroke, project }: { mood: FaceMood; l: Layout; color: string; inside: string; stroke: number; project: Projection }) {
-  const line = { fill: 'none', stroke: color, strokeWidth: stroke, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+/** A mood's mouth as flat points: an open line, or a closed shape (`closed`), which an open grin (`grin`) also fills. */
+function mouthShape(mood: FaceMood, l: Layout): { pts: Pt[]; closed?: boolean; grin?: boolean } {
   const r = l.smile
   switch (mood) {
     case 'happy':
-      return <path d={onBall(smilePts(l, r, l.sweep), project)} {...line} />
+      return { pts: smilePts(l, r, l.sweep) }
     case 'delighted': {
       // The smile's arc closed by a shallow curve across its ends: an open grin.
       const arc = smilePts(l, r, l.sweep - 6)
       const [start, end] = [arc[0]!, arc[arc.length - 1]!]
-      const d = onBall([...arc, ...quadPts(end, [50, start[1] + r * 0.06], start)], project, true)
-      return <path d={d} fill={inside} stroke={color} strokeWidth={stroke} strokeLinejoin="round" />
+      return { pts: [...arc, ...quadPts(end, [50, start[1] + r * 0.06], start)], closed: true, grin: true }
     }
     case 'focused':
-      return <path d={onBall(smilePts(l, r * 0.8, l.sweep * 0.5), project)} {...line} />
+      return { pts: smilePts(l, r * 0.8, l.sweep * 0.5) }
     case 'calm':
-      return <path d={onBall(smilePts(l, r * 0.78, l.sweep * 0.36), project)} {...line} />
+      return { pts: smilePts(l, r * 0.78, l.sweep * 0.36) }
     case 'surprised':
-      return <path d={onBall(ellipsePts(50, l.smileY + r * 0.78, 4.8, 6), project, true)} {...line} />
+      return { pts: ellipsePts(50, l.smileY + r * 0.78, 4.8, 6), closed: true }
     case 'sad': {
       const y = l.smileY + r * 0.88
       const w = r * 0.42
-      return <path d={onBall(quadPts([50 - w, y], [50, y - r * 0.34], [50 + w, y]), project)} {...line} />
+      return { pts: quadPts([50 - w, y], [50, y - r * 0.34], [50 + w, y]) }
     }
   }
+}
+
+function Mouth({ mood, l, color, inside, stroke, project }: { mood: FaceMood; l: Layout; color: string; inside: string; stroke: number; project: Projection }) {
+  const { pts, closed, grin } = mouthShape(mood, l)
+  const d = onBall(pts, project, closed)
+  if (grin) return <path d={d} fill={inside} stroke={color} strokeWidth={stroke} strokeLinejoin="round" />
+  return <path d={d} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
+}
+
+/** A closed eye (asleep): a short arc curving down. */
+const closedEyePts = (x: number, l: Layout) => quadPts([x - 6, l.eyeY], [x, l.eyeY + 5], [x + 6, l.eyeY])
+
+/** The face's lens outlines and bridge, as flat point runs (empty without glasses). */
+function lensPts(l: Layout): Pt[][] {
+  if (l.lens === undefined) return []
+  return [...l.eyeX.map((x) => ellipsePts(x, l.eyeY - 1, l.lens!, l.lens!)), quadPts([l.eyeX[0] + l.lens, l.eyeY - 2], [50, l.eyeY - 6], [l.eyeX[1] - l.lens, l.eyeY - 2])]
+}
+
+/**
+ * What a face covers on the ball, in the 100-unit box: its eyes, lenses and mouth, projected as they are drawn (so a turned face
+ * counts where it lands). A bare face is fitted to its box by this (`fitBare`).
+ */
+function inkBox(l: Layout, feel: FaceMood, eyes: 'open' | 'wide' | 'closed', project: Projection) {
+  const pts: (readonly [number, number])[] = []
+  const line = (run: readonly Pt[]) => {
+    for (const [u, v] of run) {
+      const [x, y, z] = project(u, v)
+      if (z >= 0.04) pts.push([x, y])
+    }
+  }
+  const [w, h] = eyes === 'wide' ? [l.eye[0] * 1.2, l.eye[1] * 1.15] : l.eye
+  for (const x of l.eyeX) {
+    if (eyes === 'closed') line(closedEyePts(x, l))
+    else {
+      const [, , z] = project(x, l.eyeY)
+      if (z >= 0.12) {
+        const [x0, y0] = project(x - w / 2, l.eyeY - h / 2)
+        const [x1, y1] = project(x + w / 2, l.eyeY + h / 2)
+        pts.push([x0, y0], [x1, y1])
+      }
+    }
+  }
+  for (const run of lensPts(l)) line(run)
+  line(mouthShape(feel, l).pts)
+  if (!pts.length) return undefined
+  const xs = pts.map((p) => p[0])
+  const ys = pts.map((p) => p[1])
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
 }
 
 /**
@@ -354,16 +422,17 @@ function Eyes({ l, wide, blink, color, project }: { l: Layout; wide: boolean; bl
  * `bareTone` class; `currentColor` reaches the eyes, lines and open mouth alike). A face is about half the orb's width, so bare it is
  * drawn BARE_SCALE larger to read at a row's size, its lines at least about 1.2px (there is no orb colour behind them).
  */
-function lineStyle(bare: boolean, state: DorkIconState, p: Palette, inkOf: 'light' | 'dark' | undefined, size: number) {
-  if (bare) return { color: 'currentColor', inside: 'currentColor', stroke: Math.max(STROKE, 120 / (size * BARE_SCALE)) }
+function lineStyle(bare: boolean, state: DorkIconState, p: Palette, inkOf: 'light' | 'dark' | undefined, size: number, scale: number) {
+  // Bare, the line is as wide on screen whatever the face was scaled by: about 1.2px at least, more at large sizes.
+  if (bare) return { color: 'currentColor', inside: 'currentColor', stroke: Math.max(STROKE * BARE_SCALE, 120 / size) / scale }
   return { color: lineColor(state, p, inkOf), inside: DARK_INK, stroke: STROKE }
 }
 
 const bareTone = (state: DorkIconState) => BARE_TONE[state] ?? 'text-muted-foreground'
 
-/** The box the face is drawn in: bare, scaled up from the middle of the face; else, with `subsurface`, sunk a little under the orb. */
-function faceBox(bare: boolean, subsurface: boolean | undefined, size: number): React.CSSProperties | undefined {
-  if (bare) return { transform: `scale(${BARE_SCALE})`, transformOrigin: '50% 46%' }
+/** The box the face is drawn in: bare, fitted to its box (`fitBare`); else, with `subsurface`, sunk a little under the orb. */
+function faceBox(fit: Fit | undefined, subsurface: boolean | undefined, size: number): React.CSSProperties | undefined {
+  if (fit) return { transform: `translate(${n(50 - fit.cx)}%, ${n(50 - fit.cy)}%) scale(${n(fit.scale)})`, transformOrigin: `${n(fit.cx)}% ${n(fit.cy)}%` }
   return subsurface ? { opacity: 0.86, filter: `blur(${size * 0.003}px)` } : undefined
 }
 
@@ -475,14 +544,15 @@ export function DorkFace({
   className?: string
 }) {
   const asleep = state === 'asleep'
-  const { traits, feel, p, look } = resolveFace(state, seed, fixed, mood, turn)
+  const bare = fill === 'none'
+  const { traits, feel, p, look } = resolveFace(state, seed, fixed, mood, turn, bare)
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const eyes = state === 'asleep' ? 'closed' : feel === 'surprised' ? 'wide' : 'open'
   const l = layoutOf(traits)
-  const bare = fill === 'none'
-  const { color, inside, stroke } = lineStyle(bare, state, p, inkOf, size)
   // Looking up (the app icon) tips the face up the ball.
   const project = sphere({ yaw: look.yaw, pitch: look.pitch + (lookUp ?? 0) * 0.42 })
+  const fit = bare ? fitBare(inkBox(l, feel, eyes, project)) : undefined
+  const { color, inside, stroke } = lineStyle(bare, state, p, inkOf, size, fit?.scale ?? 1)
   const moving = isMoving(state, bare)
   // Fine grain on small faces (about a pixel), a little coarser on big ones (about two), so it still shows once an icon is scaled down.
   const grain = (Math.max(0.475, 0.85 * Math.min(1, 112 / size)) * size) / 100
@@ -497,15 +567,10 @@ export function DorkFace({
       {eyes !== 'closed' && <Eyes l={l} wide={eyes === 'wide'} blink={hash(seed)} color={color} project={project} />}
       <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
         <g fill="none" stroke={color} strokeWidth={stroke - 0.4} strokeLinecap="round" strokeLinejoin="round">
-          {l.lens !== undefined && (
-            <>
-              {l.eyeX.map((x) => (
-                <path key={x} d={onBall(ellipsePts(x, l.eyeY - 1, l.lens!, l.lens!), project, true)} />
-              ))}
-              <path d={onBall(quadPts([l.eyeX[0] + l.lens, l.eyeY - 2], [50, l.eyeY - 6], [l.eyeX[1] - l.lens, l.eyeY - 2]), project)} />
-            </>
-          )}
-          {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={onBall(quadPts([x - 6, l.eyeY], [x, l.eyeY + 5], [x + 6, l.eyeY]), project)} />)}
+          {lensPts(l).map((run, i, all) => (
+            <path key={i} d={onBall(run, project, i < all.length - 1)} />
+          ))}
+          {eyes === 'closed' && l.eyeX.map((x) => <path key={x} d={onBall(closedEyePts(x, l), project)} />)}
         </g>
         <Mouth mood={feel} l={l} color={color} inside={inside} stroke={stroke} project={project} />
       </svg>
@@ -530,7 +595,7 @@ export function DorkFace({
             {face}
           </span>
         )}
-        <span className="absolute inset-0" style={faceBox(bare, subsurface, size)}>
+        <span className="absolute inset-0" style={faceBox(fit, subsurface, size)}>
           {face}
         </span>
       </span>

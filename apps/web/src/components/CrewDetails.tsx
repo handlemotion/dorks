@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDork, useDorks, useDorksClient, usePullRequest } from '@dorks/client/react'
-import { ArchiveIcon, CircleUserIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon, XIcon } from 'lucide-react'
+import { ArchiveIcon, ArrowLeftIcon, CircleUserIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList } from '@dorks/ui/tabs'
 import { toast } from 'sonner'
@@ -31,6 +31,8 @@ type CrewPanel = 'details' | 'sessions' | 'artifacts'
 /** An open tab: a panel, a worker's session (its own chat), a worker's pull request (by url) or a New tab, as in Chat details. */
 type CrewTabKey = CrewPanel | `pr:${string}` | `new:${string}` | `session:${string}`
 
+/** The Workers tab: the list a worker's own bar goes back to. */
+export const WORKERS_TAB: CrewPanel = 'sessions'
 const CREW_PANELS: CrewPanel[] = ['details', 'sessions', 'artifacts']
 const CREW_LABEL: Record<CrewPanel, string> = { details: 'Details', sessions: 'Workers', artifacts: 'Artifacts' }
 const CREW_ICON: Record<CrewPanel, ReactNode> = { details: <CircleUserIcon />, sessions: <UsersIcon />, artifacts: <LayersIcon /> }
@@ -103,7 +105,8 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
       const worker = crew.find((w) => w.id === key.slice(8))
       const title = worker?.title ?? 'Worker'
       return {
-        icon: <WorkerFace size={16} id={key.slice(8)} state={dorkIconState(worker?.state, { attention: worker?.needsAttention })} />,
+        // The tab's own 6px gap and 2px more: 8px from the face's box (it fills it) to the title, as in the worker's bar.
+        icon: <WorkerFace size={16} id={key.slice(8)} state={dorkIconState(worker?.state, { attention: worker?.needsAttention })} className="mr-0.5" />,
         text: <span className="max-w-32 truncate">{title}</span>,
         title,
       }
@@ -131,7 +134,8 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   }
 
   const panel = (key: CrewTabKey) => {
-    if (key.startsWith('session:')) return <WorkerPanel id={key.slice(8)} onClose={() => tabs.close(key)} />
+    // The bar's own X goes back to the Workers list (its tab stays open); only the tab's own X closes the tab.
+    if (key.startsWith('session:')) return <WorkerPanel id={key.slice(8)} onBack={() => openTab(WORKERS_TAB)} onClose={() => tabs.close(key)} />
     if (key === 'details') return <DorkProfile dork={dork} sessions={workers} onOpenSession={setOpen} onAsk={onAsk} />
     if (key.startsWith('new:'))
       return (
@@ -294,7 +298,8 @@ function SessionRow({ worker: w, onOpen }: { worker: Worker; onOpen: () => void 
       data-state={w.state}
       className="grid w-full min-w-0 grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-0.5 rounded-[6px] px-2.5 py-2 text-left outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05]"
     >
-      <WorkerFace size={24} id={w.id} state={dorkIconState(w.state, { attention: w.needsAttention, unread: w.unread })} label={stateLabel} className="-my-0.5" />
+      {/* Centred on the whole two-line block (title and summary), not on its first line. */}
+      <WorkerFace size={24} id={w.id} state={dorkIconState(w.state, { attention: w.needsAttention, unread: w.unread })} label={stateLabel} className="row-span-2 self-center" />
       <span className={`min-w-0 truncate text-sm ${w.unread ? 'font-medium' : ''} ${w.state === 'working' ? 'status-shimmer title-shimmer' : ''}`}>{w.title}</span>
       <span className="flex shrink-0 items-center justify-end gap-1.5 text-xs text-muted-foreground tabular-nums">
         {w.prUrl ? (
@@ -310,10 +315,11 @@ function SessionRow({ worker: w, onOpen }: { worker: Worker; onOpen: () => void 
 }
 
 /**
- * One worker in its own tab: a full-width bar (its state and title; open it full screen, stop its turn, archive it, close) and its chat
- * under it, which the owner can talk in like any other. Full screen is the worker's own page, with its own details and a crumb back here.
+ * One worker in its own tab: a full-width bar (its face and title; open it full screen, stop its turn, archive it, back to the list)
+ * and its chat under it, which the owner can talk in like any other. Full screen is the worker's own page, with its own details and a
+ * crumb back here. The bar's last button goes back to Workers (`onBack`) and leaves the tab open: only the tab's own X closes it.
  */
-function WorkerPanel({ id, onClose }: { id: string; onClose: () => void }) {
+function WorkerPanel({ id, onBack, onClose }: { id: string; onBack: () => void; onClose: () => void }) {
   const worker = useDork(id)
   const { actions } = useDorksClient()
   const navigate = useNavigate()
@@ -323,46 +329,69 @@ function WorkerPanel({ id, onClose }: { id: string; onClose: () => void }) {
         {worker === null ? 'That worker is gone.' : 'Loading worker…'}
       </p>
     )
-  const working = worker.state === 'working'
   const act = (what: string, f: () => Promise<unknown>) => () => void f().catch((e: unknown) => toast.error(e instanceof Error ? e.message : `Could not ${what}`))
   return (
     <section aria-label={`Worker ${worker.title}`} className="flex min-h-0 flex-1 flex-col" data-state={worker.state}>
-      <div className="flex h-10 min-w-0 shrink-0 items-center gap-0.5 border-b pr-(--details-edge) pl-(--details-text)">
+      <WorkerBar
+        worker={worker}
+        onBack={onBack}
+        onOpenFull={() => void navigate({ to: '/dorks', search: { dork: worker.id } })}
+        onStop={act('stop it', () => actions.interrupt(worker.id))}
+        onArchive={act('archive it', async () => {
+          await actions.archiveDork(worker.id, true)
+          // An archived worker has nothing left to go back from: its tab goes.
+          onClose()
+        })}
+      />
+      <SessionChat dork={worker} compact />
+    </section>
+  )
+}
+
+/** A worker's bar: its face (its own box, 8px from the title), the title, then open full screen, stop (while it works), archive and back to Workers. */
+export function WorkerBar({
+  worker,
+  onBack,
+  onOpenFull,
+  onStop,
+  onArchive,
+}: {
+  worker: Pick<Worker, 'id' | 'title' | 'state' | 'needsAttention' | 'archived'>
+  onBack: () => void
+  onOpenFull: () => void
+  onStop: () => void
+  onArchive: () => void
+}) {
+  return (
+    <div className="flex h-10 min-w-0 shrink-0 items-center gap-0.5 border-b pr-(--details-edge) pl-(--details-text)">
+      <span className="mr-1.5 flex min-w-0 flex-1 items-center gap-2">
         <WorkerFace
           size={24}
           id={worker.id}
           state={dorkIconState(worker.state, { attention: worker.needsAttention })}
           label={worker.needsAttention ? 'Needs attention' : (STATE_LABEL[worker.state] ?? worker.state)}
-          className="mr-1.5"
         />
         <span className="min-w-0 flex-1 truncate text-sm" title={worker.title}>
           {worker.title}
         </span>
-        <BarAction label="Open full screen" onClick={() => void navigate({ to: '/dorks', search: { dork: worker.id } })}>
-          <Maximize2Icon />
+      </span>
+      <BarAction label="Open full screen" onClick={onOpenFull}>
+        <Maximize2Icon />
+      </BarAction>
+      {worker.state === 'working' && (
+        <BarAction label="Stop" onClick={onStop}>
+          <SquareIcon />
         </BarAction>
-        {working && (
-          <BarAction label="Stop" onClick={act('stop it', () => actions.interrupt(worker.id))}>
-            <SquareIcon />
-          </BarAction>
-        )}
-        {!worker.archived && (
-          <BarAction
-            label="Archive"
-            onClick={act('archive it', async () => {
-              await actions.archiveDork(worker.id, true)
-              onClose()
-            })}
-          >
-            <ArchiveIcon />
-          </BarAction>
-        )}
-        <BarAction label="Close tab" onClick={onClose}>
-          <XIcon />
+      )}
+      {!worker.archived && (
+        <BarAction label="Archive" onClick={onArchive}>
+          <ArchiveIcon />
         </BarAction>
-      </div>
-      <SessionChat dork={worker} compact />
-    </section>
+      )}
+      <BarAction label="Back to workers" onClick={onBack}>
+        <ArrowLeftIcon />
+      </BarAction>
+    </div>
   )
 }
 
