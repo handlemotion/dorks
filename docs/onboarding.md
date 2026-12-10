@@ -1,6 +1,21 @@
 # Onboarding design brief
 
-**First run is the setup checklist under the new-worker composer** (`apps/web/src/components/SetupStatus.tsx`). The app opens straight on the new-worker screen, and the checklist lists what stands between the workspace and a first worker, one row each, checked off from the workspace's settings (`GET /api/settings`, dorks-cloud `src/runtime/settings.ts`):
+**First run names and faces your primary dork** (`MeetYourDork` in `apps/web/src/components/NewDorkDialog.tsx`, docs/modes.md
+"Primary dork"). Home with no dork yet is one centred column, after v0's empty home: the dork's face (96px), a name field with the
+dice that re-rolls the face, and one full-width button, "Start <name>". No heading and no explainer: the face and the field say it. The dork starts at once and
+its first message asks it to introduce itself; it becomes the member's primary, and from then on home opens its thread.
+
+Only what the dork's brain needs is asked here, as rows of the setup checklist (`SetupStatus` with `only`, `dorkSetupSteps` in
+`apps/web/src/lib/onboarding.ts`):
+
+| Brain | Asked at first run |
+|---|---|
+| Pi (the first choice where the server offers it) | Connect Claude: Pi runs on the Claude subscription, with no box |
+| Claude Code | Connect Boat, an agent sign-in, and Boat's base snapshot: the dork runs in a box |
+
+**GitHub is never asked up front.** A dork works in no repository; GitHub (and Boat, for a Pi dork) is needed only when a worker starts
+in one, and the dork asks for it by card then. The full checklist (`SetupStatus`, every row) stays under the New coding worker form
+on the Workers page.
 
 | Row | How it gets done |
 |---|---|
@@ -9,7 +24,8 @@
 | Connect GitHub | An owner or admin installs the Dorks GitHub App (**Connect**, GitHub's round trip comes back to the app); a member sees "Ask an admin" ([GitHub](github.md)) |
 | Prepare Boat | Done as soon as Boat is connected: workers start from Dorks' published base snapshot (dorks-cloud `src/runtime/baseSnapshot.ts`) |
 
-The full-page flow below (`apps/web/src/routes/_conn/onboarding.tsx`, `apps/web/src/components/onboarding/`) is kept but not opened: nothing redirects or links to `/onboarding`. The rest of this brief describes it: four full-page steps from nothing to a first worker, where only what the owner has to type is a step.
+The rest of this brief describes the site's full-page flow (`apps/site/src/components/Onboarding.tsx`, `@dorks/onboarding`): four
+full-page steps from nothing to a first worker, where only what the owner has to type is a step.
 
 ## What the references taught us
 
@@ -44,7 +60,7 @@ Studied on Mobbin (web, desktop-class onboarding): Linear, Twenty, Air, Sana.
 | 3 | AI: rows for Claude (Sign in with Claude, or a pasted token), Codex (Sign in with ChatGPT), Antigravity and Grok (Soon, not supported yet). One of them is enough | `claudeToken`, the Codex sign-in |
 | 4 | GitHub: one row; its dialog says what connecting shares | `github.configured` |
 
-Then the app opens on the new-worker screen and its checklist.
+Then the app opens on home, where first run names the primary dork.
 
 ## Window chrome (desktop)
 

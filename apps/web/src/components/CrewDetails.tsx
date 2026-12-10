@@ -251,7 +251,7 @@ function Sessions({ dorkId, workers, loading, onOpen, onAsk }: { dorkId: string;
     )
   if (!workers.length)
     return (
-      <EmptyState figure="hub" title="No workers yet" description="Workers this dork starts for its goal appear here.">
+      <EmptyState figure="hub" title="No workers yet">
         {onAsk && (
           <Button size="sm" variant="outline" onClick={() => onAsk('Plan the goal and start the workers it needs.')}>
             Ask for a plan

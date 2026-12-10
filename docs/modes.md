@@ -1,24 +1,41 @@
-# Modes: code and nerd
+# Modes: dorks and workers
 
-Every worker has a **mode** that decides what kind of worker it is: its instructions and the crew tools it is offered. One table
-(`packages/shared/src/modes.ts`) declares what each mode changes; the bridge and the app read it.
+The app says two words. A **dork** is an agent you text: it answers, looks things up, researches and makes artifacts itself, and
+hands repository changes to workers. A **worker** is a coding session that ends in a pull request. Every session has a **mode**
+that decides which one it is: its instructions and the crew tools it is offered. One table (`packages/shared/src/modes.ts`)
+declares what each mode changes; the bridge and the app read it. The identifiers keep their old names (`mode: "nerd"` is a dork,
+`mode: "code"` a worker); only the words people read changed ([product model](research/dork-product-model-2026.md)).
 
-**Cloud nerds are coordinators** ([crews](crew.md)). A nerd starts with no repository; the workers it starts are its children
-(`parent_id`, the view's `parentId`): the app lists them inside the nerd, not in the sidebar, and each finished worker turn reaches
-the nerd as a report. A cloud worker keeps the mode it started with: `POST /api/dorks/:id/mode` refuses a switch either way.
+**Dorks are coordinators** ([crews](crew.md)). A dork starts with no repository; the workers it starts are its children
+(`parent_id`, the view's `parentId`): the app lists them inside the dork, not in the sidebar, and each finished worker turn reaches
+the dork as a report. A cloud session keeps the mode it started with: `POST /api/dorks/:id/mode` refuses a switch either way.
 
-| | **Code** | **Nerd** |
+| | **Worker** (`code`) | **Dork** (`nerd`) |
 |---|---|---|
-| For | Work in a repository that ships as pull requests | Planning a goal and running other workers to reach it ([crews](crew.md)) |
+| For | Work in a repository that ships as pull requests | Answering, research and running workers for the coding ([crews](crew.md)) |
 | Repository | Optional (`owner/name`); one without is listed under Other | None |
-| Instructions (Claude) | Claude Code's prompt plus the final-answer and skills guidance | Code's, plus the coordinator guidance |
+| Instructions (Claude) | Claude Code's prompt plus the final-answer and skills guidance | A worker's, plus the coordinator guidance |
 | Autonomy hooks and `dorks` MCP tools | All, plus the thread tools on a runtime that offers them ([crews](crew.md), "Threads") | All, plus the coordinator's crew tools |
 | Standing jobs (`job_*` tools, [automations](automations.md#standing-jobs)) | Its own: schedules and events that wake it | Its own: schedules and events that wake it |
 | Shell, files, web, desktop, local access (`local_run`, `local_read`) | Yes | Yes |
 | The owner's MCP servers and skills | Yes | Yes |
 | Model | The owner's choice, as in every mode | |
 
-A value other than `code` or `nerd` (an older `chat`) reads as code (`dorkModeOf`).
+A value other than `code` or `nerd` (an older `chat`) reads as a worker (`dorkModeOf`).
+
+## Primary dork
+
+Each member has one **primary dork** per workspace: home opens its thread, and it is the one that messages first and coordinates
+the others. Further dorks are optional specialists, one per job, at most `MAX_SPECIALIST_DORKS` (10) beside the primary.
+
+- **Stored** in `member_primary_dorks` (org, member, dork; migration 0062), read by `apps/cloud/src/runtime/primaryDork.ts`. The
+  member's first dork becomes it when it is created (first run). If the primary is archived or deleted, the oldest live dork the
+  member started takes over and is stored.
+- **Wire:** the `Dork` view carries `primary: true` on the reader's primary (in `GET /api/dorks` and `GET /api/dorks/:id`).
+  `POST /api/dorks/:id/primary` makes a live dork the caller started their primary. `POST /api/dorks` refuses a dork past the cap
+  (409). `primaryDork(dorks)` in `@dorks/shared` picks it from a list: the marked one, else the oldest live dork (older servers
+  mark none).
+- **Workers are never primary**, and a teammate's dork is never yours.
 
 ## Choices
 
@@ -27,11 +44,11 @@ A value other than `code` or `nerd` (an older `chat`) reads as code (`dorkModeOf
 | A mode is a field of the worker, not a separate product or app | One engine (box, lifecycle, transcript, artifacts) serves both; a mode only changes what the agent is told and offered |
 | Connectors and skills are the same in every mode | The owner's own tools belong to the owner, not to a mode |
 | No model default per mode | The owner picks the model |
-| The mode is set when a worker starts (cloud) | A nerd's workers and a code worker's branch belong to what it started as |
+| The mode is set when a session starts (cloud) | A dork's workers and a worker's branch belong to what it started as |
 
-## Nerd reach
+## Dork reach
 
-A nerd steers, stops and archives only the workers it started. Beyond its crew it may list the owner's other workers
+A dork steers, stops and archives only the workers it started. Beyond its crew it may list the owner's other workers
 (`dork_list` with `all: true`, marked `[other]`), read them (`dork_get`, `dork_read`) and leave one a note (`dork_send`), delivered at
 that worker's next turn boundary as information from another agent, never as the owner's instruction or consent. Its guidance tells
 it to prefer the workers it started and never take over another worker's task.
@@ -44,28 +61,32 @@ it to prefer the workers it started and never take over another worker's task.
 
 ## App
 
-- Where a worker starts sets its mode: the sidebar title bar's `+` (New dork) opens a dialog that asks only a name, with the face
-  the dork will have (a dice re-rolls it), and starts a nerd at once: its first message asks it to introduce itself and ask what it is
-  for. The face is the dork's `faceSeed`, kept with it so every avatar is the one the dialog showed (`NewDorkDialog.tsx`); a dork without one is
-  drawn from its id. A Claude dork's model is set when it is created through `dork_create` or the API (a known alias or full id, or the
-  request fails) and changed under Runs on in its Details; a section header's right click offers
-  the same. The full coding-worker form (repository, build, model) is on the `+`'s right click (New coding worker) and on any
-  link that presets a repository, build, location or mode. Plain `/dorks` with no chat open is the list's home: New dork and the
-  setup checklist.
-- The sidebar is a list of dorks, like a list of conversations (`AppSidebar.tsx`, `ChatList.tsx`): each row is the dork's face, which
-  is also its status (the dork mark moving while it works, blue when a finished turn is unread, yellow when it waits on the owner,
-  an outline while it sleeps; a nerd's emoji on its corner), its name, when it last did something and its last words (`preview`, or
-  its `status_set` note). Code workers and nerds share the list; a nerd's workers stay inside it.
-- Pinned dorks come first, then sections the owner names, then the rest under Dorks. A row's right click pins it or moves it to a
-  section (Move to › a section, Dorks or New section…); a section header's renames or deletes it (its dorks go back under Dorks).
-  Sections, placements and pins are per browser and per org in localStorage (`lib/sidebarSections.ts`), like the rows' order.
+- **Home** (`/dorks` with no chat open, `DorksHome` in `routes/_conn/_app/dorks.tsx`) opens the primary dork's thread, in place of the
+  URL so the sidebar highlights it. With no dork yet it is first run ([onboarding](onboarding.md)).
+- **New dork** is the sidebar title bar's `+` (and File › New Dork on the Mac): a dialog that asks only a name, with the face the dork
+  will have (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask what it is for. The
+  face is the dork's `faceSeed`, kept with it so every avatar is the one the dialog showed (`NewDorkDialog.tsx`); a dork without one
+  is drawn from its id. A Claude dork's model is set when it is created through `dork_create` or the API (a known alias or full id,
+  or the request fails) and changed under Runs on in its Details.
+- **The sidebar lists dorks only** (`AppSidebar.tsx`, `ChatList.tsx`), like a list of conversations: the Workers link, then the
+  primary dork, then pinned dorks, sections the owner names and the rest under Dorks. Each row is the dork's face, which is also its
+  status (the dork mark moving while it works, blue when a finished turn is unread, yellow when it waits on the owner, an outline while
+  it sleeps), its name, when it last did something and its last words (`preview`, or its `status_set` note). A row's right click makes
+  it the primary, pins it or moves it to a section (Move to › a section, Dorks or New section…); a section header's renames or deletes
+  it (its dorks go back under Dorks). Sections, placements and pins are per browser and per org in localStorage
+  (`lib/sidebarSections.ts`), like the rows' order. Workers have no rows.
+- **Workers** (`/sessions`, `SessionsPage.tsx`) is the one page that lists every worker: by status (Needs you, In progress, In review,
+  Failed, Done, Archived), each row with its repository and the dork that started it. Its header has the owner filter and **New
+  coding worker**, the full form (repository, build, model; `/dorks?mode=code`) with the whole setup checklist under it. The
+  sidebar's Workers link counts the workers waiting on the owner. A worker also opens from its dork's cards and Details.
 - The foot holds the org switcher, Settings and the version. Plugins and Builds are Settings pages
-  (`/settings/plugins`, `/settings/builds`); their old paths redirect there. Routines live in each dork's Details ([automations](automations.md)); `/settings/automations` opens the dork.
-- On mobile, a new worker with no repository chosen is a nerd.
+  (`/settings/plugins`, `/settings/builds`); their old paths redirect there. Routines live in each dork's Details
+  ([automations](automations.md)); `/settings/automations` opens the dork.
+- On mobile, a new session with no repository chosen is a dork.
 
 ## Dorks
 
-A dork (a top-level nerd: it delegates the work) reads like a messages app; the work it does is never shown there
+A dork (a top-level session in `nerd` mode: it delegates the coding) reads like a messages app; the work it does is never shown there
 (docs/research/always-on-agents.md). A worker that does the work itself (a code worker) keeps its transcript and header,
 so the work done stays in view.
 
@@ -108,7 +129,7 @@ so the work done stays in view.
   no promised follow-up without something that will wake it.
 
 One rule decides which screen a thread gets, everywhere (its page, a narrow window, the phone, a dork's panel): `screenKind` in
-`apps/web/src/lib/screenKind.ts`. A top-level nerd is a **dork**: the pill header, bubbles, its face on the ball in the rail, typing
+`apps/web/src/lib/screenKind.ts`. A top-level session in `nerd` mode is a **dork**: the pill header, bubbles, its face on the ball in the rail, typing
 dots, "Message <name>" and its crew as the details. Anything else is a **worker** (one a dork started, or a coding session of its own):
 the title row with the crumb to its dork, the coding transcript with its index ticks and status line, its PR, diff and checks as the
 details, its face alone (`fill="none"`, in the sidebar too) and a composer that steers. Neither screen borrows the other's chrome.

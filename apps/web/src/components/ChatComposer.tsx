@@ -438,7 +438,7 @@ function RepositoryControl({
       </span>
     )
   }
-  // A nerd works in no repository: no chooser for a new one.
+  // A dork works in no repository: no chooser for a new one.
   if (environment) return needsRepo ? <EnvironmentPicker choice={environment} disabled={disabled} /> : null
   if (build !== undefined) {
     const name = build ?? 'Base machine'

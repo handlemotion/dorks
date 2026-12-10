@@ -3,10 +3,9 @@ import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
 import type { DesktopOptions } from '@dorks/client'
-import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
-import { ChevronDownIcon, InfoIcon, PlusIcon } from 'lucide-react'
-import { EmptyState } from '../../../components/EmptyState'
-import { openNewDork } from '../../../components/NewDorkDialog'
+import { claudeModelChoices, primaryDork, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
+import { ChevronDownIcon, InfoIcon } from 'lucide-react'
+import { MeetYourDork } from '../../../components/NewDorkDialog'
 import type { Settings } from '@dorks/client'
 import {
   useBuilds,
@@ -122,8 +121,8 @@ function Dorks() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && <PageHeader title={preset ? 'New worker' : 'Dorks'} />}
-      {!phone && settings && ready && claudeOnlyMissing(settings) && (
+      {!selected && <div data-tauri-drag-region="deep" className="h-12 shrink-0" />}
+      {!phone && preset && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
           <Link to="/settings" className="font-medium underline underline-offset-4">
@@ -137,7 +136,7 @@ function Dorks() {
           <Thread key={selected} dorkId={selected} />
         </CatchBoundary>
       ) : !preset ? (
-        <DorksHome settings={settings} />
+        <DorksHome />
       ) : (
         <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-clip" data-testid="new-session">
           <BrandCircle className="w-[124.54%]" />
@@ -172,23 +171,21 @@ function Dorks() {
 }
 
 /**
- * /dorks with no chat open (docs/modes.md, "Dorks"): what a dork is and New dork, then the setup checklist while setup is unfinished.
- * The full coding-session form is a link away (the +'s right click), not the first thing anyone sees.
+ * Home, /dorks with no chat open (docs/modes.md, "Home"): the primary dork's thread, opened in place of the URL so the sidebar
+ * highlights it. With no dork yet, first run (MeetYourDork) names and faces the primary. The coding-worker form is on the Workers
+ * page (New coding worker), not here.
  */
-function DorksHome({ settings }: { settings: Settings | undefined }) {
+function DorksHome() {
+  const dorks = useDorks(false)
+  const navigate = Route.useNavigate()
+  const primary = primaryDork(dorks)?.id
+  useEffect(() => {
+    if (primary) void navigate({ search: { dork: primary }, replace: true })
+  }, [primary, navigate])
+  if (dorks === undefined || primary) return <SessionSkeleton />
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-12" data-testid="dorks-home">
-      <EmptyState figure="hub" title="Text a dork" description="Give a dork a job. It works in the background, starts workers for the coding and messages you when there is something to say.">
-        <Button size="sm" onClick={() => openNewDork()}>
-          <PlusIcon />
-          New dork
-        </Button>
-      </EmptyState>
-      {settings && (
-        <div className="w-full max-w-[790px] px-5 empty:hidden">
-          <SetupStatus settings={settings} />
-        </div>
-      )}
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pt-6 pb-24" data-testid="dorks-home">
+      <MeetYourDork />
     </div>
   )
 }
@@ -370,7 +367,7 @@ function NewDork({
   const agent = sessionAgentGate(local, provider, claudeReady, codexReady, antigravityReady, devinReady)
   const mode = newSessionMode(initialRepo, initialMode)
   // Only a code session starts in its repository, so only its `@` menu has files to offer. Its chats are the ones on the build it
-  // starts on (a chat or nerd: the default build).
+  // starts on (a chat or dork: the default build).
   const mentions = useMentions(provider, undefined, undefined, local ? undefined : mode === 'code' ? buildId : (settings?.defaultBuildId ?? null))
   const picker = newSessionPicker(provider, settings, choice, (next) => setProvider(provider, next))
   return (
@@ -403,7 +400,7 @@ function NewDork({
               .createDork({
                 mode,
                 // Only a code session works in a repository; the others start on the chosen build's machine with none.
-                // A chat or a nerd has no repository, so the repository chooser's build does not apply: it starts on the owner's default
+                // A chat or a dork has no repository, so the repository chooser's build does not apply: it starts on the owner's default
                 // build (the server's fallback when buildId is omitted, a build without repositories included).
                 ...(mode === 'code' ? { repo: repo.trim(), buildId: local ? null : buildId } : {}),
                 ...(local ? { location: 'local' as const } : {}),
@@ -438,7 +435,7 @@ function useNewSessionLocation(preset?: DorkLocation) {
   return { value: picked ?? preset ?? 'cloud', onChange: setPicked }
 }
 
-/** The new session's mode (docs/modes.md), with no menu of its own: a nerd from the Nerds group's +, else a code session. */
+/** The new session's mode (docs/modes.md), with no menu of its own: a dork from the New dork, else a code session. */
 function newSessionMode(initialRepo: string | undefined, preset: DorkMode | undefined): DorkMode {
   return !initialRepo && preset ? preset : 'code'
 }

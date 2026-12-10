@@ -18,6 +18,19 @@ export const stepDone = (s: Settings): Record<StepId, boolean> => ({
   github: s.github.configured,
 })
 
+/**
+ * What starting a dork needs (docs/onboarding.md): its brain's model sign-in, and a box for a Claude Code brain. GitHub is not asked
+ * for up front: a dork works in no repository, and it asks for GitHub (and Boat, on a Pi brain) by card when a worker first needs it.
+ */
+export const canStartDork = (s: Settings, brain: 'claude' | 'pi') => (brain === 'pi' ? s.claudeToken : stepDone(s).agents && s.boatKey && !!s.baseSnapshotId)
+
+/** The setup steps starting a dork still waits on, in the checklist's order. */
+export const dorkSetupSteps = (s: Settings, brain: 'claude' | 'pi'): StepId[] => {
+  const d = stepDone(s)
+  const needs: StepId[] = brain === 'pi' ? (s.claudeToken ? [] : ['agents']) : (['boat', 'agents', 'snapshot'] as const).filter((id) => !d[id])
+  return needs
+}
+
 /** What creating a session needs. Agent sign-in is checked per provider when one is chosen. */
 export const canCreate = (s: Settings) => s.boatKey && !!s.baseSnapshotId && s.github.configured
 

@@ -1,5 +1,7 @@
 import { useContext, useState, useSyncExternalStore } from 'react'
-import { CheckIcon, FolderIcon, FolderInputIcon, FolderPlusIcon, PinIcon, PinOffIcon } from 'lucide-react'
+import { CheckIcon, FolderIcon, FolderInputIcon, FolderPlusIcon, PinIcon, PinOffIcon, StarIcon } from 'lucide-react'
+import { useDorksClient } from '@dorks/client/react'
+import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
 import { DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@dorks/ui/dropdown-menu'
@@ -13,10 +15,15 @@ import { MountedDialog } from './MountedDialog'
 /** Grey icons beside black labels, as in the rest of a row's menu. */
 const ICON_MUTED = '[&_svg]:text-muted-foreground'
 
-/** Pin (or Unpin) and Move to › each section, Dorks, New section…: the first rows of a dork's right-click menu. */
-export function SectionMenuItems({ id }: { id: string }) {
+/**
+ * Make primary (docs/modes.md, "Primary dork"), Pin (or Unpin) and Move to › each section, Dorks, New section…: the first rows of a
+ * dork's right-click menu. The primary sits above them all, so it is not pinned or moved.
+ */
+export function SectionMenuItems({ id, primary }: { id: string; primary?: boolean }) {
   const api = useContext(SidebarLayoutContext)
+  const { actions } = useDorksClient()
   if (!api) return null
+  if (primary) return null
   const pinned = api.isPinned(id)
   const current = api.layout.placed[id]
   const target = (label: string, section: string | null) => (
@@ -28,6 +35,10 @@ export function SectionMenuItems({ id }: { id: string }) {
   )
   return (
     <>
+      <DropdownMenuItem className={ICON_MUTED} onClick={() => void actions.setPrimaryDork(id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not make it your primary'))}>
+        <StarIcon />
+        Make primary
+      </DropdownMenuItem>
       <DropdownMenuItem className={ICON_MUTED} onClick={() => api.pin(id, !pinned)}>
         {pinned ? <PinOffIcon /> : <PinIcon />}
         {pinned ? 'Unpin' : 'Pin'}
