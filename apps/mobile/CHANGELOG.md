@@ -1,5 +1,19 @@
 # @dorks/mobile
 
+## 0.2.0
+
+### Minor Changes
+
+- [#802](https://github.com/handlemotion/dorks/pull/802) [`8214c6d`](https://github.com/handlemotion/dorks/commit/8214c6d38d558296b29395dd267a14b40531c20b) Thanks [@handlemotion](https://github.com/handlemotion)! - On iPhone, your dorks are a messaging inbox: each with its face, its name, the last thing it said (or what it's doing) and when, a blue dot when unread and Needs you when it waits on you. A dork's thread shows its face beside its name, and Send wears its colour.
+
+### Patch Changes
+
+- [#800](https://github.com/handlemotion/dorks/pull/800) [`9871fcf`](https://github.com/handlemotion/dorks/commit/9871fcf67f61b6b70b3433285bff0ec204032f3d) Thanks [@handlemotion](https://github.com/handlemotion)! - The iPhone app's icon and splash are the dork face, as on desktop.
+
+- [#801](https://github.com/handlemotion/dorks/pull/801) [`0332a4a`](https://github.com/handlemotion/dorks/commit/0332a4a72b07b34f6027ff4ef7b0d762bc3bdabc) Thanks [@handlemotion](https://github.com/handlemotion)! - The dork face's drawing (colours, traits, codes and `faceDrawing`) is in @dorks/shared, so the iPhone app draws the same face as the desktop.
+- Updated dependencies [[`0332a4a`](https://github.com/handlemotion/dorks/commit/0332a4a72b07b34f6027ff4ef7b0d762bc3bdabc)]:
+  - @dorks/shared@0.6.0
+
 ## 0.1.10
 
 ### Patch Changes

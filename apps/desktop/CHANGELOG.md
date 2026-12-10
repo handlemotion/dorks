@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.45.1
+
+### Patch Changes
+
+- [#791](https://github.com/handlemotion/dorks/pull/791) [`1e50372`](https://github.com/handlemotion/dorks/commit/1e5037232c16b7cbd1e6f40c29550426491d3f0d) Thanks [@handlemotion](https://github.com/handlemotion)! - Tables and code blocks in a dork's message show as their own rows under its bubbles, the way images do, instead of inside a bubble.
+
+- [#797](https://github.com/handlemotion/dorks/pull/797) [`a390bae`](https://github.com/handlemotion/dorks/commit/a390bae62ee5d0705f8b87fe00fb7ab943d864c8) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork can offer a next step or a fixed choice as a card in its thread, and tapping a button sends that answer as your message.
+
+- [#796](https://github.com/handlemotion/dorks/pull/796) [`5f9746f`](https://github.com/handlemotion/dorks/commit/5f9746f075caa3300d160095cd1e58e3d20151ef) Thanks [@handlemotion](https://github.com/handlemotion)! - Your messages in a dork's thread take a deep shade of that dork's colour.
+
+- [#795](https://github.com/handlemotion/dorks/pull/795) [`1d2eb79`](https://github.com/handlemotion/dorks/commit/1d2eb79665b4eacae3e40eb868723dd9f82e68e6) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's thread is always a dork's: on the phone too it shows its messages and typing dots, never the coding transcript or "Dork is working", and its composer says "Message <name>" while it works. Coding sessions of their own wear their face without the ball in the sidebar and the Workers list, like a dork's workers.
+
+- [#798](https://github.com/handlemotion/dorks/pull/798) [`cc10f97`](https://github.com/handlemotion/dorks/commit/cc10f97211060fc296598605a2e2e428b718f542) Thanks [@handlemotion](https://github.com/handlemotion)! - Where a team offers Pi, New dork can start a dork whose brain runs on Pi, and Stop now stops a Pi dork's reply.
+
 ## 0.45.0
 
 ### Minor Changes

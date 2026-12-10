@@ -1,5 +1,11 @@
 # @dorks/shared
 
+## 0.6.0
+
+### Minor Changes
+
+- [#801](https://github.com/handlemotion/dorks/pull/801) [`0332a4a`](https://github.com/handlemotion/dorks/commit/0332a4a72b07b34f6027ff4ef7b0d762bc3bdabc) Thanks [@handlemotion](https://github.com/handlemotion)! - The dork face's drawing (colours, traits, codes and `faceDrawing`) is in @dorks/shared, so the iPhone app draws the same face as the desktop.
+
 ## 0.5.1
 
 ### Patch Changes
