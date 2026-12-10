@@ -56,6 +56,7 @@ import { CrewError, crewOp, crewRoleOfSession, reportTurnLater } from "./crew";
 import { jobOp } from "../automations/jobTools";
 import { AutomationError } from "../automations/store";
 import { MergeRequestError, mergeOp } from "./mergeRequests";
+import { SelfConfigError, selfOp } from "./selfConfig";
 import { PrError } from "./pullRequest";
 import { subscriptionView } from "./prState";
 import { sessionSubscriptions } from "./prStore";
@@ -298,10 +299,11 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
   if (op === "configure") {
     if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
     const row = await env.DB.prepare(
-      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id, parent_id from runtime_sessions where id = ?",
+      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id, parent_id, instructions from runtime_sessions where id = ?",
     )
       .bind(s.id)
       .first<{
+        instructions: string | null;
         provider: string;
         mode: string;
         repo: string | null;
@@ -411,6 +413,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         mode: row?.mode ?? "chat",
         // A dork the user texts (a nerd) answers as itself: its name is its title (packages/shared dorkVoice.ts), unless that is still the first message standing in until a name is generated (name_from).
         ...(role === "coordinator" && s.title && !row?.name_from ? { name: s.title } : {}),
+        // The owner's standing instructions for this dork (self_update, src/runtime/selfConfig.ts): the last part of its guidance.
+        ...(row?.instructions ? { instructions: row.instructions } : {}),
         // @dorks/shared configure: the repository to clone and the session's own branch in it, or null (a chat session)
         repo: row?.repo ? { fullName: row.repo, branch: row.branch || `agent/${s.id.slice(0, 8)}` } : null,
         // Codex's pair (absent: Codex's default), as the Mac sends it (services/bridge.ts modelFields); the others' model and effort.
@@ -496,6 +500,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "job") return c.json({ result: await jobOp(env, s, args) });
     // The agent's pr_merge_request (src/runtime/mergeRequests.ts): a Merge / Not now card in the chat.
     if (op === "merge") return c.json({ result: await mergeOp(env, s, args) });
+    // The agent's self_* tools (src/runtime/selfConfig.ts): its own name, face, model and instructions, and the team's skills and MCP
+    // servers behind an approval card.
+    if (op === "self") return c.json({ result: await selfOp(env, s, args) });
   } catch (e) {
     if (e instanceof CodexError) return fail(e.status, e.code, e.message);
     if (e instanceof BuildError) return fail(e.status, e.code, e.message);
@@ -506,7 +513,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof CommentError) return fail(e.status, e.code, e.message);
     if (e instanceof TelemetryError || e instanceof GateError) return fail(e.status, e.code, e.message);
     if (e instanceof ImageError) return fail(e.status, e.code, e.message);
-    if (e instanceof MergeRequestError || e instanceof PrError) return fail(e.status, e.code, e.message);
+    if (e instanceof MergeRequestError || e instanceof PrError || e instanceof SelfConfigError) return fail(e.status, e.code, e.message);
     if (e instanceof AutomationError) return fail(e.status, e.code, e.message);
     if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)
       return fail(e.status, e.code, e.message);

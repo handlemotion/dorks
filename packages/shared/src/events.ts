@@ -7,6 +7,7 @@ import { vaultAction, vaultRequestItem } from "./vault.ts";
 import { shipView } from "./ship.ts";
 import { chatRun, verificationRun } from "./builds.ts";
 import { draftChanges } from "./buildDiff.ts";
+import { approvalKind, approvalStatus } from "./approvals.ts";
 
 export const dorkState = z.enum(["creating", "working", "idle", "sleeping", "waking", "error"]);
 
@@ -135,6 +136,23 @@ export const clientEvent = z.discriminatedUnion("type", [
     requestId: z.string(),
     status: z.enum(["merged", "queued", "declined", "failed", "replaced"]),
     method: z.enum(["squash", "merge", "rebase"]).optional(),
+    reason: z.string().optional(),
+  }),
+  // A dork configuring itself (docs/self-config.md): a change that asks first (Allow once / Always allow / Deny), and how it ended.
+  z.object({
+    ...base,
+    type: z.literal("approval_request"),
+    requestId: z.string(),
+    kind: approvalKind,
+    title: z.string(),
+    detail: z.string().optional(),
+    reason: z.string().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("approval_decision"),
+    requestId: z.string(),
+    status: approvalStatus.exclude(["pending"]),
     reason: z.string().optional(),
   }),
   // Local access (docs/local-access.md): the agent asked to run a command or read a file on the owner's own computer, the owner's

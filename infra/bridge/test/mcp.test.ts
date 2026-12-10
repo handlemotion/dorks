@@ -135,6 +135,20 @@ describe("MCP tools", () => {
     expect(text(bad)).toMatch(/^The card was not shown: actions: /);
   });
 
+  it("self_* tools are a dork's alone, forward to the self rpc, and say when a change waits on the owner's card", async () => {
+    const worker = await fakeBridge({ "crew.role": () => ({ role: "worker" }) });
+    expect((await listed(new McpServer(worker.env))).filter((n) => n.startsWith("self_"))).toEqual([]);
+    const asked = { status: "pending", requestId: "r1", summary: "Switch to Sonnet 4.6" };
+    const sent: unknown[] = [];
+    const b = await fakeBridge({ "crew.role": () => ({ role: "coordinator" }), self: (p) => (sent.push(p), { applied: ["Your name is Max."], model: asked }) });
+    const s = new McpServer(b.env);
+    expect((await listed(s)).filter((n) => n.startsWith("self_"))).toEqual(["self_get", "self_update", "self_skill", "self_connection"]);
+    const out = text(await call(s, "self_update", { name: "Max", model: "sonnet", reason: "You asked me to." }));
+    expect(out).toContain("Your name is Max.");
+    expect(out).toContain("Asked the user on an approval card: Switch to Sonnet 4.6 (request r1)");
+    expect(sent).toEqual([{ action: "update", args: { name: "Max", model: "sonnet", reason: "You asked me to." } }]);
+  });
+
   it("job_list marks suggested routines and the ones the user set up", async () => {
     const line = { enabled: true, suggested: false, triggers: [], when: "every day at 09:00 (UTC)", instructions: "Look.", nextRunAt: null };
     const jobs = [

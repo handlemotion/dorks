@@ -122,8 +122,37 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
           </div>
         )}
       </ProfileSection>
+      {(dork.instructions || dork.selfChanges?.length) && (
+        // What it set up for itself from chat (docs/self-config.md): the owner's standing instructions, and its latest changes.
+        <ProfileSection title="Setup">
+          {dork.instructions && (
+            <div className="flex min-w-0 flex-col gap-0.5 px-3.5 py-2.5" data-testid="dork-instructions">
+              <span className="text-sm">Instructions</span>
+              <span data-selectable className="line-clamp-4 text-xs whitespace-pre-wrap text-muted-foreground">
+                {dork.instructions}
+              </span>
+            </div>
+          )}
+          {dork.selfChanges?.slice(0, 6).map((c) => (
+            <div key={c.id} className={ROW} data-testid="self-change" data-status={c.status}>
+              <RowText label={c.summary} detail={`${CHANGE_STATUS[c.status] ?? c.status} · ${since(c.at)}`} />
+            </div>
+          ))}
+        </ProfileSection>
+      )}
     </div>
   )
+}
+
+/** How a change it made to itself stands: done at once, waiting on the owner's card, or how the owner answered. */
+const CHANGE_STATUS: Record<string, string> = {
+  applied: 'Done',
+  pending: 'Waiting for you',
+  allowed: 'You allowed it',
+  always: 'Always allowed',
+  denied: 'You denied it',
+  failed: 'Failed',
+  replaced: 'Asked again',
 }
 
 function ProfileSection({ title, children }: { title: string; children: ReactNode }) {

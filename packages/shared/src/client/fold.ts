@@ -6,6 +6,7 @@ import { parseQuestionReply, QUESTION_TOOL, questionTranscript, type Question, t
 import type { ShipView } from "../ship.ts";
 import type { ChatRun, VerificationRun } from "../builds.ts";
 import type { DraftChanges } from "../buildDiff.ts";
+import type { ApprovalKind, ApprovalStatus } from "../approvals.ts";
 
 /**
  * What an autonomy notice came from (docs/autonomy.md), kept so clients can label it by what happened and give it its own icon: a PR
@@ -92,6 +93,19 @@ export type Block =
       status: "pending" | "merged" | "queued" | "declined" | "failed" | "replaced";
       method?: "squash" | "merge" | "rebase";
       reason?: string;
+      at: number;
+    }
+  /** A dork asked to change its own setup (docs/self-config.md): Allow once / Always allow / Deny while `pending`. */
+  | {
+      kind: "approval";
+      id: string;
+      requestId: string;
+      request: ApprovalKind;
+      title: string;
+      detail?: string;
+      reason?: string;
+      status: ApprovalStatus;
+      error?: string;
       at: number;
     }
   /**
@@ -386,6 +400,14 @@ const HANDLERS: Handlers = {
     // GitHub may confirm the merge before the card receives the result of its own merge attempt.
     if (block.status === "merged" && e.status !== "merged") return;
     v.blocks[i] = { ...block, status: e.status, method: e.method, reason: e.reason };
+  },
+  approval_request(v, e) {
+    v.blocks.push({ kind: "approval", id: `a${e.seq}`, requestId: e.requestId, request: e.kind, title: e.title, detail: e.detail, reason: e.reason, status: "pending", at: e.ts });
+  },
+  approval_decision(v, e) {
+    const i = findLast(v.blocks, (b) => b.kind === "approval" && b.requestId === e.requestId);
+    if (i < 0) return;
+    v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "approval" }>), status: e.status, error: e.reason };
   },
   local_request(v, e) {
     v.blocks.push({ kind: "local", id: `l${e.seq}`, requestId: e.requestId, request: e.kind, command: e.command, cwd: e.cwd, path: e.path, reason: e.reason, status: "pending", at: e.ts });

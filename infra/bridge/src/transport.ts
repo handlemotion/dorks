@@ -42,6 +42,8 @@ export interface Transport {
   crew(args: Record<string, unknown>): Promise<unknown>;
   /** The job_* MCP tools (docs/automations.md, "Standing jobs"): `action` list, create, update or delete this dork's own standing jobs. */
   job(args: Record<string, unknown>): Promise<unknown>;
+  /** The self_* MCP tools (docs/self-config.md): `action` get, update, skill or connection, on this dork's own setup. */
+  self(args: Record<string, unknown>): Promise<unknown>;
   /** The comment_* MCP tools: the owner's comments on the running preview (docs/architecture.md, "Preview comments"). */
   comment(args: Record<string, unknown>): Promise<unknown>;
   /** The feedback_send MCP tool (docs/feedback.md): the server files the report as an issue in the Dorks repository. */

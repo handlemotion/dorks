@@ -19,6 +19,7 @@ import { brainOf } from "./brainRef";
 import { deleteSessionInputs } from "./inputs";
 import { deleteSessionLocal } from "./local";
 import { deleteSessionMergeRequests } from "./mergeRequests";
+import { deleteSessionSelfChanges } from "./selfConfig";
 import { deleteSessionVaultRequests } from "./vault";
 import { deleteSessionSubscriptions } from "./github";
 import { deleteSessionComments } from "./comments";
@@ -324,7 +325,14 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
   await dropBranch(env, orgId, id); // its database branch (src/prodlike); throws to retry, like a box Boat could not delete
   const rt = realtimeFromEnv(env);
   if (rt) await rt.deleteSession(orgId, id);
-  await Promise.all([deleteSessionInputs(env, id), deleteSessionLocal(env, id), deleteSessionMergeRequests(env, id), deleteSessionVaultRequests(env, id), deleteSessionSubscriptions(env, id)]);
+  await Promise.all([
+    deleteSessionInputs(env, id),
+    deleteSessionLocal(env, id),
+    deleteSessionMergeRequests(env, id),
+    deleteSessionSelfChanges(env, id),
+    deleteSessionVaultRequests(env, id),
+    deleteSessionSubscriptions(env, id),
+  ]);
   await env.DB.batch([
     env.DB.prepare("delete from runtime_timers where session_id = ?").bind(id),
     deleteSessionComments(env, id),

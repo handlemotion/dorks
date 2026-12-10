@@ -29,6 +29,7 @@ import { hookLine } from '../lib/hooks'
 import { MessageScrollerItem } from '@dorks/ui/message-scroller'
 import { LocalRequestCard } from './LocalRequest'
 import { MergeRequestCard } from './MergeRequest'
+import { ApprovalRequestCard } from './ApprovalRequest'
 import { InputRequestCard } from './InputRequest'
 import { VaultRequestCard } from './VaultRequest'
 import { QuestionCard, SendQuestionReply } from './QuestionCard'
@@ -606,11 +607,11 @@ function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, on
 }
 
 /** The kinds `ownerCard` draws: each waits on the owner until answered. */
-const OWNER_CARD_KINDS = new Set<AgentBlock['kind']>(['local', 'routine', 'merge', 'input', 'vault', 'question'])
+const OWNER_CARD_KINDS = new Set<AgentBlock['kind']>(['local', 'routine', 'merge', 'approval', 'input', 'vault', 'question'])
 
 /**
  * A card the agent raised for the owner: its computer (the session's one access card, then a line per command), a routine it
- * suggests (Add / Dismiss), a merge (Merge / Not now), secure values (a form), vault items (Allow / Deny), or questions.
+ * suggests (Add / Dismiss), a merge (Merge / Not now), a change to its own setup (docs/self-config.md), secure values (a form), vault items (Allow / Deny), or questions.
  */
 function ownerCard(block: AgentBlock): ReactNode {
   switch (block.kind) {
@@ -620,6 +621,8 @@ function ownerCard(block: AgentBlock): ReactNode {
       return <RoutineCard block={block} />
     case 'merge':
       return <MergeRequestCard block={block} />
+    case 'approval':
+      return <ApprovalRequestCard block={block} />
     case 'input':
       return <InputRequestCard block={block} />
     case 'vault':
@@ -731,6 +734,8 @@ function resultCard(block: AgentBlock): string | undefined {
       return waitsOnOwner(block) ? undefined : 'Machine change'
     case 'merge':
       return waitsOnOwner(block) ? undefined : 'Merge request'
+    case 'approval':
+      return waitsOnOwner(block) ? undefined : 'Setup change'
     case 'tool':
       if (!isPreviewShow(block.name) || block.status !== 'ok') return undefined
       return typeof block.input?.title === 'string' && block.input.title ? `Preview: ${block.input.title}` : 'Preview'
@@ -879,7 +884,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
 const MessagesLook = createContext(false)
 
 /** What a dork's thread keeps in line: only what it asks of the owner (a decision, a login, a merge). Its deploys, builds and checks are its work. */
-const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'input', 'vault', 'question', 'routine'])
+const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'approval', 'input', 'vault', 'question', 'routine'])
 
 /**
  * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a

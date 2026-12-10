@@ -31,6 +31,7 @@ import { mintDebugId } from "./debugging";
 import { prFields, type SubRow } from "./prState";
 import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
 import { connectedMac } from "./local";
+import { selfChanges } from "./selfConfig";
 
 type ApiEnv = AppEnv & { Variables: { role: string } };
 export const sessionApi = new Hono<ApiEnv>();
@@ -38,8 +39,13 @@ const renv = (c: Context<ApiEnv>) => c.env as RuntimeEnv;
 
 export const MAX_MESSAGE_BYTES = 64 * 1024;
 const LIST_LIMIT = 200;
+/** A session's row as the session API reads it. */
+export type DorkRow = Row;
 
 type Row = SessionRow & {
+  name_from?: string | null;
+  // Migration 0062: the owner's standing instructions for this dork (src/runtime/selfConfig.ts).
+  instructions?: string | null;
   repo: string | null;
   branch: string | null;
   model: string | null;
@@ -263,8 +269,16 @@ api.get("/dorks/:id", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
   const env = renv(c);
-  const [subs, previews, images, queue] = await Promise.all([sessionSubscriptions(env, row.id), previewsOf(env, [row.id]), sharedImages(env, row.org_id, row.id), queueOf(env, row.id)]);
-  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), queue, commands: list(row.agent_commands) ?? [] });
+  const [subs, previews, images, queue, changes] = await Promise.all([
+    sessionSubscriptions(env, row.id),
+    previewsOf(env, [row.id]),
+    sharedImages(env, row.org_id, row.id),
+    queueOf(env, row.id),
+    selfChanges(env, row.id),
+  ]);
+  // What the dork set up for itself (src/runtime/selfConfig.ts): its standing instructions and its latest changes, for its Details.
+  const self = { ...(row.instructions ? { instructions: row.instructions } : {}), ...(changes.length ? { selfChanges: changes } : {}) };
+  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), ...self, queue, commands: list(row.agent_commands) ?? [] });
 });
 
 api.patch("/dorks/:id", async (c) => {
@@ -478,7 +492,7 @@ api.post("/dorks/:id/read", async (c) => {
  * command, as apps/server's enqueueConfigure): it restarts the agent on the same session with them once the current turn is over.
  * Asleep, they apply at the next wake. `agent_model`/`agent_effort` wait for the agent to confirm the new ones.
  */
-async function reconfigure(env: RuntimeEnv, row: Row, set: Record<string, string | number | null>) {
+export async function reconfigure(env: RuntimeEnv, row: Row, set: Record<string, string | number | null>) {
   const cols = Object.keys(set);
   const stmts = [env.DB.prepare(`update runtime_sessions set ${cols.map((k) => `${k} = ?`).join(", ")}, version = version + 1 where id = ?`).bind(...cols.map((k) => set[k]), row.id)];
   const cid = `cfg-${crypto.randomUUID().replaceAll("-", "")}`;
@@ -498,6 +512,41 @@ async function reconfigure(env: RuntimeEnv, row: Row, set: Record<string, string
   await publishChange(env, row.org_id, row.id);
 }
 
+/**
+ * The model, effort and fast mode {model, effort, fast} names for a session, checked against what its agent offers (apps/server
+ * services/models.ts chooseModel); empty is the agent's default. A bad choice throws a ChoiceError or CodexError.
+ */
+export async function modelChoiceFor(env: RuntimeEnv, row: Row, b: { model?: unknown; effort?: unknown; fast?: unknown }): Promise<{ model: string | null; effort: string | null; fast: number }> {
+  const offered = list<AgentModelChoice>(row.model_choices) ?? [];
+  if (row.provider === "codex") {
+    // An effort on Codex's default model names the model that default runs (the one Codex confirmed, else its default).
+    const named = b.model || (b.effort ? (row.model ?? row.agent_model ?? CODEX_DEFAULT_MODEL) : b.model);
+    const pair = codexChoice(offered.length ? offered : await codexModels(env, (await credentialOrg(env, row.org_id, row.account_user_id ?? null, "codex")) ?? row.org_id), named, b.effort);
+    return { model: pair?.model ?? null, effort: pair?.effort ?? null, fast: 0 };
+  }
+  if (row.provider === "antigravity") {
+    const m = b.model;
+    if (m !== undefined && m !== null && m !== "") {
+      if (typeof m !== "string" || !AGY_SLUG.test(m)) throw new ChoiceError("an Antigravity model is a slug from agy models");
+      const choices = offered.length ? offered : await antigravityModels(env, (await credentialOrg(env, row.org_id, row.account_user_id ?? null, "antigravity")) ?? row.org_id);
+      if (choices.length && !choices.some((x) => x.model === m)) throw new ChoiceError(`${m} is not offered by Antigravity`);
+    }
+    return { model: (m as string) || null, effort: null, fast: 0 };
+  }
+  // Before the agent reports its models, the known list decides; after, the agent's own list does.
+  const unknown = row.provider === "claude" && !offered.length ? claudeModelError(b.model) : undefined;
+  if (unknown) throw new ChoiceError(unknown);
+  const v = claudeChoice(offered, b.model, b.effort, row.provider === "devin" ? false : b.fast);
+  return { model: v.model ?? null, effort: v.effort ?? null, fast: v.fast ? 1 : 0 };
+}
+
+/** Puts a session on `next` (modelChoiceFor's): its next turn runs on it. False when it already runs on it. */
+export async function applyModelChoice(env: RuntimeEnv, row: Row, next: { model: string | null; effort: string | null; fast: number }) {
+  if (next.model === row.model && next.effort === row.effort && next.fast === (row.fast ?? 0)) return false;
+  await reconfigure(env, row, { ...next, agent_model: null, agent_effort: null });
+  return true;
+}
+
 /** {model, effort, fast}: the session's model (apps/server services/models.ts chooseModel); empty is the agent's default. */
 api.post("/dorks/:id/model", async (c) => {
   const row = await sessionOf(c);
@@ -505,35 +554,14 @@ api.post("/dorks/:id/model", async (c) => {
   if (row.archived) return fail(409, "archived", "This worker is archived");
   const env = renv(c);
   const b = await readJson<{ model: unknown; effort: unknown; fast: unknown }>(c);
-  const offered = list<AgentModelChoice>(row.model_choices) ?? [];
   let next: { model: string | null; effort: string | null; fast: number };
   try {
-    if (row.provider === "codex") {
-      // An effort on Codex's default model names the model that default runs (the one Codex confirmed, else its default).
-      const named = b.model || (b.effort ? (row.model ?? row.agent_model ?? CODEX_DEFAULT_MODEL) : b.model);
-      const pair = codexChoice(offered.length ? offered : await codexModels(env, (await credentialOrg(env, row.org_id, row.account_user_id ?? null, "codex")) ?? row.org_id), named, b.effort);
-      next = { model: pair?.model ?? null, effort: pair?.effort ?? null, fast: 0 };
-    } else if (row.provider === "antigravity") {
-      const m = b.model;
-      if (m !== undefined && m !== null && m !== "") {
-        if (typeof m !== "string" || !AGY_SLUG.test(m)) return fail(400, "invalid", "an Antigravity model is a slug from agy models");
-        const choices = offered.length ? offered : await antigravityModels(env, (await credentialOrg(env, row.org_id, row.account_user_id ?? null, "antigravity")) ?? row.org_id);
-        if (choices.length && !choices.some((x) => x.model === m)) return fail(400, "invalid", `${m} is not offered by Antigravity`);
-      }
-      next = { model: (m as string) || null, effort: null, fast: 0 };
-    } else {
-      // Before the agent reports its models, the known list decides; after, the agent's own list does.
-      const unknown = row.provider === "claude" && !offered.length ? claudeModelError(b.model) : undefined;
-      if (unknown) return fail(400, "invalid", unknown);
-      const v = claudeChoice(offered, b.model, b.effort, row.provider === "devin" ? false : b.fast);
-      next = { model: v.model ?? null, effort: v.effort ?? null, fast: v.fast ? 1 : 0 };
-    }
+    next = await modelChoiceFor(env, row, b);
   } catch (e) {
     if (e instanceof CodexError || e instanceof ChoiceError) return fail(400, "invalid", e.message);
     throw e;
   }
-  if (next.model === row.model && next.effort === row.effort && next.fast === (row.fast ?? 0)) return c.json({});
-  await reconfigure(env, row, { ...next, agent_model: null, agent_effort: null });
+  await applyModelChoice(env, row, next);
   return c.json({});
 });
 

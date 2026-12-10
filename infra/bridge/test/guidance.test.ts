@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, standingGuidance } from "../src/guidance";
+import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance } from "../src/guidance";
 
 describe("standingGuidance: a dork's identity", () => {
   it("tells a coordinator its own name and not to answer as Claude Code", () => {
@@ -19,6 +19,14 @@ describe("standingGuidance: a dork's identity", () => {
   });
   it("leaves a plain worker or a code session alone", () => {
     for (const role of ["worker", "peer", null] as const) expect(standingGuidance(role, false, false, "Andy").join("\n")).not.toContain("Who you are");
+  });
+  it("tells a coordinator to set itself up with the self_ tools, and adds the owner's standing instructions last", () => {
+    const all = standingGuidance("coordinator", false, false, "Max", "Answer in Spanish.");
+    expect(all.join("\n")).toContain(SELF_CONFIG_GUIDANCE);
+    expect(all.at(-1)).toContain("standing instructions for you");
+    expect(all.at(-1)).toContain("Answer in Spanish.");
+    expect(standingGuidance("worker", false, false).join("\n")).not.toContain(SELF_CONFIG_GUIDANCE);
+    expect(standingGuidance("coordinator", false, false, "Max", "  ").join("\n")).not.toContain("standing instructions for you");
   });
   it("keeps the voice rules: bubbles, no em dashes", () => {
     expect(COORDINATOR_GUIDANCE).toContain("after a line holding only ---");

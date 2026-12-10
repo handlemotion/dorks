@@ -76,6 +76,12 @@ export function previewMethods(
       if (!["list", "create", "update", "delete"].includes(p.action as string)) throw new RpcError("invalid", "unknown job action");
       return callBackend(t, log, () => t.job(p), true);
     },
+    // `self`: the self_* MCP tools (docs/self-config.md). The server scopes every call to this dork and asks the owner where it must.
+    self: async (params) => {
+      const p = (params ?? {}) as Record<string, unknown>;
+      if (!["get", "update", "skill", "connection"].includes(p.action as string)) throw new RpcError("invalid", "unknown self action");
+      return callBackend(t, log, () => t.self(p), true);
+    },
     // `comment`: the comment_* MCP tools. The server checks everything and scopes it to this dork; this only forwards.
     comment: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
