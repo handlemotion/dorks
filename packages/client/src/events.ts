@@ -63,6 +63,8 @@ export class EventsFeed implements Store<EventsState> {
   private oldest = Number.POSITIVE_INFINITY;
   private hasMore = false;
   private started = false;
+  /** What the feed shows is a page kept from an earlier visit (`seed`), until the first read replaces it. */
+  private seeded = false;
   private initialRead: Promise<SessionCursor | undefined> | undefined;
   private initialCursor: SessionCursor | undefined;
   private loadingMore = false;
@@ -134,6 +136,18 @@ export class EventsFeed implements Store<EventsState> {
       this.tailQueued = false;
       if (!this.started) await this.tail();
     });
+  }
+
+  /**
+   * Shows the newest page as an earlier visit read it (the phone keeps each chat's), so the chat opens on it before any read. The
+   * first read then replaces it: rows the server no longer serves go, and blocks that did not change keep their objects (by id), so
+   * the transcript redraws only what is new.
+   */
+  seed(events: ClientEvent[]) {
+    if (this.started || this.initialRead || this.bySeq.size || !events.length) return;
+    this.seeded = true;
+    this.upsert(events);
+    this.publish();
   }
 
   /** Events pushed by the live stream (rows as `GET /events` serves them): folded in turn with the reads, after any read in flight. */
@@ -229,7 +243,8 @@ export class EventsFeed implements Store<EventsState> {
       this.started = true;
       this.initialCursor = page.resume;
       this.hasMore = page.hasMore;
-      this.upsert(page.events);
+      if (this.seeded) this.replaceSeed(page.events);
+      else this.upsert(page.events);
       this.error = undefined;
       this.failures = 0;
     } catch (e) {
@@ -262,6 +277,17 @@ export class EventsFeed implements Store<EventsState> {
       this.fail(e);
     }
     this.publish();
+  }
+
+  /** Folds the first read from scratch in place of the kept page, keeping the shown blocks it did not change. */
+  private replaceSeed(events: ClientEvent[]) {
+    const shown = this.folded;
+    this.seeded = false;
+    this.bySeq.clear();
+    this.oldest = Number.POSITIVE_INFINITY;
+    this.folded = this.beforeLast = emptyView();
+    this.upsert(events);
+    this.folded = keepUnchanged(shown, this.folded);
   }
 
   private fail(e: unknown) {
@@ -314,7 +340,7 @@ export class EventsFeed implements Store<EventsState> {
 
   private publish() {
     const view: DorkView = this.pending.length ? { ...this.folded, blocks: [...this.folded.blocks, ...this.pending.map((p) => ({ kind: "user" as const, id: p.id, text: p.text }))] } : this.folded;
-    this.state = { view, loading: !this.started && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };
+    this.state = { view, loading: !this.started && !this.seeded && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };
     for (const l of [...this.listeners]) l();
   }
 }

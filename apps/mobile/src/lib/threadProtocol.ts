@@ -1,5 +1,5 @@
 import type { CloudOrg, Dork } from "@dorks/client";
-import type { AgentModelChoice } from "@dorks/shared";
+import type { AgentModelChoice, ClientEvent } from "@dorks/shared";
 
 /** The native host and WebView use the same URL for the first page. */
 export const INITIAL_THREAD_PAGE_SIZE = 40;
@@ -12,6 +12,8 @@ export type ThreadConfig = {
   session: string;
   /** The session's row from the host's list, shown until the thread's own read of it lands. */
   dork?: Dork;
+  /** The session's newest page as the app last read it (threadPages): shown at once, then replaced by the thread's own read. */
+  page?: ThreadPage;
   baseUrl: string;
   realtimeUrl?: string;
   presence?: boolean;
@@ -19,6 +21,9 @@ export type ThreadConfig = {
   /** How far the content keeps clear of the native chrome floating over the thread (the bar at the top, the composer at the bottom). */
   insets?: ThreadInsets;
 };
+
+/** A chat's newest events, kept on the phone from an earlier visit. */
+export type ThreadPage = { events: ClientEvent[] };
 
 /** Points the thread's content keeps clear of the native chrome at each edge; it still scrolls under it. */
 export type ThreadInsets = { top: number; bottom: number };
@@ -59,7 +64,8 @@ export type ThreadResponse =
   | { kind: "chunk"; id: number; text: string; binary?: boolean }
   | { kind: "end"; id: number }
   | { kind: "error"; id: number }
-  | { kind: "session"; id: string }
+  /** Show this chat; `page`: its newest events as the app last read them. */
+  | { kind: "session"; id: string; page?: ThreadPage }
   | { kind: "appearance"; value: ThreadConfig["appearance"] }
   /** The floating chrome changed size (the composer grew). */
   | { kind: "insets"; value: ThreadInsets }

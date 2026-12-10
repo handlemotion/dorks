@@ -3,7 +3,15 @@ import { INITIAL_THREAD_PAGE_SIZE, type ThreadRequest, type ThreadResponse } fro
 
 type FetchRequest = Extract<ThreadRequest, { kind: "fetch" }>;
 
-export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, token: string, emit: (response: ThreadResponse) => void, fetch: typeof globalThis.fetch) {
+/** `onFirstPage`: a session's newest page as the thread read it (its body), for the app to keep (threadPages). */
+export function threadNetwork(
+  baseUrl: string,
+  realtimeUrl: string | undefined,
+  token: string,
+  emit: (response: ThreadResponse) => void,
+  fetch: typeof globalThis.fetch,
+  onFirstPage?: (session: string, body: string) => void,
+) {
   const active = new Map<number, AbortController>();
   const api = new URL(`${baseUrl}/api/`);
   const realtime = realtimeUrl && new URL(`${realtimeUrl}/`);
@@ -11,6 +19,13 @@ export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, 
   const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
   const organizationDetail = api.pathname + "cloud/auth/organization/get-full-organization";
   const orgId = decodeURIComponent(new URL(baseUrl).pathname.split("/").at(-1) ?? "");
+  /** The session whose newest page `url` reads (the first read of its thread), if it is one. */
+  const firstPageOf = (url: URL) => {
+    const prefix = `${api.pathname}dorks/`;
+    if (url.origin !== api.origin || url.search !== `?limit=${INITIAL_THREAD_PAGE_SIZE}` || !url.pathname.startsWith(prefix) || !url.pathname.endsWith("/events")) return;
+    const id = url.pathname.slice(prefix.length, -"/events".length);
+    return id && !id.includes("/") ? decodeURIComponent(id) : undefined;
+  };
   type Warm = { abort: AbortController; response: Promise<Response | undefined> };
   const warmed = new Map<string, Warm>();
 
@@ -79,7 +94,9 @@ export function threadNetwork(baseUrl: string, realtimeUrl: string | undefined, 
       const cached = warm && !warm.abort.signal.aborted ? await warm.response : undefined;
       if (abort.signal.aborted) return;
       const response = cached ?? (await fetch(url.href, { method: req.method, headers, body, redirect: "error", signal: abort.signal }));
-      await forwardResponse(response, req.id, headers.get("accept") === "text/event-stream", send);
+      const text = await forwardResponse(response, req.id, headers.get("accept") === "text/event-stream", send);
+      const session = response.ok && text !== undefined ? firstPageOf(url) : undefined;
+      if (session !== undefined) onFirstPage?.(session, text!);
     } catch {
       send({ kind: "error", id: req.id });
     } finally {
@@ -104,7 +121,9 @@ function bodyOf(req: FetchRequest) {
   return toByteArray(req.body).buffer as ArrayBuffer;
 }
 
+/** Returns the body when it was read as text. */
 async function forwardResponse(response: Response, id: number, stream: boolean, send: (response: ThreadResponse) => void) {
+  let body: string | undefined;
   const contentType = response.headers.get("content-type") ?? undefined;
   send({ kind: "head", id, status: response.status, contentType });
   if (response.ok && stream && response.body) {
@@ -120,10 +139,11 @@ async function forwardResponse(response: Response, id: number, stream: boolean, 
     const bytes = new Uint8Array(await response.arrayBuffer());
     send({ kind: "chunk", id, text: fromByteArray(bytes), binary: true });
   } else {
-    const text = await response.text();
-    if (text) send({ kind: "chunk", id, text });
+    body = await response.text();
+    if (body) send({ kind: "chunk", id, text: body });
   }
   send({ kind: "end", id });
+  return body;
 }
 
 function isStreamUrl(url: URL) {

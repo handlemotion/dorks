@@ -26,6 +26,15 @@ export function writeLaunchCache(userId: string, name: string, value: unknown) {
   }
 }
 
+export function dropLaunchCache(userId: string, name: string) {
+  try {
+    const file = fileOf(userId, name);
+    if (file.exists) file.delete();
+  } catch {
+    // Already gone.
+  }
+}
+
 /** Signed out: nothing of the account stays on the device. */
 export function clearLaunchCache() {
   try {
