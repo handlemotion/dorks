@@ -11,7 +11,7 @@ import type { InputField } from "@dorks/shared";
 import { brainOf } from "./brainRef";
 import type { RuntimeEnv } from "./env";
 import { InputError, requestPlatformInput, settlePlatformInput } from "./inputs";
-import { getSession, type SessionRow } from "./lifecycle";
+import { dispatch, getSession, type SessionRow } from "./lifecycle";
 import { openOrg, sealOrg } from "./secrets";
 
 export type ModelCredential = { provider: ModelProvider; key: string };
@@ -155,8 +155,12 @@ export async function modelCredentialAnswered(env: RuntimeEnv, s: SessionRow, va
   await wakeBrain(env, s.id);
 }
 
-/** The member's dork has a model now: the messages it held run (brain.ts resume). */
+/**
+ * The member's dork has a model now: the messages it held run (brain.ts resume). The card can outlive the dork's idle time, so the
+ * session is woken and its turn started first (as a message would: the sleep timer is cancelled and it reads as working).
+ */
 async function wakeBrain(env: RuntimeEnv, sessionId: string) {
+  await dispatch(env, sessionId, { t: "user_message" }).catch((e: unknown) => console.error("model credentials: could not wake the dork", e instanceof Error ? e.message.slice(0, 200) : e));
   await brainOf(env, sessionId)
     .resume(sessionId)
     .catch((e: unknown) => console.error("model credentials: could not wake the brain", e instanceof Error ? e.message.slice(0, 200) : e));

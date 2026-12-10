@@ -10,6 +10,8 @@ import { beforeEach, test, vi } from "vite-plus/test";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class {}, WorkflowEntrypoint: class {}, WorkerEntrypoint: class {}, waitUntil: () => {} }));
 const woken: string[] = [];
 vi.mock(import("../../src/runtime/brainRef.ts"), async (orig) => ({ ...(await orig()), brainOf: () => ({ resume: async (id: string) => void woken.push(id) }) as never }));
+const dispatched: string[] = [];
+vi.mock(import("../../src/runtime/lifecycle.ts"), async (orig) => ({ ...(await orig()), dispatch: async (_env: unknown, id: string) => (dispatched.push(id), null) }));
 const noted: unknown[] = [];
 vi.mock(import("../../src/runtime/chatCards.ts"), () => ({ sessionCard: async (_env: unknown, _id: string, events: object[]) => (noted.push(...events), true) }));
 
@@ -39,6 +41,7 @@ beforeEach(() => {
   db.exec(migration("0063_model_credentials.sql"));
   db.prepare("insert into runtime_sessions (id, org_id, account_user_id, created_by, provider) values (?, ?, ?, ?, ?)").run(session.id, session.org_id, ALICE, ALICE, "pi");
   woken.length = 0;
+  dispatched.length = 0;
   noted.length = 0;
 });
 
@@ -90,6 +93,7 @@ test("a key from the card: checked, sealed for the member, made active, and the 
   const row = db.prepare("select value_enc from user_model_credentials").get() as { value_enc: string };
   assert.ok(!row.value_enc.includes("sk-ant-good"));
   assert.deepEqual(woken, [session.id]);
+  assert.deepEqual(dispatched, [session.id], "the session is woken and its turn started before the held messages run");
   assert.equal(status(c.requestId), "pending", "answerInput settles it; this only takes the value");
 });
 
