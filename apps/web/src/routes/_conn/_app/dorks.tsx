@@ -60,6 +60,7 @@ import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
 import { useDraft, useDraftSetter } from '../../../lib/draft'
 import { THUMB_WIDTH } from '../../../lib/images'
+import { isDork, screenChrome, screenKind } from '../../../lib/screenKind'
 import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
@@ -578,7 +579,7 @@ function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null 
   const attempt = useRef<{ parentId: string; text: string; id: string; requestId: string }>(null)
   const send = async (text: string) => {
     if (dork?.provider === 'antigravity') throw new SideChatRefusal('Antigravity has no side chats', 'Side chats need Claude or Codex; Antigravity cannot fork a conversation headless.')
-    if (!dork || !hasDetails || dork.mode === 'nerd')
+    if (!dork || !hasDetails || isDork(dork))
       throw new SideChatRefusal('Side chats need Chat details', 'A side chat opens as a tab in Chat details. Widen the window or open the chat on its own page.')
     const parentId = dork.id
     const previous = attempt.current
@@ -626,7 +627,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
   const tasks = useMemo(() => latestTasks(view.blocks), [view.blocks])
-  const showsWork = hasDetails && detailsOpen && dork?.mode !== 'nerd' // a dork's details are its crew, not Progress
+  const showsWork = hasDetails && detailsOpen && !(dork && isDork(dork)) // a dork's details are its crew, not Progress
   const work = useMemo(
     // Shared screenshots resolve to their URLs here as they do in the thread, so a progress message still shows its images.
     () => {
@@ -653,7 +654,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   )
   if (dork === undefined) return <LoadingSession error={dorkError?.message} />
   if (dork === null) return <SessionUnavailable message="That worker could not be found." />
-  const crew = dork.mode === 'nerd'
+  const crew = screenChrome(dork).details === 'crew'
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>
     hasDetails && !crew
@@ -751,12 +752,12 @@ type ThreadBodyProps = {
 /** The thread: its header (not on the phone, whose top rail is native), the model form and the conversation. */
 function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, onShowDetails, ...chat }: ThreadBodyProps) {
   return (
-    <section className="relative flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'}>
-      {!phone && !dork.parentId && dork.mode === 'nerd' ? (
+    <section className="relative flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'} data-screen={screenKind(dork)}>
+      {phone ? null : screenChrome(dork).header === 'pill' ? (
         // A dork's chat has a slim top bar, not a page header (docs/modes.md, "Dorks"): the dork's face, name and status centred, its details one button away.
         <DorkHeader dork={dork} actions={!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />} />
       ) : (
-        !phone && <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
+        <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
       )}
       <CodexModelForm dork={dork} />
       {loading ? (
@@ -764,7 +765,8 @@ function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, o
           Loading messages…
         </p>
       ) : (
-        // Progress lives in Chat details, which narrow windows and dorks (their details are Sessions) do not show.
+        // Progress lives in Chat details, which narrow windows and dorks (their details are their crew) do not show. A dork's thread is
+        // its messages on the phone too; `compact` only draws a worker narrow.
         <SessionChat dork={dork} compact={phone} {...chat} />
       )}
     </section>
@@ -792,7 +794,7 @@ function ThreadHeader({
       title={<ChatTitle dork={dork} />}
       actions={
         <>
-          {dork.mode !== 'nerd' && <ChatHeaderMeta dork={dork} tasks={tasks} subscriptions={subscriptions} />}
+          <ChatHeaderMeta dork={dork} tasks={tasks} subscriptions={subscriptions} />
           <ChatPeople chat={dork} />
           {!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />}
         </>

@@ -16,6 +16,7 @@ import { Tip } from './Tip'
 import { dorkIconState, type DorkIconState } from './DorkIcon'
 import { DorkFace } from './DorkFace'
 import { faceSeedOf } from '../lib/faceSeed'
+import { screenChrome } from '../lib/screenKind'
 import { SectionMenuItems } from './DorkSections'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PersonAvatar, useTeamView } from './Teammates'
@@ -250,7 +251,7 @@ function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: C
       title={title}
       className={`${SIDEBAR_ROW} h-[60px] gap-3 rounded-[12px]`}
     >
-      <DorkAvatar state={iconState} icon={chat.icon} seed={faceSeedOf(chat)} />
+      <DorkAvatar state={iconState} icon={chat.icon} seed={faceSeedOf(chat)} fill={screenChrome(chat).face} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
           <RowText title={chat.title} starter={starter} working={chat.working} unread={unread} />
@@ -272,12 +273,13 @@ function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: C
 
 /**
  * A dork's face in the sidebar (DorkFace): its own colours and mood, reading while it works, eyes closed and grey while it sleeps,
- * red on error. A nerd's emoji sits on its lower right corner.
+ * red on error. A nerd's emoji sits on its lower right corner. A worker's row (a coding session of its own) wears its face alone,
+ * without the ball (`fill="none"`, lib/screenKind.ts), as it does on its page.
  */
-export function DorkAvatar({ state, icon, seed }: { state: DorkIconState; icon?: string; seed?: string }) {
+export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; icon?: string; seed?: string; fill?: 'ball' | 'none' }) {
   return (
     <span className="relative flex size-10 shrink-0 items-center justify-center">
-      <DorkFace state={state} seed={seed} size={40} />
+      <DorkFace state={state} seed={seed} size={40} fill={fill} />
       {icon && (
         <span aria-hidden className="absolute -right-1 -bottom-1 flex size-[18px] items-center justify-center rounded-full bg-(--app-sidebar-fill) text-[12px] leading-none">
           {icon}

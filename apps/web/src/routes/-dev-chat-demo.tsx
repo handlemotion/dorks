@@ -13,6 +13,7 @@ import { ChatToc } from '../components/ChatToc'
 import { DorkHeader } from '../components/DorkHeader'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from '../components/FloatingComposer'
 import type { DorkView } from '../components/SessionChat'
+import { SEND_KEY } from '../components/Reply'
 import { ChatDetails } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../components/chat-details/layout'
@@ -24,6 +25,7 @@ import { currentStep, latestTasks, progressStore, progressTurns, subagents } fro
 import { Composer, type AgentProvider } from '../components/ChatComposer'
 import { PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
+import { composerPlaceholder, screenChrome } from '../lib/screenKind'
 import demoChatShot from '../assets/demo-chat.png'
 import demoChatNarrowShot from '../assets/demo-chat-narrow.png'
 
@@ -752,7 +754,9 @@ export function Demo() {
   const { look, worker: asWorker } = useSearch({ from: '/dev/chat' })
   // `look=messages`: a dork's thread (Dewey): its name in the centred header, no title and no index ticks. `worker=1` (or neither): a
   // worker's page, a coding session with its own title, the index ticks and its details.
-  const messages = look === 'messages' && !asWorker
+  // The same rule as the app's (lib/screenKind.ts): Dewey is a nerd with no parent, the worker page a coding session.
+  const chrome = screenChrome(look === 'messages' && !asWorker ? DEWEY : { mode: 'code' })
+  const messages = chrome.look === 'messages'
   const [blocks, setBlocks] = useState(() => (messages ? messageBlocks : initialBlocks))
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(false)
@@ -855,7 +859,7 @@ export function Demo() {
               </div>
             </div>
           ) : (
-            <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread">
+            <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread" data-screen={chrome.kind}>
               <MessageScrollerProvider autoScroll defaultScrollPosition="end">
                 <MessageScroller>
                   <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
@@ -875,7 +879,7 @@ export function Demo() {
                           onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
                         />
                       </ShownPreviews.Provider>
-                      {messages ? (
+                      {chrome.end === 'typing' ? (
                         <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed: 'dewey' }} />
                       ) : (
                         <AgentStatus
@@ -890,7 +894,7 @@ export function Demo() {
                       )}
                     </MessageScrollerContent>
                   </MessageScrollerViewport>
-                  <ChatToc blocks={blocks} hidden={messages} />
+                  <ChatToc blocks={blocks} hidden={!chrome.toc} />
                   <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]" />
                 </MessageScroller>
               </MessageScrollerProvider>
@@ -905,8 +909,8 @@ export function Demo() {
                   onClearReply={() => setReply(undefined)}
                   pending={false}
                   usage={<UsageMenuView usage={demoUsage} provider="claude" />}
-                  bare={messages}
-                  placeholder={messages ? 'Message Dewey' : undefined}
+                  bare={chrome.composer === 'message'}
+                  placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : `Enter to steer, ${SEND_KEY} Enter to queue`)}
                   onStop={stopped ? undefined : stop}
                 />
               </ComposerSlot>

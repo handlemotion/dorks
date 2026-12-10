@@ -31,6 +31,7 @@ import { REPO_URL } from '@dorks/release'
 import { copyFetched, copyText } from '../lib/contextMenu'
 import { openExternal } from '../lib/desktop'
 import { useChatPeople } from '../lib/share'
+import { isDork } from '../lib/screenKind'
 import { showPeopleMenu } from './ChatPeople'
 import { Keys } from './Keys'
 import { SEND_KEY } from './Reply'
@@ -216,7 +217,7 @@ export function ChatTitle({ dork }: { dork: Dork }) {
   }
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      {dork.mode === 'nerd' && dork.icon && <span aria-hidden>{dork.icon}</span>}
+      {isDork(dork) && dork.icon && <span aria-hidden>{dork.icon}</span>}
       {/* The hidden copy sizes the field to its text; both share padding and border so the text sits where plain text would. */}
       <span className="-mx-1.5 inline-grid min-w-0">
         <span aria-hidden className="invisible col-start-1 row-start-1 truncate border border-transparent px-1.5 whitespace-pre">
