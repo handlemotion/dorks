@@ -91,6 +91,8 @@ export const toBridge = z.discriminatedUnion("t", [
     role: z.enum(["coordinator", "worker"]).optional(),
     // The dork's name (its title), so a dork the user texts introduces itself by it (dorkVoice.ts). Absent from an older server: no name.
     name: z.string().max(120).optional(),
+    // The owner's standing instructions for this dork (self_update; docs/self-config.md), the last part of its guidance. Absent: none.
+    instructions: z.string().max(4000).optional(),
     // A plain session that reaches the other threads on its build (docs/crew.md, "Threads"): the `peer` tools and guidance. Ignored with
     // a `role`. A field of its own, not a third role, so a bridge from before it still parses the configure.
     threads: z.boolean().optional(),

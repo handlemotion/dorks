@@ -1034,6 +1034,109 @@ const TOOLS: Tool[] = [
       return renderJobs(await rpcCall<JobResult>(sock, "job", { action: "delete", id: args.id }));
     },
   },
+  // ---- self_*: a dork sets itself up from chat (docs/self-config.md). Its name, face and standing instructions change at once; a model or
+  // effort change, and the team's skills and MCP servers, show the owner an approval card first. The server scopes every call to this dork.
+  {
+    name: "self_get",
+    title: "Read your own setup",
+    description:
+      "Your own setup, as the user sees it in your Details: your name, face and colour, the model and effort you run on and the ones you can " +
+      "switch to, your standing instructions, the team's skills and MCP servers, what the owner lets you change without asking, and your latest " +
+      "changes. Read it before self_update, self_skill or self_connection. The machine your box starts from is machine_get's.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    roles: ["coordinator"],
+    async run(_args, sock) {
+      return describeSelf(await rpcCall<SelfView>(sock, "self", { action: "get" }));
+    },
+  },
+  {
+    name: "self_update",
+    title: "Change your name, face, model or instructions",
+    description:
+      'Change your own setup when the user asks ("call yourself Max", "use Sonnet", "be green", "always answer in Spanish"). Do it yourself: never ' +
+      "send them to a settings page. Your name, face, colour and standing instructions change at once and show in your Details. A model or effort " +
+      "change can change what you cost, so it shows the user an approval card (Allow once / Always allow / Deny) unless they chose Always allow " +
+      "before; their answer arrives as your next turn, so say in a few words that you asked and end the turn. One call can change several things. " +
+      "Standing instructions are the user's lasting wishes for you (tone, language, what to look after); a new text replaces the old one, so read " +
+      "it with self_get and pass the whole new text (empty clears it). Never put a secret in them.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Your new name, as the user will text you: one or two words, e.g. Max." },
+        colour: { type: "string", enum: ["violet", "mint", "sunset", "lagoon", "iris", "citrus"], description: "Your face's colour." },
+        glasses: { type: "string", enum: ["none", "round", "big"], description: "Glasses on your face, or none." },
+        mood: { type: "string", enum: ["happy", "delighted", "calm", "focused", "surprised"], description: "Your face's resting mood." },
+        newFace: { type: "boolean", description: "A different face, keeping whatever colour, glasses or mood you also name." },
+        instructions: { type: "string", description: "Your standing instructions in full (they replace the old ones); empty clears them." },
+        model: { type: "string", description: "The model to run on: one of self_get's choices, e.g. sonnet or opus." },
+        effort: { type: "string", description: "The effort for that model: one of its efforts from self_get, e.g. high." },
+        reason: { type: "string", description: "One short sentence the user reads on the approval card, e.g. You asked me to use Sonnet." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    roles: ["coordinator"],
+    async run(args, sock) {
+      return describeUpdate(await rpcCall<SelfUpdate>(sock, "self", { action: "update", args }));
+    },
+  },
+  {
+    name: "self_skill",
+    title: "Install or remove a team skill",
+    description:
+      "Install a skill for the team from a GitHub repository (owner/name, its URL, or an `npx skills add …` command), or remove one, when the user asks " +
+      "or a skill would clearly help with what they asked. Every dork of the team gets the team's skills, so this always shows the user an approval card " +
+      "(Allow once / Always allow / Deny) that only an owner or admin can allow; their answer arrives as your next turn, so say that you asked and end the turn. " +
+      "When a repository holds several skills, name the ones to install.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        op: { type: "string", enum: ["add", "remove"] },
+        source: { type: "string", description: "add: the repository, e.g. anthropics/skills, or an npx skills add command." },
+        skills: { type: "array", items: { type: "string" }, maxItems: 20, description: "add: the skills in it to install, by name." },
+        name: { type: "string", description: "remove: the skill's name (self_get lists them)." },
+        reason: { type: "string", description: "One short sentence the user reads on the card." },
+      },
+      required: ["op", "reason"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: true, openWorldHint: true },
+    roles: ["coordinator"],
+    async run(args, sock) {
+      return describeAsk(await rpcCall<SelfAsk>(sock, "self", { action: "skill", args }));
+    },
+  },
+  {
+    name: "self_connection",
+    title: "Connect or disconnect a service (MCP server)",
+    description:
+      "Connect a service for the team by adding an MCP server (a remote URL, or a command the box runs), or remove one, when the user asks you to " +
+      "connect something (Linear, Notion, a database). Servers can hold keys and every dork of the team gets their tools, so this always shows the " +
+      "user an approval card (Allow once / Always allow / Deny) that only an owner or admin can allow; their answer arrives as your next turn. " +
+      `A key goes in \`headers\` or \`env\` as a {{secret:${"NAME"}}} reference from input_request or vault_use, never typed out: the card shows only its name. ` +
+      "A server that signs in with OAuth needs the owner to sign in once in Settings › Customize after it is added; say so.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        op: { type: "string", enum: ["add", "remove"] },
+        name: { type: "string", description: "The server's name: lowercase letters, digits, - and _, e.g. linear." },
+        url: { type: "string", description: "add, a remote server: its MCP URL, e.g. https://mcp.linear.app/mcp." },
+        command: { type: "string", description: "add, a server the box runs: its command, e.g. npx." },
+        args: { type: "array", items: { type: "string" }, description: "add, with command: its arguments." },
+        headers: { type: "object", additionalProperties: { type: "string" }, description: `add, with url: request headers, e.g. {Authorization: "Bearer {{secret:${"linear_key"}}}"}.` },
+        env: { type: "object", additionalProperties: { type: "string" }, description: "add, with command: its environment variables." },
+        reason: { type: "string", description: "One short sentence the user reads on the card." },
+      },
+      required: ["op", "name", "reason"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: true, openWorldHint: true },
+    roles: ["coordinator"],
+    async run(args, sock) {
+      return describeAsk(await rpcCall<SelfAsk>(sock, "self", { action: "connection", args }));
+    },
+  },
   // ---- machine_*: the build this session's machine starts from (docs/builds.md). Deferred like every MCP tool, so a session that never
   // touches its machine pays only for these names. The server scopes every call to this dork's own build and never returns a secret.
   {
@@ -1697,6 +1800,60 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// ---- self_* results (apps/cloud src/runtime/selfConfig.ts)
+type SelfAsk = { status: "pending" | "always" | "failed"; requestId: string; summary: string; result?: string; error?: string };
+type SelfUpdate = { applied: string[]; model?: SelfAsk; modelUnchanged?: string };
+type SelfView = {
+  name: string | null;
+  face: { code: string; colour: string; glasses: string; mood: string };
+  colours: string[];
+  provider: string;
+  model: string | null;
+  modelName: string;
+  effort: string | null;
+  modelChoices: { model: string; name: string; efforts: string[] }[];
+  instructions: string | null;
+  skills: { name: string; description: string }[];
+  connections: { name: string; transport: string; url: string | null; command: string | null; oauth: string | null }[];
+  alwaysAllowed: { kind: string; rule: string }[];
+  changes: { summary: string; status: string; at: number }[];
+};
+
+export function describeAsk(r: SelfAsk): string {
+  if (r.status === "always") return `Done without asking (the user always allows this): ${r.summary}. ${r.result ?? ""}`.trim();
+  if (r.status === "failed") return `Could not do "${r.summary}": ${r.error ?? "it failed"}`;
+  return `Asked the user on an approval card: ${r.summary} (request ${r.requestId}). Their answer (Allow once, Always allow or Deny) arrives as your next turn; do not poll for it. Say in a few words that you asked, then end the turn.`;
+}
+
+export function describeUpdate(r: SelfUpdate): string {
+  const lines = [...r.applied];
+  if (r.modelUnchanged) lines.push(`You already run on ${r.modelUnchanged}.`);
+  if (r.model) lines.push(describeAsk(r.model));
+  return lines.join("\n") || "Nothing changed.";
+}
+
+export function describeSelf(v: SelfView): string {
+  const when = (at: number) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
+  return [
+    `Name: ${v.name ?? "(not named yet)"}`,
+    `Face: ${v.face.code} (${v.face.colour}, ${v.face.glasses === "none" ? "no glasses" : `${v.face.glasses} glasses`}, ${v.face.mood}). Colours: ${v.colours.join(", ")}.`,
+    `Model: ${v.modelName}${v.effort ? ` at ${v.effort} effort` : ""} (${v.provider}).`,
+    v.modelChoices.length ? `Models you can switch to: ${v.modelChoices.map((c) => `${c.model} (${c.name}${c.efforts.length ? `; ${c.efforts.join("/")}` : ""})`).join(", ")}.` : "",
+    `Standing instructions: ${v.instructions ? `\n${v.instructions}` : "none."}`,
+    `Team skills: ${v.skills.length ? v.skills.map((s) => s.name).join(", ") : "none."}`,
+    `Team MCP servers: ${v.connections.length ? v.connections.map((c) => `${c.name} (${c.url ?? c.command}${c.oauth === "signed_out" ? ", needs the owner's sign-in" : ""})`).join(", ") : "none."}`,
+    `Always allowed without asking: ${v.alwaysAllowed.length ? v.alwaysAllowed.map((a) => a.rule).join("; ") : "nothing (a model change, skills and MCP servers ask first)."}`,
+    v.changes.length
+      ? `Latest changes:\n${v.changes
+          .slice(0, 8)
+          .map((c) => `- ${when(c.at)} ${c.summary} (${c.status})`)
+          .join("\n")}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 const jobLine = (j: JobLine) =>

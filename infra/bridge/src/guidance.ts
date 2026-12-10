@@ -131,6 +131,10 @@ export const COORDINATOR_GUIDANCE = [
   "started, or a PR you subscribed to with pr_subscribe in this turn. A message over this budget is sent back to you to cut.",
 ].join(" ");
 
+/** A dork sets itself up from chat (docs/self-config.md): one line after COORDINATOR_GUIDANCE; the self_* tool descriptions say the rest. */
+export const SELF_CONFIG_GUIDANCE =
+  "You set yourself up from chat: when the user asks you to rename yourself, change your face, colour, model or effort, keep standing instructions, add a skill or connect a service, do it yourself with the dorks self_ tools (self_update, self_skill, self_connection; machine setup with the machine_ tools), never by telling them to use /model, a command or a settings page.";
+
 const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
 /**
@@ -217,11 +221,19 @@ export const COMPUTER_PROMPT = [
  * desktop, and its own words about where it runs, last so they win. A coordinator (a dork the user texts) also gets who it is, by `name`
  * (the dork's title, from configure): the CLI's own "You are Claude Code" is not what it answers as.
  */
-export function standingGuidance(role: CrewRole | null, local: boolean, driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER), name: string | null = null): string[] {
+export function standingGuidance(
+  role: CrewRole | null,
+  local: boolean,
+  driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER),
+  name: string | null = null,
+  instructions: string | null = null,
+): string[] {
   return [
     `${WORKER_NAMING} ${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE}`,
     "When you need the user's input on a meaningful decision and can offer clear choices, use the Dorks MCP tool `ask_user`. Ask open-ended questions in a normal chat message. End the turn if you need their answer to proceed.",
-    role === "coordinator" ? `${dorkIdentity(name)} ${COORDINATOR_GUIDANCE}` : role === "worker" ? WORKER_GUIDANCE : role === "peer" ? PEER_GUIDANCE : "",
+    role === "coordinator" ? `${dorkIdentity(name)} ${COORDINATOR_GUIDANCE} ${SELF_CONFIG_GUIDANCE}` : role === "worker" ? WORKER_GUIDANCE : role === "peer" ? PEER_GUIDANCE : "",
+    // The owner's standing instructions for this dork (docs/self-config.md), kept with self_update.
+    instructions?.trim() ? `Your owner's standing instructions for you (you keep them with self_update; what they say in the chat now wins): ${instructions.trim()}` : "",
     driverPresent ? COMPUTER_PROMPT : "",
     local ? LOCAL_GUIDANCE : "",
   ].filter(Boolean);

@@ -1688,6 +1688,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (local && c.method === "POST") return decideLocal(c, d, decodeURIComponent(local[1]!));
     const merge = /^merge-requests\/([^/]+)$/.exec(sub);
     if (merge && c.method === "POST") return decideMerge(c, d, decodeURIComponent(merge[1]!));
+    const approval = /^approvals\/([^/]+)$/.exec(sub);
+    if (approval && c.method === "POST") return decideApproval(c, d, decodeURIComponent(approval[1]!));
     const input = /^inputs\/([^/]+)$/.exec(sub);
     if (input && c.method === "POST") return answerInput(c, d, decodeURIComponent(input[1]!));
     const vault = /^vault-requests\/([^/]+)$/.exec(sub);
@@ -1859,6 +1861,15 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     mergeWaiting.delete(requestId);
     const status = body.merge ? "merged" : "declined";
     append(d.id, { type: "merge_decision", requestId, status, ...(body.merge ? { method: "squash" as const } : {}) });
+    return json(res, 200, { status });
+  };
+
+  /** `POST /api/dorks/:id/approvals/:requestId`: Allow once, Always allow or Deny on a dork's self-change card. The mock applies nothing. */
+  const decideApproval = ({ body, res }: Ctx, d: MockDork, requestId: string) => {
+    const decision = body.decision;
+    if (decision !== "once" && decision !== "always" && decision !== "deny") return fail(res, "invalid", 'decision is "once", "always" or "deny"');
+    const status = decision === "deny" ? "denied" : decision === "always" ? "always" : "allowed";
+    append(d.id, { type: "approval_decision", requestId, status });
     return json(res, 200, { status });
   };
 
@@ -2320,7 +2331,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);

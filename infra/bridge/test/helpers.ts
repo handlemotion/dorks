@@ -183,6 +183,8 @@ export class FakeTransport implements Transport {
   crew = async (args: Record<string, unknown>) => (this.crewCalls.push(args), { tool: "dork_send", id: "d1", delivery: "message" });
   jobCalls: Record<string, unknown>[] = [];
   job = async (args: Record<string, unknown>) => (this.jobCalls.push(args), { action: "list", jobs: [], limit: 20, wakesToday: 0, wakeLimit: 48 });
+  selfCalls: Record<string, unknown>[] = [];
+  self = async (args: Record<string, unknown>) => (this.selfCalls.push(args), { applied: [] });
   comment = async (_args: Record<string, unknown>) => ({ text: "No open comments on the preview." });
   feedback = async (_args: Record<string, unknown>) => ({ url: "https://github.com/handlemotion/dorks/issues/1", number: 1 });
   ship = async (_args: Record<string, unknown>) => ({ text: "Recorded." });

@@ -13,6 +13,7 @@ import type {
   LocalAvailability,
   MachineType,
   RunView,
+  SelfChange,
   SessionPr,
   InputSaveChoice,
   VaultField,
@@ -145,6 +146,10 @@ export interface Dork {
   icon?: string;
   /** The seed its face is drawn from, when New dork picked one; absent: the face is drawn from `id`. Absent on older servers. */
   faceSeed?: string;
+  /** What the dork set up for itself (docs/self-config.md), on an opened dork only: the owner's standing instructions for it. */
+  instructions?: string;
+  /** Its latest changes to its own setup, newest first, on an opened dork only. Absent when none, and on older servers. */
+  selfChanges?: SelfChange[];
   /** The teammate who started it on a team server (docs/cloud.md); absent for the local owner, automations and older servers. */
   createdBy?: Person;
   /** In a Teams org: the teammates added to it besides `createdBy` (docs/cloud.md). Absent elsewhere and on older servers. */
@@ -423,6 +428,8 @@ export interface LocalAccess {
 export type LocalDecision = { decision: "session" | "always" | "deny" };
 /** The owner's answer to the agent's request to merge: Merge (`true`) or Not now. */
 export type MergeAnswer = { merge: boolean };
+/** The owner's answer to a dork's request to change its own setup (docs/self-config.md): Allow once, Always allow or Deny. */
+export type ApprovalAnswer = { decision: "once" | "always" | "deny" };
 
 /** The owner's answer to an agent's secure-input request (docs/secure-inputs.md): the values, or a dismissal. */
 export type InputAnswer = { values: Record<string, string>; save?: InputSaveChoice } | { dismiss: true };

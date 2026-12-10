@@ -60,6 +60,7 @@ import type {
   CloudUser,
   InputAnswer,
   MergeAnswer,
+  ApprovalAnswer,
   VaultAnswer,
   VaultItemInput,
   VaultItemPatch,
@@ -259,6 +260,8 @@ export function createApi(config: ApiConfig) {
     /** Answers the agent's request to merge: Merge merges the commit it asked about. Says how it ended (`failed` carries GitHub's reason). */
     decideMerge: (id: string, requestId: string, a: MergeAnswer) =>
       request<{ status: "merged" | "queued" | "declined" | "failed"; reason?: string }>("POST", `${dork(id)}/merge-requests/${enc(requestId)}`, a),
+    /** Allow once, Always allow or Deny on a dork's request to change its own setup (docs/self-config.md). */
+    decideApproval: (id: string, requestId: string, a: ApprovalAnswer) => request<{ status: string; reason?: string }>("POST", `${dork(id)}/approvals/${enc(requestId)}`, a),
     decideLocal: (id: string, requestId: string, d: LocalDecision) => request<object>("POST", `${dork(id)}/local/${enc(requestId)}`, d),
     /** Sends the values the owner typed (or a dismissal). The answer never echoes them. */
     answerInput: (id: string, requestId: string, a: InputAnswer) => request<{ saved?: string; saveError?: string }>("POST", `${dork(id)}/inputs/${enc(requestId)}`, a),
