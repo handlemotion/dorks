@@ -68,8 +68,8 @@ export function useWide() {
  * shadcn's Resizable). The split is remembered. The divider is Chat details' own full-height hairline; the handle sits on it.
  */
 const DETAILS_WIDTH = 688
-/** A dork's details: its profile and the sessions it runs, a phone's width beside its message thread (docs/modes.md, "Dorks"). */
-const DORK_DETAILS_WIDTH = 420
+/** A dork's details: its profile and the sessions it runs, beside its message thread (docs/modes.md, "Dorks"). Wide enough to read a worker's chat and a pull request's tabs on first open; a width the owner dragged to is kept, and the panel still stops at its minimum and at the chat's own. */
+const DORK_DETAILS_WIDTH = 500
 
 export function ChatSplit({ details, narrow, children }: { details?: ReactNode; narrow?: boolean; children: ReactNode }) {
   const wide = useWide()
