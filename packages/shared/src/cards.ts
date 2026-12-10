@@ -50,3 +50,31 @@ export function cardChoice(card: Card, next: string | undefined): number | undef
   const i = card.actions.findIndex((a) => "reply" in a && a.reply === said);
   return i < 0 ? undefined : i;
 }
+
+/**
+ * A brain artifact (a document or a table the dork wrote, saved with `artifact_save` in apps/cloud/src/runtime/brainTools.ts), shown in the
+ * dork's thread as a card and listed in Details › Artifacts. The card is drawn from a tool_use event of this name that the brain writes;
+ * tapping it opens the artifact.
+ */
+export const ARTIFACT_TOOL = "dorks_artifact";
+
+export const artifactKind = z.enum(["doc", "table"]);
+export type ArtifactKind = z.infer<typeof artifactKind>;
+
+/** What the card's event carries: enough to draw it without reading the artifact. */
+export const artifactCard = z.object({
+  id: z.string().min(1).max(64),
+  title: z.string().min(1).max(120),
+  kind: artifactKind,
+  /** The first words of it, for the card. */
+  summary: z.string().max(300).optional(),
+});
+export type ArtifactCard = z.infer<typeof artifactCard>;
+
+export const parseArtifactCard = (input: unknown): ArtifactCard | undefined => {
+  const card = artifactCard.safeParse(input);
+  return card.success ? card.data : undefined;
+};
+
+/** A saved artifact as GET /api/dorks/:id/artifacts/:artifactId returns it; `content` is Markdown (a table is a Markdown table). */
+export type BrainArtifact = ArtifactCard & { content: string; createdAt: number };

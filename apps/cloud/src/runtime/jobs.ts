@@ -3,6 +3,7 @@
 // in the driver is idempotent; a job whose session moved on (`gen` behind the session's op_gen) is skipped, and a box created for
 // a superseded operation is deleted rather than leaked.
 import { deleteSessionFiles } from "./files";
+import { deleteSessionArtifacts } from "./brainArtifacts";
 import { clearOtherPreviews, deleteSessionPreviews } from "./previews";
 import { deleteSessionShips } from "./ships";
 import { creditCredentials, CreditError, hasCloudCredit } from "../cloud-credit/accounts";
@@ -339,6 +340,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
     env.DB.prepare("delete from build_drafts where dork_id = ?").bind(id),
     env.DB.prepare("delete from org_images where org_id = ? and dork_id = ?").bind(orgId, id),
     deleteSessionFiles(env, id),
+    deleteSessionArtifacts(env, id),
     deleteSessionPreviews(env, id),
     deleteSessionShips(env, id),
     env.DB.prepare("delete from runtime_queued_messages where session_id = ?").bind(id),

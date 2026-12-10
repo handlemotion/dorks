@@ -30,6 +30,7 @@ import {
 } from "@dorks/shared";
 import type {
   AccountScope,
+  BrainArtifact,
   AgentAccounts,
   AntigravitySignIn,
   CodexSignIn,
@@ -236,6 +237,8 @@ export function createApi(config: ApiConfig) {
     /** The Changes tab before a pull request: the session's checkout against its fork point, uncommitted edits included. */
     workingChanges: (id: string) => request<WorkingChanges>("GET", `${dork(id)}/workspace/changes`),
     readWorkspaceFile: (id: string, root: string, path: string) => request<WorkspaceFile>("GET", `${dork(id)}/workspace/file`, undefined, { root, path }),
+    /** A document or table a pi dork's brain saved (its card in the thread, Details › Artifacts). Cloud only. */
+    readArtifact: (id: string, artifactId: string) => request<BrainArtifact>("GET", `${dork(id)}/artifacts/${enc(artifactId)}`),
     /** A file the agent linked in a message, read-only: relative to its repository, or absolute in the work directory or /tmp. */
     openWorkspaceFile: (id: string, path: string) => request<OpenedFile>("GET", `${dork(id)}/workspace/open`, undefined, { path }),
     /** Saves a file; `sha` is the version it was edited from (409 `conflict` when the sandbox has another). */

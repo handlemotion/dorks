@@ -30,6 +30,11 @@
     "producers": [{ "binding": "RUNTIME_JOBS", "queue": "dorks-runtime-jobs" }],
     "consumers": [{ "queue": "dorks-runtime-jobs", "max_batch_size": 1, "max_retries": 3 }],
   },
+  // A pi dork's lookups (src/runtime/brainTools.ts): web_fetch and web_search through AI, the browser through BROWSER and LOADER.
+  // `wrangler dev --local` cannot reach AI, so DEV keeps the brain on fixed pages (BRAIN_WEB).
+  "ai": { "binding": "AI", "remote": true },
+  "browser": { "binding": "BROWSER", "remote": true },
+  "worker_loaders": [{ "binding": "LOADER" }],
   "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "dorks-cloud-avatars" }],
   "images": { "binding": "IMAGES" },
   "durable_objects": {
@@ -38,11 +43,14 @@
       { "name": "GITHUB_GATE", "class_name": "GithubGate" },
       // A pi dork's brain (src/runtime/brain.ts): one object per session, behind PI_BRAIN.
       { "name": "DORK_BRAIN", "class_name": "DorkBrain" },
+      // Where the brain's scripts run (src/runtime/codemodeSandbox.ts), so a script never blocks the brain.
+      { "name": "CODEMODE_SANDBOX", "class_name": "CodemodeSandbox" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["MacRelay"] },
     { "tag": "v2", "new_sqlite_classes": ["GithubGate"] },
     { "tag": "v3", "new_sqlite_classes": ["DorkBrain"] },
+    { "tag": "v4", "new_sqlite_classes": ["CodemodeSandbox"] },
   ],
 }

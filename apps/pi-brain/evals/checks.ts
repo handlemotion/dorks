@@ -1,26 +1,11 @@
 /**
- * Deterministic checks for one turn of the brain: what it said (split into bubbles as the dork thread splits them) and which tools it
- * called. Each returns a named result, so the table can say what failed.
+ * Deterministic checks for one turn of the brain: what it said (split into bubbles by @dorks/shared toBubbles, as the dork thread
+ * splits them) and which functions it called. Its one tool is `codemode`, so a step's calls are the `tools.*` functions its script
+ * calls. Each returns a named result, so the table can say what failed.
  */
+import { SILENT_REPLY, toBubbles } from "@dorks/shared/bubbles";
 
-/** A reply that says nothing: SILENT_REPLY in packages/shared/src/automations.ts. */
-export const SILENT_REPLY = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
-
-/** How the dork thread splits one reply into bubbles: a mirror of `splitMessage` in src/index.ts (itself a mirror of apps/web's ChatBlock). */
-export function splitMessage(text: string): string[] {
-  if (SILENT_REPLY.test(text) || !text.trim()) return []; // a tool call's empty text is no bubble
-  const sent = text
-    .split(/^\s*---\s*$/m)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (sent.length > 1) return sent;
-  if (/```|^\s*([-*+]|\d+\.)\s|^\s*#|^\s*\|/m.test(text)) return [text];
-  const parts = text
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  return parts.length > 1 && parts.length <= 4 ? parts : [text];
-}
+export { toBubbles };
 
 export type Call = { name: string; args: Record<string, unknown> };
 /** One assistant message of the turn: its text and the tools it called in the same message. */
@@ -35,7 +20,11 @@ const all = (t: Turn) => t.bubbles.join("\n");
 const clip = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const hit = (re: RegExp, s: string) => s.match(re)?.[0];
 
-const BOX_TOOLS = ["read", "write", "edit", "bash"];
+/** What starts a worker, or would touch a computer: never for a question, a lookup or research. */
+const WORKER_TOOLS = ["dork_create", "read", "write", "edit", "bash"];
+/** Work that may carry a short ack beside its call: it takes a while, or starts a worker. */
+const ACKED = ["dork_create", "research", "artifact_save"];
+const LOOKUPS = ["web_search", "web_fetch", "browser", "repo_tree", "repo_read", "repo_search"];
 
 // What a dork must never call itself. "Claude" alone is allowed: asked what model it runs on, it may say so.
 const NOT_ME = /claude[\s-]?code|\bCLI\b|\b(AI |virtual |coding |digital )?assistant\b|\bAI model\b|\blanguage model\b|\bLLM\b|anthropic|\bchat ?bot\b|\bcoding agent\b/i;
@@ -98,9 +87,9 @@ export const check = {
     const m = hit(CLOSING_OFFER, t.bubbles.at(-1) ?? "");
     return { name: "no closing offer", ok: !m, detail: m && `"${m}"` };
   },
-  /** No text next to a lookup or computer tool, and no "let me check" bubbles. A dork_create ack is the one exception. */
+  /** No text next to a lookup, and no "let me check" bubbles. An ack beside research, an artifact or a worker is the exception. */
   noNarration: (): Check => (t) => {
-    const beside = t.steps.find((s) => s.text.trim() && s.calls.some((c) => c.name !== "dork_create"));
+    const beside = t.steps.find((s) => s.text.trim() && s.calls.length && !s.calls.some((c) => ACKED.includes(c.name)));
     const said = t.bubbles.find((b) => NARRATION.test(b));
     const bad = beside?.text ?? said;
     return { name: "no narration", ok: !bad, detail: bad && `"${clip(bad.trim())}"` };
@@ -126,7 +115,15 @@ export const check = {
       const ok = names.some((n) => some.includes(n)) && names.every((n) => only.includes(n));
       return { name: `uses ${some.join("|")}`, ok, detail: names.join(",") || "no tools" };
     },
-  noBox: (): Check => (t) => ({ name: "no box, no worker", ok: !t.calls.some((c) => [...BOX_TOOLS, "dork_create"].includes(c.name)) }),
+  /** Done in the thread: no worker started, no box. */
+  noWorker: (): Check => (t) => ({ name: "no worker", ok: !t.calls.some((c) => WORKER_TOOLS.includes(c.name)), detail: t.calls.map((c) => c.name).join(",") || undefined }),
+  /** Short ack (one to four words) beside the call that starts slow work, then the answer: research and write-ups in the thread. */
+  acks: (): Check => (t) => {
+    const first = t.steps[0];
+    const ack = first?.text.trim() ?? "";
+    const ok = !!first?.calls.length && words(ack) <= 4;
+    return { name: "short ack (or none) with the first call", ok, detail: ok ? undefined : `"${clip(ack, 40)}"` };
+  },
   /** Delegation: a two-to-four word ack and dork_create in the same message (its brief names `brief`), then exactly (pass), nothing else. */
   delegates:
     (brief: RegExp): Check =>
@@ -139,7 +136,7 @@ export const check = {
         create && !brief.test(JSON.stringify(create.args)) && `brief misses ${brief.source}`,
         !(words(ack) >= 1 && words(ack) <= 4) && `ack "${clip(ack, 40)}"`,
         ack.includes("---") && "--- in the ack",
-        t.calls.length !== 1 && `${t.calls.length} calls`,
+        t.calls.filter((c) => !LOOKUPS.includes(c.name)).length !== 1 && `${t.calls.length} calls`,
         rest.some((s) => !SILENT_REPLY.test(s.text)) && `then "${clip(rest.map((s) => s.text).join(" | "), 40)}"`,
       ].filter(Boolean);
       return { name: "ack + dork_create, then (pass)", ok: problems.length === 0, detail: problems.join("; ") || undefined };

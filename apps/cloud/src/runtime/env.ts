@@ -20,4 +20,6 @@ export type RuntimeEnv = Env &
     PI_BRAIN?: string;
     /** The brain's model: an Anthropic model id (default claude-opus-5-5, DEFAULT_BRAIN_MODEL), or "scripted" for tests. */
     PI_BRAIN_MODEL?: string;
+    /** The brain's web (brainTools.ts): "live" (Workers AI, Browser Run) or "fake" (brainFixtures.ts). Unset: live unless DEV is set. */
+    BRAIN_WEB?: string;
   };

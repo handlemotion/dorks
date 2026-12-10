@@ -16,6 +16,8 @@ export type Artifact = {
   /** A smaller copy of `src` for tiles and lists. */
   thumb?: string
   href?: string
+  /** Opens it in place (a document a dork's brain wrote opens as a tab of its details). */
+  onOpen?: () => void
   /** The image's `dorks-image` id on the session's server: it can be commented on in the lightbox. */ imageId?: string
   /** Pixel size of an image, when known. */ width?: number
   height?: number

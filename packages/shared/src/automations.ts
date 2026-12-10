@@ -199,12 +199,6 @@ export interface JobLine {
 /** Who made a standing job. */
 export type JobMaker = "owner" | "dork";
 
-/**
- * A reply that says nothing (docs/research/always-on-agents.md): `(pass)` or `NOTHING NEW` alone. The app draws nothing for it, and a
- * turn that ends on one does not mark the chat unread.
- */
-export const SILENT_REPLY = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
-
 /** What the bridge op `job` answers, per action. */
 export type JobResult =
   | { action: "list"; jobs: JobLine[]; limit: number; wakesToday: number; wakeLimit: number; unpromptedToday?: number; unpromptedLimit?: number }

@@ -32,7 +32,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       # The Workers' tsconfigs name their generated bindings (gitignored), which `pnpm check` type-aware lint reads.
       - name: Generate the Workers' binding types
-        run: pnpm --filter @dorks/cloud --filter @dorks/pi-brain types
+        run: pnpm --filter @dorks/cloud types
       - name: Lint and formatting
         run: pnpm check
       - name: Check desktop version metadata

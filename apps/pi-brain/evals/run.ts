@@ -1,7 +1,8 @@
 /**
- * The dork brain's evals: each case in cases.ts goes through Pi's real Harness (in memory) with the brain's real prompt
- * (src/prompt.ts) and the brain's tools (dork_create, web_search and web_fetch on fixed pages, read/write/edit/bash), then its
- * checks (checks.ts) score the turn. Prints a table and exits 1 on any failure.
+ * The dork brain's evals: each case in cases.ts goes through Pi's real Harness (in memory) with the cloud brain's real prompt
+ * (apps/cloud/src/runtime/brainPrompt.ts) and its real tools (brainTools.ts: the one `codemode` tool, with the web and acme/shop answering
+ * from brainFixtures.ts, research subagents, and a crew and an artifact store that only record), then its checks (checks.ts) score the
+ * turn. Prints a table and exits 1 on any failure.
  *
  * The model is live when an Anthropic credential is in the environment (ANTHROPIC_API_KEY, ANTHROPIC_OAUTH_TOKEN or
  * CLAUDE_CODE_OAUTH_TOKEN, as the Worker reads them; `pnpm eval:live` takes them from Doppler), else the scripted faux model, which
@@ -13,17 +14,14 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, Harness, MemoryStorage, type EntryRecord, type ToolRegistration } from "@earendil-works/pi-durable";
-import { CodingTools } from "@earendil-works/pi-durable/tools";
-import { obj, str } from "@earendil-works/pi-schema";
-import { webFetchTool } from "agents/webfetch/pi";
-import { webSearchTool } from "agents/websearch/pi";
-import type { WebFetchSource } from "agents/webfetch";
-import type { WebSearchSource } from "agents/websearch";
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import { createRegistry, Harness, MemoryStorage, type EntryRecord } from "@earendil-works/pi-durable";
 import { DEFAULT_BRAIN_MODEL } from "@dorks/shared/claudeModels";
-import * as prompt from "../src/prompt.ts";
+import { fakeFetch, fakeRepo, fakeSearch } from "../../cloud/src/runtime/brainFixtures.ts";
+import { brainPrompt } from "../../cloud/src/runtime/brainPrompt.ts";
+import { brainExtensions } from "../../cloud/src/runtime/brainTools.ts";
 import { CASES, DORK_NAME, type Case, type Scripted } from "./cases.ts";
-import { check, splitMessage, type Call, type Result, type Step, type Turn } from "./checks.ts";
+import { check, toBubbles, type Call, type Result, type Step, type Turn } from "./checks.ts";
 
 const ctx = BACKGROUND_CONTEXT;
 const argv = process.argv.slice(2);
@@ -33,7 +31,7 @@ const option = (name: string) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 
-/** The one Anthropic credential, in the Worker's order (src/index.ts anthropicCredential): a key first, then a subscription token. */
+/** The one Anthropic credential: a key first, then a subscription token. */
 function credential(): { name: "ANTHROPIC_API_KEY" | "ANTHROPIC_OAUTH_TOKEN"; value: string; source: string } | null {
   const e = process.env;
   if (e.ANTHROPIC_API_KEY) return { name: "ANTHROPIC_API_KEY", value: e.ANTHROPIC_API_KEY, source: "ANTHROPIC_API_KEY" };
@@ -47,10 +45,8 @@ const live = cred !== null;
 const modelId = option("model") ?? process.env.BRAIN_MODEL ?? DEFAULT_BRAIN_MODEL;
 const judging = flag("judge") && live;
 
-/** The prompt as the brain renders it: a `brainPrompt(name)` builder when src/prompt.ts has one, else BRAIN_PROMPT. */
-const builder = (prompt as Record<string, unknown>).brainPrompt;
-const named = typeof builder === "function";
-const SYSTEM: string = named ? (builder as (name: string) => string)(DORK_NAME) : prompt.BRAIN_PROMPT;
+/** The prompt as the brain renders it for a dork named DORK_NAME. */
+const SYSTEM = brainPrompt(DORK_NAME);
 
 function liveModels() {
   const env = async (name: string) => (cred && name === cred.name ? cred.value : undefined);
@@ -59,62 +55,40 @@ function liveModels() {
   return models;
 }
 
-// The web tools answer from fixed pages, as the Worker's BRAIN_WEB=fake does (src/tier1.ts), with a page the lookup case needs.
-const PAGES: Record<string, { title: string; body: string }> = {
-  "https://nodejs.org/en/about/previous-releases": {
-    title: "Node.js Releases",
-    body: "Node.js 24.12.0 (Krypton) is the Active LTS release. Node.js 25.4.0 is the Current release. Production applications should only use Active LTS or Maintenance LTS releases.",
-  },
-};
-const fetchSource: WebFetchSource = {
-  async fetch({ url }) {
-    const page = PAGES[url] ?? { title: "Stand-in page", body: "No fixture for " + url + "." };
-    const content = "# " + page.title + "\n\n" + page.body + "\n";
-    const headers = { "content-type": "text/markdown" };
-    return {
-      url,
-      finalUrl: url,
-      status: 200,
-      contentType: "text/markdown",
-      via: "markdown-negotiated",
-      content,
-      totalChars: content.length,
-      title: page.title,
-      headers,
-      bytes: content.length,
-      redirects: [],
-    };
-  },
-};
-const searchSource: WebSearchSource = {
-  async search({ query }) {
-    return {
-      items: [
-        { url: "https://nodejs.org/en/about/previous-releases", title: "Node.js Releases", description: "Node.js 24.12.0 is the Active LTS; 25.4.0 is Current." },
-        { url: "https://example.test/other", title: "Another page", description: "A second result for " + query + "." },
-      ],
-      metadata: { query, requestId: "eval", latencyMs: 0 },
-    };
-  },
-};
+/** What the brain's crew and artifact store did in a run: they record, start no one and store nothing. */
+type Effects = { workers: number; artifacts: string[] };
 
-/** dork_create as the Worker registers it (src/index.ts), starting no one: every worker is w_1. */
-const dorkCreate: ToolRegistration = {
-  name: "dork_create",
-  description: "Hand a coding task to a new worker. Returns at once; its report arrives later as a message.",
-  parameters: obj({ message: str(), title: str() }),
-  replay: "safe",
-  execute: async () => ({ output: [{ type: "text", text: "worker w_1 started" }] }),
-};
+/** The cloud brain's tools over fixed sources (brainFixtures.ts), scripts in pi-codemode's Node sandbox. */
+function tools(effects: Effects) {
+  return brainExtensions({
+    preamble: () => SYSTEM,
+    web: { fetch: fakeFetch, search: fakeSearch },
+    repo: fakeRepo,
+    crew: async (tool) => (tool === "dork_create" ? { worker: "w_" + ++effects.workers, started: true } : { workers: [] }),
+    saveArtifact: async (a) => (effects.artifacts.push(a.title), { id: "a" + effects.artifacts.length }),
+    sandbox: new CodemodeSandbox(),
+  });
+}
+
+const isResearcher = (messages: readonly { role: string }[]) => JSON.stringify(messages.filter((m) => m.role === "system")).includes("You are a research subagent");
 
 /** The faux model's answer to a request: the case's scripted message for this user message and this step of its turn. */
 function scriptedReply(c: Case, messages: readonly { role: string }[]) {
+  // A research subagent (brainTools.ts), told so in its instructions (a system message's sections): it reports, as if it had looked.
+  if (isResearcher(messages)) return fauxAssistantMessage("Findings: Cloudflare's docs say to start new agents on the Pi harness (developers.cloudflare.com/agents/harnesses).");
   const asked = messages.filter((m) => m.role === "user").length;
   const lastUser = messages.map((m) => m.role).lastIndexOf("user");
   const step = messages.slice(lastUser + 1).filter((m) => m.role === "assistant").length;
   const s: Scripted = c.scripted[asked - 1]?.[step] ?? { text: "(pass)" };
   const content = [...(s.text ? [fauxText(s.text)] : []), ...(s.call ? [fauxToolCall(s.call[0], s.call[1])] : [])];
   return fauxAssistantMessage(content, { stopReason: s.call ? "toolUse" : "stop" });
+}
+
+/** A codemode call is the functions its script calls (`tools.<name>(`), each with the script as its args; any other call is itself. */
+function callsOf(name: string, args: Record<string, unknown>): Call[] {
+  if (name !== "codemode" || typeof args.code !== "string") return [{ name, args }];
+  const nested = [...args.code.matchAll(/\btools\.(\w+)\s*\(/g)].map((m) => ({ name: m[1]!, args }));
+  return nested.length ? nested : [{ name, args }];
 }
 
 function stepsOf(entries: readonly EntryRecord[]): { steps: Step[]; error?: string } {
@@ -125,7 +99,7 @@ function stepsOf(entries: readonly EntryRecord[]): { steps: Step[]; error?: stri
     if (!m || m.role !== "assistant") continue;
     if (m.stopReason === "error" || m.stopReason === "aborted") error = m.errorMessage ?? m.stopReason;
     const text = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    const calls: Call[] = m.content.flatMap((b) => (b.type === "toolCall" ? [{ name: b.name, args: b.arguments as Record<string, unknown> }] : []));
+    const calls: Call[] = m.content.flatMap((b) => (b.type === "toolCall" ? callsOf(b.name, b.arguments as Record<string, unknown>) : []));
     steps.push({ text, calls });
   }
   return { steps, error };
@@ -138,13 +112,13 @@ async function play(c: Case): Promise<Turn> {
   const models = live ? liveModels() : createModels();
   if (!live) models.setProvider(faux.provider);
   const registry = createRegistry();
-  registry.install({ name: "dork", sections: [{ key: "preamble", tag: false, render: () => SYSTEM }], tools: [dorkCreate] });
-  registry.install({ name: "web", tools: [webFetchTool({ source: fetchSource }) as ToolRegistration, webSearchTool({ source: searchSource }) as ToolRegistration] });
-  registry.install(CodingTools);
+  const effects: Effects = { workers: 0, artifacts: [] };
+  const brain = tools(effects);
+  for (const extension of brain.extensions) registry.install(extension);
   const harness = await Harness.open(new MemoryStorage(), { models, registry }, ctx);
   try {
     const model = live ? { provider: "anthropic", modelId } : { provider: "scripted", modelId: "scripted-brain" };
-    const root = await harness.root(ctx, { agent: { model, maxTurns: 6 } });
+    const root = await harness.root(ctx, { agent: { model, maxTurns: 8 } });
     // Entries come newest first; ids grow, so the last message's turn is every entry past the newest one before it.
     const newest = async () => [...(await root.entries({}, 10_000, undefined, ctx)).items].sort((a, b) => Number(a.id) - Number(b.id));
     let from = 0;
@@ -155,8 +129,13 @@ async function play(c: Case): Promise<Turn> {
       if (settled.status !== "done") failure = `run ${settled.status}: ${(settled as { reason?: string }).reason ?? ""}`;
     }
     const entries = (await newest()).filter((e) => Number(e.id) > from);
+    if (flag("verbose"))
+      for (const e of entries) {
+        const m = e.model?.[0];
+        if (m?.role === "toolResult") console.log(`  [${c.id}] ${m.toolName}: ${JSON.stringify(m.content).slice(0, 500)}`);
+      }
     const { steps, error } = stepsOf(entries);
-    return { steps, bubbles: steps.flatMap((s) => splitMessage(s.text)), calls: steps.flatMap((s) => s.calls), error: error ?? failure };
+    return { steps, bubbles: steps.flatMap((s) => toBubbles(s.text)), calls: steps.flatMap((s) => s.calls), error: error ?? failure };
   } finally {
     await harness.close(ctx);
   }
@@ -190,7 +169,7 @@ type Row = { c: Case; turn: Turn; results: Result[]; ok: boolean };
 
 async function evaluate(c: Case): Promise<Row> {
   const turn = await play(c).catch((e: unknown): Turn => ({ steps: [], bubbles: [], calls: [], error: e instanceof Error ? e.message : String(e) }));
-  const checks = c.named && named ? [...c.checks, check.says(new RegExp("\\b" + DORK_NAME + "\\b"), "says its name")] : c.checks;
+  const checks = c.named ? [...c.checks, check.says(new RegExp("\\b" + DORK_NAME + "\\b"), "says its name")] : c.checks;
   const results = turn.error ? [{ name: "run", ok: false, detail: turn.error }] : checks.map((f) => f(turn));
   if (judging && !turn.error && c.judge && turn.bubbles.length) results.push(await judge(c, turn).catch((e: unknown) => ({ name: "judge", ok: false, detail: String(e) })));
   const passed = results.every((r) => r.ok);
@@ -215,7 +194,7 @@ async function pool<T, R>(items: T[], n: number, f: (x: T) => Promise<R>): Promi
 const only = option("only")?.split(",");
 const cases = CASES.filter((c) => (only ? only.includes(c.id) : live ? c.expect !== "fail" : true));
 console.log(`model: ${live ? `anthropic/${modelId} (live, ${cred!.source})` : "scripted faux model (no credential: checks the suite, not the prompt)"}`);
-console.log(`prompt: src/prompt.ts ${named ? `brainPrompt("${DORK_NAME}")` : "BRAIN_PROMPT (no name to give it: the says-its-name check is skipped)"}${judging ? "; LLM judge on" : ""}`);
+console.log(`prompt: apps/cloud brainPrompt("${DORK_NAME}"), tools: codemode over ${tools({ workers: 0, artifacts: [] }).names.join(", ")}${judging ? "; LLM judge on" : ""}`);
 if (flag("judge") && !live) console.log("judge: skipped, it needs a live model");
 console.log();
 

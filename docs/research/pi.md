@@ -61,7 +61,7 @@ one ack with `dork_create`, then `(pass)`.
 
 | Tier | Tools | Where it runs | Cost shape |
 |---|---|---|---|
-| 1. Cheap, inside the brain | `web_fetch`, `web_search`, `browser`, `codemode` (`src/tier1.ts`) | The Durable Object, Workers AI, AI Gateway, Browser Run | Cents per call; no box wakes |
+| 1. Cheap, inside the brain | `web_fetch`, `web_search`, `browser`, `codemode` (`apps/cloud/src/runtime/brainTools.ts`) | The Durable Object, Workers AI, AI Gateway, Browser Run | Cents per call; no box wakes |
 | 2. The dork's own box, on demand | Pi's `read`, `write`, `edit`, `bash` through an `ExecutionEnv` (`src/box.ts`) | The box, booted on first use, asleep after its idle time | A box wake, then box time |
 | 3. Delegation | `dork_create` | A worker session with a repo and a review loop | A worker session |
 
