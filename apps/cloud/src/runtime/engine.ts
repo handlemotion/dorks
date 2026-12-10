@@ -12,6 +12,7 @@ import { codexReady } from "./codex";
 import { defaultBuildId, getBuild } from "./builds";
 import { currentBase } from "./buildRuns";
 import { NO_BASE, teamBase } from "./baseSnapshot";
+import { piBrainOn } from "./brainRef";
 import { CONNECT_GITHUB, hasOwnGithub, memberLogin, personalOwner } from "../github/member";
 
 export class SessionRefused extends Error {}
@@ -28,7 +29,7 @@ export interface SessionEngine {
       instructions: string;
       title: string;
       /** claude (default), antigravity or codex. */
-      provider?: "claude" | "antigravity" | "codex" | "devin";
+      provider?: "claude" | "antigravity" | "codex" | "devin" | "pi";
       model?: string | null;
       effort?: string | null;
       /** A build (its image); omitted: the org's default build when it has an image; null: the base machine. */
@@ -82,6 +83,15 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
   // The agent's sign-in, from the team's subscription or the starter's own (src/runtime/agentAccounts.ts): Claude's token,
   // Antigravity's Google sign-in (or a Gemini API key), Codex's ChatGPT sign-in, or Devin's login.
   const agent = req.provider ?? "claude";
+  // A pi dork's brain runs in the Worker on the Claude subscription (src/runtime/brain.ts): no Boat, no snapshot.
+  if (agent === "pi") {
+    if (!piBrainOn(env, orgId)) throw new SessionRefused("pi dorks are not on for this team.");
+    if (env.PI_BRAIN_MODEL === "scripted") return;
+    const claude = await credentialOrg(env, orgId, req.accountUser ?? null, "claude");
+    if (!claude || !(await getSecret(env, claude, "CLAUDE_CODE_OAUTH_TOKEN")))
+      throw new SessionRefused(claude === orgId ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)." : "Connect your own Claude Code in Settings › Connections, or use the team's.");
+    return;
+  }
   const from = await credentialOrg(env, orgId, req.accountUser ?? null, agent);
   if (agent === "devin") {
     if (!from || !(await devinCredentials(env, from))) throw new SessionRefused("Connect Devin in Settings › Connections.");
@@ -109,7 +119,7 @@ export function runtimeEngine(env: RuntimeEnv): SessionEngine {
       await preflight(env, org, req);
       const { setup, ...rest } = req;
       // A local session runs on the Mac itself: no build image.
-      const buildId = req.local ? null : await resolveBuild(env, org, req.buildId, !!setup);
+      const buildId = req.local || req.provider === "pi" ? null : await resolveBuild(env, org, req.buildId, !!setup);
       try {
         return await startSession(env, org, { ...rest, buildId });
       } catch (e) {

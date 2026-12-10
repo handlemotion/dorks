@@ -1,0 +1,254 @@
+// A pi dork end to end (src/runtime/brain.ts): wrangler dev --local (started here) with REAL s2 and the brain's scripted model
+// (PI_BRAIN_MODEL=scripted: no model calls). A pi dork is created through the API, its brain answers in the transcript with no box,
+// a silent reply leaves the turn quiet, a delegation starts a real worker through crew.ts, the worker's report comes back to the
+// brain as a notify, and a dork that slept answers the next message.
+//
+//   doppler run -p dorks-cloud -c dev -- sh -c 'S2_ADMIN_TOKEN=$S2_ACCESS_TOKEN node scripts/pi-brain-e2e.mjs'
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { S2 } from "@dorks/shared/s2";
+import { BridgeWriter } from "@dorks/shared/s2Writer";
+
+const { S2_ADMIN_TOKEN, S2_BASIN } = process.env;
+if (!S2_ADMIN_TOKEN || !S2_BASIN) throw new Error("S2_ADMIN_TOKEN and S2_BASIN are required");
+const PORT = Number(process.env.E2E_PORT ?? 8796);
+const BASE = "http://localhost:" + PORT;
+const ENV_FILE = ".dev.vars.pi-brain-e2e";
+const STATE = ".wrangler/pi-brain-e2e-" + randomBytes(4).toString("hex");
+const BRIDGE_SECRET_KEY = randomBytes(32).toString("base64");
+const t0 = Date.now();
+const log = (m) => console.log("[" + ((Date.now() - t0) / 1000).toFixed(1).padStart(6) + " s] " + m);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, detail) => (results.push({ name, ...detail }), log("PASS " + name + " " + JSON.stringify(detail)));
+
+async function call(method, path, { token, body, headers = {} } = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { ...(token ? { authorization: "Bearer " + token } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}), "expo-origin": "dorks://", ...headers },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+const ok = async (p, what) => {
+  const r = await p;
+  assert.ok(r.status >= 200 && r.status < 300, what + ": " + r.status + " " + JSON.stringify(r.body));
+  return r.body;
+};
+async function signUp(name) {
+  const email = name + "-" + randomBytes(4).toString("hex") + "@e2e.test";
+  const res = await fetch(BASE + "/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "content-type": "application/json", "expo-origin": "dorks://" },
+    body: JSON.stringify({ email, password: "e2e-password-123", name }),
+  });
+  assert.equal(res.status, 200, await res.clone().text());
+  return { token: res.headers.get("set-auth-token"), id: (await res.json()).user.id, email };
+}
+const hmac = (key, msg) => createHmac("sha256", key).update(msg).digest("hex");
+const bridgeCall = (id, op, body = {}) => {
+  const text = JSON.stringify(body);
+  const path = "/v1/bridge/" + id + "/" + op;
+  const ts = Date.now();
+  const proof = hmac(hmac(BRIDGE_SECRET_KEY, "bridge|" + id), "bridge|" + ts + "|POST " + path + " " + createHash("sha256").update(text).digest("hex"));
+  return call("POST", path, { body: text, headers: { authorization: "DorksBridge " + ts + "." + proof } });
+};
+
+const admin = new S2({ token: S2_ADMIN_TOKEN, basin: S2_BASIN });
+let wrangler;
+let workerTokenId;
+let teamId;
+let alice;
+
+async function main() {
+  workerTokenId = "e2e-pi-" + randomBytes(4).toString("hex");
+  const workerToken = await admin.issueToken(
+    workerTokenId,
+    {
+      basins: { exact: S2_BASIN },
+      streams: { prefix: "orgs/" },
+      access_tokens: { prefix: "rt/" },
+      ops: [
+        "issue-access-token",
+        "revoke-access-token",
+        "list-access-tokens",
+        "list-streams",
+        "create-stream",
+        "delete-stream",
+        "get-stream-config",
+        "reconfigure-stream",
+        "append",
+        "read",
+        "check-tail",
+        "fence",
+        "trim",
+      ],
+    },
+    new Date(Date.now() + 3 * 3600_000),
+  );
+  const vars = readFileSync(".dev.vars.example", "utf8")
+    .replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=" + randomBytes(32).toString("base64"))
+    .replace(/^BETTER_AUTH_URL=.*$/m, "BETTER_AUTH_URL=" + BASE)
+    .replace(/^DEV_PLAN=.*$/m, "DEV_PLAN=teams")
+    .replace(/^(BOAT_|S2_|ORG_SECRETS_KEK|BRIDGE_SECRET_KEY|RUNTIME_SLEEP_MS|GITHUB_|PI_BRAIN).*$/gm, "");
+  writeFileSync(
+    ENV_FILE,
+    vars +
+      "\nORG_SECRETS_KEK=" +
+      randomBytes(32).toString("base64") +
+      "\nBRIDGE_SECRET_KEY=" +
+      BRIDGE_SECRET_KEY +
+      "\nRUNTIME_SLEEP_MS=4000" +
+      "\nS2_ACCESS_TOKEN=" +
+      workerToken +
+      "\nS2_BASIN=" +
+      S2_BASIN +
+      "\nS2_ENCRYPTION_KEK=" +
+      randomBytes(32).toString("base64") +
+      "\nPI_BRAIN=1\nPI_BRAIN_MODEL=scripted\nDEV=1\nDEV_SESSION_BOAT_URL=http://127.0.0.1:9\n",
+    { mode: 0o600 },
+  );
+  if (
+    await fetch(BASE + "/").then(
+      () => true,
+      () => false,
+    )
+  )
+    throw new Error("port " + PORT + " is in use");
+  execFileSync("wrangler", ["d1", "migrations", "apply", "dorks-cloud", "--local", "--persist-to", STATE], { stdio: "ignore" });
+  wrangler = spawn("wrangler", ["dev", "--local", "--port", String(PORT), "--persist-to", STATE, "--env-file", ENV_FILE, "--test-scheduled"], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(BOAT_|S2_|CLAUDE|GITHUB|PI_)/.test(k))), WRANGLER_SEND_METRICS: "false" },
+  });
+  globalThis.wlog = "";
+  wrangler.stdout.on("data", (d) => (globalThis.wlog += d));
+  wrangler.stderr.on("data", (d) => (globalThis.wlog += d));
+  for (
+    let i = 0;
+    !(await fetch(BASE + "/").then(
+      (r) => r.ok,
+      () => false,
+    ));
+    i++
+  ) {
+    if (i > 150) throw new Error("wrangler dev did not start");
+    await sleep(200);
+  }
+  const d1 = (sql) => JSON.parse(execFileSync("wrangler", ["d1", "execute", "dorks-cloud", "--local", "--persist-to", STATE, "--json", "--command", sql], { encoding: "utf8" }))[0].results;
+  const row = (id) => d1("select state, box_id, queued, preview, provider, mode from runtime_sessions where id = '" + id + "'")[0];
+  log("wrangler dev up");
+
+  alice = await signUp("alice");
+  const team = await ok(call("POST", "/api/auth/organization/create", { token: alice.token, body: { name: "Pi E2E", slug: "pi-" + randomBytes(4).toString("hex") } }), "team");
+  teamId = team.id;
+  // The worker a pi dork starts is a Claude session on a Boat box: the team needs Claude's token, a Boat key and a base snapshot for
+  // it to start. Placeholders: its box goes to a fake Boat that answers nothing (DEV_SESSION_BOAT_URL), so no sandbox is made.
+  for (const [name, value] of [
+    ["CLAUDE_CODE_OAUTH_TOKEN", "e2e-placeholder"],
+    ["BOAT_API_KEY", "e2e-placeholder"],
+    ["BOAT_SNAPSHOT", "e2e-placeholder"],
+  ])
+    await ok(call("PUT", "/v1/orgs/" + teamId + "/runtime/secrets/" + name, { token: alice.token, body: { value } }), name);
+  const api = (p) => "/v1/orgs/" + teamId + "/api" + p;
+  const events = async (id) => {
+    const r = await ok(call("GET", api("/dorks/" + id + "/events?limit=200"), { token: alice.token }), "events");
+    return (Array.isArray(r) ? r : (r.events ?? [])).sort((a, b) => a.seq - b.seq).filter((e) => e.type === "assistant_message" || e.type === "turn_complete" || e.type === "user_message");
+  };
+  const said = async (id) => (await events(id)).filter((e) => e.type === "assistant_message").map((e) => e.text);
+  const until = async (what, f, ms = 30_000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(300)) {
+      const v = await f();
+      if (v) return v;
+    }
+    throw new Error("timed out: " + what + " " + JSON.stringify(globalThis.last ?? null));
+  };
+
+  // --- refused without the flag's provider rules
+  const withRepo = await call("POST", api("/dorks"), { token: alice.token, body: { provider: "pi", message: "hi", repo: "acme/widgets" } });
+  assert.equal(withRepo.status, 400);
+
+  // --- a pi dork: no box, the brain answers
+  const t1 = Date.now();
+  const { id } = await ok(call("POST", api("/dorks"), { token: alice.token, body: { provider: "pi", message: "hi, what are you?", title: "Pi" } }), "start pi dork");
+  await until("first reply", async () => ((globalThis.last = await said(id)), globalThis.last.length >= 1) && row(id).state === "idle");
+  const first = { ms: Date.now() - t1, said: await said(id), row: row(id) };
+  assert.deepEqual(first.said, ["Got it: hi, what are you?"]);
+  assert.deepEqual([first.row.provider, first.row.mode, first.row.box_id, first.row.queued], ["pi", "nerd", "pi:" + id, 0]);
+  assert.equal(first.row.preview, "Got it: hi, what are you?");
+  const turns1 = (await events(id)).filter((e) => e.type === "turn_complete").length;
+  check("a pi dork answers its first message with no box: one reply, a turn_complete, idle", { ms: first.ms, said: first.said, box: "pi:<id>", turns: turns1 });
+
+  // --- a message that needs no answer: (pass), the turn ends quiet
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "thanks" } }), "thanks");
+  await until("quiet turn", async () => (await events(id)).filter((e) => e.type === "turn_complete").length === turns1 + 1 && row(id).state === "idle");
+  const afterThanks = await said(id);
+  assert.deepEqual(afterThanks.slice(1), ["(pass)"]);
+  assert.equal(row(id).preview, "Got it: hi, what are you?"); // a silent turn leaves the preview
+  check("thanks gets (pass): the turn ends quiet and the preview stays", { said: afterThanks.slice(1) });
+
+  // --- delegation: a real worker through crew.ts
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "fix the typos in my launch notes" } }), "fix");
+  const worker = await until("worker", async () => d1("select id, provider, mode, repo, parent_id from runtime_sessions where parent_id = '" + id + "'")[0]);
+  await until("delegation turn", async () => (await said(id)).length >= 4 && row(id).state === "idle");
+  const afterFix = (await said(id)).slice(2);
+  assert.deepEqual(afterFix, ["On it.", "(pass)"]);
+  // No repository here: a repo worker needs the member's GitHub authorized, which this team has not.
+  assert.deepEqual([worker.provider, worker.repo], ["claude", null]);
+  check("a task for a worker starts one real worker (crew.ts) with one ack, then (pass)", { said: afterFix, worker: { provider: worker.provider, repo: worker.repo, mode: worker.mode } });
+
+  // --- the worker's report reaches the brain as a notify
+  // Its box never comes up here (no Boat): its create job is given up on, then it is set working as a bridge's ready would.
+  await sleep(1500);
+  d1("update runtime_jobs set done_at = 1 where session_id = '" + worker.id + "'");
+  d1("update runtime_sessions set state = 'working', queued = 0, box_id = 'box-e2e' where id = '" + worker.id + "'");
+  const g = await ok(bridgeCall(worker.id, "connect"), "worker connect");
+  const w = await BridgeWriter.open({ s2: new S2({ token: g.token, basin: g.basin, basinUrl: g.basinUrl, encryptionKey: g.encryptionKey ?? undefined }), streams: g.streams, fence: g.fence });
+  await w.append([
+    { bseq: w.lastBseq + 1, body: JSON.stringify([{ type: "assistant_message", messageId: "m1", text: "Fixed in PR #900, CI green." }]) },
+    { bseq: w.lastBseq + 2, body: JSON.stringify([{ type: "turn_complete", durationMs: 1000, outcome: "done", finalMessageId: "m1" }]) },
+  ]);
+  await ok(bridgeCall(worker.id, "state", { frames: [{ t: "turn_idle" }] }), "worker turn_idle");
+  await until("report answered", async () => (await said(id)).length >= 5 && row(id).state === "idle");
+  const report = (await said(id)).slice(4);
+  assert.equal(report.length, 1);
+  assert.ok(report[0].startsWith("Your worker finished: "), report[0]);
+  check("a worker's finished turn reaches the brain as a crew report and gets one message", { said: report });
+
+  // --- sleep and wake: the sleep timer pauses it (no box to stop), the next message wakes the brain
+  await sleep(4500);
+  await fetch(BASE + "/__scheduled?cron=" + encodeURIComponent("* * * * *"));
+  await until("asleep", async () => row(id).state === "sleeping", 15_000);
+  const t2 = Date.now();
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "still there?" } }), "wake message");
+  await until("woke and answered", async () => (await said(id)).includes("Got it: still there?") && row(id).state === "idle");
+  check("a sleeping pi dork wakes on a message and answers it", { wakeMs: Date.now() - t2, state: row(id).state });
+}
+
+let failed = false;
+try {
+  await main();
+} catch (e) {
+  failed = true;
+  console.error("FAIL", e);
+  console.error(
+    String(globalThis.wlog ?? "")
+      .split("\n")
+      .filter((l) => !/Environment Variable/.test(l))
+      .slice(-40)
+      .join("\n"),
+  );
+} finally {
+  try {
+    if (teamId && alice) await call("POST", "/api/auth/organization/delete", { token: alice.token, body: { organizationId: teamId } }).catch(() => {});
+    if (workerTokenId) await admin.revokeToken(workerTokenId).catch(() => {});
+  } finally {
+    wrangler?.kill();
+    rmSync(ENV_FILE, { force: true });
+    rmSync(STATE, { recursive: true, force: true });
+  }
+}
+console.log(JSON.stringify({ ok: !failed, seconds: (Date.now() - t0) / 1000, results }, null, 2));
+process.exit(failed ? 1 : 0);

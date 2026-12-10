@@ -148,7 +148,7 @@ bridgeRoutes.post("/v1/bridge/:id/token", bridgeAuth, async (c) => {
   }
 });
 
-type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown; quiet?: unknown };
+export type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown; quiet?: unknown };
 
 /** Frames that are machine inputs. */
 const INPUTS: Record<string, Input["t"]> = { ready: "agent_ready", turn_started: "turn_started", turn_idle: "turn_idle", agent_exited: "agent_exited" };
@@ -167,7 +167,16 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
   const s = c.get("session");
   const body = json<{ frames?: unknown; agentWorking?: unknown }>(c);
   if (!body || !Array.isArray(body.frames)) return fail(400, "invalid", "Expected {frames: [...]}");
-  const frames = body.frames as Frame[];
+  const r = await applyFrames(env, s, body.frames as Frame[], body.agentWorking);
+  if (r.deleted) return fail(403, "forbidden", "This worker was deleted");
+  return c.json({});
+});
+
+/**
+ * What a bridge's state frames do to its session (POST /v1/bridge/:id/state): machine inputs through dispatch, acks, preview, title,
+ * model menus. The route calls it for a box's bridge; a pi dork's brain (brain.ts) calls it directly, as its own bridge.
+ */
+export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provider?: Provider }, frames: Frame[], agentWorking?: unknown): Promise<{ deleted?: true }> {
   let changed = false;
   let consumedMessage = false;
   let preview: string | undefined;
@@ -233,7 +242,7 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
           .bind(s.id)
           .run();
       const r = await dispatch(env, s.id, { t: INPUTS[f.t] } as Input, patch);
-      if (!r) return fail(403, "forbidden", "This worker was deleted"); // dispatch publishes its own feed invalidation
+      if (!r) return { deleted: true }; // dispatch publishes its own feed invalidation
       // A nerd's worker reports each finished turn to it (src/runtime/crew.ts); its transcript is durable before this frame.
       if (f.t === "turn_idle") reportTurnLater(env, s.id);
     }
@@ -250,11 +259,11 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
   }
   // Older bridges send an empty heartbeat without agentWorking. Their authenticated heartbeat
   // plus the lifecycle's working state keeps an in-flight turn alive during rollout.
-  if (body.agentWorking === true || (body.agentWorking === undefined && !frames.length))
+  if (agentWorking === true || (agentWorking === undefined && !frames.length))
     await renewWorkingSandbox(env, s).catch(() => console.error("Boat active session renewal failed; retrying on the next heartbeat"));
   if (changed) await publish(env, s);
-  return c.json({});
-});
+  return {};
+}
 
 async function renewWorkingSandbox(env: RuntimeEnv, s: SessionRow & { box_provider?: Provider }) {
   const now = Date.now();

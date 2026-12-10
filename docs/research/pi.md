@@ -160,16 +160,23 @@ from Pi. Check Anthropic's own terms before relying on this.
    what the worker is doing, which the voice rules forbid. A second run sent two acks for one delegation ("Got it, I'll get a worker on
    the login redirect bug." with the call, then "On it. A worker is tracing…" after the tool round): the prompt should say the round
    after \`dork_create\` is \`(pass)\`. All three are prompt work, not harness work.
-2. **Plug the brain into crew** (a design, not built; it touches what the always-on rail work is changing):
-   - A dork stays a `runtime_sessions` row (mode `nerd`, location `cloud`) with a new engine, `pi`: no box, and its turns run in a
-     `DorkBrain` Durable Object named by the session id, bound in `apps/cloud`'s wrangler config.
-   - The owner's message goes to the object (`submit`, `whenBusy: "steer"` while it runs) instead of a box's bridge.
-   - `dork_create` calls `crewOp(env, nerdRow, {tool: "dork_create", args})` with Pi's call id as an idempotency key, so a rerun after a
-     crash finds the worker it already started (`create` needs to accept and store that key).
-   - `reportOne` hands a worker's report to the object (`submit` with entry kind `dorks.crew_report`, `onAbort: "keep"`) when the nerd's
-     engine is `pi`, instead of `notify` to a box.
-   - The object writes each finished assistant entry to the session's events as an `assistant_message`, so the thread renders it as it
-     renders a box's turn today (`splitMessage`, `SILENT_REPLY`).
+2. **Plug the brain into crew.** Built in `apps/cloud` behind `PI_BRAIN` (off unless set: `1` or `*` for every org, or a comma
+   list of org ids), in [`src/runtime/brain.ts`](../../apps/cloud/src/runtime/brain.ts):
+   - A pi dork is a `runtime_sessions` row with provider `pi`, mode `nerd`, no repository. `POST /dorks` takes `provider: "pi"`
+     when the flag is on; it needs the Claude token, not Boat.
+   - Its brain is the `DorkBrain` Durable Object named by the session id (binding `DORK_BRAIN`), and it is the session's bridge:
+     it reads the `commands` stream (`BridgeWriter`), hands each message or notify to Pi (`steer` for a message mid-run,
+     `followUp` for a notify), acks it, and writes each finished reply to `events` as an `assistant_message` and the turn's end as
+     `turn_complete`. The lifecycle hears `ready`, acks and `turn_idle` through `applyFrames`, the code the bridge's state
+     route runs, so the machine, the queue, the preview, quiet `(pass)` turns and crew reports work unchanged.
+   - Box jobs for a pi session start the brain instead of a sandbox (box id `pi:<session>`); pause is immediate; destroy forgets
+     the object. Every command sent to the session pokes the brain (`sendCommands`).
+   - `dork_create` starts a real worker through `crewOp`, once per Pi call id. A worker's report reaches the brain as the
+     coordinator's usual notify; with #779 the worker owns its PRs, so their events never reach the brain.
+   - `PI_BRAIN_MODEL`: an Anthropic model id (default `claude-haiku-5-5`) on the org's `CLAUDE_CODE_OAUTH_TOKEN`, or `scripted`.
+   - Checked end to end by `apps/cloud/scripts/pi-brain-e2e.mjs` (real Worker and s2, scripted model). It covers a first reply with
+     no box, a quiet `(pass)` turn, a delegation that starts one worker, the worker's report, and sleep then wake.
+   - Not yet: the web app's model and provider UI for `pi`, interrupting a run (Stop acks but does not abort Pi), and the box (step 3).
 3. **Reach the box when the brain needs one** (rare: workers do the work). The seam is built: an `ExecutionEnv` over a `BoxClient`, with a fake box in the
    spike; see [Three tiers of tools](#three-tiers-of-tools) for what the cloud wiring still needs (a wake step, and an `exec` op in the bridge).
 4. **A real eviction on Cloudflare.** Measured on 2026-12-10: `apps/pi-brain` deployed as its own Worker (`dorks-pi-brain`, not the
