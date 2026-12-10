@@ -71,6 +71,8 @@ export default function ThreadScreen() {
         />
       }
       composer={<ThreadComposer composer={composer} accent={dorkThread ? sentBubble(faceSeedOf(dork)) : undefined} />}
+      jump={composer.jump}
+      onKeyboard={(keyboard) => thread.current?.send({ kind: "keyboard", ...keyboard })}
     >
       {(insets) => <SessionThread ref={thread} id={id} composer={composer.link} insets={insets} />}
     </ChatPage>

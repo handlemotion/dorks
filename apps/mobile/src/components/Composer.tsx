@@ -19,8 +19,6 @@ import {
 import Plus from "lucide-react-native/icons/plus";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import { KeyboardController, useKeyboardState } from "react-native-keyboard-controller";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { SendButton } from "@/components/SendButton";
@@ -42,16 +40,13 @@ type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
 
 const INPUT_MAX = 160;
 const INPUT_PAD = 9;
-/** The native pill at its six lines (22pt each, with the field's and the pill's padding), less a little for rounding. */
-const NATIVE_MAX = 150;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
 
 /**
- * The message box of home and of a chat. While a turn runs, a tap sends now (steering it) and a long press offers to queue it. With
- * the keyboard up, a downward drag on the box puts it away: from anywhere on it while the text fits, from the row under the text once
- * the text scrolls (a drag in the text scrolls it then). A tap or a long press never moves far enough to count as a drag.
+ * The message box of home and of a chat. While a turn runs, a tap sends now (steering it) and a long press offers to queue it. A drag
+ * in the field scrolls its text; the keyboard goes when the thread is dragged down (ChatPage, the thread's own drag).
  */
 export function Composer({
   busy,
@@ -102,7 +97,6 @@ export function Composer({
   const uploading = images.some((i) => !i.id && !i.failed);
   const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
   const ready = (text.trim().length > 0 || uploaded.length > 0 || canSendEmpty) && !uploading && !sending && !disabled;
-  const dismiss = useDismissDrag();
   // The fallback field's height: React Native for web keeps a textarea's height, so it follows the draft's lines (one, up to INPUT_MAX).
   const fieldHeight = Math.min(INPUT_MAX, Math.max(44, text.split("\n").length * 22 + 2 * (INPUT_PAD + 2)));
 
@@ -170,33 +164,29 @@ export function Composer({
         <GlassMenu symbol="plus" icon={Plus} label="Add">
           <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
         </GlassMenu>
-        <GestureDetector gesture={dismiss.gesture}>
-          {Platform.OS === "ios" ? (
-            <View style={s.native} onLayout={dismiss.onNativeLayout(text)}>
-              {attachments}
-              <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} />
+        {Platform.OS === "ios" ? (
+          <View style={s.native}>
+            {attachments}
+            <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} />
+          </View>
+        ) : (
+          <GlassSurface style={s.composer}>
+            {attachments}
+            <View style={s.line}>
+              <TextInput
+                ref={input}
+                value={text}
+                onChangeText={setText}
+                placeholder={placeholder}
+                placeholderTextColor={c.muted}
+                accessibilityLabel="Message"
+                multiline
+                style={[s.input, s.webInput, { color: c.text }, Platform.OS === "web" && { height: fieldHeight }]}
+              />
+              <SendButton {...sendProps} />
             </View>
-          ) : (
-            <GlassSurface style={s.composer}>
-              {attachments}
-              <View style={s.line}>
-                <TextInput
-                  ref={input}
-                  value={text}
-                  onChangeText={setText}
-                  placeholder={placeholder}
-                  placeholderTextColor={c.muted}
-                  accessibilityLabel="Message"
-                  multiline
-                  onLayout={dismiss.onFieldLayout}
-                  onContentSizeChange={dismiss.onFieldContentSize}
-                  style={[s.input, s.webInput, { color: c.text }, Platform.OS === "web" && { height: fieldHeight }]}
-                />
-                <SendButton {...sendProps} />
-              </View>
-            </GlassSurface>
-          )}
-        </GestureDetector>
+          </GlassSurface>
+        )}
       </View>
     </View>
   );
@@ -270,38 +260,6 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
       ))}
     </View>
   );
-}
-
-/**
- * A downward drag on the box that puts the keyboard away, only while it is up. It starts past a 12pt drag down and gives up on a drag
- * up or sideways, so taps, long presses and text selection go to the field and buttons. Once the text is taller than the field, the
- * field scrolls it, and only the part of the box under the field starts the drag (on iOS, where the field is the whole box, none).
- */
-function useDismissDrag() {
-  const keyboard = useKeyboardState((state) => state.isVisible);
-  const [fieldBottom, setFieldBottom] = useState(0);
-  const [scrolls, setScrolls] = useState(false);
-  const gesture = usePanGesture({
-    enabled: keyboard,
-    runOnJS: true,
-    activeOffsetY: 12,
-    failOffsetY: -8,
-    failOffsetX: [-16, 16],
-    hitSlop: { top: scrolls ? -fieldBottom : 0 },
-    onActivate: () => void KeyboardController.dismiss(),
-  });
-  return {
-    gesture,
-    onFieldLayout: ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => setFieldBottom(layout.y + layout.height),
-    // SwiftUI's field doesn't report its content size: it scrolls once the pill stops growing (six lines) or the draft has more lines.
-    onNativeLayout:
-      (text: string) =>
-      ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => {
-        setFieldBottom(layout.height);
-        setScrolls(layout.height >= NATIVE_MAX || text.split("\n").length > 6);
-      },
-    onFieldContentSize: ({ nativeEvent: { contentSize } }: { nativeEvent: { contentSize: { height: number } } }) => setScrolls(contentSize.height > INPUT_MAX - 2 * INPUT_PAD),
-  };
 }
 
 const s = StyleSheet.create({

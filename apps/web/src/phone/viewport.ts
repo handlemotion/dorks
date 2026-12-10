@@ -24,3 +24,74 @@ export function pinDocument() {
   window.addEventListener('scroll', pin)
   pin()
 }
+
+/**
+ * The keyboard, as the app tells it once per change (the web view is never resized, so nothing here runs per keyboard frame on the
+ * app's side). With the app's own field focused, the transcripts' bottom room grows by `lift` (the composer rides that much higher)
+ * over the keyboard's duration and curve; a transcript that was at its end stays pinned to it, so its last message rises with the
+ * composer, and one being read further up never moves. With a field in the thread focused (a side chat's, a search), the whole
+ * thread ends above the keyboard instead.
+ */
+export function setKeyboard({ height, lift, duration }: { height: number; lift: number; duration: number }) {
+  const web = height > 0 && editable(document.activeElement)
+  document.documentElement.style.setProperty('--phone-web-keyboard', `${web ? height : 0}px`)
+  animateLift(web ? 0 : lift, duration)
+}
+
+let lift = 0
+let frame = 0
+
+/** Transcripts and the reply and queue chips: what makes room for the composer. */
+const ROOMY = '[data-slot="message-scroller-content"], [data-phone-composer]'
+function animateLift(to: number, duration: number) {
+  cancelAnimationFrame(frame)
+  const from = lift
+  if (from === to) return
+  const root = document.documentElement.style
+  // At its end as the scroller itself sees it (it marks a viewport that can still scroll toward its end), and how far that end sits
+  // from the bottom of the scroll range, kept as the room changes.
+  const pinned = [...document.querySelectorAll<HTMLElement>('[data-slot="message-scroller-viewport"]')]
+    .filter((v) => v.getClientRects().length > 0 && !(v.getAttribute('data-scrollable') ?? '').split(' ').includes('end'))
+    .map((v) => ({ v, gap: v.scrollHeight - v.scrollTop - v.clientHeight }))
+  const roomy = [...document.querySelectorAll<HTMLElement>(ROOMY)]
+  const start = performance.now()
+  // Each frame sets the room on the few elements that use it (`--phone-lift-now` does not inherit, so the rest of the document keeps its
+  // styles), then pins the transcripts that were at their end. The last frame moves the value to the root, for transcripts drawn later.
+  const step = (now: number) => {
+    const t = duration > 0 ? Math.min(1, (now - start) / duration) : 1
+    lift = from + (to - from) * keyboardCurve(t)
+    if (t < 1) for (const el of roomy) el.style.setProperty('--phone-lift-now', `${lift}px`)
+    else {
+      root.setProperty('--phone-lift', `${to}px`)
+      for (const el of roomy) el.style.removeProperty('--phone-lift-now')
+    }
+    for (const { v, gap } of pinned) v.scrollTop = v.scrollHeight - v.clientHeight - gap
+    if (t < 1) frame = requestAnimationFrame(step)
+  }
+  frame = requestAnimationFrame(step)
+}
+
+/** UIKit's keyboard curve, close enough: a quick start that settles softly. */
+const keyboardCurve = bezier(0.38, 0.7, 0.125, 1)
+
+function bezier(x1: number, y1: number, x2: number, y2: number) {
+  const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t ** 2 * (1 - t) + t ** 3
+  return (x: number) => {
+    if (x <= 0 || x >= 1) return Math.min(1, Math.max(0, x))
+    let lo = 0
+    let hi = 1
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2
+      if (at(x1, x2, mid) < x) lo = mid
+      else hi = mid
+    }
+    return at(y1, y2, (lo + hi) / 2)
+  }
+}
+
+function editable(el: Element | null): boolean {
+  if (!el || el === document.body) return false
+  if (el instanceof HTMLTextAreaElement) return true
+  if (el instanceof HTMLInputElement) return !['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type)
+  return el instanceof HTMLElement && el.isContentEditable
+}

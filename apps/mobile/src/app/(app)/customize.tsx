@@ -7,6 +7,7 @@ import CircleCheck from "lucide-react-native/icons/circle-check";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Button as ActionButton } from "@/components/Button";
 import { HostedIcon, Icon } from "@/components/Icon";
 import { errorText } from "@/lib/format";
 import { radius, type as size, useColors } from "@/lib/theme";
@@ -138,9 +139,13 @@ function InstallSkills() {
           onSubmitEditing={() => source.trim() && void find()}
           style={[s.input, { color: c.text, backgroundColor: c.fill }]}
         />
-        <Pressable disabled={!source.trim() || busy} onPress={() => void (found ? install() : find())} style={[s.button, { backgroundColor: c.text, opacity: !source.trim() || busy ? 0.4 : 1 }]}>
-          <Text style={[s.buttonText, { color: c.background }]}>{found ? `Install${picked.length ? ` ${picked.length}` : ""}` : "Find"}</Text>
-        </Pressable>
+        <ActionButton
+          size="sm"
+          style={s.find}
+          label={found ? `Install${picked.length ? ` ${picked.length}` : ""}` : "Find"}
+          disabled={!source.trim() || busy}
+          onPress={() => void (found ? install() : find())}
+        />
       </View>
       {busy && <ActivityIndicator color={c.muted} />}
       {error && <Text style={[s.detail, { color: c.danger }]}>{error}</Text>}
@@ -207,7 +212,6 @@ const s = StyleSheet.create({
   install: { gap: 10, paddingTop: 12 },
   inputRow: { flexDirection: "row", gap: 8 },
   input: { flex: 1, height: 40, borderRadius: radius.control, paddingHorizontal: 12, fontSize: size.ui },
-  button: { height: 40, borderRadius: radius.control, paddingHorizontal: 14, justifyContent: "center" },
-  buttonText: { fontSize: size.ui, fontWeight: "500" },
+  find: { width: 96, alignSelf: "center" },
   candidate: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
 });

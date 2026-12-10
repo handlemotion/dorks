@@ -135,7 +135,11 @@ background for `splash.png` and `splash-dark.png`.
   Verification, files and pull request panels use the desktop controls. Home and a chat share one native composer
   (`Composer.tsx`), so both ride the keyboard the same way: + (Photos) and the model pill (with the thinking level; a sheet for both)
   on the left, Send on the right; while a turn runs, Send steers it, a long press queues the message, and Stop shows when the field is
-  empty. A downward drag on the composer, or down the chat's transcript, puts the keyboard away. In a chat the box is native but the
+  empty. The keyboard never resizes the thread: the composer rides it by a transform on the UI thread (`KeyboardStickyView` in
+  `ChatPage.tsx`), and the thread is told the keyboard's height once as it starts to move (`keyboard` in the thread protocol), so
+  its transcripts ease their bottom room over the keyboard's duration and stay pinned to their end only when they were at it
+  (`apps/web/src/phone/viewport.ts`). A drag down the chat's transcript puts the keyboard away. More than a screen from the end, a
+  native glass scroll-to-latest button floats over the composer (`scroll` and `scrollToEnd`, `apps/web/src/phone/jump.tsx`). In a chat the box is native but the
   worker logic stays in the thread (`SessionChat`: replies, `/btw`, the queue, steering, model switching): the thread tells the app
   what the box offers, the draft is kept equal both ways (Chat details' "Ask for…" lands in the native field), and the queued messages
   and the reply being written stay at the bottom of the thread (`apps/web/src/phone/composer.tsx`, `ThreadComposer.tsx`). Dictation is
@@ -146,9 +150,12 @@ background for `splash.png` and `splash-dark.png`.
 - **Pull requests**: a native tab shows the title, branches, checks, changed files with stats, and **Slide to merge** (the repository’s
   preferred merge method, or **Merge stack** for a stacked PR). The action is pinned to the head SHA shown.
 - **Customize**: skills (install from a source, update, remove), MCP servers and connected apps (read only for v1).
-- **Settings**: the current organization, invitations and sign out.
-- **Native first**: menus, context menus and haptics are native components (`@expo/ui`,
-  `expo-glass-effect`, `expo-symbols`); Open workers use the same WebView UI as desktop.
+- **Settings**: SwiftUI's grouped form: the current organization, invitations and sign out.
+- **Native first**: buttons, menus, context menus, the settings form and haptics are native components (`@expo/ui`,
+  `expo-glass-effect`, `expo-symbols`; `Button.tsx` is SwiftUI's glass button on iOS), and Sign in with Apple is Apple's own button.
+  Still React Native, each for a reason: Google, GitHub and email sign-in (brand marks a SwiftUI button cannot draw), text-only
+  buttons (an @expo/ui Host sized to its content can overflow, expo/expo#54680), the six-box code field, the image viewer's gestures,
+  and rows that draw a dork's animated face. Open workers use the same WebView UI as desktop.
 
 ### Updates and releases
 

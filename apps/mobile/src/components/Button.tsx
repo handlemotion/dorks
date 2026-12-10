@@ -1,5 +1,9 @@
+import { Button as SwiftButton, HStack, Host, Image, ProgressView, Text as SwiftText } from "@expo/ui/swift-ui";
+import { buttonStyle, controlSize, disabled as disabledModifier, frame, tint } from "@expo/ui/swift-ui/modifiers";
+import type { SFSymbol } from "expo-symbols";
 import { useEffect, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
+import { LIQUID } from "@/components/Glass";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { fonts, useColors, useIsDark } from "@/lib/theme";
 
@@ -10,8 +14,10 @@ export interface ButtonProps extends Omit<PressableProps, "children"> {
   /** `primary` filled brand, `outline` bordered on the canvas, `quiet` text only (a secondary action in place), `apple` Sign in with Apple's black fill (white in dark). */
   intent?: "primary" | "outline" | "quiet" | "apple";
   size?: "sm" | "md" | "lg";
-  /** A glyph before the label, drawn at `size` in `color`. */
+  /** A glyph before the label, drawn at `size` in `color`. On iOS a button with one (a brand's mark) stays this React Native button. */
   icon?: (glyph: { size: number; color: string }) => ReactNode;
+  /** An SF Symbol before the label, for the native button on iOS. */
+  systemImage?: SFSymbol;
   /** The action is running: dimmed like a disabled button, a spinner in place of the glyph. */
   isPending?: boolean;
 }
@@ -32,8 +38,23 @@ function look(intent: NonNullable<ButtonProps["intent"]>, c: ReturnType<typeof u
 }
 
 /** A labelled action (Wok's iOS button): the label centred, a glyph or the pending spinner at the leading edge. Squeezes to 0.97 while pressed. */
-export function Button({ label, intent = "primary", size = "md", isPending, disabled, icon, style, ...props }: ButtonProps) {
+export function Button({ label, intent = "primary", size = "md", isPending, disabled, icon, systemImage, style, ...props }: ButtonProps) {
   const c = useColors();
+  // On iOS a filled or bordered button is SwiftUI's. A quiet one (a text link in place) stays this one: SwiftUI's borderless button
+  // looks the same, and a Host sized to its content can run past its parent in @expo/ui 58.1 (expo/expo#54680).
+  if (Platform.OS === "ios" && !icon && (intent === "primary" || intent === "outline"))
+    return (
+      <NativeButton
+        label={label}
+        intent={intent}
+        size={size}
+        isPending={isPending}
+        disabled={!!disabled}
+        systemImage={systemImage}
+        onPress={() => props.onPress?.(undefined as never)}
+        style={typeof style === "function" ? undefined : style}
+      />
+    );
   const dark = useIsDark();
   const { ink, fill } = look(intent, c, dark);
   const glyph = size === "sm" ? GLYPH.sm : GLYPH.field;
@@ -57,6 +78,52 @@ export function Button({ label, intent = "primary", size = "md", isPending, disa
   );
 }
 
+/**
+ * SwiftUI's own button (iOS): Liquid Glass on iOS 26 (`glassProminent` for the primary action, `glass` for the others), bordered
+ * before it. It spans its container, as the React Native one does (its width comes from layout; only its height from its content);
+ * a pending one shows the system spinner before its label and takes no taps.
+ */
+function NativeButton({
+  label,
+  intent,
+  size,
+  isPending,
+  disabled,
+  systemImage,
+  onPress,
+  style,
+}: {
+  label: string;
+  intent: "primary" | "outline";
+  size: "sm" | "md" | "lg";
+  isPending?: boolean;
+  disabled: boolean;
+  systemImage?: SFSymbol;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const c = useColors();
+  const look = intent === "primary" ? (LIQUID ? "glassProminent" : "borderedProminent") : LIQUID ? "glass" : "bordered";
+  return (
+    <Host matchContents={{ vertical: true }} style={[styles.wide, style]}>
+      <SwiftButton
+        onPress={onPress}
+        modifiers={[
+          buttonStyle(look),
+          controlSize(size === "lg" ? "large" : size === "sm" ? "small" : "regular"),
+          tint(intent === "primary" ? c.primaryButton : c.text),
+          disabledModifier(disabled || !!isPending),
+        ]}
+      >
+        <HStack spacing={8} modifiers={[frame({ maxWidth: 10000 })]}>
+          {isPending ? <ProgressView /> : systemImage ? <Image systemName={systemImage} /> : null}
+          <SwiftText>{label}</SwiftText>
+        </HStack>
+      </SwiftButton>
+    </Host>
+  );
+}
+
 /** A ring that turns, for a pending button; still when Reduce Motion is on. */
 export function Spinner({ size = 18, color }: { size?: number; color: string }) {
   const still = useReducedMotion();
@@ -75,6 +142,7 @@ export function Spinner({ size = 18, color }: { size?: number; color: string }) 
 }
 
 const styles = StyleSheet.create({
+  wide: { alignSelf: "stretch" },
   base: { borderRadius: 999, alignItems: "center", justifyContent: "center" },
   sm: { minHeight: 34, paddingHorizontal: 14 },
   md: { minHeight: 44, paddingHorizontal: 18 },

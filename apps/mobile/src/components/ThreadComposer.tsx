@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Keyboard, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { Composer, type ComposerParts } from "@/components/Composer";
 import type { SessionThreadHandle } from "@/components/SessionThread";
 import type { ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 
-export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" }>;
+export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" | "scroll" }>;
 
 /** What SessionThread passes on: the thread's composer messages, and `reset` when the thread reloads (what was in flight is lost). */
 export type ThreadComposerLink = { receive: (message: ThreadComposerRequest) => void; reset: () => void };
@@ -19,6 +20,8 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
   const [state, setState] = useState<ThreadComposerState | null>(null);
   const [text, setShownText] = useState("");
   const [focusKey, setFocusKey] = useState<number>();
+  // The chat's transcript is far from its end: the scroll-to-end button shows (ChatPage's `jump`).
+  const [away, setAway] = useState(false);
   const live = useRef({ text: "", connected: false });
   const sends = useRef(new Map<number, (ok: boolean) => void>());
   const sequence = useRef(0);
@@ -56,11 +59,15 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
           case "focusComposer":
             setFocusKey(Date.now());
             break;
+          case "scroll":
+            if (message.session === id) setAway(message.away);
+            break;
         }
       },
       reset: () => {
         live.current.connected = false;
         setState(null);
+        setAway(false);
         for (const settle of sends.current.values()) settle(false);
         sends.current.clear();
       },
@@ -79,7 +86,9 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
       emit({ kind: "send", id: sendId, text: parts.text, images: parts.images, queue });
     });
 
-  return { link, state, text, setText, focusKey, send, emit };
+  // Shown while the chat's tab is the open one (Chat details' other tabs hide the composer, and this with it).
+  const jump = { shown: away && !!state?.visible, onPress: () => emit({ kind: "scrollToEnd", session: id }) };
+  return { link, state, text, setText, focusKey, send, emit, jump };
 }
 
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */
@@ -87,7 +96,7 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
   const { state, text, setText, focusKey, send, emit } = composer;
   const hidden = !!state && !state.visible;
   useEffect(() => {
-    if (hidden) Keyboard.dismiss();
+    if (hidden) void KeyboardController.dismiss();
   }, [hidden]);
   return (
     <View style={hidden ? s.hidden : undefined}>

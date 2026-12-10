@@ -6,7 +6,8 @@ import { phoneTransport } from './transport'
 import { receiveComposer } from './composer'
 import { receiveImages } from './images'
 import { receiveNewTab } from './newTab'
-import { pinDocument, setInsets } from './viewport'
+import { receiveScrollToEnd } from './jump'
+import { pinDocument, setInsets, setKeyboard } from './viewport'
 import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
 
 export function connectPhone(config: ThreadConfig) {
@@ -63,6 +64,12 @@ export function connectPhone(config: ThreadConfig) {
         break
       case 'insets':
         setInsets(message.value)
+        break
+      case 'keyboard':
+        setKeyboard(message)
+        break
+      case 'scrollToEnd':
+        receiveScrollToEnd(message.session)
         break
       case 'newTab':
         receiveNewTab()

@@ -485,12 +485,19 @@
   --details-text: 16px;
 }
 
+/* The keyboard's room under a phone transcript, while it moves (phone/viewport.ts): set on the few elements that use it, and not inherited,
+   so a frame of the keyboard's motion restyles those elements only. Between moves the root's --phone-lift holds it. */
+@property --phone-lift-now {
+  syntax: '*';
+  inherits: false;
+}
+
 /* Phone chrome: the app's bar and composer float over the thread (phone/viewport.ts sets the insets). The transcript scrolls under both and
    rests clear of them. A worker's tab row (Chat details) starts under the bar instead, and its transcript only clears the composer. The
    reply and queue chips sit just above the composer, and while they show the transcript ends above them. */
 [data-phone-thread] [data-slot='message-scroller-content'] {
   padding-top: calc(var(--phone-top, 0px) + 12px);
-  padding-bottom: calc(var(--phone-bottom, 0px) + 24px);
+  padding-bottom: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)) + 24px);
 }
 [data-phone-thread] [data-slot='message-scroller-viewport'] {
   scroll-padding-top: var(--phone-top, 0px);
@@ -502,13 +509,17 @@
   padding-top: 24px;
 }
 [data-phone-thread] [data-phone-composer]:not(:empty) {
-  margin-bottom: var(--phone-bottom, 0px);
+  margin-bottom: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)));
 }
 [data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-slot='message-scroller-content'] {
   padding-bottom: 24px;
 }
 [data-phone-thread] [data-slot='message-scroller-button'][data-direction='end'] {
   bottom: calc(var(--phone-bottom, 0px) + 1rem);
+}
+/* The chat's own transcript has the app's native scroll-to-end button (phone/jump.tsx); Chat details' transcripts keep this one. */
+[data-phone-thread] [data-native-jump] [data-slot='message-scroller-button'][data-direction='end'] {
+  display: none;
 }
 [data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-slot='message-scroller-button'][data-direction='end'] {
   bottom: 1rem;
@@ -518,6 +529,8 @@
 html[data-phone-thread] {
   position: fixed;
   inset: 0;
+  /* A field in the thread has the keyboard: the thread ends above it (phone/viewport.ts). */
+  bottom: var(--phone-web-keyboard, 0px);
   overflow: hidden;
 }
 html[data-phone-thread] body,
