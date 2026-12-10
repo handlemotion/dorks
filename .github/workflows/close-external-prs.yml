@@ -1,26 +1,35 @@
 name: "Repo: close external PRs"
 
-# The project does not take outside pull requests (CONTRIBUTING.md). This runs on the base repo's workflow definition and never
-# checks out or runs code from the pull request, so it is safe with pull_request_target.
+# The project does not take outside pull requests (CONTRIBUTING.md): this closes them with a note.
+# It runs on a schedule, not on `pull_request_target`: since December 2, 2026 GitHub blocks that trigger on public repositories
+# unless an Actions policy allows it, and every run failed at startup. A scheduled run uses main's workflow and a write token,
+# and never checks out or runs code from a pull request.
 # A pull request whose branch lives in this repository is not external: only someone with write access can push one. That covers
-# the dorks-agents GitHub app, whose pull requests GitHub reports with author_association NONE.
+# the dorks-agents GitHub app, whose pull requests GitHub reports with author_association NONE. A pull request whose fork was
+# deleted has no head repository and counts as external.
 on:
-  pull_request_target:
-    types: [opened, reopened]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
 
 permissions:
   pull-requests: write
 
 jobs:
   close:
-    if: ${{ github.event.pull_request.head.repo.full_name != github.repository && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - name: Comment and close
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          gh pr close "$PR" -R "$REPO" --comment "Thanks for the interest. This project does not accept outside pull requests (see CONTRIBUTING.md). Issues are welcome, and you are free to fork under the Apache-2.0 license."
+          gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --jq '
+            .[] | .author_association as $a
+            | select((.head.repo.full_name // "") != env.REPO and (["OWNER", "MEMBER", "COLLABORATOR"] | index($a) | not))
+            | .number' |
+          while read -r pr; do
+            echo "Closing #$pr"
+            gh pr close "$pr" -R "$REPO" --comment "Thanks for the interest. This project does not accept outside pull requests (see CONTRIBUTING.md). Issues are welcome, and you are free to fork under the Apache-2.0 license."
+          done
