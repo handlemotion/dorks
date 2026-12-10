@@ -135,6 +135,9 @@ not always.
 
 ## Claude subscriptions
 
+*Superseded (December 2026): a dork's brain now uses its member's own model credential, never a Claude plan token. See
+[model-credentials.md](../model-credentials.md) and [dork-architecture-2026.md](dork-architecture-2026.md).*
+
 Since 2026-06-15, Claude Pro and Max use from third-party harnesses (and `claude -p` and the Agent SDK) draws from a monthly Agent SDK credit, then
 extra usage at API rates ([VentureBeat](https://venturebeat.com/ai/anthropic-reinstates-openclaw-and-third-party-agent-usage-on-claude-subscriptions-with-a-catch/),
 Pi's provider docs). A brain on Pi with a person's Claude subscription is billed like any other programmatic use; ChatGPT plans are officially supported

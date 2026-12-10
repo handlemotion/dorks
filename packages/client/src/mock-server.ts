@@ -1205,8 +1205,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   /** Why a new session cannot start yet, or null when it can. */
   const cannotCreate = (provider: Dork["provider"]): string | null => {
     if (provider === "devin" && !settings.devinReady) return "Connect Devin in Settings › Connections.";
-    // A pi dork has no box: only the Claude subscription (apps/cloud api.ts).
-    if (provider === "pi") return settings.claudeToken ? null : "Add a Claude token first.";
+    // A pi dork has no box and needs no sign-in up front: it asks its owner for a model credential in chat (apps/cloud modelCredentials.ts).
+    if (provider === "pi") return null;
     if (!settings.boatKey || !settings.baseSnapshotId || !settings.github.configured) return "Finish setup (Boat, base snapshot, GitHub) before creating a worker.";
     if (provider === "claude" && !settings.claudeToken) return "Add a Claude token first.";
     if (provider === "antigravity" && !settings.antigravityReady) return "Connect Antigravity first: sign in with Google in Settings.";

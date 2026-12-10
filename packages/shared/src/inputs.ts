@@ -30,6 +30,17 @@ export const inputField = z.object({
 });
 export type InputField = z.infer<typeof inputField>;
 
+/** A sign-in button on a platform's input card that answers it another way (an OAuth sign-in in a new tab). https only. */
+export const inputLink = z.object({
+  label: z.string().min(1).max(40),
+  url: z
+    .string()
+    .max(2000)
+    .url()
+    .refine((u) => u.startsWith("https://"), "url must be https"),
+});
+export type InputLink = z.infer<typeof inputLink>;
+
 /** `{{secret:NAME}}` anywhere in a tool's input. */
 export const SECRET_REF = /\{\{secret:([A-Za-z][A-Za-z0-9_]{0,63})\}\}/g;
 export const secretRef = (name: string) => `{{secret:${name}}}`;

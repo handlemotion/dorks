@@ -9,7 +9,7 @@
 // or expires (a note command the Worker sends, src/runtime/chatCards.ts, so the chat shows it before the agent's next wait). A
 // wait returns the input_response as `event` only when that note could not be sent (noted_at null), so it is written once.
 // A request's expiry is a timer (input_expiry:<id>, the minute cron), and is also checked on every read.
-import { inputField, inputSaveChoice, MAX_INPUT_FIELDS, MAX_INPUT_VALUE, secretRef, vaultFromInput, type InputField } from "@dorks/shared";
+import { inputField, inputSaveChoice, MAX_INPUT_FIELDS, MAX_INPUT_VALUE, MODEL_CREDENTIAL_CUSTODY, secretRef, vaultFromInput, type InputField, type InputLink } from "@dorks/shared";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { can, workspaceRole } from "../teams";
 import type { RuntimeEnv } from "./env";
@@ -18,6 +18,7 @@ import { openForOrg, sealForOrg } from "./secrets";
 import { custodyAnswered } from "../prodlike/setup";
 import { sessionCard } from "./chatCards";
 import { saveInputToVault } from "./vault";
+import { modelCredentialAnswered } from "./modelCredentials";
 
 export const REQUEST_TTL_MS = 30 * 60_000;
 export const MAX_WAIT_MS = 8_000;
@@ -146,7 +147,13 @@ export type InputResult = { requestId: string; status: Status; names?: string[];
  * same people answer it, but its values are never written to runtime_input_values, so the bridge's `values` action, and the agent,
  * can never have them. answerInput hands them to their owner (custodyAnswered) instead.
  */
-export async function requestPlatformInput(env: RuntimeEnv, s: SessionRow, custody: string, args: { title: string; description?: string; fields: unknown }, ref: string | null = null) {
+export async function requestPlatformInput(
+  env: RuntimeEnv,
+  s: SessionRow,
+  custody: string,
+  args: { title: string; description?: string; fields: unknown; link?: InputLink },
+  ref: string | null = null,
+) {
   const fields = parseFields(args.fields);
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -158,7 +165,32 @@ export async function requestPlatformInput(env: RuntimeEnv, s: SessionRow, custo
     .run();
   await armExpiry(env, s.id, id, now + 24 * 3600_000);
   await publish(env, { org_id: s.org_id, session_id: s.id });
-  return { requestId: id, event: { type: "input_request", requestId: id, title: args.title, ...(args.description ? { description: args.description } : {}), fields } };
+  return {
+    requestId: id,
+    event: {
+      type: "input_request",
+      requestId: id,
+      title: args.title,
+      ...(args.description ? { description: args.description } : {}),
+      fields,
+      ...(args.link ? { link: args.link } : {}),
+      platform: true,
+    },
+  };
+}
+
+/** A platform-custody request answered outside its form (the model connect card's OpenRouter sign-in): provided, and the card says so. */
+export async function settlePlatformInput(env: RuntimeEnv, requestId: string, by: string) {
+  const r = await row(env, requestId);
+  if (!r?.custody || r.status !== "pending") return false;
+  const now = Date.now();
+  const { meta } = await env.DB.prepare("update runtime_input_requests set status = 'provided', decided_at = ?, decided_by = ?, noted_at = ? where id = ? and status = 'pending'")
+    .bind(now, by, now, requestId)
+    .run();
+  if (!meta.changes) return false;
+  await noteOutcome(env, r, "provided", []);
+  await publish(env, r);
+  return true;
 }
 
 // ---------------------------------------------------------------- the bridge (rpc input)
@@ -285,7 +317,8 @@ export async function answerInput(env: RuntimeEnv, s: SessionRow, requestId: str
       .run();
     if (meta.changes !== 1) throw new InputError("conflict", "This request was already answered or expired.");
     try {
-      await custodyAnswered(env, s.org_id, r.custody, values, userId, r.custody_ref ?? null, s.id);
+      if (r.custody === MODEL_CREDENTIAL_CUSTODY) await modelCredentialAnswered(env, s, values, userId);
+      else await custodyAnswered(env, s.org_id, r.custody, values, userId, r.custody_ref ?? null, s.id);
     } catch (e) {
       // Not taken (a malformed URL, the plan): the form stays open for another try.
       await env.DB.prepare("update runtime_input_requests set status = 'pending', decided_at = null, decided_by = null, noted_at = null where id = ?").bind(requestId).run();

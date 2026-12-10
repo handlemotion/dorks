@@ -5,6 +5,7 @@
 // one command, which the bridge dedupes. A sleeping session's bridge writes it when it next connects.
 import { realtimeFromEnv } from "../realtime/index.ts";
 import type { RuntimeEnv } from "./env";
+import { brainOf } from "./brainRef";
 import { getSession } from "./lifecycle";
 
 const hex = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -17,6 +18,8 @@ export async function sessionCard(env: RuntimeEnv, sessionId: string, events: ob
     if (!rt || !s || s.deleting) return false;
     const cid = `note-${(await hex(`${sessionId}|${key}`)).slice(0, 40)}`;
     await rt.sendCommand(s.org_id, s.id, { cid, body: JSON.stringify({ t: "note", events }), by: "worker" });
+    // A pi dork has no bridge listening: its brain reads commands when poked (brain.ts note).
+    if (s.provider === "pi") await brainOf(env, s.id).poke(s.id);
     return true;
   } catch (e) {
     console.error("cards: could not send a card", e instanceof Error ? e.message : e);

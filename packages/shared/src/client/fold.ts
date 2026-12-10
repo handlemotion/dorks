@@ -1,6 +1,6 @@
 import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
-import type { InputField } from "../inputs.ts";
+import type { InputField, InputLink } from "../inputs.ts";
 import type { VaultAction, VaultRequestItem } from "../vault.ts";
 import { parseQuestionReply, QUESTION_TOOL, questionTranscript, type Question, type QuestionResponse } from "../questions.ts";
 import type { ShipView } from "../ship.ts";
@@ -136,6 +136,10 @@ export type Block =
       title: string;
       description?: string;
       fields: InputField[];
+      /** A sign-in that answers it instead of the fields. */
+      link?: InputLink;
+      /** Dorks keeps the values (platform custody): no vault save, and the agent never gets them. */
+      platform?: boolean;
       status: "pending" | "provided" | "dismissed" | "expired";
       /** The fields the owner filled in. */
       names?: string[];
@@ -425,7 +429,18 @@ const HANDLERS: Handlers = {
     v.blocks[i] = { ...b, status: e.ok ? "done" : "failed", exitCode: e.exitCode, preview: e.preview, truncated: e.truncated };
   },
   input_request(v, e) {
-    v.blocks.push({ kind: "input", id: `i${e.seq}`, requestId: e.requestId, title: e.title, description: e.description, fields: e.fields, status: "pending", at: e.ts });
+    v.blocks.push({
+      kind: "input",
+      id: `i${e.seq}`,
+      requestId: e.requestId,
+      title: e.title,
+      description: e.description,
+      fields: e.fields,
+      ...(e.link ? { link: e.link } : {}),
+      ...(e.platform ? { platform: true } : {}),
+      status: "pending",
+      at: e.ts,
+    });
   },
   input_response(v, e) {
     const i = findLast(v.blocks, (b) => b.kind === "input" && b.requestId === e.requestId);
