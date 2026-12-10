@@ -55,6 +55,7 @@ describe("dorkTells", () => {
   });
   it("finds a not-X-but-Y contrast in either form", () => {
     expect(tells("It's not just a fix, but a rewrite.")).toEqual(["a not-X-but-Y contrast"]);
+    expect(tells("The flow isn't only faster but safer.")).toEqual(["a not-X-but-Y contrast"]);
     expect(tells("It\u2019s not a bug, it\u2019s the cache.")).toEqual(["a not-X-but-Y contrast"]);
     expect(tells("It's not merged yet. CI is pending.")).toEqual([]);
   });
@@ -62,6 +63,7 @@ describe("dorkTells", () => {
     expect(tells("Here's the thing: the cookie is set too late.")).toEqual(["a staged opener"]);
     expect(tells("Short answer: no.")).toEqual(["a staged opener"]);
     expect(tells("Fixed the cookie order. That's the real win.")).toEqual(["a one-line closer"]);
+    expect(dorkTells("Fixed it. That's the real win.")[0]?.saw).toBe("That's the real win.");
     expect(tells("That's the point of the PR, so merge it after review.")).toEqual([]);
   });
   it("finds two forced triads, not one real list of three", () => {

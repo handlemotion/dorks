@@ -50,7 +50,7 @@ const TELLS: { name: string; say: string; find: RegExp; min?: number }[] = [
   {
     name: "a not-X-but-Y contrast",
     say: 'a not-X-but-Y contrast ("not just fast, but reliable", "it\'s not a bug, it\'s a feature"): say what it is',
-    find: /\bnot (?:just|only|merely|simply)\b[^.!?\n]{1,80}?,? but\b|\b(?:it|this|that)(?:'s not| is not| isn't) [^.!?\n,;]{1,50}[,;] (?:it|this|that)(?:'s| is)\b/i,
+    find: /(?:\bnot|n't) (?:just|only|merely|simply)\b[^.!?\n]{1,80}?,? but\b|\b(?:it|this|that)(?:'s not| is not| isn't) [^.!?\n,;]{1,50}[,;] (?:it|this|that)(?:'s| is)\b/i,
   },
   {
     name: "a staged opener",
@@ -111,7 +111,20 @@ export function dorkTells(text: string): { tell: string; saw: string }[] {
   return TELLS.flatMap((t) => {
     const hits = t.find.global ? [...p.matchAll(t.find)] : [t.find.exec(p)].filter((m) => m !== null);
     if (hits.length < (t.min ?? 1)) return [];
-    return [{ tell: t.name, saw: hits.map((m) => m[0].trim().replace(/\s+/g, " ").slice(0, 60)).join(" … ") }];
+    return [
+      {
+        tell: t.name,
+        saw: hits
+          .map((m) =>
+            m[0]
+              .replace(/^[\s.!?]+/, "")
+              .trim()
+              .replace(/\s+/g, " ")
+              .slice(0, 60),
+          )
+          .join(" … "),
+      },
+    ];
   });
 }
 
