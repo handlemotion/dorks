@@ -84,7 +84,13 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
                   {faceSeed && <DorkFace state="awake" seed={faceSeed} size={72} />}
                 </span>
                 <Tip label="Another face">
-                  <Button type="button" variant="outline" size="icon-sm" aria-label="Another face" onClick={() => setFaceSeed((cur) => pickFaceSeed(dorks ?? [], cur === undefined ? undefined : facePalette(cur)))}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Another face"
+                    onClick={() => setFaceSeed((cur) => pickFaceSeed(dorks ?? [], cur === undefined ? undefined : facePalette(cur)))}
+                  >
                     <DicesIcon />
                   </Button>
                 </Tip>

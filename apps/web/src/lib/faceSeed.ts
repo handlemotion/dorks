@@ -11,7 +11,7 @@ export const newFaceSeed = () => crypto.randomUUID().slice(0, 8)
  * often repeat) come out in different colours. `avoid` (the colour on show) is skipped when another colour is as free. Ties are random.
  */
 export function pickFaceSeed(existing: { id: string; faceSeed?: string }[], avoid?: number, make: () => string = newFaceSeed) {
-  const used = new Array<number>(FACE_PALETTES).fill(0)
+  const used = Array.from({ length: FACE_PALETTES }, () => 0)
   for (const d of existing) used[facePalette(faceSeedOf(d))]!++
   const least = Math.min(...used.filter((_, i) => i !== avoid || FACE_PALETTES === 1))
   for (let tries = 0; tries < 500; tries++) {
