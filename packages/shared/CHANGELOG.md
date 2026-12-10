@@ -1,5 +1,33 @@
 # @dorks/shared
 
+## 0.7.0
+
+### Minor Changes
+
+- [#820](https://github.com/handlemotion/dorks/pull/820) [`d975fec`](https://github.com/handlemotion/dorks/commit/d975fec6ec3a812a2459ee06b044ac6e6cc05417) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks now think with your own model. A new dork asks you to connect one in its chat: paste an Anthropic, xAI or Gemini API key, or sign in with OpenRouter. It's billed to your own account, and the dork never sees the key. Anything you sent before connecting is answered once you do.
+
+- [#819](https://github.com/handlemotion/dorks/pull/819) [`1325007`](https://github.com/handlemotion/dorks/commit/1325007184af6f3aef8853997eeda51b82ef837e) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork sets itself up from chat: ask it to change its name, face, colour, model or effort, keep standing instructions, install a skill or connect an MCP server, and it does it. Model changes, skills and MCP servers ask first on a card with Allow once, Always allow and Deny. Every change shows under Setup in the dork's Details.
+
+- [#833](https://github.com/handlemotion/dorks/pull/833) [`8e5ab32`](https://github.com/handlemotion/dorks/commit/8e5ab3265f1ebaa2d9b1ed196dfc057f0b54b48f) Thanks [@handlemotion](https://github.com/handlemotion)! - Your dork checks PR state with GitHub before telling you about it: open, merged, conflicting and CI come from a live read, never from a worker's old report.
+
+- [#816](https://github.com/handlemotion/dorks/pull/816) [`7ee04ad`](https://github.com/handlemotion/dorks/commit/7ee04ad11e21f661bf2d3e42f39d096699be5502) Thanks [@handlemotion](https://github.com/handlemotion)! - Each person now has one primary dork per workspace: your first dork becomes it, and the app opens it first. You can have up to 10 more dorks for separate jobs. The app and docs now say "dork" where they used to say "nerd", and the File menu's New Nerd is now New Dork.
+
+- [#815](https://github.com/handlemotion/dorks/pull/815) [`f7222f8`](https://github.com/handlemotion/dorks/commit/f7222f85dadeea0bd46bd7e77db8a42a218efd13) Thanks [@handlemotion](https://github.com/handlemotion)! - Automations are now routines that belong to a dork. Ask a dork for a reminder or a regular check and it suggests a routine with a card: tap Add to turn it on or Dismiss to drop it. Each dork's Details lists its routines, where you can pause, resume or delete them, and the dork changes them when you ask in chat. The Automations settings page is gone; your existing automations moved to your first dork, unchanged. A dork's routines pause after two weeks without a word from you, and it sends at most a few unprompted messages a day.
+
+- [#827](https://github.com/handlemotion/dorks/pull/827) [`c5f0e60`](https://github.com/handlemotion/dorks/commit/c5f0e60a4cf2c209e3e3ef40453935c75cbdc015) Thanks [@handlemotion](https://github.com/handlemotion)! - When your dork can't start a worker because Boat or GitHub isn't connected, its thread shows a card to connect it right there.
+
+### Patch Changes
+
+- [#826](https://github.com/handlemotion/dorks/pull/826) [`6c4ac27`](https://github.com/handlemotion/dorks/commit/6c4ac274b8d892ec40666e6c2dca4f939ef5ecfc) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork now does lookups, research, questions about a repository's code and write-ups itself, in its thread, instead of starting a worker: it reads the web and a repository, sends invisible research helpers, and shows a document it wrote as a card you can open. Workers are only for changes that end in a pull request.
+
+- [#808](https://github.com/handlemotion/dorks/pull/808) [`7865a2d`](https://github.com/handlemotion/dorks/commit/7865a2d1d27fc715241dac250b78b847e06ea0a1) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork answers "what can you do?" with one concrete line and "are you Claude?" or "what model are you?" straight, instead of repeating its intro.
+
+- [#804](https://github.com/handlemotion/dorks/pull/804) [`b484186`](https://github.com/handlemotion/dorks/commit/b484186cef748ed06e4c58b472dc744323f1661c) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork now introduces itself by its own name, as a dork you text, instead of as Claude Code or a coding agent.
+
+- [#811](https://github.com/handlemotion/dorks/pull/811) [`8ec387f`](https://github.com/handlemotion/dorks/commit/8ec387f6fcbe3149eebb9dd40469ead8befcaed0) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's thread is shorter. A message the dork had to cut now shows only in its cut form, the dork's notes to itself between steps no longer show as messages, and a dork replies in one short message with the answer first, staying quiet when nothing has changed.
+
+- [#810](https://github.com/handlemotion/dorks/pull/810) [`2eee14e`](https://github.com/handlemotion/dorks/commit/2eee14e58ad250598498dd4ddb4b22c03ad278fb) Thanks [@handlemotion](https://github.com/handlemotion)! - New dorks and workers start on Claude Opus 5.5 when you don't pick a model, and a dork's always-on brain runs on Opus 5.5 instead of Haiku. A model you pick is kept as before.
+
 ## 0.6.0
 
 ### Minor Changes
