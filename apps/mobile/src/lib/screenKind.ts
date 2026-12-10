@@ -8,3 +8,21 @@ export const isDork = (view: { mode?: DorkMode | null; parentId?: string | null 
 
 /** The seed its face is drawn from: the one New dork picked, else its id. */
 export const faceSeedOf = (dork: { id: string; faceSeed?: string }) => dork.faceSeed ?? dork.id;
+
+type Ranked = { id: string; mode?: DorkMode | null; parentId?: string | null; createdAt: number; lastActivityAt: number; archived?: boolean; primary?: boolean };
+
+/**
+ * The member's primary dork (docs/research/dork-product-model-2026.md, "Primary dork"): the one the server marks, else the oldest live
+ * top-level dork. Mirrors `primaryDork` in @dorks/shared, which replaces this once the primary-dork PR lands.
+ */
+export function primaryDorkOf<T extends Ranked>(dorks: readonly T[] | undefined): T | undefined {
+  const live = (dorks ?? []).filter((d) => isDork(d) && !d.archived);
+  return live.find((d) => d.primary) ?? live.reduce<T | undefined>((oldest, d) => (!oldest || d.createdAt < oldest.createdAt ? d : oldest), undefined);
+}
+
+/** The inbox: dorks only, the primary pinned first, then the rest by their latest activity, as Messages orders conversations. */
+export function inboxOf<T extends Ranked>(dorks: readonly T[] | undefined): T[] {
+  const primary = primaryDorkOf(dorks);
+  const rest = (dorks ?? []).filter((d) => isDork(d) && !d.archived && d !== primary).sort((a, b) => b.lastActivityAt - a.lastActivityAt || a.id.localeCompare(b.id));
+  return primary ? [primary, ...rest] : rest;
+}

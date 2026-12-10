@@ -12,7 +12,8 @@ export type { LucideIcon };
 
 /**
  * Every glyph is the desktop's: Lucide, the set apps/web draws, at the same version. One stroke at every size, 1.33pt (Lucide's 2 on
- * the desktop's 16px icons), so a 12pt chevron and a 44pt cloud read as one weight. SF Symbols are not used.
+ * the desktop's 16px icons), so a 12pt chevron and a 44pt cloud read as one weight. The floating chrome's glyphs are SF Symbols
+ * instead (`Glyph` in Glass.tsx), as the system's own buttons beside them are.
  */
 export const ICON_STROKE = 4 / 3;
 

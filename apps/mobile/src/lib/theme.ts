@@ -1,7 +1,8 @@
 import { useColorScheme } from "react-native";
 
-// DESIGN.md on a phone: flat, no shadows, hairlines only where fill cannot separate, 6px controls (native glass keeps its own shapes),
-// 400 and 500 weights only. The theme follows the phone's light or dark setting.
+// DESIGN.md on a phone: flat pages, no shadows, hairlines only where fill cannot separate, 6px controls; the floating chrome is glass
+// (Glass.tsx) and keeps its own round shapes. 400 and 500 weights, with 600 for a name and 700 for the inbox's large title, as iOS
+// sets them. The theme follows the phone's light or dark setting.
 
 const light = {
   background: "#fafafa",

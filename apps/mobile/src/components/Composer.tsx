@@ -1,19 +1,19 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Button, Host, Menu, RNHostView } from "@expo/ui/swift-ui";
-import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
+import { Button, Host } from "@expo/ui/swift-ui";
 import Plus from "lucide-react-native/icons/plus";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActionSheetIOS, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { KeyboardController, useKeyboardState } from "react-native-keyboard-controller";
-import { Icon } from "@/components/Icon";
-import { controls, SendButton } from "@/components/SendButton";
+import { GlassSurface } from "@/components/Glass";
+import { GlassMenu } from "@/components/GlassMenu";
+import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { useWorkspace } from "@/lib/workspaces";
-import { radius, type as size, useColors } from "@/lib/theme";
+import { type as size, useColors } from "@/lib/theme";
 
 type Attachment = { key: string; uri: string; name: string; id?: string; failed?: boolean };
 
@@ -42,7 +42,6 @@ export function Composer({
   onSend,
   onQueue,
   onStop,
-  above,
   modelMenu,
   placeholder = "Ask anything",
   focusKey,
@@ -57,7 +56,6 @@ export function Composer({
   onSend: Deliver;
   onQueue?: Deliver;
   onStop?: () => void;
-  above?: ReactNode;
   modelMenu: ReactNode;
   placeholder?: string;
   /** Focuses the field whenever it changes (after the first render). */
@@ -140,64 +138,65 @@ export function Composer({
   const stop = busy && !ready && !sending ? onStop : undefined;
   const sendDisabled = !stop && !ready;
   const shownError = localError || ownerError;
+  const send = (
+    <SendButton
+      accent={accent}
+      disabled={sendDisabled}
+      sending={sending}
+      stopping={!!stop}
+      onPress={() => (stop ? stop() : void deliver(onSend))}
+      onLongPress={busy && onQueue ? queueMenu : undefined}
+    />
+  );
   return (
     <View style={s.root}>
-      {above}
       {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
-      <GestureDetector gesture={dismiss.gesture}>
-        <View style={[s.composer, { backgroundColor: c.surface, borderColor: c.border }]}>
-          {images.length > 0 && (
-            <View style={s.images}>
-              {images.map((i) => (
-                <Pressable key={i.key} onPress={() => setImages((xs) => xs.filter((x) => x.key !== i.key))} accessibilityLabel={`Remove ${i.name}`}>
-                  <Image source={{ uri: i.uri }} style={[s.thumb, { opacity: i.id ? 1 : 0.5, borderColor: i.failed ? c.danger : "transparent" }]} />
-                </Pressable>
-              ))}
+      <View style={s.row}>
+        <GlassMenu symbol="plus" icon={Plus} label="Add">
+          <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
+        </GlassMenu>
+        <GestureDetector gesture={dismiss.gesture}>
+          <GlassSurface style={s.composer}>
+            <Attachments images={images} onRemove={(key) => setImages((xs) => xs.filter((x) => x.key !== key))} />
+            <View style={s.line}>
+              <TextInput
+                ref={input}
+                value={text}
+                onChangeText={setText}
+                placeholder={placeholder}
+                placeholderTextColor={c.muted}
+                accessibilityLabel="Message"
+                multiline
+                onLayout={dismiss.onFieldLayout}
+                onContentSizeChange={dismiss.onFieldContentSize}
+                style={[s.input, { color: c.text }]}
+              />
+              {!modelMenu && send}
             </View>
-          )}
-          <TextInput
-            ref={input}
-            value={text}
-            onChangeText={setText}
-            placeholder={placeholder}
-            placeholderTextColor={c.muted}
-            accessibilityLabel="Message"
-            multiline
-            onLayout={dismiss.onFieldLayout}
-            onContentSizeChange={dismiss.onFieldContentSize}
-            style={[s.input, { color: c.text }]}
-          />
-          <View style={s.actions}>
-            <View style={s.controlGroup}>
-              <Host matchContents>
-                <Menu
-                  modifiers={[accessibilityLabel("Composer options")]}
-                  label={
-                    <RNHostView matchContents>
-                      <View style={controls.target}>
-                        <View style={[controls.button, { backgroundColor: c.fill }]}>
-                          <Icon icon={Plus} size={16} color={c.text} />
-                        </View>
-                      </View>
-                    </RNHostView>
-                  }
-                >
-                  <Button label="Photos" onPress={() => void pick()} />
-                </Menu>
-              </Host>
-              {modelMenu && <Host matchContents>{modelMenu}</Host>}
-            </View>
-            <SendButton
-              accent={accent}
-              disabled={sendDisabled}
-              sending={sending}
-              stopping={!!stop}
-              onPress={() => (stop ? stop() : void deliver(onSend))}
-              onLongPress={busy && onQueue ? queueMenu : undefined}
-            />
-          </View>
-        </View>
-      </GestureDetector>
+            {modelMenu && (
+              <View style={s.actions}>
+                <Host matchContents>{modelMenu}</Host>
+                {send}
+              </View>
+            )}
+          </GlassSurface>
+        </GestureDetector>
+      </View>
+    </View>
+  );
+}
+
+/** The attached images above the field; a tap removes one. Faded while it uploads, outlined red when the upload failed. */
+function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (key: string) => void }) {
+  const c = useColors();
+  if (!images.length) return null;
+  return (
+    <View style={s.images}>
+      {images.map((i) => (
+        <Pressable key={i.key} onPress={() => onRemove(i.key)} accessibilityLabel={`Remove ${i.name}`}>
+          <Image source={{ uri: i.uri }} style={[s.thumb, { opacity: i.id ? 1 : 0.5, borderColor: i.failed ? c.danger : "transparent" }]} />
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -228,12 +227,14 @@ function useDismissDrag() {
 }
 
 const s = StyleSheet.create({
-  root: { paddingHorizontal: 16, paddingBottom: 6, gap: 8 },
-  composer: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 7, paddingTop: 6, paddingBottom: 3 },
-  input: { fontSize: size.message, lineHeight: 22, minHeight: 40, maxHeight: INPUT_MAX, paddingHorizontal: 8, paddingVertical: INPUT_PAD, textAlign: "left" },
-  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  controlGroup: { flexDirection: "row", alignItems: "center" },
-  images: { flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 6 },
-  thumb: { width: 56, height: 56, borderRadius: radius.control, borderWidth: 1 },
+  root: { paddingHorizontal: 12, gap: 8 },
+  // v0's and Grok's composer: a round + on its own, then the field in a glass pill that grows with the text.
+  row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  composer: { flex: 1, minWidth: 0, borderRadius: 24, paddingLeft: 6, paddingRight: 2 },
+  line: { flexDirection: "row", alignItems: "flex-end" },
+  input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
+  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 2 },
+  images: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 6, paddingTop: 8 },
+  thumb: { width: 56, height: 56, borderRadius: 12, borderWidth: 1 },
   error: { fontSize: size.small, paddingHorizontal: 8 },
 });

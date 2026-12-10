@@ -14,7 +14,12 @@ export type ThreadConfig = {
   realtimeUrl?: string;
   presence?: boolean;
   appearance: "light" | "dark";
+  /** How far the content keeps clear of the native chrome floating over the thread (the bar at the top, the composer at the bottom). */
+  insets?: ThreadInsets;
 };
+
+/** Points the thread's content keeps clear of the native chrome at each edge; it still scrolls under it. */
+export type ThreadInsets = { top: number; bottom: number };
 
 /** One image the thread hands to the native viewer: the full image, its smaller copy and its pixel size when known. */
 export type ThreadImage = { src: string; thumb?: string; alt: string; width?: number; height?: number };
@@ -50,6 +55,8 @@ export type ThreadResponse =
   | { kind: "error"; id: number }
   | { kind: "session"; id: string }
   | { kind: "appearance"; value: ThreadConfig["appearance"] }
+  /** The floating chrome changed size (the composer grew, the keyboard came up). */
+  | { kind: "insets"; value: ThreadInsets }
   | { kind: "active"; value: boolean }
   /** The native viewer covers the thread (the tapped thumbnail hides under it) or has finished closing. */
   | { kind: "images"; open: boolean }

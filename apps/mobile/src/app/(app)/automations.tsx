@@ -17,7 +17,7 @@ export default function AutomationsTab() {
   const [error, setError] = useState<string>();
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
-      <ScrollView contentContainerStyle={s.body}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.body}>
         {automations === undefined ? <ActivityIndicator color={c.muted} /> : automations.map((a) => <AutomationRow key={a.id} automation={a} onError={setError} />)}
         {error && <Text style={[s.detail, { color: c.danger }]}>{error}</Text>}
       </ScrollView>

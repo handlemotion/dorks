@@ -77,7 +77,7 @@ export function PhoneComposer({
   useDragToDismiss(transcript)
 
   return (
-    <div ref={root} className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-2 px-4 pb-2 empty:pb-0">
+    <div ref={root} data-phone-composer className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-2 px-4 pb-2 empty:pb-0">
       {queued && <div className="flex flex-col rounded-[17px] border border-border bg-muted dark:bg-card">{queued}</div>}
       {reply && <ReplyBanner reply={reply} onClear={onClearReply} />}
     </div>

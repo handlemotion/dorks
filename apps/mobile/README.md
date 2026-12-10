@@ -10,8 +10,9 @@ src/app/sign-in.tsx            Wok's sign-in, ported: Google, Apple (native) or 
 src/app/sign-in-email.tsx      email page, pushed; sends the code
 src/app/sign-in-code.tsx       6-digit code page (six boxes, autofill, Resend after 30 s)
 src/app/(app)/_layout.tsx      workspace discovery, the selected workspace’s client, native navigation
-src/app/(app)/index.tsx        home: workspace switcher, the app's pages, the chats by build or repository, the new-chat composer
-src/app/(app)/chat/[id].tsx    one chat, pushed from home: the title on the top rail, the thread's own tab bar below it
+src/app/(app)/index.tsx        the inbox: dorks only, the primary pinned; opens the primary's thread on launch
+src/app/(app)/chat/[id].tsx    one thread, pushed over the inbox: floating glass Back, title pill and More, the floating composer
+src/app/(app)/dork/[id].tsx    a dork's Details, a native sheet: its workers and Mark done
 src/app/(app)/settings.tsx     workspace, invitations, sign out
 ```
 

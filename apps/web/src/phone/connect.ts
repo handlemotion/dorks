@@ -6,12 +6,13 @@ import { phoneTransport } from './transport'
 import { receiveComposer } from './composer'
 import { receiveImages } from './images'
 import { receiveNewTab } from './newTab'
-import { pinDocument } from './viewport'
+import { pinDocument, setInsets } from './viewport'
 import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
 
 export function connectPhone(config: ThreadConfig) {
   document.documentElement.dataset.phoneThread = ''
   pinDocument()
+  if (config.insets) setInsets(config.insets)
   const transport = phoneTransport(config)
   window.dorksPhoneFetch = transport.fetch
   const client = createClient({
@@ -59,6 +60,9 @@ export function connectPhone(config: ThreadConfig) {
         break
       case 'images':
         receiveImages(message)
+        break
+      case 'insets':
+        setInsets(message.value)
         break
       case 'newTab':
         receiveNewTab()

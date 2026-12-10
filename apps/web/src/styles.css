@@ -485,6 +485,35 @@
   --details-text: 16px;
 }
 
+/* Phone chrome: the app's bar and composer float over the thread (phone/viewport.ts sets the insets). The transcript scrolls under both and
+   rests clear of them. A worker's tab row (Chat details) starts under the bar instead, and its transcript only clears the composer. The
+   reply and queue chips sit just above the composer, and while they show the transcript ends above them. */
+[data-phone-thread] [data-slot='message-scroller-content'] {
+  padding-top: calc(var(--phone-top, 0px) + 12px);
+  padding-bottom: calc(var(--phone-bottom, 0px) + 24px);
+}
+[data-phone-thread] [data-slot='message-scroller-viewport'] {
+  scroll-padding-top: var(--phone-top, 0px);
+}
+[data-phone-thread] [data-details-panel] {
+  padding-top: var(--phone-top, 0px);
+}
+[data-phone-thread] [data-details-panel] [data-slot='message-scroller-content'] {
+  padding-top: 24px;
+}
+[data-phone-thread] [data-phone-composer]:not(:empty) {
+  margin-bottom: var(--phone-bottom, 0px);
+}
+[data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-slot='message-scroller-content'] {
+  padding-bottom: 24px;
+}
+[data-phone-thread] [data-slot='message-scroller-button'][data-direction='end'] {
+  bottom: calc(var(--phone-bottom, 0px) + 1rem);
+}
+[data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-slot='message-scroller-button'][data-direction='end'] {
+  bottom: 1rem;
+}
+
 /* The phone thread fills its web view, which the app keeps above the keyboard. The document is pinned (phone/viewport.ts) so WebKit's reveal scroll, for a field in the thread, has nowhere to go. */
 html[data-phone-thread] {
   position: fixed;

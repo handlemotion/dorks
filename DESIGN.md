@@ -13,6 +13,7 @@ Keep the agent's work in the foreground. Use solid fill and spacing to separate 
 - Align the composer and title at the same edge. Inset the transcript so it reads as the content between them. Keep headers to one line, and show actions where the user is already looking.
 - Tabs behave like browser tabs. Focusing an already-open item selects its tab. Closing the selected tab selects its neighbor. Open tabs and selection belong to the worker. A PR has a stable tab by URL, with related stacked PRs sharing a tab.
 - The sidebar's peek, picker and drawers should preserve the current reading position. Every surface is solid, never glass: no backdrop blur, translucent fill, gradient wash, wallpaper or native vibrancy, in the app and in the macOS window.
+- The iPhone app is the one exception, because iOS draws its own chrome that way: no filled bars, and its controls float as Liquid Glass circles and pills (a blur material before iOS 26) over content that scrolls under them and fades at the edge. Its pages and lists stay solid ([the iPhone app](docs/mobile.md)).
 
 ## Components and states
 

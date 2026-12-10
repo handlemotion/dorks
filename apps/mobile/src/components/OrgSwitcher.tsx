@@ -1,14 +1,13 @@
 import type { CloudOrg } from "@dorks/client";
 import { useGithubRepos, useOptionalDorksClient } from "@dorks/client/react";
-import { Button, Divider, Host, Menu, Picker, RNHostView, Text as UIText } from "@expo/ui/swift-ui";
-import { accessibilityLabel, tag } from "@expo/ui/swift-ui/modifiers";
+import { Button, Divider, Picker, Text as UIText } from "@expo/ui/swift-ui";
+import { tag } from "@expo/ui/swift-ui/modifiers";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Icon } from "@/components/Icon";
-import { type as size, useColors } from "@/lib/theme";
+import { GlassMenu } from "@/components/GlassMenu";
+import { useColors } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
 
@@ -40,50 +39,33 @@ export function OrgMark({ org, size: px = 22, login }: { org: CloudOrg | undefin
 }
 
 /**
- * Where you work, at the top of the home page as at the top of the desktop sidebar: the current workspace's mark and name. Tapping it
- * opens the native menu: your personal workspace first, then your teams, then Invitations.
+ * Where you work, as a glass circle at the inbox's top left: the workspace's mark. Tapping it opens the native menu: your personal
+ * workspace first, then your teams, then Invitations.
  */
 export function OrgSwitcher() {
   const { org, orgs, user, select, name } = useWorkspace();
   const client = useOptionalDorksClient();
   const router = useRouter();
-  const c = useColors();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const label = (login: string | null) => (
-    <RNHostView matchContents>
-      <View style={s.label}>
-        <OrgMark org={org} login={login} />
-        <Text numberOfLines={1} style={[s.name, { color: c.text }]}>
-          {name ?? "Workspaces"}
-        </Text>
-        <Icon icon={ChevronDown} size={14} color={c.muted} />
-      </View>
-    </RNHostView>
-  );
   const menu = (login: string | null) => (
-    <Host matchContents style={s.host}>
-      <Menu modifiers={[accessibilityLabel(name ? `Switch workspace, currently ${name}` : "Workspaces")]} label={label(login)}>
-        {sorted.length > 0 && (
-          <Picker selection={org?.id ?? ""} onSelectionChange={(id: string) => select(id)}>
-            {sorted.map((o) => (
-              <UIText key={o.id} modifiers={[tag(o.id)]}>
-                {workspaceName(o, user)}
-              </UIText>
-            ))}
-          </Picker>
-        )}
-        <Divider />
-        <Button label="Invitations" onPress={() => router.push("/invite")} />
-      </Menu>
-    </Host>
+    <GlassMenu label={name ? `Switch workspace, currently ${name}` : "Workspaces"} face={<OrgMark org={org} login={login} size={30} />}>
+      {sorted.length > 0 && (
+        <Picker selection={org?.id ?? ""} onSelectionChange={(id: string) => select(id)}>
+          {sorted.map((o) => (
+            <UIText key={o.id} modifiers={[tag(o.id)]}>
+              {workspaceName(o, user)}
+            </UIText>
+          ))}
+        </Picker>
+      )}
+      <Divider />
+      <Button label="Invitations" systemImage="envelope" onPress={() => router.push("/invite")} />
+    </GlassMenu>
   );
   return client ? <GithubLogin>{menu}</GithubLogin> : menu(null);
 }
 
 const s = StyleSheet.create({
-  host: { flexShrink: 1, minWidth: 0 },
-  label: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingRight: 4, maxWidth: 280 },
-  name: { flexShrink: 1, fontSize: size.ui, fontWeight: "500" },
   initial: { alignItems: "center", justifyContent: "center" },
   initialText: { fontWeight: "500" },
 });

@@ -9,7 +9,7 @@ import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
 import type { ThreadComposerLink } from "@/components/ThreadComposer";
 import { threadNetwork } from "@/lib/threadNetwork";
-import type { ThreadConfig, ThreadImage, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
+import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
@@ -19,7 +19,7 @@ const threadDocument = () => Asset.fromModule(require("../../assets/generated/th
 /** What the chat screen can tell the thread from outside it, such as the top rail's New tab. */
 export type SessionThreadHandle = { send: (message: ThreadResponse) => void };
 
-export function SessionThread({ id, ref, composer }: { id: string; ref?: Ref<SessionThreadHandle>; composer?: ThreadComposerLink }) {
+export function SessionThread({ id, ref, composer, insets }: { id: string; ref?: Ref<SessionThreadHandle>; composer?: ThreadComposerLink; insets?: ThreadInsets }) {
   const { target, token, org, user } = useWorkspace();
   const c = useColors();
   const appearance: ThreadConfig["appearance"] = useColorScheme() === "dark" ? "dark" : "light";
@@ -29,8 +29,8 @@ export function SessionThread({ id, ref, composer }: { id: string; ref?: Ref<Ses
   const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number; origin?: Rect; preview?: { uri: string } } | null>(null);
   const loaded = useRef(false);
   const focused = useRef(false);
-  const latest = useRef({ id, appearance });
-  latest.current = { id, appearance };
+  const latest = useRef({ id, appearance, insets });
+  latest.current = { id, appearance, insets };
   const emit = useCallback((message: ThreadResponse) => view.current?.injectJavaScript(`window.receiveDorksPhoneMessage?.(${JSON.stringify(message)});true;`), []);
   useImperativeHandle(ref, () => ({ send: emit }), [emit]);
   const [config] = useState<ThreadConfig>(() => ({
@@ -40,6 +40,7 @@ export function SessionThread({ id, ref, composer }: { id: string; ref?: Ref<Ses
     realtimeUrl: target!.cloud.realtimeUrl,
     presence: target!.cloud.presence,
     appearance,
+    insets,
     org,
     user: { id: user.id, name: user.name, email: user.email },
   }));
@@ -63,6 +64,11 @@ export function SessionThread({ id, ref, composer }: { id: string; ref?: Ref<Ses
   useEffect(() => {
     if (loaded.current) emit({ kind: "appearance", value: appearance });
   }, [appearance, emit]);
+  const top = insets?.top ?? 0;
+  const bottom = insets?.bottom ?? 0;
+  useEffect(() => {
+    if (loaded.current) emit({ kind: "insets", value: { top, bottom } });
+  }, [top, bottom, emit]);
   const syncActive = useCallback(() => emit({ kind: "active", value: focused.current && AppState.currentState === "active" }), [emit]);
   useEffect(() => {
     const listener = AppState.addEventListener("change", syncActive);
@@ -109,6 +115,7 @@ export function SessionThread({ id, ref, composer }: { id: string; ref?: Ref<Ses
         loaded.current = true;
         emit({ kind: "session", id: latest.current.id });
         emit({ kind: "appearance", value: latest.current.appearance });
+        if (latest.current.insets) emit({ kind: "insets", value: latest.current.insets });
         syncActive();
         break;
       case "cancel":

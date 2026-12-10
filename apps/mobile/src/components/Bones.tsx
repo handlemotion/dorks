@@ -4,10 +4,10 @@ import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, us
 import { radius, useColors } from "@/lib/theme";
 
 /**
- * Placeholder rows shaped like the chat list (a mark, then a title), drawn while it loads instead of a spinner. The web thread's
- * skeletons come from skullet, which measures the DOM; native views draw these in its fill and pulse.
+ * Placeholder rows shaped like the inbox (a face, a name, a line of preview), drawn while it loads instead of a spinner. The web
+ * thread's skeletons come from skullet, which measures the DOM; native views draw these in its fill and pulse.
  */
-export function ChatRowsSkeleton({ rows = 5 }: { rows?: number }) {
+export function DorkRowsSkeleton({ rows = 4 }: { rows?: number }) {
   const c = useColors();
   const pulse = useSharedValue(1);
   useEffect(() => {
@@ -17,14 +17,14 @@ export function ChatRowsSkeleton({ rows = 5 }: { rows?: number }) {
   const fade = useAnimatedStyle(() => ({ opacity: pulse.value }));
   const widths: DimensionValue[] = ["62%", "48%", "71%", "40%", "56%", "66%"];
   return (
-    <Reanimated.View accessibilityLabel="Loading chats" accessibilityRole="progressbar" style={[s.group, fade]}>
-      <View style={s.head}>
-        <View style={[s.bar, s.label, { backgroundColor: c.selected }]} />
-      </View>
+    <Reanimated.View accessibilityLabel="Loading dorks" accessibilityRole="progressbar" style={fade}>
       {Array.from({ length: rows }, (_, n) => (
         <View key={n} style={s.row}>
-          <View style={[s.mark, { backgroundColor: c.selected }]} />
-          <View style={[s.bar, { width: widths[n % widths.length], backgroundColor: c.selected }]} />
+          <View style={[s.face, { backgroundColor: c.selected }]} />
+          <View style={s.text}>
+            <View style={[s.bar, { width: "38%", backgroundColor: c.selected }]} />
+            <View style={[s.bar, { width: widths[n % widths.length], backgroundColor: c.selected }]} />
+          </View>
         </View>
       ))}
     </Reanimated.View>
@@ -32,10 +32,8 @@ export function ChatRowsSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 const s = StyleSheet.create({
-  group: { gap: 2 },
-  head: { height: 30, paddingLeft: 10, justifyContent: "center" },
-  label: { width: 84, height: 10 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 10 },
-  mark: { width: 18, height: 18, borderRadius: radius.control, marginHorizontal: 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 76, paddingLeft: 22 },
+  face: { width: 52, height: 52, borderRadius: 26 },
+  text: { flex: 1, gap: 8 },
   bar: { height: 12, borderRadius: radius.control },
 });
