@@ -1,7 +1,8 @@
 /*
  * Surfaces. The app is solid and flat, never glass: no backdrop blur, no see-through fills, no vibrancy, and nothing that shows the
- * desktop or a wallpaper behind the window. The main app is the page's own white in light and its own dark in dark; onboarding and
- * the few raised things (--surface) sit on --app (#f2f2f2 in light). A dim scrim behind a dialog or sheet is the one translucent layer,
+ * desktop or a wallpaper behind the window. The frame is --app (the off white) in light and the dark base in dark, and a page, a dork's
+ * thread and its details are cards on it in --surface (white in light, a raised dark in dark, never white); onboarding and the other
+ * raised things (--surface) sit on --app (#f2f2f2 in light). A dim scrim behind a dialog or sheet is the one translucent layer,
  * and only because a dimmed page behind a modal is functional.
  * Radii are concentric: an inner radius is the outer radius minus the padding between them.
  *
@@ -90,6 +91,8 @@ h6 {
   --app: #f2f2f2;
   --surface: oklch(1 0 0);
   --surface-line: #e2e2e2;
+  /* The page cards' soft shadow: the dropdown menu's, as a token (the app's one soft shadow). */
+  --card-shadow: 0 2px 3px -3px oklch(0 0 0 / 6%), 0 10px 12px -12px oklch(0 0 0 / 10%);
   /* Tooltips: coal, not black, with near-white text. */
   --tip: #3a3a3d;
   --tip-foreground: #f4f4f5;
@@ -107,9 +110,9 @@ html:root {
 }
 
 .dark {
-  /* The user bubble stays white in dark mode so it pops against the app. */
-  --user-bubble: #ffffff;
-  --user-bubble-foreground: oklch(0.145 0 0);
+  /* No white in dark mode: your message is a raised dark chip with light text. */
+  --user-bubble: oklch(0.31 0 0);
+  --user-bubble-foreground: oklch(0.985 0 0);
   --brand: #3b6be8;
   --brand-foreground: #ffffff;
   /* Brighter on the dark surface. */
@@ -127,6 +130,8 @@ html:root {
   --surface: oklch(0.24 0 0);
   /* Dark fills separate on their own (1.17:1), so no hairline. */
   --surface-line: transparent;
+  /* Over the dark frame a shadow needs more weight to read. */
+  --card-shadow: 0 2px 3px -3px oklch(0 0 0 / 30%), 0 10px 12px -12px oklch(0 0 0 / 50%);
   /* A step above --surface, so a tooltip over a raised panel still reads as its own layer. */
   --tip: oklch(0.38 0 0);
   --tip-foreground: #f4f4f5;

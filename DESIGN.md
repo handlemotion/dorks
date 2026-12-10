@@ -5,7 +5,7 @@ description: A quiet workspace for cloud coding agents.
 
 # Dorks design
 
-Keep the agent's work in the foreground. Use solid fill and spacing to separate surfaces, with a continuous divider where a pane owns a distinct scroll area. The app is solid white in light and solid dark in dark, flat and quiet: a crisp panel with a hairline border, hairline separators and quiet chips. Only a dim scrim behind a modal is see-through, because the dimming is its job. Avoid enclosing sections in cards. Use the [app theme](packages/ui/src/theme.css) and [shared UI kit](packages/ui/README.md) for color, type and control sizing.
+Keep the agent's work in the foreground. Use solid fill and spacing to separate surfaces, with a continuous divider where a pane owns a distinct scroll area. The app is solid, flat and quiet, and nested: the frame behind the sidebar, panels and thread is the off white in light (the dark base in dark), and a page, a dork's thread and its details are each a card on it, solid white in light and a raised dark in dark (never white in dark), with a hairline border and one soft shadow. Hairline separators and quiet chips. Only a dim scrim behind a modal is see-through, because the dimming is its job. Avoid enclosing sections in cards. Use the [app theme](packages/ui/src/theme.css) and [shared UI kit](packages/ui/README.md) for color, type and control sizing.
 
 ## Layout
 

@@ -34,7 +34,7 @@ folder with `pnpm dlx shadcn@latest add <names> -y -o`. Do not run `shadcn init`
 UI rules: **no drop shadows, minimal borders, an opaque flat app, white user bubbles, 6px controls.** They are written down because they are easy to break
 by accident, and `pnpm test` enforces the first one.
 
-1. **No drop shadows, except dropdown menus.** `components/ui/dropdown-menu.tsx` carries the one soft shadow; nothing else (cards, popovers, dialogs, bubbles) gets one. `src/theme.css` resets Tailwind's
+1. **No drop shadows, except dropdown menus and the page cards.** `components/ui/dropdown-menu.tsx` carries the one soft shadow, and the page, thread and details cards use it as the `--card-shadow` token (`styles.css`); nothing else (popovers, dialogs, bubbles) gets one. `src/theme.css` resets Tailwind's
    `--shadow-*`, `--inset-shadow-*`, `--drop-shadow-*` and `--text-shadow-*` theme namespaces, so a `shadow-*` class in the published shadcn
    files generates no CSS and those files stay unmodified. Focus rings stay (a ring on a
    focused control is not a shadow). `node packages/ui/scripts/check-ui-rules.mjs` (run by `pnpm test`) fails on `shadow-*`, `box-shadow`,
@@ -46,13 +46,14 @@ by accident, and `pnpm test` enforces the first one.
    asks 3:1 for a control's boundary) and focus rings. Measure rather than guess: `node packages/ui/scripts/contrast.mjs` prints the contrast
    between the stacked surfaces; at or above **1.15:1** fill alone is enough, below that change the fill first.
 3. **The app is solid and flat, never glass, and follows the app theme.** No `backdrop-filter`, no translucent surfaces and no native
-   vibrancy: the main app is the page's own white in light and its dark in dark, and the page is a card on it with a hairline. Onboarding
+   vibrancy: the main app frame is `--app` (the off white) in light and the dark base in dark, and the page, a dork's thread and its details are cards on it in
+   `--surface` (white in light, a raised dark in dark; nothing is white in dark mode) with a hairline and `--card-shadow`. Onboarding
    sits on `--app` (`#f2f2f2` in light) with `--surface` (white in light) for the few raised things on it. The only translucent layer is
    the dim scrim behind a dialog or sheet. White on
    `#f2f2f2` is 1.12:1, under 1.15, so a raised surface carries the `--surface-line` hairline (`#e2e2e2`) in light; dark separates on fill.
    When you add a surface, give it a light and a dark value. Outline buttons are solid: `--surface` under their hairline (white in light), darkened 4% on hover, set by `data-slot` in
    `src/theme.css` like the radius, so the button file stays as published.
-4. **User message bubbles** (`--user-bubble`) take the composer's light grey fill in light (the main app is white) and are white in dark. Assistant messages are unbubbled text. In a dork's message thread your messages are the dark maroon `--sent-bubble` with light text in both themes.
+4. **User message bubbles** (`--user-bubble`) take the composer's light grey fill on the white card in light and a raised dark chip in dark (nothing is white in dark mode). Assistant messages are unbubbled text. In a dork's message thread your messages are the dark maroon `--sent-bubble` with light text in both themes.
 5. **Everything is 6px.** Controls, menus, dialogs, message bubbles, sidebar rows, cards and Chat details all use `--control-radius` (6px,
    `src/theme.css`): the whole `rounded-sm` to `rounded-4xl` scale maps to it (`src/styles.css`), and controls also get it by `data-slot`, so
    the component files stay unmodified. Two exceptions: onboarding's step buttons are pills (they set

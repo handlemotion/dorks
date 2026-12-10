@@ -17,6 +17,7 @@ import { BAR_BUTTON, PreviewBrowser, type PreviewServer } from './PreviewBrowser
 import { PrIcon, prStatus } from './PrStatus'
 import { PullRequestPanel, type PullRequestPanelData } from './PullRequestPanel'
 import { OpenTab } from './ChatDetails'
+import { PAGE_CARD } from './chat-details/layout'
 import { SessionChat, type DorkView } from './SessionChat'
 import { DorkProfile } from './DorkProfile'
 import { Tip } from './Tip'
@@ -182,7 +183,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   }
 
   return (
-    <aside aria-label="Dork details" data-details-panel data-dork-details className="flex h-full min-h-0 min-w-0 flex-col [--details-edge:10px] [--details-text:18px]">
+    <aside aria-label="Dork details" data-details-panel data-dork-details className={`ml-1.5 flex h-full min-w-0 flex-col [--details-edge:10px] [--details-text:18px] ${PAGE_CARD}`}>
       <Tabs value={tabs.selected} onValueChange={(v) => tabs.select(v as CrewTabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
         {/* The tabs are the panel's top row, 48px like the chat's top edge, with the panel's hide button at its right end. */}
         <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-1 px-(--details-edge)">
