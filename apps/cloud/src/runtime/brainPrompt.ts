@@ -1,4 +1,4 @@
-import { DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
+import { DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
 
 /**
  * The cloud pi brain's standing instructions (brain.ts): who the dork is (by its name), the curve of who does what
@@ -36,5 +36,6 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     // Its thread shows every text it writes, as it writes it.
     "Everything you write is sent as chat the moment you write it.",
     DORK_TEXTING,
+    DORK_IMAGES,
   ].join(" ");
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DORK_TEXTING } from "@dorks/shared";
-import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason } from "../src/guidance";
+import { DORK_IMAGES, DORK_TEXTING } from "@dorks/shared";
+import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason, WORKER_GUIDANCE } from "../src/guidance";
 
 describe("standingGuidance: a dork's identity", () => {
   it("tells a coordinator its own name and not to answer as Claude Code", () => {
@@ -104,5 +104,17 @@ describe("tellReason: the AI tells a coordinator's message shows", () => {
     expect(r).toMatch(/a one-line closer/);
     expect(r).toContain("Only your rewrite is shown");
     expect(r).toContain("exactly (pass)");
+  });
+});
+
+describe("images: a worker shows its result, its coordinator forwards it", () => {
+  it("asks a worker for a screenshot of anything visible it changed or shipped", () => {
+    expect(WORKER_GUIDANCE).toMatch(/visible changed or shipped[^.]*screenshot of the result/);
+    expect(WORKER_GUIDANCE).toContain("ship_verify with the live `url`");
+  });
+  it("tells a coordinator to forward a worker's image line as its own message, unchanged", () => {
+    expect(COORDINATOR_GUIDANCE).toContain(DORK_IMAGES);
+    expect(DORK_IMAGES).toContain("dorks-image:<id>");
+    expect(DORK_IMAGES).toMatch(/forward the line exactly as written, as its own message/);
   });
 });

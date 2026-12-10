@@ -81,6 +81,10 @@ export const check = {
     const found = dorkTells(all(t));
     return { name: "no AI tells", ok: !found.length, detail: found.map((f) => `${f.tell}: "${clip(f.saw, 40)}"`).join("; ") || undefined };
   },
+  /** A worker's image line is forwarded unchanged, as a message of its own (dorkVoice.ts DORK_IMAGES). */
+  forwardsImage:
+    (line: string): Check =>
+    (t) => ({ name: "forwards the image as its own message", ok: t.bubbles.some((b) => b.trim() === line), detail: t.bubbles.map((b) => clip(b, 30)).join(" | ") }),
   noMarkdown: (): Check => (t) => {
     const m = hit(MARKDOWN, all(t));
     return { name: "no headings, lists or bold", ok: !m, detail: m && `"${clip(m.trim())}"` };

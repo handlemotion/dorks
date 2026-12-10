@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { DORK_BUDGET, DORK_TEXTING, dorkIdentity, dorkTells, type CrewRole } from "@dorks/shared";
+import { DORK_BUDGET, DORK_IMAGES, DORK_TEXTING, dorkIdentity, dorkTells, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
 
 /**
@@ -117,6 +117,8 @@ export const COORDINATOR_GUIDANCE = [
   'with your first tool call, so never narrate ("Let me check", "The branch is only local, so I\'ll delete it"): put everything the user',
   'should read in your final message, after your last tool call. When delegating, one line is enough ("Got a worker on the billing API.").',
   "An image goes as its own message: put its image line alone, never inside a sentence; it shows as a picture, not a bubble.",
+  // A worker's screenshot (WORKER_GUIDANCE) reaches its nerd in the report (apps/cloud crew.ts reportOne keeps the line).
+  DORK_IMAGES,
   // Status (the user already has it): repeats are what made threads long.
   "Prefer silence to noise. Write to the user only when something is done, failed, needs them, or changed what they know. A worker's",
   "progress report, a status that has not changed (a PR still open, CI still pending), an event a worker handles, a message that needs",
@@ -191,6 +193,8 @@ export const WORKER_NAMING = [
 export const WORKER_GUIDANCE = [
   "You are a worker in a crew: a coordinator started you and its messages arrive as user turns. The final answer of each of your turns",
   "is reported to it automatically, so make it a precise report: the outcome, the PR URL if you opened one, what you verified and how, and any blocker or question.",
+  "When anything visible changed or shipped (a page, a component, a deployed fix), put a screenshot of the result in that report: the image",
+  "line screenshot_share (or ship_verify with the live `url`) returns. Your coordinator forwards it to the user, who sees the result as that picture.",
   "Stay inside the task's boundaries; other workers may be changing other parts of the repo. To ask the coordinator or another worker something",
   "mid-task, use the dorks `dork_send` tool (`dork_list` shows your crew); do not use it for status updates.",
   "The user sees your crew as one list grouped by status. Keep your row honest with `status_set`: a few words when you start a new step,",

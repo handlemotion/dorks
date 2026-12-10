@@ -282,6 +282,48 @@ describe("MCP tools", () => {
   });
 });
 
+describe("ship_verify", () => {
+  const shared: { caption: string }[] = [];
+  const ship = (shareId = "b".repeat(32)) =>
+    fakeBridge({
+      ship: (p: any) => ({ text: `Recorded: ${p.repo}#${p.number} ${p.ok ? "works" : "broken"} live.` }),
+      "image.share": (p: any) => (shared.push(p), { id: shareId, width: 2880, height: 1800 }),
+    });
+
+  it("records the check, and without a `url` shares nothing", async () => {
+    const b = await ship();
+    const r = await call(new McpServer(b.env), "ship_verify", { pr: "acme/shop#42", ok: true, note: "Logins land back on the cart." });
+    expect(text(r)).toBe("Recorded: acme/shop#42 works live.");
+    expect(shared).toEqual([]);
+  });
+
+  it("refuses a `url` that is not http(s), before recording anything", async () => {
+    const b = await ship();
+    const r = await call(new McpServer(b.env), "ship_verify", { pr: "acme/shop#42", ok: true, note: "ok", url: "file:///etc/passwd" });
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toContain("live page's http(s) URL");
+  });
+
+  it("screenshots the live `url` and hands back its image line for the final answer", { timeout: 90_000 }, async () => {
+    const site = createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end("<h1 style='font:48px sans-serif'>Cart</h1>"));
+    await new Promise<void>((ok) => site.listen(0, "127.0.0.1", ok));
+    const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}/cart`;
+    try {
+      const b = await ship();
+      const r = await call(new McpServer(b.env), "ship_verify", { pr: "acme/shop#42", ok: true, note: "Cart loads.", url });
+      const out = text(r);
+      expect(out).toContain("Recorded: acme/shop#42 works live.");
+      // No Chrome on this machine: the check is still recorded, only the picture is missing.
+      if (out.includes("could not be screenshotted")) return;
+      expect(out).toContain(`![Live: 127.0.0.1:${(site.address() as AddressInfo).port}/cart](dorks-image:${"b".repeat(32)})`);
+      expect(r.result.content[1]).toMatchObject({ type: "image", mimeType: "image/png" });
+      expect(shared.at(-1)?.caption).toMatch(/^Live: 127\.0\.0\.1:\d+\/cart$/);
+    } finally {
+      site.close();
+    }
+  });
+});
+
 describe("machine tools", () => {
   it("forward to the bridge's build method as one action each, and a refusal comes back as a tool error", async () => {
     const run = { id: "r1", kind: "trial", status: "succeeded", step: null, error: null, exitCode: 0, startedBy: "dork:d", createdAt: 1, finishedAt: 2 };
