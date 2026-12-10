@@ -14,6 +14,7 @@ export * from "./mcp.ts";
 export * from "./properties.ts";
 export * from "./crew.ts";
 export * from "./modes.ts";
+export * from "./setupNeed.ts";
 export * from "./dorkVoice.ts";
 export * from "./location.ts";
 export * from "./skills.ts";

@@ -47,20 +47,37 @@ export function SetupStatus({ settings, only, title = 'Set up Dorks' }: { settin
           <StepProgress step={done} of={steps.length} label="Setup progress" tone="brand" />
         </div>
       </header>
-      <ol className="flex flex-col rounded-(--control-radius) border border-border py-1">
-        {steps.map((step) => (
-          <li key={step.id} data-state={step.state} className="flex min-h-11 items-center gap-3 px-3 py-1.5">
-            <StepMark state={step.state} />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className={step.state === 'done' ? 'text-muted-foreground' : undefined}>{step.title}</span>
-              {step.detail && <span className={`text-xs ${step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{withCode(step.detail)}</span>}
-            </div>
-            {step.trailing && <div className="flex shrink-0 items-center">{step.trailing}</div>}
-          </li>
-        ))}
-      </ol>
+      <StepRows steps={steps} className="rounded-(--control-radius) border border-border py-1" />
     </section>
   )
+}
+
+function StepRows({ steps, className = '' }: { steps: Step[]; className?: string }) {
+  return (
+    <ol className={`flex flex-col ${className}`}>
+      {steps.map((step) => (
+        <li key={step.id} data-state={step.state} className="flex min-h-11 items-center gap-3 px-3 py-1.5">
+          <StepMark state={step.state} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className={step.state === 'done' ? 'text-muted-foreground' : undefined}>{step.title}</span>
+            {step.detail && <span className={`text-xs ${step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{withCode(step.detail)}</span>}
+          </div>
+          {step.trailing && <div className="flex shrink-0 items-center">{step.trailing}</div>}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/**
+ * Only the rows of `only`, with no header or frame, for a card that asks for one thing (SetupCard: Boat or GitHub when a worker first
+ * needs it). Null once they are all done.
+ */
+export function SetupRows({ settings, only }: { settings: Settings; only: readonly string[] }) {
+  const snap = useSnapshot()
+  const steps = useSteps(settings, snap)?.filter((s) => only.includes(s.id))
+  if (!steps?.some((s) => s.state !== 'done')) return null
+  return <StepRows steps={steps} className="-mx-3" />
 }
 
 /** Shows `backticked` commands (in the server's messages too) as code. */

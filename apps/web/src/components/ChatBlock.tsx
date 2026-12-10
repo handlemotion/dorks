@@ -34,6 +34,7 @@ import { InputRequestCard } from './InputRequest'
 import { VaultRequestCard } from './VaultRequest'
 import { QuestionCard, SendQuestionReply } from './QuestionCard'
 import { CardNextMessage, DorkCard, SendCardReply } from './DorkCard'
+import { SetupCard, setupCardNeed } from './SetupCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
@@ -1093,6 +1094,9 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
       </ThreadNote>
     )
   if (block.kind === 'tool' && isPreviewShow(block.name) && block.status === 'ok') return <PreviewCard key={`${block.id}:preview`} input={block.input} />
+  // A worker refused for want of Boat or GitHub: the card that connects it (docs/onboarding.md).
+  const need = block.kind === 'tool' ? setupCardNeed(block) : undefined
+  if (need) return <SetupCard key={block.id} need={need} />
   if (isCardTool(block)) return <DorkCard key={block.id} block={block} />
   return undefined
 }
