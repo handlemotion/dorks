@@ -70,7 +70,7 @@ const session = (id: string, extra: { org?: string; archived?: number; deleting?
     extra.createdAt ?? 0,
     Date.now(),
   );
-  // After migration 0063: the owner just wrote, so no routine pauses for silence unless a test says so.
+  // After migration 0062: the owner just wrote, so no routine pauses for silence unless a test says so.
   if ((db.prepare("select count(*) as n from pragma_table_info('runtime_sessions') where name = 'owner_said_at'").get() as { n: number }).n)
     db.prepare("update runtime_sessions set owner_said_at = ? where id = ?").run(Date.now(), id);
 };

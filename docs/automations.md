@@ -116,7 +116,7 @@ every call to the calling dork: a dork never sees, changes or targets another do
 | Runs per hour | 20, as for every automation | Recorded as skipped |
 
 An unprompted message is a turn a routine's wake started (`runtime_sessions.turn_by = 'job'`) that ends in a reply, kept in
-`dork_unprompted` (migration 0063). It is approximate on purpose: a wake queued during the owner's own turn marks that turn too, which
+`dork_unprompted` (migration 0062). It is approximate on purpose: a wake queued during the owner's own turn marks that turn too, which
 only errs toward quiet. A turn whose reply is only `(pass)` or `NOTHING NEW` is no message: the bridge's `turn_idle` says `quiet`, the
 Worker leaves `replied_at` alone, the chat is not marked unread, and nothing counts.
 
