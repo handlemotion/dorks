@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Platform, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Alert, FlatList, Platform, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { Button as ActionButton } from "@/components/Button";
 import { sentBubble } from "@/components/DorkFace";
@@ -53,7 +53,14 @@ const keep = (warm: string[], id: string, near: string[] = []) => [...new Set([i
 export default function Home() {
   const c = useColors();
   const router = useRouter();
-  const { width, height } = useWindowDimensions();
+  // Each page is exactly the pager's own size, measured, never the window's: the list re-renders its pages when it changes (`extraData`),
+  // so a page can never be laid out wider or taller than the screen it is on.
+  const [page, setPage] = useState({ width: 0, height: 0 });
+  const { width, height } = page;
+  const measure = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    setPage((p) => (p.width === w && p.height === h ? p : { width: w, height: h }));
+  };
   const { actions } = useDorksClient();
   const dorks = useDorks();
   const pages = useMemo(() => dorkPagesOf(dorks), [dorks]);
@@ -86,9 +93,11 @@ export default function Home() {
   // The page the list rests on, so a programmatic scroll and the swipe that follows it do not both count as a change.
   const list = useRef<FlatList<Dork>>(null);
   const shown = useRef(0);
+  const laidOut = useRef(0);
   useEffect(() => {
-    if (shown.current === index || !pages.length) return;
+    if ((shown.current === index && laidOut.current === width) || !pages.length || !width) return;
     shown.current = index;
+    laidOut.current = width;
     list.current?.scrollToOffset({ offset: index * width, animated: false });
   }, [index, width, pages.length]);
 
@@ -131,17 +140,17 @@ export default function Home() {
   };
 
   return (
-    <View style={[s.fill, { backgroundColor: c.thread }]}>
+    <View style={[s.fill, { backgroundColor: c.thread }]} onLayout={measure}>
       {dorks !== undefined && pages.length === 0 ? (
         <View style={s.empty}>
           <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
           <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={newDork} />
         </View>
-      ) : (
+      ) : width > 0 ? (
         <FlatList
           ref={list}
           data={pages}
-          extraData={warm}
+          extraData={[warm, page]}
           keyExtractor={(d) => d.id}
           horizontal
           pagingEnabled
@@ -154,9 +163,13 @@ export default function Home() {
           onScroll={Platform.OS === "web" ? settled : undefined}
           scrollEventThrottle={Platform.OS === "web" ? 16 : undefined}
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-          renderItem={({ item }) => <View style={{ width, height }}>{warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item))} /> : null}</View>}
+          renderItem={({ item }) => (
+            <View style={Platform.OS === "web" ? s.webPage : { width, height }}>
+              {warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item))} /> : null}
+            </View>
+          )}
         />
-      )}
+      ) : null}
       <FloatingBar
         fade={c.thread}
         left={<OrgSwitcher />}
@@ -184,4 +197,6 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
   emptyText: { fontSize: size.ui, lineHeight: 21 },
+  // The web render (the preview) sizes a page by the viewport in CSS, so a resize lays it out at once, before the measured size arrives.
+  webPage: { width: "100vw" as unknown as number, height: "100vh" as unknown as number },
 });

@@ -46,6 +46,49 @@ import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, Verifi
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
 
+/**
+ * What a dork says back to an ask it handles itself, as a person texting would: a short answer about what was asked, matched on its
+ * topic, else one of a few general replies, so a thread of asks never reads as the same line over and over.
+ */
+const NERD_REPLIES: [RegExp, string[]][] = [
+  [/\breview(ed|er|ers)?\b/i, ["Maya reviewed it yesterday and approved, with one nit on the migration name.", "Nobody yet. I've asked Sam, who wrote the table code."]],
+  [
+    /\b(deploy|logs?)\b/i,
+    ["The last deploy went out at 14:02 and the logs are clean. One retry on the billing worker, nothing failed.", "Logs look fine: no errors since this morning's deploy, p95 steady at 180 ms."],
+  ],
+  [
+    /\b(friday|left|deadline|before)\b/i,
+    ["Two things: the invoices migration needs review, and the billing API still has a failing test. Both are on track.", "Just the billing API. The invoices table is done and merged."],
+  ],
+  [
+    /\b(summar(y|ise|ize)|yesterday|recap)\b/i,
+    ["Invoices table merged.\n---\nBilling API half wired, one test failing.\n---\nNo incidents.", "Shipped the invoices table, started the billing API, fixed the flaky login test."],
+  ],
+  [/\b(invoice|invoices|billing)\b/i, ["The invoices table is in. The billing API reads from it now, and the totals match.", "Billing API: two of three endpoints wired. The refunds one is next."]],
+  [
+    /\b(test|tests|flaky|ci)\b/i,
+    ["CI is green on main. The flaky login test passed five runs in a row after the fix.", "One failing test, in the billing API: the currency rounding. A worker is on it."],
+  ],
+  [/\b(release|ship|version)\b/i, ["The release is cut: 2.4.0, with the invoices table and the login fix. Notes are drafted.", "Nothing blocking the release. I'll ping you when it's out."]],
+  [
+    /\b(reconnect|offline|pause)\b/i,
+    ["The reconnect now waits for the handshake before it sends what was queued, so nothing is lost across a pause.", "It retries with a backoff up to 30 s, and keeps your messages until it's back."],
+  ],
+];
+const NERD_GENERAL = [
+  "Sure, I'll keep an eye on it and tell you if anything changes.",
+  "Done. Anything else?",
+  "Good question. Short answer: yes, and it's already in progress.",
+  "Noted. I'll check back on it this afternoon.",
+  "I looked: all fine for now.",
+];
+const NERD_ACKS = ["On it.", "Looking now.", "Checking.", "One sec.", "Sure."];
+export const nerdReply = (prompt: string, turn: number) => {
+  const picks = NERD_REPLIES.find(([re]) => re.test(prompt))?.[1] ?? NERD_GENERAL;
+  return picks[turn % picks.length];
+};
+export const nerdAck = (turn: number) => NERD_ACKS[turn % NERD_ACKS.length];
+
 /** A new session's mode (docs/modes.md) from its body: `mode`, or the older `kind: "coordinator"` for a nerd; code by default. */
 const modeOf = (body: Record<string, unknown>): "code" | "nerd" | undefined =>
   body.mode === undefined || body.mode === null ? (body.kind === "coordinator" ? "nerd" : "code") : body.mode === "code" || body.mode === "nerd" ? body.mode : undefined;
@@ -1019,7 +1062,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
               ? "I can do that every morning at 8. Tap Add on the card and it's set."
               : firstCrew
                 ? "(pass)" // its "On it." ack and the two worker cards say it all (docs/modes.md, "The voice")
-                : "Got it, I'll pass that on."
+                : nerdReply(prompt, turn)
         : long
           ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
           : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`;
@@ -1028,7 +1071,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     later(tick, () => {
       if (!alive() || intro) return;
       // A dork's ack goes with its first tool call and stays in its thread (docs/modes.md); a coding session narrates.
-      append(dorkId, { type: "assistant_message", messageId: progress, text: d.mode === "nerd" ? "On it." : "Running the tests first." });
+      append(dorkId, { type: "assistant_message", messageId: progress, text: d.mode === "nerd" ? nerdAck(turn) : "Running the tests first." });
       append(dorkId, { type: "tool_use", toolId: tool, name: "Bash", summary: "pnpm test", input: { command: "pnpm test" } });
     });
     later(tick * 2, () => {
