@@ -15,6 +15,7 @@ import { workerBridge } from "./bridgeAsset";
 import { macBox, MacOffline } from "./macBox";
 import type { RuntimeEnv } from "./env";
 import { dispatch, getSession, publishChange, sendCommands, type BoxJob, type JobKind } from "./lifecycle";
+import { brainOf } from "./brainRef";
 import { deleteSessionInputs } from "./inputs";
 import { deleteSessionLocal } from "./local";
 import { deleteSessionMergeRequests } from "./mergeRequests";
@@ -150,6 +151,7 @@ async function perform(env: RuntimeEnv, job: JobRow, orgId: string) {
   const session = await getSession(env, id);
   const made = (session as { box_provider?: Provider | null } | null)?.box_provider ?? undefined;
   if (job.kind === "destroy") return destroy(env, job, orgId, made);
+  if (session?.provider === "pi") return piJob(env, job);
   if (job.kind === "pause") return pause(env, job, orgId, made);
   if (job.kind === "resume") return resume(env, job, orgId, made, session?.state !== "waking");
   const target = await boxFor(env, orgId, id);
@@ -158,6 +160,23 @@ async function perform(env: RuntimeEnv, job: JobRow, orgId: string) {
     await oldBox.delete(job.box_id);
   }
   return createBox(env, job, orgId, target);
+}
+
+/**
+ * A pi dork's box jobs (src/runtime/brain.ts): there is no sandbox. Create and resume start its brain, which says `ready`; its box id
+ * is `pi:<session>` so the machine treats it as a dork with a box to resume. Pause is immediate: a sleeping brain costs nothing.
+ */
+async function piJob(env: RuntimeEnv, job: JobRow) {
+  const id = job.session_id;
+  if (job.kind === "pause") {
+    await dispatch(env, id, { t: "paused" }, {}, job.gen);
+    return;
+  }
+  if (job.kind === "create" || job.kind === "replace")
+    await env.DB.prepare("update runtime_sessions set box_id = ?, version = version + 1 where id = ? and op_gen = ? and deleting = 0 and box_id is null")
+      .bind("pi:" + id, id, job.gen)
+      .run();
+  await brainOf(env, id).start(id);
 }
 
 async function createBox(env: RuntimeEnv, job: JobRow, orgId: string, { box, snapshot, provider }: Awaited<ReturnType<typeof boxFor>>) {
@@ -293,7 +312,9 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
   const { results: replaced } = await env.DB.prepare("select id, box_id from runtime_jobs where session_id = ? and kind = 'replace' and box_id is not null and done_at is null")
     .bind(id)
     .all<{ id: string; box_id: string }>();
-  const boxes = [...new Set([job.box_id, ...replaced.map((r) => r.box_id)].filter((b): b is string => !!b))];
+  // A pi dork's "box" is its brain (src/runtime/brain.ts): forgotten here, never sent to Boat.
+  if (job.box_id?.startsWith("pi:")) await brainOf(env, id).destroy();
+  const boxes = [...new Set([job.box_id, ...replaced.map((r) => r.box_id)].filter((b): b is string => !!b && !b.startsWith("pi:")))];
   if (boxes.length) {
     const box = await boatForExisting(env, orgId, made);
     for (const b of boxes) await box.delete(b);

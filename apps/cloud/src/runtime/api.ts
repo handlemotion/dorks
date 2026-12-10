@@ -18,6 +18,7 @@ import { credentialOrg } from "./agentAccounts";
 /** What the bridge runs when no Codex model is named (handlemotion/dorks services/models.ts CODEX_DEFAULT_MODEL). */
 const CODEX_DEFAULT_MODEL = "gpt-6-sol";
 import { runtimeEngine, SessionRefused } from "./engine";
+import { piBrainOn } from "./brainRef";
 import type { RuntimeEnv } from "./env";
 import { deleteSession, dispatch, getSession, messageCommand, publishChange, sendCommands, type SessionRow } from "./lifecycle";
 import { ChoiceError, claudeChoice, type AgentModelChoice } from "./sessionChoices";
@@ -189,7 +190,12 @@ api.post("/dorks", async (c) => {
   if (b.location === "local" && !macId) return fail(412, "onboarding_incomplete", "Open the Dorks app on your Mac, signed in, to start a local worker.");
   // OpenCode is not in cloud sessions yet.
   const provider = b.provider ?? "claude";
-  if (provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
+  // A pi dork (src/runtime/brain.ts): its brain runs in the Worker, behind PI_BRAIN. It is a coordinator: no repository, no box.
+  if (provider === "pi") {
+    if (!piBrainOn(renv(c), c.req.param("orgId")!)) return fail(400, "invalid", "pi dorks are not on for this team");
+    if (b.repo || (b.mode !== undefined && b.mode !== "nerd")) return fail(400, "invalid", "a pi dork is a coordinator: mode nerd, no repository");
+    if (b.location === "local") return fail(400, "invalid", "a pi dork runs in the cloud");
+  } else if (provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
     return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud workers yet" : "provider must be claude, antigravity, codex or devin");
   // Claude takes a model from the known list (the agent's own list is checked once it reports one, in POST /dorks/:id/model).
   const modelError = provider === "claude" ? claudeModelError(b.model) : undefined;
@@ -225,7 +231,7 @@ api.post("/dorks", async (c) => {
   if (new TextEncoder().encode(b.message).length > MAX_MESSAGE_BYTES) return fail(400, "invalid", "message is too long");
   // A nerd (the app's Nerds strip) is a coordinator (src/runtime/crew.ts): no repository of its own, it runs workers in theirs.
   if (b.mode === "nerd" && b.repo) return fail(400, "invalid", "a nerd works in no repository");
-  const mode = b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
+  const mode = provider === "pi" ? "nerd" : b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
   try {
     const { id } = await runtimeEngine(renv(c)).startSession(c.req.param("orgId")!, {
       mode,

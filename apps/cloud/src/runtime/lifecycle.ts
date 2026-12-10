@@ -8,6 +8,7 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import type { RuntimeEnv } from "./env";
 import { claimImages } from "./chatImages";
 import { waitUntil } from "cloudflare:workers";
+import { brainOf } from "./brainRef";
 
 export type SessionRow = {
   id: string;
@@ -225,6 +226,15 @@ export async function sendCommands(env: RuntimeEnv, cids: string[]) {
       console.error("runtime: command append failed; the cron retries", e instanceof Error ? e.message.slice(0, 200) : e);
     }
   }
+  // A pi dork has no bridge tailing its commands: its brain (brain.ts) reads them when told.
+  const ids = [...new Set(results.map((c) => c.session_id))];
+  const { results: pi } = await env.DB.prepare(`select id from runtime_sessions where provider = 'pi' and deleting = 0 and id in (${ids.map(() => "?").join(", ")})`)
+    .bind(...ids)
+    .all<{ id: string }>();
+  for (const { id } of pi)
+    await brainOf(env, id)
+      .poke(id)
+      .catch((e: unknown) => console.error("runtime: could not poke the brain", e instanceof Error ? e.message.slice(0, 200) : e));
 }
 
 /**
@@ -278,7 +288,7 @@ export type StartInput = {
   instructions: string;
   title?: string;
   /** The session’s agent. Claude is the default. */
-  provider?: "claude" | "antigravity" | "codex" | "devin";
+  provider?: "claude" | "antigravity" | "codex" | "devin" | "pi";
   /** A Claude model alias or id and an effort, an Antigravity slug (`agy models`), or a Codex model and effort; absent: the agent's defaults. */
   model?: string | null;
   effort?: string | null;

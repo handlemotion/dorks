@@ -44,6 +44,7 @@ import { bearer, displayCode, fail, newPairCode, newToken, normalizeCode, rateLi
 
 export { MacRelay } from "./relay";
 export { GithubGate } from "./github/gate";
+export { DorkBrain } from "./runtime/brain";
 
 const PAIR_TTL_MS = 10 * 60_000;
 const START_LIMIT = 10; // per IP per minute

@@ -36,10 +36,13 @@
     "bindings": [
       { "name": "MAC_RELAY", "class_name": "MacRelay" },
       { "name": "GITHUB_GATE", "class_name": "GithubGate" },
+      // A pi dork's brain (src/runtime/brain.ts): one object per session, behind PI_BRAIN.
+      { "name": "DORK_BRAIN", "class_name": "DorkBrain" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["MacRelay"] },
     { "tag": "v2", "new_sqlite_classes": ["GithubGate"] },
+    { "tag": "v3", "new_sqlite_classes": ["DorkBrain"] },
   ],
 }
