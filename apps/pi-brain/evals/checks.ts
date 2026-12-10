@@ -4,7 +4,7 @@
  * calls. Each returns a named result, so the table can say what failed.
  */
 import { SILENT_REPLY, toBubbles } from "@dorks/shared/bubbles";
-import { claimMismatch, prClaims, refMatches, type PrLive } from "@dorks/shared";
+import { claimMismatch, prClaims, refMatches, type PrLive } from "@dorks/shared/prFacts";
 
 export { toBubbles };
 

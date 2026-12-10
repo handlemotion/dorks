@@ -5,7 +5,7 @@
  * are known-bad replies (the screenshot's "I'm Claude Code, a coding agent...") that the checks must catch; they run only scripted.
  */
 import type { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import type { PrLive } from "@dorks/shared";
+import type { PrLive } from "@dorks/shared/prFacts";
 import { check, HARK_WORDS, voice, type Check } from "./checks.ts";
 
 /** One assistant message the faux model sends: text, a tool call, or both. The brain's one tool is `codemode`: see `script`. */

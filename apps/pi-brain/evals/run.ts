@@ -17,7 +17,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { createRegistry, Harness, MemoryStorage, type EntryRecord } from "@earendil-works/pi-durable";
 import { DEFAULT_BRAIN_MODEL } from "@dorks/shared/claudeModels";
-import { refMatches, type PrLive } from "@dorks/shared";
+import { refMatches, type PrLive } from "@dorks/shared/prFacts";
 import { fakeFetch, fakeRepo, fakeSearch } from "../../cloud/src/runtime/brainFixtures.ts";
 import { brainPrompt } from "../../cloud/src/runtime/brainPrompt.ts";
 import { brainExtensions } from "../../cloud/src/runtime/brainTools.ts";

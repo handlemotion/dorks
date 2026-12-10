@@ -18,6 +18,7 @@
     "./claudeModels": "./src/claudeModels.ts",
     "./bubbles": "./src/bubbles.ts",
     "./dorkVoice": "./src/dorkVoice.ts",
+    "./prFacts": "./src/prFacts.ts",
     "./s2": "./src/s2.ts",
     "./s2Reader": "./src/s2Reader.ts",
     "./s2Records": "./src/s2Records.ts",
@@ -37,6 +38,10 @@
       "./dorkVoice": {
         "types": "./dist/dorkVoice.d.ts",
         "default": "./dist/dorkVoice.js"
+      },
+      "./prFacts": {
+        "types": "./dist/prFacts.d.ts",
+        "default": "./dist/prFacts.js"
       },
       "./claudeModels": {
         "types": "./dist/claudeModels.d.ts",
