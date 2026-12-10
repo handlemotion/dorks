@@ -229,7 +229,7 @@ describe("Codex with a ChatGPT sign-in in its home", () => {
       "mcp_servers.local": { command: "node", args: ["server.js"], env: { API_KEY: "k-789" } },
     });
     // The thread trusts the bridge's secure-input hook, and only it: a repo's own hook stays untrusted.
-    expect(start.config["hooks.state"]).toEqual({ "/<session-flags>/config.toml:post_tool_use:0:0": { trusted_hash: "sha256:fake" } });
+    expect((start.config as Record<string, unknown>)["hooks.state"]).toEqual({ "/<session-flags>/config.toml:post_tool_use:0:0": { trusted_hash: "sha256:fake" } });
     await waitFor(() => s.transport.of("agent_commands")[0], "skills as commands");
     expect(s.transport.of("agent_commands")[0].commands).toEqual([{ name: "release-notes", description: "skill release-notes" }]);
     expect(s.transport.of("agent_models")[0]).toMatchObject({ models: [{ model: "gpt-6-sol", name: "GPT-6 Sol", efforts: ["medium", "high"] }], effort: "high" });
