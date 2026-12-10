@@ -96,6 +96,7 @@ try {
   assert.equal(s.accounts.own.claudeToken, false);
   assert.equal(s.claudeToken, false, "the team's token is not bob's");
   assert.equal(s.codexHosted, false);
+  assert.equal(s.claudeInThread, true, "a Claude worker may start: its thread asks for the token");
   assert.equal(s.codexAccount, null);
   assert.equal(s.devinAvailable, true);
   pass("team settings: no team Claude, bob's Claude is his own (none yet), hosted Codex off", { use: s.accounts.use, codexHosted: s.codexHosted });
@@ -163,6 +164,32 @@ try {
   cfg = (await ok(configure(s3.id), "configure automation")).result;
   assert.equal(cfg.env.CLAUDE_CODE_OAUTH_TOKEN, BOB_CLAUDE);
   pass("a worker with no member runs on its creator's own Claude");
+
+  // A team automation's scheduled run has no member: an owner or admin answers its card, and its next runs sign in as them.
+  const ALICE_CLAUDE = "sk-ant-oat01-alice-" + randomBytes(6).toString("hex");
+  d1(
+    `insert into automations (id, org_id, mode, name, enabled, triggers, instructions, sched_from, created_at, updated_at) values ('auto-e2e', '${team}', 'code', 'Nightly', 1, '[]', 'check', 0, 0, 0)`,
+  );
+  const scheduled = async (n) => {
+    const run = await ok(start(bob), "scheduled run " + n);
+    d1(`update runtime_sessions set account_user_id = null, created_by = null where id = '${run.id}'`);
+    d1(`insert into automation_runs (id, automation_id, source, summary, dork_id, status, created_at) values ('run-${n}', 'auto-e2e', 'schedule', 'nightly', '${run.id}', 'started', ${n})`);
+    return run.id;
+  };
+  const r1 = await scheduled(1);
+  assert.equal((await configure(r1)).status, 412);
+  const autoCard = cards(r1)[0];
+  const autoAnswer = (u, token) => call("POST", api(`/dorks/${r1}/inputs/${autoCard.id}`), { token: u.token, body: { values: { CLAUDE_TOKEN: token } } });
+  const byMember = await autoAnswer(bob, BOB_CLAUDE);
+  assert.equal(byMember.status, 403);
+  await ok(autoAnswer(alice, ALICE_CLAUDE), "admin answers the automation's card");
+  cfg = (await ok(configure(r1), "configure scheduled run")).result;
+  assert.equal(cfg.env.CLAUDE_CODE_OAUTH_TOKEN, ALICE_CLAUDE);
+  const r2 = await scheduled(2);
+  cfg = (await ok(configure(r2), "configure next scheduled run")).result;
+  assert.equal(cfg.env.CLAUDE_CODE_OAUTH_TOKEN, ALICE_CLAUDE);
+  assert.equal(cards(r2).length, 0, "no card on the next run");
+  pass("a team automation's run: an admin answers its card once, its next runs sign in as her", { member: byMember.status });
 
   // Hosted Codex is off: no new cloud Codex worker, an existing one is told why and not configured, and its sign-in is refused.
   const codexStart = await start(bob, "codex");

@@ -27,7 +27,7 @@ import { getSecret, secretNames } from "./secrets";
 import { ANTIGRAVITY_SECRETS, ANTIGRAVITY_TOKEN, antigravityReady, antigravityToken, rememberModels } from "./antigravity";
 import { CODEX_AUTH, CODEX_OFF, codexAuth, CodexError, hostedCodexOn, rememberCodexModels } from "./codex";
 import { credentialOrg, sessionMember, type Agent } from "./agentAccounts";
-import { askForClaude, memberClaudeToken } from "./claudeSignIn";
+import { askForClaude, automationRunner, memberClaudeToken } from "./claudeSignIn";
 import { sessionCard } from "./chatCards";
 import { mcpServerConfigs } from "./mcp";
 import { CommentError, commentOp } from "./comments";
@@ -332,7 +332,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     // sign-in (src/runtime/codex.ts), never its refresh token; Devin a person's CLI login.
     const account = row?.account_user_id ?? null;
     const from = (agent: Agent) => credentialOrg(env, s.org_id, account, agent);
-    const orgClaude = !local || provider === "claude" ? await memberClaudeToken(env, s.org_id, row ? sessionMember(row) : null) : undefined;
+    const orgClaude = !local || provider === "claude" ? await memberClaudeToken(env, s.org_id, (row && sessionMember(row)) ?? (await automationRunner(env, s.id))) : undefined;
     const claude = local ? undefined : orgClaude;
     const devinOrg = !local && provider === "devin" ? await from("devin") : null;
     const devin = devinOrg ? await devinCredentials(env, devinOrg) : undefined;

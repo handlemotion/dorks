@@ -11,6 +11,7 @@ import type { RuntimeEnv } from "./env";
 import { InputError, requestPlatformInput } from "./inputs";
 import { dispatch, type SessionRow } from "./lifecycle";
 import { deleteSecret, getSecret, setSecret } from "./secrets";
+import { can, workspaceRole } from "../teams";
 
 export const CLAUDE_SIGN_IN_CUSTODY = "claude_sign_in";
 export const CLAUDE_TOKEN = "CLAUDE_CODE_OAUTH_TOKEN";
@@ -53,10 +54,18 @@ export async function askForClaude(env: RuntimeEnv, s: Session) {
   return sessionCard(env, s.id, [event], "claude-sign-in|" + requestId);
 }
 
-/** The card's answer: the member's own token, saved where their sessions read it, then the waiting session configured again. */
+/**
+ * The card's answer: the member's own token, saved where their sessions read it, then the waiting session configured again. A worker
+ * with no member (a team automation's scheduled or webhook run) signs in as the owner or admin who answers, and so do that
+ * automation's next runs (automationRunner).
+ */
 export async function claudeTokenAnswered(env: RuntimeEnv, s: Session, values: Map<string, string>, by: string) {
-  const member = sessionMember(s);
-  if (!member || by !== member) throw new InputError("forbidden", "Only the member this worker runs for can connect their Claude Code.");
+  const member = sessionMember(s) ?? (can(await workspaceRole(env, s.org_id, by), { server: ["manage"] }) ? by : null);
+  if (!member || by !== member)
+    throw new InputError(
+      "forbidden",
+      sessionMember(s) ? "Only the member this worker runs for can connect their Claude Code." : "An owner or admin of this team connects their Claude Code for its automations.",
+    );
   const token = values.get(FIELD)?.trim();
   if (!token) throw new InputError("invalid", "Paste the token claude setup-token printed.");
   if (!token.startsWith(PREFIX)) throw new InputError("invalid", `That doesn't look like a Claude Code token (it starts with ${PREFIX}).`);
@@ -64,6 +73,23 @@ export async function claudeTokenAnswered(env: RuntimeEnv, s: Session, values: M
   if (!to) throw new InputError("forbidden", "Connect Claude Code from your own workspace.");
   await setSecret(env, to, CLAUDE_TOKEN, token, by);
   await configureAgain(env, s);
+}
+
+/**
+ * Whose Claude an automation's run signs in with when nobody started it (a schedule or a webhook): the owner or admin who last answered
+ * one of that automation's Connect Claude Code cards, this run's included. Null for any other session, or before anyone has.
+ */
+export async function automationRunner(env: RuntimeEnv, sessionId: string): Promise<string | null> {
+  const r = await env.DB.prepare(
+    `select i.decided_by as user from automation_runs mine
+       join automation_runs r on r.automation_id = mine.automation_id
+       join runtime_input_requests i on i.session_id = r.dork_id
+     where mine.dork_id = ? and i.custody = ? and i.status = 'provided' and i.decided_by is not null
+     order by i.decided_at desc limit 1`,
+  )
+    .bind(sessionId, CLAUDE_SIGN_IN_CUSTODY)
+    .first<{ user: string }>();
+  return r?.user ?? null;
 }
 
 /** Wakes a session that slept while the card waited (its connect fetches configure), or asks an awake bridge to fetch it now. */

@@ -40,27 +40,21 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
   return (
     <SettingsSections>
       {settings.codexHosted !== false && (
-        <>
-          <SettingsSection title="Your Codex workers use">
-            <SettingsGroup>
-              <SettingsSelectRow
-                icon={MARKS.codex}
-                label="Codex"
-                description={connected ? undefined : 'Not connected'}
-                value={use.codex}
-                options={SOURCES}
-                onValueChange={(source: AgentSource) => void run(() => actions.setAgentAccounts({ codex: source }))}
-              />
-            </SettingsGroup>
-          </SettingsSection>
-          <SettingsSection title="Team subscription" description="Everyone on the team can use it. Owners and admins connect it.">
-            <SettingsGroup>
-              <Account name="Codex" provider="codex" connected={!!team.codexAccount} email={team.codexAccount?.email}>
-                <CodexSignIn settings={{ ...settings, codexAccount: team.codexAccount, codexSignIn: team.codexSignIn }} signOut />
-              </Account>
-            </SettingsGroup>
-          </SettingsSection>
-        </>
+        <SettingsSection title="Codex" description="Owners and admins connect the team's. Each member picks which one their workers use.">
+          <SettingsGroup>
+            <SettingsSelectRow
+              icon={MARKS.codex}
+              label="Your Workers Use"
+              description={connected ? undefined : 'Not connected'}
+              value={use.codex}
+              options={SOURCES}
+              onValueChange={(source: AgentSource) => void run(() => actions.setAgentAccounts({ codex: source }))}
+            />
+            <Account name="Team Codex" provider="codex" connected={!!team.codexAccount} email={team.codexAccount?.email}>
+              <CodexSignIn settings={{ ...settings, codexAccount: team.codexAccount, codexSignIn: team.codexSignIn }} signOut />
+            </Account>
+          </SettingsGroup>
+        </SettingsSection>
       )}
       <SettingsSection title="Your subscriptions" description="Your own, the same in every workspace. Only your workers use them.">
         <SettingsGroup>

@@ -225,6 +225,8 @@ export interface Settings {
   antigravitySignIn?: AntigravitySignIn | null;
   /** Codex runs in the cloud here. False while hosted Codex is off (until OpenAI approves Sign in with ChatGPT): the pickers hide Codex outside local workers. Absent: on. */
   codexHosted?: boolean;
+  /** A Claude Code worker may start without `claudeToken`: it asks its member for their own token in its thread (Dorks Cloud). */
+  claudeInThread?: boolean;
   /** The ChatGPT account Dorks' own Codex sign-in uses (kept by the Codex CLI on the server's computer); null when signed out. */
   codexAccount?: { email: string | null; plan: string | null } | null;
   /** Codex's ChatGPT sign-in while not signed in; null once it is. */

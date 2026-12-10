@@ -81,6 +81,8 @@ async function agentConnections(env: RuntimeEnv, orgId: string, has: Set<string>
     antigravityModels: agyModels,
     // Codex: a ChatGPT sign-in (Codex's auth.json, an org secret), the sign-in to offer, and the plan's models.
     codexHosted: hosted,
+    // A Claude Code worker starts without a token: it asks its member for their own in its thread (claudeSignIn.ts).
+    claudeInThread: true,
     codexAccount,
     codexSignIn,
     codexModels,
@@ -101,6 +103,7 @@ async function teamAgents(env: RuntimeEnv, orgId: string, userId: string, has: S
     // Claude Code is always the reader's own (agentAccounts.ts): a team holds no Claude token.
     claudeToken: own.claudeToken,
     codexHosted: team.codexHosted,
+    claudeInThread: team.claudeInThread,
     codexAccount: codexFrom.codexAccount,
     codexSignIn: codexFrom.codexSignIn,
     codexModels: codexFrom.codexModels,
