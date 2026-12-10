@@ -3,7 +3,8 @@ import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useSettings } from '@dorks/client/react'
 import { RailPage } from '../../../components/PageRail'
 import { SettingsFormsProvider, SettingsPageSkeleton } from '../../../components/settings/kit'
-import { findSettingsPage, isSettingsPage, lastSettingsPage, pageShows, rememberSettingsPage, resolveSettingsPage, useSettingsWhere } from '../../../components/settings/pages'
+import { findSettingsPage, pageShows, useSettingsWhere } from '../../../components/settings/pages'
+import { isSettingsPage, lastSettingsPage, rememberSettingsPage, resolveSettingsPage } from '../../../components/settings/pageIds'
 
 export const Route = createFileRoute('/_conn/settings/$page')({
   beforeLoad: ({ params }) => {

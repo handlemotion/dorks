@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import { useCloudPlace } from '../CloudPlace'
+import type { SettingsPageId } from './pageIds'
 import { GeneralPage } from './GeneralPage'
 import { ComputerPage } from './ComputerPage'
 import { CloudPage } from './CloudPage'
@@ -13,34 +14,12 @@ import { SessionsPage } from './OrganizationPages'
 import { MachinePage } from './MachinePage'
 import { VaultPage } from './VaultPage'
 
+export { SETTINGS_PAGES, isSettingsPage, lastSettingsPage, rememberSettingsPage, resolveSettingsPage, type SettingsPageId } from './pageIds'
+
 // Every settings page, by the group it sits in in the settings sidebar. Personal: how the app looks and your Dorks Cloud account.
 // Workspace: the organization you work in now, what it connects to, how its sessions run, and this computer's local access. A page
 // is several titled sections, listed in its table of contents; a section a workspace has no use for is left out, and a page that
 // cannot work there is not listed at all.
-
-export const SETTINGS_PAGES = ['general', 'account', 'organization', 'billing', 'connections', 'vault', 'sessions', 'machine', 'computer', 'verification'] as const
-export type SettingsPageId = (typeof SETTINGS_PAGES)[number]
-
-/** The pages settings had before they were merged, for links and deep links that still name them. */
-const MOVED: Record<string, SettingsPageId> = {
-  setup: 'general',
-  appearance: 'general',
-  cloud: 'account',
-  plan: 'billing',
-  agents: 'connections',
-  github: 'connections',
-  boat: 'connections',
-  sentry: 'connections',
-  snapshot: 'machine',
-  variables: 'machine',
-  phone: 'computer',
-  twin: 'verification',
-}
-
-export const isSettingsPage = (page: string): page is SettingsPageId => (SETTINGS_PAGES as readonly string[]).includes(page)
-
-/** A page id, or the page an old id moved to; null for neither. */
-export const resolveSettingsPage = (page: string): SettingsPageId | null => (isSettingsPage(page) ? page : (MOVED[page] ?? null))
 
 /** Where the app is working: a hosted organization, or only the companion (signed out, or no workspace to open). */
 export type SettingsWhere = 'home' | 'cloud'
@@ -82,9 +61,3 @@ export const PAGES: SettingsPageDef[] = [
 export const pageShows = (page: SettingsPageDef, where: SettingsWhere) => !page.where || page.where.includes(where)
 
 export const findSettingsPage = (id: SettingsPageId): SettingsPageDef => PAGES.find((p) => p.id === id) ?? PAGES[0]!
-
-let lastPage: SettingsPageId = 'general'
-
-/** The page settings opened on last, so /settings reopens it. */
-export const rememberSettingsPage = (page: SettingsPageId) => void (lastPage = page)
-export const lastSettingsPage = () => lastPage

@@ -50,7 +50,9 @@ const COLUMN = 104
  * In the iPhone app's thread the triggers open the app's own full-screen viewer instead (`phone/images.ts`), so no lightbox mounts.
  */
 export function ImageLightbox(props: { images: LightboxImage[]; label: string; children: ReactNode }) {
-  return usePhoneThread() ? <IndexContext.Provider value={props.images}>{props.children}</IndexContext.Provider> : <WebLightbox {...props} />
+  const phone = usePhoneThread()
+  // Written out, the iPhone build's own check (`--mode phone`) leaves the web lightbox out of its bundle.
+  return import.meta.env.MODE === 'phone' || phone ? <IndexContext.Provider value={props.images}>{props.children}</IndexContext.Provider> : <WebLightbox {...props} />
 }
 
 function WebLightbox({ images, label, children }: { images: LightboxImage[]; label: string; children: ReactNode }) {
@@ -409,7 +411,8 @@ type TriggerProps = ComponentProps<typeof Lightbox.Trigger>
 
 /** A thumbnail that opens the nearest `ImageLightbox` at `index`. Put `imageRef` on its `<img>` so the viewer morphs from it. */
 export function ImageTrigger(props: TriggerProps) {
-  return usePhoneThread() ? <PhoneTrigger {...props} /> : <Lightbox.Trigger {...props} />
+  const phone = usePhoneThread()
+  return import.meta.env.MODE === 'phone' || phone ? <PhoneTrigger {...props} /> : <Lightbox.Trigger {...props} />
 }
 
 /** The iPhone app's trigger: hands the images, and where the tapped one sits, to the native viewer. */

@@ -2,4 +2,5 @@
 import raw from "../../../apps/desktop/CHANGELOG.md?raw";
 import { parseChangelog } from "./index";
 
-export const RELEASES = parseChangelog(raw);
+// Pure: a build that never shows What's new (the iPhone thread) leaves the changelog out.
+export const RELEASES = /* @__PURE__ */ parseChangelog(raw);
