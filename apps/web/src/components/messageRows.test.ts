@@ -40,3 +40,19 @@ test('a code block still being written is already its own row', () => {
     ['text', 'code'],
   )
 })
+
+test('a fence closed by a longer fence ends there', () => {
+  assert.deepEqual(kinds('Run:\n```sh\npnpm check\n````\nThen tell me.'), [
+    ['text', 'Run:'],
+    ['code', '```sh\npnpm check\n````'],
+    ['text', 'Then tell me.'],
+  ])
+})
+
+test('a table without outer pipes is a table', () => {
+  assert.deepEqual(kinds('Owners:\n\nWorker | Owns\n--- | ---\nHeader | width\n\nDone.'), [
+    ['text', 'Owners:'],
+    ['table', 'Worker | Owns\n--- | ---\nHeader | width'],
+    ['text', 'Done.'],
+  ])
+})

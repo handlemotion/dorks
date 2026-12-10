@@ -894,9 +894,9 @@ const mightBeSilent = (text: string) => {
 type MessageRow = { kind: 'text' | 'image' | 'table' | 'code'; text: string }
 
 /** A fenced code block (```), or one still open at the end of a streaming reply. */
-const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/m
-/** A markdown table: a header row, its `|---|` divider and any rows, each a line starting with `|`. */
-const TABLE = /^[ \t]*\|.*\|?[ \t]*\n[ \t]*\|[ \t:|-]*-[ \t:|-]*\|?[ \t]*(?:\n[ \t]*\|.*)*/m
+const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
+/** A markdown table: a header row, its `---|---` divider (outer pipes optional) and the rows after it, each a line with a `|`. */
+const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$(?:\n[^\n]*\|[^\n]*)*/m
 
 /** Splits text into bubbles and the tables and code blocks in it, in order. */
 function blockRows(text: string, rows: MessageRow[]) {
