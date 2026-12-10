@@ -1,4 +1,5 @@
-// Drives the spike against `pnpm dev`: chat, delegate, worker report, steer, and a crash mid-run.
+// Drives the spike against `pnpm dev`: chat, delegate, worker report, steer, a crash mid-run, and the three tiers of tools
+// (a web search and fetch, a script, a box that wakes on first use and sleeps again).
 // Usage: node scripts/smoke.mjs [base URL, default http://127.0.0.1:8799]
 const base = process.argv[2] ?? "http://127.0.0.1:8799";
 const run = crypto.randomUUID().slice(0, 8);
@@ -53,3 +54,46 @@ await sleep(2000);
 await post(`/dorks/${c}/crash`, {});
 r = await settle(c, (s) => s.chat.length >= 1);
 check("crash: the run resumes after the object dies, and says it once", r.s.chat.length === 1, `${Date.now() - started} ms in all`);
+
+// Tier 1: lookups and quick checks run inside the object, and never wake the box.
+const t1 = `tier1-${run}`;
+await post(`/dorks/${t1}/messages`, { text: "search for how the pi brain picks tools" });
+r = await settle(t1, (s) => s.chat.length >= 1);
+check(
+  "tier 1: a search chains into a fetch and one answer, no box",
+  r.s.chat.length === 1 && r.s.chat[0].text.startsWith("Pi brain docs: ") && r.s.calls.map((c) => c.tool).join() === "web_search,web_fetch" && r.s.tools.box.wakes === 0,
+  `${r.ms} ms, box wakes ${r.s.tools.box.wakes}`,
+);
+
+await post(`/dorks/${t1}/messages`, { text: "fetch https://docs.example.test/pi-brain" });
+r = await settle(t1, (s) => s.chat.length >= 2);
+check("tier 1: a fetch of one URL", r.s.chat[1].text.startsWith("Pi brain docs: ") && r.s.calls.at(-1).tool === "web_fetch", `${r.ms} ms`);
+
+await post(`/dorks/${t1}/messages`, { text: "compute 6 times 7" });
+r = await settle(t1, (s) => s.chat.length >= 3);
+check("tier 1: a script in the code sandbox", r.s.chat[2].text === "It comes to 42." && r.s.calls.at(-1).tool === "codemode" && r.s.tools.box.wakes === 0, `${r.ms} ms`);
+
+// Tier 2: the box wakes on first use, stays up for its idle time, then sleeps; its files stay.
+const t2 = `box-${run}`;
+await post(`/dorks/${t2}/messages`, { text: "hi there" });
+r = await settle(t2, (s) => s.chat.length >= 1);
+check("tier 2: a turn without box tools leaves the box asleep", r.s.tools.box.wakes === 0 && !r.s.tools.box.awake);
+
+await post(`/dorks/${t2}/messages`, { text: "save a note in the box: ship the three tiers" });
+r = await settle(t2, (s) => s.chat.length >= 2);
+check(
+  "tier 2: write and bash wake the box once and run in it",
+  r.s.chat[1].text === "Saved. The box says: ship the three tiers 1 note.txt" && r.s.tools.box.wakes === 1 && r.s.tools.box.awake && r.s.calls.map((c) => c.tool).join() === "write,bash",
+  `${r.ms} ms including a ${r.s.tools.box.lastWakeMs} ms simulated wake`,
+);
+
+await post(`/dorks/${t2}/messages`, { text: "read the note in the box" });
+r = await settle(t2, (s) => s.chat.length >= 3);
+check("tier 2: a box that is up answers without waking again", r.s.chat[2].text === "In the box: ship the three tiers" && r.s.tools.box.wakes === 1, `${r.ms} ms`);
+
+await sleep(r.s.tools.box.idleMs + 500);
+check("tier 2: the box sleeps after its idle time", !(await state(t2)).tools.box.awake);
+
+await post(`/dorks/${t2}/messages`, { text: "read the note in the box" });
+r = await settle(t2, (s) => s.chat.length >= 4);
+check("tier 2: the next box call wakes it and its file is still there", r.s.chat[3].text === "In the box: ship the three tiers" && r.s.tools.box.wakes === 2, `${r.ms} ms`);
