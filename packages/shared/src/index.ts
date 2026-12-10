@@ -31,3 +31,4 @@ export * from "./feedback.ts";
 export * from "./sideChats.ts";
 export * from "./cloud.ts";
 export * from "./macRelay.ts";
+export * from "./face.ts";
