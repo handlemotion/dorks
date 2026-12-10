@@ -14,7 +14,9 @@ Only what the dork's brain needs is asked here, as rows of the setup checklist (
 | Claude Code | Connect Boat, an agent sign-in, and Boat's base snapshot: the dork runs in a box |
 
 **GitHub is never asked up front.** A dork works in no repository; GitHub (and Boat, for a Pi dork) is needed only when a worker starts
-in one, and the dork asks for it by card then. The full checklist (`SetupStatus`, every row) stays under the New coding worker form
+in one, and the dork asks for it by card then: the Worker tags the refused `dork_create` (`412 setup_needed`, marker from
+`packages/shared` `setupNeed.ts`) and the dork's thread draws it as a Connect Boat or Connect GitHub card (`components/SetupCard.tsx`)
+with that step's checklist row, which reads "Connected" once it is done. The full checklist (`SetupStatus`, every row) stays under the New coding worker form
 on the Workers page.
 
 | Row | How it gets done |

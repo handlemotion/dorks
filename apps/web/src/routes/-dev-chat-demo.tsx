@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { CARD_TOOL, draftChangesOf, type Block } from '@dorks/shared'
+import { CARD_TOOL, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
@@ -810,6 +810,18 @@ const messageBlocks: Block[] = [
       ],
     },
   },
+  // A worker start the Worker refused for want of GitHub (components/SetupCard.tsx): the failed dork_create draws as a Connect card.
+  { kind: 'user', id: 'm5s', text: 'Can a worker fix the redirect loop on /login?', at: Date.now() - 70_000 },
+  {
+    kind: 'tool',
+    id: 'mt5s',
+    name: 'mcp__dorks__dork_create',
+    summary: 'Fix the redirect loop on /login',
+    status: 'error',
+    preview: setupNeededText('github', 'Authorize your GitHub account first.'),
+    at: Date.now() - 69_500,
+  },
+  { kind: 'assistant', id: 'ma5s', text: 'I need GitHub connected to start that worker. Connect it here and tell me to go ahead.', streaming: false, at: Date.now() - 69_000 },
   // A turn still running (lib/dorkThread.ts): the ack with dork_create shows; the narration after it, and the message the dork is on
   // now, wait under the typing dots.
   { kind: 'user', id: 'm6', text: 'Can you get the docs updated for it too?', at: Date.now() - 60_000 },

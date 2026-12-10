@@ -1,6 +1,7 @@
 // How the rest of the Worker starts and reads sessions (automations, the session API): one interface over src/runtime. A refusal
 // the org can act on (no Claude token, no Boat key, the wrong plan, a build) is a SessionRefused with a message for a person; an
 // automation records its run as failed with it, a route answers 412.
+import type { SetupNeed } from "@dorks/shared";
 import type { SessionRuntime } from "@dorks/shared/modelProviders";
 import type { RuntimeEnv } from "./env";
 import { startSession, type StartInput } from "./lifecycle";
@@ -16,7 +17,15 @@ import { NO_BASE, teamBase } from "./baseSnapshot";
 import { piBrainOn } from "./brainRef";
 import { CONNECT_GITHUB, hasOwnGithub, memberLogin, personalOwner } from "../github/member";
 
-export class SessionRefused extends Error {}
+/** `need`: the refusal waits on Boat or GitHub, which the owner connects from a card in the dork's thread (crew.ts). */
+export class SessionRefused extends Error {
+  constructor(
+    message: string,
+    readonly need?: SetupNeed,
+  ) {
+    super(message);
+  }
+}
 
 export type SessionSummary = { title: string; state: string; archived: boolean; branch: string | null };
 
@@ -100,9 +109,9 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
       throw new SessionRefused(from === orgId ? "Connect Codex first: sign in with ChatGPT in Settings › Connections." : "Connect your own Codex in Settings › Connections, or use the team's.");
   } else if (!from || !(await getSecret(env, from, "CLAUDE_CODE_OAUTH_TOKEN")))
     throw new SessionRefused(from === orgId ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)." : "Connect your own Claude Code in Settings › Connections, or use the team's.");
-  if (!(await boatConnected(env, orgId))) throw new SessionRefused("The team has not connected Boat: an owner or admin connects it in Settings.");
+  if (!(await boatConnected(env, orgId))) throw new SessionRefused("The team has not connected Boat: an owner or admin connects it in Settings.", "boat");
   // Dorks' published base snapshot once Boat is connected (src/runtime/baseSnapshot.ts): nothing to build or wait for.
-  if (!(await teamBase(env, orgId))) throw new SessionRefused(NO_BASE);
+  if (!(await teamBase(env, orgId))) throw new SessionRefused(NO_BASE, "boat");
 }
 
 export function runtimeEngine(env: RuntimeEnv): SessionEngine {
@@ -110,9 +119,9 @@ export function runtimeEngine(env: RuntimeEnv): SessionEngine {
     async startSession(org, req) {
       if (req.repo) {
         const owner = await personalOwner(env, org);
-        if (owner && !(await memberLogin(env, org, owner))) throw new SessionRefused("Authorize your GitHub account in Settings › Organization before starting a repository worker.");
+        if (owner && !(await memberLogin(env, org, owner))) throw new SessionRefused("Authorize your GitHub account in Settings › Organization before starting a repository worker.", "github");
         // A team session run for a member commits and opens PRs as them, never as the App's bot (src/runtime/github.ts).
-        if (!owner && req.accountUser && !(await hasOwnGithub(env, req.accountUser))) throw new SessionRefused(CONNECT_GITHUB);
+        if (!owner && req.accountUser && !(await hasOwnGithub(env, req.accountUser))) throw new SessionRefused(CONNECT_GITHUB, "github");
       }
       await preflight(env, org, req);
       const { setup, ...rest } = req;

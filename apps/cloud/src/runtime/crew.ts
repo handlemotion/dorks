@@ -23,6 +23,7 @@ import {
   type CrewDork,
   type CrewLine,
   type CrewResult,
+  setupNeededText,
 } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
@@ -275,6 +276,13 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
       ...(coordinator ? { parentId: me.id, from: { id: me.id, title: me.title } } : {}),
     }));
   } catch (e) {
+    // Boat or GitHub missing: the owner gets a Connect card in this thread (the app draws it from this error's marker).
+    if (e instanceof SessionRefused && e.need)
+      throw new CrewError(
+        412,
+        "setup_needed",
+        setupNeededText(e.need, `${e.message} The owner sees a card to connect it in your thread: say so in one short line, and start the worker once they have.`),
+      );
     if (e instanceof SessionRefused || e instanceof RangeError) throw new CrewError(412, "refused", e.message);
     throw e;
   }
