@@ -15,7 +15,6 @@ export default function Welcome() {
   const router = useRouter();
   const { top } = useSafeAreaInsets();
   const { error, refresh } = useWorkspace();
-  const detail = error ?? "Choose a hosted workspace or set one up.";
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
       <View style={[s.top, { paddingTop: top + 2 }]}>
@@ -25,7 +24,7 @@ export default function Welcome() {
       <View style={s.center}>
         <Icon icon={Cloud} size={44} color={c.muted} />
         <Text style={[s.title, { color: c.text }]}>{error ? "Couldn’t load workspaces" : "Cloud workspace unavailable"}</Text>
-        <Text style={[s.detail, { color: c.muted }]}>{detail}</Text>
+        {error ? <Text style={[s.detail, { color: c.muted }]}>{error}</Text> : null}
         <Pressable onPress={() => (error ? void refresh() : void Linking.openURL("https://dorks.build/login?next=/onboarding").catch(() => {}))} style={[s.button, { borderColor: c.hairline }]}>
           <Text style={[s.buttonText, { color: c.text }]}>{error ? "Try again" : "Set up Dorks Cloud"}</Text>
         </Pressable>

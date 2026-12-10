@@ -27,7 +27,6 @@ export default function SignInEmail() {
   return (
     <SignInPage
       title="Enter your email"
-      detail="We'll send you a 6-digit code to sign in."
       footer={<Button size="lg" label="Continue" isPending={send.isPending} disabled={!valid} onPress={submit} />}
     >
       <TextField

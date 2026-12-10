@@ -39,8 +39,8 @@ export function OrgMark({ org, size: px = 22, login }: { org: CloudOrg | undefin
 }
 
 /**
- * Where you work, as a glass circle at the inbox's top left: the workspace's mark. Tapping it opens the native menu: your personal
- * workspace first, then your teams, then Invitations.
+ * You, as a glass circle at the inbox's top left: your avatar in every workspace (the inbox has no title naming one). Tapping it opens
+ * the native menu: the workspace picker, your personal workspace first and the current one checked, then Invitations.
  */
 export function OrgSwitcher() {
   const { org, orgs, user, select, name } = useWorkspace();
@@ -48,7 +48,7 @@ export function OrgSwitcher() {
   const router = useRouter();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
   const menu = (login: string | null) => (
-    <GlassMenu label={name ? `Switch workspace, currently ${name}` : "Workspaces"} face={<OrgMark org={org} login={login} size={30} />}>
+    <GlassMenu label={name ? `Account and workspaces, currently ${name}` : "Account and workspaces"} face={<OrgMark org={undefined} login={login} size={30} />}>
       {sorted.length > 0 && (
         <Picker selection={org?.id ?? ""} onSelectionChange={(id: string) => select(id)}>
           {sorted.map((o) => (

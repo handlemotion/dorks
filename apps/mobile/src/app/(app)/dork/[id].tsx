@@ -16,7 +16,7 @@ import { type as size, useColors } from "@/lib/theme";
 
 /**
  * A dork's Details, as a native sheet over its thread (the contact card Messages opens from a name): its face, name and what it is
- * doing, then the workers it started (each opens its own thread, with its tabs), then Mark done.
+ * doing, then the workers it started, if any (each opens its own thread, with its tabs), then Mark done. No headings: the rows say what they are.
  */
 export default function DorkDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,19 +55,16 @@ export default function DorkDetails() {
         </View>
       </View>
 
-      <Text style={[s.label, { color: c.muted }]}>Workers</Text>
-      <View style={[s.group, { backgroundColor: c.card }]}>
-        {workers.length ? (
-          workers.map((w, n) => (
+      {workers.length > 0 && (
+        <View style={[s.group, { backgroundColor: c.card }]}>
+          {workers.map((w, n) => (
             <View key={w.id}>
               {n > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
               <WorkerRow worker={w} onPress={() => open(w.id)} />
             </View>
-          ))
-        ) : (
-          <Text style={[s.none, { color: c.muted }]}>{name} starts a worker when a job needs code changed.</Text>
-        )}
-      </View>
+          ))}
+        </View>
+      )}
 
       <View style={[s.group, { backgroundColor: c.card }]}>
         <Pressable
@@ -96,10 +93,8 @@ const s = StyleSheet.create({
   chip: { flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   chipText: { fontSize: 12, fontWeight: "500" },
   status: { fontSize: size.small },
-  label: { fontSize: size.small, paddingHorizontal: 16, paddingTop: 8 },
   group: { borderRadius: 16, overflow: "hidden", marginBottom: 16 },
   rule: { height: StyleSheet.hairlineWidth, marginLeft: 50 },
-  none: { fontSize: size.ui, lineHeight: 21, padding: 16 },
   action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, paddingHorizontal: 16 },
   actionText: { fontSize: size.ui },
 });
