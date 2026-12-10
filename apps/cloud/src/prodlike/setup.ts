@@ -510,7 +510,7 @@ export async function ensureRefreshAutomation(env: RuntimeEnv, orgId: string, ti
     [`${REFRESH_NAME} (Dorks)`, "UTC"],
   ]) {
     try {
-      id = await createAutomation(env, orgId, input(name, tz));
+      id = await createAutomation(env, orgId, input(name, tz), "owner", { system: true });
       break;
     } catch (e) {
       if (!(e instanceof Error && /conflict|time zone|already/i.test(`${(e as { code?: string }).code ?? ""} ${e.message}`))) throw e;
@@ -521,7 +521,7 @@ export async function ensureRefreshAutomation(env: RuntimeEnv, orgId: string, ti
   return id;
 }
 
-/** Turns the refresh on or off from the settings page (the Automations page does the same). */
+/** Turns the refresh on or off from the Verification settings page. */
 export async function setRefresh(env: RuntimeEnv, orgId: string, enabled: boolean, timezone: string) {
   await requirePlan(env, orgId);
   const id = await ensureRefreshAutomation(env, orgId, timezone);

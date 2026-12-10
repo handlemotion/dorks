@@ -1,6 +1,6 @@
-// The mock server's automations (docs/automations.md): CRUD, Run now and a run history, in memory, so the Automations pages work
-// under `pnpm dev:mock`. Nothing fires by itself here: schedules and repository events need the real server (`pnpm dev`). Like the
-// mock server, it imports nothing at runtime.
+// The mock server's routines (docs/automations.md): CRUD, Run now, a run history and a dork's suggestions with their Add / Dismiss
+// decision, in memory, so a dork's Details and its routine cards work under `pnpm dev:mock`. Nothing fires by itself here: schedules
+// and repository events need the real server (`pnpm dev`). Like the mock server, it imports nothing at runtime.
 import { randomUUID } from "node:crypto";
 import type { AutomationRunView, AutomationTrigger, AutomationView } from "@dorks/shared";
 
@@ -11,6 +11,8 @@ interface Deps {
   broadcast: (m: Record<string, unknown>) => void;
   /** Starts a session the way POST /api/dorks does; returns its id and title, or why it cannot start. */
   startSession: (repo: string, message: string, title: string) => { id: string; title: string } | { error: string };
+  /** The owner added or dismissed a suggestion, or the dork withdrew it: its card closes in the dork's chat. */
+  decided: (dorkId: string, routineId: string, name: string, outcome: "added" | "dismissed" | "withdrawn") => void;
 }
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
@@ -19,24 +21,27 @@ const REPO = /^[\w.-]+\/[\w.-]+$/;
 function check(b: Body): string | null {
   if (typeof b.name !== "string" || !b.name.trim()) return "Name the automation.";
   if (!Array.isArray(b.triggers) || b.triggers.length === 0) return "Add a trigger.";
-  // As the server: every trigger names a repository.
-  if ((b.triggers as AutomationTrigger[]).some((t) => !REPO.test(t?.repo ?? ""))) return "Choose a repository for every trigger.";
+  // As the server: a routine without a dork starts sessions, so every trigger names a repository.
+  if (!b.dorkId && (b.triggers as AutomationTrigger[]).some((t) => !REPO.test(t?.repo ?? ""))) return "Choose a repository for every trigger.";
   if (typeof b.instructions !== "string" || !b.instructions.trim()) return "Write what the agent should do.";
   return null;
 }
 
-export function mockAutomations({ broadcast, startSession }: Deps) {
+export function mockAutomations({ broadcast, startSession, decided }: Deps) {
   const items = new Map<string, AutomationView>();
   const runs = new Map<string, AutomationRunView[]>();
   const changed = () => broadcast({ t: "automations" });
 
   /** Saves a whole definition (a PATCH merges over the saved one first). */
   const save = (id: string, b: Body, createdAt = Date.now()): AutomationView => {
-    const enabled = b.enabled !== false;
+    const suggested = b.suggested === true;
+    const enabled = !suggested && b.enabled !== false;
     const a: AutomationView = {
       id,
       name: String(b.name).trim(),
       enabled,
+      suggested,
+      madeBy: b.madeBy === "dork" ? "dork" : "owner",
       triggers: b.triggers as AutomationTrigger[],
       instructions: String(b.instructions).trim(),
       model: (b.model as string | null) ?? null,
@@ -86,9 +91,35 @@ export function mockAutomations({ broadcast, startSession }: Deps) {
     return { status: 201, body: run };
   };
 
-  /** Answers `/api/automations[/:id[/runs]]`, or undefined for any other path. */
-  return (method: string, path: string, body: Body): Answer | undefined => {
-    const m = /^\/api\/automations(?:\/([^/]+)(\/runs)?)?$/.exec(path);
+  /** The scripted dork's job_create: a suggestion, paused until the owner adds it from its card. */
+  const suggest = (dorkId: string, input: { name: string; instructions: string; triggers: AutomationTrigger[] }): AutomationView =>
+    save(randomUUID(), { ...input, dorkId, suggested: true, madeBy: "dork" });
+
+  /** The owner's Add or Dismiss on a suggestion's card. */
+  const decide = (a: AutomationView, add: unknown): Answer => {
+    if (typeof add !== "boolean") return { error: "invalid", message: "add must be true or false" };
+    if (!a.suggested) return { error: "invalid", message: "This routine is already added." };
+    if (add) save(a.id, { ...a, suggested: false, enabled: true }, a.createdAt);
+    else {
+      items.delete(a.id);
+      changed();
+    }
+    if (a.dorkId) decided(a.dorkId, a.id, a.name, add ? "added" : "dismissed");
+    return { status: 200, body: {} };
+  };
+
+  /** Deletes one; a suggestion's card closes as withdrawn. */
+  const remove = (a: AutomationView): Answer => {
+    if (a.suggested && a.dorkId) decided(a.dorkId, a.id, a.name, "withdrawn");
+    items.delete(a.id);
+    runs.delete(a.id);
+    changed();
+    return { status: 200, body: {} };
+  };
+
+  /** Answers `/api/automations[/:id[/runs|/decision]]`, or undefined for any other path. */
+  const handle = (method: string, path: string, body: Body): Answer | undefined => {
+    const m = /^\/api\/automations(?:\/([^/]+)(\/runs|\/decision)?)?$/.exec(path);
     if (!m) return undefined;
     const [, id, sub] = m;
     if (!id) {
@@ -100,18 +131,17 @@ export function mockAutomations({ broadcast, startSession }: Deps) {
     }
     const a = items.get(decodeURIComponent(id));
     if (!a) return { error: "not_found", message: "This automation no longer exists." };
+    if (sub === "/decision") return method === "POST" ? decide(a, body.add) : { error: "not_found", message: "Unknown route." };
     if (sub) return method === "POST" ? runNow(a) : { status: 200, body: runs.get(a.id) ?? [] };
     if (method === "GET") return { status: 200, body: a };
-    if (method === "DELETE") {
-      items.delete(a.id);
-      runs.delete(a.id);
-      changed();
-      return { status: 200, body: {} };
-    }
+    if (method === "DELETE") return remove(a);
     if (method !== "PATCH") return { error: "not_found", message: "Unknown route." };
     const problem = check({ ...a, ...body });
     if (problem) return { error: "invalid", message: problem };
-    save(a.id, { ...a, ...body }, a.createdAt);
+    // The owner turning a suggestion on adds it, as on the server.
+    save(a.id, { ...a, ...body, suggested: a.suggested && body.enabled !== true }, a.createdAt);
+    if (a.suggested && body.enabled === true && a.dorkId) decided(a.dorkId, a.id, a.name, "added");
     return { status: 200, body: {} };
   };
+  return Object.assign(handle, { suggest });
 }

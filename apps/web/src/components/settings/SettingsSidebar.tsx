@@ -1,7 +1,6 @@
 import { Link, useCanGoBack, useLocation, useRouter } from '@tanstack/react-router'
-import { BlocksIcon, BoxIcon, ChevronLeftIcon, ClockFadingIcon } from 'lucide-react'
-import { useAutomations, useBuilds } from '@dorks/client/react'
-import { useIsTeamOrg } from '../CloudPlace'
+import { BlocksIcon, BoxIcon, ChevronLeftIcon } from 'lucide-react'
+import { useBuilds } from '@dorks/client/react'
 import { SidebarShell } from '../SidebarShell'
 import { SIDEBAR_ROW, SIDEBAR_SECTION } from '../sidebarChrome'
 import { PAGES, pageShows, useSettingsWhere, type SettingsPageDef } from './pages'
@@ -42,14 +41,12 @@ export function SettingsSidebar() {
 }
 
 /**
- * What dorks run with: Plugins (MCP servers and skills), Builds (machine setups, with a count of agents' changes to review) and
- * Automations (only a team runs them: a personal org has no always-on server; kept while a personal org still has some to pause or delete).
+ * What dorks run with: Plugins (MCP servers and skills) and Builds (machine setups, with a count of agents' changes to review). Routines
+ * are not here: each dork keeps its own, in its Details (docs/automations.md).
  */
 function DorkPages() {
   const { pathname } = useLocation()
   const builds = useBuilds()
-  const team = useIsTeamOrg()
-  const automations = team || (useAutomations()?.length ?? 0) > 0
   const reviews = (builds ?? []).reduce((n, b) => n + b.drafts.filter((d) => d.status === 'submitted').length, 0)
   const row = (to: string) => ({ 'data-active': pathname === to || undefined, 'aria-current': pathname === to ? ('page' as const) : undefined, className: SIDEBAR_ROW })
   return (
@@ -71,12 +68,6 @@ function DorkPages() {
           </span>
         )}
       </Link>
-      {automations && (
-        <Link to="/settings/automations" replace {...row('/settings/automations')}>
-          <ClockFadingIcon />
-          Automations
-        </Link>
-      )}
     </nav>
   )
 }

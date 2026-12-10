@@ -1235,6 +1235,10 @@ export class DorksClient {
       await this.api.deleteAutomation(id);
       this.invalidateAutomations();
     },
+    decideRoutine: async (id: string, add: boolean) => {
+      await this.api.decideRoutine(id, add);
+      this.invalidateAutomations();
+    },
     runAutomation: async (id: string) => {
       const r = await this.api.runAutomation(id);
       this.invalidateAutomations();

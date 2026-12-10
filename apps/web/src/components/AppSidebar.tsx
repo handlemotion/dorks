@@ -273,7 +273,7 @@ function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]
           {list('dorks', rest)}
         </nav>
       )}
-      {loaded && dorks.length === 0 && <p className="px-2 text-xs leading-5 text-muted-foreground">Your dorks show here. Start one for anything: code, research, a standing job.</p>}
+      {loaded && dorks.length === 0 && <p className="px-2 text-xs leading-5 text-muted-foreground">Your dorks show here. Start one for anything: code, research, a routine.</p>}
     </div>
   )
 }

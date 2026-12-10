@@ -1,9 +1,11 @@
 ---
-title: "Automations"
-description: "Instructions an agent runs on a schedule or when something happens."
+title: "Routines"
+description: "Reminders and regular checks a dork runs on a schedule or when something happens."
 ---
 
-An automation is a prompt plus one or more triggers. Each run starts an ordinary worker, so it sleeps, wakes and opens pull requests like any other.
+A routine is something a dork does on its own: a reminder every morning, a check on CI each weekday, a look at every new Sentry issue. Each routine belongs to one dork, which does the work itself and starts a worker only when a repository needs a change.
+
+Ask the dork in chat ("remind me every morning about what's on today"). It suggests a routine with a card; tap **Add** to turn it on or **Dismiss** to drop it. It never sets one up without asking. Ask it to change, pause or delete a routine the same way.
 
 | Trigger | Fires when |
 | --- | --- |
@@ -12,4 +14,6 @@ An automation is a prompt plus one or more triggers. Each run starts an ordinary
 | Issue opened, comment | A new issue or conversation comment (optionally from certain authors) |
 | Sentry issue, spike, monitor | A new error, an error storm, or a failing uptime or cron monitor |
 
-**Run now** runs it once by hand. Dorks runs enabled automations in your hosted workspace, even while the app is closed.
+A dork's routines are listed in its **Details**, where you can pause, resume or delete each one. A dork writes to you only when there is something worth your attention, at most a few times a day on its own, and its routines pause after two weeks without a word from you.
+
+Dorks runs routines in your hosted workspace, even while the app is closed. Automations you set up before routines moved to your first dork, unchanged.

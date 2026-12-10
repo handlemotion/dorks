@@ -69,6 +69,11 @@ export type Block =
       /** The image build approving it started: the card turns into its steps. */
       run?: ChatRun;
     }
+  /**
+   * A routine the dork suggested (docs/automations.md): Add or Dismiss while `status` is `pending`, then how it ended. `when`: its
+   * triggers in words.
+   */
+  | { kind: "routine"; id: string; routineId: string; name: string; when: string; instructions: string; status: "pending" | "added" | "dismissed" | "withdrawn"; at: number }
   /** A build run of this session (docs/builds.md): kept at the place of its first event and updated in place, like a ship. */
   | { kind: "buildRun"; id: string; run: ChatRun; at: number }
   /** A candidate verification (docs/services.md): kept at the place of its first event and updated in place. */
@@ -313,6 +318,13 @@ const HANDLERS: Handlers = {
     // A standing job's notice is a plain line for the owner, not an autonomy digest.
     if (e.source === "job") return notice(v, e, "info", e.text);
     notice(v, e, "info", e.text, { type: "notify", kinds: e.kinds, prs: e.prs, text: e.text, ...(e.source ? { source: e.source } : {}) });
+  },
+  routine_suggested(v, e) {
+    v.blocks.push({ kind: "routine", id: `r${e.seq}`, routineId: e.routineId, name: e.name, when: e.when, instructions: e.instructions, status: "pending", at: e.ts });
+  },
+  routine_decision(v, e) {
+    const i = findLast(v.blocks, (b) => b.kind === "routine" && b.routineId === e.routineId && b.status === "pending");
+    if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "routine" }>), status: e.outcome };
   },
   crew(v, e) {
     v.blocks.push({ kind: "crew", id: `c${e.seq}`, direction: e.direction, peer: e.peer, note: e.kind === "note", text: e.text, at: e.ts });

@@ -1,8 +1,10 @@
 import { z } from "zod";
 
-// Automations (docs/automations.md): instructions an agent runs on a schedule, or when something happens in a repository. Each run
-// starts an ordinary session, or, for a standing job (one with a target dork), wakes that dork with a message. These are the wire
-// shapes shared by the server and the web client; the server validates for real.
+// Routines (docs/automations.md): instructions a dork runs on a schedule, or when something happens in a repository or in Sentry.
+// A routine belongs to one dork (`dorkId`): each run wakes that dork with a message, and the dork manages its routines from chat with
+// its job_* tools. The table, the API and these types keep their older name, automations. A routine with no dork is a leftover from
+// before routines (an org with no dork yet): each run starts a session until a dork adopts it. These are the wire shapes shared by
+// the server and the web client; the server validates for real.
 
 /** Automations that start sessions, per org. Standing jobs have their own caps below and do not count here. */
 export const MAX_AUTOMATIONS = 50;
@@ -16,6 +18,16 @@ export const MAX_JOBS_PER_DORK = 20;
 export const MAX_JOBS_PER_ORG = 200;
 /** At most this many automatic job runs wake one dork in 24 hours; more are recorded as skipped. Deleting a job does not reset it. */
 export const MAX_JOB_WAKES_PER_DAY = 48;
+/**
+ * Routines pause after this many days in which the owner wrote nothing to the dork (docs/research/dork-architecture-2026.md, §2
+ * Proactivity): a dork nobody reads stops talking. The owner turns them back on from the dork's Details or by asking it.
+ */
+export const ROUTINE_SILENCE_DAYS = 14;
+/**
+ * At most this many unprompted messages from one dork in 24 hours: replies to its routines' wakes, counted since the owner last wrote
+ * (writing to the dork resets it). Past it, routine wakes are skipped until the window frees up.
+ */
+export const MAX_UNPROMPTED_PER_DAY = 6;
 
 const repoName = z
   .string()
@@ -168,17 +180,19 @@ export interface AutomationRunView {
   createdAt: number;
 }
 
-/** One standing job as the dork's job_* tools read it (the bridge op `job`). */
+/** One routine as the dork's job_* tools read it (the bridge op `job`). */
 export interface JobLine {
   id: string;
   name: string;
   enabled: boolean;
+  /** Suggested by the dork and waiting for the owner's Add on its card: it does not run until then. */
+  suggested: boolean;
   triggers: AutomationTrigger[];
   /** The triggers in words: `every day at 09:00 (Europe/Berlin)`. */
   when: string;
   instructions: string;
   nextRunAt: number | null;
-  /** Who made it: the dork with job_create, or the owner through the API. The dork may not change or delete the owner's. */
+  /** Who made it: the dork with job_create, or the owner (the API, or Automations before routines). The dork manages both. */
   madeBy: JobMaker;
 }
 
@@ -193,12 +207,16 @@ export const SILENT_REPLY = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
 
 /** What the bridge op `job` answers, per action. */
 export type JobResult =
-  | { action: "list"; jobs: JobLine[]; limit: number; wakesToday: number; wakeLimit: number }
+  | { action: "list"; jobs: JobLine[]; limit: number; wakesToday: number; wakeLimit: number; unpromptedToday?: number; unpromptedLimit?: number }
   | { action: "create" | "update"; job: JobLine }
   | { action: "delete"; id: string; name: string };
 
 export interface AutomationView extends AutomationSpec {
   id: string;
+  /** Suggested by its dork, waiting for the owner's Add or Dismiss (the routine card in the chat): it does not run until added. */
+  suggested: boolean;
+  /** Who made it: its dork (job_create), or the owner. */
+  madeBy: JobMaker;
   /** A standing job's dork: each run wakes it instead of starting a session. Null: runs start sessions. */
   dorkId: string | null;
   /** That dork, while it exists. */

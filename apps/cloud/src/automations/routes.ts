@@ -1,7 +1,8 @@
-// Automations' UI API for cloud orgs: the paths and shapes of apps/server's (handlemotion/dorks docs/automations.md, "UI and
-// API") under the org, /v1/orgs/:orgId/api/*, so @dorks/client and the automations page work unchanged. Members read; owners
-// and admins create, edit, delete and Run now (docs/cloud.md, roles). The org must be on Dorks Teams or Dorks Cloud. A body's `dorkId`
-// (a session of the org, or null) makes the automation a standing job that wakes that dork (standing.ts).
+// Routines' API for cloud orgs (handlemotion/dorks docs/automations.md, "API"), under the org, /v1/orgs/:orgId/api/automations*, for
+// @dorks/client: a dork's Details lists its routines and pauses or deletes them, and the routine card adds or dismisses a suggestion.
+// Members read; owners and admins create, edit, delete and Run now (docs/cloud.md, roles), and so does the member who started the
+// routine's dork. The org must be on Dorks Teams or Dorks Cloud. A body's `dorkId` names the routine's dork (a session of the org);
+// with none, the org's primary dork owns it (store.ts).
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { isPaidPlan, planForOrg } from "../entitlements";
@@ -10,7 +11,7 @@ import { session, type AppEnv } from "../session";
 import { can, workspaceRole } from "../teams";
 import { fail } from "../util";
 import { sentryProjectsFor } from "./sentry";
-import { AutomationError, createAutomation, deleteAutomation, getAutomationView, listAutomations, listRuns, runNow, updateAutomation } from "./store";
+import { AutomationError, createAutomation, decideRoutine, deleteAutomation, getAutomation, getAutomationView, listAutomations, listRuns, runNow, updateAutomation } from "./store";
 
 type AEnv = AppEnv & { Variables: { role: string } };
 export const automationRoutes = new Hono<AEnv>();
@@ -25,7 +26,16 @@ const member = createMiddleware<AEnv>(async (c, next) => {
   await next();
 });
 const admin = createMiddleware<AEnv>(async (c, next) => {
-  if (!can(c.get("role"), { server: ["manage"] })) return fail(403, "forbidden", "Only an owner or admin of this team can change automations");
+  if (!can(c.get("role"), { server: ["manage"] })) return fail(403, "forbidden", "Only an owner or admin of this team can change routines");
+  await next();
+});
+/** An owner or admin, or the member who started the routine's dork: they manage its routines from its Details and cards. */
+const manager = createMiddleware<AEnv>(async (c, next) => {
+  if (!can(c.get("role"), { server: ["manage"] })) {
+    const a = await getAutomation(renv(c), org(c), c.req.param("id")!);
+    const d = a?.dorkId ? await c.env.DB.prepare("select created_by from runtime_sessions where id = ? and org_id = ?").bind(a.dorkId, org(c)).first<{ created_by: string | null }>() : null;
+    if (!d || d.created_by !== c.get("userId")) return fail(403, "forbidden", "Only an owner or admin of this team, or whoever started this dork, can change its routines");
+  }
   await next();
 });
 
@@ -51,7 +61,7 @@ automationRoutes.get(`${base}/automations/:id`, session, member, async (c) => {
     return handle(e);
   }
 });
-automationRoutes.patch(`${base}/automations/:id`, session, member, admin, async (c) => {
+automationRoutes.patch(`${base}/automations/:id`, session, member, manager, async (c) => {
   try {
     await updateAutomation(renv(c), org(c), c.req.param("id")!, await body(c));
     return c.json({});
@@ -59,9 +69,20 @@ automationRoutes.patch(`${base}/automations/:id`, session, member, admin, async 
     return handle(e);
   }
 });
-automationRoutes.delete(`${base}/automations/:id`, session, member, admin, async (c) => {
+automationRoutes.delete(`${base}/automations/:id`, session, member, manager, async (c) => {
   try {
     await deleteAutomation(renv(c), org(c), c.req.param("id")!);
+    return c.json({});
+  } catch (e) {
+    return handle(e);
+  }
+});
+// The owner's answer on a suggested routine's card: {add: true} turns it on, {add: false} dismisses (deletes) it.
+automationRoutes.post(`${base}/automations/:id/decision`, session, member, manager, async (c) => {
+  try {
+    const b = (await body(c)) as { add?: unknown } | null;
+    if (typeof b?.add !== "boolean") return fail(400, "invalid", "add must be true or false");
+    await decideRoutine(renv(c), org(c), c.req.param("id")!, b.add);
     return c.json({});
   } catch (e) {
     return handle(e);

@@ -8,13 +8,15 @@ import type { RuntimeEnv } from "../runtime/env";
 import { runtimeEngine, SessionRefused, type SessionEngine } from "../runtime/engine";
 import { queueRefresh, REFRESH_SYSTEM } from "../prodlike/setup";
 import { sentryProblemsFor, sentryTriggers } from "./sentry";
-import { jobWakes, pauseJob, recordWake, wakeDork } from "./standing";
+import { jobNotice, jobWakes, ownerSilentSince, pauseJob, recordWake, routineCard, unpromptedToday, wakeDork } from "./standing";
 import {
   automationDefinition,
   MAX_AUTOMATIONS,
   MAX_JOB_WAKES_PER_DAY,
   MAX_JOBS_PER_DORK,
   MAX_JOBS_PER_ORG,
+  MAX_UNPROMPTED_PER_DAY,
+  ROUTINE_SILENCE_DAYS,
   type AutomationDefinition,
   nextFire,
   validTimeZone,
@@ -65,8 +67,10 @@ export interface AutomationRow extends AutomationDefinition {
   orgId: string;
   /** One the platform runs itself instead of starting a session (prodlike_refresh: src/prodlike/setup.ts rebuilds the scrubbed parent). */
   system: string | null;
-  /** Who made it (migration 0060): a dork's job_* tools change only the jobs it made itself (jobTools.ts). */
+  /** Who made it (migration 0060): its dork with job_create, or the owner. */
   madeBy: JobMaker;
+  /** Suggested by its dork and not added by the owner yet (migration 0062): paused until the routine card's Add. */
+  suggested: boolean;
   schedFrom: number;
   createdAt: number;
   updatedAt: number;
@@ -96,6 +100,7 @@ const rowOf = (r: Row): AutomationRow => ({
   dorkId: (r.dork_id as string | null) ?? null,
   system: (r.system as string | null) ?? null,
   madeBy: r.made_by === "dork" ? "dork" : "owner",
+  suggested: r.suggested === 1,
   schedFrom: r.sched_from as number,
   createdAt: r.created_at as number,
   updatedAt: r.updated_at as number,
@@ -206,17 +211,61 @@ async function roomFor(env: RuntimeEnv, orgId: string, dorkId: string | null, mo
   if (all >= MAX_JOBS_PER_ORG) refuse(403, "limit", `Your team has ${all} standing jobs, the most allowed. Delete one first.`);
 }
 
-/** `madeBy`: the owner through the API, or a dork with its job_create (jobTools.ts); a dork may change only the jobs it made. */
-export async function createAutomation(env: RuntimeEnv, orgId: string, input: unknown, madeBy: JobMaker = "owner"): Promise<string> {
-  const spec = await checkInput(env, orgId, input);
+const jobNoticeFor = (env: RuntimeEnv, a: AutomationRow, text: string, key: string) => (a.dorkId ? jobNotice(env, a.dorkId, text, key) : Promise.resolve(false));
+
+// ---------------------------------------------------------------- owners
+
+/**
+ * The org's primary dork: the oldest top-level dork (no parent) not being deleted, an unarchived one first. Routines with no dork
+ * go to it (migration 0062 and adoptOrphans). Until docs/research/dork-product-model-2026.md's `primary_dork_id` exists, this is it.
+ */
+export async function primaryDork(env: RuntimeEnv, orgId: string): Promise<string | null> {
+  const r = await env.DB.prepare("select id from runtime_sessions where org_id = ? and mode = 'nerd' and parent_id is null and deleting = 0 order by archived, created_at, id limit 1")
+    .bind(orgId)
+    .first<{ id: string }>();
+  return r?.id ?? null;
+}
+
+/**
+ * Routines that still have no dork (made before the org had one, migration 0062) move to the org's primary dork once it has one. A
+ * name its routines already use gets the routine's id after it, as in the migration. Best effort, and cheap when there are none.
+ */
+export async function adoptOrphans(env: RuntimeEnv, orgId: string): Promise<number> {
+  const { results } = await env.DB.prepare("select id, name from automations where org_id = ? and dork_id is null and system is null").bind(orgId).all<{ id: string; name: string }>();
+  if (!results.length) return 0;
+  const dork = await primaryDork(env, orgId);
+  if (!dork) return 0;
+  let moved = 0;
+  for (const a of results) {
+    const clash = await env.DB.prepare("select 1 as x from automations where org_id = ? and dork_id = ? and lower(name) = lower(?)").bind(orgId, dork, a.name).first();
+    const name = clash ? `${a.name.slice(0, 50)} (${a.id.slice(0, 6)})` : a.name;
+    const r = await env.DB.prepare("update automations set dork_id = ?, name = ? where id = ? and dork_id is null")
+      .bind(dork, name, a.id)
+      .run()
+      .catch(() => null);
+    moved += r?.meta.changes ?? 0;
+  }
+  return moved;
+}
+
+/**
+ * `madeBy`: the owner through the API, or a dork with its job_create (jobTools.ts). `suggested`: the dork's suggestion, paused until
+ * the owner adds it from its card. A routine made with no dork goes to the org's primary dork when there is one; `system`: the
+ * platform's own (prodlike/setup.ts), which belongs to no dork.
+ */
+export async function createAutomation(env: RuntimeEnv, orgId: string, input: unknown, madeBy: JobMaker = "owner", opts: { suggested?: boolean; system?: boolean } = {}): Promise<string> {
+  const ownerless = !opts.system && input && typeof input === "object" && !Array.isArray(input) && !(input as { dorkId?: unknown }).dorkId;
+  const owned = ownerless ? await primaryDork(env, orgId) : null;
+  const spec = await checkInput(env, orgId, owned ? { ...(input as object), dorkId: owned } : input);
+  if (opts.suggested) spec.enabled = false;
   await roomFor(env, orgId, spec.dorkId);
   const id = crypto.randomUUID();
   const now = Date.now();
   try {
     await env.DB.prepare(
-      "insert into automations (id, org_id, mode, name, enabled, triggers, instructions, model, effort, build_id, dork_id, sched_from, next_fire_at, made_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into automations (id, org_id, mode, name, enabled, triggers, instructions, model, effort, build_id, dork_id, sched_from, next_fire_at, made_by, suggested, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(id, orgId, ...cols(spec, now), madeBy, now, now)
+      .bind(id, orgId, ...cols(spec, now), madeBy, opts.suggested ? 1 : 0, now, now)
       .run();
   } catch (e) {
     if (String(e).includes("UNIQUE")) refuse(409, "conflict", `An automation is already called ${spec.name}.`);
@@ -226,30 +275,63 @@ export async function createAutomation(env: RuntimeEnv, orgId: string, input: un
   return id;
 }
 
-/** Replaces the definition with `patch` merged over it (a toggle sends only `enabled`). Schedules count again from now. */
-export async function updateAutomation(env: RuntimeEnv, orgId: string, id: string, patch: unknown): Promise<void> {
+/**
+ * Replaces the definition with `patch` merged over it (a toggle sends only `enabled`). Schedules count again from now. A suggested
+ * routine stays paused when its dork changes it (`by` "dork"); the owner turning it on adds it, like the card's Add.
+ */
+export async function updateAutomation(env: RuntimeEnv, orgId: string, id: string, patch: unknown, by: JobMaker = "owner"): Promise<void> {
   const a = await own(env, orgId, id);
   if (typeof patch !== "object" || patch === null || Array.isArray(patch)) refuse(400, "invalid", "body must be an object");
   const { name, enabled, triggers, instructions, model, effort, buildId, dorkId } = a;
   const spec = await checkInput(env, orgId, { name, enabled, triggers, instructions, model, effort, buildId, dorkId, ...(patch as object) }, id);
+  if (a.suggested && by === "dork") spec.enabled = false;
+  const suggested = a.suggested && !spec.enabled;
   // A new target counts against its cap: another dork's, the org's jobs, or (a job made an automation again) the org's automations.
   if (spec.dorkId !== a.dorkId) await roomFor(env, orgId, spec.dorkId, !!a.dorkId);
   const now = Date.now();
   try {
     await env.DB.prepare(
-      "update automations set mode = ?, name = ?, enabled = ?, triggers = ?, instructions = ?, model = ?, effort = ?, build_id = ?, dork_id = ?, sched_from = ?, next_fire_at = ?, updated_at = ? where id = ? and org_id = ?",
+      "update automations set mode = ?, name = ?, enabled = ?, triggers = ?, instructions = ?, model = ?, effort = ?, build_id = ?, dork_id = ?, sched_from = ?, next_fire_at = ?, suggested = ?, updated_at = ? where id = ? and org_id = ?",
     )
-      .bind(...cols(spec, now), now, id, orgId)
+      .bind(...cols(spec, now), suggested ? 1 : 0, now, id, orgId)
       .run();
   } catch (e) {
     if (String(e).includes("UNIQUE")) refuse(409, "conflict", `An automation is already called ${spec.name}.`);
     throw e;
   }
+  if (a.suggested && !suggested && a.dorkId) await routineCard(env, a.dorkId, { type: "routine_decision", routineId: a.id, name: spec.name, outcome: "added" });
+  await touch(env, orgId);
+}
+
+/**
+ * The owner's answer on a suggested routine's card: Add turns it on (its schedules count from now), Dismiss deletes it. Either way the
+ * card closes. A routine already decided is a 409 written for the owner.
+ */
+export async function decideRoutine(env: RuntimeEnv, orgId: string, id: string, add: boolean): Promise<void> {
+  const a = await own(env, orgId, id);
+  if (!a.suggested) refuse(409, "decided", add ? "This routine is already added." : "This routine was already added: pause or delete it in the dork's Details.");
+  const now = Date.now();
+  if (add) {
+    if (a.dorkId) await checkTarget(env, orgId, a.dorkId, true);
+    const on = { ...a, enabled: true, schedFrom: now };
+    const r = await env.DB.prepare("update automations set enabled = 1, suggested = 0, sched_from = ?, next_fire_at = ?, updated_at = ? where id = ? and suggested = 1")
+      .bind(now, nextRunAt(on), now, id)
+      .run();
+    if (r.meta.changes !== 1) refuse(409, "decided", "This routine is already added.");
+  } else {
+    await env.DB.batch([
+      env.DB.prepare("delete from automation_runs where automation_id = ?").bind(id),
+      env.DB.prepare("delete from automations where id = ? and org_id = ? and suggested = 1").bind(id, orgId),
+    ]);
+  }
+  if (a.dorkId) await routineCard(env, a.dorkId, { type: "routine_decision", routineId: a.id, name: a.name, outcome: add ? "added" : "dismissed" });
   await touch(env, orgId);
 }
 
 export async function deleteAutomation(env: RuntimeEnv, orgId: string, id: string): Promise<void> {
-  await own(env, orgId, id);
+  const a = await own(env, orgId, id);
+  // A suggestion deleted before the owner decided: its card closes.
+  if (a.suggested && a.dorkId) await routineCard(env, a.dorkId, { type: "routine_decision", routineId: a.id, name: a.name, outcome: "withdrawn" });
   // Its runs go with it; the sessions they started stay, and so do a job's wakes (job_wakes), which its dork's daily cap counts.
   await env.DB.batch([env.DB.prepare("delete from automation_runs where automation_id = ?").bind(id), env.DB.prepare("delete from automations where id = ? and org_id = ?").bind(id, orgId)]);
   await touch(env, orgId);
@@ -261,6 +343,7 @@ export async function deleteOrgAutomations(env: RuntimeEnv, orgId: string) {
     env.DB.prepare("delete from automation_runs where automation_id in (select id from automations where org_id = ?)").bind(orgId),
     env.DB.prepare("delete from automations where org_id = ?").bind(orgId),
     env.DB.prepare("delete from job_wakes where org_id = ?").bind(orgId),
+    env.DB.prepare("delete from dork_unprompted where org_id = ?").bind(orgId),
     env.DB.prepare("delete from automation_repos where org_id = ?").bind(orgId),
     env.DB.prepare("delete from github_installations where org_id = ?").bind(orgId),
     env.DB.prepare("delete from sentry_watch where org_id = ?").bind(orgId),
@@ -338,6 +421,8 @@ async function overCap(env: RuntimeEnv, a: AutomationRow, now: number): Promise<
   if (lastHour >= MAX_RUNS_PER_HOUR) return `It already ran ${lastHour} times in the last hour.`;
   const wakes = a.dorkId ? await jobWakes(env, a.dorkId, now) : 0;
   if (wakes >= MAX_JOB_WAKES_PER_DAY) return `Its dork was already woken ${wakes} times by jobs in the last 24 hours, the most allowed.`;
+  const said = a.dorkId ? await unpromptedToday(env, a.dorkId, now) : 0;
+  if (said >= MAX_UNPROMPTED_PER_DAY) return `Its dork already wrote to you ${said} times on its own in the last 24 hours, the most allowed. It runs again once you reply or the day frees up.`;
   return null;
 }
 
@@ -403,6 +488,18 @@ export async function startRun(env: RuntimeEnv, a: AutomationRow, r: RunRequest,
  * run with the reason, or, for Run now, refuses it where the owner clicked.
  */
 async function runJob(env: RuntimeEnv, a: AutomationRow, r: RunRequest, runId: string, now: number): Promise<string> {
+  // Nobody has written to the dork for ROUTINE_SILENCE_DAYS: its routines pause instead of talking to no one (Run now still runs).
+  const silent = r.source === "manual" ? null : await ownerSilentSince(env, a.dorkId, now);
+  if (silent !== null && now - silent > ROUTINE_SILENCE_DAYS * 24 * 3_600_000) {
+    await pauseJob(env, a.id, now);
+    const why = `Paused: nobody wrote to this dork in ${ROUTINE_SILENCE_DAYS} days. Turn it back on in the dork's Details, or ask the dork.`;
+    await env.DB.prepare("update automation_runs set status = 'skipped', error = ? where id = ?").bind(why, runId).run();
+    if (a.dorkId)
+      await jobNoticeFor(env, a, `Paused the routine "${a.name}": nobody wrote here in ${ROUTINE_SILENCE_DAYS} days. Turn it back on in Details, or ask me.`, `job-silent|${a.id}|${runId}`);
+    await trimHistory(env, a, now);
+    await touch(env, a.orgId);
+    return runId;
+  }
   const refused = await wakeDork(env, a, r, runId, now);
   if (!refused) await recordWake(env, a, runId, now);
   if (refused) {
@@ -538,11 +635,13 @@ async function automationView(env: RuntimeEnv, a: AutomationRow, installed: Set<
           .all<{ repo: string; private: number | null }>()
       ).results
     : [];
-  const { id, orgId: _org, mode: _mode, schedFrom: _from, madeBy: _by, createdAt, updatedAt, system, dorkId, ...spec } = a;
+  const { id, orgId: _org, mode: _mode, schedFrom: _from, madeBy, suggested, createdAt, updatedAt, system, dorkId, ...spec } = a;
   const d = dorkId ? (await engine(env).sessions(a.orgId, [dorkId])).get(dorkId) : undefined;
   return {
     id,
     ...spec,
+    suggested,
+    madeBy,
     dorkId,
     dork: d && dorkId ? { id: dorkId, title: d.title, state: d.state, archived: d.archived } : null,
     nextRunAt: nextRunAt(a),
@@ -567,6 +666,7 @@ async function installedAccounts(env: RuntimeEnv, orgId: string) {
 }
 
 export async function listAutomations(env: RuntimeEnv, orgId: string): Promise<AutomationView[]> {
+  await adoptOrphans(env, orgId).catch((e: unknown) => console.error("routines: adopt", e instanceof Error ? e.message : e));
   const [all, installed] = await Promise.all([orgAutomations(env, orgId), installedAccounts(env, orgId)]);
   return Promise.all(all.map((a) => automationView(env, a, installed)));
 }

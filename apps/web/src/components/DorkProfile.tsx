@@ -1,10 +1,14 @@
-import type { ReactNode } from 'react'
-import { ChevronRightIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ChevronRightIcon, Trash2Icon } from 'lucide-react'
+import type { AutomationView } from '@dorks/client'
 import { claudeModelChoices, modelLabel } from '@dorks/shared'
 import { toast } from 'sonner'
 import { errorMessage, useAutomations, useDorksClient, useSettings, useUsage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
+import { Switch } from '@dorks/ui/switch'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { usePending } from '../lib/pending'
 import { dorkIconState } from './DorkIcon'
 import { WorkerFace } from './DorkFace'
 import { fullestUsed } from './UsageMenu'
@@ -21,7 +25,8 @@ const ROW = 'flex h-14 w-full min-w-0 items-center gap-3 px-3.5'
 
 /**
  * A dork's Details, the first tab beside its thread (docs/modes.md, "Dorks"), under the status row that names it: the coding
- * sessions it runs, its routines, and the model and usage it runs on. Settings live with the dork, not in its composer.
+ * sessions it runs, its routines, and the model and usage it runs on. Settings live with the dork, not in its composer. Routines are
+ * read-only here (the dork makes and changes them from chat, docs/automations.md): each can be paused, resumed or deleted.
  */
 export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: DorkView; sessions: Session[]; onOpenSession: (id: string) => void; onAsk?: (text: string) => void }) {
   const usage = useUsage()
@@ -37,13 +42,14 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
     actions.chooseModel(dork.id, next || null, effort ?? null, false).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) }))
   }
   const sorted = [...sessions].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-  // Its standing jobs (docs/automations.md, "Standing jobs"): automations whose runs wake this dork.
+  // Its routines (docs/automations.md): what wakes this dork. A suggestion waiting for its card's Add is listed too, marked so.
   const jobs = (useAutomations() ?? []).filter((a) => a.dorkId === dork.id)
   const ask = onAsk && (
     <Button size="sm" variant="outline" onClick={() => onAsk('Set up a routine: ')}>
       Ask
     </Button>
   )
+  const [deleting, setDeleting] = useState<AutomationView>()
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-(--details-edge) pt-4 pb-6" data-testid="dork-profile">
       <ProfileSection title="Workers">
@@ -63,15 +69,14 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
       </ProfileSection>
       <ProfileSection title="Routines">
         {jobs.map((job) => (
-          <div key={job.id} className={ROW}>
-            <RowText label={job.name} detail={!job.enabled ? 'Paused' : job.nextRunAt ? `Next ${upcoming(job.nextRunAt)}` : 'When something happens'} />
-          </div>
+          <RoutineRow key={job.id} routine={job} onDelete={() => setDeleting(job)} />
         ))}
         <div className={ROW}>
-          <RowText label={jobs.length ? 'Another routine' : 'No routines yet'} detail="Ask it to check on something on a schedule." />
+          <RowText label={jobs.length ? 'Another routine' : 'No routines yet'} detail="Ask it for a reminder or a regular check." />
           {ask}
         </div>
       </ProfileSection>
+      <DeleteRoutine routine={deleting} onClose={() => setDeleting(undefined)} />
       <ProfileSection title="Runs on">
         <div className={ROW}>
           <RowText label="Model" />
@@ -137,5 +142,67 @@ function RowText({ label, detail }: { label: string; detail?: string }) {
       <span className="truncate text-sm">{label}</span>
       {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
     </span>
+  )
+}
+
+/** When a routine runs, in a few words: its next time, or what wakes it. */
+function routineWhen(r: AutomationView): string {
+  if (r.suggested) return 'Suggested · waiting for Add in the chat'
+  if (!r.enabled) return 'Paused'
+  if (r.nextRunAt) return `Next ${upcoming(r.nextRunAt)}`
+  return 'When something happens'
+}
+
+/** One routine: its name and when it runs, a switch to pause or resume it, and Delete. A suggestion is added from its card, not here. */
+function RoutineRow({ routine: r, onDelete }: { routine: AutomationView; onDelete: () => void }) {
+  const { actions } = useDorksClient()
+  const { run, pending } = usePending()
+  const toggle = (on: boolean) =>
+    void run(() =>
+      actions.updateAutomation(r.id, { enabled: on }).catch((e: unknown) => toast.error(on ? 'Could not resume the routine' : 'Could not pause the routine', { description: errorMessage(e) })),
+    )
+  return (
+    <div className={ROW} data-testid="routine-row">
+      <RowText label={r.name} detail={routineWhen(r)} />
+      {!r.suggested && <Switch size="sm" aria-label={r.enabled ? `Pause ${r.name}` : `Resume ${r.name}`} checked={r.enabled} disabled={pending} onCheckedChange={toggle} />}
+      <Button size="icon-sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={onDelete}>
+        <Trash2Icon />
+      </Button>
+    </div>
+  )
+}
+
+function DeleteRoutine({ routine: r, onClose }: { routine?: AutomationView; onClose: () => void }) {
+  const { actions } = useDorksClient()
+  const { run, pending } = usePending()
+  return (
+    <Dialog open={!!r} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader className="gap-2">
+          <DialogTitle className="text-sm font-medium">Delete {r?.name}?</DialogTitle>
+          <DialogDescription className="text-sm leading-5">It stops running and its history is gone. To stop it for a while, pause it instead.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={pending || !r}
+            onClick={() =>
+              void run(async () => {
+                try {
+                  if (r) await actions.deleteAutomation(r.id)
+                  onClose()
+                } catch (e) {
+                  toast.error('Could not delete the routine', { description: errorMessage(e) })
+                }
+              })
+            }
+          >
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

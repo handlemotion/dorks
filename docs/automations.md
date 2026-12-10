@@ -1,19 +1,27 @@
-# Automations
+# Routines (automations)
 
 Code: dorks-cloud `src/automations/` (`store.ts` definitions, runs and schedules; `webhook.ts` GitHub events; `sentry.ts` the Sentry
-watcher; `standing.ts` and `jobTools.ts` standing jobs; `routes.ts` the API), `packages/core/src/schedule.ts` (time zones) and `packages/core/src/sentryWatch.ts` (Sentry), both
-imported unchanged by the Worker; `apps/web/src/routes/_conn/settings/automations.tsx` (the pages, in Settings), `apps/web/src/components/automations/`
-(the trigger editor and templates). Wire types: `packages/shared/src/automations.ts`.
+watcher; `standing.ts` waking a dork and its limits; `jobTools.ts` the dork's job_* tools; `routes.ts` the API), `packages/core/src/schedule.ts`
+(time zones) and `packages/core/src/sentryWatch.ts` (Sentry), both imported unchanged by the Worker. In the app: the routine card
+(`apps/web/src/components/RoutineCard.tsx`) and the dork's Details (`DorkProfile.tsx`). Wire types: `packages/shared/src/automations.ts`;
+what the dork is told about routines, beside the job_* tools' descriptions: `packages/shared/src/routines.ts`.
 
-An **automation** is instructions an agent runs on its own: on a schedule, when something happens in a repository, or when Sentry sees
-trouble (a new error, an error storm, a failing uptime or cron monitor). Every run starts an ordinary worker with the instructions,
-then a short note on what started it, unless the automation is a [standing job](#standing-jobs), which wakes an existing dork instead. Nothing about the worker is special: it shows in the sidebar, sleeps, wakes, opens pull
-requests and is archived like any other. Automations run on the Worker, per org, and need a paid plan (Dorks Teams or Dorks Cloud):
-on another plan the API answers `plan_required` and no run starts.
+A **routine** is instructions a dork runs on its own: on a schedule, when something happens in a repository, or when Sentry sees
+trouble (a new error, an error storm, a failing uptime or cron monitor). Every routine belongs to one dork (`dork_id`), and each run
+wakes that dork with the instructions and what woke it. The dork does the work itself and starts a worker only for a repository
+change that ends in a PR. The dork manages its routines from chat with its job_* tools; the owner sees them in the dork's Details,
+where each can be paused, resumed or deleted. There is no Automations page any more: `/settings/automations` and `/automations`
+open the routine's dork (`?automation=<id>`), or the dorks home. The table, the API paths and the types keep the older name,
+automations. Routines run on the Worker, per org, and need a paid plan (Dorks Teams or Dorks Cloud): on another plan the API answers
+`plan_required` and no run starts.
+
+A routine with no dork is a leftover from before routines in an org that had no dork yet (see [Migration](#migration)): each of its
+runs starts an ordinary worker with the instructions, then a short note on what started it, until a dork adopts it.
 
 ## Triggers
 
-An automation has one to ten triggers; any of them starts a run. Each names the repository the worker starts in.
+A routine has one to ten triggers; any of them starts a run. A repository event names its repository; a schedule or Sentry
+trigger may name one for context.
 
 Trigger fields and defaults live in the [shared schemas](../packages/shared/src/automations.ts). Repository and
 Sentry payloads are untrusted context for the agent.
@@ -67,71 +75,75 @@ so is the Sentry plugin missing or holding no token.
 `GET /v1/orgs/:org/api/sentry/projects` lists `{projects: [{org, slug, name, platform}]}`, every project of every organization the
 token sees, for the trigger editor (`not_configured` until the Sentry plugin is saved).
 
-## Standing jobs
+## Routines and their dork
 
-A **standing job** is an automation with a target dork (`dork_id`, a worker of the same org). Its runs start no worker: each one
-hands the dork the job's instructions as a `notify` turn, the path crew reports and PR notifications take ([autonomy](autonomy.md)).
-It is held for the dork's turn boundary and wakes the dork if it sleeps. The turn is a `<dorks-event source="job">` envelope that
-names the job, the trigger (`Schedule: Every day at 09:00`, `Pull request opened in acme/app: #12 …`) and the time, in the schedule's
-zone or UTC, then the run's usual context and the instructions. The dork decides whether the user needs to hear anything, and ends
-its turn with one short line when nothing does.
+A routine's run hands its dork the instructions as a `notify` turn, the path crew reports and PR notifications take
+([autonomy](autonomy.md)). It is held for the dork's turn boundary and wakes the dork if it sleeps. The turn is a
+`<dorks-event source="job">` envelope that names the routine, the trigger (`Schedule: Every day at 09:00`, `Pull request opened in
+acme/app: #12 …`) and the time, in the schedule's zone or UTC, then the run's usual context, the instructions, and
+`ROUTINE_TURN_GUIDANCE`: do it yourself, hand a repository change to a worker, write only what is worth the owner's attention, and end
+with `(pass)` when nothing is. The run is recorded in the history, linked to the dork, and the dork's chat shows "Woken by the job …".
+A routine's schedules and Sentry triggers may leave out the repository, since the dork works where it needs to.
 
-The run is recorded in the history as usual, linked to the dork, and the dork's chat shows "Woken by the job …". Triggers are the
-same as any automation's. A job's schedules and Sentry triggers may leave out the repository, since the dork already works in its
-own. Owners and admins set the target through the API (`dorkId` on create or edit). The dork manages its own jobs with tools.
+**The dork suggests, the owner adds.** `job_create` never sets a routine up silently: it saves the routine as **suggested**
+(`suggested = 1`, paused, no next time) and puts a card in the chat (a `routine_suggested` event) with its name, when it runs, and
+**Add** and **Dismiss**. Add (`POST …/automations/:id/decision {add: true}`) turns it on, its schedules counting from then; Dismiss
+deletes it. Either way a `routine_decision` event closes the card (`added`, `dismissed`, or `withdrawn` when the dork deleted the
+suggestion first). A dork cannot add its own suggestion: `job_update` keeps it paused. The owner turning it on in the API adds it too.
 
-Each job records who made it (`made_by`): the owner through the API, or the dork with `job_create`. The dork may change and delete
-only the jobs it made. `job_list` shows the owner's jobs too, marked as set up by the owner, and `job_update` and `job_delete` refuse
-them (`forbidden`) with a message telling the dork to ask the owner (`ask_user`). A wake from an owner's job says the same. The
-owner's API keeps full control of every job, whoever made it, and an owner's edit does not change who made it. Jobs made before
-this rule count as the owner's.
+The dork manages every routine it owns, including the ones the owner set up before routines (`made_by` says who made it, for the
+record): `job_update` changes, pauses or resumes one, `job_delete` deletes one. Each change is a notice in its chat.
 
 | Tool | What it does |
 |---|---|
-| `job_list` | The caller's jobs: id, name, triggers in words, next time, instructions, which ones the owner set up, and how many wakes the last 24 hours used |
-| `job_create {name, instructions, triggers, enabled?}` | A job that wakes the caller, made by the dork; triggers in the automation shapes |
-| `job_update {id, name?, instructions?, triggers?, enabled?}` | One of the jobs the caller made; `enabled: false` pauses it. The owner's are refused |
-| `job_delete {id}` | One of the jobs the caller made, with its run history (not its wakes). The owner's are refused |
+| `job_list` | The caller's routines: id, name, triggers in words, suggested or paused, next time, instructions, who made it, and the last 24 hours' wakes and unprompted messages |
+| `job_create {name, instructions, triggers}` | Suggests a routine for the caller: a card with Add and Dismiss; it runs only once added |
+| `job_update {id, name?, instructions?, triggers?, enabled?}` | One of the caller's routines; `enabled: false` pauses it, `true` resumes it (not a suggestion) |
+| `job_delete {id}` | One of the caller's routines, with its run history (not its wakes) |
 
-The tools are MCP tools of the `dorks` server (`infra/bridge/src/mcp.ts`), forwarded to the Worker as the bridge op `job`. The Worker
-scopes every call to the calling worker: a dork never sees, changes or targets another dork's jobs, and never sets model, effort
-or build. Every job a dork creates, changes or deletes is a notice in its chat naming the job and its triggers, so the owner sees it.
+The tools are MCP tools of the `dorks` server (`infra/bridge/src/mcp.ts`), forwarded to the Worker as the bridge op `job`; their
+descriptions and `ROUTINE_GUIDANCE` (in the server's instructions) come from `packages/shared/src/routines.ts`. The Worker scopes
+every call to the calling dork: a dork never sees, changes or targets another dork's routines, and never sets model, effort or build.
+
+**Proactivity.** A dork that nobody reads, or that talks too much, is fenced:
 
 | Limit | Value | Past it |
 |---|---|---|
-| Jobs per dork | 20 (`MAX_JOBS_PER_DORK`) | `job_create` and the API refuse with `limit` |
-| Jobs per org | 200 (`MAX_JOBS_PER_ORG`) | `job_create` and the API refuse with `limit` |
-| Job wakes per dork in 24 hours | 48 (`MAX_JOB_WAKES_PER_DAY`), Run now not limited but counted | The run is recorded as skipped, with the reason |
-| Runs per hour, the plan | As for every automation | As for every automation |
+| Owner silence | `ROUTINE_SILENCE_DAYS` (14) without a message or card answer from the owner (`owner_said_at`) | The routine pauses at its next run, the run is skipped with the reason, and the chat says so. Run now still runs |
+| Unprompted messages | `MAX_UNPROMPTED_PER_DAY` (6) in 24 hours, counted since the owner last wrote | Routine wakes are skipped with the reason until the owner writes or the day frees up |
+| Wakes per dork in 24 hours | 48 (`MAX_JOB_WAKES_PER_DAY`), Run now not limited but counted | The run is recorded as skipped, with the reason |
+| Routines per dork / per org | 20 (`MAX_JOBS_PER_DORK`) / 200 (`MAX_JOBS_PER_ORG`) | `job_create` and the API refuse with `limit` |
+| Runs per hour | 20, as for every automation | Recorded as skipped |
 
-Jobs do not count toward the org's 50 automations (`MAX_AUTOMATIONS`), which counts only automations that start workers, and
-automations do not count toward the job caps. Turning an automation into a job (setting `dorkId`), or a job back into an
-automation, checks the cap it moves into; moving a job to another dork checks only that dork's.
+An unprompted message is a turn a routine's wake started (`runtime_sessions.turn_by = 'job'`) that ends in a reply, kept in
+`dork_unprompted` (migration 0062). It is approximate on purpose: a wake queued during the owner's own turn marks that turn too, which
+only errs toward quiet. A turn whose reply is only `(pass)` or `NOTHING NEW` is no message: the bridge's `turn_idle` says `quiet`, the
+Worker leaves `replied_at` alone, the chat is not marked unread, and nothing counts.
 
-Each wake is also kept in `job_wakes` (migration 0060: the run's id, org, dork and time), and the daily cap counts those, not the
-runs. A job's runs go when the job is deleted; its wakes stay until they are a day old, so deleting and recreating jobs does not
-reset a dork's count. A run that could not reach its dork is not a wake.
+Each wake is also kept in `job_wakes` (migration 0060), and the daily wake cap counts those, not the runs: deleting and recreating
+routines does not reset it. A run that could not reach its dork is not a wake. A pull request on the dork's own branch never wakes
+its routine (the "own pull requests" guard below). A dork that is archived or deleted when a run comes fails the run with that
+reason and pauses the routine; an archived dork's routine can be saved only paused.
 
-A dork's turn whose reply is only `(pass)` or `NOTHING NEW` (the text after its last tool call, trimmed, exactly as the app's thread
-reads it) does not mark the chat unread: the bridge's `turn_idle` says `quiet` and the Worker leaves `replied_at` alone. The
-reply stays in the transcript, where the app draws nothing for it. Every other turn, including a failed or stopped one, marks the
-chat unread as before.
+## Migration
 
-A pull request on the dork's own branch never wakes its job, even before the job's first run (the "own pull requests" guard below).
-
-A dork that is archived or deleted when a run comes fails the run with that reason and pauses the job. Run now says so where the
-owner clicked. An archived dork's job can be saved only paused. A Sentry trigger of a job waits out only the hourly cooldown, not
-the dork's other work.
+Migration 0062 gives every automation without a dork to its org's **primary dork**: the oldest top-level dork (`mode = 'nerd'`, no
+parent) not being deleted, an unarchived one first (`primaryDork` in `store.ts`, until a stored `primary_dork_id` exists). Routines a
+dork made already belong to it. Nothing else changes: triggers, instructions, model, effort, build, the switch, the next time, runs
+and history all stay. A name the primary already uses gets the automation's id after it. The platform's own automations (`system`,
+such as the prod-like refresh) stay without a dork. An org with no dork yet keeps its automations as they were, starting workers;
+the first listing after it has a dork adopts them (`adoptOrphans`), and an automation created through the API with no `dorkId` goes
+to the primary dork. The migration also starts `owner_said_at` from each dork's last activity, so no routine pauses because of it.
 
 ## Guards
 
 Automations act without the owner watching, so they are fenced (`matches` in `webhook.ts`, `startRun` in `store.ts`):
 
 - **Public repositories:** anyone can open an issue or comment there, and the agent reads that text. On a public repository only events
-  by listed `authors` start runs. The page says so on an automation that would otherwise listen to anyone.
+  by listed `authors` start runs. The API view lists such repositories (`publicRepos`).
 - **Own comments:** comments by the App's bot or by the org's connected GitHub login never start a `comment` run.
 - **Own pull requests:** a pull request on a branch one of the automation's own workers works on never starts a run of it. For a
-  standing job that includes its dork's branch, whether or not the job has run yet.
+  routine that includes its dork's branch, whether or not it has run yet.
 - **Own pushes:** a push to a pull request the automation ran on in the last 10 minutes, or whose worker is still working, is skipped.
 - **Hourly cap:** past 20 runs in an hour, further automatic runs are recorded as skipped.
 - Untrusted text (issue bodies, comments; Sentry titles, culprits and event digests, which carry the app's error data) is quoted to the
@@ -140,20 +152,17 @@ Automations act without the owner watching, so they are fenced (`matches` in `we
 ## Data model
 
 [Migrations](../apps/cloud/migrations) own the storage layout. [Shared schemas](../packages/shared/src/automations.ts) own the trigger shapes and limits.
-A standing job's `dork_id` is on the automation and on each of its runs. Names are unique per target (0059). Who made a job is `made_by`, and a dork's wakes are in `job_wakes` (0060). Deleting an automation deletes its run history, not its wakes. The workers it started stay.
+A routine's `dork_id` is on the automation and on each of its runs. Names are unique per dork (0059). Who made it is `made_by`, and a
+dork's wakes are in `job_wakes` (0060). `suggested`, `runtime_sessions.owner_said_at` and `turn_by`, and `dork_unprompted` are 0062.
+Deleting a routine deletes its run history, not its wakes. The workers it started stay.
 
-## UI and API
+## API
 
-`/settings/automations` lists automations (status, triggers, last run) and templates; `?automation=new[&template=<id>]` creates one;
-`?automation=<id>` is one page: the Active switch beside its title, Run now, Save and Delete (in •••) in the header, then status facts,
-the name, triggers as sentences with inline choices, instructions with the model and machine workers use, and the run history last,
-each run linking to its worker and to the PR, issue or comment.
+The [Worker routes](../apps/cloud/src/automations/routes.ts) define the API, under the org's API on the Worker
+(`/v1/orgs/:org/api/automations*`), for `@dorks/client`. The org feed invalidates the client's automation view when definitions or
+runs change. Members read. Owners and admins create, edit, delete and Run now; so does the member who started the routine's dork,
+which is how its Details pause and delete and its card adds or dismisses (`POST …/:id/decision {add}`).
 
-The [Worker routes](../apps/cloud/src/automations/routes.ts) define the API. The org feed invalidates the client's
-automation view when definitions or runs change.
-
-Members read; owners and admins create, edit, delete and Run now. The paths are under the org's API on the Worker
-(`/v1/orgs/:org/api/automations*`), so `@dorks/client` and the page work unchanged.
-
-The mock server (`pnpm dev:mock`) keeps automations in memory and supports Run now; schedules and events need the Worker. It lists
-three made-up projects while a `sentry` plugin is saved (it has one to start with).
+The mock server (`pnpm dev:mock`) keeps routines in memory, supports Run now, and its dorks suggest a "Morning reminder" routine with
+a card when told "remind me" or "every morning"; schedules and events need the Worker. It lists three made-up projects while a
+`sentry` plugin is saved (it has one to start with).

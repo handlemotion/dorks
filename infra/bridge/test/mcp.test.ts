@@ -135,16 +135,36 @@ describe("MCP tools", () => {
     expect(text(bad)).toMatch(/^The card was not shown: actions: /);
   });
 
-  it("job_list marks the jobs the owner set up as read-only", async () => {
-    const line = { enabled: true, triggers: [], when: "every day at 09:00 (UTC)", instructions: "Look.", nextRunAt: null };
+  it("job_list marks suggested routines and the ones the user set up", async () => {
+    const line = { enabled: true, suggested: false, triggers: [], when: "every day at 09:00 (UTC)", instructions: "Look.", nextRunAt: null };
     const jobs = [
       { ...line, id: "j1", name: "Mine", madeBy: "dork" },
       { ...line, id: "j2", name: "Theirs", madeBy: "owner" },
+      { ...line, id: "j3", name: "Asked", madeBy: "dork", enabled: false, suggested: true },
     ];
-    const b = await fakeBridge({ job: () => ({ action: "list", jobs, limit: 20, wakesToday: 3, wakeLimit: 48 }) });
+    const b = await fakeBridge({ job: () => ({ action: "list", jobs, limit: 20, wakesToday: 3, wakeLimit: 48, unpromptedToday: 1, unpromptedLimit: 6 }) });
     const out = text(await call(new McpServer(b.env), "job_list", {}));
     expect(out).toContain("- Mine (id j1): every day");
-    expect(out).toContain("- Theirs (id j2) [set up by the owner: read-only, ask them to change it]: every day");
+    expect(out).toContain("- Theirs (id j2) [set up by the user]: every day");
+    expect(out).toContain("- Asked (id j3) [suggested: waiting for the user's Add]: every day");
+    expect(out).toContain("You sent 1 of 6 unprompted messages");
+  });
+
+  it("job_create says the routine is only suggested until the user adds it", async () => {
+    const job = {
+      id: "j1",
+      name: "Morning reminder",
+      enabled: false,
+      suggested: true,
+      triggers: [],
+      when: "every day at 08:00 (Europe/Berlin)",
+      instructions: "Remind.",
+      nextRunAt: null,
+      madeBy: "dork",
+    };
+    const b = await fakeBridge({ job: () => ({ action: "create", job }) });
+    const out = text(await call(new McpServer(b.env), "job_create", { name: "Morning reminder", instructions: "Remind.", triggers: [{ kind: "schedule" }] }));
+    expect(out).toMatch(/^Suggested the routine: the user sees a card with Add and Dismiss/);
   });
 
   it("pr_subscribe forwards to pr.sub as the agent, for a URL or owner/name#n", async () => {
