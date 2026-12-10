@@ -52,7 +52,8 @@ export type {
   SkillResolution,
 } from "@dorks/shared";
 
-export type Provider = "claude" | "codex" | "opencode" | "antigravity" | "devin";
+/** `pi`: a dork whose brain runs in the cloud on Pi (no box, no repository), where the server offers it (`Settings.piAvailable`). */
+export type Provider = "claude" | "codex" | "opencode" | "antigravity" | "devin" | "pi";
 
 /** A message waiting for the agent's current turn to end (`POST /api/dorks/:id/queue`). */
 export interface QueuedMessage {
@@ -206,6 +207,8 @@ export interface Settings {
   /** Devin is offered (a cloud workspace: the reader's own login). Ready means the reader has a CLI sign-in saved. */
   devinAvailable?: boolean;
   devinReady?: boolean;
+  /** A dork can run on Pi here: its brain in the cloud, on the Claude subscription, with no box or repository. Absent: not offered. */
+  piAvailable?: boolean;
   /** Antigravity can start: signed in with Google (a personal workspace), or a Gemini API key. */
   antigravityReady?: boolean;
   /** Antigravity's Google sign-in while not signed in; null once it is. */

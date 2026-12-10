@@ -209,7 +209,7 @@ const claudeOnlyMissing = (s: Settings) => !s.claudeToken && !!s.codexAccount
 
 const agentGate = (provider: AgentProvider, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean, devinReady: boolean) => {
   // OpenCode signs in with shared secrets (its provider keys): a missing one shows up in the thread.
-  const ready: Record<AgentProvider, boolean> = { claude: claudeReady, codex: codexReady, antigravity: antigravityReady, devin: devinReady, opencode: true }
+  const ready: Record<AgentProvider, boolean> = { claude: claudeReady, codex: codexReady, antigravity: antigravityReady, devin: devinReady, opencode: true, pi: claudeReady }
   const missing = !ready[provider]
   // Antigravity is never in the setup checklist on its own, so a missing sign-in is always said here.
   return { missing, notice: missing && ((provider === 'claude' && (codexReady || antigravityReady || devinReady)) || provider === 'antigravity' || provider === 'devin') }

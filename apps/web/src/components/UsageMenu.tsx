@@ -17,11 +17,13 @@ const clamp = (n: number) => Math.min(Math.max(n, 0), 1)
 /** A reset within a day by its time, a later one by weekday and time. */
 const resets = (at: number | undefined) => (at === undefined ? undefined : `Resets ${(at - Date.now() < 86_400_000 ? time : dayTime).format(at)}`)
 
-/** The model plan behind each agent: Claude's subscription, Antigravity's Google AI plan. Codex and OpenCode report none to Dorks. */
+/** The model plan behind each agent: Claude's subscription (Claude Code's and Pi's), Antigravity's Google AI plan. Codex and OpenCode report none to Dorks. */
 // `usage`: the provider's own usage page on the web, where there is one (Google has none for the AI plan's Antigravity limits).
 const PLANS: Partial<Record<AgentProvider, { key: 'claude' | 'google'; name: string; usage?: string }>> = {
   claude: { key: 'claude', name: 'Claude', usage: 'https://claude.ai/settings/usage' },
   antigravity: { key: 'google', name: 'Gemini' },
+  // A pi dork's brain runs on the Claude subscription.
+  pi: { key: 'claude', name: 'Claude', usage: 'https://claude.ai/settings/usage' },
 }
 /** Boat's dashboard: the plan, machine time and wallet. */
 const BOAT_USAGE = 'https://boat.dev/dashboard'

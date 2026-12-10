@@ -77,6 +77,8 @@ export interface MockOptions {
   seed?: MockCloudPlace["seed"];
   /** A team the Worker runs, live from real s2 (mock-cloud.ts). */
   orgRuntime?: MockOrgRuntime;
+  /** Offer Pi dorks (the Worker's PI_BRAIN): Settings.piAvailable, and POST /dorks takes provider "pi". */
+  pi?: boolean;
 }
 
 type EventBody = Record<string, unknown> & { type: string };
@@ -482,6 +484,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     // The mock stands in for the owner's own server: local sessions are offered (docs/local-dorks.md).
     local: { available: true },
     claudeModels: MOCK_MODELS,
+    ...(opts.pi ? { piAvailable: true } : {}),
   };
 
   // A teammate on a Dorks Teams org's server (mock-cloud.ts): the team's subscriptions, theirs, and which one their sessions use.
@@ -1170,6 +1173,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   /** Why a new session cannot start yet, or null when it can. */
   const cannotCreate = (provider: Dork["provider"]): string | null => {
     if (provider === "devin" && !settings.devinReady) return "Connect Devin in Settings › Connections.";
+    // A pi dork has no box: only the Claude subscription (apps/cloud api.ts).
+    if (provider === "pi") return settings.claudeToken ? null : "Add a Claude token first.";
     if (!settings.boatKey || !settings.baseSnapshotId || !settings.github.configured) return "Finish setup (Boat, base snapshot, GitHub) before creating a worker.";
     if (provider === "claude" && !settings.claudeToken) return "Add a Claude token first.";
     if (provider === "antigravity" && !settings.antigravityReady) return "Connect Antigravity first: sign in with Google in Settings.";
@@ -1177,8 +1182,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return null;
   };
 
-  /** What the Worker refuses in a new dork's model and face seed: Claude takes a model of the known list, and a seed is short and URL-safe. */
+  /** What the Worker refuses in a new dork's model and face seed (Claude takes a model of the known list, and a seed is short and URL-safe), and a pi dork where none is offered or with a repository. */
   const invalidChoice = (provider: string, body: Record<string, unknown>) => {
+    if (provider === "pi" && !settings.piAvailable) return "pi dorks are not on for this team";
+    if (provider === "pi" && (str(body.repo)?.trim() || modeOf(body) !== "nerd")) return "a pi dork is a nerd with no repository";
     const modelError = provider === "claude" ? claudeModelError(body.model) : undefined;
     if (modelError) return modelError;
     if (body.faceSeed !== undefined && !(typeof body.faceSeed === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.faceSeed))) return "faceSeed must be 1 to 64 letters, digits, - or _";
@@ -1192,7 +1199,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const message = str(body.message)?.trim();
     if (!(mode !== "code" && !repo) && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail(res, "invalid", "repo must look like owner/name");
     if (!message) return fail(res, "invalid", "message is required");
-    const provider = body.provider === "codex" || body.provider === "opencode" || body.provider === "antigravity" || body.provider === "devin" ? body.provider : "claude";
+    const provider = body.provider === "codex" || body.provider === "opencode" || body.provider === "antigravity" || body.provider === "devin" || body.provider === "pi" ? body.provider : "claude";
     const invalid = invalidChoice(provider, body);
     if (invalid) return fail(res, "invalid", invalid);
     const blocked = cannotCreate(provider);

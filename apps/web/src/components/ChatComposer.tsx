@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
@@ -24,9 +24,9 @@ import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
 
-export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin'
+export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin' | 'pi'
 
-const AGENT_NAMES: Record<AgentProvider, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin' }
+const AGENT_NAMES: Record<AgentProvider, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin', pi: 'Pi' }
 
 export function ProviderIcon({ provider }: { provider: AgentProvider }) {
   // Each agent's own mark (svgl): Claude, Codex, OpenCode and Antigravity.
@@ -34,6 +34,7 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
   if (provider === 'antigravity') return <Logo {...LOGOS.antigravity} className="size-3.5" />
   if (provider === 'devin') return <Logo {...LOGOS.devin} className="size-3.5 dark:invert" />
   if (provider === 'codex') return <Logo {...LOGOS.codex} className="size-3.5" />
+  if (provider === 'pi') return <PiIcon className="size-3.5" />
   return <Logo {...LOGOS.claude} className="size-3.5" />
 }
 
@@ -44,6 +45,7 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
  */
 function ProviderMark({ provider, model }: { provider: AgentProvider; model?: string }) {
   if (provider === 'devin') return <Logo {...LOGOS.devin} className="me-0.5 size-3.5 shrink-0 dark:invert" />
+  if (provider === 'pi') return <PiIcon aria-hidden className="me-0.5 size-3.5 shrink-0 -translate-y-px" />
   const gpt = provider === 'codex' && !!model
   const Mark = provider === 'codex' ? (gpt ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
   return (
@@ -828,7 +830,14 @@ function ModelControls({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { models, choices, active, label, fastOffered, fast } = modelMenuState(provider, picker, agentLabel)
-  const enabled: Record<AgentProvider, boolean> = { claude: true, codex: !!codexEnabled, opencode: openCodeEnabled !== false, antigravity: antigravityEnabled !== false, devin: !!devinEnabled }
+  const enabled: Record<AgentProvider, boolean> = {
+    claude: true,
+    codex: !!codexEnabled,
+    opencode: openCodeEnabled !== false,
+    antigravity: antigravityEnabled !== false,
+    devin: !!devinEnabled,
+    pi: false,
+  }
   const isCurrent = modelSelection(provider, models, choices, active)
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
