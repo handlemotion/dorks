@@ -95,7 +95,6 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
   const { isMobile, open, setOpen } = useSidebar()
   const panel = usePanelRef()
   const layout = useDefaultLayout({ id: 'dorks.frame.v3', storage: localStorage })
-  const [sidebarPx, setSidebarPx] = useState(0)
   // The sidebar's open state drives the panel; the panel reports back when it is dragged shut or open.
   useEffect(() => {
     const p = panel.current
@@ -128,7 +127,6 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
         collapsible
         collapsedSize={0}
         onResize={(size) => {
-          setSidebarPx(size.inPixels)
           const shown = size.inPixels > 0
           if (shown !== open) setOpen(shown)
         }}
