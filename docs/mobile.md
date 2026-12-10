@@ -108,17 +108,24 @@ masks itself: with the web dev server running, screenshot `/#/dev/app-icon-expor
 and `icon-dark.png` (the tile is already dark), add `&gray=1` for `icon-tinted.png`, and `?canvas=512&tile=512` on a transparent
 background for `splash.png` and `splash-dark.png`.
 
-- **Navigation**: the home page is the desktop sidebar on a phone. At the top, the workspace switcher shows the workspace's mark
-  (your picture, else your GitHub avatar, for the personal one; a team's logo, else its initial) and opens a native menu of
-  workspaces and Invitations. Under it come Automations (a team's), Plugins and Settings, then the
-  nerds, then the code workers grouped by build or repository, newest first. A composer sits at the bottom of home: sending
-  starts a new chat and opens it. A group folds from its label, and its + points the composer at its repository or build. Each row has the dork mark in its state (grey with moving flaps while it works, yellow when it needs your answer,
-  its flaps moving while the turn still runs, blue when a finished turn is unread, still grey once read, an outline asleep, red on error) and its pull requests. A chat and every page open pushed on top of home, so the back chevron
-  and the edge swipe return to it. A chat's top rail is the same native header, in the thread's colour with no hairline: Back, the
-  chat's title and New tab at the opposite edge, so New tab stays in reach while the tab strip scrolls below. The thread tab shows the
-  chat title, truncated to fit. The selected tab has a solid fill, and the bar fades into the content
-  below. Each pull request has its own closable tab, labeled by number. New tab lists the worker’s pull requests and can reopen a
-  closed tab.
+- **Navigation**: the app opens straight into the primary dork's thread, pushed over the inbox, so Back and the edge swipe lead
+  to the inbox. The inbox lists dorks only (docs/research/dork-product-model-2026.md, "UI"), as Messages lists conversations: the
+  primary pinned first, then the rest by their latest activity, each with its face, name, time (or Needs you) and last message.
+  Workers are not listed; each sits in its dork's Details. Touch and hold a dork for the system context menu (Details, Mark done); a
+  swipe either way marks it done.
+- **Chrome**: no page draws a filled bar. The inbox and a thread float glass circles at the top corners over content that scrolls
+  under them and fades out at the edge (`FloatingBar`, `EdgeFade`). Glass is Liquid Glass on iOS 26 and the system's blur material
+  before it (`GlassSurface`); the glyphs are SF Symbols. The inbox has the workspace switcher (its mark; a native menu of
+  workspaces and Invitations) at the left and More (Automations for a team, Plugins, Settings) at the right, over a large title. A
+  thread has Back at the left, the dork's face, name and state in a glass pill at the centre (it opens Details) and More (Details,
+  Mark done) at the right; a worker's thread has New tab there instead, so it stays in reach while the tab strip scrolls below.
+  The composer floats at the bottom: a round + (Photos) beside a glass pill that holds the field, the model chip and Send. The
+  thread is told the bar's and the composer's heights (`insets` in the thread protocol) and keeps its first and last messages clear
+  of them. Settings, Plugins, Automations and Invitations keep the native header, transparent.
+- **Details**: a dork's Details is a native sheet (half height, pulled up to full): its face, name and state, the workers it started
+  (each opens its own thread) and Mark done. In a worker's thread the thread tab shows the chat title, truncated to fit. The
+  selected tab has a solid fill. Each pull request has its own closable tab, labeled by number. New tab lists the worker’s pull
+  requests and can reopen a closed tab.
 - **Chat**: the home composer picks the agent, model, repository and build from native menus, and attaches from the photo library. An open worker loads the same transcript,
   cards and Chat details as desktop from a bundled local document. Chat details opens full-screen at phone widths and always spans the
   screen; transcripts keep their text 16px from the edges, with cards 8px from them (`[data-phone-thread]` in `apps/web/src/styles.css`). Progress, previews,

@@ -1,9 +1,16 @@
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
 import { View } from "react-native";
 import { authClient } from "@/lib/auth";
 import { WorkspaceClientProvider, WorkspacesProvider, useWorkspace } from "@/lib/workspaces";
 import { useSplashDone } from "@/lib/splash";
 import { useColors } from "@/lib/theme";
+
+/**
+ * A pushed page's native header, with no fill: the title and the system's glass back button over the page, which scrolls under them.
+ * Before iOS 26 the header blurs what passes under it instead.
+ */
+const page = { headerShown: true, headerTransparent: true, headerShadowVisible: false, headerBlurEffect: isLiquidGlassAvailable() ? undefined : "systemChromeMaterial" } as const;
 
 function AppStack() {
   const c = useColors();
@@ -14,17 +21,22 @@ function AppStack() {
     <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Protected guard={!!target}>
         <Stack.Screen name="index" />
-        {/* The chat's header is the thread's own page colour with no hairline, so the rail and the thread read as one surface. */}
-        <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: "New chat", headerShadowVisible: false, headerStyle: { backgroundColor: c.thread } }} />
-        <Stack.Screen name="customize" options={{ headerShown: true, title: "Plugins" }} />
-        <Stack.Screen name="automations" options={{ headerShown: true, title: "Automations" }} />
+        {/* The inbox and a thread draw their own floating chrome (FloatingBar): glass circles and a pill, no bar. */}
+        <Stack.Screen name="chat/[id]" />
+        {/* A dork's Details: a native sheet over its thread, half height first, pulled up to full. */}
+        <Stack.Screen
+          name="dork/[id]"
+          options={{ presentation: "formSheet", sheetAllowedDetents: [0.62, 1], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.background } }}
+        />
+        <Stack.Screen name="customize" options={{ ...page, title: "Plugins" }} />
+        <Stack.Screen name="automations" options={{ ...page, title: "Automations" }} />
       </Stack.Protected>
       <Stack.Protected guard={!target}>
         <Stack.Screen name="welcome" />
       </Stack.Protected>
-      <Stack.Screen name="settings" options={{ headerShown: true, title: "Settings", headerLargeTitle: true, headerTransparent: true }} />
-      <Stack.Screen name="invite/index" options={{ headerShown: true, title: "Invitations" }} />
-      <Stack.Screen name="invite/[code]" options={{ headerShown: true, title: "Invitation" }} />
+      <Stack.Screen name="settings" options={{ ...page, title: "Settings", headerLargeTitleEnabled: true }} />
+      <Stack.Screen name="invite/index" options={{ ...page, title: "Invitations" }} />
+      <Stack.Screen name="invite/[code]" options={{ ...page, title: "Invitation" }} />
     </Stack>
   );
 }

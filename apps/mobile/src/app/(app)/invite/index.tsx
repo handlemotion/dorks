@@ -32,7 +32,7 @@ export default function Invitations() {
   );
 
   return (
-    <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={s.body}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.background }} contentContainerStyle={s.body}>
       {error && <Text style={{ color: c.danger }}>{error}</Text>}
       {!items && !error && <ActivityIndicator />}
       {items?.length === 0 && <Text style={{ color: c.muted }}>No pending invitations</Text>}

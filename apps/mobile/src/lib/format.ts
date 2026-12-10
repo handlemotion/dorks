@@ -29,4 +29,7 @@ export const lastMessage = (text?: string) =>
     .filter(Boolean)
     .at(-1) || undefined;
 
+/** The part of `owner/name` after the owner. */
+export const repoName = (repo: string) => repo.slice(repo.indexOf("/") + 1);
+
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

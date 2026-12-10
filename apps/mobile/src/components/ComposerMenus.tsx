@@ -1,4 +1,4 @@
-import { BottomSheet, Button, HStack, Host, Image, List, Menu, Picker, Section, Spacer, Text as UIText } from "@expo/ui/swift-ui";
+import { BottomSheet, Button, HStack, Image, List, Picker, Section, Spacer, Text as UIText } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   buttonStyle,
@@ -21,19 +21,14 @@ import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { useState, type ReactNode } from "react";
 import { HostedIcon } from "@/components/Icon";
-import { repoName, type Environment, type EnvironmentBuild } from "@/lib/environment";
 import { AGENT_NAMES, optionKey, type Agent, type ModelOption } from "@/lib/models";
 import { composerControl, useColors, useIsDark } from "@/lib/theme";
 
-/** The base machine's list stops here. */
-const MAX_BASE_REPOS = 40;
-
 /**
  * The chips' widest frames. The model chip shares the composer's bottom row with + and Send (44pt targets each): on a 375pt phone the
- * row leaves it about 240pt, so 220 never meets Send. The environment chip has the row above the composer to itself.
+ * row leaves it about 240pt, so 220 never meets Send.
  */
 const MODEL_CHIP_MAX = 220;
-const ENVIRONMENT_CHIP_MAX = 280;
 
 export type Provider = Agent;
 
@@ -158,50 +153,5 @@ export function ModelMenu({
         )}
       </List>
     </BottomSheet>
-  );
-}
-
-/**
- * Where a new chat starts, one native menu: every build lists its repositories and picking one picks both; the repositories no build
- * holds start on the base machine. `""` is no repository: a nerd, on the default build. Its chip names the repository, then the
- * build in muted text.
- */
-export function EnvironmentMenu({ builds, repositories, value, onChange }: { builds: EnvironmentBuild[]; repositories: string[]; value: Environment; onChange: (env: Environment) => void }) {
-  const c = useColors();
-  const build = builds.find((b) => b.id === value.buildId);
-  const inBuild = new Set(builds.flatMap((b) => b.repos.map((r) => r.toLowerCase())));
-  const base = [...new Set([value.buildId === null && value.repo ? value.repo : "", ...repositories])].filter((r) => r && !inBuild.has(r.toLowerCase())).slice(0, MAX_BASE_REPOS);
-  const label = [build?.name, value.repo && repoName(value.repo)].filter(Boolean).join(" · ") || "No repository";
-  const repo = value.repo ? repoName(value.repo) : undefined;
-  const check = (on: boolean) => (on ? "checkmark" : undefined);
-  const same = (r: string) => r.toLowerCase() === value.repo.toLowerCase();
-  return (
-    <Host matchContents>
-      <Menu
-        label={
-          <Chip
-            glyph={<Image systemName={build ? "shippingbox" : "folder"} size={12} color={c.muted} modifiers={[frame({ width: 14, height: 14 })]} />}
-            label={repo ?? build?.name ?? "No repository"}
-            detail={repo ? build?.name : undefined}
-            maxWidth={ENVIRONMENT_CHIP_MAX}
-          />
-        }
-        modifiers={[accessibilityLabel(`Environment: ${label}`)]}
-      >
-        {builds.map((b) => (
-          <Section key={b.id} title={b.name}>
-            {b.repos.map((r) => (
-              <Button key={r} label={r} systemImage={check(b.id === value.buildId && same(r))} onPress={() => onChange({ buildId: b.id, repo: r })} />
-            ))}
-          </Section>
-        ))}
-        <Section title={builds.length ? "Base machine" : undefined}>
-          {base.map((r) => (
-            <Button key={r} label={r} systemImage={check(value.buildId === null && same(r))} onPress={() => onChange({ buildId: null, repo: r })} />
-          ))}
-          <Button label="No repository" systemImage={check(!value.repo)} onPress={() => onChange({ buildId: null, repo: "" })} />
-        </Section>
-      </Menu>
-    </Host>
   );
 }
