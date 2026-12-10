@@ -38,7 +38,7 @@ import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
-import { ARTIFACT_TOOL, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
+import { ARTIFACT_TOOL, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -209,7 +209,10 @@ export class DorkBrain extends DurableObject<Env> {
         await this.showCard(key, card);
         return { id: card.id };
       },
-      linkCard: async (url) => linkCard(env, (await this.session()).org_id, url),
+      linkCard: async (url, text) => {
+        const { card, reason } = await linkCard(env, (await this.session()).org_id, url);
+        return { markdown: linkCardMarkdown(card.url, text || card.title || card.url), title: card.title, unfurled: card.unfurled, ...(reason ? { reason } : {}) };
+      },
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),
       // A script runs in this session's CodemodeSandbox object (codemodeSandbox.ts), so it never blocks this one.
       sandbox: new RemoteCodemodeSandbox({ remote: () => env.CODEMODE_SANDBOX.get(env.CODEMODE_SANDBOX.idFromName(this.sessionId ?? "brain")) as never }),

@@ -34,12 +34,14 @@ describe("the brain's tools", () => {
 
   it("link_share returns the line that shows a link as a card, and is offered only where the host reads cards", async () => {
     expect(tools().all.some((t) => t.name === "link_share")).toBe(false);
-    const linkCard = async (url: string) => ({ card: { url, domain: "github.com", title: "Fix login · Pull Request #12", unfurled: true } });
+    const asked: [string, string | undefined][] = [];
+    const linkCard = async (url: string, text?: string) => (asked.push([url, text]), { markdown: `[${text ?? "Fix login"}](${url} "dorks-link")`, title: "Fix login", unfurled: true });
     const r = await tools(fakeRepo, { linkCard }).run("link_share", { url: "https://github.com/acme/shop/pull/12" });
-    expect(r).toEqual({ markdown: '[Fix login · Pull Request #12](https://github.com/acme/shop/pull/12 "dorks-link")', title: "Fix login · Pull Request #12", unfurled: true });
-    const down = async (url: string) => ({ card: { url, domain: "intra.example", unfurled: false }, reason: "the page answered 404" });
-    const f = await tools(fakeRepo, { linkCard: down }).run("link_share", { url: "https://intra.example/x", text: "The runbook" });
-    expect(f).toMatchObject({ markdown: '[The runbook](https://intra.example/x "dorks-link")', unfurled: false, reason: "the page answered 404" });
+    expect(r).toEqual({ markdown: '[Fix login](https://github.com/acme/shop/pull/12 "dorks-link")', title: "Fix login", unfurled: true });
+    const down = async (url: string, text?: string) => ({ markdown: `[${text}](${url} "dorks-link")`, unfurled: false, reason: "the page answered 404" });
+    const f = await tools(fakeRepo, { linkCard: down }).run("link_share", { url: "https://intra.example/x", text: "  The runbook " });
+    expect(f).toEqual({ markdown: '[The runbook](https://intra.example/x "dorks-link")', title: null, unfurled: false, reason: "the page answered 404" });
+    expect(asked).toEqual([["https://github.com/acme/shop/pull/12", undefined]]);
   });
 
   it("dork_create needs a repository: a worker is for a change with a PR", () => {

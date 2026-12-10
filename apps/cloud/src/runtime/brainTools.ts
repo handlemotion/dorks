@@ -27,7 +27,6 @@ import type { WebFetchSource, WebFetchToolOptions } from "agents/webfetch";
 import { webFetchTool } from "agents/webfetch/pi";
 import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
-import { linkCardMarkdown, type LinkCard } from "@dorks/shared";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
 export type RepoReader = (repo: string, path: string) => Promise<{ status: number; json: unknown; limitedUntil?: number; timeout?: true }>;
@@ -50,8 +49,11 @@ export type BrainHost = {
   crew: (tool: CrewTool, args: Record<string, unknown>, key: string) => Promise<unknown>;
   /** Keeps an artifact and shows its card in the thread. `key` as for `crew`. */
   saveArtifact: (a: { title: string; kind: "doc" | "table"; content: string }, key: string) => Promise<{ id: string }>;
-  /** A link's card (linkCards.ts), for `link_share`; absent (the evals), the function is not offered. */
-  linkCard?: (url: string) => Promise<{ card: LinkCard; reason?: string }>;
+  /**
+   * A link's card (linkCards.ts) for `link_share`, with the markdown line that shows it (`text`: the link's words, default the page's
+   * title). Absent (the evals), the function is not offered. Built by the host, so this module stays free of @dorks/shared (pi-brain's evals load it).
+   */
+  linkCard?: (url: string, text?: string) => Promise<{ markdown: string; title?: string; unfurled: boolean; reason?: string }>;
   /** A research run is starting: the brain writes what the dork said so far (its ack), so the owner is not left waiting in silence. */
   onResearch?: () => void;
   sandbox: CodemodeSandboxBase;
@@ -255,8 +257,8 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
         replay: "safe",
         execute: async (args) => {
           const { url, text } = args as { url: string; text?: string };
-          const { card, reason } = await host.linkCard!(url);
-          return result({ markdown: linkCardMarkdown(card.url, text?.trim() || card.title || card.url), title: card.title ?? null, unfurled: card.unfurled, ...(reason ? { reason } : {}) });
+          const { markdown, title, unfurled, reason } = await host.linkCard!(url, text?.trim() || undefined);
+          return result({ markdown, title: title ?? null, unfurled, ...(reason ? { reason } : {}) });
         },
       }
     : null;
