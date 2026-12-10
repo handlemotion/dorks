@@ -8,7 +8,7 @@ export type TabsConfig<K extends string> = { storageKey: string; panels: readonl
  * `prs`: the session's pull requests that already got their tab, so each PR opens once, even one the agent added while the panel was
  * closed or another chat was in front. Missing in tabs saved before it was kept: the PRs found then count as already shown.
  */
-type OpenTabs<K extends string = TabKey> = { keys: K[]; selected: K; prs?: string[] }
+export type OpenTabs<K extends string = TabKey> = { keys: K[]; selected: K; prs?: string[] }
 const TABS_KEY = 'dorks.chat-details-tabs.v2.'
 const LEGACY_TABS_KEY = 'dorks.chat-details-tabs.'
 const newTab = <K extends string>() => `new:${Math.random().toString(36).slice(2, 8)}` as K
@@ -41,6 +41,22 @@ function loadTabs<K extends string>(config: TabsConfig<K>, sessionId?: string): 
   }
 }
 
+/** Opens a tab: focuses it when it is already open, else adds it at the end and focuses it. */
+export function openTab<K extends string>(s: OpenTabs<K>, key: K): OpenTabs<K> {
+  return s.keys.includes(key) ? { ...s, selected: key } : { ...s, keys: [...s.keys, key], selected: key }
+}
+
+/** Closes a tab: closing the selected one selects its neighbour (the next, else the previous); closing the last leaves `fresh`, a New tab. */
+export function closeTab<K extends string>(s: OpenTabs<K>, key: K, fresh: () => K): OpenTabs<K> {
+  const i = s.keys.indexOf(key)
+  const keys = s.keys.filter((k) => k !== key)
+  if (keys.length === 0) {
+    const k = fresh()
+    return { ...s, keys: [k], selected: k }
+  }
+  return { ...s, keys, selected: s.selected === key ? keys[Math.min(i, keys.length - 1)]! : s.selected }
+}
+
 /**
  * The open tabs and the selected one, remembered per session. Opening a tab that is already open focuses it. Chat details by default;
  * a dork's details pass their own panels (`config`, stable across renders). With `thread` the chat itself is a pinned first tab that
@@ -62,7 +78,7 @@ export function useOpenTabs<K extends string = TabKey>(sessionId?: string, confi
       /* private mode: keep it in memory */
     }
   }, [config.storageKey, sessionId, state])
-  const open = useCallback((key: K) => setState((s) => (s.keys.includes(key) ? { ...s, selected: key } : { ...s, keys: [...s.keys, key], selected: key })), [])
+  const open = useCallback((key: K) => setState((s) => openTab(s, key)), [])
   /** Opens a tab for each of the session's PRs that has not had one yet (the last one comes up); a PR's tab the owner closed stays closed. */
   const openNewPrs = useCallback(
     (urls: string[]) =>
@@ -108,16 +124,7 @@ export function useOpenTabs<K extends string = TabKey>(sessionId?: string, confi
     select: (key: K) => setState((s) => ({ ...s, selected: key })),
     add: () => open(newTab<K>()),
     /** Closing the selected tab selects its neighbour (the next one, else the previous); closing the last leaves a New tab. */
-    close: (key: K) =>
-      setState((s) => {
-        const i = s.keys.indexOf(key)
-        const keys = s.keys.filter((k) => k !== key)
-        if (keys.length === 0) {
-          const k = newTab<K>()
-          return { ...s, keys: [k], selected: k }
-        }
-        return { ...s, keys, selected: s.selected === key ? keys[Math.min(i, keys.length - 1)] : s.selected }
-      }),
+    close: (key: K) => setState((s) => closeTab(s, key, newTab<K>)),
     /** A New tab becomes what it opened, in its place; if that is already open elsewhere, it is focused there instead. */
     replace: (key: K, target: K) =>
       setState((s) => {
