@@ -147,6 +147,19 @@ export async function shareImage(env: RuntimeEnv, orgId: string, dorkId: string,
   return { id, ...size };
 }
 
+/**
+ * An image the Worker fetched for a session (a link card's picture, linkCards.ts): kept as the session's, not shared (Artifacts does not
+ * list it), served to members like any chat image and deleted with the session. Resolves with its id.
+ */
+export async function keepImage(env: RuntimeEnv, orgId: string, dorkId: string, raw: Uint8Array): Promise<string> {
+  const { bytes, mime } = await storable(env, raw);
+  const id = newId();
+  await env.DB.prepare("insert into org_images (org_id, id, dork_id, import_id, mime, bytes, data, created_at) values (?, ?, ?, null, ?, ?, ?, ?)")
+    .bind(orgId, id, dorkId, mime, bytes.length, bytes, Date.now())
+    .run();
+  return id;
+}
+
 /** A screenshot in the session view (apps/server's SharedImage). */
 export type SharedImage = { id: string; caption?: string; width?: number; height?: number; createdAt: number };
 

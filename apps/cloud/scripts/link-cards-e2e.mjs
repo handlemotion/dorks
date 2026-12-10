@@ -104,7 +104,18 @@ async function rpc(op, args) {
 const shared = await rpc("share_link", { url: "https://github.com/cloudflare/workers-sdk" });
 assert.equal(shared.status, 200, JSON.stringify(shared.body));
 assert.equal(shared.body.result.card.unfurled, true);
+assert.match(shared.body.result.card.imageId ?? "", /^[0-9a-f]{32}$/, "a share keeps the page's picture");
+assert.ok(!JSON.stringify(shared.body.result).includes("githubassets"), "the card never names the third-party picture");
 log(`share_link -> ${JSON.stringify(shared.body.result)}`);
+const pic = await fetch(`${BASE}/v1/orgs/${orgId}/api/images/${shared.body.result.card.imageId}?w=640`, { headers: auth(ada) });
+assert.equal(pic.status, 200);
+assert.match(pic.headers.get("content-type") ?? "", /^image\/(png|jpeg|webp|gif)$/);
+log(`its picture is a chat image a member loads from Dorks (${pic.headers.get("content-type")}, ${(await pic.arrayBuffer()).byteLength} bytes)`);
+const viewed = await card(ada, "https://github.com/cloudflare/workers-sdk");
+assert.equal(viewed.body.imageId, shared.body.result.card.imageId);
+log("a member reading the card gets the same picture id");
+assert.equal((await fetch(`${BASE}/v1/orgs/${orgId}/api/images/${shared.body.result.card.imageId}`, { headers: auth(bob) })).status, 404);
+log("a non-member cannot load the picture");
 const blocked = await rpc("share_link", { url: "http://localhost:3000/" });
 assert.equal(blocked.body.result.card.unfurled, false);
 assert.match(blocked.body.result.reason, /public internet/);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { CARD_TTL_MS, FAILED_TTL_MS, guardUrl, isPrivateIp, linkCard, LinkError, parseMeta, unfurl, type UnfurlDeps } from "../../src/runtime/linkCards";
+import { CARD_TTL_MS, FAILED_TTL_MS, guardUrl, isPrivateIp, linkCard, LinkError, MAX_IMAGE_BYTES, parseMeta, unfurl, type UnfurlDeps } from "../../src/runtime/linkCards";
 
 const PUBLIC = "93.184.215.14";
 
@@ -65,16 +65,16 @@ describe("link cards: reading a page", () => {
       `<title>Plain &amp; simple</title><meta name="description" content="plain"><meta property="og:title" content="The &quot;real&quot; title"><meta name='twitter:description' content='From &#x1F600; twitter'><meta content="/img/card.png" property="og:image"><meta property="og:site_name" content="Example">`,
       base,
     );
-    expect(meta).toEqual({ title: 'The "real" title', description: "From 😀 twitter", image: "https://example.com/img/card.png", siteName: "Example" });
+    expect(meta).toEqual({ title: 'The "real" title', description: "From 😀 twitter", imageSrc: "https://example.com/img/card.png", siteName: "Example" });
     expect(parseMeta('<meta property="og:description" content="a &amp;quot;dork&amp;quot;">', base).description).toBe('a "dork"');
-    expect(parseMeta("<title> Only\n a   title </title>", base)).toEqual({ title: "Only a title", description: undefined, image: undefined, siteName: undefined });
+    expect(parseMeta("<title> Only\n a   title </title>", base)).toEqual({ title: "Only a title", description: undefined, imageSrc: undefined, siteName: undefined });
   });
 
   it("keeps only an https image on a public host, and ignores tags after the head", () => {
     const base = new URL("https://example.com/");
-    expect(parseMeta('<meta property="og:image" content="http://example.com/a.png">', base).image).toBeUndefined();
-    expect(parseMeta('<meta property="og:image" content="https://127.0.0.1/a.png">', base).image).toBeUndefined();
-    expect(parseMeta('<meta property="og:image" content="javascript:alert(1)">', base).image).toBeUndefined();
+    expect(parseMeta('<meta property="og:image" content="http://example.com/a.png">', base).imageSrc).toBeUndefined();
+    expect(parseMeta('<meta property="og:image" content="https://127.0.0.1/a.png">', base).imageSrc).toBeUndefined();
+    expect(parseMeta('<meta property="og:image" content="javascript:alert(1)">', base).imageSrc).toBeUndefined();
     expect(parseMeta('</head><meta property="og:title" content="body">', base).title).toBeUndefined();
   });
 
@@ -90,7 +90,7 @@ describe("link cards: reading a page", () => {
       url: "https://github.com/acme/shop/pull/12",
       domain: "github.com",
       title: "Fix the login redirect by ada · Pull Request #12 · acme/shop",
-      image: "https://opengraph.githubassets.com/x/acme/shop/pull/12",
+      imageSrc: "https://opengraph.githubassets.com/x/acme/shop/pull/12",
       unfurled: true,
     });
   });
@@ -148,6 +148,11 @@ describe("link cards: reading a page", () => {
   });
 });
 
+/** A dork sharing a link: its pictures are "kept" under a fixed id. */
+const SHARE = { keep: async () => "f".repeat(32) };
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const png = (type = "image/png", body: BodyInit = PNG) => new Response(body, { headers: { "content-type": type } });
+
 /** Enough of D1 for link_cards: one table keyed by (org, url). */
 function fakeDb() {
   const rows = new Map<string, { card: string; unfurled: number; fetched_at: number }>();
@@ -167,27 +172,27 @@ describe("link cards: the org's cache", () => {
     const db = fakeDb();
     const { deps, fetched } = web({ "https://docs.example/guide": () => html("<title>Guide</title>") });
     const t0 = 1_000_000;
-    const first = await linkCard(db, "org1", "https://docs.example/guide#setup", deps, t0);
+    const first = await linkCard(db as never, "org1", "https://docs.example/guide#setup", { ...SHARE, deps, now: t0 });
     expect(first.card).toMatchObject({ url: "https://docs.example/guide#setup", title: "Guide", unfurled: true });
-    const again = await linkCard(db, "org1", "https://docs.example/guide", deps, t0 + CARD_TTL_MS - 1);
+    const again = await linkCard(db as never, "org1", "https://docs.example/guide", { ...SHARE, deps, now: t0 + CARD_TTL_MS - 1 });
     expect(again.card.url).toBe("https://docs.example/guide");
     expect(fetched).toHaveLength(1);
-    await linkCard(db, "org2", "https://docs.example/guide", deps, t0);
+    await linkCard(db as never, "org2", "https://docs.example/guide", { ...SHARE, deps, now: t0 });
     expect(fetched).toHaveLength(2);
-    await linkCard(db, "org1", "https://docs.example/guide", deps, t0 + CARD_TTL_MS);
+    await linkCard(db as never, "org1", "https://docs.example/guide", { ...SHARE, deps, now: t0 + CARD_TTL_MS });
     expect(fetched).toHaveLength(3);
 
-    const down = await linkCard(db, "org1", "https://down.example/", deps, t0);
+    const down = await linkCard(db as never, "org1", "https://down.example/", { ...SHARE, deps, now: t0 });
     expect(down.reason).toMatch(/404/);
-    expect((await linkCard(db, "org1", "https://down.example/", deps, t0 + FAILED_TTL_MS - 1)).reason).toMatch(/404/);
-    await linkCard(db, "org1", "https://down.example/", deps, t0 + FAILED_TTL_MS);
+    expect((await linkCard(db as never, "org1", "https://down.example/", { ...SHARE, deps, now: t0 + FAILED_TTL_MS - 1 })).reason).toMatch(/404/);
+    await linkCard(db as never, "org1", "https://down.example/", { ...SHARE, deps, now: t0 + FAILED_TTL_MS });
     expect(fetched.filter((u) => u === "https://down.example/")).toHaveLength(2);
   });
 
   it("keeps no user name or password in D1, and still refuses to read such a link", async () => {
     const db = fakeDb();
     const { deps, fetched } = web({ "https://example.com/x": () => html("<title>X</title>") });
-    const { card, reason } = await linkCard(db, "org1", "https://ada:secret@example.com/x", deps, 1);
+    const { card, reason } = await linkCard(db as never, "org1", "https://ada:secret@example.com/x", { ...SHARE, deps, now: 1 });
     expect(card).toEqual({ url: "https://example.com/x", domain: "example.com", unfurled: false });
     expect(reason).toMatch(/password/);
     expect(fetched).toEqual([]);
@@ -195,8 +200,62 @@ describe("link cards: the org's cache", () => {
     expect(JSON.stringify([...db.rows.values()])).not.toContain("secret");
   });
 
+  it("a viewer reads what was kept, whatever its age, and reads a link no one shared without fetching its picture", async () => {
+    const db = fakeDb();
+    const { deps, fetched } = web({ "https://docs.example/a": () => html('<title>A</title><meta property="og:image" content="https://cdn.example/a.png">') });
+    const first = await linkCard(db as never, "org1", "https://docs.example/a", { deps, now: 1 });
+    expect(first.card).toEqual({ url: "https://docs.example/a", domain: "docs.example", title: "A", unfurled: true });
+    await linkCard(db as never, "org1", "https://docs.example/a", { deps, now: 1 + 10 * CARD_TTL_MS });
+    expect(fetched).toEqual(["https://docs.example/a"]);
+  });
+
+  it("a share keeps the page's picture as a chat image: the card names its id, never the third-party URL", async () => {
+    const db = fakeDb();
+    const kept: Uint8Array[] = [];
+    const { deps, fetched } = web({
+      "https://docs.example/a": () => html('<title>A</title><meta property="og:image" content="https://cdn.example/a.png">'),
+      "https://cdn.example/a.png": () => png(),
+    });
+    const keep = async (b: Uint8Array) => (kept.push(b), "a".repeat(32));
+    const { card } = await linkCard(db as never, "org1", "https://docs.example/a", { keep, deps, now: 1 });
+    expect(card).toEqual({ url: "https://docs.example/a", domain: "docs.example", title: "A", imageId: "a".repeat(32), unfurled: true });
+    expect(kept).toEqual([PNG]);
+    expect(fetched).toEqual(["https://docs.example/a", "https://cdn.example/a.png"]);
+    // A viewer now sees the kept picture; a second share while fresh fetches nothing.
+    expect((await linkCard(db as never, "org1", "https://docs.example/a", { deps, now: 2 })).card.imageId).toBe("a".repeat(32));
+    await linkCard(db as never, "org1", "https://docs.example/a", { keep, deps, now: 3 });
+    expect(fetched).toHaveLength(2);
+  });
+
+  it("a share fetches the picture of a card a viewer read first", async () => {
+    const db = fakeDb();
+    const { deps } = web({ "https://docs.example/a": () => html('<title>A</title><meta property="og:image" content="https://cdn.example/a.png">'), "https://cdn.example/a.png": () => png() });
+    await linkCard(db as never, "org1", "https://docs.example/a", { deps, now: 1 });
+    expect((await linkCard(db as never, "org1", "https://docs.example/a", { ...SHARE, deps, now: 2 })).card.imageId).toBe("f".repeat(32));
+  });
+
+  it("guards the picture like the page: a private redirect, SVG, an oversized file and http are refused, and the card stands without it", async () => {
+    const page = (src: string) => () => html(`<title>A</title><meta property="og:image" content="${src}">`);
+    const cases: Record<string, Response | (() => Response)>[] = [
+      { "https://a.example/": page("https://cdn.example/x.png"), "https://cdn.example/x.png": redirect("http://169.254.169.254/latest/") },
+      { "https://a.example/": page("https://cdn.example/x.svg"), "https://cdn.example/x.svg": () => png("image/svg+xml", "<svg/>") },
+      { "https://a.example/": page("https://cdn.example/x.png"), "https://cdn.example/x.png": () => png("image/png", new Uint8Array(MAX_IMAGE_BYTES + 1)) },
+      {
+        "https://a.example/": page("https://cdn.example/x.png"),
+        "https://cdn.example/x.png": () => new Response(new Uint8Array(MAX_IMAGE_BYTES + 1), { headers: { "content-type": "image/png", "content-length": String(MAX_IMAGE_BYTES + 1) } }),
+      },
+      { "https://a.example/": page("http://cdn.example/x.png") },
+    ];
+    for (const pages of cases) {
+      const kept: unknown[] = [];
+      const { card } = await linkCard(fakeDb() as never, "org1", "https://a.example/", { keep: async (b) => (kept.push(b), "a".repeat(32)), deps: web(pages).deps, now: 1 });
+      expect(card).toEqual({ url: "https://a.example/", domain: "a.example", title: "A", unfurled: true });
+      expect(kept).toEqual([]);
+    }
+  });
+
   it("refuses a URL that is not a web link", async () => {
-    await expect(linkCard(fakeDb(), "org1", "javascript:alert(1)", web({}).deps)).rejects.toThrow(LinkError);
-    await expect(linkCard(fakeDb(), "org1", "", web({}).deps)).rejects.toThrow(LinkError);
+    await expect(linkCard(fakeDb() as never, "org1", "javascript:alert(1)", { deps: web({}).deps })).rejects.toThrow(LinkError);
+    await expect(linkCard(fakeDb() as never, "org1", "", { deps: web({}).deps })).rejects.toThrow(LinkError);
   });
 });

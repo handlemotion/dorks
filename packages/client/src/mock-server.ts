@@ -46,14 +46,17 @@ import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, Verifi
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
 
-/** Link cards as the Worker read them from these pages (GET /api/links); the mock serves them for the "links" turn. */
-const MOCK_LINK_CARDS: Record<string, { url: string; domain: string; title: string; description: string; image: string; siteName?: string; unfurled: true }> = {
+/**
+ * Link cards as the Worker read them from these pages (GET /api/links); the mock serves them for the "links" turn. Their pictures are
+ * chat images (`imageId`) the mock fetches from MOCK_LINK_IMAGES the first time a card is asked for, as the Worker keeps them.
+ */
+const MOCK_LINK_CARDS: Record<string, { url: string; domain: string; title: string; description: string; imageId: string; siteName?: string; unfurled: true }> = {
   "https://github.com/octocat/Hello-World/pull/1": {
     url: "https://github.com/octocat/Hello-World/pull/1",
     domain: "github.com",
     title: "Edited README via GitHub by unoju · Pull Request #1 · octocat/Hello-World",
     description: "My first repository on GitHub! Contribute to octocat/Hello-World development by creating an account on GitHub.",
-    image: "https://opengraph.githubassets.com/c697728ff9e7afc375e1482d964237df803fbfde94ca518b2cf38891ea4821de/octocat/Hello-World/pull/1",
+    imageId: "11111111111111111111111111111111",
     siteName: "GitHub",
     unfurled: true,
   },
@@ -62,10 +65,14 @@ const MOCK_LINK_CARDS: Record<string, { url: string; domain: string; title: stri
     domain: "developers.cloudflare.com",
     title: "Cloudflare Workers",
     description: "Build and deploy serverless applications across Cloudflare's global network with Workers.",
-    image: "https://developers.cloudflare.com/workers/og.png?v=ca5b365c81297410",
+    imageId: "22222222222222222222222222222222",
     siteName: "Cloudflare Docs",
     unfurled: true,
   },
+};
+const MOCK_LINK_IMAGES: Record<string, string> = {
+  "11111111111111111111111111111111": "https://opengraph.githubassets.com/c697728ff9e7afc375e1482d964237df803fbfde94ca518b2cf38891ea4821de/octocat/Hello-World/pull/1",
+  "22222222222222222222222222222222": "https://developers.cloudflare.com/workers/og.png?v=ca5b365c81297410",
 };
 /** The answer to a prompt that asks for "links": the PR and docs as link cards, and a private page whose card is the fallback one; else `otherwise`'s. */
 const mockLinksAnswer = (prompt: string, otherwise: () => string) =>
@@ -2269,7 +2276,19 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     // This computer's link to the relay (docs/mobile.md).
     ["GET /api/phone", ({ res }) => json(res, 200, phone)],
     // Link cards (apps/cloud linkCards.ts): what the Worker read from these pages; any other link is the fallback card.
-    ["GET /api/links", ({ url, res }) => json(res, 200, MOCK_LINK_CARDS[url.searchParams.get("url") ?? ""] ?? mockFallbackCard(url.searchParams.get("url") ?? ""))],
+    [
+      "GET /api/links",
+      async ({ url, res }) => {
+        const card = MOCK_LINK_CARDS[url.searchParams.get("url") ?? ""];
+        if (!card) return json(res, 200, mockFallbackCard(url.searchParams.get("url") ?? ""));
+        // The picture as a chat image, fetched once (offline: the card shows without it).
+        if (!images.has(card.imageId))
+          await fetch(MOCK_LINK_IMAGES[card.imageId]!)
+            .then(async (r) => r.ok && images.set(card.imageId, { type: r.headers.get("content-type") ?? "image/png", bytes: Buffer.from(await r.arrayBuffer()) }))
+            .catch(() => {});
+        return json(res, 200, card);
+      },
+    ],
     ["GET /api/me", ({ res }) => json(res, 200, { kind: "local", id: null, name: null, email: null, role: "owner", org: null, plan: null, serverOrg: null, ...opts.me } satisfies Me)],
     // Local access (docs/local-access.md): the switch; the fake agent asks when a prompt mentions "computer".
     ["GET /api/local-access", ({ res }) => json(res, 200, { enabled: localAccessEnabled })],

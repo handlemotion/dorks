@@ -3,9 +3,11 @@ import { GlobeIcon } from 'lucide-react'
 import type { LinkCard as Card } from '@dorks/shared'
 import type { MarkdownLinkCardProps } from '@dorks/ui/markdown'
 import { useOptionalDorksClient } from '@dorks/client/react'
+import { THUMB_WIDTH } from '../lib/images'
+import { SessionImage } from './SessionImage'
 
 // A link a dork shared with link_share (`[text](https://… "dorks-link")`, packages/shared cards.ts): a card with the page's site and
-// domain, title, description and image, opening the link in a new tab. The card's details come from the server
+// domain, title, description and picture (a chat image the server kept, so the viewer never loads the page's host), opening the link in a new tab. The card's details come from the server
 // (GET /api/links, apps/cloud/src/runtime/linkCards.ts); until they arrive, or when the page could not be read, or on a server that has
 // no such route, it shows the link's own text and domain, so it is never a broken box.
 
@@ -22,7 +24,7 @@ function shown(url: string, text: string, card: Card | undefined) {
   const domain = card?.domain ?? domainOf(url)
   const read = card?.unfurled ? card : undefined
   const site = card?.siteName && card.siteName.toLowerCase() !== domain.toLowerCase() ? card.siteName : undefined
-  return { domain, title: read?.title || text || domain, description: read?.description, site, image: read?.image }
+  return { domain, title: read?.title || text || domain, description: read?.description, site, imageId: read?.imageId }
 }
 
 export function LinkCard({ url, text }: MarkdownLinkCardProps) {
@@ -43,7 +45,9 @@ export function LinkCard({ url, text }: MarkdownLinkCardProps) {
     }
   }, [client, url])
 
-  const { domain, title, description, site, image } = shown(url, text, card)
+  const { domain, title, description, site, imageId } = shown(url, text, card)
+  // The page's picture as Dorks keeps it (the server fetched it when the link was shared), never from the page's own host.
+  const image = imageId && client ? client.actions.imageUrl(imageId, THUMB_WIDTH) : undefined
   return (
     <a
       href={url}
@@ -62,11 +66,10 @@ export function LinkCard({ url, text }: MarkdownLinkCardProps) {
         {description && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{description}</span>}
       </span>
       {image && !imageFailed && (
-        <img
+        <SessionImage
           src={image}
           alt=""
           decoding="async"
-          referrerPolicy="no-referrer"
           // Open Graph images are 1.91:1 by convention, so the whole picture shows, small. On white in both themes: a transparent one
           // is drawn for a light page, and would vanish on the dark one.
           onError={() => setImageFailed(true)}

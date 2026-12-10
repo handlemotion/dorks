@@ -48,7 +48,7 @@ import { branchEnv } from "../prodlike/store";
 import { telemetryOp, TelemetryError, tracesEnv } from "../prodlike/traces";
 import { GateError } from "../prodlike/access";
 import { candidateVerificationOp } from "../prodlike/candidateVerification";
-import { getImage, ImageError, shareImage } from "./chatImages";
+import { getImage, ImageError, keepImage, shareImage } from "./chatImages";
 import { linkCard, LinkError } from "./linkCards";
 import { PreviewError, showPreview } from "./previews";
 import { skillBundle, skillBundles, SkillError, skillRefs } from "./skills";
@@ -491,7 +491,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "get_image") return c.json({ result: await getImage(env, s.org_id, s.id, args.id) });
     if (op === "share_image") return c.json({ result: await shareImage(env, s.org_id, s.id, args.data, args.caption) });
     // The agent's link_share (src/runtime/linkCards.ts): the link's card, read (or found) now so the chat shows it at once.
-    if (op === "share_link") return c.json({ result: await linkCard(env, s.org_id, String(args.url ?? "")) });
+    if (op === "share_link") return c.json({ result: await linkCard(env, s.org_id, typeof args.url === "string" ? args.url : "", { keep: (bytes) => keepImage(env, s.org_id, s.id, bytes) }) });
     // The agent's preview_show: Boat hosts the port (src/runtime/previews.ts); the dork view lists it under `previews`.
     if (op === "show_preview") return c.json({ result: await showPreview(env, s, args) });
     // One of the org's skills, for a bridge that lacks it (configure lists them by digest).

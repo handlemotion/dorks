@@ -50,6 +50,7 @@ import { githubReader } from "../github/gate.ts";
 import type { GithubAppEnv } from "../github/app.ts";
 import { saveArtifact } from "./brainArtifacts";
 import { linkCard } from "./linkCards";
+import { keepImage } from "./chatImages";
 import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
 import { brainExtensions, type CrewTool } from "./brainTools";
@@ -210,7 +211,8 @@ export class DorkBrain extends DurableObject<Env> {
         return { id: card.id };
       },
       linkCard: async (url, text) => {
-        const { card, reason } = await linkCard(env, (await this.session()).org_id, url);
+        const s = await this.session();
+        const { card, reason } = await linkCard(env, s.org_id, url, { keep: (bytes) => keepImage(env, s.org_id, s.id, bytes) });
         return { markdown: linkCardMarkdown(card.url, text || card.title || card.url), title: card.title, unfurled: card.unfurled, ...(reason ? { reason } : {}) };
       },
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),

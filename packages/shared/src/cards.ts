@@ -94,8 +94,11 @@ export const linkCard = z.object({
   domain: z.string().min(1).max(253),
   title: z.string().max(300).optional(),
   description: z.string().max(500).optional(),
-  /** An https image (og:image or twitter:image), loaded by the viewer's browser. */
-  image: z.string().max(2000).optional(),
+  /** The page's picture (og:image or twitter:image), fetched by the server and kept as a chat image: `dorks-image:<imageId>`. */
+  imageId: z
+    .string()
+    .regex(/^[0-9a-f]{32}$/)
+    .optional(),
   siteName: z.string().max(100).optional(),
   /** False when the page could not be read (private, offline, not HTML, blocked): the card falls back to the link's text and domain. */
   unfurled: z.boolean(),

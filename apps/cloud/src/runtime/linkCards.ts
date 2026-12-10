@@ -1,13 +1,19 @@
 // Link cards (packages/shared/src/cards.ts `LinkCard`): what a link a dork shared with `link_share` shows in the chat, read from the
-// page's Open Graph and Twitter meta tags. The bridge's `share_link` op (a box dork's link_share), the brain's link_share (brainTools.ts)
-// and members' GET /v1/orgs/:orgId/api/links?url= (the web's LinkCard) all read through `linkCard`, which keeps each card in D1
-// (link_cards, per org) for a day, or an hour when the page could not be read.
+// page's Open Graph and Twitter meta tags. The bridge's `share_link` op (a box dork's link_share) and the brain's link_share
+// (brainTools.ts) share a link: its card is read (or found fresh in D1, link_cards, per org: a day, an hour when the page could not be
+// read) and its picture fetched and kept as one of the dork's chat images (`keep`: chatImages.ts keepImage), so viewers load it from Dorks
+// (`imageId`, GET .../images/:id), never from the third-party host. Members' GET /v1/orgs/:orgId/api/links?url= (the web's LinkCard)
+// only reads what was kept, whatever its age (a card shows the page as it was when shared); a link no one shared is read then, without
+// its picture.
 //
-// The Worker fetches a URL an agent or a member chose, so the fetch is guarded (`guardUrl`, `fetchPage`): http(s) on the default port
-// only, no credentials in the URL, no IP literal or name that is private, loopback, link-local or otherwise not on the public internet,
-// and every name resolved (DNS over HTTPS) to public addresses only; redirects are followed by hand, each hop checked the same way. One
-// unfurl gets UNFURL_MS and reads at most MAX_PAGE_BYTES of the page, stopping at </head>. Only the card's text and an https image URL
-// come back; the page's bytes never leave the Worker.
+// The Worker fetches URLs an agent or a member chose, so every fetch is guarded (`guardUrl`, `guardedFetch`): http(s) on the default
+// port only (https only for a picture), no credentials in the URL, no IP literal or name that is private, loopback, link-local or
+// otherwise not on the public internet, and every name resolved (DNS over HTTPS) to public addresses only. Redirects are followed by
+// hand and every hop is checked again before it is fetched. The check and the fetch resolve the name separately, so a name that
+// changes its answer in between (DNS rebinding) is not caught here; that is accepted because a deployed Worker's fetch leaves from
+// Cloudflare's network and cannot reach private ranges at all, so the guard is defense in depth (and what holds under `wrangler dev`).
+// A page gets UNFURL_MS and at most MAX_PAGE_BYTES, read up to </head>; a picture IMAGE_MS and at most MAX_IMAGE_BYTES of PNG, JPEG,
+// WebP or GIF (never SVG), checked by its bytes. Only the card's text and the stored picture come back.
 import { LINK_CARD, type LinkCard } from "@dorks/shared";
 import type { RuntimeEnv } from "./env";
 
@@ -16,6 +22,10 @@ export const UNFURL_MS = 6_000;
 /** How much of a page is read at most; the meta tags are in its head. */
 export const MAX_PAGE_BYTES = 512 * 1024;
 export const MAX_REDIRECTS = 4;
+/** A card's picture: its own budget, and at most this many bytes (chatImages.ts re-encodes a large one to fit a D1 row). */
+export const IMAGE_MS = 5_000;
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const IMAGE_TYPES = /^image\/(png|jpeg|webp|gif)\b/;
 export const MAX_URL = 2000;
 /** How long a card is kept: a read page for a day, one that could not be read for an hour (it may come up, or the guard may change). */
 export const CARD_TTL_MS = 24 * 60 * 60 * 1000;
@@ -160,7 +170,10 @@ async function dohResolve(f: typeof fetch, host: string, signal: AbortSignal): P
   return [...a, ...aaaa];
 }
 
-/** The guard's network half: a name must resolve, and only to public addresses (a name for 127.0.0.1 is as private as the address). */
+/**
+ * The guard's network half: a name must resolve, and only to public addresses (a name for 127.0.0.1 is as private as the address).
+ * Checked before each fetch and each redirect hop; the fetch resolves the name again (see the header on why that gap is accepted).
+ */
 async function guardHost(url: URL, deps: UnfurlDeps, signal: AbortSignal) {
   const host = url.hostname.replace(/\.$/, "");
   if (host.startsWith("[") || v4(host) !== null) return; // an address, judged by guardUrl
@@ -174,20 +187,19 @@ async function guardHost(url: URL, deps: UnfurlDeps, signal: AbortSignal) {
 /** A sign-in page a link redirected to: its meta tags would describe the sign-in, not the link. */
 const SIGN_IN = /(^|\/)(login|log-in|signin|sign-in|sso|oauth|authorize|auth)(\/|$)/i;
 
-/** Reads the page's head, following redirects by hand so each hop is guarded. Resolves with its final URL and the HTML read. */
-export async function fetchPage(start: URL, deps: UnfurlDeps, signal: AbortSignal): Promise<{ url: URL; html: string }> {
+/**
+ * Fetches a URL the guard allows, following redirects by hand so each hop is guarded before it is fetched (at most MAX_REDIRECTS; a
+ * redirect to a sign-in page is refused). Resolves with the final URL and its 2xx response; anything else is Unreadable.
+ */
+async function guardedFetch(start: URL, deps: UnfurlDeps, signal: AbortSignal, accept: string): Promise<{ url: URL; res: Response }> {
   let url = start;
   for (let hop = 0; ; hop++) {
     await guardHost(url, deps, signal);
-    const res = await deps.fetch(url.href, {
-      redirect: "manual",
-      signal,
-      headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1", "accept-language": "en" },
-    });
+    const res = await deps.fetch(url.href, { redirect: "manual", signal, headers: { "user-agent": USER_AGENT, accept, "accept-language": "en" } });
     if (res.status >= 300 && res.status < 400) {
-      void res.body?.cancel().catch(() => {}); // never waited on: a slow server must not hold the unfurl
+      drop(res);
       const location = res.headers.get("location");
-      if (!location) throw new Unreadable(`the page answered ${res.status} with nowhere to go`);
+      if (!location) throw new Unreadable(`it answered ${res.status} with nowhere to go`);
       if (hop >= MAX_REDIRECTS) throw new Unreadable("the link redirects too many times");
       const next = guardUrl(new URL(location, url).href);
       if (SIGN_IN.test(next.pathname)) throw new Unreadable("the page needs a sign-in");
@@ -195,16 +207,57 @@ export async function fetchPage(start: URL, deps: UnfurlDeps, signal: AbortSigna
       continue;
     }
     if (!res.ok) {
-      void res.body?.cancel().catch(() => {}); // never waited on: a slow server must not hold the unfurl
+      drop(res);
       throw new Unreadable(`the page answered ${res.status}`);
     }
-    const type = (res.headers.get("content-type") ?? "").toLowerCase();
-    if (!/text\/html|application\/xhtml\+xml/.test(type)) {
-      void res.body?.cancel().catch(() => {}); // never waited on: a slow server must not hold the unfurl
-      throw new Unreadable(`it is not a web page (${type.split(";")[0] || "no content type"})`);
-    }
-    return { url, html: await readHead(res) };
+    return { url, res };
   }
+}
+
+/** Never waited on: a slow server must not hold the unfurl. */
+const drop = (res: Response) => void res.body?.cancel().catch(() => {});
+const typeOf = (res: Response) => (res.headers.get("content-type") ?? "").toLowerCase();
+
+/** Reads the page's head (guardedFetch). Resolves with its final URL and the HTML read. */
+export async function fetchPage(start: URL, deps: UnfurlDeps, signal: AbortSignal): Promise<{ url: URL; html: string }> {
+  const { url, res } = await guardedFetch(start, deps, signal, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1");
+  if (!/text\/html|application\/xhtml\+xml/.test(typeOf(res))) {
+    drop(res);
+    throw new Unreadable(`it is not a web page (${typeOf(res).split(";")[0] || "no content type"})`);
+  }
+  return { url, html: await readHead(res) };
+}
+
+/** A card's picture (guardedFetch, https only): its bytes, at most MAX_IMAGE_BYTES of an image type chatImages.ts keeps. */
+export async function fetchImage(src: string, deps: UnfurlDeps, signal: AbortSignal): Promise<Uint8Array> {
+  const start = guardUrl(src);
+  if (start.protocol !== "https:") throw new Unreadable("a picture is read over https only");
+  const { res } = await guardedFetch(start, deps, signal, "image/png,image/jpeg,image/webp,image/gif;q=0.9");
+  if (!IMAGE_TYPES.test(typeOf(res))) {
+    drop(res);
+    throw new Unreadable(`the picture is not a PNG, JPEG, WebP or GIF (${typeOf(res).split(";")[0] || "no content type"})`);
+  }
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) {
+    drop(res);
+    throw new Unreadable("the picture is too large");
+  }
+  const reader = res.body!.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_IMAGE_BYTES) {
+      void reader.cancel().catch(() => {});
+      throw new Unreadable("the picture is too large");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) (bytes.set(c, at), (at += c.length));
+  return bytes;
 }
 
 /** The response's text up to MAX_PAGE_BYTES or the end of its head, whichever comes first. */
@@ -256,7 +309,7 @@ function attributes(tag: string): Record<string, string> {
   return out;
 }
 
-/** An image URL the viewer's browser may load: https, no credentials, not a private host. */
+/** A picture's URL worth fetching: https, no credentials, not a private host (guardedFetch checks it again). */
 function imageUrl(raw: string | undefined, base: URL): string | undefined {
   if (!raw) return undefined;
   try {
@@ -269,7 +322,7 @@ function imageUrl(raw: string | undefined, base: URL): string | undefined {
 }
 
 /** The card's text and image from a page's HTML: Open Graph first, then Twitter, then the plain title and description. */
-export function parseMeta(html: string, base: URL): Pick<LinkCard, "title" | "description" | "image" | "siteName"> {
+export function parseMeta(html: string, base: URL): Pick<Kept, "title" | "description" | "imageSrc" | "siteName"> {
   const end = html.search(/<\/head\s*>/i);
   const head = end < 0 ? html : html.slice(0, end);
   const meta: Record<string, string> = {};
@@ -283,7 +336,7 @@ export function parseMeta(html: string, base: URL): Pick<LinkCard, "title" | "de
   return {
     title: clean(pick("og:title", "twitter:title") ?? title, 200),
     description: clean(pick("og:description", "twitter:description", "description"), 300),
-    image: imageUrl(pick("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src", "image"), base),
+    imageSrc: imageUrl(pick("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src", "image"), base),
     siteName: clean(pick("og:site_name", "application-name"), 100),
   };
 }
@@ -292,10 +345,13 @@ export function parseMeta(html: string, base: URL): Pick<LinkCard, "title" | "de
 
 export const domainOf = (url: URL) => url.hostname.replace(/^www\./, "").replace(/\.$/, "");
 
+/** A card as D1 keeps it: the picture's source URL beside its stored copy, and why a fallback card is one. Only `LinkCard` leaves. */
+export type Kept = LinkCard & { imageSrc?: string; reason?: string };
+
 const strip = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
 /** Reads a link's card from the network, guarded. Never throws for a page that cannot be read: that is the fallback card and its `reason`. */
-export async function unfurl(raw: string, deps: UnfurlDeps = { fetch: (...a) => fetch(...a) }): Promise<{ card: LinkCard; reason?: string }> {
+export async function unfurl(raw: string, deps: UnfurlDeps = { fetch: (...a) => fetch(...a) }): Promise<{ card: Kept; reason?: string }> {
   const url = guardUrlOrFallback(raw);
   if ("card" in url) return url;
   const signal = AbortSignal.timeout(UNFURL_MS);
@@ -328,11 +384,25 @@ function guardUrlOrFallback(raw: string): URL | { card: LinkCard; reason: string
   }
 }
 
+export type CardOptions = {
+  /**
+   * A dork shares the link: its card is read again when stale, and its picture is fetched and handed to `keep`, which stores it
+   * (chatImages.ts keepImage, as the dork's image) and resolves with its id. Absent: a viewer, who only reads.
+   */
+  keep?: (bytes: Uint8Array) => Promise<string>;
+  deps?: UnfurlDeps;
+  now?: number;
+};
+
+const shown = ({ reason: _reason, imageSrc: _src, ...card }: Kept, hash: string): LinkCard => ({ ...card, url: card.url + hash });
+
 /**
- * A link's card for this org: from D1 when it was read lately, else unfurled and kept. `reason` says why a fallback card is one (for
- * the agent's tool result; the app does not show it). Throws LinkError for a URL that is not an http(s) link.
+ * A link's card for this org, and why a fallback card is one (`reason`, for the agent's tool result; the app does not show it). A share
+ * (`keep`) reads the page again when its card is stale and keeps its picture; a viewer reads what was kept, whatever its age, and the
+ * page (without its picture) only when nothing was. Throws LinkError for a URL that is not an http(s) link.
  */
-export async function linkCard(env: Pick<RuntimeEnv, "DB">, orgId: string, raw: string, deps?: UnfurlDeps, now = Date.now()): Promise<{ card: LinkCard; reason?: string }> {
+export async function linkCard(env: RuntimeEnv, orgId: string, raw: string, opts: CardOptions = {}): Promise<{ card: LinkCard; reason?: string }> {
+  const now = opts.now ?? Date.now();
   const url = (() => {
     try {
       return new URL(String(raw ?? "").trim());
@@ -349,21 +419,21 @@ export async function linkCard(env: Pick<RuntimeEnv, "DB">, orgId: string, raw: 
   page.password = "";
   const key = page.href;
   const row = await env.DB.prepare("select card, unfurled, fetched_at from link_cards where org_id = ? and url = ?").bind(orgId, key).first<{ card: string; unfurled: number; fetched_at: number }>();
-  if (row && now - row.fetched_at < (row.unfurled ? CARD_TTL_MS : FAILED_TTL_MS)) {
-    const kept = JSON.parse(row.card) as LinkCard & { reason?: string };
-    const { reason, ...card } = kept;
-    return { card: { ...card, url: card.url + url.hash }, ...(reason ? { reason } : {}) };
+  let kept = row ? (JSON.parse(row.card) as Kept) : undefined;
+  const fresh = row && now - row.fetched_at < (row.unfurled ? CARD_TTL_MS : FAILED_TTL_MS);
+  const keep = opts.keep;
+  if (kept && (!keep || (fresh && !(kept.imageSrc && !kept.imageId)))) return { card: shown(kept, url.hash), ...(kept.reason ? { reason: kept.reason } : {}) };
+  if (!kept || !fresh) kept = (({ card, reason }) => ({ ...card, ...(reason ? { reason } : {}) }))(await unfurl(target, opts.deps));
+  if (keep && kept.unfurled && kept.imageSrc && !kept.imageId) {
+    // A picture that cannot be read or kept leaves the card without one; the card itself still stands.
+    const id = await fetchImage(kept.imageSrc, opts.deps ?? { fetch: (...a) => fetch(...a) }, AbortSignal.timeout(IMAGE_MS))
+      .then(keep)
+      .catch((e: unknown) => (console.warn("link cards: no picture", e instanceof Error ? e.message : e), undefined));
+    if (id) kept = { ...kept, imageId: id };
   }
-  const read = await unfurl(target, deps);
   await env.DB.batch([
-    env.DB.prepare("insert or replace into link_cards (org_id, url, card, unfurled, fetched_at) values (?, ?, ?, ?, ?)").bind(
-      orgId,
-      key,
-      JSON.stringify({ ...read.card, ...(read.reason ? { reason: read.reason } : {}) }),
-      read.card.unfurled ? 1 : 0,
-      now,
-    ),
+    env.DB.prepare("insert or replace into link_cards (org_id, url, card, unfurled, fetched_at) values (?, ?, ?, ?, ?)").bind(orgId, key, JSON.stringify(kept), kept.unfurled ? 1 : 0, now),
     env.DB.prepare("delete from link_cards where org_id = ? and fetched_at < ?").bind(orgId, now - SWEEP_MS),
   ]);
-  return { ...read, card: { ...read.card, url: read.card.url + url.hash } };
+  return { card: shown(kept, url.hash), ...(kept.reason ? { reason: kept.reason } : {}) };
 }
