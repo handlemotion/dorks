@@ -80,6 +80,8 @@ export type Patch = {
    * meanwhile already sent it; and it holds nothing, so the stopped turn's end sends it.
    */
   sendFirst?: string;
+  /** The caller answers once the transition has landed: the org feed's invalidation goes out after the response (waitUntil). */
+  deferPublish?: boolean;
 };
 
 /** The first message queued for the end of the current turn (runtime_queued_messages, in the queue's order), or null. */
@@ -90,11 +92,10 @@ export const nextQueued = (env: RuntimeEnv, sessionId: string) =>
 
 /**
  * The user_message command a queued (or typed) message becomes: a CommandFrame whose id is its cid (packages/shared commandFrame).
- * `context`: what the sender's device said about when and where they are (messageContext.ts), already parsed; the agent reads it
- * as a line after the text, the transcript never shows it.
+ * `cid`: the sending client's id for it, when it gave one. `context`: what the sender's device said about when and where they are
+ * (messageContext.ts), already parsed; the agent reads it as a line after the text, the transcript never shows it.
  */
-export function messageCommand(text: string, by: { id: string; name: string } | null, context?: MessageContext) {
-  const cid = crypto.randomUUID().replaceAll("-", "");
+export function messageCommand(text: string, by: { id: string; name: string } | null, { cid = crypto.randomUUID().replaceAll("-", ""), context }: { cid?: string; context?: MessageContext } = {}) {
   const frame = { t: "user_message", id: cid, text, ...(by ? { by: { id: by.id, name: by.name } } : {}), ...(context ? { context } : {}) };
   return { cid, body: JSON.stringify(frame), by: by?.id ?? "automation" };
 }
@@ -105,12 +106,12 @@ export function messageCommand(text: string, by: { id: string; name: string } | 
  */
 export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch: Patch = {}, expectedGeneration?: number): Promise<Result | null> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const row = await getSession(env, id);
+    // The queue (apps/server lifecycle/dispatch.ts): a waiting message the machine releases at a turn boundary, unless a Stop holds it.
+    // Queueing or taking a message bumps the version, so the one read here is still there if this transition lands. Both reads go
+    // together: the write below checks the version either way.
+    const [row, next] = await Promise.all([getSession(env, id), nextQueued(env, id)]);
     if (!row || row.deleting || (expectedGeneration !== undefined && row.op_gen !== expectedGeneration)) return null;
     let queued = patch.queued ?? !!row.queued;
-    // The queue (apps/server lifecycle/dispatch.ts): a waiting message the machine releases at a turn boundary, unless a Stop holds it.
-    // Queueing or taking a message bumps the version, so the one read here is still there if this transition lands.
-    const next = await nextQueued(env, id);
     if (patch.sendFirst !== undefined && next?.id !== patch.sendFirst) return { state: row.state as never, archived: !!row.archived, effects: [] };
     const r = reduce({ state: row.state as never, archived: !!row.archived, hasBox: !!row.box_id, queued, waiting: !!next && !row.queue_hold }, input);
     if (r.rejected) return r;
@@ -205,7 +206,8 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
         env,
         commands.map((c) => c.cid),
       );
-    await publishChange(env, row.org_id, id);
+    if (patch.deferPublish) waitUntil(publishChange(env, row.org_id, id));
+    else await publishChange(env, row.org_id, id);
     console.log(`runtime ${id.slice(0, 8)}: ${row.state} --${input.t}--> ${r.state}${r.effects.length ? ` [${r.effects.join(", ")}]` : ""}`);
     return r;
   }

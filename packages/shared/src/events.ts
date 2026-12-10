@@ -32,6 +32,8 @@ export const clientEvent = z.discriminatedUnion("type", [
     text: z.string(),
     from: z.object({ id: z.string(), title: z.string() }).optional(),
     by: z.object({ id: z.string(), name: z.string() }).optional(),
+    // The command id it was sent with: a client that sent it with its own id (POST messages' `cid`) swaps its optimistic row for this one.
+    cid: z.string().optional(),
   }),
   z.object({ ...base, type: z.literal("assistant_delta"), messageId: z.string(), text: z.string() }),
   z.object({ ...base, type: z.literal("assistant_message"), messageId: z.string(), text: z.string() }),
