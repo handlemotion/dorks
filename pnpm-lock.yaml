@@ -387,6 +387,9 @@ importers:
       '@cloudflare/codemode':
         specifier: ^0.5.7
         version: 0.5.7(zod@4.6.7)
+      '@dorks/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@earendil-works/chord':
         specifier: ~1.8.0
         version: 1.8.0(esbuild@0.28.2)(react@19.3.0)(ws@8.23.1)

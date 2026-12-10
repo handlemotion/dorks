@@ -2,6 +2,7 @@ export * from "./events.ts";
 export * from "./client/fold.ts";
 export * from "./client/tasks.ts";
 export * from "./bridge.ts";
+export * from "./claudeModels.ts";
 export * from "./effort.ts";
 export * from "./autonomy.ts";
 export * from "./errors.ts";

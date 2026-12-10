@@ -292,6 +292,8 @@ export type StartInput = {
   accountUser?: string | null;
   /** The nerd that started it (dork_create, src/runtime/crew.ts): the app lists it inside that nerd, not in the sidebar. */
   parentId?: string | null;
+  /** The seed its face is drawn from (New dork's preview); absent: the face is drawn from the session's id. */
+  faceSeed?: string | null;
   /** Who wrote the first message when an agent did (a nerd starting its worker): the worker's chat shows it as theirs. */
   from?: { id: string; title: string };
 };
@@ -343,8 +345,8 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   // Code Mode is the org's setting when the session starts (Settings › Sessions); the session keeps it.
   const codeMode = provider === "claude" && (await claudeCodeMode(env, orgId)) ? 1 : 0;
   await env.DB.prepare(
-    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id, account_user_id, parent_id)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id, account_user_id, parent_id, face_seed)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -367,6 +369,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
       input.local?.macId ?? null,
       input.accountUser ?? null,
       input.parentId ?? null,
+      input.faceSeed ?? null,
     )
     .run();
   await dispatch(env, id, { t: "start" });

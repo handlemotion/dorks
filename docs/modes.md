@@ -44,8 +44,11 @@ it to prefer the workers it started and never take over another worker's task.
 
 ## App
 
-- Where a worker starts sets its mode: the sidebar title bar's `+` (New dork) opens a dialog that asks a name and what the dork is
-  for, and starts a nerd at once with that purpose as its first message (`NewDorkDialog.tsx`); a section header's right click offers
+- Where a worker starts sets its mode: the sidebar title bar's `+` (New dork) opens a dialog that asks only a name, with the face
+  the dork will have (a dice re-rolls it), and starts a nerd at once: its first message asks it to introduce itself and ask what it is
+  for. The face is the dork's `faceSeed`, kept with it so every avatar is the one the dialog showed (`NewDorkDialog.tsx`); a dork without one is
+  drawn from its id. A Claude dork's model is set when it is created through `dork_create` or the API (a known alias or full id, or the
+  request fails) and changed under Runs on in its Details; a section header's right click offers
   the same. The full coding-worker form (repository, build, model) is on the `+`'s right click (New coding worker) and on any
   link that presets a repository, build, location or mode. Plain `/dorks` with no chat open is the list's home: New dork and the
   setup checklist.

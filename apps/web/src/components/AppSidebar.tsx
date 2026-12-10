@@ -59,6 +59,7 @@ export function AppSidebar() {
       attention: d.needsAttention,
       unread: d.unread,
       icon: d.mode === 'nerd' ? d.icon : undefined,
+      faceSeed: d.faceSeed,
       mode: d.mode,
       parentId: d.parentId,
       createdBy: d.createdBy,

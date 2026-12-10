@@ -4,6 +4,7 @@ import { DorkFace } from './DorkFace'
 import { dorkIconState } from './DorkIcon'
 import type { DorkView } from './SessionChat'
 import { TITLEBAR_CONTROLS_END } from './WindowControls'
+import { faceSeedOf } from '../lib/faceSeed'
 
 type Worker = NonNullable<ReturnType<typeof useDorks>>[number]
 
@@ -37,7 +38,7 @@ export function DorkHeader({ dork, actions }: { dork: DorkView; actions?: React.
     >
       <span aria-hidden />
       <div data-tauri-drag-region="deep" className="flex min-w-0 items-center justify-center gap-2.5">
-        <DorkFace size={24} seed={dork.id} state={dorkIconState(dork.state)} className="shrink-0" />
+        <DorkFace size={24} seed={faceSeedOf(dork)} state={dorkIconState(dork.state)} className="shrink-0" />
         <span data-tauri-drag-region="deep" className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 truncate text-sm font-medium" title={dork.title}>
             {dork.title}

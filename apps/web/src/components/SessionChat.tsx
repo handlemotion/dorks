@@ -1,4 +1,5 @@
 import { useErrorToast } from '../lib/errorToast'
+import { faceSeedOf } from '../lib/faceSeed'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
@@ -335,7 +336,7 @@ const COMPACT_GAP = 'gap-6 px-3'
  */
 function useThreadFace(dork: DorkView, messages: boolean, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
   const worker = !!dork.parentId
-  const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: dork.id, worker }), [dork.id, worker])
+  const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: faceSeedOf(dork), worker }), [dork.id, dork.faceSeed, worker])
   return { avatar, typing: messages && dorkTyping(dork.state, live, outcome) }
 }
 

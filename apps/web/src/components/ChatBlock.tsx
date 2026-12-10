@@ -6,6 +6,7 @@ import { Button } from '@dorks/ui/button'
 import { SILENT_REPLY as SILENT, splitChatMentions, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
+import { faceSeedOf } from '../lib/faceSeed'
 import { openContextMenu } from '../lib/contextMenu'
 import { HoverActions } from './message-actions/MessageActions'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
@@ -1297,9 +1298,14 @@ function DorkSender({ dork }: { dork: { id: string; title: string } }) {
     () => store?.getSnapshot().data?.repo,
     () => store?.getSnapshot().data?.repo,
   )
+  const faceSeed = useSyncExternalStore(
+    store?.subscribe ?? noSubscribe,
+    () => store?.getSnapshot().data?.faceSeed,
+    () => store?.getSnapshot().data?.faceSeed,
+  )
   return (
     <span className="inline-flex min-w-0 items-center gap-2 px-0.5 text-sm">
-      <DorkFace state="awake" seed={dork.id} size={24} />
+      <DorkFace state="awake" seed={faceSeedOf({ id: dork.id, faceSeed })} size={24} />
       <span className="inline-flex min-w-0 items-baseline gap-1">
         <Link to="/dorks" search={{ dork: dork.id }} className="truncate font-medium text-foreground hover:underline">
           {dork.title}

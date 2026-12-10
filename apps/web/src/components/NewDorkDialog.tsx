@@ -1,17 +1,23 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDorksClient, useSettings } from '@dorks/client/react'
+import { DicesIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
-import { Label } from '@dorks/ui/label'
-import { Textarea } from '@dorks/ui/textarea'
+import { DorkFace, faceTraits } from './DorkFace'
+import { newFaceSeed } from '../lib/faceSeed'
 import { canCreate } from '../lib/onboarding'
 import { usePending } from '../lib/pending'
 import { MountedDialog } from './MountedDialog'
+import { Tip } from './Tip'
 
-// New dork (docs/modes.md, "Dorks"): a name and what it is for, and the dork starts at once. No page, no pickers: the dork chooses its
-// own machine, and starts sessions for the work it hands off (docs/crew.md).
+// New dork (docs/modes.md, "Dorks"): a name and a face, and the dork starts at once. No page, no pickers: the dork chooses its own
+// machine, and starts workers for the work it hands off (docs/crew.md). What it is for is the first thing the owner tells it.
+
+/** Its first message: it says hello and asks what it is for, so the owner's answer is the first thing it is told. */
+const FIRST_MESSAGE = 'Introduce yourself in one short line, then ask me what you should look after.'
 
 type Ask = { key: number; onCreated?: (id: string) => void } | undefined
 let ask: Ask
@@ -35,19 +41,27 @@ export function NewDorkDialogHost() {
   return <NewDorkDialog key={current.key} onCreated={current.onCreated} onClose={() => setAsk(undefined)} />
 }
 
+/** A fresh seed whose face is not the one shown, so the dice always changes something you can see. */
+function rerolled(from: string) {
+  const look = (s: string) => JSON.stringify(faceTraits(s))
+  let next = newFaceSeed()
+  while (look(next) === look(from)) next = newFaceSeed()
+  return next
+}
+
 function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => void; onClose: () => void }) {
   const { actions } = useDorksClient()
   const settings = useSettings()
   const navigate = useNavigate()
   const { run, pending } = usePending()
   const [name, setName] = useState('')
-  const [purpose, setPurpose] = useState('')
+  const [faceSeed, setFaceSeed] = useState(newFaceSeed)
   const ready = !!settings && canCreate(settings)
-  const canSave = ready && !!purpose.trim() && !pending
+  const canSave = ready && !!name.trim() && !pending
   const create = () =>
     run(async () => {
-      // A dork is a coordinator (a nerd, docs/crew.md): no repository, and what it is for is the owner's first message to it.
-      const { id } = await actions.createDork({ mode: 'nerd', ...(name.trim() ? { title: name.trim() } : {}), message: purpose.trim() })
+      // A dork is a coordinator (a nerd, docs/crew.md): no repository. The face it previewed is the one it keeps.
+      const { id } = await actions.createDork({ mode: 'nerd', title: name.trim(), message: FIRST_MESSAGE, faceSeed })
       onCreated?.(id)
       onClose()
       void navigate({ to: '/dorks', search: { dork: id } })
@@ -62,32 +76,29 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
             if (canSave) void create()
           }}
         >
-          <DialogHeader className="gap-1">
+          <DialogHeader className="gap-1.5">
             <DialogTitle className="text-sm font-medium">New dork</DialogTitle>
-            <DialogDescription>It works in the background and messages you when there is something to say.</DialogDescription>
+            <DialogDescription>Name it and pick a face, then tell it what to look after. It works in the background and messages you when there is something to say.</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="new-dork-name">Name</Label>
-            <Input id="new-dork-name" placeholder="e.g. Launch" value={name} maxLength={48} onChange={(e) => setName(e.target.value)} />
+          <div data-slot="dialog-body" className="flex flex-col gap-4">
+            <div className="flex items-end gap-4">
+              <div className="flex shrink-0 items-center gap-2">
+                <span data-testid="new-dork-face" data-face-seed={faceSeed} className="flex size-[72px] items-center justify-center">
+                  <DorkFace state="awake" seed={faceSeed} size={72} />
+                </span>
+                <Tip label="Another face">
+                  <Button type="button" variant="outline" size="icon-sm" aria-label="Another face" onClick={() => setFaceSeed(rerolled)}>
+                    <DicesIcon />
+                  </Button>
+                </Tip>
+              </div>
+              <Field className="min-w-0 flex-1 gap-2">
+                <FieldLabel htmlFor="new-dork-name">Name</FieldLabel>
+                <Input id="new-dork-name" autoFocus placeholder="e.g. Launch" value={name} maxLength={48} onChange={(e) => setName(e.target.value)} />
+              </Field>
+            </div>
+            {settings && !ready && <p className="text-sm text-muted-foreground">Finish setting up Dorks first: the checklist is on the Dorks page.</p>}
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="new-dork-purpose">What is it for?</Label>
-            <Textarea
-              id="new-dork-purpose"
-              autoFocus
-              rows={3}
-              placeholder="e.g. Write our launch posts and schedule them for Thursdays"
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault()
-                  if (canSave) void create()
-                }
-              }}
-            />
-          </div>
-          {settings && !ready && <p className="text-sm text-muted-foreground">Finish setting up Dorks first: the checklist is on the Dorks page.</p>}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>
             <Button type="submit" size="sm" disabled={!canSave}>

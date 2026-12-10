@@ -97,6 +97,28 @@ describe("composer queue", () => {
   });
 });
 
+describe("a new dork's model and face", () => {
+  it("stores the model and the face seed it was created with, and shows them on the dork", async () => {
+    const c = connect();
+    const created = await c.actions.createDork({ mode: "nerd", title: "Launch", message: "hi", model: "sonnet", faceSeed: "ab12cd34" });
+    expect(created.model).toBe("sonnet");
+    const dork = await c.api.getDork(created.id);
+    expect(dork).toMatchObject({ model: "sonnet", faceSeed: "ab12cd34", title: "Launch" });
+  });
+
+  it("refuses a model outside the known list, and a face seed that is not URL-safe, with a clear error", async () => {
+    const c = connect();
+    await expect(c.actions.createDork({ mode: "nerd", message: "hi", model: "gpt-9" })).rejects.toThrow(/model must be one of opus, fable, sonnet, haiku/);
+    await expect(c.actions.createDork({ mode: "nerd", message: "hi", faceSeed: "a b/c" })).rejects.toThrow(/faceSeed must be/);
+  });
+
+  it("leaves the face to the dork's id when none was sent", async () => {
+    const c = connect();
+    const { id } = await c.actions.createDork({ mode: "nerd", message: "hi" });
+    expect((await c.api.getDork(id)).faceSeed).toBeUndefined();
+  });
+});
+
 describe("events feed", () => {
   const settled = (c: DorksClient, id: string) =>
     waitFor(() => {

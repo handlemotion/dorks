@@ -15,6 +15,7 @@ import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
 import { dorkIconState, type DorkIconState } from './DorkIcon'
 import { DorkFace } from './DorkFace'
+import { faceSeedOf } from '../lib/faceSeed'
 import { SectionMenuItems } from './DorkSections'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PersonAvatar, useTeamView } from './Teammates'
@@ -44,6 +45,8 @@ export type Chat = {
   at?: number
   /** A dork (coordinator) shows its emoji instead of the working icon (docs/crew.md). */
   icon?: string
+  /** The seed its face is drawn from (the one New dork showed); absent: its id. */
+  faceSeed?: string
   mode?: DorkMode
   /** A worker's coordinator: workers live inside their dork, not in the sidebar. */
   parentId?: string | null
@@ -247,7 +250,7 @@ function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: C
       title={title}
       className={`${SIDEBAR_ROW} h-[60px] gap-3 rounded-[12px]`}
     >
-      <DorkAvatar state={iconState} icon={chat.icon} seed={chat.id} />
+      <DorkAvatar state={iconState} icon={chat.icon} seed={faceSeedOf(chat)} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
           <RowText title={chat.title} starter={starter} working={chat.working} unread={unread} />
