@@ -92,6 +92,9 @@ describe("tellReason: the AI tells a coordinator's message shows", () => {
     expect(tellReason("Login redirect is fixed: the cookie was set after the redirect. PR #42 is green. Want me to merge it?")).toBeNull();
     expect(tellReason("(pass)")).toBeNull();
   });
+  it("lets two needed three-item lists through: triads are a weak tell, left to the prompt and the evals", () => {
+    expect(tellReason("I need the repo, the branch and the deadline. Then I'll check CI, the preview and the deploy.")).toBeNull();
+  });
   it("names each tell with the words that show it", () => {
     const r = tellReason("Great question! The fix is not just faster, but safer \u2014 a seamless upgrade. That's the win.");
     expect(r).toMatch(/a staged opener \("Great question/);

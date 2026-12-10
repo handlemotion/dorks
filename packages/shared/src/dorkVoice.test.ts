@@ -69,6 +69,7 @@ describe("dorkTells", () => {
   it("finds two forced triads, not one real list of three", () => {
     expect(tells("Fast, simple and cheap. It is clean, safe, and quick to ship.")).toEqual(["forced triads"]);
     expect(tells("It needs the name, the price and the date.")).toEqual([]);
+    expect(dorkTells("Fast, simple and cheap. It is clean, safe, and quick to ship.", { weak: false })).toEqual([]);
   });
   it("finds dashes, bold, headings, sales words and generic closers", () => {
     expect(tells("Merged \u2014 deployed.")).toEqual(["em dashes"]);

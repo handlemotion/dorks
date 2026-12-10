@@ -171,7 +171,8 @@ export function brevityReason(message: string): string | null {
  * strongest patterns) it shows, each with the words that show it. Deterministic and cheap, beside `brevityReason` in the Stop hook.
  */
 export function tellReason(message: string): string | null {
-  const found = dorkTells(message);
+  // Only the strong tells: a weak one (two three-item lists) can be an answer that needs both, and a rewrite could drop a detail.
+  const found = dorkTells(message, { weak: false });
   if (!found.length) return null;
   return (
     `Your message reads as AI-written: ${found.map((f) => `${f.tell} ("${f.saw}")`).join("; ")}. Only your rewrite is shown, so write ` +

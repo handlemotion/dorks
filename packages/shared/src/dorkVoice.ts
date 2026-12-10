@@ -46,7 +46,7 @@ export const DORK_BUDGET = { words: 60, quickWords: 40, bubbles: 3 } as const;
  * says it and as `dorkTells` finds it. One list, so what the dork is told to leave out is what the check sends back. Each pattern is
  * narrow on purpose: a hit costs the dork a rewrite, so it matches the formula, not every sentence that could be read as one.
  */
-const TELLS: { name: string; say: string; find: RegExp; min?: number }[] = [
+const TELLS: { name: string; say: string; find: RegExp; min?: number; weak?: true }[] = [
   {
     name: "a not-X-but-Y contrast",
     say: 'a not-X-but-Y contrast ("not just fast, but reliable", "it\'s not a bug, it\'s a feature"): say what it is',
@@ -65,7 +65,8 @@ const TELLS: { name: string; say: string; find: RegExp; min?: number }[] = [
   {
     name: "forced triads",
     say: 'forced triads ("fast, simple and reliable") where one item would do',
-    // Two in a reply this short is rhythm by rule; one may be a real list of three.
+    // Two in a reply this short is often rhythm by rule; one may be a real list of three. Weak: two lists the answer needs look the same.
+    weak: true,
     find: /\b[\w'-]+(?: [\w'-]+)?, [\w'-]+(?: [\w'-]+)?,? (?:and|or) [\w'-]+(?: [\w'-]+)?/gi,
     min: 2,
   },
@@ -103,12 +104,14 @@ function prose(text: string): string {
 
 /**
  * The AI tells in a dork's reply, each with the words that show it; empty for one that has none or says nothing (`(pass)`). Cheap and
- * deterministic, for the bridge's Stop gate (guidance.ts `tellReason`) and the brain evals.
+ * deterministic, for the bridge's Stop gate (guidance.ts `tellReason`) and the brain evals. `weak: false` leaves out the tells a needed
+ * answer can show too (forced triads: two real three-item lists), for a gate that sends a reply back on one hit.
  */
-export function dorkTells(text: string): { tell: string; saw: string }[] {
+export function dorkTells(text: string, opts: { weak?: boolean } = {}): { tell: string; saw: string }[] {
   if (SILENT_REPLY.test(text)) return [];
   const p = prose(text);
   return TELLS.flatMap((t) => {
+    if (t.weak && opts.weak === false) return [];
     const hits = t.find.global ? [...p.matchAll(t.find)] : [t.find.exec(p)].filter((m) => m !== null);
     if (hits.length < (t.min ?? 1)) return [];
     return [
