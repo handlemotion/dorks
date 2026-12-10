@@ -192,14 +192,14 @@ export interface CreateDorkInput {
   location?: DorkLocation;
 }
 
-/** Whose subscription a team member's sessions use for an agent: the team's, or their own. */
+/** Whose subscription a team member's Codex sessions use: the team's, or their own. Claude Code is always their own. */
 export type AgentSource = "shared" | "personal";
 /** `personal`: a call about the reader's own subscriptions (their personal workspace's), made from a team. */
 export type AccountScope = "personal" | undefined;
 
 /** Settings' `accounts` (a team on the Worker). */
 export interface AgentAccounts {
-  team: { claudeToken: boolean; codexAccount: Settings["codexAccount"]; codexSignIn: CodexSignIn | null };
+  team: { codexAccount: Settings["codexAccount"]; codexSignIn: CodexSignIn | null };
   own: {
     claudeToken: boolean;
     codexAccount: Settings["codexAccount"];
@@ -208,7 +208,7 @@ export interface AgentAccounts {
     antigravitySignIn: AntigravitySignIn | null;
     devinReady: boolean;
   };
-  use: { claude: AgentSource; codex: AgentSource };
+  use: { codex: AgentSource };
 }
 
 /** Plain values and booleans only: the server never returns a secret. */
@@ -221,12 +221,16 @@ export interface Settings {
   /** Devin is offered (a cloud workspace: the reader's own login). Ready means the reader has a CLI sign-in saved. */
   devinAvailable?: boolean;
   devinReady?: boolean;
-  /** A dork can run on Pi here: its brain in the cloud, on the Claude subscription, with no box or repository. Absent: not offered. */
+  /** A dork can run on Pi here: its brain in the cloud, on its member's own model credential, with no box or repository. Absent: not offered. */
   piAvailable?: boolean;
   /** Antigravity can start: signed in with Google (a personal workspace), or a Gemini API key. */
   antigravityReady?: boolean;
   /** Antigravity's Google sign-in while not signed in; null once it is. */
   antigravitySignIn?: AntigravitySignIn | null;
+  /** Codex runs in the cloud here. False while hosted Codex is off (until OpenAI approves Sign in with ChatGPT): the pickers hide Codex outside local workers. Absent: on. */
+  codexHosted?: boolean;
+  /** A Claude Code worker may start without `claudeToken`: it asks its member for their own token in its thread (Dorks Cloud). */
+  claudeInThread?: boolean;
   /** The ChatGPT account Dorks' own Codex sign-in uses (kept by the Codex CLI on the server's computer); null when signed out. */
   codexAccount?: { email: string | null; plan: string | null } | null;
   /** Codex's ChatGPT sign-in while not signed in; null once it is. */

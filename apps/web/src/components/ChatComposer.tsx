@@ -806,6 +806,7 @@ function ModelControls({
   provider,
   setProvider,
   codexEnabled,
+  codexHidden,
   openCodeEnabled,
   antigravityEnabled,
   devinEnabled,
@@ -818,6 +819,7 @@ function ModelControls({
   provider: AgentProvider
   setProvider?: (provider: AgentProvider, choice?: { model?: string; effort?: string }) => void
   codexEnabled?: boolean
+  codexHidden?: boolean
   openCodeEnabled?: boolean
   antigravityEnabled?: boolean
   devinEnabled?: boolean
@@ -842,7 +844,9 @@ function ModelControls({
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
-  const short = curated(geminiKnown(provider, choices, catalog)).filter((entry) => entry.provider !== 'devin' || devinEnabled || provider === 'devin')
+  const short = curated(geminiKnown(provider, choices, catalog)).filter(
+    (entry) => (entry.provider !== 'devin' || devinEnabled || provider === 'devin') && (entry.provider !== 'codex' || !codexHidden || provider === 'codex'),
+  )
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
   const q = query.trim().toLowerCase()
@@ -929,6 +933,7 @@ export function Composer({
   provider = 'claude',
   setProvider,
   codexEnabled,
+  codexHidden,
   openCodeEnabled,
   antigravityEnabled,
   devinEnabled,
@@ -987,6 +992,8 @@ export function Composer({
   setProvider?: (provider: AgentProvider, choice?: { model?: string; effort?: string }) => void
   /** Codex only shows up as a choice once Dorks is signed in with ChatGPT. Claude Code is the default. */
   codexEnabled?: boolean
+  /** Codex is not offered at all: hosted Codex is off (`Settings.codexHosted`) and this is not a local worker. */
+  codexHidden?: boolean
   /** OpenCode needs no sign-in of its own: its provider keys (`OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`...) are shared secrets. */
   openCodeEnabled?: boolean
   /** Antigravity signs in with the shared secret `ANTIGRAVITY_OAUTH_TOKEN` (or `GEMINI_API_KEY`); a missing one shows up in the thread. */
@@ -1053,6 +1060,7 @@ export function Composer({
       provider={provider}
       setProvider={setProvider}
       codexEnabled={codexEnabled}
+      codexHidden={codexHidden}
       openCodeEnabled={openCodeEnabled}
       antigravityEnabled={antigravityEnabled}
       devinEnabled={devinEnabled}

@@ -53,7 +53,8 @@ import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
 import { brainExtensions, type CrewTool } from "./brainTools";
 import { getSession } from "./lifecycle";
-import { activeCredential, brainUser, connectCard } from "./modelCredentials";
+import { sessionMember } from "./agentAccounts";
+import { activeCredential, connectCard } from "./modelCredentials";
 
 const SILENT = SILENT_REPLY;
 /** How long the command read waits for another command before it lets go. */
@@ -156,7 +157,7 @@ export class DorkBrain extends DurableObject<Env> {
   /** The member's own credential (modelCredentials.ts), or null: nothing to think with yet. */
   private async credential() {
     const s = this.sessionId ? await getSession(this.rt, this.sessionId) : null;
-    return s ? activeCredential(this.rt, brainUser(s)) : null;
+    return s ? activeCredential(this.rt, sessionMember(s)) : null;
   }
 
   /** Every provider a member can connect; pi-ai asks for the key by its env name, and gets the member's own for their active one. */

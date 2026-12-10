@@ -62,12 +62,14 @@ const publish = async (c: Context<SEnv>) => {
 /** One org's agent sign-ins as Settings shows them; `personal`: a personal workspace, the only place a person's own sign-ins live. */
 async function agentConnections(env: RuntimeEnv, orgId: string, has: Set<string>, personal: boolean) {
   const hasCodex = has.has(codex.CODEX_AUTH);
+  // Hosted Codex off (codex.ts hostedCodexOn): no sign-in, account or models, so the pickers and Settings leave Codex out.
+  const hosted = codex.hostedCodexOn(env);
   const [agySignIn, agyModels, codexSignIn, codexAccount, codexModels] = await Promise.all([
     personal ? signInView(env, orgId, has.has(ANTIGRAVITY_TOKEN)) : null,
     antigravityModels(env, orgId),
-    codex.signInView(env, orgId, hasCodex),
-    codex.codexAccount(env, orgId, hasCodex),
-    codex.codexModels(env, orgId),
+    hosted ? codex.signInView(env, orgId, hasCodex) : null,
+    hosted ? codex.codexAccount(env, orgId, hasCodex) : null,
+    hosted ? codex.codexModels(env, orgId) : [],
   ]);
   return {
     claudeToken: has.has("CLAUDE_CODE_OAUTH_TOKEN"),
@@ -78,6 +80,9 @@ async function agentConnections(env: RuntimeEnv, orgId: string, has: Set<string>
     antigravitySignIn: agySignIn,
     antigravityModels: agyModels,
     // Codex: a ChatGPT sign-in (Codex's auth.json, an org secret), the sign-in to offer, and the plan's models.
+    codexHosted: hosted,
+    // A Claude Code worker starts without a token: it asks its member for their own in its thread (claudeSignIn.ts).
+    claudeInThread: true,
     codexAccount,
     codexSignIn,
     codexModels,
@@ -86,7 +91,7 @@ async function agentConnections(env: RuntimeEnv, orgId: string, has: Set<string>
 
 /**
  * A team's agents as `userId` sees them (src/runtime/agentAccounts.ts): the top-level fields are what the reader's sessions use (the
- * new-session menu reads them), `accounts` the team's shared subscriptions, the reader's own (their personal workspace's) and the pick.
+ * new-session menu reads them), `accounts` the team's shared Codex, the reader's own (their personal workspace's) and the pick.
  */
 async function teamAgents(env: RuntimeEnv, orgId: string, userId: string, has: Set<string>, team: Awaited<ReturnType<typeof agentConnections>>) {
   const ownId = await ownWorkspace(env, userId);
@@ -95,7 +100,10 @@ async function teamAgents(env: RuntimeEnv, orgId: string, userId: string, has: S
   const use = await sourcesFor(env, orgId, userId, { team: has, own: ownHas });
   const codexFrom = use.codex === "personal" ? own : team;
   return {
-    claudeToken: (use.claude === "personal" ? own : team).claudeToken,
+    // Claude Code is always the reader's own (agentAccounts.ts): a team holds no Claude token.
+    claudeToken: own.claudeToken,
+    codexHosted: team.codexHosted,
+    claudeInThread: team.claudeInThread,
     codexAccount: codexFrom.codexAccount,
     codexSignIn: codexFrom.codexSignIn,
     codexModels: codexFrom.codexModels,
@@ -107,7 +115,7 @@ async function teamAgents(env: RuntimeEnv, orgId: string, userId: string, has: S
     antigravitySignIn: own.antigravitySignIn,
     antigravityModels: own.antigravityToken ? own.antigravityModels : team.antigravityModels,
     accounts: {
-      team: { claudeToken: team.claudeToken, codexAccount: team.codexAccount, codexSignIn: team.codexSignIn },
+      team: { codexAccount: team.codexAccount, codexSignIn: team.codexSignIn },
       own: {
         claudeToken: own.claudeToken,
         codexAccount: own.codexAccount,
@@ -197,6 +205,9 @@ settingsApi.put(P, session, member, async (c) => {
   // A Google sign-in is one person's: saved only in its owner's personal workspace ("" still signs any workspace out).
   if (typeof patch.antigravityToken === "string" && patch.antigravityToken !== "" && (await personalOwner(renv(c), org(c))) !== c.get("userId"))
     return fail(403, "forbidden", "Sign in to Antigravity from your personal workspace.");
+  // Claude Code is each member's own (agentAccounts.ts): a team holds no Claude token ("" still clears an old one).
+  if (typeof patch.claudeToken === "string" && patch.claudeToken !== "" && !(await personalOwner(renv(c), org(c))))
+    return fail(403, "forbidden", "Connect Claude Code in your personal workspace: each member signs in with their own.");
   const writes = Object.entries(patch).filter(([k]) => k in SECRET_OF);
   for (const [k, v] of writes) {
     if (typeof v !== "string" || new TextEncoder().encode(v).length > MAX_SECRET_BYTES) return fail(400, "invalid", `${k} must be a string`);
@@ -233,16 +244,16 @@ settingsApi.put(P, session, member, async (c) => {
   return c.json({});
 });
 
-// ---- Which subscription a team member's sessions use for Claude Code and Codex (src/runtime/agentAccounts.ts): each member's own
-// pick, so any member may make it. {claude?: "shared" | "personal", codex?: …}.
+// ---- Which subscription a team member's sessions use for Codex (src/runtime/agentAccounts.ts): each member's own pick, so any
+// member may make it. {codex: "shared" | "personal"}. Claude Code is always the member's own.
 settingsApi.put("/v1/orgs/:orgId/api/agent-accounts", session, member, async (c) => {
   const workspace = c.req.param("orgId")!;
   if (await personalOwner(renv(c), workspace)) return fail(400, "invalid", "A personal workspace uses its own connections");
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return fail(400, "invalid", "a JSON body is required");
   const picks = Object.entries(body);
-  for (const [agent, source] of picks) if (!isSharedAgent(agent) || (source !== "shared" && source !== "personal")) return fail(400, "invalid", "pick shared or personal for claude or codex");
-  for (const [agent, source] of picks) await setSource(renv(c), workspace, c.get("userId"), agent as "claude" | "codex", source as "shared" | "personal");
+  for (const [agent, source] of picks) if (!isSharedAgent(agent) || (source !== "shared" && source !== "personal")) return fail(400, "invalid", "pick shared or personal for codex");
+  for (const [agent, source] of picks) await setSource(renv(c), workspace, c.get("userId"), agent as "codex", source as "shared" | "personal");
   return c.json({});
 });
 
@@ -312,12 +323,16 @@ settingsApi.post(devinSignIn + "/finish", session, member, async (c) => {
 });
 
 const codexManager = managerOf("Codex");
+const codexHosted = createMiddleware<SEnv>(async (c, next) => {
+  if (!codex.hostedCodexOn(renv(c))) return fail(403, "forbidden", codex.CODEX_OFF);
+  await next();
+});
 const codexFail = (e: unknown) => {
   if (e instanceof codex.CodexError) return fail(e.status, e.code, e.message);
   if (e instanceof SecretsUnavailable) return fail(503, "not_configured", "Org secrets are not configured on this server");
   throw e;
 };
-settingsApi.post("/v1/orgs/:orgId/api/codex/sign-in", session, member, codexManager, async (c) => {
+settingsApi.post("/v1/orgs/:orgId/api/codex/sign-in", session, member, codexHosted, codexManager, async (c) => {
   try {
     const v = await codex.startSignIn(renv(c), org(c), c.get("userId"), c.req.param("orgId")!);
     await publish(c);
@@ -326,7 +341,7 @@ settingsApi.post("/v1/orgs/:orgId/api/codex/sign-in", session, member, codexMana
     return codexFail(e);
   }
 });
-settingsApi.post("/v1/orgs/:orgId/api/codex/sign-in/finish", session, member, codexManager, async (c) => {
+settingsApi.post("/v1/orgs/:orgId/api/codex/sign-in/finish", session, member, codexHosted, codexManager, async (c) => {
   const body = (await c.req.json().catch(() => null)) as { url?: unknown } | null;
   try {
     const v = await codex.finishSignIn(renv(c), org(c), c.get("userId"), body?.url);

@@ -16,6 +16,8 @@ export type RuntimeEnv = Env &
     DEV?: string;
     /** DEV=1 only: a fake Boat for session boxes (create, pause, resume), so their lifecycle runs locally without real sandboxes. */
     DEV_SESSION_BOAT_URL?: string;
+    /** "1": Codex workers in the cloud on Codex's own ChatGPT login (src/runtime/codex.ts hostedCodexOn). Unset: off. */
+    HOSTED_CODEX?: string;
     /** Pi dorks (src/runtime/brain.ts): "1" or "*" for every org, else a comma list of org ids. Unset: off. */
     PI_BRAIN?: string;
     /** The brain's model: an Anthropic model id (default claude-opus-5-5, DEFAULT_BRAIN_MODEL), or "scripted" for tests. */

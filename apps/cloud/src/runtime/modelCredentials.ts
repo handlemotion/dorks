@@ -8,6 +8,7 @@
 // in user_model_credentials (migration 0063), apart from org secrets, which boxes receive as env.
 import { isModelProvider, MODEL_CREDENTIAL_CUSTODY, MODEL_PROVIDER_INFO, MODEL_PROVIDERS, modelKeyField, type ModelProvider } from "@dorks/shared/modelProviders";
 import type { InputField } from "@dorks/shared";
+import { sessionMember } from "./agentAccounts";
 import { brainOf } from "./brainRef";
 import type { RuntimeEnv } from "./env";
 import { InputError, requestPlatformInput, settlePlatformInput } from "./inputs";
@@ -17,8 +18,6 @@ import { openOrg, sealOrg } from "./secrets";
 export type ModelCredential = { provider: ModelProvider; key: string };
 
 /** The member a dork's brain bills: who it runs for, else who started it. */
-export const brainUser = (s: Pick<SessionRow, "account_user_id"> & { created_by?: string | null }) => s.account_user_id ?? s.created_by ?? null;
-
 const keyring = (userId: string) => "user:" + userId;
 const purpose = (p: ModelProvider) => "model-credential|" + p;
 
@@ -91,7 +90,7 @@ export async function connectCard(env: RuntimeEnv, s: SessionRow): Promise<Recor
     .bind(s.id, MODEL_CREDENTIAL_CUSTODY, Date.now())
     .first<{ id: string }>();
   if (waiting) return null;
-  const user = brainUser(s);
+  const user = sessionMember(s);
   if (!user) return null;
   const origin = env.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL).origin : null;
   const state = random(24);
@@ -138,7 +137,7 @@ async function keyWorks(provider: ModelProvider, key: string, f: typeof fetch = 
 
 /** The connect card was answered (inputs.ts answerInput): keep the key(s) given, then let the dork think. */
 export async function modelCredentialAnswered(env: RuntimeEnv, s: SessionRow, values: Map<string, string>, by: string, f: typeof fetch = fetch) {
-  const user = brainUser(s);
+  const user = sessionMember(s);
   if (!user || by !== user) throw new InputError("forbidden", "Only the member this dork works for can connect its model: it bills their account.");
   const given = MODEL_PROVIDERS.flatMap((p) => {
     const v = values.get(modelKeyField(p))?.trim();

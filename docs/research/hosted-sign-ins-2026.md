@@ -2,8 +2,7 @@
 
 December 2026. This is #809 item 2 ([dork-architecture-2026.md](dork-architecture-2026.md#3-what-to-refactor-outside-the-crew-system)).
 Dorks' brains no longer use these sign-ins ([model-credentials.md](../model-credentials.md)). This note covers the two sign-ins that
-**workers** still use, what the providers' terms say about each, and what to decide. **Nothing has been removed yet**: both wait for
-the owner's decision.
+**workers** used, what the providers' terms say about each, and what the owner decided: option 1 for both ([Decided](#decided)).
 
 ## 1. The team's shared Claude Code token
 
@@ -61,7 +60,14 @@ Mac (local workers) is the user's own runtime and is fine.
   token no longer starts or runs a dork.
 - `engine.ts` no longer requires a Claude token to start a dork. The dork asks for a model credential in chat instead.
 
-## Decision needed
+## Decided
 
-- Shared Claude: option 1, 2 or 3?
-- Hosted Codex: option 1, 2 or 3?
+The owner chose option 1 for both.
+
+- **Shared Claude is gone.** A team holds no Claude token and no member picks "the team's" for Claude Code (`SHARED_AGENTS` is Codex
+  only). A worker signs in with its member's own token; one whose member has none asks for it in its thread with a **Connect Claude
+  Code** card, and starts once it is answered ([boat.md](../boat.md), `claudeSignIn.ts`). An automation's worker runs as its creator. A
+  team token saved before this becomes the own token of the member who saved it, the first time one of their workers needs it.
+- **Hosted Codex is off** until OpenAI approves Sign in with ChatGPT for hosted apps. The code stays behind `HOSTED_CODEX=1`. Off, no
+  cloud Codex worker starts, an existing one says why in its thread, its sign-in is refused, and Settings and the model picker leave
+  Codex out except for local workers on a member's Mac.

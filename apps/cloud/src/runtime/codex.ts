@@ -39,6 +39,14 @@ export { CodexError };
 /** The org secret holding Codex's saved sign-in (its auth.json, refresh token included). Never in an agent's environment. */
 export const CODEX_AUTH = "CODEX_AUTH_JSON";
 
+/**
+ * Codex in the cloud on its app-server ChatGPT login is off unless HOSTED_CODEX is "1": OpenAI permits hosted use only through Sign in
+ * with ChatGPT, which needs their approval (docs/research/hosted-sign-ins-2026.md). Off, no cloud Codex worker starts or runs, its
+ * sign-in is refused and the pickers hide it; Codex on a member's own Mac (a local worker) is their own runtime and stays.
+ */
+export const hostedCodexOn = (env: Pick<RuntimeEnv, "HOSTED_CODEX">) => env.HOSTED_CODEX === "1";
+export const CODEX_OFF = "Codex in the cloud is off until OpenAI approves Sign in with ChatGPT for hosted apps. Codex still runs on your Mac: start it as a local worker.";
+
 /** How long a sign-in may wait for the person to approve (Codex's own limit on the Mac is 15 minutes). */
 export const SIGN_IN_TTL_MS = 15 * 60_000;
 /** A start that never got its link (the Worker went away mid-start) is taken over after this long. */

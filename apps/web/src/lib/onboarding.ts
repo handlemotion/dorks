@@ -19,15 +19,16 @@ export const stepDone = (s: Settings): Record<StepId, boolean> => ({
 })
 
 /**
- * What starting a dork needs (docs/onboarding.md): its brain's model sign-in, and a box for a Claude Code brain. GitHub is not asked
+ * What starting a dork needs (docs/onboarding.md): nothing up front on a Pi brain, which asks its member for their own model by card
+ * in its thread (dorks-cloud src/runtime/modelCredentials.ts); an agent sign-in and a box for a Claude Code brain. GitHub is not asked
  * for up front: a dork works in no repository, and it asks for GitHub (and Boat, on a Pi brain) by card when a worker first needs it.
  */
-export const canStartDork = (s: Settings, brain: 'claude' | 'pi') => (brain === 'pi' ? s.claudeToken : stepDone(s).agents && s.boatKey && !!s.baseSnapshotId)
+export const canStartDork = (s: Settings, brain: 'claude' | 'pi') => brain === 'pi' || (stepDone(s).agents && s.boatKey && !!s.baseSnapshotId)
 
 /** The setup steps starting a dork still waits on, in the checklist's order. */
 export const dorkSetupSteps = (s: Settings, brain: 'claude' | 'pi'): StepId[] => {
   const d = stepDone(s)
-  const needs: StepId[] = brain === 'pi' ? (s.claudeToken ? [] : ['agents']) : (['boat', 'agents', 'snapshot'] as const).filter((id) => !d[id])
+  const needs: StepId[] = brain === 'pi' ? [] : (['boat', 'agents', 'snapshot'] as const).filter((id) => !d[id])
   return needs
 }
 

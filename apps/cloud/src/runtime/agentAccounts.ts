@@ -1,11 +1,14 @@
-// Whose subscription signs a cloud session's agent in. A personal workspace uses its own connections. A team has two kinds:
-// - shared: Claude Code and Codex connected by an owner or admin, as the team's org secrets, for every member's sessions;
-// - personal: each member's own, which are the connections saved in that member's personal workspace (every agent).
-// For Claude Code and Codex each member picks which one their sessions use (member_agent_accounts, migration 0049). Antigravity's
-// Google sign-in and Devin's login are one person's and are never shared: a team session uses its starter's (Antigravity falls back
-// to the team's GEMINI_API_KEY). A session keeps the member it runs for in runtime_sessions.account_user_id (its starter, or the
-// starter of the session that started it; null for an automation's, which uses the team's), and its bridge's configure reads the
-// agent's credentials from the org credentialOrg names. A member who has left the team gets the team's again.
+// Whose subscription signs a cloud session's agent in. A personal workspace uses its own connections. In a team:
+// - Claude Code is always the member's own (their personal workspace's token), never a team's: Anthropic's terms have each end user
+//   sign in with their own credentials (docs/research/hosted-sign-ins-2026.md). A session whose member has none asks in its thread
+//   with a card (claudeSignIn.ts);
+// - Codex (only while hosted Codex is on, codex.ts hostedCodexOn) is the team's, connected by an owner or admin, or the member's own:
+//   each member picks which (member_agent_accounts, migration 0049);
+// - Antigravity's Google sign-in and Devin's login are one person's and are never shared: a team session uses its starter's
+//   (Antigravity falls back to the team's GEMINI_API_KEY).
+// A session runs for its member (sessionMember): runtime_sessions.account_user_id (its starter, or the starter of the session that
+// started it), else whoever created it (an automation's creator). Its bridge's configure reads the agent's credentials from the org
+// credentialOrg names. A member who has left the team gets the team's Codex and Antigravity key again, and no Claude.
 import { personalOwner } from "../github/member";
 import { personalOrgId } from "../personal-org";
 import { workspaceRole } from "../teams";
@@ -15,17 +18,21 @@ import type { RuntimeEnv } from "./env";
 import { getSecret, secretNames, SecretsUnavailable } from "./secrets";
 import { DEVIN_CREDENTIALS } from "./devin";
 import type { WorkerRuntime } from "@dorks/shared/modelProviders";
+import type { SessionRow } from "./lifecycle";
 
 export type AgentSource = "shared" | "personal";
-/** The agents a team can hold one subscription of for all its members. */
-export const SHARED_AGENTS = ["claude", "codex"] as const;
+/** The agents a team can hold one subscription of for all its members: Codex only, and only while hosted Codex is on. */
+export const SHARED_AGENTS = ["codex"] as const;
 export type SharedAgent = (typeof SHARED_AGENTS)[number];
 /** A worker's agent. A dork's brain is not one: it thinks with its member's model credential (modelCredentials.ts), never these. */
 export type Agent = WorkerRuntime;
 /** The org secret that is each shared agent's sign-in. */
-export const SIGN_IN_SECRET: Record<SharedAgent, string> = { claude: "CLAUDE_CODE_OAUTH_TOKEN", codex: CODEX_AUTH };
+export const SIGN_IN_SECRET: Record<SharedAgent, string> = { codex: CODEX_AUTH };
 
-export const isSharedAgent = (a: unknown): a is SharedAgent => a === "claude" || a === "codex";
+export const isSharedAgent = (a: unknown): a is SharedAgent => a === "codex";
+
+/** The member a session runs for: its starter (account_user_id), else whoever created it (an automation's creator). */
+export const sessionMember = (s: Pick<SessionRow, "account_user_id"> & { created_by?: string | null }) => s.account_user_id ?? s.created_by ?? null;
 
 export const ownWorkspace = (env: RuntimeEnv, userId: string) => personalOrgId(env.DB, userId);
 
@@ -69,9 +76,9 @@ const OWN_SIGN_INS = ["CLAUDE_CODE_OAUTH_TOKEN", CODEX_AUTH, ANTIGRAVITY_TOKEN, 
 
 export async function credentialOrg(env: RuntimeEnv, orgId: string, userId: string | null, agent: Agent): Promise<string | null> {
   if (await personalOwner(env, orgId)) return orgId;
-  if (!userId || !(await workspaceRole(env, orgId, userId))) return agent === "devin" ? null : orgId;
+  if (!userId || !(await workspaceRole(env, orgId, userId))) return agent === "devin" || agent === "claude" ? null : orgId;
   const own = await ownWorkspace(env, userId);
-  if (agent === "devin") return own;
+  if (agent === "devin" || agent === "claude") return own;
   if (agent === "antigravity") return own && (await namesOf(env, own)).has(ANTIGRAVITY_TOKEN) ? own : orgId;
-  return (await sourcesFor(env, orgId, userId))[agent] === "personal" ? own : orgId;
+  return (await sourcesFor(env, orgId, userId)).codex === "personal" ? own : orgId;
 }
