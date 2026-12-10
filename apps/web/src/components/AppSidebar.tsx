@@ -75,7 +75,6 @@ export function AppSidebar() {
     <ChatPrefetch.Provider value={client.prefetchDork.bind(client)}>
       <AppSidebarView
         chats={chats}
-        chatsLoaded={dorks !== undefined}
         workersNeedYou={workersNeedYou}
         login={github?.login}
         sectionsKey={`dorks.sidebar-sections.${place?.org?.id ?? 'home'}`}
@@ -154,7 +153,6 @@ function NewDorkButton() {
  */
 export function AppSidebarView({
   chats,
-  chatsLoaded = true,
   workersNeedYou = 0,
   login,
   orderKey = 'dorks.chat-order',
@@ -167,7 +165,6 @@ export function AppSidebarView({
   switcher,
 }: {
   chats: Chat[]
-  chatsLoaded?: boolean
   /** Workers waiting on the owner, the Workers link's count. */
   workersNeedYou?: number
   /** The GitHub CLI's login, for the personal org's picture when there is no switcher. */
@@ -205,14 +202,14 @@ export function AppSidebarView({
         }
       >
         <WorkersLink needYou={workersNeedYou} />
-        <DorkSections dorks={chats.filter(isDork)} loaded={chatsLoaded} layout={layout} listProps={{ orderKey, to: chatTo, activeId, onArchive }} />
+        <DorkSections dorks={chats.filter(isDork)} layout={layout} listProps={{ orderKey, to: chatTo, activeId, onArchive }} />
       </SidebarShell>
       <SectionDialogHost api={layout} />
     </SidebarLayoutContext.Provider>
   )
 }
 
-function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]; loaded: boolean; layout: SidebarLayoutApi; listProps: Omit<React.ComponentProps<typeof ChatList>, 'chats'> }) {
+function DorkSections({ dorks, layout: api, listProps }: { dorks: Chat[]; layout: SidebarLayoutApi; listProps: Omit<React.ComponentProps<typeof ChatList>, 'chats'> }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
   const [collapsed, toggle] = useCollapsed()
@@ -283,7 +280,6 @@ function DorkSections({ dorks, loaded, layout: api, listProps }: { dorks: Chat[]
           {list('dorks', rest)}
         </nav>
       )}
-      {loaded && dorks.length === 0 && <p className="px-2 text-xs leading-5 text-muted-foreground">Your dorks show here. Your first one is your primary: home opens it.</p>}
     </div>
   )
 }

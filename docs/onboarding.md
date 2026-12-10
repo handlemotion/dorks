@@ -1,8 +1,8 @@
 # Onboarding design brief
 
 **First run names and faces your primary dork** (`MeetYourDork` in `apps/web/src/components/NewDorkDialog.tsx`, docs/modes.md
-"Primary dork"). Home with no dork yet is one centred column, after v0's empty home: the dork's face (96px), "Meet your dork", one
-sentence, a name field with the dice that re-rolls the face, and one full-width button, "Start <name>". The dork starts at once and
+"Primary dork"). Home with no dork yet is one centred column, after v0's empty home: the dork's face (96px), a name field with the
+dice that re-rolls the face, and one full-width button, "Start <name>". No heading and no explainer: the face and the field say it. The dork starts at once and
 its first message asks it to introduce itself; it becomes the member's primary, and from then on home opens its thread.
 
 Only what the dork's brain needs is asked here, as rows of the setup checklist (`SetupStatus` with `only`, `dorkSetupSteps` in

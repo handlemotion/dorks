@@ -62,7 +62,7 @@ it to prefer the workers it started and never take over another worker's task.
 ## App
 
 - **Home** (`/dorks` with no chat open, `DorksHome` in `routes/_conn/_app/dorks.tsx`) opens the primary dork's thread, in place of the
-  URL so the sidebar highlights it. With no dork yet it is first run: Meet your dork ([onboarding](onboarding.md)).
+  URL so the sidebar highlights it. With no dork yet it is first run ([onboarding](onboarding.md)).
 - **New dork** is the sidebar title bar's `+` (and File › New Dork on the Mac): a dialog that asks only a name, with the face the dork
   will have (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask what it is for. The
   face is the dork's `faceSeed`, kept with it so every avatar is the one the dialog showed (`NewDorkDialog.tsx`); a dork without one

@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useDorks, useDorksClient, useSettings } from '@dorks/client/react'
 import { DicesIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
-import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@dorks/ui/tabs'
@@ -149,7 +149,6 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
         >
           <DialogHeader className="gap-1.5">
             <DialogTitle className="text-sm font-medium">New dork</DialogTitle>
-            <DialogDescription>Name it and pick a face, then tell it what to look after. It works in the background and messages you when there is something to say.</DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <div className="flex items-end gap-4">
@@ -197,15 +196,9 @@ export function MeetYourDork() {
         if (draft.canSave) void draft.create()
       }}
     >
-      <div className="flex flex-col items-center gap-4">
-        <span data-testid="new-dork-face" data-face-seed={draft.faceSeed} className="flex size-24 items-center justify-center">
-          {draft.faceSeed && <DorkFace state="awake" seed={draft.faceSeed} size={96} />}
-        </span>
-        <div className="flex flex-col gap-1.5">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">{name ? `Meet ${name}` : 'Meet your dork'}</h2>
-          <p className="text-sm text-balance text-muted-foreground">Your dork answers, looks things up and gets code shipped by workers. Give it a name and a face.</p>
-        </div>
-      </div>
+      <span data-testid="new-dork-face" data-face-seed={draft.faceSeed} className="flex size-24 items-center justify-center">
+        {draft.faceSeed && <DorkFace state="awake" seed={draft.faceSeed} size={96} />}
+      </span>
       <div className="flex w-full flex-col gap-3 text-left">
         <div className="flex items-center gap-2">
           <Input

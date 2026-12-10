@@ -121,7 +121,7 @@ function Dorks() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && (preset ? <PageHeader title="New coding worker" parent={<Link to="/sessions">Workers</Link>} /> : <div data-tauri-drag-region="deep" className="h-12 shrink-0" />)}
+      {!selected && <div data-tauri-drag-region="deep" className="h-12 shrink-0" />}
       {!phone && preset && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
@@ -172,7 +172,7 @@ function Dorks() {
 
 /**
  * Home, /dorks with no chat open (docs/modes.md, "Home"): the primary dork's thread, opened in place of the URL so the sidebar
- * highlights it. With no dork yet, first run: Meet your dork names and faces the primary. The coding-worker form is on the Workers
+ * highlights it. With no dork yet, first run (MeetYourDork) names and faces the primary. The coding-worker form is on the Workers
  * page (New coding worker), not here.
  */
 function DorksHome() {

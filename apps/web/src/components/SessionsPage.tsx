@@ -84,7 +84,7 @@ export function SessionsPage() {
   return (
     <>
       <PageHeader
-        title="Workers"
+        title={null}
         actions={
           <>
             <SessionOwnerFilter owners={owners} scope={scope} setScope={setScope} />
@@ -128,11 +128,7 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
         <Button size="sm" variant="outline" onClick={clearScope}>
           Show all owners
         </Button>
-      ) : (
-        <Link to="/dorks" search={{ mode: 'code' }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          New coding worker
-        </Link>
-      )}
+      ) : null}
     </SettingsEmptyState>
   )
 }
