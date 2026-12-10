@@ -1,5 +1,5 @@
 import { DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
-import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared";
+import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared/messageContext";
 
 /**
  * The cloud pi brain's standing instructions (brain.ts): who the dork is (by its name), the curve of who does what
