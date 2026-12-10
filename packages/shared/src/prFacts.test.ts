@@ -102,3 +102,10 @@ describe("prLiveLine", () => {
     expect(line).toBe('handlemotion/dorks#826 open, conflicting, CI failing (lint), no review · "Fix it" · head abcdef0 · read 14:31:02Z');
   });
 });
+
+describe("prClaims: other things called open", () => {
+  it("does not read an open redirect or open source as a PR's state", () => {
+    expect(prClaims("PR #42 fixes the open redirect, not the session bug.")).toEqual([]);
+    expect(prClaims("#42 is open.").map((c) => c.kind)).toEqual(["open"]);
+  });
+});

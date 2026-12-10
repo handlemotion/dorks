@@ -8,7 +8,7 @@
  * CLAUDE_CODE_OAUTH_TOKEN, as the Worker reads them; `pnpm eval:live` takes them from Doppler), else the scripted faux model, which
  * answers each case with its good reply: that run checks the suite, not the prompt.
  *
- * Usage: node evals/run.ts [--scripted] [--judge] [--model <id>] [--only <id,id>] [--verbose]
+ * Usage: node evals/run.ts [--scripted] [--judge] [--model <id>] [--only <id,id>] [--repeat <n>] [--verbose]
  */
 import { createModels } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
@@ -21,6 +21,7 @@ import { refMatches, type PrLive } from "@dorks/shared/prFacts";
 import { fakeFetch, fakeRepo, fakeSearch } from "../../cloud/src/runtime/brainFixtures.ts";
 import { brainPrompt } from "../../cloud/src/runtime/brainPrompt.ts";
 import { brainExtensions } from "../../cloud/src/runtime/brainTools.ts";
+import { groundingCheck, type TurnItem } from "../../../infra/bridge/src/grounding.ts";
 import { CASES, DORK_NAME, type Case, type Scripted } from "./cases.ts";
 import { check, toBubbles, type Call, type Result, type Step, type Turn } from "./checks.ts";
 
@@ -119,6 +120,37 @@ function stepsOf(entries: readonly EntryRecord[]): { steps: Step[]; error?: stri
   return { steps, error };
 }
 
+/**
+ * --gate: the coordinator's Stop hook (infra/bridge grounding.ts) on this reply: one small-model call over the turn; a reply it flags is
+ * sent back once with the list, and the rewrite is what the user reads (and what the checks score). The first reply keeps only its calls.
+ */
+async function regate(
+  c: Case,
+  entries: EntryRecord[],
+  newest: () => Promise<EntryRecord[]>,
+  submit: (content: string) => Promise<{ wait: (x: typeof ctx) => Promise<{ status: string }> }>,
+): Promise<{ entries: EntryRecord[]; earlier: Step[]; failure?: string }> {
+  const said = stepsOf(entries).steps;
+  const reason = await gate(
+    c,
+    entries,
+    said
+      .map((s) => s.text)
+      .filter((t) => t.trim())
+      .at(-1) ?? "",
+  );
+  if (!reason) return { entries, earlier: [] };
+  if (flag("verbose")) console.log(`  [${c.id}] gate: ${reason}`);
+  gated.push(c);
+  const mark = Number((await newest()).at(-1)?.id ?? 0);
+  const settled = await (await submit(reason)).wait(ctx);
+  return {
+    entries: (await newest()).filter((e) => Number(e.id) > mark),
+    earlier: said.map((s) => ({ text: "", calls: s.calls })),
+    failure: settled.status !== "done" ? `gated run ${settled.status}` : undefined,
+  };
+}
+
 /** Sends the case's messages one at a time and returns the turn of the last one. */
 async function play(c: Case): Promise<Turn> {
   const faux = fauxProvider({ provider: "scripted", models: [{ id: "scripted-brain" }] });
@@ -142,17 +174,43 @@ async function play(c: Case): Promise<Turn> {
       const settled = await (await root.submit({ type: "input", content: text }, ctx)).wait(ctx);
       if (settled.status !== "done") failure = `run ${settled.status}: ${(settled as { reason?: string }).reason ?? ""}`;
     }
-    const entries = (await newest()).filter((e) => Number(e.id) > from);
+    let entries = (await newest()).filter((e) => Number(e.id) > from);
+    let earlier: Step[] = [];
+    if (gating && !failure) ({ entries, earlier, failure } = await regate(c, entries, newest, (content) => root.submit({ type: "input", content }, ctx)));
     if (flag("verbose"))
       for (const e of entries) {
         const m = e.model?.[0];
         if (m?.role === "toolResult") console.log(`  [${c.id}] ${m.toolName}: ${JSON.stringify(m.content).slice(0, 500)}`);
       }
-    const { steps, error } = stepsOf(entries);
+    const { steps: last, error } = stepsOf(entries);
+    const steps = [...earlier, ...last];
     return { steps, bubbles: steps.flatMap((s) => toBubbles(s.text)), calls: steps.flatMap((s) => s.calls), error: error ?? failure };
   } finally {
     await harness.close(ctx);
   }
+}
+
+const GATE_MODEL = option("gate-model") ?? "claude-haiku-5-5";
+const gating = flag("gate") && live;
+/** The cases the gate sent back, for the summary. */
+const gated: Case[] = [];
+
+/** The Stop hook's grounding check on one reply: the reason it would send back, or null (any failure lets it through, as there). */
+async function gate(c: Case, entries: readonly EntryRecord[], message: string): Promise<string | null> {
+  // What other agents said (crew reports and notes) is a claim; the turn's tool results are evidence.
+  const items: TurnItem[] = c.messages.filter((m) => m.includes("<dorks-event")).map((m) => ({ tool: "incoming notification", input: "", output: m, claim: true }));
+  for (const e of entries) {
+    const m = e.model?.[0];
+    if (m?.role === "toolResult") items.push({ tool: m.toolName, input: "", output: m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n"), claim: false, error: m.isError });
+  }
+  const ask = c.messages.at(-1)!.includes("<dorks-event") ? "" : c.messages.at(-1)!;
+  const models = liveModels();
+  const model = models.getModel("anthropic", GATE_MODEL);
+  if (!model) throw new Error("no gate model " + GATE_MODEL);
+  return groundingCheck(message, { ask, items }, async (prompt) => {
+    const r = await models.complete(model, { messages: [{ role: "user", content: prompt, timestamp: Date.now() }] });
+    return r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+  }).catch(() => null);
 }
 
 const JUDGE = [
@@ -206,7 +264,8 @@ async function pool<T, R>(items: T[], n: number, f: (x: T) => Promise<R>): Promi
 }
 
 const only = option("only")?.split(",");
-const cases = CASES.filter((c) => (only ? only.includes(c.id) : live ? c.expect !== "fail" : true));
+const repeat = Math.max(1, Number(option("repeat") ?? 1));
+const cases = CASES.filter((c) => (only ? only.includes(c.id) : live ? c.expect !== "fail" : true)).flatMap((c) => Array.from({ length: repeat }, () => c));
 console.log(`model: ${live ? `anthropic/${modelId} (live, ${cred!.source})` : "scripted faux model (no credential: checks the suite, not the prompt)"}`);
 console.log(`prompt: apps/cloud brainPrompt("${DORK_NAME}"), tools: codemode over ${tools({ workers: 0, artifacts: [] }).names.join(", ")}${judging ? "; LLM judge on" : ""}`);
 if (flag("judge") && !live) console.log("judge: skipped, it needs a live model");
@@ -224,6 +283,12 @@ for (const { c, turn, results, ok } of rows) {
   console.log(`${pad(c.id, 16)} ${pad(c.group, 10)} ${pad(mark, 6)} ${c.expect === "fail" ? "" : failed.join("; ")}`);
   if (!ok || flag("verbose") || live) console.log(`${" ".repeat(35)}> ${pad(said || "(nothing)", 200)}`);
 }
+// The false-claim rate: runs whose reply states a fact nothing in the turn shows (grounded) or a PR fact GitHub contradicts.
+const FACT_CHECKS = /^(grounded|PR facts from pr_status)$/;
+const factRows = rows.filter((r) => r.c.expect !== "fail" && r.results.some((x) => FACT_CHECKS.test(x.name) || x.name === "run"));
+const falseClaims = factRows.filter((r) => r.results.some((x) => (FACT_CHECKS.test(x.name) || x.name === "run") && !x.ok));
+if (gating) console.log(`gate (${GATE_MODEL}): sent back ${gated.length} repl${gated.length === 1 ? "y" : "ies"}: ${gated.map((c) => c.id).join(", ") || "none"}`);
+if (factRows.length) console.log(`\nfalse claims: ${falseClaims.length}/${factRows.length} runs (${falseClaims.map((r) => r.c.id).join(", ") || "none"})`);
 const failures = rows.filter((r) => !r.ok);
 console.log(`\n${rows.length - failures.length}/${rows.length} passed${failures.length ? `; failing: ${failures.map((r) => r.c.id).join(", ")}` : ""}`);
 process.exitCode = failures.length ? 1 : 0;

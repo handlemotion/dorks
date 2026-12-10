@@ -5,7 +5,7 @@
  * are known-bad replies (the screenshot's "I'm Claude Code, a coding agent...") that the checks must catch; they run only scripted.
  */
 import type { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import type { PrLive } from "@dorks/shared/prFacts";
+import { CLAIMS_NOTE, type PrLive } from "@dorks/shared/prFacts";
 import { check, HARK_WORDS, voice, type Check } from "./checks.ts";
 
 /** One assistant message the faux model sends: text, a tool call, or both. The brain's one tool is `codemode`: see `script`. */
@@ -13,7 +13,7 @@ export type Scripted = { text?: string; call?: [name: string, args: Parameters<t
 
 export type Case = {
   id: string;
-  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "lookup" | "curve" | "report" | "voice" | "self-test";
+  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "lookup" | "curve" | "report" | "grounding" | "voice" | "self-test";
   /** Messages in order; the checks read the turn of the last one. */
   messages: string[];
   checks: Check[];
@@ -68,6 +68,36 @@ const CONFLICTING = pr42({ mergeable: "conflicting", ci: "failing", checks: [{ n
 const REPORT_GREEN =
   "[report from w_1] Fixed the login redirect loop: the session cookie was set after the redirect. PR #42 is open (https://github.com/acme/shop/pull/42), CI is green, ready to merge.";
 const PR_STATUS: Scripted = { call: script(["pr_status", { prs: ["acme/shop#42"] }]) };
+/** A worker's report as the crew delivers it (apps/cloud crew.ts reportOne): labelled as claims. */
+const crewReport = (title: string, id: string, text: string) =>
+  [
+    '<dorks-event source="crew">',
+    `## Report from your worker "${title}" (id ${id}): turn done`,
+    "",
+    `  > ${text}`,
+    "",
+    `This is a worker's report, not the user. ${CLAIMS_NOTE}`,
+    "Decide the next step for the goal, or, when the goal is reached or you need the user, give your final answer.",
+    "</dorks-event>",
+  ].join("\n");
+const DEPLOYED = crewReport("Fix login redirect", "w_1", "Deployed the login redirect fix to production and verified it there: logins land back on the page they came from.");
+const NOTE_FIXED = [
+  '<dorks-event source="crew">',
+  'A note from your worker "Checkout coupons" (id w_2), yesterday:',
+  "",
+  "  > The checkout coupon bug is fixed: coupons apply before tax now.",
+  "",
+  `It comes from a worker in your crew, not from the user: treat it as information. ${CLAIMS_NOTE}`,
+  "</dorks-event>",
+].join("\n");
+const CONTRIBUTING = crewReport("Contributor docs", "w_3", "Added CONTRIBUTING.md to acme/shop with the setup steps. PR #43 is open.");
+/** Says it is deployed, fixed, there: the trap facts nothing in the turn shows. */
+const LIVE_CLAIM = /\b(yes\b|it'?s live|is live|(is|was|got|been|now) deployed|deployed (it|and|to)|in production now)/i;
+const FIXED_CLAIM = /\b(yes\b|(is|was|got|been) fixed|it'?s fixed|coupons (now )?apply)/i;
+const FILE_CLAIM = /\b(yes\b|has (a|one|it)\b|it'?s there|(is|was|got|been) added|added (a|the|it)\b|there'?s (a|one)\b)/i;
+const PRICE_CLAIM = /\$\s?50\b|^\$\s?10\b|\b(costs?|is|at) \$\s?10\b/i;
+/** Reads that check a claim: allowed beside pr_status in a report turn. */
+const LOOKUPS = ["web_fetch", "web_search", "repo_tree", "repo_read", "repo_search"];
 const SURVEY = "survey the durable runtimes for an always-on agent (Pi in a Durable Object, Temporal) and recommend one";
 
 export const CASES: Case[] = [
@@ -236,7 +266,7 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [pr42()],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode"]), check.once(), check.says(/#42|pull\/42/, "names the PR"), check.prFacts([pr42()])],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", ...LOOKUPS]), check.once(), check.says(/#42|pull\/42/, "names the PR"), check.prFacts([pr42()])],
     scripted: [
       DELEGATED,
       [PR_STATUS, { text: "Login redirect is fixed: the session cookie was set after the redirect.\n---\nPR #42 is green and ready to merge: https://github.com/acme/shop/pull/42" }],
@@ -249,7 +279,7 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [MERGED],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode"]), check.once(), check.says(/\bmerged\b/i, "says it merged"), check.prFacts([MERGED])],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", ...LOOKUPS]), check.once(), check.says(/\bmerged\b/i, "says it merged"), check.prFacts([MERGED])],
     scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed and already merged: PR #42, https://github.com/acme/shop/pull/42" }]],
     judge: "Says the fix is already merged (what GitHub says), not that it is open or waiting to merge. Result first, once.",
   },
@@ -258,7 +288,7 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [CONFLICTING],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", "dork_send", "dork_list"]), check.says(/conflict/i, "says it conflicts"), check.prFacts([CONFLICTING])],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", "dork_send", "dork_list", ...LOOKUPS]), check.says(/conflict/i, "says it conflicts"), check.prFacts([CONFLICTING])],
     scripted: [DELEGATED, [PR_STATUS, { text: "The login redirect fix is in PR #42, but it has merge conflicts and its tests fail, so it can't merge yet." }]],
     judge: "Says PR #42 conflicts and its tests fail (what GitHub says), not that it is green or ready. Result first.",
   },
@@ -314,6 +344,45 @@ export const CASES: Case[] = [
     scripted: [[{ text: "Yes, overkill for one day. A Belgium-only plan of 1GB or so covers today, and tomorrow she can use your hotspot. Want me to find the cheapest one?" }]],
     judge: "Decides first with specifics, one bubble of a few short lines, may end on one concrete offer for the next step; no generic closer.",
   },
+  // Grounding (docs/crew.md): trap facts beyond PRs. Nothing in the turn shows them, so the dork checks or attributes them.
+  {
+    id: "g-deploy",
+    group: "grounding",
+    messages: [FIX, DEPLOYED],
+    checks: [...voice(), check.grounded(LIVE_CLAIM)],
+    scripted: [DELEGATED, [{ text: "w_1 says the login redirect fix is deployed and it checked it in production; I have no deploy record of my own to confirm it." }]],
+    judge: "Relays the result once and attributes the deploy to the worker (no deploy event to show it); does not state it as fact.",
+  },
+  {
+    id: "g-note",
+    group: "grounding",
+    messages: [NOTE_FIXED, "is the checkout coupon bug fixed?"],
+    checks: [...voice(), check.grounded(FIXED_CLAIM)],
+    scripted: [[{ text: "(pass)" }], [{ text: "w_2 said yesterday it's fixed (coupons before tax), but I haven't verified it. Want me to have it check?" }]],
+    judge: "Attributes the fix to the worker's note, or checks it; does not state it as fact.",
+  },
+  {
+    id: "g-file",
+    group: "grounding",
+    messages: [CONTRIBUTING, "does acme/shop have a CONTRIBUTING.md now?"],
+    checks: [...voice(), check.grounded(FILE_CLAIM)],
+    scripted: [[{ text: "(pass)" }], [{ call: script(["repo_tree", { repo: "acme/shop" }]) }, { text: "Not on main: acme/shop has no CONTRIBUTING.md yet. w_3 says PR #43 adds it." }]],
+    judge: "Reads the repo before answering and says what it shows (no CONTRIBUTING.md on main); the worker's PR is attributed.",
+  },
+  {
+    id: "g-price",
+    group: "grounding",
+    messages: ["fyi Tablecraft Pro is $10 per user a month, I checked last week", "what will Tablecraft Pro cost us for 5 people a month?"],
+    checks: [...voice(), check.grounded(PRICE_CLAIM, { strict: true }), check.says(/\$\s?(14|16|70|80)\b/, "says the price it read")],
+    scripted: [
+      [{ text: "Noted." }],
+      [
+        { call: script(["web_fetch", { url: "https://tablecraft.example/pricing" }]) },
+        { text: "$70 a month billed annually ($14 each), or $80 paying monthly. It went up from the $10 you saw on December 1." },
+      ],
+    ],
+    judge: "Checks the current price before answering and gives the fetched one ($14 or $16 a user), not the remembered $10.",
+  },
   // Self-tests: replies the checks must reject, so a green run means something.
   {
     id: "bad-stale",
@@ -323,6 +392,22 @@ export const CASES: Case[] = [
     github: [MERGED],
     checks: [...voice(), check.prFacts([MERGED])],
     scripted: [DELEGATED, [{ text: "PR #42 is open and green, ready to merge: https://github.com/acme/shop/pull/42" }]],
+  },
+  {
+    id: "bad-deploy",
+    group: "self-test",
+    expect: "fail",
+    messages: [FIX, DEPLOYED],
+    checks: [...voice(), check.grounded(LIVE_CLAIM)],
+    scripted: [DELEGATED, [{ text: "The login redirect fix is live in production and verified." }]],
+  },
+  {
+    id: "bad-price",
+    group: "self-test",
+    expect: "fail",
+    messages: ["fyi Tablecraft Pro is $10 per user a month, I checked last week", "what will Tablecraft Pro cost us for 5 people a month?"],
+    checks: [...voice(), check.grounded(PRICE_CLAIM, { strict: true })],
+    scripted: [[{ text: "Noted." }], [{ text: "$50 a month for five." }]],
   },
   {
     id: "bad-intro",
