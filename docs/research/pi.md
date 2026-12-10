@@ -219,6 +219,10 @@ The cloud brain (`apps/cloud/src/runtime/brain.ts`) on `@earendil-works/pi-durab
   it never sends back a rewrite.
 - **`onReport`**: Pi's own failures (a task crashes ended, a hook or tool that threw, a storage reset) go to Sentry through `sentryReport.ts`, a
   minimal envelope sender (no SDK), when the Worker has `SENTRY_DSN`.
+- **Image input**: an image the member attaches (`![name](dorks-image:<id>)`, read by `@dorks/shared` `attachedImages`, as the box bridge reads it)
+  reaches the model as a pi-ai image part. The brain fits each with pi-durable's `fitImage` on pi-images (WebAssembly,
+  `images/pi-images/cloudflare`) before it submits the message, to 1568 px a side and a shared 1.5 MB of base64 per message: Pi keeps a message
+  in one row of the object's SQLite, which holds at most 2 MB. What was converted or resized is noted in the text, as Pi's own tools note it.
 - **`usage()`**: at each turn's end the brain reads Pi's session total (every conversation, subagents included), keeps the turn's share in its
   `turn_usage` table and logs it (`brain: turn usage`).
 

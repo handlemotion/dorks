@@ -23,6 +23,7 @@ export * from "./skills.ts";
 export * from "./automations.ts";
 export * from "./routines.ts";
 export * from "./bubbles.ts";
+export * from "./attachments.ts";
 export * from "./bridgeProof.ts";
 export * from "./comments.ts";
 export * from "./mentions.ts";
