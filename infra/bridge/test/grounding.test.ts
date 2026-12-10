@@ -118,11 +118,14 @@ describe("TurnEvidence", () => {
       ]),
     );
     t.note(use("b", "Read", { file_path: "/tmp/shots/chat-phone.png" }));
-    t.note(result("b", "[image]"));
+    t.note(result("b", [{ type: "image", source: { type: "base64", data: "AAAA" } }]));
+    // A screenshot whose image was left out (over the size cap): the coordinator saw only text.
+    t.note(use("d", "mcp__dorks__screenshot_share", { url: "http://localhost:3000/big" }));
+    t.note(result("d", [{ type: "text", text: "Shared (too large to show you): ![big](dorks-image:1)" }]));
     t.note(use("c", "Read", { file_path: "/srv/app/config.json" }));
     t.note(result("c", '{"port": 8080}'));
     const items = t.snapshot().items;
-    expect(items.map((i) => i.images ?? 0)).toEqual([1, 1, 0]);
+    expect(items.map((i) => i.images ?? 0)).toEqual([1, 1, 0, 0]);
     const p = groundingPrompt("The bubbles are cut off on the right and there is dead space under the composer.", t.snapshot());
     expect(p).toContain('kind="IMAGE (the coordinator looked at this image this turn)" tool="mcp__dorks__screenshot_share"');
     expect(p).toContain("what the message says such an image shows");

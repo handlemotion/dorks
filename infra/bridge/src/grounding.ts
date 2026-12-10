@@ -22,9 +22,6 @@ export interface TurnItem {
 const RELAYS = /(?:^|__)(?:dork_read|send_message|SendMessage|TaskOutput|Agent|Task)$/;
 /** Tools whose results mix what Dorks records (state, active-ago, live PR state: evidence) with the worker's own words (claims). */
 const MIXED = /(?:^|__)dork_(?:list|get|wait)$/;
-/** Tools that capture what a screen shows, and image files a Read opens: their result is an image even when the transcript keeps only its text. */
-const SCREENSHOT = /screenshot|get_desktop_state|get_window_state|browser_take|capture/i;
-const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|heic)$/i;
 /** A command that reads GitHub live: gh pr view/checks/list, gh api, gh run, curl to api.github.com. */
 const GITHUB_READ = /\bgh\s+(?:pr\s+(?:view|checks|list|status)|api|run\s+(?:view|list|watch))\b|api\.github\.com/;
 
@@ -71,7 +68,8 @@ export class TurnEvidence {
       for (const part of splitWorkerSaid(output)) this.push({ tool: call.name, input: call.input, ...part, error });
       return;
     }
-    const images = error ? 0 : imageCount(call, b.content);
+    // Only images returned to the model count: a screenshot whose image was left out (too large) was not seen.
+    const images = error ? 0 : imagesIn(b.content);
     this.push({ tool: call.name, input: call.input, output, claim: RELAYS.test(call.name), error, ...(images ? { images } : {}) });
   }
 
@@ -120,13 +118,6 @@ function inputText(v: unknown): string {
 /** Image blocks in a tool result (Claude's stream-json keeps them as {type: "image"}). */
 function imagesIn(v: unknown): number {
   return Array.isArray(v) ? v.filter((b) => b && typeof b === "object" && (b as { type?: unknown }).type === "image").length : 0;
-}
-
-/** How many images a result showed the coordinator: its image blocks, else one for a screenshot tool or a Read of an image file. */
-function imageCount(call: { name: string; input: string }, content: unknown): number {
-  const blocks = imagesIn(content);
-  if (blocks) return blocks;
-  return SCREENSHOT.test(call.name) || (/(?:^|__)Read$/.test(call.name) && IMAGE_FILE.test(call.input)) ? 1 : 0;
 }
 
 function resultText(v: unknown): string {
