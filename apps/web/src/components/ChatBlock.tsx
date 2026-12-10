@@ -37,6 +37,7 @@ import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { dayStamp } from '../lib/time'
 import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
+import { threadSaid } from '../lib/dorkThread'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
 import { Tip } from './Tip'
@@ -880,23 +881,6 @@ const MessagesLook = createContext(false)
 const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'input', 'vault', 'question'])
 
 /**
- * A turn's text that is said to the owner: all of it, text before and between tool calls too, the way a friend's texts stay sent (an
- * ack goes with the first tool call). Hiding the text a tool call follows made it flash in and vanish. Only silence is never drawn:
- * `(pass)` and `NOTHING NEW`, held back while a streaming reply could still spell one (dusk bot's PassStreamGate does the same).
- */
-function saidTexts(blocks: AgentBlock[]): Set<string> {
-  const said = new Set<string>()
-  for (const block of blocks) if (block.kind === 'assistant' && !(block.streaming ? mightBeSilent(block.text) : SILENT.test(block.text))) said.add(block.id)
-  return said
-}
-
-/** Whether a reply still being written may turn out to be silence: nothing yet, or the start of `(pass)` or `NOTHING NEW`. */
-const mightBeSilent = (text: string) => {
-  const t = text.trim()
-  return !t || SILENT.test(t) || ['(pass)', 'NOTHING NEW'].some((s) => s.startsWith(t))
-}
-
-/**
  * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a
  * picture is its own message in a messages app), and a table or a code block on a card of its own under the words that introduce it.
  */
@@ -1118,6 +1102,7 @@ const DorkTurn = memo(
     blocks,
     nextMessage,
     faceless,
+    running,
     onOpenSteps,
   }: {
     id: string
@@ -1125,9 +1110,11 @@ const DorkTurn = memo(
     startAt?: number
     nextMessage?: MessageBlock
     faceless?: boolean
+    /** The dork is still working on this run's last turn: the message it is on is held (lib/dorkThread.ts). */
+    running?: boolean
     onOpenSteps?: (keys: string[]) => void
   }) {
-    const said = saidTexts(blocks)
+    const said = threadSaid(blocks, !!running && !nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
     // One ball per run: beside the last thing the dork said in this turn.
     const ballOn = faceless ? undefined : blocks.findLast((block) => block.kind === 'assistant' && said.has(block.id) && splitMessage(block.text).length > 0)?.id
@@ -1150,6 +1137,7 @@ const DorkTurn = memo(
     a.startAt === b.startAt &&
     a.nextMessage === b.nextMessage &&
     a.faceless === b.faceless &&
+    a.running === b.running &&
     a.onOpenSteps === b.onOpenSteps &&
     a.blocks.length === b.blocks.length &&
     a.blocks.every((block, i) => block === b.blocks[i]),
@@ -1520,7 +1508,16 @@ export function ChatMessages({
           ) : entry.kind === 'peer' ? (
             <PeerEntry key={keyOf[i]} block={entry.block} />
           ) : (
-            <DorkTurn key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} faceless={typing && i === list.length - 1} />
+            <DorkTurn
+              key={keyOf[i]}
+              id={entry.id}
+              blocks={entry.blocks}
+              startAt={userAt(i - 1)?.at}
+              nextMessage={userAt(i + 1)}
+              onOpenSteps={onOpenSteps}
+              faceless={typing && i === list.length - 1}
+              running={typing && i === list.length - 1}
+            />
           )
         return divider ? [divider, row] : [row]
       })

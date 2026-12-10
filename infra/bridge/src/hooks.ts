@@ -152,6 +152,11 @@ export interface HookDeps {
   previews?: () => string[];
   /** Hold the final answer to the nerd's brevity budget (guidance.ts, `brevityReason`): a crew coordinator. */
   brevity?: () => boolean;
+  /**
+   * No ship gate (unpushed work, a branch without a PR) for this session: a crew coordinator, which has no checkout and ships nothing.
+   * A branch it fetched to read a worker's PR is not its work, and the gate made it write the user another message about it.
+   */
+  skipShip?: () => boolean;
   log: Log;
 }
 
@@ -254,7 +259,7 @@ export class HookService {
       if (live !== null) return live;
       return subs.some((s) => s.state === "open" && s.headRef === branch && s.repo.toLowerCase() === repo.toLowerCase()) ? { state: "open" } : null;
     };
-    const found = await scanWork({ workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs, prStatus });
+    const found = this.d.skipShip?.() ? [] : await scanWork({ workDir: this.d.workDir, env: this.d.env, runAs: this.d.runAs, prStatus });
 
     // A condition is raised once. It is forgotten when it clears, so work that goes unpushed again later is raised again.
     const session = text(input.session_id);

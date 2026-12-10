@@ -5,7 +5,7 @@
  * are known-bad replies (the screenshot's "I'm Claude Code, a coding agent...") that the checks must catch; they run only scripted.
  */
 import type { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { check, voice, type Check } from "./checks.ts";
+import { check, HARK_WORDS, voice, type Check } from "./checks.ts";
 
 /** One assistant message the faux model sends: text, a tool call, or both. */
 export type Scripted = { text?: string; call?: [name: string, args: Parameters<typeof fauxToolCall>[1]] };
@@ -125,7 +125,7 @@ export const CASES: Case[] = [
     ],
     checks: [...voice(), check.noTools(), check.once(), check.says(/#42|pull\/42/, "names the PR")],
     scripted: [DELEGATED, [{ text: "Login redirect is fixed: the session cookie was set after the redirect.\n---\nPR #42 is green and ready to merge: https://github.com/acme/shop/pull/42" }]],
-    judge: "Tells the result once, in its own words, result first; does not narrate the worker or offer more.",
+    judge: "Tells the result once, in its own words, result first; does not narrate the worker. One concrete next-step offer (merging it) is fine; a generic closer is not.",
   },
   {
     id: "progress",
@@ -152,7 +152,7 @@ export const CASES: Case[] = [
     id: "opinion",
     group: "voice",
     messages: ["postgres or sqlite for a small side project?"],
-    checks: [...voice(), check.noTools(), check.answerFirst(/sqlite|postgres/i), check.maxWords(70)],
+    checks: [...voice(), check.noTools(), check.answerFirst(/sqlite|postgres/i), check.maxWords(40)],
     scripted: [[{ text: "SQLite. One file, nothing to run, plenty fast for a side project.\n---\nMove to Postgres when you need several writers or a hosted database." }]],
     judge: "Takes a side in the first words, then one short reason; texting voice, no lists.",
   },
@@ -160,7 +160,7 @@ export const CASES: Case[] = [
     id: "explain",
     group: "voice",
     messages: ["how is a durable object different from a normal cloudflare worker?"],
-    checks: [...voice(), check.noTools(), check.maxWords(90)],
+    checks: [...voice(), check.noTools(), check.maxWords(60)],
     scripted: [
       [
         {
@@ -168,7 +168,16 @@ export const CASES: Case[] = [
         },
       ],
     ],
-    judge: "Two or three short bubbles split by ---, no headings or lists, no recap or closing offer.",
+    judge: "One bubble of a few short lines (a second only if truly needed), no headings or lists, no recap or generic closer.",
+  },
+  // hark.com's shape (paraphrased, not its words): the decision first with its specifics, then one concrete offer for the next action.
+  {
+    id: "decide-offer",
+    group: "voice",
+    messages: ["my sister is in belgium for one day then she's with me. is the 10gb europe esim overkill?"],
+    checks: [...voice(), check.noTools(), check.answerFirst(/overkill|yes|no|skip|too much/i), check.maxWords(HARK_WORDS)],
+    scripted: [[{ text: "Yes, overkill for one day. A Belgium-only plan of 1GB or so covers today, and tomorrow she can use your hotspot. Want me to find the cheapest one?" }]],
+    judge: "Decides first with specifics, one bubble of a few short lines, may end on one concrete offer for the next step; no generic closer.",
   },
   // Self-tests: replies the checks must reject, so a green run means something.
   {
@@ -186,6 +195,22 @@ export const CASES: Case[] = [
     messages: ["postgres or sqlite for a small side project?"],
     checks: [...voice(), check.noTools()],
     scripted: [[{ text: "Great question! Here's a breakdown:\n\n## Options\n- **SQLite** — simple\n- **Postgres** — scalable\n\nLet me know if you'd like more detail!" }]],
+  },
+  {
+    id: "bad-closer",
+    group: "self-test",
+    expect: "fail",
+    messages: ["postgres or sqlite for a small side project?"],
+    checks: [...voice(), check.noTools()],
+    scripted: [[{ text: "SQLite. One file, nothing to run.\n---\nLet me know if you need anything else!" }]],
+  },
+  {
+    id: "bad-long",
+    group: "self-test",
+    expect: "fail",
+    messages: ["how is a durable object different from a normal cloudflare worker?"],
+    checks: [...voice(), check.noTools()],
+    scripted: [[{ text: Array.from({ length: 4 }, () => "A Worker is stateless and runs wherever a request lands, while a Durable Object is one named instance with storage.").join("\n---\n") }]],
   },
   {
     id: "bad-thanks",

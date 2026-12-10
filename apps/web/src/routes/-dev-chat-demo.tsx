@@ -761,6 +761,35 @@ const messageBlocks: Block[] = [
     final: true,
     at: Date.now() - 4 * 60_000,
   },
+  // A turn that worked and was sent back once (lib/dorkThread.ts): the narration between its tool calls and the over-long message the Stop
+  // hook sent back are not drawn; only the ack and the rewrite are.
+  { kind: 'user', id: 'm5', text: 'Is #804 in?', at: Date.now() - 3 * 60_000 },
+  { kind: 'assistant', id: 'ma5a', text: 'Checking.', streaming: false, at: Date.now() - 3 * 60_000 + 1000 },
+  { kind: 'tool', id: 'mt5a', name: 'Bash', summary: 'gh pr view 804', status: 'ok', at: Date.now() - 3 * 60_000 + 2000 },
+  {
+    kind: 'assistant',
+    id: 'ma5b',
+    text: "The pr804 branch here is only a local copy of the worker's branch, fetched for review, so I'll delete it.",
+    streaming: false,
+    at: Date.now() - 3 * 60_000 + 3000,
+  },
+  { kind: 'tool', id: 'mt5b', name: 'Bash', summary: 'git branch -D pr804', status: 'ok', at: Date.now() - 3 * 60_000 + 4000 },
+  {
+    kind: 'assistant',
+    id: 'ma5c',
+    text: 'PR #804 is still open and CI is pending. The worker reported that it reproduced the bug, then fixed it, and the review is waiting. I fetched its branch to look at the diff, which looks fine, and then deleted my local copy. Once CI passes it can merge, and after that the deploy will follow, which I will watch.',
+    streaming: false,
+    at: Date.now() - 3 * 60_000 + 5000,
+  },
+  {
+    kind: 'assistant',
+    id: 'ma5d',
+    text: 'Not yet: #804 is waiting on CI, and the diff looks right. Want me to merge it once it goes green?',
+    streaming: false,
+    final: true,
+    at: Date.now() - 3 * 60_000 + 6000,
+  },
+  { kind: 'turn', id: 'mt5', outcome: 'done', finalId: 'ma5d', durationMs: 40_000, at: Date.now() - 3 * 60_000 + 6000 },
   {
     kind: 'tool',
     id: 'mk1',
@@ -778,6 +807,14 @@ const messageBlocks: Block[] = [
       ],
     },
   },
+  // A turn still running (lib/dorkThread.ts): the ack with dork_create shows; the narration after it, and the message the dork is on
+  // now, wait under the typing dots.
+  { kind: 'user', id: 'm6', text: 'Can you get the docs updated for it too?', at: Date.now() - 60_000 },
+  { kind: 'assistant', id: 'ma6a', text: 'On it.', streaming: false, at: Date.now() - 59_000 },
+  { kind: 'tool', id: 'mt6a', name: 'mcp__dorks__dork_create', summary: 'Update the docs for #804', status: 'ok', at: Date.now() - 58_000 },
+  { kind: 'assistant', id: 'ma6b', text: "The docs live in two places, so I'll check which one the worker should own first.", streaming: false, at: Date.now() - 50_000 },
+  { kind: 'tool', id: 'mt6b', name: 'Bash', summary: 'ls docs', status: 'ok', at: Date.now() - 49_000 },
+  { kind: 'assistant', id: 'ma6c', text: 'A worker is on docs/modes.md; the README needs nothing.', streaming: false, at: Date.now() - 40_000 },
 ]
 
 /** The app frame with a scripted conversation and no server: for looking at the design (dev builds only). */

@@ -71,10 +71,13 @@ so the work done stays in view.
 
 - **The thread** (`ChatMessages` with `look="messages"`, `DorkTurn` in `ChatBlock.tsx`): your messages are bubbles on the right; the
   dork's are bubbles on the left. A line holding only `---` splits a reply into separate bubbles, and short paragraphs are separate
-  bubbles too (code, lists, tables and headings stay one). Each image is a message of its own, a picture with no bubble. Everything
-  the dork writes is a message, text before and between tool calls included (an ack sent with its first tool call stays, it never
-  flashes and goes); a reply of exactly `(pass)` or `NOTHING NEW` draws nothing, and a reply still being written is held while it
-  could spell one. The tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
+  bubbles too (code, lists, tables and headings stay one). Each image is a message of its own, a picture with no bubble. What the
+  dork says is drawn the way a messages app draws texts (`threadSaid`, `apps/web/src/lib/dorkThread.ts`): a turn's last message, and
+  an ack sent with its first tool call when it is short; text between tool calls is the dork at work and is not drawn (if a turn ends
+  with nothing said after its last tool call, its last such text is). A message the Stop hook sent back to be cut is replaced by its
+  rewrite, so only the rewrite shows. While the dork works, the message it is on is held under the typing dots until what comes next
+  says what it was. A reply of exactly `(pass)` or `NOTHING NEW` draws nothing, and a reply still being written is held while it could
+  spell one. The tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
   what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
   a card for each worker it handed work to. A dork card (`card_show`, `DorkCard.tsx`) is the dork's offer or choice: a title, a sentence
   or two and up to three buttons; it is drawn from the tool call, a tap sends the button's reply as your message, and the card marks
@@ -99,8 +102,9 @@ so the work done stays in view.
 - **A coding worker's composer** is one row too (attach, the text, send), with where it runs, the model and usage in a bar under it,
   the same bar as the new worker form (`ChatComposer.tsx`).
 - **Who it is** is its own name (the dork's title, sent in configure as `name`) and "a dork you text", from `dorkIdentity` in `packages/shared/src/dorkVoice.ts`. Every runtime (Claude Code, Codex, OpenCode, the Pi brains) gets it, and it overrides the CLI's "You are Claude Code". Asked to introduce itself it says so in one short sentence.
-- **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`) and `DORK_TEXTING`: one to three short messages split by `---`, the result
-  first, no narration or closing offers, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
+- **The voice** is the coordinator guidance (`infra/bridge/src/guidance.ts`) and `DORK_TEXTING`, after hark.com: one message of 3 to 6 short
+  lines (at most about 60 words; a second split by `---` only when needed, three at most), the result first with its specifics, at most
+  one concrete offer for the next action and never a generic closer, no narration, `(pass)` for progress and for status the owner already has, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
   no promised follow-up without something that will wake it.
 
 One rule decides which screen a thread gets, everywhere (its page, a narrow window, the phone, a dork's panel): `screenKind` in

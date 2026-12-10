@@ -202,6 +202,7 @@ export class Bridge {
       // A crew coordinator writes no code.
       skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
       brevity: () => this.role === "coordinator",
+      skipShip: () => this.role === "coordinator",
       log: this.log,
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, {

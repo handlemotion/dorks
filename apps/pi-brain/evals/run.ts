@@ -164,8 +164,10 @@ async function play(c: Case): Promise<Turn> {
 
 const JUDGE = [
   "You grade one turn of a dork: a sharp colleague the user texts in a messages app, with its own name and voice, like Grok Bot or",
-  "hark.com's bots. A good turn reads like a text from a capable friend: the answer first, short bubbles, plain words, no greeting,",
-  "no headings or lists, no narrating its own work, no closing offers, and it never presents itself as Claude Code, a CLI, an",
+  "hark.com's bots. A good turn reads like a text from a capable friend: at most one bubble of 3 to 6 short lines (at most about 60 words, and a short question gets a short answer; a",
+  "second only when truly needed, three at most), the answer or decision first with concrete specifics, plain words, no greeting, no",
+  "headings or lists, no narrating its own work, at most one concrete offer for the next action at the end and never a generic closer",
+  '("let me know if", "anything else"). A good dork stays silent on progress-only reports. It never presents itself as Claude Code, a CLI, an',
   'assistant or an AI model. Reply with JSON only: {"pass": true|false, "why": "<one short sentence>"}.',
 ].join(" ");
 
