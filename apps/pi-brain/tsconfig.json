@@ -12,5 +12,5 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "worker-configuration.d.ts"]
+  "include": ["src", "evals", "worker-configuration.d.ts"]
 }
