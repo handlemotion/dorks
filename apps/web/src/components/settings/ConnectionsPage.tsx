@@ -12,9 +12,9 @@ import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, Settings
 import { SettingsDialogHeader } from './kit/dialog'
 
 /**
- * A personal workspace connects its own subscriptions. A team has two kinds (dorks-cloud src/runtime/agentAccounts.ts): the team's,
- * Claude Code and Codex, which owners and admins connect for everyone; and each member's own, every agent, the same as in their
- * personal workspace. Each member picks which one their sessions use for Claude Code and Codex.
+ * A personal workspace connects its own subscriptions. In a team (dorks-cloud src/runtime/agentAccounts.ts) each member connects their
+ * own, every agent, the same as in their personal workspace: Claude Code is never a team's. While hosted Codex is on, owners and admins
+ * may also connect the team's Codex, and each member picks which one their Codex workers use.
  */
 export function ConnectionsPage({ settings }: { settings: Settings }) {
   if (settings.accounts) return <TeamConnections settings={settings} accounts={settings.accounts} />
@@ -36,29 +36,32 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
   const { actions } = useDorksClient()
   const { team, own, use } = accounts
   const { run } = usePending()
-  const missing = (agent: 'claude' | 'codex') => {
-    const from = use[agent] === 'personal' ? own : team
-    return (agent === 'claude' ? from.claudeToken : !!from.codexAccount) ? undefined : 'Not connected'
-  }
-  const pick = (agent: 'claude' | 'codex') => (source: AgentSource) => void run(() => actions.setAgentAccounts({ [agent]: source }))
+  const connected = !!(use.codex === 'personal' ? own : team).codexAccount
   return (
     <SettingsSections>
-      <SettingsSection title="Your workers use">
-        <SettingsGroup>
-          <SettingsSelectRow icon={MARKS.claude} label="Claude Code" description={missing('claude')} value={use.claude} options={SOURCES} onValueChange={pick('claude')} />
-          <SettingsSelectRow icon={MARKS.codex} label="Codex" description={missing('codex')} value={use.codex} options={SOURCES} onValueChange={pick('codex')} />
-        </SettingsGroup>
-      </SettingsSection>
-      <SettingsSection title="Team subscriptions" description="Everyone on the team can use these. Owners and admins connect them.">
-        <SettingsGroup>
-          <Account name="Claude Code" provider="claude" connected={team.claudeToken}>
-            <ClaudeToken connected={team.claudeToken} />
-          </Account>
-          <Account name="Codex" provider="codex" connected={!!team.codexAccount} email={team.codexAccount?.email}>
-            <CodexSignIn settings={{ ...settings, codexAccount: team.codexAccount, codexSignIn: team.codexSignIn }} signOut />
-          </Account>
-        </SettingsGroup>
-      </SettingsSection>
+      {settings.codexHosted !== false && (
+        <>
+          <SettingsSection title="Your Codex workers use">
+            <SettingsGroup>
+              <SettingsSelectRow
+                icon={MARKS.codex}
+                label="Codex"
+                description={connected ? undefined : 'Not connected'}
+                value={use.codex}
+                options={SOURCES}
+                onValueChange={(source: AgentSource) => void run(() => actions.setAgentAccounts({ codex: source }))}
+              />
+            </SettingsGroup>
+          </SettingsSection>
+          <SettingsSection title="Team subscription" description="Everyone on the team can use it. Owners and admins connect it.">
+            <SettingsGroup>
+              <Account name="Codex" provider="codex" connected={!!team.codexAccount} email={team.codexAccount?.email}>
+                <CodexSignIn settings={{ ...settings, codexAccount: team.codexAccount, codexSignIn: team.codexSignIn }} signOut />
+              </Account>
+            </SettingsGroup>
+          </SettingsSection>
+        </>
+      )}
       <SettingsSection title="Your subscriptions" description="Your own, the same in every workspace. Only your workers use them.">
         <SettingsGroup>
           <OwnAccounts settings={settings} own={own} account="personal" />
@@ -76,9 +79,11 @@ function OwnAccounts({ settings, own, account }: { settings: Settings; own: Agen
       <Account name="Claude Code" provider="claude" connected={!!own.claudeToken}>
         <ClaudeToken connected={!!own.claudeToken} account={account} />
       </Account>
-      <Account name="Codex" provider="codex" connected={!!own.codexAccount} email={own.codexAccount?.email}>
-        <CodexSignIn settings={view} signOut account={account} />
-      </Account>
+      {settings.codexHosted !== false && (
+        <Account name="Codex" provider="codex" connected={!!own.codexAccount} email={own.codexAccount?.email}>
+          <CodexSignIn settings={view} signOut account={account} />
+        </Account>
+      )}
       <Account name="Antigravity" provider="antigravity" connected={!!own.antigravityToken}>
         <AntigravitySignIn settings={view} signOut account={account} />
       </Account>

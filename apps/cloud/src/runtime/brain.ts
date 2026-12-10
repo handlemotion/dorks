@@ -38,7 +38,8 @@ import { crewOp } from "./crew";
 import type { RuntimeEnv } from "./env";
 import { brainPrompt } from "./brainPrompt";
 import { getSession } from "./lifecycle";
-import { activeCredential, brainUser, connectCard } from "./modelCredentials";
+import { sessionMember } from "./agentAccounts";
+import { activeCredential, connectCard } from "./modelCredentials";
 
 /** A reply that says nothing: SILENT_REPLY in packages/shared/src/automations.ts. */
 const SILENT = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
@@ -129,7 +130,7 @@ export class DorkBrain extends DurableObject<Env> {
   /** The member's own credential (modelCredentials.ts), or null: nothing to think with yet. */
   private async credential() {
     const s = this.sessionId ? await getSession(this.rt, this.sessionId) : null;
-    return s ? activeCredential(this.rt, brainUser(s)) : null;
+    return s ? activeCredential(this.rt, sessionMember(s)) : null;
   }
 
   /** Every provider a member can connect; pi-ai asks for the key by its env name, and gets the member's own for their active one. */

@@ -206,11 +206,14 @@ const claudeOnlyMissing = (s: Settings) => !s.claudeToken && !!s.codexAccount
 
 const agentGate = (provider: AgentProvider, claudeReady: boolean, codexReady: boolean, antigravityReady: boolean, devinReady: boolean) => {
   // OpenCode signs in with shared secrets (its provider keys): a missing one shows up in the thread.
-  const ready: Record<AgentProvider, boolean> = { claude: claudeReady, codex: codexReady, antigravity: antigravityReady, devin: devinReady, opencode: true, pi: claudeReady }
+  const ready: Record<AgentProvider, boolean> = { claude: claudeReady, codex: codexReady, antigravity: antigravityReady, devin: devinReady, opencode: true, pi: true }
   const missing = !ready[provider]
   // Antigravity is never in the setup checklist on its own, so a missing sign-in is always said here.
   return { missing, notice: missing && ((provider === 'claude' && (codexReady || antigravityReady || devinReady)) || provider === 'antigravity' || provider === 'devin') }
 }
+
+/** Hosted Codex is off (dorks-cloud codex.ts hostedCodexOn): the picker leaves Codex out, except for a worker on the Mac. */
+const codexHidden = (local: boolean, s: Settings | undefined) => !local && s?.codexHosted === false
 
 const sessionAgentGate = (local: boolean, ...agents: Parameters<typeof agentGate>) => (local ? { missing: false, notice: false } : agentGate(...agents))
 
@@ -383,6 +386,7 @@ function NewDork({
         provider={provider}
         setProvider={setProvider}
         codexEnabled={codexReady}
+        codexHidden={codexHidden(local, settings)}
         devinEnabled={devinAvailable}
         pending={pending}
         disabled={(local ? !localReady : disabled) || agent.missing}

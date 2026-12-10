@@ -19,6 +19,7 @@ import { custodyAnswered } from "../prodlike/setup";
 import { sessionCard } from "./chatCards";
 import { saveInputToVault } from "./vault";
 import { modelCredentialAnswered } from "./modelCredentials";
+import { CLAUDE_SIGN_IN_CUSTODY, claudeTokenAnswered } from "./claudeSignIn";
 
 export const REQUEST_TTL_MS = 30 * 60_000;
 export const MAX_WAIT_MS = 8_000;
@@ -318,6 +319,7 @@ export async function answerInput(env: RuntimeEnv, s: SessionRow, requestId: str
     if (meta.changes !== 1) throw new InputError("conflict", "This request was already answered or expired.");
     try {
       if (r.custody === MODEL_CREDENTIAL_CUSTODY) await modelCredentialAnswered(env, s, values, userId);
+      else if (r.custody === CLAUDE_SIGN_IN_CUSTODY) await claudeTokenAnswered(env, s, values, userId);
       else await custodyAnswered(env, s.org_id, r.custody, values, userId, r.custody_ref ?? null, s.id);
     } catch (e) {
       // Not taken (a malformed URL, the plan): the form stays open for another try.

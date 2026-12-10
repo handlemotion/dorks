@@ -10,7 +10,7 @@ import { credentialOrg } from "./agentAccounts";
 import { boatConnected } from "./boatAuth";
 import { devinCredentials } from "./devin";
 import { antigravityReady } from "./antigravity";
-import { codexReady } from "./codex";
+import { CODEX_OFF, codexReady, hostedCodexOn } from "./codex";
 import { defaultBuildId, getBuild } from "./builds";
 import { currentBase } from "./buildRuns";
 import { NO_BASE, teamBase } from "./baseSnapshot";
@@ -90,8 +90,9 @@ async function resolveBuild(env: RuntimeEnv, orgId: string, input: string | null
 async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "buildId" | "provider" | "local" | "accountUser">) {
   // A local session's agent signs in with the starter's own CLI login on their Mac, and needs no Boat.
   if (req.local) return;
-  // The agent's sign-in, from the team's subscription or the starter's own (src/runtime/agentAccounts.ts): Claude's token,
-  // Antigravity's Google sign-in (or a Gemini API key), Codex's ChatGPT sign-in, or Devin's login.
+  // The agent's sign-in, from the starter's own or the team's subscription (src/runtime/agentAccounts.ts): Antigravity's Google
+  // sign-in (or a Gemini API key), Codex's ChatGPT sign-in (only while hosted Codex is on), or Devin's login. Not Claude's: it is
+  // always the member's own, and a worker without one asks for it in its thread (src/runtime/claudeSignIn.ts).
   const agent = req.provider ?? "claude";
   // A pi dork's brain runs in the Worker (src/runtime/brain.ts): no Boat, no snapshot, and no sign-in up front. Its model is the
   // member's own credential, which the dork asks for with a card in its thread when it has none (src/runtime/modelCredentials.ts).
@@ -105,10 +106,10 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
   } else if (agent === "antigravity") {
     if (!from || !(await antigravityReady(env, from))) throw new SessionRefused("Connect Antigravity first: sign in with Google in Settings › Connections, or save a Gemini API key (GEMINI_API_KEY).");
   } else if (agent === "codex") {
+    if (!hostedCodexOn(env)) throw new SessionRefused(CODEX_OFF);
     if (!from || !(await codexReady(env, from)))
       throw new SessionRefused(from === orgId ? "Connect Codex first: sign in with ChatGPT in Settings › Connections." : "Connect your own Codex in Settings › Connections, or use the team's.");
-  } else if (!from || !(await getSecret(env, from, "CLAUDE_CODE_OAUTH_TOKEN")))
-    throw new SessionRefused(from === orgId ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)." : "Connect your own Claude Code in Settings › Connections, or use the team's.");
+  }
   if (!(await boatConnected(env, orgId))) throw new SessionRefused("The team has not connected Boat: an owner or admin connects it in Settings.", "boat");
   // Dorks' published base snapshot once Boat is connected (src/runtime/baseSnapshot.ts): nothing to build or wait for.
   if (!(await teamBase(env, orgId))) throw new SessionRefused(NO_BASE, "boat");

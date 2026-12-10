@@ -25,8 +25,10 @@ import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
 import { DEVIN_CREDENTIALS, devinCredentials } from "./devin";
 import { getSecret, secretNames } from "./secrets";
 import { ANTIGRAVITY_SECRETS, ANTIGRAVITY_TOKEN, antigravityReady, antigravityToken, rememberModels } from "./antigravity";
-import { CODEX_AUTH, codexAuth, CodexError, rememberCodexModels } from "./codex";
-import { credentialOrg, type Agent } from "./agentAccounts";
+import { CODEX_AUTH, CODEX_OFF, codexAuth, CodexError, hostedCodexOn, rememberCodexModels } from "./codex";
+import { credentialOrg, sessionMember, type Agent } from "./agentAccounts";
+import { askForClaude, memberClaudeToken } from "./claudeSignIn";
+import { sessionCard } from "./chatCards";
 import { mcpServerConfigs } from "./mcp";
 import { CommentError, commentOp } from "./comments";
 import { mcpAccessToken } from "./mcpOAuth";
@@ -299,7 +301,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
   if (op === "configure") {
     if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
     const row = await env.DB.prepare(
-      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id, parent_id, instructions from runtime_sessions where id = ?",
+      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id, created_by, parent_id, instructions from runtime_sessions where id = ?",
     )
       .bind(s.id)
       .first<{
@@ -317,19 +319,20 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         build_id: string | null;
         location: string | null;
         account_user_id: string | null;
+        created_by: string | null;
         parent_id: string | null;
       }>();
     const provider = row?.provider ?? "claude";
     // A local session (src/runtime/macBox.ts) runs on its starter's Mac: the agent uses the CLI login there, never the org's.
     const local = row?.location === "local";
-    // The agent's sign-in, from the team's subscription or the member's own the session runs for (src/runtime/agentAccounts.ts):
-    // Claude's token; for Antigravity a person's Google sign-in (agy's token file, only ever to that person's Antigravity sessions) or
+    // The agent's sign-in, from the member's own the session runs for or the team's subscription (src/runtime/agentAccounts.ts):
+    // Claude's token, always the member's own (src/runtime/claudeSignIn.ts: missing, the thread asks for it with a card); for
+    // Antigravity a person's Google sign-in (agy's token file, only ever to that person's Antigravity sessions) or
     // the org's Gemini API key (handlemotion/dorks infra/bridge/src/antigravity.ts); Codex a current access token from a ChatGPT
     // sign-in (src/runtime/codex.ts), never its refresh token; Devin a person's CLI login.
     const account = row?.account_user_id ?? null;
     const from = (agent: Agent) => credentialOrg(env, s.org_id, account, agent);
-    const claudeOrg = !local || provider === "claude" ? await from("claude") : null;
-    const orgClaude = claudeOrg ? await getSecret(env, claudeOrg, "CLAUDE_CODE_OAUTH_TOKEN") : undefined;
+    const orgClaude = !local || provider === "claude" ? await memberClaudeToken(env, s.org_id, row ? sessionMember(row) : null) : undefined;
     const claude = local ? undefined : orgClaude;
     const devinOrg = !local && provider === "devin" ? await from("devin") : null;
     const devin = devinOrg ? await devinCredentials(env, devinOrg) : undefined;
@@ -344,6 +347,11 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
       if (!agyOrg || !(await antigravityReady(env, agyOrg)))
         return fail(412, "onboarding_incomplete", "Antigravity is not connected: sign in with Google in Settings › Connections, or save a Gemini API key (GEMINI_API_KEY)");
     } else if (provider === "codex") {
+      // Hosted Codex is off (src/runtime/codex.ts hostedCodexOn): the thread says why, and the agent does not start.
+      if (!hostedCodexOn(env)) {
+        await sessionCard(env, s.id, [{ type: "error", message: CODEX_OFF }], "codex-off");
+        return c.json({ result: null });
+      }
       const codexOrg = await from("codex");
       try {
         codex = codexOrg ? await codexAuth(env, codexOrg) : null;
@@ -357,12 +365,11 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
           "onboarding_incomplete",
           codexOrg === s.org_id ? "The team has not connected Codex (sign in with ChatGPT in Settings)" : "Connect your own Codex in Settings › Connections, or use the team's",
         );
-    } else if (!claude)
-      return fail(
-        412,
-        "onboarding_incomplete",
-        claudeOrg === s.org_id ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)" : "Connect your own Claude Code in Settings › Connections, or use the team's",
-      );
+    } else if (!claude) {
+      // The bridge retries configure: it starts once the member answers the card (claudeSignIn.ts configureAgain asks at once).
+      await askForClaude(env, s);
+      return fail(412, "onboarding_incomplete", "Connect your own Claude Code: the card in this chat asks for it");
+    }
     // Everything below reads independently (D1, decryption, GitHub): asked at once, since a new box's agent waits on this answer.
     // Merged in the order of precedence: org secrets, then the build's variables, then the session's branch and traces.
     const orgSecrets = async () => {
@@ -526,6 +533,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
 async function codexTokenOp(env: RuntimeEnv, s: SessionRow) {
   const row = await env.DB.prepare("select provider, account_user_id from runtime_sessions where id = ?").bind(s.id).first<{ provider: string; account_user_id: string | null }>();
   if (row?.provider !== "codex") throw new CodexError(403, "forbidden", "Not a Codex worker");
+  if (!hostedCodexOn(env)) throw new CodexError(403, "forbidden", CODEX_OFF);
   if (!CONFIGURABLE.has(s.state) || s.archived) throw new CodexError(409, "sleeping", "This worker is asleep");
   const from = await credentialOrg(env, s.org_id, row.account_user_id, "codex");
   const auth = from ? await codexAuth(env, from, { force: true }) : null;

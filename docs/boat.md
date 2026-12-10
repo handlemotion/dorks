@@ -45,19 +45,25 @@ Boat boxes use `noEnv: true` to withhold account secrets. Each agent's sign-in i
 worker's bridge, in `configure`
 (`apps/cloud/src/runtime/bridge.ts`); a local worker gets none of them and uses the Mac's own CLI logins.
 
-**Team and personal subscriptions** (`apps/cloud/src/runtime/agentAccounts.ts`). A personal workspace's sign-ins are its owner's own. A
-team holds shared subscriptions for Claude Code and Codex, connected by an owner or admin as the team's org secrets. Each member also
-has their own, which are their personal workspace's sign-ins, for every agent; Settings › Connections in a team signs them in and out
-with the same routes plus `?account=personal`, and runs the sign-in's sandbox on the team's Boat. For Claude Code and Codex each member
-picks which one their workers use (`PUT /api/agent-accounts`; unset: the team's when it has one, else their own). Antigravity's Google
-sign-in and Devin's login are always the member's own. A worker keeps the member it runs for (`runtime_sessions.account_user_id`: its
-starter, or the starter of the worker that started it; none for an automation's, which uses the team's), and `configure` reads each
-sign-in from the team or from that member's personal workspace, never falling back from one to the other. A member who leaves the team
-gets the team's again.
+**Team and personal subscriptions** (`apps/cloud/src/runtime/agentAccounts.ts`). A personal workspace's sign-ins are its owner's own. In a
+team each member has their own, which are their personal workspace's sign-ins, for every agent; Settings › Connections in a team signs
+them in and out with the same routes plus `?account=personal`, and runs the sign-in's sandbox on the team's Boat. Claude Code is always
+the member's own: a team holds no Claude token (Anthropic's terms have each end user sign in with their own;
+[research/hosted-sign-ins-2026.md](research/hosted-sign-ins-2026.md)). While hosted Codex is on, a team may also hold a shared Codex,
+connected by an owner or admin, and each member picks which one their Codex workers use (`PUT /api/agent-accounts`; unset: the team's
+when it has one, else their own). Antigravity's Google sign-in and Devin's login are always the member's own. A worker keeps the member
+it runs for (`runtime_sessions.account_user_id`: its starter, or the starter of the worker that started it; else whoever created it, as
+for an automation's), and `configure` reads each sign-in from the team or from that member's personal workspace, never falling back from
+one to the other.
 
-- **Claude**: a token from `claude setup-token`, saved as `claudeToken` (the org secret `CLAUDE_CODE_OAUTH_TOKEN`). The bridge passes it
-  to Claude Code as `CLAUDE_CODE_OAUTH_TOKEN` without writing it to disk.
-- **Codex (ChatGPT)**: **Sign in with ChatGPT** runs Codex's own sign-in (`codex app-server`, `account/login/start`) in a short-lived
+- **Claude**: the member's own token from `claude setup-token`, saved as `claudeToken` (the org secret `CLAUDE_CODE_OAUTH_TOKEN` of their
+  personal workspace). The bridge passes it to Claude Code as `CLAUDE_CODE_OAUTH_TOKEN` without writing it to disk. A worker whose
+  member has none asks in its thread with a **Connect Claude Code** card (platform custody, `apps/cloud/src/runtime/claudeSignIn.ts`): the
+  token goes straight to their personal workspace, and the worker's `configure` waits until it is there. A team token saved before this
+  becomes the own token of the member who saved it, the first time one of their workers needs it, and the team's copy is deleted.
+- **Codex (ChatGPT)**: off in the cloud unless the Worker sets `HOSTED_CODEX=1`: OpenAI permits hosted Codex only through Sign in with
+  ChatGPT, which awaits their approval. Off, no cloud Codex worker starts, an existing one says why in its thread and does not start, its
+  sign-in is refused and the pickers hide Codex; Codex on a member's Mac (a local worker) is unaffected. On, **Sign in with ChatGPT** runs Codex's own sign-in (`codex app-server`, `account/login/start`) in a short-lived
   sandbox from the base snapshot (`apps/cloud/src/runtime/codex.ts`). Codex's redirect goes to `127.0.0.1:1455` inside that sandbox,
   which the person's browser cannot reach. In the Mac app the companion listens on that port on the Mac while the sign-in waits and hands
   the address the browser lands on to the Worker itself (`apps/server/src/services/signInCatcher.ts`); from a browser elsewhere the person

@@ -493,9 +493,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   // A teammate on a Dorks Teams org's server (mock-cloud.ts): the team's subscriptions, theirs, and which one their sessions use.
   if (opts.me?.kind === "member" && opts.me.plan === "teams")
     settings.accounts = {
-      team: { claudeToken: true, codexAccount: { email: "team@example.com", plan: "team" }, codexSignIn: null },
+      team: { codexAccount: { email: "team@example.com", plan: "team" }, codexSignIn: null },
       own: { claudeToken: false, codexAccount: null, codexSignIn: { state: "signed_out" }, antigravityToken: false, antigravitySignIn: { state: "signed_out" }, devinReady: false },
-      use: { claude: "shared", codex: "shared" },
+      use: { codex: "shared" },
     };
   /** The agent fields a team member's sessions use, from `accounts` (dorks-cloud src/runtime/settings.ts teamAgents). */
   const syncAccounts = () => {
@@ -503,7 +503,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (!a) return;
     const codex = a.use.codex === "personal" ? a.own : a.team;
     Object.assign(settings, {
-      claudeToken: (a.use.claude === "personal" ? a.own : a.team).claudeToken,
+      claudeToken: a.own.claudeToken,
       codexAccount: codex.codexAccount,
       codexSignIn: codex.codexSignIn,
       devinReady: a.own.devinReady,
@@ -1932,7 +1932,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       syncAccounts();
       return null;
     }
-    if (a && typeof body.claudeToken === "string") a.team.claudeToken = body.claudeToken !== "";
+    // Claude Code is each member's own: a team keeps no token (dorks-cloud settings.ts refuses one).
+    if (a) delete body.claudeToken;
     if (typeof body.devinCredentials === "string") settings.devinReady = !!body.devinCredentials.trim();
     if (typeof body.antigravityToken === "string") {
       settings.antigravityToken = settings.antigravityReady = body.antigravityToken !== "";
@@ -1978,7 +1979,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ({ body, res }) => {
         const a = settings.accounts;
         if (!a) return fail(res, "invalid", "A personal workspace uses its own connections");
-        for (const k of ["claude", "codex"] as const) if (body[k] === "shared" || body[k] === "personal") a.use[k] = body[k];
+        if (body.codex === "shared" || body.codex === "personal") a.use.codex = body.codex;
         syncAccounts();
         broadcast({ t: "settings" });
         return json(res, 200, {});
