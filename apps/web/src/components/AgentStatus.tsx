@@ -6,6 +6,7 @@ import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { DorkIcon, dorkIconState } from './DorkIcon'
 import { SubagentStatus } from './SubagentStatus'
+import { ThreadAvatar, type ThreadAvatarOf } from './ThreadAvatar'
 
 type Live = 'connecting' | 'live' | 'offline' | 'unauthorized'
 
@@ -55,7 +56,13 @@ export function useSeconds(on: boolean) {
  * The end of a dork's message thread (docs/modes.md, "Dorks"): while it works, three dots in a bubble, the way a friend is typing, and
  * nothing more (its work is never shown there); nothing while it waits. A problem is a short red line (and a toast, as on the status line).
  */
-export function DorkTyping({ state, live, outcome, problem }: { state?: DorkState; live?: Live; outcome?: TurnOutcome | null; problem?: string } & Record<string, unknown>) {
+export function DorkTyping({
+  state,
+  live,
+  outcome,
+  problem,
+  avatar,
+}: { state?: DorkState; live?: Live; outcome?: TurnOutcome | null; problem?: string; avatar?: ThreadAvatarOf } & Record<string, unknown>) {
   const described = describeDork('Dork', state, live, outcome)
   useErrorToast(described.failed ? problem || described.label : undefined)
   if (described.failed)
@@ -66,18 +73,22 @@ export function DorkTyping({ state, live, outcome, problem }: { state?: DorkStat
     )
   if (!described.moving) return null
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label="Typing"
-      data-testid="dork-typing"
-      className="ml-(--thread-rail) flex w-fit items-center gap-1 rounded-[12px] bg-(--dork-bubble) px-3.5 py-3 select-none"
-    >
-      {[0, 150, 300].map((delay) => (
-        <span key={delay} aria-hidden className="size-1.5 rounded-full bg-muted-foreground/70 motion-safe:animate-pulse" style={{ animationDelay: `${delay}ms` }} />
-      ))}
+    // The dork's face floats in the rail beside the dots, like beside its last bubble (ThreadAvatar), reading while it works.
+    <div className="relative ml-(--thread-rail) w-fit">
+      <ThreadAvatar of={avatar} state="working" />
+      <div role="status" aria-live="polite" aria-label="Typing" data-testid="dork-typing" className="flex w-fit items-center gap-1 rounded-[12px] bg-(--dork-bubble) px-3.5 py-3 select-none">
+        {[0, 150, 300].map((delay) => (
+          <span key={delay} aria-hidden className="size-1.5 rounded-full bg-muted-foreground/70 motion-safe:animate-pulse" style={{ animationDelay: `${delay}ms` }} />
+        ))}
+      </div>
     </div>
   )
+}
+
+/** Whether a dork's thread ends in typing dots: it is working and nothing failed (see DorkTyping). */
+export const dorkTyping = (state?: DorkState, live?: Live, outcome?: TurnOutcome | null) => {
+  const described = describeDork('Dork', state, live, outcome)
+  return !described.failed && !!described.moving
 }
 
 export function AgentStatus({

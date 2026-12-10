@@ -7,7 +7,8 @@ import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDork
 import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
-import { AgentStatus, DorkTyping } from './AgentStatus'
+import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
+import type { ThreadAvatarOf } from './ThreadAvatar'
 import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages, OpenSession, PauseAnswerFollow } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
@@ -309,8 +310,8 @@ function splitProblem<B extends { kind: string }>(all: B[], state: string | unde
 }
 
 /** The end of the thread: a dork's typing dots in its message thread, else the status line. */
-function ThreadEnd({ messages, ...status }: ComponentProps<typeof AgentStatus> & { messages: boolean }) {
-  return messages ? <DorkTyping {...status} /> : <AgentStatus {...status} />
+function ThreadEnd({ messages, avatar, ...status }: ComponentProps<typeof AgentStatus> & { messages: boolean; avatar: ThreadAvatarOf }) {
+  return messages ? <DorkTyping {...status} avatar={avatar} /> : <AgentStatus {...status} />
 }
 
 /** The composer's hint: steering while the agent works, else in a dork's thread a message to it by name. */
@@ -327,6 +328,16 @@ const threadLook = (dork: DorkView, compact?: boolean): ThreadLook => (dork.mode
 const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[35px]' }
 /** A session in a dork's narrow panel: the panel already sits in from the window, so its transcript runs close to the panel's edges. */
 const COMPACT_GAP = 'gap-6 px-3'
+
+/**
+ * The face in a dork's message thread's left rail: this dork's, as the sidebar draws it (a worker's, it has a parent, is the face
+ * without the ball), and whether the typing dots follow the messages (they carry the face, so the last run does not).
+ */
+function useThreadFace(dork: DorkView, messages: boolean, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
+  const worker = !!dork.parentId
+  const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: dork.id, worker }), [dork.id, worker])
+  return { avatar, typing: messages && dorkTyping(dork.state, live, outcome) }
+}
 
 /** The composer, reading its draft: subscribed here, so a keystroke redraws the composer alone. */
 function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Composer>, 'text' | 'setText'> & { draftKey: string }) {
@@ -423,6 +434,7 @@ export function SessionChat({
   const { run, pending } = usePending()
   const builds = useBuilds()
   const { live } = useConnection()
+  const { avatar, typing } = useThreadFace(dork, messages, live, view.lastOutcome)
   const agent = AGENT_NAMES[dork.provider]
   const agentMentions = useMentions(dork.provider, dorkId, dork.commands, chatsBuild(dork))
   // `/btw` is Dorks' own command, not the agent's, so the agent never lists it: the `/` menu offers it wherever side chats can be sent.
@@ -527,6 +539,8 @@ export function SessionChat({
                     <OpenSession.Provider value={onOpenSession}>
                       <ChatMessages
                         look={look}
+                        avatar={avatar}
+                        typing={typing}
                         blocks={shown}
                         all={blocks}
                         imageUrl={actions.imageUrl}
@@ -542,6 +556,7 @@ export function SessionChat({
               </LocalAccessProvider>
               <ThreadEnd
                 messages={messages}
+                avatar={avatar}
                 state={dork.state}
                 live={live}
                 outcome={view.lastOutcome}

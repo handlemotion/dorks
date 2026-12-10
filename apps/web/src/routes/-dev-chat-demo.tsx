@@ -692,7 +692,10 @@ const messageBlocks: Block[] = [
 const initialBlocks: Block[] = demoBlocks.map((b, i) => (b.kind === 'tool' && b.at === undefined ? { ...b, at: Date.now() - (demoBlocks.length - i) * 3 * 60_000 } : b))
 
 export function Demo() {
-  const messages = useSearch({ from: '/dev/chat' }).look === 'messages'
+  const { look, worker: asWorker } = useSearch({ from: '/dev/chat' })
+  const messages = look === 'messages'
+  // `worker=1`: the thread of a worker (a coding session), whose rail icon is the face without the ball.
+  const worker = !!asWorker
   const [blocks, setBlocks] = useState(() => (messages ? messageBlocks : initialBlocks))
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(false)
@@ -798,6 +801,8 @@ export function Demo() {
                       <ShownPreviews.Provider value={demoPreviews}>
                         <ChatMessages
                           look={messages ? 'messages' : 'transcript'}
+                          avatar={{ seed: 'preview', worker: worker }}
+                          typing={messages && !stopped}
                           blocks={blocks}
                           agent="Claude"
                           onOpenSteps={openSteps}
@@ -809,7 +814,7 @@ export function Demo() {
                         />
                       </ShownPreviews.Provider>
                       {messages ? (
-                        <DorkTyping state={stopped ? 'idle' : 'working'} live="live" />
+                        <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed: 'preview', worker }} />
                       ) : (
                         <AgentStatus
                           state={stopped ? 'idle' : 'working'}
