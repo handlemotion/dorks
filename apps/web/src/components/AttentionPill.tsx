@@ -50,7 +50,9 @@ function useOffScreen(viewport: RefObject<HTMLElement | null>, id: string | unde
     if (!id || !root) return setOff(false)
     const el = attentionElement(root, id)
     if (!el) return setOff(true)
-    const observer = new IntersectionObserver((seen) => setOff(!seen.some((e) => e.isIntersecting)), { root, threshold: 0 })
+    // A floating composer covers the bottom of the viewport: a card under it is not in view.
+    const covered = Number.parseFloat(getComputedStyle(root).getPropertyValue('--composer-h')) || 0
+    const observer = new IntersectionObserver((seen) => setOff(!seen.some((e) => e.isIntersecting)), { root, threshold: 0, rootMargin: `0px 0px -${covered}px 0px` })
     observer.observe(el)
     return () => observer.disconnect()
   }, [viewport, id, revision])
