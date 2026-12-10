@@ -13,8 +13,9 @@ describe("routines", () => {
     expect(v.blocks).toEqual([{ kind: "routine", id: "r1", routineId: "r1", name: "Morning reminder", when: "every day at 08:00 (UTC)", instructions: "Remind.", status: "pending", at: 5 }]);
     v = fold(v, ev({ type: "routine_decision", routineId: "r1", name: "Morning reminder", outcome: "added" }, 2));
     expect(v.blocks[0]).toMatchObject({ kind: "routine", status: "added" });
+    // A decided card stays decided.
     v = fold(v, ev({ type: "routine_decision", routineId: "r1", name: "Morning reminder", outcome: "dismissed" }, 3));
-    expect(v.blocks[0]).toMatchObject({ status: "added" }, "a decided card stays decided");
+    expect(v.blocks[0]).toMatchObject({ status: "added" });
   });
   it("a job's notice folds to a plain line, not a PR digest", () => {
     const e = clientEvent.parse({ type: "notify", kinds: [], prs: [], source: "job", text: 'Created the standing job "Check"', seq: 3, dorkId: "d", ts: 0 });
