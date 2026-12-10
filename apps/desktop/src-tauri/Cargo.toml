@@ -39,7 +39,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 
-# The traffic-light buttons, the sidebar glass and the clipboard. Same major versions Tauri itself links, so the lockfile gains no new crates.
+# The traffic-light buttons and the clipboard. Same major versions Tauri itself links, so the lockfile gains no new crates.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = [
   "std",
@@ -51,7 +51,6 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "NSPasteboard",
   "NSResponder",
   "NSView",
-  "NSVisualEffectView",
   "NSWindow",
 ] }
 # Clipboard access and cleanup of the legacy login item on macOS 13+.

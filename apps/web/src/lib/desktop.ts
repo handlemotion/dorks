@@ -14,60 +14,6 @@ function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
   void call(command, args).catch((e: unknown) => console.error(`desktop: ${command} failed`, e))
 }
 
-/** Whether the shell's full-window glass is on under the page. */
-let pageGlass = false
-
-/**
- * Shows or hides the native glass the macOS shell keeps under the whole page, and marks <html> `data-page-glass` so the frame's grey
- * goes clear and the page card frosts over it. The shell draws it flat while Dorks is in the background, and the frame turns it off
- * when it goes. Only where the shell provides it (`data-native-sidebar`).
- */
-export function setPageGlass(on: boolean) {
-  const root = document.documentElement
-  if (!root.hasAttribute('data-native-sidebar') || on === pageGlass) return
-  pageGlass = on
-  root.toggleAttribute('data-page-glass', on)
-  send('set_page_glass', { on })
-}
-
-/** The glass width last sent to the shell, and the narrower one waiting for the page to paint (`GLASS_SHRINK_DELAY`). */
-let sidebarGlass = -1
-let glassShrink: { px: number; timer: number } | undefined
-
-/**
- * How far the glass runs on under the page, which is opaque. The clear 1px divider and a fractional sidebar width would otherwise leave
- * a strip of bare desktop between the glass and the page: a dark line down the sidebar's edge.
- */
-const GLASS_UNDERLAP = 12
-
-/**
- * How long a narrower glass waits before it reaches the shell. WebKit paints in its own process, so AppKit can shrink or hide the glass
- * frames before the window shows the page that no longer needs it: collapsing the sidebar flashed the bare window down its column.
- * Glass left wider than the column sits under the opaque page and shows nowhere, so only shrinking waits; growing goes at once.
- */
-const GLASS_SHRINK_DELAY = 150
-
-/**
- * Sizes the native glass the macOS shell keeps behind the docked Sessions sidebar to its column (0 hides it), plus `GLASS_UNDERLAP`.
- * Only where the shell provides it (`data-native-sidebar` on <html>).
- */
-export function setSidebarGlass(width: number) {
-  if (!document.documentElement.hasAttribute('data-native-sidebar')) return
-  // Over the page glass the strip past the column is glass already, so the sidebar's glass stops at the column.
-  const px = width > 0 ? Math.ceil(width) + (pageGlass ? 0 : GLASS_UNDERLAP) : 0
-  if (px === glassShrink?.px) return
-  window.clearTimeout(glassShrink?.timer)
-  glassShrink = undefined
-  if (px === sidebarGlass) return
-  const apply = () => {
-    glassShrink = undefined
-    sidebarGlass = px
-    send('set_sidebar_width', { width: px })
-  }
-  if (sidebarGlass >= 0 && px < sidebarGlass) glassShrink = { px, timer: window.setTimeout(apply, GLASS_SHRINK_DELAY) }
-  else apply()
-}
-
 /** Opens a web page in the default browser: through the shell in the desktop app, where WKWebView can drop `window.open`. */
 export function openExternal(url: string) {
   if (isDesktop()) send('open_url', { url })

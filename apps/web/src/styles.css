@@ -2,7 +2,7 @@
 @import '@dorks/ui/styles.css';
 @source "../../../packages/ui/src";
 
-/* The design tokens, radius scale, dark mode and glass surfaces all come from @dorks/ui (a shadcn preset, see its README). */
+/* The design tokens, radius scale, dark mode and solid surfaces all come from @dorks/ui (a shadcn preset, see its README). */
 
 @layer base {
   html,
@@ -52,21 +52,16 @@
   }
 }
 
-/* The window's material and the page on it, as in omni: one grey behind the sidebar, a page's details and the frame's edges, and the
-   page a card inset from the window's edges, its white a little see-through over that grey. */
+/* The window and the page on it: solid, never glass. The frame is the page's own white in light and its dark in dark, and the page is a card
+   on it, set off by a hairline (--card-edge). Nothing is see-through, and nothing shows the desktop behind the window. */
 :root {
-  --app-shell: #eaeae8;
-  --page-fill: rgb(255 255 255 / 80%);
+  --app-shell: var(--background);
+  --page-fill: var(--background);
   /* A dork's bubble (and its typing dots). */
   --dork-bubble: var(--muted);
   /* A dork thread's left rail: always reserved ahead of the bubbles and the composer, so the dork's ball beside a run never moves them. */
   --thread-rail: 28px;
   --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
-}
-
-.dark {
-  --app-shell: #262626;
-  --page-fill: color-mix(in oklab, var(--background) 82%, transparent);
 }
 
 /* No scrollbars anywhere: lists and threads still scroll by wheel, trackpad and keys. */
@@ -78,23 +73,19 @@
   display: none;
 }
 
-/* A dork draws its own card around its thread, its details on the material beside it: the page card steps back there. */
+/* A dork draws its own card around its thread, its details on the frame beside it: the page card steps back there. */
 [data-page-card]:has([data-own-card]) {
   background-color: transparent;
   border-color: transparent;
 }
 
-/* The sidebar's opaque fallback also backs the sheet, the collapsed sidebar's peek and a dork's details, whose cards sit on it in white. */
-:root:not(.dark) [data-dork-details] {
-  /* Your messages in a session opened here are white cards on the grey, like the rest of its cards (dark keeps its white bubble). */
-  --user-bubble: var(--background);
-}
-
+/* The sidebar and a dork's details sit on the frame's solid fill. A selected row or tab is a solid quiet chip a step off it, and the
+   hover is a solid step lighter than that; the peek is the same, since the frame is the page's own fill. */
 [data-app-sidebar],
 [data-dork-details] {
   --app-sidebar-fill: var(--app-shell);
-  --app-sidebar-selection: #ffffff;
-  --app-sidebar-hover: rgb(255 255 255 / 54%);
+  --app-sidebar-selection: oklch(0.955 0 0);
+  --app-sidebar-hover: oklch(0.975 0 0);
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
@@ -102,85 +93,14 @@
 .dark [data-app-sidebar],
 .dark [data-dork-details] {
   --app-sidebar-fill: var(--app-shell);
-  --app-sidebar-selection: #414141;
-  --app-sidebar-hover: rgb(255 255 255 / 8%);
+  --app-sidebar-selection: oklch(0.26 0 0);
+  --app-sidebar-hover: oklch(0.21 0 0);
   --muted-foreground: #b6b6b6;
-}
-
-/* The peek floats over the page, so it is the page's own white (dark: its background) rather than the docked grey; the selection,
-   hover darken it instead of lightening it. Placed after the theme rules above so it wins in both themes. */
-[data-sidebar-peek] [data-app-sidebar] {
-  --app-sidebar-fill: var(--background);
-  --app-sidebar-selection: color-mix(in oklab, var(--foreground) 6%, transparent);
-  --app-sidebar-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 [data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']),
 [data-dork-tabs] [role='tab'][aria-selected='true'] {
   background-color: var(--app-sidebar-selection);
-}
-
-/* The macOS shell puts the system material behind the webview. WKWebView can lack the reduced-transparency media feature,
-   so reveal the native backdrop by default. A negated query for an unknown feature never matches. */
-html[data-native-sidebar]:has([data-sidebar-panel] [data-app-sidebar]) {
-  &,
-  & body,
-  & [data-app-frame],
-  & [data-sidebar-panel] [data-app-sidebar],
-  & [data-sidebar-panel] + [data-slot='resizable-handle'] {
-    background-color: transparent;
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    &,
-    & body {
-      background-color: var(--app);
-    }
-
-    & [data-app-frame] {
-      --page-fill: var(--background);
-      background-color: var(--app-shell);
-    }
-    & [data-sidebar-panel] [data-app-sidebar] {
-      background-color: var(--app-sidebar-fill);
-    }
-  }
-}
-
-/* The Mac app's page glass (setPageGlass): the frame's grey goes clear and the see-through page card frosts over the native
-   material, with no CSS backdrop-filter. Reduced transparency keeps the grey and a solid card. */
-html[data-page-glass] {
-  &,
-  & body,
-  & [data-app-frame],
-  & [data-page-area],
-  & [data-dork-details] {
-    background-color: transparent;
-  }
-
-  /* The glass tints the card about as light as the grey bubble, so the bubble darkens whatever is under it instead. */
-  & [data-page-card] {
-    --dork-bubble: color-mix(in oklab, var(--foreground) 5%, transparent);
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    & [data-page-card] {
-      --dork-bubble: var(--muted);
-    }
-
-    &,
-    & body {
-      background-color: var(--app);
-    }
-
-    & [data-app-frame] {
-      --page-fill: var(--background);
-    }
-    & [data-page-area],
-    & [data-dork-details] {
-      background-color: var(--app-shell);
-    }
-  }
 }
 
 /* Move the reserved space into the model button as its chevron opens. The effort button and toolbar keep their positions. */

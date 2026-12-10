@@ -7,7 +7,7 @@ import { HistoryButtons, TITLEBAR_AFTER_TOGGLE } from './WindowControls'
 /**
  * The one sidebar, whatever it lists: the app's sessions or the settings pages. A 48px title bar (the traffic lights and the floating
  * toggle over its start, back and forward and then `actions` at its end), then the scrolling body under one springing hover fill, then the foot.
- * `data-app-sidebar` gives it the sidebar's fill, selection and hover (styles.css) and, docked in the Mac app, the window's glass.
+ * `data-app-sidebar` gives it the sidebar's solid fill, selection and hover (styles.css).
  * It sits in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  */
 export function SidebarShell({ children, footer, actions, rowRadius = 6 }: { children: ReactNode; footer?: ReactNode; actions?: ReactNode; rowRadius?: number }) {

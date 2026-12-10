@@ -15,7 +15,7 @@ not the component files.
 | Icons | `lucide` |
 | Font | Geist and Geist Mono (`@fontsource-variable/geist`, set in `src/styles.css`; the preset ships Inter) |
 | Radius | `large` (`--radius: 0.875rem`) |
-| Menus | `default-translucent`, accent `subtle` |
+| Menus | `default` (solid, see rule 3 below), accent `subtle` |
 
 Open the link to tweak it visually, then:
 
@@ -45,8 +45,10 @@ by accident, and `pnpm test` enforces the first one.
    border is allowed only where fill contrast truly fails: form controls keep `--input` (light-theme input fill vs card is 1.07:1, and WCAG 1.4.11
    asks 3:1 for a control's boundary) and focus rings. Measure rather than guess: `node packages/ui/scripts/contrast.mjs` prints the contrast
    between the stacked surfaces; at or above **1.15:1** fill alone is enough, below that change the fill first.
-3. **The app is opaque and flat, and follows the app theme.** One fill, `--app` (`#f2f2f2` in light), behind everything, and `--surface` (white
-   in light) for the few raised things on it. The docked macOS Sessions sidebar uses the system material. White on
+3. **The app is solid and flat, never glass, and follows the app theme.** No `backdrop-filter`, no translucent surfaces and no native
+   vibrancy: the main app is the page's own white in light and its dark in dark, and the page is a card on it with a hairline. Onboarding
+   sits on `--app` (`#f2f2f2` in light) with `--surface` (white in light) for the few raised things on it. The only translucent layer is
+   the dim scrim behind a dialog or sheet. White on
    `#f2f2f2` is 1.12:1, under 1.15, so a raised surface carries the `--surface-line` hairline (`#e2e2e2`) in light; dark separates on fill.
    When you add a surface, give it a light and a dark value. Outline buttons are solid: `--surface` under their hairline (white in light), darkened 4% on hover, set by `data-slot` in
    `src/theme.css` like the radius, so the button file stays as published.

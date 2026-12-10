@@ -18,7 +18,7 @@ import { installDesktopLinkHandler } from './lib/desktop'
 import { ContextMenuHost, installDesktopContextMenu } from './lib/contextMenu'
 import { installInactiveFlag } from './lib/inactive'
 
-// The page is opaque (--app), even when the desktop shell gives the window a native material: nothing shows through.
+// The page is solid: nothing shows through, and the desktop shell gives the window no native material.
 installDesktopLinkHandler()
 installDesktopContextMenu()
 installInactiveFlag()

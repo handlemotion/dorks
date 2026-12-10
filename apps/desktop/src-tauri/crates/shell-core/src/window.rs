@@ -128,10 +128,9 @@ impl ChromeInfo {
     /// scripts, when `<html>` may not exist yet, so it retries on `readystatechange`. Safe to run again after a mode change.
     pub fn page_script(&self) -> String {
         let json = serde_json::to_string(self).unwrap_or_else(|_| "{}".into());
-        let native_sidebar = cfg!(target_os = "macos");
         format!(
             "(function(c){{var s=function(){{var r=document.documentElement;if(!r)return false;\
-r.setAttribute('data-window-mode',c.mode);r.toggleAttribute('data-native-sidebar',{native_sidebar});\
+r.setAttribute('data-window-mode',c.mode);\
 r.style.setProperty('--titlebar-inset-left',c.titlebarInsetLeft+'px');return true;}};\
 if(!s())document.addEventListener('readystatechange',s);}})({json});"
         )

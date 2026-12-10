@@ -16,6 +16,6 @@
     "lib": "#lib",
     "hooks": "#hooks"
   },
-  "menuColor": "default-translucent",
+  "menuColor": "default",
   "menuAccent": "subtle"
 }
