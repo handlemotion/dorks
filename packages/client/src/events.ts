@@ -1,12 +1,14 @@
-import { emptyView, fold, foldHistory, foldMany, type ClientEvent, type DorkView, type QuestionSubmission } from "@dorks/shared";
+import { emptyView, fold, foldHistory, foldMany, type Block, type ClientEvent, type DorkView, type QuestionSubmission } from "@dorks/shared";
 import type { Api } from "./http.ts";
 import { ApiError } from "./http.ts";
 import type { SessionCursor } from "./cloud-live.ts";
 import type { Store } from "./store.ts";
 
 export interface EventsState {
-  /** The folded transcript, with not-yet-confirmed sends appended as user blocks. */
+  /** The folded transcript, with not-yet-confirmed sends appended as user blocks (`send`: "sending" or "failed"). */
   view: DorkView;
+  /** A message went out and nothing of the agent's turn has come back yet: the thread shows the agent starting at once. */
+  awaitingReply: boolean;
   /** Nothing has loaded yet. */
   loading: boolean;
   /** Older events exist on the server. */
@@ -42,7 +44,28 @@ function keepUnchanged(prev: DorkView, next: DorkView): DorkView {
   return { ...next, blocks };
 }
 
-const EMPTY: EventsState = { view: emptyView(), loading: true, canLoadMore: false, loadingMore: false, error: undefined };
+const EMPTY: EventsState = { view: emptyView(), awaitingReply: false, loading: true, canLoadMore: false, loadingMore: false, error: undefined };
+
+/**
+ * A message the transcript does not carry yet: shown at once, sent one at a time in the order written, and kept (failed) when the
+ * server refuses it, for Retry. `cid`: its client id, which the server's echo names (POST messages' `cid`); `text` what the bubble
+ * shows; `prepare` gives the text to send (after its attachments upload), `sent` is that text once known.
+ */
+type Outgoing = {
+  id: string;
+  cid?: string;
+  text: string;
+  at: number;
+  state?: "sending" | "failed";
+  prepare?: () => Promise<string>;
+  sent?: string;
+};
+
+/** How long the thread shows the agent starting after a send when nothing of its turn comes back. */
+const AWAIT_REPLY_MS = 15_000;
+
+/** A client id for a message (32 hex digits, a command id the server accepts). */
+const newCid = () => crypto.randomUUID().replaceAll("-", "");
 
 /**
  * The live transcript of one dork: the newest page, then a tail by `seq`, folded through the shared pure `fold`.
@@ -58,8 +81,15 @@ export class EventsFeed implements Store<EventsState> {
   private folded: DorkView = emptyView();
   /** The view before its newest event was folded in: a row that grows in place (same seq) is re-applied to it, not refolded from scratch. */
   private beforeLast: DorkView = emptyView();
-  private pending: { id: string; text: string }[] = [];
+  private pending: Outgoing[] = [];
   private pendingCounter = 0;
+  /** Confirmed user blocks that replaced an optimistic row: the row's id stays their `key`, so the bubble is not drawn again. */
+  private readonly keys = new Map<string, string>();
+  private sends: Promise<void> = Promise.resolve();
+  private awaitingUntil = 0;
+  private awaitTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The echo of the last message sent: an event after it is the agent's turn under way. */
+  private awaitingAfter = Number.POSITIVE_INFINITY;
   private oldest = Number.POSITIVE_INFINITY;
   private hasMore = false;
   private started = false;
@@ -203,23 +233,74 @@ export class EventsFeed implements Store<EventsState> {
    */
   show(text: string) {
     if (this.pending.some((p) => p.text === text)) return;
-    this.pending.push({ id: `pending-${this.pendingCounter++}`, text });
+    this.pending.push({ id: `pending-${this.pendingCounter++}`, text, at: Date.now() });
     this.publish();
   }
 
-  /** Sends a message and shows it at once; if the server refuses, the optimistic row is removed and the error is rethrown. */
-  async send(text: string): Promise<void> {
-    const entry = { id: `pending-${this.pendingCounter++}`, text };
+  /**
+   * Shows a message at once and sends it after the ones before it. Resolves once the server has it; rejects with its refusal, and the
+   * row stays, failed, for `retry` or `discard`. `prepare`: the text to send, when it waits on something (attachments uploading);
+   * `text` is shown meanwhile.
+   */
+  send(text: string, opts: { prepare?: () => Promise<string> } = {}): Promise<void> {
+    const entry: Outgoing = { id: `pending-${this.pendingCounter++}`, cid: newCid(), text, at: Date.now(), state: "sending", prepare: opts.prepare };
     this.pending.push(entry);
+    this.awaitReply();
     this.publish();
-    try {
-      await this.api.sendMessage(this.dorkId, text);
-    } catch (e) {
-      this.pending = this.pending.filter((p) => p !== entry);
-      this.publish();
-      throw e;
-    }
-    this.requestTail();
+    return this.deliver(entry);
+  }
+
+  /** Sends a failed message again, with the same client id (the server keeps one copy if the first try did reach it). */
+  retry(id: string): Promise<void> {
+    const entry = this.pending.find((p) => p.id === id && p.state === "failed");
+    if (!entry) return Promise.resolve();
+    entry.state = "sending";
+    this.awaitReply();
+    this.publish();
+    return this.deliver(entry);
+  }
+
+  /** Drops a failed message from the thread; resolves its text, for the composer to take back. */
+  discard(id: string): string | undefined {
+    const entry = this.pending.find((p) => p.id === id && p.state === "failed");
+    if (!entry) return undefined;
+    this.pending = this.pending.filter((p) => p !== entry);
+    this.publish();
+    return entry.text;
+  }
+
+  private deliver(entry: Outgoing): Promise<void> {
+    const run = async () => {
+      if (!this.pending.includes(entry)) return; // its echo came in meanwhile
+      try {
+        entry.sent ??= entry.prepare ? await entry.prepare() : entry.text;
+        await this.api.sendMessage(this.dorkId, entry.sent, entry.cid);
+      } catch (e) {
+        if (this.pending.includes(entry)) entry.state = "failed";
+        this.stopAwaiting();
+        this.publish();
+        throw e;
+      }
+      this.requestTail();
+    };
+    const done = this.sends.then(run);
+    // A refused message does not hold back the ones after it.
+    this.sends = done.catch(() => {});
+    return done;
+  }
+
+  private awaitReply() {
+    this.awaitingUntil = Date.now() + AWAIT_REPLY_MS;
+    this.awaitingAfter = Number.POSITIVE_INFINITY;
+    clearTimeout(this.awaitTimer);
+    this.awaitTimer = setTimeout(() => this.stopAwaiting(true), AWAIT_REPLY_MS);
+  }
+
+  private stopAwaiting(publish = false) {
+    if (!this.awaitingUntil) return;
+    this.awaitingUntil = 0;
+    clearTimeout(this.awaitTimer);
+    if (publish) this.publish();
   }
 
   async answerQuestion(response: QuestionSubmission): Promise<void> {
@@ -304,6 +385,20 @@ export class EventsFeed implements Store<EventsState> {
     }
   }
 
+  /** A new row: the server's copy of a message sent from here replaces its optimistic row, and the agent's first row ends the wait. */
+  private confirm(e: ClientEvent) {
+    if (e.type !== "user_message") {
+      if (e.seq > this.awaitingAfter) this.stopAwaiting(); // the agent's turn has begun
+      return;
+    }
+    // Found by its client id (or, from a server that does not echo one, by its text); the row keeps the optimistic one's key.
+    const i = this.pending.findIndex((p) => (e.cid && p.cid ? p.cid === e.cid : (p.sent ?? p.text).trim() === e.text.trim()));
+    if (i < 0) return;
+    const [mine] = this.pending.splice(i, 1);
+    this.keys.set(`u${e.seq}`, mine!.id);
+    if (this.awaitingUntil) this.awaitingAfter = e.seq;
+  }
+
   private upsert(events: ClientEvent[]) {
     const ordered = [...events].sort((a, b) => a.seq - b.seq);
     let refold = false;
@@ -315,10 +410,7 @@ export class EventsFeed implements Store<EventsState> {
       if (known && sameEvent(known, e)) continue;
       this.bySeq.set(e.seq, e);
       this.oldest = Math.min(this.oldest, e.seq);
-      if (e.type === "user_message" && !known) {
-        const i = this.pending.findIndex((p) => p.text.trim() === e.text.trim());
-        if (i >= 0) this.pending.splice(i, 1); // the server has it now: the confirmed row replaces the optimistic one
-      }
+      if (!known) this.confirm(e);
       if (e.seq > (fresh.at(-1)?.seq ?? this.folded.lastSeq)) fresh.push(e);
       else if (!refold && !fresh.length && e.seq === this.folded.lastSeq && this.beforeLast.lastSeq < e.seq) {
         this.folded = fold(this.beforeLast, e); // the newest row grew in place: re-apply just it
@@ -338,9 +430,21 @@ export class EventsFeed implements Store<EventsState> {
     }
   }
 
+  private readonly keyedBlocks = new WeakMap<object, Block>();
+  /** The confirmed block with its optimistic row's key, the same copy every time. */
+  private keyed(b: Extract<Block, { kind: "user" }>): Block {
+    let k = this.keyedBlocks.get(b);
+    if (!k) this.keyedBlocks.set(b, (k = { ...b, key: this.keys.get(b.id) }));
+    return k;
+  }
+
   private publish() {
-    const view: DorkView = this.pending.length ? { ...this.folded, blocks: [...this.folded.blocks, ...this.pending.map((p) => ({ kind: "user" as const, id: p.id, text: p.text }))] } : this.folded;
-    this.state = { view, loading: !this.started && !this.seeded && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };
+    let blocks = this.folded.blocks;
+    if (this.keys.size) blocks = blocks.map((b) => (b.kind === "user" && this.keys.has(b.id) && b.key === undefined ? this.keyed(b) : b));
+    if (this.pending.length) blocks = [...blocks, ...this.pending.map((p) => ({ kind: "user" as const, id: p.id, key: p.id, text: p.text, at: p.at, ...(p.state ? { send: p.state } : {}) }))];
+    const view: DorkView = blocks === this.folded.blocks ? this.folded : { ...this.folded, blocks };
+    const awaitingReply = this.awaitingUntil > Date.now() && !this.pending.some((p) => p.state === "failed");
+    this.state = { view, awaitingReply, loading: !this.started && !this.seeded && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };
     for (const l of [...this.listeners]) l();
   }
 }

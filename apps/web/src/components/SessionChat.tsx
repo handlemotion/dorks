@@ -3,7 +3,7 @@ import { faceSeedOf } from '../lib/faceSeed'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
-import type { Dork } from '@dorks/client'
+import { ApiError, type Dork } from '@dorks/client'
 import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
 import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
@@ -11,7 +11,7 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, Messa
 import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
 import type { ThreadAvatarOf } from './ThreadAvatar'
 import { AttentionPill, useAttention } from './AttentionPill'
-import { ChatMessages, OpenSession, PauseAnswerFollow } from './ChatBlock'
+import { ChatMessages, OpenSession, PauseAnswerFollow, SendControls } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
@@ -28,6 +28,7 @@ import { usePhoneThread } from '../phone/context'
 import { PhoneComposer } from '../phone/composer'
 import { PhoneJump } from '../phone/jump'
 import { usePending } from '../lib/pending'
+import { localImageUrl, showLocally, uploadOnce } from '../lib/localImages'
 import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, subagents } from '../lib/progress'
 import { composerPlaceholder, screenChrome, type ScreenChrome } from '../lib/screenKind'
@@ -331,11 +332,11 @@ const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look ===
  * The face in a dork's message thread's left rail: this dork's, as the sidebar draws it (a worker's, it has a parent, is the face
  * without the ball), and whether the typing dots follow the messages (they carry the face, so the last run does not).
  */
-function useThreadFace(dork: DorkView, chrome: ScreenChrome, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
+function useThreadFace(dork: DorkView, state: DorkView['state'], chrome: ScreenChrome, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
   const worker = chrome.face === 'none'
   const messages = chrome.end === 'typing'
   const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: faceSeedOf(dork), worker }), [dork.id, dork.faceSeed, worker])
-  return { avatar, typing: messages && dorkTyping(dork.state, live, outcome) }
+  return { avatar, typing: messages && dorkTyping(state, live, outcome) }
 }
 
 /** The composer, reading its draft: subscribed here, so a keystroke redraws the composer alone. */
@@ -364,6 +365,58 @@ function useSessionControls(dork: DorkView, canReply: boolean) {
 }
 
 const SIDE_CHAT_COMMAND = { name: 'btw', description: 'Ask a side question in a side chat' }
+
+/** Sent and not yet answered: the agent shows as starting at once, before the server's state catches up. */
+const shownState = (state: DorkView['state'], awaitingReply: boolean): DorkView['state'] => (awaitingReply && state === 'idle' ? 'working' : state)
+
+/**
+ * Sends now, without waiting on the network: the message is in the thread and the composer empty in this same frame. Attachments
+ * still uploading show from their local copies and the message goes once they are up. A refused message stays in the thread,
+ * marked, with Retry and Delete; the composer is free all along. `/btw` takes the side chat's way (`sendWith`).
+ */
+function useInstantSend(dork: DorkView, canReply: boolean, reply: Reply | undefined, setReply: (reply: Reply | undefined) => void, setText: (text: string) => void, sendWith: SendWith) {
+  const { actions } = useDorksClient()
+  const { send, retry, discard } = useDorkEvents(dork.id)
+  const sendNow = (images: AttachedImage[]): Promise<boolean> | undefined => {
+    const sent = getDraft(dork.id)
+    if (dork.provider !== 'devin' && sideChatPrompt(sent) !== undefined) return sendWith(send)(images)
+    const quoted = reply
+    setText('')
+    setReply(undefined)
+    for (const i of images) if (i.preview) showLocally(i.id, i.preview)
+    const uploads = images.map((i) => i.ready && uploadOnce(i, actions.uploadImage))
+    const prepare = uploads.some(Boolean)
+      ? async () => {
+          const ids = await Promise.all(images.map((i, n) => uploads[n]?.() ?? Promise.resolve(i.id)))
+          ids.forEach((id, n) => images[n].preview && showLocally(id, images[n].preview))
+          return withReply(
+            quoted,
+            withImages(
+              sent,
+              images.map((i, n) => ({ id: ids[n], name: i.name })),
+            ),
+          )
+        }
+      : undefined
+    send(withReply(quoted, withImages(sent, images)), { prepare }).catch(toastRefusal)
+  }
+  const sendControls = useMemo(
+    () =>
+      canReply
+        ? {
+            retry: (id: string) => void retry(id).catch(toastRefusal),
+            discard: (id: string) => void discard(id),
+          }
+        : undefined,
+    [canReply, retry, discard],
+  )
+  return { sendNow, sendControls }
+}
+
+/** A message the server refused says why; one that never reached it says so in the thread alone (Not Sent, Retry). */
+const toastRefusal = (e: unknown) => {
+  if (!(e instanceof ApiError && e.status === 0)) toast.error(errorMessage(e))
+}
 
 /** Why `/btw` could not start a side chat: a short title and what to do about it, shown in a toast. */
 export class SideChatRefusal extends Error {
@@ -433,7 +486,7 @@ export function SessionChat({
   // A dork's header pill and composer float over its messages; the phone's are native, so there they keep their own room.
   const floating = messages && !phone
   const { actions } = useDorksClient()
-  const { view, canLoadMore, loadingMore, loadMore, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
+  const { view, awaitingReply, canLoadMore, loadingMore, loadMore, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
   // picked element). Only the composer reads it as it changes: a keystroke does not redraw the transcript.
   useErrorToast(eventsError ? `Could not load messages: ${eventsError.message}. Retrying…` : undefined)
@@ -442,7 +495,8 @@ export function SessionChat({
   const { run, pending } = usePending()
   const builds = useBuilds()
   const { live } = useConnection()
-  const { avatar, typing } = useThreadFace(dork, chrome, live, view.lastOutcome)
+  const state = shownState(dork.state, awaitingReply)
+  const { avatar, typing } = useThreadFace(dork, state, chrome, live, view.lastOutcome)
   const agent = AGENT_NAMES[dork.provider]
   const agentMentions = useMentions(dork.provider, dorkId, dork.commands, chatsBuild(dork))
   // `/btw` is Dorks' own command, not the agent's, so the agent never lists it: the `/` menu offers it wherever side chats can be sent.
@@ -455,7 +509,7 @@ export function SessionChat({
   )
   const canReply = !dork.archived
   /** Sends the composer's text (and reply) one way or the other; puts both back if the server refuses. */
-  const sendWith: SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Parameters<typeof withImages>[1]) =>
+  const sendWith: SendWith = (deliver: (message: string) => Promise<unknown>) => (images: AttachedImage[]) =>
     run(async () => {
       const sent = getDraft(dorkId)
       const quoted = reply
@@ -464,7 +518,8 @@ export function SessionChat({
       try {
         const prompt = dork.provider === 'devin' ? undefined : sideChatPrompt(sent)
         if (prompt === undefined) {
-          await deliver(withReply(quoted, withImages(sent, images)))
+          const uploaded = await Promise.all(images.map(async (i) => ({ id: i.ready ? await i.ready : i.id, name: i.name })))
+          await deliver(withReply(quoted, withImages(sent, uploaded)))
         } else {
           try {
             if (!prompt) throw new SideChatRefusal('Add a question after /btw', 'Type what you want to ask, like “/btw why is this test slow?”')
@@ -503,8 +558,9 @@ export function SessionChat({
     }
     if (words) setText((current) => [current.trimEnd(), words].filter(Boolean).join('\n\n'))
   }
+  const { sendNow, sendControls } = useInstantSend(dork, canReply, reply, setReply, setText, sendWith)
   const queueing = useQueueControls(dork, canReply, sendWith, restoreQueued)
-  const current = dork.state === 'working' ? currentStep(view.blocks) : {}
+  const current = state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
   const { blocks, problem } = splitProblem(view.blocks, dork.state)
@@ -545,19 +601,21 @@ export function SessionChat({
                 <ShownPreviews.Provider value={previews}>
                   <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
                     <OpenSession.Provider value={onOpenSession}>
-                      <ChatMessages
-                        look={look}
-                        avatar={avatar}
-                        typing={typing}
-                        blocks={shown}
-                        all={blocks}
-                        imageUrl={actions.imageUrl}
-                        agent={agent}
-                        onOpenSteps={onOpenSteps}
-                        onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
-                        onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                        {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
-                      />
+                      <SendControls.Provider value={sendControls}>
+                        <ChatMessages
+                          look={look}
+                          avatar={avatar}
+                          typing={typing}
+                          blocks={shown}
+                          all={blocks}
+                          imageUrl={localImageUrl(actions.imageUrl)}
+                          agent={agent}
+                          onOpenSteps={onOpenSteps}
+                          onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
+                          onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                          {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
+                        />
+                      </SendControls.Provider>
                     </OpenSession.Provider>
                   </PauseAnswerFollow.Provider>
                 </ShownPreviews.Provider>
@@ -567,7 +625,7 @@ export function SessionChat({
                 avatar={avatar}
                 // A worker's line names its agent ("Claude is working"): it is not a dork.
                 name={agent}
-                state={dork.state}
+                state={state}
                 live={live}
                 outcome={view.lastOutcome}
                 attention={attention.waiting}
@@ -597,7 +655,7 @@ export function SessionChat({
           reply={reply}
           onClearReply={() => setReply(undefined)}
           queued={queueing.queued}
-          onSend={sendWith(send)}
+          onSend={async (images) => (await sendNow(images)) ?? true}
           onQueue={queueing.onQueue}
           onStop={onStop}
         />
@@ -626,7 +684,8 @@ export function SessionChat({
             reply={reply}
             onClearReply={() => setReply(undefined)}
             // The optimistic row shows a sent message at once; a queued one shows up in the queue above the text.
-            onSubmit={sendWith(send)}
+            onSubmit={sendNow}
+            sendsWhileUploading
             onQueue={queueing.onQueue}
             queued={queueing.queued}
             onStop={onStop}

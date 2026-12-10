@@ -266,7 +266,8 @@ function entries(blocks: Block[]): Entry[] {
 function entryKeys(list: Entry[], known: Map<string, string>): string[] {
   const used = new Set<string>()
   return list.map((entry) => {
-    if (entry.kind !== 'agent') return entry.block.id
+    // A message sent from here keeps its optimistic row's key once the transcript's own replaces it: the bubble is not drawn again.
+    if (entry.kind !== 'agent') return entry.block.kind === 'user' ? (entry.block.key ?? entry.block.id) : entry.block.id
     const kept = entry.blocks.map((b) => known.get(b.id)).find((k) => k !== undefined && !used.has(k))
     const key = kept ?? entry.id
     used.add(key)
@@ -1284,7 +1285,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
     // otherwise clip. Not a scroll anchor: an anchored message is pinned to the top of the view when sent, and the thread
     // should stay at the bottom with the latest content instead.
     <MessageScrollerItem messageId={block.id} className={ownRow(look, run)}>
-      <Message align="end">
+      <Message align="end" className={SEND_LOOK[block.send ?? 'sent']}>
         <MessageContent className="items-end">
           {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
           {own.length > 0 && (
@@ -1295,7 +1296,8 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
             </div>
           )}
           {text && (
-            <HoverActions className="flex w-fit max-w-[80%] flex-col items-end self-end" text={text} sentAt={block.at ? new Date(block.at) : undefined}>
+            <HoverActions className="relative flex w-fit max-w-[80%] flex-col items-end self-end" text={text} sentAt={block.at ? new Date(block.at) : undefined}>
+              <Sending send={block.send} />
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
                 {/* Transcript: the composer's grey in light, white in dark (see packages/ui/README.md). Messages: the dork's colour with light text. */}
@@ -1305,11 +1307,66 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
               </Bubble>
             </HoverActions>
           )}
+          <NotSent id={block.id} send={block.send} />
         </MessageContent>
       </Message>
     </MessageScrollerItem>
   )
 })
+
+/** Retry and Delete for a message this client could not send (SessionChat gives them; EventsFeed keeps the message). */
+export const SendControls = createContext<{ retry: (id: string) => void; discard: (id: string) => void } | undefined>(undefined)
+
+/** Shown only once a send takes this long: a fast one never flashes "Sending". */
+const SLOW_SEND_MS = 1000
+
+/** A message's look by how its sending goes: a refused one fades. */
+const SEND_LOOK = { sent: undefined, sending: undefined, failed: 'opacity-60' } as const
+type SendStatus = Extract<Block, { kind: 'user' }>['send']
+
+/** Beside a message on its way, once it is slow: left of the bubble's last line, so it never moves the thread. */
+function Sending({ send }: { send: SendStatus }) {
+  return send === 'sending' ? <SlowSending /> : null
+}
+
+function SlowSending() {
+  const [slow, setSlow] = useState(false)
+  useLayoutEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <span
+      data-send-state="sending"
+      aria-live="polite"
+      className={`pointer-events-none absolute right-full bottom-2 mr-2 text-xs whitespace-nowrap text-muted-foreground transition-opacity duration-200 select-none ${slow ? 'opacity-100' : 'opacity-0'}`}
+    >
+      Sending…
+    </span>
+  )
+}
+
+/** Under a message the server refused or never got: Not Sent, with Retry (the same message, sent once) and Delete. */
+function NotSent({ id, send }: { id: string; send: SendStatus }) {
+  const controls = useContext(SendControls)
+  if (send !== 'failed') return null
+  return (
+    <p data-send-state="failed" role="alert" className="flex items-center gap-2 text-xs text-muted-foreground select-none">
+      <CircleAlertIcon aria-hidden className="size-3.5 text-destructive" />
+      Not Sent
+      {controls && (
+        <>
+          <button type="button" className="font-medium text-foreground hover:underline" onClick={() => controls.retry(id)}>
+            Retry
+          </button>
+          <button type="button" className="font-medium text-foreground hover:underline" onClick={() => controls.discard(id)}>
+            Delete
+          </button>
+        </>
+      )}
+    </p>
+  )
+}
 
 /** Another dork's note to this chat (docs/crew.md), as a message from it. */
 const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {

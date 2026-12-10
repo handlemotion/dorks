@@ -29,6 +29,8 @@ export type Block =
       at?: number;
       /** Sent by a coordinator dork (docs/crew.md). */ from?: { id: string; title: string };
       /** Sent by a teammate (docs/cloud.md). */ by?: { id: string; name: string };
+      /** A message this client is sending (`EventsFeed.send`): not in the transcript yet, or refused. */ send?: "sending" | "failed";
+      /** What the UI keys its row by when it differs from `id`: the optimistic row's id, kept once the transcript's own replaces it. */ key?: string;
     }
   /**
    * `final`: the server named this message the turn's final answer (`turn_complete.finalMessageId`). `at`: when it completed.

@@ -218,7 +218,8 @@ export function createApi(config: ApiConfig) {
     renameDork: (id: string, title: string) => request<object>("PATCH", dork(id), { title }),
     setDorkPeople: (id: string, people: Person[]) => request<object>("PATCH", dork(id), { people }),
     deleteDork: (id: string) => request<object>("DELETE", dork(id)),
-    sendMessage: (id: string, text: string) => request<object>("POST", `${dork(id)}/messages`, message(text)),
+    /** `cid`: the client's id for the message; a retry with the same one is sent once, and the transcript's echo carries it. */
+    sendMessage: (id: string, text: string, cid?: string) => request<object>("POST", `${dork(id)}/messages`, { ...message(text), ...(cid ? { cid } : {}) }),
     answerQuestion: (id: string, questionResponse: QuestionSubmission) => request<object>("POST", `${dork(id)}/messages`, { questionResponse }),
     /** Queues a message for when the current turn ends; sent at once (`queued: false`) when no turn is running. */
     queueMessage: (id: string, text: string) => request<{ queued: boolean }>("POST", `${dork(id)}/queue`, message(text)),

@@ -250,7 +250,14 @@ export function useComments(dorkId: string): CommentView[] | undefined {
 export function useDorkEvents(dorkId: string) {
   const feed = useDorksClient().events(dorkId);
   const state = useStore(feed);
-  return { ...state, loadMore: () => feed.loadMore(), send: (text: string) => feed.send(text), answerQuestion: feed.answerQuestion.bind(feed) };
+  return {
+    ...state,
+    loadMore: () => feed.loadMore(),
+    send: (text: string, opts?: { prepare?: () => Promise<string> }) => feed.send(text, opts),
+    retry: (id: string) => feed.retry(id),
+    discard: (id: string) => feed.discard(id),
+    answerQuestion: feed.answerQuestion.bind(feed),
+  };
 }
 
 export const errorMessage = (e: unknown) => toAppError(e).message;

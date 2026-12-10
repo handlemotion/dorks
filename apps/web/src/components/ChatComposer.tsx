@@ -123,8 +123,11 @@ function modelName(choices: AgentModelChoice[], id: string | undefined): string 
 
 /** An attached image: shown at once from a local object URL while it uploads; `imageId` is the server's once it has. */
 type Pending = { key: string; name: string; preview: string; state: 'uploading' | 'done' | 'error'; imageId?: string }
-/** What a sent message names: the server ids of its attached images. */
-export type AttachedImage = { id: string; name: string }
+/**
+ * What a sent message names: the server ids of its attached images. From a composer that `sendsWhileUploading`, an image still on its
+ * way has a stand-in `id` and `ready`, which resolves its server id; `preview` is its local copy.
+ */
+export type AttachedImage = { id: string; name: string; preview?: string; ready?: Promise<string> }
 /** The markdown that puts attached images in a message; the chat shows them as thumbnails and the agent gets them as images. */
 export const withImages = (text: string, images: AttachedImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, ' ')}](dorks-image:${i.id})`)].filter(Boolean).join('\n\n')
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
@@ -136,6 +139,8 @@ const MAX_IMAGE = 8 * 1024 * 1024
  * in its own draft. In memory only: a reload drops them (their previews are local object URLs).
  */
 const attachmentDrafts = new Map<string, Pending[]>()
+/** Each attached image's upload, by its key, while it may still be sent. */
+const uploads = new Map<string, Promise<string>>()
 const draftListeners = new Set<() => void>()
 const NO_FILES: Pending[] = []
 const subscribeDrafts = (listener: () => void) => {
@@ -185,7 +190,9 @@ function useAttachments(upload: ((file: File) => Promise<string>) | undefined, d
     for (const file of images.filter((f) => f.size <= MAX_IMAGE)) {
       const key = crypto.randomUUID()
       setFiles((current) => [...current, { key, name: file.name || 'Pasted image', preview: URL.createObjectURL(file), state: 'uploading' }])
-      upload(file).then(
+      const uploading = upload(file)
+      uploads.set(key, uploading)
+      uploading.then(
         (imageId) => setFiles((current) => current.map((f) => (f.key === key ? { ...f, state: 'done', imageId } : f))),
         () => {
           toast.error('Could not upload the image')
@@ -201,14 +208,26 @@ function useAttachments(upload: ((file: File) => Promise<string>) | undefined, d
         return f.key !== key
       }),
     )
-  /** Only what was sent goes: an image attached while it was sending stays for the next message. */
-  const clearSent = (sent: Pending[]) => {
+  /** Only what was sent goes: an image attached while it was sending stays for the next message. `kept`: the thread shows their local copies. */
+  const clearSent = (sent: Pending[], kept = false) => {
     setFiles((current) => current.filter((f) => !sent.includes(f)))
-    sent.forEach((f) => URL.revokeObjectURL(f.preview))
+    sent.forEach((f) => {
+      uploads.delete(f.key)
+      if (!kept) URL.revokeObjectURL(f.preview)
+    })
   }
+  /** What a composer that sends while images upload attaches: every image but a failed one, those still uploading with their upload. */
+  const eager = (): AttachedImage[] =>
+    files.flatMap((f) =>
+      f.state === 'done' && f.imageId
+        ? [{ id: f.imageId, name: f.name, preview: f.preview }]
+        : f.state === 'uploading' && uploads.has(f.key)
+          ? [{ id: f.key.replaceAll('-', ''), name: f.name, preview: f.preview, ready: uploads.get(f.key) }]
+          : [],
+    )
   const ready = files.filter((f) => f.state === 'done' && f.imageId)
   const uploading = files.some((f) => f.state === 'uploading')
-  return { files, attach, remove, clearSent, ready, uploading }
+  return { files, attach, remove, clearSent, ready, uploading, eager }
 }
 
 /**
@@ -954,6 +973,7 @@ export function Composer({
   mentions,
   bare,
   tight,
+  sendsWhileUploading,
 }: {
   /**
    * A dork's chat: one row, attach, the text and the main button, with no bar of agent, model or repository (a dork picks its own).
@@ -967,6 +987,8 @@ export function Composer({
   setText: (text: string) => void
   /** Resolves once sent; the attachments are cleared then, and kept if it throws or resolves `false`. */
   onSubmit: (images: AttachedImage[]) => void | Promise<unknown>
+  /** `onSubmit` takes images still uploading (with `ready`), so a message never waits on its attachments here. */
+  sendsWhileUploading?: boolean
   pending: boolean
   disabled?: boolean
   repo?: string
@@ -1031,24 +1053,25 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const phone = usePhoneThread()
-  const { files, attach, remove, clearSent, ready, uploading } = useAttachments(upload, draftKey)
+  const { files, attach, remove, clearSent, ready, uploading, eager } = useAttachments(upload, draftKey)
   const menu = useComposerMenu({ text, setText, textRef, mentions })
   useComposerFocus(textRef, reply, focusKey, disabled, typeToFocus)
   const isNewSession = environment !== undefined
   const locked = !!(pending || disabled)
   const canAttach = !!upload && !locked
   const dragging = useFileDrop(attach, canAttach, formRef)
-  const hasContent = hasMessage(text, ready.length, reply)
+  const attached = sendsWhileUploading ? eager() : ready.map((f) => ({ id: f.imageId!, name: f.name }))
+  const hasContent = hasMessage(text, attached.length, reply)
   const { needsRepo, hint, hasEnvironment } = modeOf(mode, placeholder, environment)
-  const canSend = canSubmitDraft(hasContent, uploading, locked, hasEnvironment)
+  const canSend = canSubmitDraft(hasContent, uploading && !sendsWhileUploading, locked, hasEnvironment)
   const submit = async (handler = onSubmit) => {
     const sent = files
     try {
-      if ((await handler(ready.map((f) => ({ id: f.imageId!, name: f.name })))) === false) return
+      if ((await handler(attached)) === false) return
     } catch {
       return
     }
-    clearSent(sent)
+    clearSent(sent, sendsWhileUploading)
   }
   // The box is one row: attach, the text and the main button. Where it runs, the model and usage sit in a bar under it.
   // The text and attached images align 44px in, past the attach button.
