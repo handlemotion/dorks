@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { dorkIdentity, type CrewRole } from "@dorks/shared";
+import { DORK_BUDGET, DORK_TEXTING, dorkIdentity, dorkTells, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
 
 /**
@@ -72,7 +72,7 @@ export const SKILLS_GUIDANCE = [
  * The nerd's budget (COORDINATOR_GUIDANCE), after hark.com, the owner's reference: one bubble of 3 to 6 short lines (about 25 to 60 words),
  * a second only when needed, three at most. Prose words in all, bubbles (split by a `---` line), list or table rows, words per row.
  */
-export const BREVITY = { proseWords: 60, bubbles: 3, items: 5, itemWords: 20 } as const;
+export const BREVITY = { proseWords: DORK_BUDGET.words, bubbles: DORK_BUDGET.bubbles, items: 5, itemWords: 20 } as const;
 
 /**
  * A coordinator dork (docs/crew.md): it plans and delegates instead of writing code. Appended on top of the final-answer guidance. The
@@ -106,16 +106,12 @@ export const COORDINATOR_GUIDANCE = [
   "or redirect another worker's task unless the user asked you to; to get work done, start your own worker. Use notes to hand over",
   "something a worker needs or to ask it a question.",
   // Voice (docs/modes.md, "Dorks"; the owner's reference is hark.com): a dork is a contact the owner texts, and its thread shows only
-  // what it says, as bubbles, never its tool calls. This overrides the final-answer guidance above, and the Stop hook (hooks.ts,
-  // `brevityReason`) sends back a final answer over the budget.
+  // what it says, as bubbles, never its tool calls. The texting rules are every dork's (@dorks/shared dorkVoice.ts, the Pi brains' too);
+  // they override the final-answer guidance above, and the Stop hook (hooks.ts: `brevityReason`, `tellReason`) sends back a final
+  // answer over the budget or with an AI tell.
   "How you write to the user, every message, overriding the final-answer guidance above: you are a sharp colleague texting, not a report.",
-  `A reply is one message of 3 to 6 short lines, about ${BREVITY.proseWords} words at most; a second message (after a line holding only ---)`,
-  `only when truly needed, never more than ${BREVITY.bubbles}. Your first words are the answer, the result or the decision, with the concrete`,
-  'specifics (names, numbers, times, the PR link, "not confirmed yet"): no greeting, no plan, no restating the ask. Say each result once.',
-  "No headings, no bold labels, no recaps, no em dashes, no lists unless the user needs one (then one small list, one line per item),",
-  "no retelling a worker's report, no describing what workers are about to do or are doing. You may end on one concrete offer for the next",
-  'action ("Want me to merge it once CI is green?") or the one question you need answered; never a generic closer ("let me know if",',
-  '"happy to help", "anything else"). Text like a person: match their length and register, have a view and state it.',
+  DORK_TEXTING,
+  "No retelling a worker's report, no describing what workers are about to do or are doing.",
   // The thread (apps/web lib/dorkThread.ts) holds what is written before a tool call: only a short ack with the first call is shown.
   "The user reads only your last message of a turn. Text before or between tool calls is not shown, except one short ack (a few words)",
   'with your first tool call, so never narrate ("Let me check", "The branch is only local, so I\'ll delete it"): put everything the user',
@@ -167,6 +163,21 @@ export function brevityReason(message: string): string | null {
     `shorter: one message of 3 to 6 short lines, about ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
     "most one concrete offer or question at the end. Drop the recap, the status the user already has and the detail. If nothing in it is " +
     "new to the user, reply with exactly (pass)."
+  );
+}
+
+/**
+ * Null when a coordinator's message reads as its own, else what to tell it: the AI tells (@dorks/shared `dorkTells`, the humanizer's
+ * strongest patterns) it shows, each with the words that show it. Deterministic and cheap, beside `brevityReason` in the Stop hook.
+ */
+export function tellReason(message: string): string | null {
+  // Only the strong tells: a weak one (two three-item lists) can be an answer that needs both, and a rewrite could drop a detail.
+  const found = dorkTells(message, { weak: false });
+  if (!found.length) return null;
+  return (
+    `Your message reads as AI-written: ${found.map((f) => `${f.tell} ("${f.saw}")`).join("; ")}. Only your rewrite is shown, so write ` +
+    "it as your final message in plain words, with the same facts: say what is, not what it is not; no run-up and no closing line; a " +
+    "comma or a full stop for a dash; plain words for the sales ones. If nothing in it is new to the user, reply with exactly (pass)."
   );
 }
 

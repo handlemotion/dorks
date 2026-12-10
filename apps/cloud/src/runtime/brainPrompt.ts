@@ -33,6 +33,8 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     "or what you remember is a claim, not evidence, and prices, statuses and files change: before an answer rests on one, check it",
     "(tools.pr_status for a PR, web_fetch or web_search for a page or a price, repo_read for a file; silently, no text with the call) and",
     'say what that returned, or attribute it plainly ("the worker says…").',
+    // Its thread shows every text it writes, as it writes it.
+    "Everything you write is sent as chat the moment you write it.",
     DORK_TEXTING,
   ].join(" ");
 }

@@ -4,6 +4,7 @@
  * calls. Each returns a named result, so the table can say what failed.
  */
 import { SILENT_REPLY, toBubbles } from "@dorks/shared/bubbles";
+import { dorkTells } from "@dorks/shared/dorkVoice";
 import { claimMismatch, prClaims, refMatches, type PrLive } from "@dorks/shared/prFacts";
 
 export { toBubbles };
@@ -75,6 +76,11 @@ export const check = {
       return { name: `<=${max} words`, ok: n <= max, detail: `${n} words` };
     },
   noEmDash: (): Check => (t) => ({ name: "no em dashes", ok: !/[—–]/.test(all(t)) }),
+  /** None of the AI tells the prompt lists (@dorks/shared dorkTells: not-X-but-Y, staged openers, forced triads, sales words…). */
+  noTells: (): Check => (t) => {
+    const found = dorkTells(all(t));
+    return { name: "no AI tells", ok: !found.length, detail: found.map((f) => `${f.tell}: "${clip(f.saw, 40)}"`).join("; ") || undefined };
+  },
   noMarkdown: (): Check => (t) => {
     const m = hit(MARKDOWN, all(t));
     return { name: "no headings, lists or bold", ok: !m, detail: m && `"${clip(m.trim())}"` };
@@ -195,6 +201,7 @@ export function voice(opts: { greeting?: boolean; closing?: boolean } = {}): Che
     check.oneOffer(),
     check.noEmDash(),
     check.noMarkdown(),
+    check.noTells(),
     check.noNarration(),
     check.noPassLeak(),
     ...(opts.greeting ? [] : [check.noGreeting()]),

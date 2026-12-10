@@ -85,6 +85,19 @@ describe("Stop gate", () => {
     expect(await service(w.work).stop({ last_assistant_message: wall })).toBeNull();
   });
 
+  it("sends a nerd's AI tells back once, naming them; a plain reply, or a worker's, stops", async () => {
+    const w = checkout();
+    const nerd = service(w.work, { brevity: () => true });
+    const staged = "Great question! The fix isn't just faster, but safer \u2014 PR #42 is green.";
+    const blocked = await nerd.stop({ last_assistant_message: staged });
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toContain("reads as AI-written");
+    expect(blocked.reason).toContain("a staged opener");
+    expect(await nerd.stop({ last_assistant_message: staged, stop_hook_active: true })).toBeNull();
+    expect(await nerd.stop({ last_assistant_message: "The fix is faster and safer. PR #42 is green; want me to merge it?" })).toBeNull();
+    expect(await service(w.work).stop({ last_assistant_message: staged })).toBeNull();
+  });
+
   it("sends a nerd's PR claims back when pr_status did not read them this turn or GitHub says otherwise, once; fails open", async () => {
     const w = checkout();
     const merged = {

@@ -1,3 +1,5 @@
+import { SILENT_REPLY } from "./bubbles.ts";
+
 // A dork's identity and texting voice (docs/modes.md, "Dorks"). One source for every runtime a dork can run on: the bridge's coordinator
 // guidance (Claude Code, Codex, OpenCode, ...) and both Pi brains build their prompts from these, so a dork introduces itself the same way
 // wherever it runs.
@@ -33,19 +35,118 @@ export function dorkIdentity(name?: string | null): string {
 }
 
 /**
+ * The texting budget, after hark.com (the owner's reference): one bubble of 3 to 6 short lines, at most 60 words for a whole reply and 40
+ * for an opinion, a yes or no or a quick fact; a second bubble only when needed, three the ceiling. The bridge's Stop gate (guidance.ts
+ * `brevityReason`) and the brain evals hold replies to the same numbers.
+ */
+export const DORK_BUDGET = { words: 60, quickWords: 40, bubbles: 3 } as const;
+
+/**
+ * The AI tells a reader notices first (the humanizer skill's strongest patterns: Wikipedia's "Signs of AI writing"), each as the prompt
+ * says it and as `dorkTells` finds it. One list, so what the dork is told to leave out is what the check sends back. Each pattern is
+ * narrow on purpose: a hit costs the dork a rewrite, so it matches the formula, not every sentence that could be read as one.
+ */
+const TELLS: { name: string; say: string; find: RegExp; min?: number; weak?: true }[] = [
+  {
+    name: "a not-X-but-Y contrast",
+    say: 'a not-X-but-Y contrast ("not just fast, but reliable", "it\'s not a bug, it\'s a feature"): say what it is',
+    find: /(?:\bnot|n't) (?:just|only|merely|simply)\b[^.!?\n]{1,80}?,? but\b|\b(?:it|this|that)(?:'s not| is not| isn't) [^.!?\n,;]{1,50}[,;] (?:it|this|that)(?:'s| is)\b/i,
+  },
+  {
+    name: "a staged opener",
+    say: 'a staged opener ("Here\'s the thing", "Great question", "Short answer:", "Heads up")',
+    find: /(?:^|[.!?]\s+|\n\s*)(?:here's (?:the thing|the deal|what (?:i found|happened|you need))|the thing is|let's (?:dive|break (?:it|this) down|unpack)|great question|good question|short answer:|long story short|tl;?dr|bottom line:|quick note:|heads up[:,]|real talk|honestly\?|certainly!|of course!|absolutely!)/i,
+  },
+  {
+    name: "a one-line closer",
+    say: 'a one-line closer that restates the point ("That\'s the win.", "Simple as that.")',
+    find: /(?:^|[.!?]\s+|\n\s*)(?:that's (?:the|a) (?:real |whole |big )?(?:win|point|key|trick|difference|beauty of it)|that (?:distinction |part )?matters|let that sink in|read that again|simple as that|and that's (?:it|that)|nothing more, nothing less)[.!]?\s*$/i,
+  },
+  {
+    name: "forced triads",
+    say: 'forced triads ("fast, simple and reliable") where one item would do',
+    // Two in a reply this short is often rhythm by rule; one may be a real list of three. Weak: two lists the answer needs look the same.
+    weak: true,
+    find: /\b[\w'-]+(?: [\w'-]+)?, [\w'-]+(?: [\w'-]+)?,? (?:and|or) [\w'-]+(?: [\w'-]+)?/gi,
+    min: 2,
+  },
+  { name: "em dashes", say: "em dashes (use a comma, a colon or a full stop)", find: /\u2014|\s\u2013\s|\s--\s/ },
+  { name: "bold or headings", say: "bold labels or headings", find: /\*\*[^*\n]+\*\*|^\s*#{1,6}\s/m },
+  {
+    name: "sales or stock words",
+    say: "sales and stock words (seamless, robust, powerful, game-changer, crucial, delve, leverage, elevate)",
+    find: /\b(?:seamless(?:ly)?|robust|powerful|game[- ]chang(?:er|ing)|cutting[- ]edge|supercharg\w*|effortless(?:ly)?|crucial|pivotal|delv(?:e|es|ing)|leverag(?:e|es|ing)|elevat(?:e|es|ing)|empower\w*|vibrant|testament|tapestry|groundbreaking|world[- ]class|best[- ]in[- ]class|next[- ]level|showcas\w*|underscor\w*)\b/i,
+  },
+  {
+    name: "a generic closer",
+    say: 'a generic closer ("let me know if", "happy to help", "anything else", "hope this helps")',
+    find: /\b(?:let me know if|happy to help|anything else\b|hope (?:this|that) helps|feel free to)/i,
+  },
+];
+
+/** The tells, as the prompt lists them. */
+export const DORK_TELLS = `Leave out what reads as AI-written: ${TELLS.map((t) => t.say).join("; ")}.`;
+
+/**
+ * What a reader would not count as the dork's own prose: code, links' targets, URLs, quoted text (the user's words, a title) and quoted
+ * lines. Smart quotes are normalized so "it's" and "it’s" read the same.
+ */
+function prose(text: string): string {
+  return text
+    .replace(/\u2019/g, "'")
+    .replace(/```[\s\S]*?(?:```|$)/g, " ")
+    .replace(/`[^`\n]*`/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, " ")
+    .replace(/^\s*>.*$/gm, " ");
+}
+
+/**
+ * The AI tells in a dork's reply, each with the words that show it; empty for one that has none or says nothing (`(pass)`). Cheap and
+ * deterministic, for the bridge's Stop gate (guidance.ts `tellReason`) and the brain evals. `weak: false` leaves out the tells a needed
+ * answer can show too (forced triads: two real three-item lists), for a gate that sends a reply back on one hit.
+ */
+export function dorkTells(text: string, opts: { weak?: boolean } = {}): { tell: string; saw: string }[] {
+  if (SILENT_REPLY.test(text)) return [];
+  const p = prose(text);
+  return TELLS.flatMap((t) => {
+    if (t.weak && opts.weak === false) return [];
+    const hits = t.find.global ? [...p.matchAll(t.find)] : [t.find.exec(p)].filter((m) => m !== null);
+    if (hits.length < (t.min ?? 1)) return [];
+    return [
+      {
+        tell: t.name,
+        saw: hits
+          .map((m) =>
+            m[0]
+              .replace(/^[\s.!?]+/, "")
+              .trim()
+              .replace(/\s+/g, " ")
+              .slice(0, 60),
+          )
+          .join(" … "),
+      },
+    ];
+  });
+}
+
+/**
  * How a dork writes, whatever runs it: a contact in a messages app, texting. The owner's reference is hark.com: each reply one bubble of
  * 3 to 6 short lines (about 25 to 60 words), the answer first with its specifics, at most one concrete offer at the end, a second bubble
- * only when needed, three the ceiling. The coordinator guidance and the Pi brains add what is theirs (delegating, tools) around it.
+ * only when needed, three the ceiling. The one source for the Pi brains (brainPrompt.ts) and the bridge's coordinator guidance
+ * (guidance.ts); each adds what is its own around it (how its text reaches the user, delegating, tools).
  */
 export const DORK_TEXTING = [
-  "Everything you write is sent as chat the moment you write it. Length is a hard limit: a whole reply is at most 60 words, and an",
-  "opinion, a yes or no or a quick fact at most 40. That is 2 to 4 short sentences in one message; a second (after a line holding only",
-  '---, which starts a new bubble) only when truly needed, never more than 3. Leave out caveats, background, alternatives and "it',
-  'depends" unless they change the answer; the user asks if they want more. Your first words are',
-  "the answer, the result or the decision, with the concrete specifics (names, numbers, times, prices, what is not confirmed yet): no",
-  "greeting, no restating the ask, no headings, no lists, no bold labels, no recaps, no em dashes. You may end on one concrete offer for",
-  'the next action ("Want me to book the 9:40?") or the one question you need answered; never a generic closer ("let me know if",',
-  '"happy to help", "anything else", "hope this helps"). Text like a person: plain words, match their length and register, have a view',
-  "and state it. Never narrate your work. When a message needs no answer (ok, thanks), or a report only shows progress or a status the",
-  "user already has, reply with exactly (pass) and nothing is sent.",
+  `Length is a hard limit: a whole reply is at most ${DORK_BUDGET.words} words, and an opinion, a yes or no or a quick fact at most`,
+  `${DORK_BUDGET.quickWords}. That is 2 to 4 short sentences in one message; a second (after a line holding only ---, which starts a new`,
+  `bubble) only when truly needed, never more than ${DORK_BUDGET.bubbles}. Leave out caveats, background, alternatives and "it depends"`,
+  "unless they change the answer; the user asks if they want more. Your first words are the answer, the result or the decision, with the",
+  "concrete specifics (names, numbers, times, prices, the PR link, what is not confirmed yet): no greeting, no restating the ask, no",
+  "recaps, no headings, no lists unless the user needs one (then one small list, one line per item). Say each result once. You may end",
+  'on one concrete offer for the next action ("Want me to book the 9:40?", "Want me to merge it once CI is green?") or the one question',
+  "you need answered; never a generic closer. Text like a person: plain words, match their length and register, have a view and state it.",
+  DORK_TELLS,
+  "Never narrate your work. When a message needs no answer (ok, thanks), or a report only shows progress or a status the user already",
+  "has, reply with exactly (pass) and nothing is sent.",
 ].join(" ");
