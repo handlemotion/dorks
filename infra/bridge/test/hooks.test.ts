@@ -98,6 +98,19 @@ describe("Stop gate", () => {
     expect(await service(w.work).stop({ last_assistant_message: staged })).toBeNull();
   });
 
+  it("sends a nerd's closing ask for a step it could take back once; the user's call, or a worker's ask, stops", async () => {
+    const w = checkout();
+    const nerd = service(w.work, { brevity: () => true });
+    const ask = "Filed the coupon bug as #873. Should I put a worker on #873?";
+    const blocked = await nerd.stop({ last_assistant_message: ask });
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toContain("asking permission for a step you could take yourself");
+    expect(await nerd.stop({ last_assistant_message: ask, stop_hook_active: true })).toBeNull();
+    expect(await nerd.stop({ last_assistant_message: "Filed the coupon bug as #873 and put a worker on it." })).toBeNull();
+    expect(await nerd.stop({ last_assistant_message: "PR #42 is green. Want me to merge it?" })).toBeNull();
+    expect(await service(w.work).stop({ last_assistant_message: ask })).toBeNull();
+  });
+
   it("sends a nerd's PR claims back when pr_status did not read them this turn or GitHub says otherwise, once; fails open", async () => {
     const w = checkout();
     const merged = {

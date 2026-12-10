@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DORK_IMAGES, DORK_TEXTING } from "@dorks/shared";
+import { DORK_ACT, DORK_IMAGES, DORK_TEXTING } from "@dorks/shared";
 import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason, WORKER_GUIDANCE } from "../src/guidance";
 
 describe("standingGuidance: a dork's identity", () => {
@@ -66,9 +66,11 @@ describe("COORDINATOR_GUIDANCE: what makes a thread long", () => {
     expect(COORDINATOR_GUIDANCE).toContain(`at most ${BREVITY.proseWords} words`);
     expect(COORDINATOR_GUIDANCE).toContain(`never more than ${BREVITY.bubbles}`);
   });
-  it("allows one concrete offer, not a generic closer", () => {
-    expect(COORDINATOR_GUIDANCE).toContain("Want me to merge it once CI is green?");
-    expect(COORDINATOR_GUIDANCE).toMatch(/never a generic closer/);
+  it("does not invite an offer: it acts on the obvious step and asks only for the user's call", () => {
+    expect(COORDINATOR_GUIDANCE).not.toMatch(/concrete offer|To offer a next step|Prepare work before asking/);
+    expect(COORDINATOR_GUIDANCE).toMatch(/never on an offer for a step you could take yourself, never a generic closer/);
+    expect(COORDINATOR_GUIDANCE).toMatch(/a bug you found or filed gets a worker/);
+    expect(COORDINATOR_GUIDANCE).toMatch(/Never a card or a question for a step you can just take/);
   });
   it("passes on unchanged status, also after a message is sent back", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/a status that has not changed[^.]*\): reply with exactly \(pass\)/);
@@ -116,5 +118,23 @@ describe("images: a worker shows its result, its coordinator forwards it", () =>
     expect(COORDINATOR_GUIDANCE).toContain(DORK_IMAGES);
     expect(DORK_IMAGES).toContain("dorks-image:<id>");
     expect(DORK_IMAGES).toMatch(/forward the line exactly as written, as its own message/);
+  });
+});
+
+describe("standingGuidance: when to act and when to ask", () => {
+  it("gives every role the autonomy rule, before its role's guidance", () => {
+    for (const role of ["coordinator", "worker", "peer", null] as const) {
+      const all = standingGuidance(role, false, false, "Andy").join("\n");
+      expect(all).toContain(DORK_ACT);
+      expect(all).not.toMatch(/meaningful decision/);
+    }
+    const nerd = standingGuidance("coordinator", false, false, "Andy").join("\n");
+    expect(nerd.indexOf(DORK_ACT)).toBeLessThan(nerd.indexOf("when to ask, above"));
+  });
+  it("lets a worker make the obvious fix inside its task and report the rest", () => {
+    expect(WORKER_GUIDANCE).toMatch(/make the obvious fix[^.]*instead of asking about it/);
+  });
+  it("lets a worker merge only on the user's word, standing instructions included", () => {
+    expect(COORDINATOR_GUIDANCE).toMatch(/never merge PRs unless the user asked, in the chat or in your standing instructions/);
   });
 });

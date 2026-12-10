@@ -7,7 +7,7 @@ import { shellQuote } from "./credentials";
 import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
 import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
-import { brevityReason, tellReason } from "./guidance";
+import { askReason, brevityReason, tellReason } from "./guidance";
 import { groundingCheck, type TurnItem } from "./grounding";
 import { prFactsReason, type PrFactsDeps } from "./pr-facts";
 import { errTag, type Log } from "./redact";
@@ -302,10 +302,12 @@ export class HookService {
     const texting = this.d.brevity?.() ?? false;
     const tooLong = texting ? brevityReason(message) : null;
     const tells = texting ? tellReason(message) : null;
+    // A closing "Want me to…?" about a step it could take itself (@dorks/shared askReason): the owner wants it done, not offered.
+    const asks = texting ? askReason(message) : null;
     const [wrong, unsupported] = await Promise.all([this.prFacts(message), this.grounding(message)]);
     return {
-      kinds: [...(wrong ? ["pr-facts"] : []), ...(unsupported ? ["grounding"] : []), ...(tooLong ? ["brevity"] : []), ...(tells ? ["tells"] : [])],
-      text: [wrong, unsupported, tooLong, tells].filter(Boolean).join("\n\n") || null,
+      kinds: [...(wrong ? ["pr-facts"] : []), ...(unsupported ? ["grounding"] : []), ...(tooLong ? ["brevity"] : []), ...(tells ? ["tells"] : []), ...(asks ? ["asks"] : [])],
+      text: [wrong, unsupported, tooLong, tells, asks].filter(Boolean).join("\n\n") || null,
     };
   }
 

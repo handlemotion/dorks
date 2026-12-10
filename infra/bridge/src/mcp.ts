@@ -116,7 +116,8 @@ const TOOLS: Tool[] = [
     name: "ask_user",
     title: "Ask the user a question",
     description:
-      "Show a question card in this chat when a meaningful decision, missing information, or uncertainty calls for the user's input. " +
+      "Show a question card in this chat when a decision is truly the user's (spending money, something destructive or irreversible, an outward-facing action they have not authorized, a genuinely open product choice) or only they have the missing information. " +
+      "Never ask about an obvious, low-risk, reversible next step (fixing a bug you found, a failing test, retrying): take it and report it. Prepare the work first so one answer settles it. " +
       "Group related multiple-choice questions in one call. Give concise choices with optional descriptions. Ask open-ended questions in a normal chat message. " +
       "Set multiSelect on a question when the user can choose several independent options. The card stays open until the user answers or skips it on the card. Ask for credentials only through the dedicated secure-input tool.",
     inputSchema: {
@@ -135,7 +136,8 @@ const TOOLS: Tool[] = [
     name: "card_show",
     title: "Show a card",
     description:
-      "Show a card in your thread: a title, one or two sentences and one to three buttons, for an offer of a next step or a choice with fixed answers. " +
+      "Show a card in your thread: a title, one or two sentences and one to three buttons, for a choice with fixed answers that is the user's call (send this draft, buy this, pick one of two designs). " +
+      "Not for offering a step you can take yourself: take it and say so. " +
       "Tapping a button sends its `reply` to you as the user's next message, word for word; a link button opens its `url` instead. " +
       "The card shows the words, so do not repeat them in a message. Ask open questions, and anything with more than three answers, in plain text.",
     inputSchema: {

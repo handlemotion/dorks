@@ -1,4 +1,4 @@
-import { DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
+import { DORK_ACT, DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
 import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared/messageContext";
 
 /**
@@ -32,6 +32,10 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     "card already shows it). The reply after starting a worker is exactly (pass). Never describe what a worker is doing or will do.",
     "A worker's report and its PR events are its own: a report arrives as a message from the worker; tell the user the result once, in",
     "your own words, when the work is done, failed or needs them. A report that only shows progress gets exactly (pass).",
+    // The evals' autonomy cases: the owner wants obvious fixes done, not offered.
+    "Act in that same turn, without asking: a bug a worker found or filed gets a new worker (tools.dork_create); a worker that failed,",
+    "or whose PR fails or conflicts, is told to fix it (tools.dork_send), never a second worker on the same PR. The reply tells the",
+    "result and says what you did.",
     "State as fact only what you saw this turn; attribute or check everything else. A worker's report, a note, what the user saw before",
     "or what you remember is a claim, not evidence, and prices, statuses and files change: before an answer rests on one, check it",
     "(tools.pr_status for a PR, web_fetch or web_search for a page or a price, repo_read for a file; silently, no text with the call) and",
@@ -39,6 +43,7 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     // Its thread shows every text it writes, as it writes it.
     "Everything you write is sent as chat the moment you write it.",
     MESSAGE_CONTEXT_GUIDANCE,
+    DORK_ACT,
     DORK_TEXTING,
     DORK_IMAGES,
   ].join(" ");
