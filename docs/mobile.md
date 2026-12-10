@@ -108,19 +108,22 @@ masks itself: with the web dev server running, screenshot `/#/dev/app-icon-expor
 and `icon-dark.png` (the tile is already dark), add `&gray=1` for `icon-tinted.png`, and `?canvas=512&tile=512` on a transparent
 background for `splash.png` and `splash-dark.png`.
 
-- **Navigation**: the app opens straight into the primary dork's thread, pushed over the inbox, so Back and the edge swipe lead
-  to the inbox. The inbox lists dorks only (docs/research/dork-product-model-2026.md, "UI"), as Messages lists conversations: the
-  primary pinned first, then the rest by their latest activity, each with its face, name, time (or Needs you) and last message.
-  Workers are not listed; each sits in its dork's Details. Touch and hold a dork for the system context menu (Details, Mark done); a
-  swipe either way marks it done.
-- **Chrome**: no page draws a filled bar. The inbox and a thread float glass circles at the top corners over content that scrolls
+- **Navigation**: the app is the dorks' threads, with no inbox (docs/research/dork-product-model-2026.md, "UI"). Home
+  (`app/(app)/index.tsx`) is a native paging scroll view with one page per dork, the primary first and the rest in the order they
+  were made. A swipe left or right goes to the next dork, with a light haptic; vertical scrolling stays the thread's, since UIKit locks
+  a drag to one axis. A swipe that starts puts the keyboard away. Each page is its own thread (`ThreadPage`). The current one, its
+  neighbours once it settles, and the last few visited stay loaded, so each keeps its place and its draft. Workers are not pages:
+  they open from their cards in a dork's thread and from its Details. A link to a dork (`chat/[id]`) goes back to Home on its page.
+- **Chrome**: no page draws a filled bar. Home and a worker's thread float glass circles at the top corners over content that scrolls
   under them and fades out at the edge (`FloatingBar`, `EdgeFade`). Glass is Liquid Glass on iOS 26 and the system's blur material
   before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
   button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
-  React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). The inbox has your avatar at the left (a native menu that switches
-  workspace and opens Invitations) and More (Automations for a team, Plugins, Settings) at the right, and no title. A
-  thread has Back at the left, the dork's face and name in a glass pill at the centre (it opens Details) and More (Details,
-  Mark done) at the right; a worker's thread has New tab there instead, so it stays in reach while the tab strip scrolls below.
+  React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the
+  left, with no glass. It opens a native menu: the workspace picker, Automations for a team, Plugins, Settings and Sign out. The
+  centre is the dork switcher (`DorkSwitcher`): the dorks as tabs in one glass capsule. The current one shows its face and name;
+  tapping it opens a native menu of every dork plus New dork. The others are small faces, with a dot while one has something unread.
+  Tapping a face goes to that dork. More at the right holds Details, New dork and Mark done (not for the primary). A worker's thread
+  has Back at the left, its title in a glass pill and New tab at the right, so it stays in reach while the tab strip scrolls below.
   The composer floats at the bottom: a round + (Photos) beside a one-line glass pill that holds the field and Send, with no
   model picker (the dork picks its model, or is told in the chat). The
   thread is told the bar's and the composer's heights (`insets` in the thread protocol) and keeps its first and last messages clear
