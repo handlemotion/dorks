@@ -1,5 +1,5 @@
 import { SessionImage } from './SessionImage'
-import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
@@ -13,7 +13,7 @@ import { BuildDraftCard, BuildRunCard } from './BuildCards'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import { dorkIconState } from './DorkIcon'
-import { WorkerFace } from './DorkFace'
+import { sentBubble, WorkerFace } from './DorkFace'
 import { ThreadAvatar, ThreadAvatarContext, type ThreadAvatarOf } from './ThreadAvatar'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type ReplyHandlers } from './Reply'
@@ -1208,7 +1208,7 @@ function MentionedText({ text }: { text: string }) {
 const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-10 pb-3' }
 /** A message sent right after another of yours: 4px from it, as the bubbles of a dork's run, instead of the thread's 12px. */
 const OWN_ROW_RUN = '-mt-9 pt-7 pl-(--thread-rail)'
-/** In a dork's thread yours are the maroon sent bubble with light text; in a transcript the composer's grey (`!` beats the bubble variant's background). */
+/** In a dork's thread yours are filled with a deep shade of the dork's colour (`sentBubble`), with light text; in a transcript the composer's grey (`!` beats the bubble variant's background). */
 const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run && look === 'messages' ? OWN_ROW_RUN : OWN_ROW[look])
 const OWN_BUBBLE = {
   messages: 'rounded-[12px]! px-3.5! bg-sent-bubble! text-sent-bubble-foreground!',
@@ -1224,6 +1224,9 @@ const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'mess
 const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string; run?: boolean }) {
   const { team, identityKnown, isSelf } = useTeamView()
   const look = useOwnLook()
+  const avatar = useContext(ThreadAvatarContext)
+  // A dork's own thread wears its colour; a worker's (no ball) and the transcript keep the theme's fill.
+  const tint = look === 'messages' && avatar && !avatar.worker ? ({ '--sent-bubble': sentBubble(avatar.seed) } as CSSProperties) : undefined
   const { reply: quoted, body } = parseReply(block.text)
   const text = body.replace(IMAGE, '').trim()
   const own = transcriptImages([block], NO_REFS)
@@ -1264,8 +1267,8 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
             <HoverActions className="flex w-fit max-w-[80%] flex-col items-end self-end" text={text} sentAt={block.at ? new Date(block.at) : undefined}>
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
-                {/* Transcript: the composer's grey in light, white in dark (see packages/ui/README.md). Messages: maroon with light text. */}
-                <BubbleContent className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap text-(length:--text-message)!`}>
+                {/* Transcript: the composer's grey in light, white in dark (see packages/ui/README.md). Messages: the dork's colour with light text. */}
+                <BubbleContent className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap text-(length:--text-message)!`} style={tint}>
                   <MentionedText text={text} />
                 </BubbleContent>
               </Bubble>
