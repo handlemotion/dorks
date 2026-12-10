@@ -1,5 +1,5 @@
 import type { CloudOrg, Dork } from "@dorks/client";
-import type { AgentModelChoice, ClientEvent } from "@dorks/shared";
+import type { AgentModelChoice, ClientEvent, MessageLocation } from "@dorks/shared";
 
 /** The native host and WebView use the same URL for the first page. */
 export const INITIAL_THREAD_PAGE_SIZE = 40;
@@ -83,8 +83,11 @@ export type ThreadResponse =
   | { kind: "newTab" }
   /** The native field changed: the thread's copy of the chat's draft follows it. */
   | { kind: "draft"; text: string }
-  /** Send the composer's message (or queue it behind the running turn): its text and its uploaded images. Answered by `sent`. */
-  | { kind: "send"; id: number; text: string; images: ThreadAttachment[]; queue?: boolean }
+  /**
+   * Send the composer's message (or queue it behind the running turn): its text and its uploaded images. Answered by `sent`.
+   * `location`: the phone's coarse location, only while its owner shares it (lib/location.ts); it goes with this message alone.
+   */
+  | { kind: "send"; id: number; text: string; images: ThreadAttachment[]; queue?: boolean; location?: MessageLocation }
   | { kind: "stop" }
   /** A model (and its effort) picked from the native model menu; `model` is "" for the agent's own default. */
   | { kind: "model"; model: string; effort?: string };

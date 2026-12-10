@@ -37,6 +37,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         { image: "./assets/splash.png", imageWidth: 96, resizeMode: "contain", backgroundColor: "#ffffff", dark: { image: "./assets/splash-dark.png", backgroundColor: "#0a0a0a" } },
       ],
       ["expo-image-picker", { photosPermission: "Dorks attaches the photos you pick to your messages.", cameraPermission: false }],
+      // Share Location (src/lib/location.ts): while the app is in use only, approximate by default, never in the background.
+      [
+        "expo-location",
+        {
+          locationWhenInUsePermission: "When you turn on Share Location, Dorks sends your approximate location with your messages so your dorks can answer questions about what is near you.",
+          locationAlwaysAndWhenInUsePermission: false,
+          locationAlwaysPermission: false,
+          locationFullAccuracyPermission: false,
+          motionUsagePermission: false,
+          isIosReducedAccuracyByDefault: true,
+          isIosBackgroundLocationEnabled: false,
+        },
+      ],
       "expo-updates",
     ],
     runtimeVersion: { policy: "fingerprint" },

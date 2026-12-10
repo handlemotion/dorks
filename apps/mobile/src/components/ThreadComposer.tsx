@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { Composer, type ComposerParts } from "@/components/Composer";
 import type { SessionThreadHandle } from "@/components/SessionThread";
+import { sendLocation } from "@/lib/location";
 import type { ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 
 export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" | "scroll" }>;
@@ -74,17 +75,29 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
     };
   }, [id, thread]);
 
-  /** Resolves false when the thread did not send it; it puts the text back itself, and the box keeps the images. */
-  const send = (parts: ComposerParts, queue: boolean) =>
-    new Promise<boolean>((resolve) => {
+  // Share Location (lib/location.ts): a fix taken as the chat opens, so the first message does not wait for one.
+  useEffect(() => void sendLocation(), [id]);
+
+  /**
+   * Resolves false when the thread did not send it; it puts the text back itself, and the box keeps the images. While the owner shares
+   * their location, the message carries it (coarse; undefined otherwise or when no fix came in time).
+   */
+  const send = async (parts: ComposerParts, queue: boolean) => {
+    if (!live.current.connected) {
+      setText(parts.text);
+      return false;
+    }
+    const location = await sendLocation();
+    return new Promise<boolean>((resolve) => {
       if (!live.current.connected) {
         setText(parts.text);
         return resolve(false);
       }
       const sendId = ++sequence.current;
       sends.current.set(sendId, resolve);
-      emit({ kind: "send", id: sendId, text: parts.text, images: parts.images, queue });
+      emit({ kind: "send", id: sendId, text: parts.text, images: parts.images, queue, ...(location ? { location } : {}) });
     });
+  };
 
   // Shown while the chat's tab is the open one (Chat details' other tabs hide the composer, and this with it).
   const jump = { shown: away && !!state?.visible, onPress: () => emit({ kind: "scrollToEnd", session: id }) };

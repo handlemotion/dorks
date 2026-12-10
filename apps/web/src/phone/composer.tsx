@@ -5,6 +5,7 @@ import { ReplyBanner } from '../components/Reply'
 import { getDraft, setDraft, useDraft } from '../lib/draft'
 import type { Reply } from '../lib/reply'
 import { postToHost } from './transport'
+import { withSendLocation } from './location'
 
 type ComposerMessage = Extract<ThreadResponse, { kind: 'draft' | 'send' | 'stop' | 'model' }>
 type Send = (images: AttachedImage[]) => Promise<boolean>
@@ -110,7 +111,7 @@ function useDraftSync(dorkId: string, handlers: { onSend: Send; onQueue?: Send; 
         field.current = message.text
         setDraft(dorkId, message.text)
         const send = (message.queue && handlers.onQueue) || handlers.onSend
-        const ok = await send(message.images).catch(() => false)
+        const ok = await withSendLocation(message.location, () => send(message.images)).catch(() => false)
         // Not sent (another send still running, a refusal): the field gets the draft back.
         if (!ok) syncField(getDraft(dorkId))
         postToHost({ kind: 'sent', id: message.id, ok })

@@ -4,6 +4,7 @@ import type { CloudPlace } from '../components/CloudPlace'
 import { getRouter } from '../router'
 import { phoneTransport } from './transport'
 import { receiveComposer } from './composer'
+import { phoneMessageContext } from './location'
 import { receiveImages } from './images'
 import { receiveNewTab } from './newTab'
 import { receiveScrollToEnd } from './jump'
@@ -22,6 +23,7 @@ export function connectPhone(config: ThreadConfig) {
     token: '',
     clientId: config.channel,
     fetch: transport.fetch,
+    messageContext: phoneMessageContext,
     cloud: config.realtimeUrl ? { realtimeUrl: config.realtimeUrl, presence: config.presence } : undefined,
     pageSize: INITIAL_THREAD_PAGE_SIZE,
     olderPageSize: 400,
