@@ -38,7 +38,7 @@ import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
-import { ARTIFACT_TOOL, SILENT_REPLY, type ArtifactCard } from "@dorks/shared";
+import { ARTIFACT_TOOL, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -350,10 +350,12 @@ export class DorkBrain extends DurableObject<Env> {
   }
 
   private async take(w: BridgeWriter, cmd: Command) {
-    let frame: { t?: string; text?: string; events?: unknown } = {};
+    let frame: { t?: string; text?: string; events?: unknown; context?: unknown } = {};
     try {
       frame = JSON.parse(cmd.body);
     } catch {}
+    // The sender's device context (packages/shared messageContext.ts): one line after the message, as a box's bridge writes it.
+    if (frame.t === "user_message" && typeof frame.text === "string") frame.text = withContext(frame.text, parseMessageContext(frame.context));
     const s = await getSession(this.rt, this.sessionId!);
     if (!s) return;
     if (frame.t === "note") return this.writeNote(w, cmd, frame);

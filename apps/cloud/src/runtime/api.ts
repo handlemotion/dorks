@@ -2,7 +2,7 @@
 // REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
 // interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
-import { claudeModelError, DEFAULT_CLAUDE_MODEL, MAX_DORKS, questionNotification, questionSubmission } from "@dorks/shared";
+import { claudeModelError, DEFAULT_CLAUDE_MODEL, MAX_DORKS, parseMessageContext, questionNotification, questionSubmission, type MessageContext } from "@dorks/shared";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { personalOwner } from "../github/member";
@@ -346,12 +346,12 @@ function checkText(text: unknown): string | Response {
  * the refusal. The frame carries its cid as `id` (packages/shared commandFrame): the bridge dedupes and acks by it. It is published
  * only if the machine accepts the message, in the same batch (lifecycle.ts outbox): a session archived meanwhile gets nothing.
  */
-async function deliverNow(env: RuntimeEnv, row: Row, text: string, who: { id: string; name: string } | null): Promise<Response | null> {
+async function deliverNow(env: RuntimeEnv, row: Row, text: string, who: { id: string; name: string } | null, context?: MessageContext): Promise<Response | null> {
   if (row.archived) return fail(409, "archived", "This worker is archived");
   if (!realtimeFromEnv(env)) return fail(412, "not_configured", "Realtime is not configured");
   // Before the command exists, so the bridge finds the attachments it names (get_image) as soon as it takes the message.
   await claimImages(env, row.org_id, row.id, text);
-  const r = await dispatch(env, row.id, { t: "user_message" }, { queued: true, command: messageCommand(text, who), read: true });
+  const r = await dispatch(env, row.id, { t: "user_message" }, { queued: true, command: messageCommand(text, who, context), read: true });
   if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
   return null;
 }
@@ -380,16 +380,19 @@ async function deliverQuestionResponse(env: RuntimeEnv, row: Row, raw: unknown):
   }
 }
 
-/** Sends a chat message immediately or delivers a question card response as a notification. */
+/**
+ * Sends a chat message immediately or delivers a question card response as a notification. `context` (optional): the sender's time
+ * zone, locale and, when shared, coarse location (packages/shared messageContext.ts); a field it cannot read is dropped, never refused.
+ */
 api.post("/dorks/:id/messages", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
-  const body = await readJson<{ text?: string; questionResponse?: unknown }>(c);
+  const body = await readJson<{ text?: string; questionResponse?: unknown; context?: unknown }>(c);
   if (body.questionResponse !== undefined) return (await deliverQuestionResponse(renv(c), row, body.questionResponse)) ?? c.json({});
   const text = checkText(body.text);
   if (typeof text !== "string") return text;
   const who = by(c);
-  return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name })) ?? c.json({});
+  return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name }, parseMessageContext(body.context))) ?? c.json({});
 });
 
 // The queue (apps/server services/dorks.ts queueMessage, takeQueued, reorderQueue): messages for when the agent's current turn ends,
@@ -404,17 +407,21 @@ async function queueOf(env: RuntimeEnv, sessionId: string): Promise<QueuedMessag
   return results.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at, ...(r.by_id ? { by: { id: r.by_id, name: r.by_name ?? "" } } : {}) }));
 }
 
-/** {text} -> {queued}: queued while a turn runs (or is about to); with none running it is sent now (`queued: false`). */
+/**
+ * {text, context?} -> {queued}: queued while a turn runs (or is about to); with none running it is sent now (`queued: false`). Only
+ * a message sent now carries its `context`: the queue keeps text alone.
+ */
 api.post("/dorks/:id/queue", async (c) => {
   let row = await sessionOf(c);
   if (!row) return noSession();
-  const text = checkText((await readJson<{ text: string }>(c)).text);
+  const body = await readJson<{ text: string; context?: unknown }>(c);
+  const text = checkText(body.text);
   if (typeof text !== "string") return text;
   const env = renv(c);
   const who = by(c);
   for (let attempt = 0; attempt < 6; attempt++) {
     if (row.archived) return fail(409, "archived", "This worker is archived");
-    if (!BUSY.has(row.state)) return (await deliverNow(env, row, text, { id: who.id, name: who.name })) ?? c.json({ queued: false });
+    if (!BUSY.has(row.state)) return (await deliverNow(env, row, text, { id: who.id, name: who.name }, parseMessageContext(body.context))) ?? c.json({ queued: false });
     const n = (await env.DB.prepare("select count(*) as n from runtime_queued_messages where session_id = ?").bind(row.id).first<{ n: number }>())?.n ?? 0;
     if (n >= MAX_QUEUED_MESSAGES) return fail(429, "limit", `at most ${MAX_QUEUED_MESSAGES} messages can wait in the queue`);
     await claimImages(env, row.org_id, row.id, text);

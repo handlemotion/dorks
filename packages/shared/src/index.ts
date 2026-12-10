@@ -18,6 +18,7 @@ export * from "./modes.ts";
 export * from "./setupNeed.ts";
 export * from "./dorkVoice.ts";
 export * from "./location.ts";
+export * from "./messageContext.ts";
 export * from "./skills.ts";
 export * from "./automations.ts";
 export * from "./routines.ts";

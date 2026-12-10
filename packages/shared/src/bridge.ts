@@ -7,6 +7,10 @@ import { notifyKind, prRef } from "./autonomy.ts";
 import { buildService, buildVerification, MAX_BUILD_SERVICES } from "./builds.ts";
 import { DORK_MODES, dorkModeOf } from "./modes.ts";
 import type { CrewRole } from "./crew.ts";
+import { messageContext, parseMessageContext } from "./messageContext.ts";
+
+/** A message's device context (messageContext.ts), read field by field: one it cannot read never costs the message. */
+const frameContext = z.preprocess(parseMessageContext, messageContext.optional());
 
 /**
  * An autonomy notification (docs/autonomy.md). Delivered and acked exactly like `user_message` (same dedupe by id), but the backend
@@ -107,7 +111,7 @@ export const toBridge = z.discriminatedUnion("t", [
     previewEnv: buildVerification.nullable().optional(),
     verificationSetup: z.string().optional(),
   }),
-  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string() }), // bridge dedupes by id
+  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string(), context: frameContext }), // bridge dedupes by id
   notifyFrame(),
   z.object({ t: z.literal("interrupt") }),
   z.object({ t: z.literal("flush") }),
@@ -152,7 +156,7 @@ export type FromBridge = z.infer<typeof fromBridge>;
  * asks for the real frame above with a `configure` request on the authenticated socket (see docs/architecture.md).
  */
 export const commandFrame = z.discriminatedUnion("t", [
-  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string() }),
+  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string(), context: frameContext }),
   notifyFrame(),
   z.object({ t: z.literal("interrupt") }),
   z.object({ t: z.literal("flush") }),
