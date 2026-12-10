@@ -6,7 +6,9 @@ import { currentConnection, type Connection } from '../lib/connection'
 import { onOpenRoute, onRuntimeConfig, setWindowMode, shellConfig } from '../lib/desktop'
 import { startCloudSignIn } from '../lib/cloudSignIn'
 import { usePending } from '../lib/pending'
+import { DorkLoader } from '@dorks/ui/dork-loader'
 import { CloudPlaceProvider, type CloudPlace } from './CloudPlace'
+import { DorksLogo } from './DorkFace'
 import { EmptyState } from './EmptyState'
 import { OrgSwitcher } from './OrgSwitcher'
 
@@ -78,23 +80,32 @@ function SignIn({ place }: { place: CloudPlace }) {
   const { run, pending } = usePending()
   const [opened, setOpened] = useState(false)
   useEffect(() => setWindowMode('onboarding'), [])
+  return <SignInScreen opened={opened} pending={pending} onSignIn={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))} />
+}
+
+/** The desktop's sign-in: the Dorks logo (the app icon's dork), a title, one line and the button. */
+export function SignInScreen({ opened, pending, onSignIn }: { opened: boolean; pending?: boolean; onSignIn: () => void }) {
   return (
     <GateScreen>
-      <EmptyState figure="padlock" title="Sign in to Dorks" description={opened ? 'Finish signing in in your browser.' : 'Open your hosted workspace with your Dorks account.'}>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
+      <div className="flex flex-col items-center gap-5 text-center">
+        <DorksLogo size={56} />
+        <div className="flex flex-col gap-1">
+          <h1 className="text-sm font-medium">Sign in to Dorks</h1>
+          <p className="text-sm text-muted-foreground">{opened ? 'Finish signing in in your browser.' : 'Open your hosted workspace with your Dorks account.'}</p>
+        </div>
+        <Button size="sm" variant="outline" disabled={pending} onClick={onSignIn}>
           {opened ? 'Open again' : 'Sign in'}
         </Button>
-      </EmptyState>
+      </div>
     </GateScreen>
   )
 }
 
-function Connecting() {
+/** While the app connects: five dorks chasing round a circle (DorkLoader), no text. */
+export function Connecting() {
   return (
     <GateScreen>
-      <p role="status" className="text-sm text-muted-foreground">
-        Connecting…
-      </p>
+      <DorkLoader label="Connecting" />
     </GateScreen>
   )
 }

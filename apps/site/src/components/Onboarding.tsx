@@ -9,7 +9,7 @@ import { DialogClose, DialogFooter } from "@dorks/ui/dialog";
 import { Input } from "@dorks/ui/input";
 import { Toaster } from "@dorks/ui/sonner";
 import { TooltipProvider } from "@dorks/ui/tooltip";
-import { DorksMark } from "#/components/DorksMark";
+import { DorksLogo } from "@dorks/ui/dork-face";
 import { authClient } from "#/lib/cloud";
 import {
   appHandoffLink,
@@ -128,7 +128,7 @@ function Flow({ params, email }: { params: URLSearchParams; email: string }) {
       className="site-onboarding"
       backdrop={
         <div className="absolute inset-x-0 top-8 flex justify-center">
-          <DorksMark size={24} />
+          <DorksLogo size={28} />
         </div>
       }
       onBack={index > 0 ? () => goto(steps[index - 1]!) : undefined}
@@ -612,7 +612,7 @@ function Message({ title, sub, children }: { title: string; sub?: string; childr
   return (
     <div className="site-onboarding app-backdrop relative isolate flex min-h-svh flex-col items-center justify-center gap-8 p-12 tracking-[-0.02em] text-foreground">
       <div className="absolute inset-x-0 top-8 flex justify-center">
-        <DorksMark size={24} />
+        <DorksLogo size={28} />
       </div>
       <Heading title={title}>{sub}</Heading>
       {children}

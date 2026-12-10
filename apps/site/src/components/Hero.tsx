@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
-import { DorksMark } from "#/components/DorksMark";
+import { DorksLogo } from "@dorks/ui/dork-face";
 import { AppleIcon } from "#/components/icons";
 import { Button as PressScale } from "#/components/animate-ui/primitives/buttons/button";
 import { Button } from "#/components/ui/button";
@@ -19,7 +19,7 @@ export function HeroCopy({ release, copyRef, className }: { release: MacRelease 
   return (
     <div ref={copyRef} className={"relative z-0 flex w-full max-w-[568px] shrink-0 flex-col items-center gap-8 will-change-[transform,opacity] " + (className ?? "")}>
       <div className="flex w-full flex-col items-center gap-4 text-center">
-        <DorksMark size={36} className="text-white" />
+        <DorksLogo size={44} />
         <h1 className="font-serif text-[36px] font-normal leading-[1.3] tracking-normal text-white sm:text-[45px]">
           Dorks is the last ADE
           <br />

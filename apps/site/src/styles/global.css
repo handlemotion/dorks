@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "lenis/dist/lenis.css";
+/* The dork face and loader (@dorks/ui), on the sign-in and in the header. */
+@source "../../../../packages/ui/src/components/dork-face.tsx";
+@source "../../../../packages/ui/src/components/dork-loader.tsx";
 
 @font-face {
   font-family: "Geist";
@@ -47,8 +50,8 @@
   }
 }
 
-/* The nav's Dorks mark (DorksMark flapsOnHover): on hover, the app's working animation, copied exactly from apps/web/src/styles.css
-   (DorkIcon): four flaps cycling upward, 6.4s per cycle, staggered by a quarter. The still mark otherwise, and always with reduced motion. */
+/* The walkthrough's working dork (DorksMark flapsOnHover, walkthrough.css): the app's working animation, copied exactly from
+   apps/web/src/styles.css (DorkIcon): four flaps cycling upward, 6.4s per cycle, staggered by a quarter. */
 .dorks-mark-flaps {
   display: none;
 }
@@ -98,25 +101,5 @@
   100% {
     opacity: 0;
     transform: translateY(-92px) scale(0);
-  }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .dorks-mark-hover:hover .dorks-mark-still {
-    display: none;
-  }
-  .dorks-mark-hover:hover .dorks-mark-flaps {
-    display: inline;
-  }
-  .dorks-mark-hover:hover .dork-flap-1 {
-    animation: dork-flap-cycle 6.4s linear 0s infinite;
-  }
-  .dorks-mark-hover:hover .dork-flap-2 {
-    animation: dork-flap-cycle 6.4s linear -1.6s infinite;
-  }
-  .dorks-mark-hover:hover .dork-flap-3 {
-    animation: dork-flap-cycle 6.4s linear -3.2s infinite;
-  }
-  .dorks-mark-hover:hover .dork-flap-4 {
-    animation: dork-flap-cycle 6.4s linear -4.8s infinite;
   }
 }

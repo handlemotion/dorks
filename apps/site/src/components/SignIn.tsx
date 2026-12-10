@@ -1,6 +1,7 @@
 import { ChevronLeft, Mail } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { DorksMark } from "#/components/DorksMark";
+import { DorksLogo } from "@dorks/ui/dork-face";
+import { DorkLoader } from "@dorks/ui/dork-loader";
 import { AppleIcon, GithubIcon, GoogleIcon } from "#/components/icons";
 import { Button } from "#/components/ui/button";
 import { appNext, authClient, fetchSignInMethods, safeNext, sendEmailOtp, signInSocial, verifyEmailOtp, type SignInMethods, type SocialProvider } from "#/lib/cloud";
@@ -29,7 +30,7 @@ export function SignIn({ invitationId }: { invitationId?: string }) {
   if (session.isPending || (user && next && !invitationId))
     return (
       <Screen>
-        <Spinner className="size-5 text-neutral-400" />
+        <DorkLoader />
       </Screen>
     );
   if (user && invitationId) return <Invite id={invitationId} next={next} user={user} />;
@@ -275,7 +276,7 @@ function Invite({ id, next, user }: { id: string; next: string | null; user: Use
   if (state.kind === "joining")
     return (
       <Screen>
-        <Spinner className="size-5 self-center text-neutral-400" />
+        <DorkLoader className="self-center" />
       </Screen>
     );
   // No dorks://invite/<id> once joined: the invitation is accepted now, and the app's /invite/<id> only opens pending ones.
@@ -339,7 +340,7 @@ function Layout({ title, sub, children, footer, back }: { title: string; sub?: R
   return (
     <Screen>
       <div className="flex flex-col items-center gap-5 pb-10 text-center">
-        <DorksMark size={32} />
+        <DorksLogo size={48} />
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl leading-8 font-medium tracking-[-0.02em]">{title}</h1>
           {sub ? <p className="text-sm text-neutral-500 dark:text-neutral-400">{sub}</p> : null}

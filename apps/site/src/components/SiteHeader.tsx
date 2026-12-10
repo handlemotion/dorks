@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { REPO_URL } from "@dorks/release";
 import { cn } from "@dorks/ui/cn";
-import { DorksMark } from "#/components/DorksMark";
+import { DorksLogo } from "@dorks/ui/dork-face";
 import { AppleIcon } from "#/components/icons";
 import { Button } from "#/components/ui/button";
 import { getLenis } from "#/lib/lenis";
@@ -82,11 +82,11 @@ export function SiteHeader({ release, light: onLightSurface, middle }: { release
         draggable={false}
         aria-label="Scroll to top"
         className={cn(
-          "dorks-mark-hover relative z-10 inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors duration-250 ease-out focus-visible:outline-none focus-visible:ring-2",
+          "relative z-10 inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors duration-250 ease-out focus-visible:outline-none focus-visible:ring-2",
           onLightSurface ? "text-neutral-950 focus-visible:ring-black/30" : "text-white focus-visible:ring-white/75",
         )}
       >
-        <DorksMark size={24} flapsOnHover className="pointer-events-none" />
+        <DorksLogo size={26} label="" className="pointer-events-none" />
       </a>
 
       {middle ? (
