@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { claudeModelError, claudeModelId, DEFAULT_BRAIN_MODEL, KNOWN_CLAUDE_MODELS } from "./claudeModels.ts";
+import { claudeModelError, claudeModelId, DEFAULT_BRAIN_MODEL, DEFAULT_CLAUDE_MODEL, KNOWN_CLAUDE_MODELS } from "./claudeModels.ts";
 
 describe("claudeModelError", () => {
   it("accepts none, the default, every known alias and every known full id", () => {
@@ -29,5 +29,10 @@ describe("claudeModelId", () => {
 
   it("makes the brain's default a known model", () => {
     expect(claudeModelId(DEFAULT_BRAIN_MODEL)).toBe(DEFAULT_BRAIN_MODEL);
+  });
+
+  it("starts dorks, workers and brains on Opus 5.5 when none is named", () => {
+    expect(claudeModelId(DEFAULT_CLAUDE_MODEL)).toBe("claude-opus-5-5");
+    expect(DEFAULT_BRAIN_MODEL).toBe("claude-opus-5-5");
   });
 });

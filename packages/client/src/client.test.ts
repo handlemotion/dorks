@@ -106,6 +106,13 @@ describe("a new dork's model and face", () => {
     expect(dork).toMatchObject({ model: "sonnet", faceSeed: "ab12cd34", title: "Launch" });
   });
 
+  it("starts a Claude dork with no model named on Opus", async () => {
+    const c = connect();
+    const created = await c.actions.createDork({ mode: "nerd", message: "hi" });
+    expect(created.model).toBe("opus");
+    expect(await c.api.getDork(created.id)).toMatchObject({ model: "opus", agentModel: "claude-opus-5-5" });
+  });
+
   it("refuses a model outside the known list, and a face seed that is not URL-safe, with a clear error", async () => {
     const c = connect();
     await expect(c.actions.createDork({ mode: "nerd", message: "hi", model: "gpt-9" })).rejects.toThrow(/model must be one of opus, fable, sonnet, haiku/);

@@ -7,6 +7,7 @@ import { reduce, type Input, type MachineEffect, type Result } from "./core";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import type { RuntimeEnv } from "./env";
 import { claimImages } from "./chatImages";
+import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import { waitUntil } from "cloudflare:workers";
 import { brainOf } from "./brainRef";
 
@@ -289,7 +290,7 @@ export type StartInput = {
   title?: string;
   /** The session’s agent. Claude is the default. */
   provider?: "claude" | "antigravity" | "codex" | "devin" | "pi";
-  /** A Claude model alias or id and an effort, an Antigravity slug (`agy models`), or a Codex model and effort; absent: the agent's defaults. */
+  /** A Claude model alias or id and an effort, an Antigravity slug (`agy models`), or a Codex model and effort; absent: the agent's defaults (Claude's is Opus, DEFAULT_CLAUDE_MODEL). */
   model?: string | null;
   effort?: string | null;
   /** A build (docs/builds.md): the session's box starts from its image (src/runtime/jobs.ts). Resolved by engine.ts. */
@@ -366,7 +367,8 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
       mode,
       input.repo ?? null,
       branch,
-      input.model ?? null,
+      // A Claude session with no model named starts on Opus, stored so every client shows it and its workers inherit it.
+      input.model || (provider === "claude" ? DEFAULT_CLAUDE_MODEL : null),
       input.effort ?? null,
       input.buildId ?? null,
       by?.id ?? null,

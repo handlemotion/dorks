@@ -2,7 +2,7 @@
 // REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
 // interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
-import { claudeModelError, questionNotification, questionSubmission } from "@dorks/shared";
+import { claudeModelError, DEFAULT_CLAUDE_MODEL, questionNotification, questionSubmission } from "@dorks/shared";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { personalOwner } from "../github/member";
@@ -250,8 +250,9 @@ api.post("/dorks", async (c) => {
       accountUser: c.get("userId"),
       faceSeed: b.faceSeed,
     });
-    // The model it will run on, as stored (omitted: the agent's default).
-    return c.json({ id, ...(provider !== "codex" && provider !== "antigravity" && b.model && b.model !== "default" ? { model: b.model } : {}) });
+    // The model it will run on, as stored (a Claude session with none named runs on Opus; omitted: the agent's default).
+    const model = provider === "claude" ? b.model || DEFAULT_CLAUDE_MODEL : provider !== "codex" && provider !== "antigravity" ? b.model : undefined;
+    return c.json({ id, ...(model && model !== "default" ? { model } : {}) });
   } catch (e) {
     if (e instanceof SessionRefused) return fail(412, "onboarding_incomplete", e.message);
     throw e;

@@ -1,7 +1,9 @@
 // The model and effort a new session starts at, shared by every client so the picker shows what the first message sends.
 
+import { DEFAULT_CLAUDE_MODEL } from "./claudeModels.ts";
+
 /** The model a new Claude session starts on when nothing else is chosen: Opus, the family's current version. */
-export const PREFERRED_CLAUDE_MODEL = "opus";
+export const PREFERRED_CLAUDE_MODEL = DEFAULT_CLAUDE_MODEL;
 /** Codex's model when a new session names none: the short list's first GPT (Codex lists its models only once a session runs). */
 export const PREFERRED_CODEX_MODEL = "gpt-6.2-sol";
 /** Codex's efforts before the plan has listed any. */

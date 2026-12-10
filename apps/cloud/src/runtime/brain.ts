@@ -23,6 +23,7 @@ import { createRegistry, Harness, type EntryRecord, type ToolRegistration } from
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
+import { DEFAULT_BRAIN_MODEL } from "@dorks/shared/claudeModels";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -37,7 +38,7 @@ import { getSecret } from "./secrets";
 
 /** A reply that says nothing: SILENT_REPLY in packages/shared/src/automations.ts. */
 const SILENT = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
-const DEFAULT_MODEL = "claude-haiku-5-5";
+const DEFAULT_MODEL = DEFAULT_BRAIN_MODEL;
 /** How long the command read waits for another command before it lets go. */
 const READ_IDLE_MS = 700;
 

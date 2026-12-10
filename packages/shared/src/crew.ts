@@ -52,7 +52,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
       "Start a new dork: an agent in its own cloud sandbox that works on `message`. It works on its own branch of `repo` and opens PRs. It runs in the background; " +
       'a coordinator hears back automatically when the worker finishes a turn (a <dorks-event source="crew"> turn), anyone else can use dork_wait. ' +
       "Write `message` as a complete, self-contained task: the goal, the boundaries (which files or area it owns), what done looks like, how to verify it, and what to report back. " +
-      "`model` is one of opus, fable, sonnet or haiku (or its full id, e.g. claude-opus-5-5; anything else is refused) and is kept on the dork; `buildId` picks a machine setup from build_list (default: one set up for `repo`, else the owner's default build).",
+      "`model` is one of opus, fable, sonnet or haiku (or its full id, e.g. claude-opus-5-5; anything else is refused) and is kept on the dork (default: yours, else opus); `buildId` picks a machine setup from build_list (default: one set up for `repo`, else the owner's default build).",
     inputSchema: {
       type: "object",
       properties: {

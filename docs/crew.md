@@ -72,7 +72,7 @@ nerd (`parentId`), still with no reports.
 
 | Tool | Plain worker (`peer`) |
 |---|---|
-| `dork_create {message, repo?, title?, model?, effort?}` | a new worker on the caller's build; `repo` defaults to the caller's, the model to the caller's |
+| `dork_create {message, repo?, title?, model?, effort?}` | a new worker on the caller's build; `repo` defaults to the caller's, the model to the caller's (Opus when neither names one) |
 | `dork_list {archived?, query?}` | the workers on the caller's build, the caller marked `[you]` |
 | `dork_get {id}`, `dork_read {id, after?, limit?}`, `dork_wait {ids, …}` | any worker on the caller's build |
 | `dork_send {id, text}` | a note, held for the recipient's turn boundary |

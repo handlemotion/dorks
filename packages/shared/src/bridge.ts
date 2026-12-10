@@ -60,7 +60,7 @@ export const toBridge = z.discriminatedUnion("t", [
     t: z.literal("configure"),
     provider: z.enum(["claude", "codex", "opencode", "antigravity", "devin"]).optional(),
     codexModel: z.object({ model: z.string(), effort: z.string() }).optional(),
-    // Claude: the model (a CLI alias such as `opus`, or a full id) and effort chosen in the UI; absent means the CLI's default.
+    // Claude: the model (a CLI alias such as `opus`, or a full id) and effort chosen in the UI; the Worker sends `opus` (DEFAULT_CLAUDE_MODEL) when none was; absent means the CLI's default.
     // OpenCode: `provider/model` (`opencode/deepseek-v4.1-flash`); absent means OpenCode's own default.
     // Antigravity: a slug from `agy models` (`gemini-4-neon-high`); absent means agy's own default.
     model: z.string().optional(),

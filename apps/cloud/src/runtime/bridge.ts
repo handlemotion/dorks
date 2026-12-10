@@ -20,6 +20,7 @@ import { fail } from "../util";
 import { bridgeSecret, type Input } from "./core";
 import type { RuntimeEnv } from "./env";
 import { checkHttpProof } from "@dorks/shared";
+import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
 import { DEVIN_CREDENTIALS, devinCredentials } from "./devin";
 import { getSecret, secretNames } from "./secrets";
@@ -418,7 +419,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
             ? { codexModel: { model: row.model, effort: row.effort || "high" } }
             : {}
           : {
-              ...(row?.model ? { model: row.model } : {}),
+              // A Claude session stored without a model (one started before Opus was the default) runs on Opus too.
+              ...(row?.model ? { model: row.model } : provider === "claude" ? { model: DEFAULT_CLAUDE_MODEL } : {}),
               ...(row?.effort ? { effort: row.effort } : {}),
               ...(provider === "claude" && row?.fast ? { fast: true } : {}),
               // Claude Code's experimental Code Mode, as the org had it when the session started (apps/server services/bridge.ts).

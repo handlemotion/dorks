@@ -18,6 +18,6 @@ export type RuntimeEnv = Env &
     DEV_SESSION_BOAT_URL?: string;
     /** Pi dorks (src/runtime/brain.ts): "1" or "*" for every org, else a comma list of org ids. Unset: off. */
     PI_BRAIN?: string;
-    /** The brain's model: an Anthropic model id (default claude-haiku-5-5), or "scripted" for tests. */
+    /** The brain's model: an Anthropic model id (default claude-opus-5-5, DEFAULT_BRAIN_MODEL), or "scripted" for tests. */
     PI_BRAIN_MODEL?: string;
   };
