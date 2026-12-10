@@ -670,6 +670,16 @@ const messageBlocks: Block[] = [
   },
   { kind: 'user', id: 'm1', text: 'Thanks!', at: Date.now() - 48 * 60_000 },
   { kind: 'user', id: 'm2', text: 'Make sure the release workflow gets the same bump, and tell me when the nightly job is green again.', at: Date.now() - 48 * 60_000 + 1000 },
+  {
+    kind: 'crew',
+    id: 'mc0',
+    direction: 'in',
+    note: false,
+    peer: { id: 'demo-worker', title: 'Bump Node in the workflows' },
+    text: 'Its turn ended: done\nFinal answer:\nBoth workflows now run on Node 24 and the nightly job passed.',
+    at: Date.now() - 21 * 60_000,
+  },
+  { kind: 'crew', id: 'mc1', direction: 'in', peer: { id: 'demo-api', title: 'api' }, note: true, text: 'Heads up: the nightly job also builds the invoices service.', at: Date.now() - 20.5 * 60_000 },
   { kind: 'assistant', id: 'ma1', text: 'Done: both workflows run on Node 24 now.', streaming: false, final: true, at: Date.now() - 20 * 60_000 },
   {
     kind: 'user',
