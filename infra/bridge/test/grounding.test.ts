@@ -107,6 +107,28 @@ describe("TurnEvidence", () => {
     expect(t.snapshot().items.at(-1)).toMatchObject({ claim: true });
   });
 
+  it("marks a screenshot or an image file the turn looked at as an image the coordinator saw, and says so in the prompt", () => {
+    const t = new TurnEvidence();
+    t.reset("does the chat look right on a phone?", false);
+    t.note(use("a", "mcp__dorks__screenshot_share", { url: "http://localhost:3000/chat" }));
+    t.note(
+      result("a", [
+        { type: "text", text: "Shared: ![chat](https://img.example/1.png)" },
+        { type: "image", source: { type: "base64", data: "AAAA" } },
+      ]),
+    );
+    t.note(use("b", "Read", { file_path: "/tmp/shots/chat-phone.png" }));
+    t.note(result("b", "[image]"));
+    t.note(use("c", "Read", { file_path: "/srv/app/config.json" }));
+    t.note(result("c", '{"port": 8080}'));
+    const items = t.snapshot().items;
+    expect(items.map((i) => i.images ?? 0)).toEqual([1, 1, 0]);
+    const p = groundingPrompt("The bubbles are cut off on the right and there is dead space under the composer.", t.snapshot());
+    expect(p).toContain('kind="IMAGE (the coordinator looked at this image this turn)" tool="mcp__dorks__screenshot_share"');
+    expect(p).toContain("what the message says such an image shows");
+    expect(p).toContain('kind="EVIDENCE (tool result)" tool="Read"');
+  });
+
   it("counts a live GitHub read (curl to api.github.com, gh pr view) as a read of the PR it returned, not of any other", () => {
     expect(turn(use("a", "Bash", { command: CURL }), result("a", CURL_OUT)).readPr({ repo: "handlemotion/dorks", number: 831 })).toBe(true);
     expect(turn(use("a", "Bash", { command: CURL }), result("a", CURL_OUT)).readPr({ number: 831 })).toBe(true);
