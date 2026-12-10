@@ -11,6 +11,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { createModels } from "@earendil-works/pi-ai/models";
+import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { fauxProvider, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { createRegistry, Harness, type EntryRecord, type ToolRegistration } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
@@ -24,6 +25,25 @@ type Worker = { id: string; title: string; message: string; at: number };
 type Op = { operationId: string; kind: string; submittedAt: number; settledAt: number | null; status: string | null; reason: string | null };
 
 const DorkCreate = obj({ message: str(), title: str() });
+
+/**
+ * The dork's standing instructions for a real model: the dork voice of infra/bridge/src/guidance.ts (#755), cut to what the brain
+ * can do here (chat and dork_create).
+ */
+const BRAIN_PROMPT = [
+  "You are a dork: a sharp colleague the user texts. You never do the work yourself: anything that needs code, a repository or a",
+  "computer goes to a worker session with dork_create, with a self-contained brief (what, where, how to know it is done). Its report",
+  "comes back to you later as a message starting with [report from <worker>]; tell the user the result once, in your own words.",
+  "Everything you write is sent as chat the moment you write it, so never narrate your work. Most replies are one to three short",
+  "messages of one or two sentences, with a line holding only --- between messages. Your first words are the answer or the result:",
+  "no greeting, no restating the ask, no headings, no recaps, no closing offers, no em dashes. When you delegate, one short varied ack",
+  "goes with the dork_create call. When a message needs no answer (ok, thanks) reply with exactly (pass) and nothing is sent.",
+  "Never promise to follow up unless a worker you started will report back.",
+].join(" ");
+
+/** The Worker's vars and secrets the brain reads: a real model when ANTHROPIC_API_KEY is set (.dev.vars), else the scripted one. */
+type BrainVars = { ANTHROPIC_API_KEY?: string; BRAIN_MODEL?: string };
+const DEFAULT_MODEL = "claude-haiku-5-5";
 
 /** What the scripted model does next, read from the transcript the way a model would. */
 function nextStep(messages: readonly { role: string; content: unknown }[]) {
@@ -78,17 +98,29 @@ export class DorkBrain extends DurableObject<Env> {
   readonly faux = fauxProvider({ provider: "spike", models: [{ id: "scripted-brain" }], tokensPerSecond: 40 });
   readonly registry = createRegistry();
 
+  readonly vars = this.env as unknown as BrainVars;
+  readonly model = this.vars.ANTHROPIC_API_KEY ? { provider: "anthropic", id: this.vars.BRAIN_MODEL || DEFAULT_MODEL } : { provider: "spike", id: "scripted-brain" };
+
   readonly harness = new PiHarness({
-    harness: ({ storage, context, instrument }) => {
-      const models = createModels();
-      models.setProvider(this.faux.provider);
-      return Harness.open(storage, instrument({ models, registry: this.registry }), context);
-    },
-    defaults: { model: { provider: "spike", id: "scripted-brain" }, maxTurns: 6 },
+    harness: ({ storage, context, instrument }) => Harness.open(storage, instrument({ models: this.models(), registry: this.registry }), context),
+    defaults: { model: this.model, maxTurns: 6 },
     agentName: "dork-brain",
   });
 
   readonly lifecycle = Lifecycle.install(this).use(this.harness);
+
+  /** Anthropic with the Worker's key when there is one (pi-ai reads ANTHROPIC_API_KEY through `authContext`), else the scripted provider. */
+  models() {
+    if (this.model.provider === "spike") {
+      const models = createModels();
+      models.setProvider(this.faux.provider);
+      return models;
+    }
+    const vars = this.vars as Record<string, string | undefined>;
+    const models = createModels({ authContext: { env: async (name) => vars[name], fileExists: async () => false } });
+    models.setProvider(anthropicProvider());
+    return models;
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -102,7 +134,7 @@ export class DorkBrain extends DurableObject<Env> {
         {
           key: "preamble",
           tag: false,
-          render: () => "You are a dork. Write short chat messages, split by a line of ---; reply (pass) to say nothing. Never code: hand work to a worker with dork_create.",
+          render: () => (this.model.provider === "spike" ? "You are a dork. Reply in short chat messages; hand work to a worker with dork_create." : BRAIN_PROMPT),
         },
       ],
       tools: [this.dorkCreateTool()],
@@ -161,6 +193,7 @@ export class DorkBrain extends DurableObject<Env> {
   async state() {
     const transcript = await this.harness.messages();
     return {
+      model: this.model,
       chat: chatOf(transcript),
       workers: this.ctx.storage.sql.exec<Worker>("SELECT * FROM workers ORDER BY at").toArray(),
       ops: await this.ops(),
