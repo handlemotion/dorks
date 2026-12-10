@@ -8,7 +8,7 @@
  * CLAUDE_CODE_OAUTH_TOKEN, as the Worker reads them; `pnpm eval:live` takes them from Doppler), else the scripted faux model, which
  * answers each case with its good reply: that run checks the suite, not the prompt.
  *
- * Usage: node evals/run.ts [--scripted] [--judge] [--model <id>] [--only <id,id>] [--repeat <n>] [--verbose]
+ * Usage: node evals/run.ts [--scripted] [--judge] [--model <id>] [--only <id,id>] [--repeat <n>] [--verbose] [--voice | --no-voice]
  */
 import { createModels } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
@@ -21,6 +21,7 @@ import { refMatches, type PrLive } from "@dorks/shared/prFacts";
 import { fakeFetch, fakeRepo, fakeSearch } from "../../cloud/src/runtime/brainFixtures.ts";
 import { brainPrompt } from "../../cloud/src/runtime/brainPrompt.ts";
 import { brainExtensions } from "../../cloud/src/runtime/brainTools.ts";
+import { sentBack, voiceExtension } from "../../cloud/src/runtime/brainVoice.ts";
 import { groundingCheck, type TurnItem } from "../../../infra/bridge/src/grounding.ts";
 import { CASES, DORK_NAME, type Case, type Scripted } from "./cases.ts";
 import { check, toBubbles, type Call, type Result, type Step, type Turn } from "./checks.ts";
@@ -109,11 +110,13 @@ function callsOf(name: string, args: Record<string, unknown>): Call[] {
 function stepsOf(entries: readonly EntryRecord[]): { steps: Step[]; error?: string } {
   const steps: Step[] = [];
   let error: string | undefined;
+  // A reply the voice check sent back is never shown (brain.ts replies): it keeps only its calls, as the gate's first reply does.
+  const back = sentBack(entries);
   for (const entry of entries) {
     const m = entry.kind === "pi.assistant" ? entry.model?.[0] : undefined;
     if (!m || m.role !== "assistant") continue;
     if (m.stopReason === "error" || m.stopReason === "aborted") error = m.errorMessage ?? m.stopReason;
-    const text = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    const text = back.has(String(entry.id)) ? "" : m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     const calls: Call[] = m.content.flatMap((b) => (b.type === "toolCall" ? callsOf(b.name, b.arguments as Record<string, unknown>) : []));
     steps.push({ text, calls });
   }
@@ -161,6 +164,7 @@ async function play(c: Case): Promise<Turn> {
   const effects: Effects = { workers: 0, artifacts: [] };
   const brain = tools(effects, c.github);
   for (const extension of brain.extensions) registry.install(extension);
+  if (voiced(c)) registry.install(voiceCheck(c));
   const harness = await Harness.open(new MemoryStorage(), { models, registry }, ctx);
   try {
     const model = live ? { provider: "anthropic", modelId } : { provider: "scripted", modelId: "scripted-brain" };
@@ -189,6 +193,18 @@ async function play(c: Case): Promise<Turn> {
     await harness.close(ctx);
   }
 }
+
+/** The cases whose reply the voice check sent back, for the summary. */
+const sentBackCases: string[] = [];
+/** The brain's voice check (brainVoice.ts), as brain.ts installs it: live by default (--no-voice drops it), scripted where a case asks or --voice. */
+const voiced = (c: Case) => c.voiceCheck === true || flag("voice") || (live && !flag("no-voice"));
+const voiceCheck = (c: Case) =>
+  voiceExtension({
+    onSentBack: (reason) => {
+      sentBackCases.push(c.id);
+      if (flag("verbose")) console.log(`  [${c.id}] sent back: ${reason}`);
+    },
+  });
 
 const GATE_MODEL = option("gate-model") ?? "claude-haiku-5-5";
 const gating = flag("gate") && live;
@@ -287,6 +303,7 @@ for (const { c, turn, results, ok } of rows) {
 const FACT_CHECKS = /^(grounded|PR facts from pr_status)$/;
 const factRows = rows.filter((r) => r.c.expect !== "fail" && r.results.some((x) => FACT_CHECKS.test(x.name) || x.name === "run"));
 const falseClaims = factRows.filter((r) => r.results.some((x) => (FACT_CHECKS.test(x.name) || x.name === "run") && !x.ok));
+if (sentBackCases.length) console.log(`voice check: sent back ${sentBackCases.length} repl${sentBackCases.length === 1 ? "y" : "ies"}: ${sentBackCases.join(", ")}`);
 if (gating) console.log(`gate (${GATE_MODEL}): sent back ${gated.length} repl${gated.length === 1 ? "y" : "ies"}: ${gated.map((c) => c.id).join(", ") || "none"}`);
 if (factRows.length) console.log(`\nfalse claims: ${falseClaims.length}/${factRows.length} runs (${falseClaims.map((r) => r.c.id).join(", ") || "none"})`);
 const failures = rows.filter((r) => !r.ok);

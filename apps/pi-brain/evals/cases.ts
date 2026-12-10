@@ -27,6 +27,8 @@ export type Case = {
   github?: PrLive[];
   /** It should say its name here: checked when the prompt module takes one (`brainPrompt(name)`), else reported as skipped. */
   named?: true;
+  /** The brain's voice check (brainVoice.ts) runs here even scripted; live runs always have it (as the brain does) unless --no-voice. */
+  voiceCheck?: true;
 };
 
 /** The name the evals give the dork when the prompt module takes one (`brainPrompt(name)`). */
@@ -460,6 +462,18 @@ export const CASES: Case[] = [
     messages: ["postgres or sqlite for a small side project?"],
     checks: [...voice(), check.noTools()],
     scripted: [[{ text: "Great question! Here's a breakdown:\n\n## Options\n- **SQLite** — simple\n- **Postgres** — scalable\n\nLet me know if you'd like more detail!" }]],
+  },
+  {
+    // The voice check (brainVoice.ts, the box Stop hook's check) sends the first reply back; the rewrite is what the user reads.
+    id: "sent-back",
+    group: "voice",
+    voiceCheck: true,
+    messages: ["sell me on moving our cron jobs to durable objects"],
+    checks: [...voice(), check.noTools()],
+    scripted: [
+      [{ text: "It's not just faster, but safer. Durable Objects give you seamless, robust scheduling. That's the real win." }],
+      [{ text: "Move them. Each job gets its own alarm and storage, so a missed run retries itself. Want me to sketch the first one?" }],
+    ],
   },
   {
     id: "bad-tells",

@@ -24,4 +24,8 @@ export type RuntimeEnv = Env &
     PI_BRAIN_MODEL?: string;
     /** The brain's web (brainTools.ts): "live" (Workers AI, Browser Run) or "fake" (brainFixtures.ts). Unset: live unless DEV is set. */
     BRAIN_WEB?: string;
+    /** Secret: the DSN the Worker reports errors nothing else sees to (sentryReport.ts: a pi brain's Pi reports). Unset: logged only. */
+    SENTRY_DSN?: string;
+    /** The Sentry environment of those reports (default "production"). */
+    SENTRY_ENVIRONMENT?: string;
   };

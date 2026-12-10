@@ -36,8 +36,8 @@ export function dorkIdentity(name?: string | null): string {
 
 /**
  * The texting budget, after hark.com (the owner's reference): one bubble of 3 to 6 short lines, at most 60 words for a whole reply and 40
- * for an opinion, a yes or no or a quick fact; a second bubble only when needed, three the ceiling. The bridge's Stop gate (guidance.ts
- * `brevityReason`) and the brain evals hold replies to the same numbers.
+ * for an opinion, a yes or no or a quick fact; a second bubble only when needed, three the ceiling. The Stop checks below (`brevityReason`,
+ * run by the bridge's Stop hook and the Pi brain's onYield hook) and the brain evals hold replies to the same numbers.
  */
 export const DORK_BUDGET = { words: 60, quickWords: 40, bubbles: 3 } as const;
 
@@ -104,7 +104,7 @@ function prose(text: string): string {
 
 /**
  * The AI tells in a dork's reply, each with the words that show it; empty for one that has none or says nothing (`(pass)`). Cheap and
- * deterministic, for the bridge's Stop gate (guidance.ts `tellReason`) and the brain evals. `weak: false` leaves out the tells a needed
+ * deterministic, for the Stop checks (`tellReason` below) and the brain evals. `weak: false` leaves out the tells a needed
  * answer can show too (forced triads: two real three-item lists), for a gate that sends a reply back on one hit.
  */
 export function dorkTells(text: string, opts: { weak?: boolean } = {}): { tell: string; saw: string }[] {
@@ -162,3 +162,67 @@ export const DORK_IMAGES = [
   "holding only ---), never inside a sentence, never dropped, retyped or described instead. At most two images a reply, of the result,",
   "not of steps along the way.",
 ].join(" ");
+
+/**
+ * The budget the Stop checks hold a texting dork's reply to (DORK_TEXTING), after hark.com, the owner's reference: one bubble of 3 to 6
+ * short lines (about 25 to 60 words), a second only when needed, three at most. Prose words in all, bubbles (split by a `---` line), list
+ * or table rows, words per row.
+ */
+export const BREVITY = { proseWords: DORK_BUDGET.words, bubbles: DORK_BUDGET.bubbles, items: 5, itemWords: 20 } as const;
+
+const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+/**
+ * Null when a dork's message fits its budget, else what to tell it. Prose is every line that is not a list item, a table row or
+ * inside a code block (a code block is allowed as the one element and not counted); bubbles are the parts a `---` line splits it into.
+ * Silence, `(pass)`, always fits.
+ */
+export function brevityReason(message: string): string | null {
+  const body = message.replace(/```[\s\S]*?(```|$)/g, "");
+  const lines = body
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const isItem = (l: string) => /^([-*+]|\d+[.)])\s/.test(l) || l.startsWith("|");
+  const items = lines.filter(isItem).filter((l) => !/^\|[\s|:-]+\|?$/.test(l));
+  const prose = words(lines.filter((l) => !isItem(l) && !/^-{3,}$/.test(l)).join(" "));
+  const bubbles = body.split(/^\s*---\s*$/m).filter((p) => p.trim()).length;
+  const longest = Math.max(0, ...items.map(words));
+  const over = [
+    prose > BREVITY.proseWords && `${prose} words (budget ${BREVITY.proseWords}, one message of 3 to 6 short lines)`,
+    bubbles > BREVITY.bubbles && `${bubbles} messages (budget ${BREVITY.bubbles}, one is the default)`,
+    items.length > BREVITY.items && `${items.length} list or table rows (budget ${BREVITY.items})`,
+    longest > BREVITY.itemWords && `a row of ${longest} words (budget ${BREVITY.itemWords}, one line)`,
+  ].filter(Boolean);
+  if (!over.length) return null;
+  return (
+    `Your message is too long for the user: ${over.join(", ")}. Only your rewrite is shown, so write it as your final message, much ` +
+    `shorter: one message of 3 to 6 short lines, about ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
+    "most one concrete offer or question at the end. Drop the recap, the status the user already has and the detail. If nothing in it is " +
+    "new to the user, reply with exactly (pass)."
+  );
+}
+
+/**
+ * Null when a dork's message reads as its own, else what to tell it: the AI tells (@dorks/shared `dorkTells`, the humanizer's
+ * strongest patterns) it shows, each with the words that show it. Deterministic and cheap, beside `brevityReason` in the Stop hook.
+ */
+export function tellReason(message: string): string | null {
+  // Only the strong tells: a weak one (two three-item lists) can be an answer that needs both, and a rewrite could drop a detail.
+  const found = dorkTells(message, { weak: false });
+  if (!found.length) return null;
+  return (
+    `Your message reads as AI-written: ${found.map((f) => `${f.tell} ("${f.saw}")`).join("; ")}. Only your rewrite is shown, so write ` +
+    "it as your final message in plain words, with the same facts: say what is, not what it is not; no run-up and no closing line; a " +
+    "comma or a full stop for a dash; plain words for the sales ones. If nothing in it is new to the user, reply with exactly (pass)."
+  );
+}
+
+/**
+ * Every reason a texting dork's final message goes back to it for a rewrite, joined, or null when it stands: the budget (`brevityReason`)
+ * and the voice (`tellReason`). One check for every runtime: the bridge's Stop hook (infra/bridge hooks.ts) and the Pi brain's `onYield`
+ * hook (apps/cloud brainVoice.ts) both send a reply back once with this text.
+ */
+export function voiceReason(message: string): string | null {
+  return [brevityReason(message), tellReason(message)].filter(Boolean).join("\n\n") || null;
+}
