@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { toAppError } from "@dorks/shared";
-import { createApi } from "./http.ts";
+import { createApi, deviceContext } from "./http.ts";
 import { createClient, type DorksClient } from "./client.ts";
 import { createSseParser } from "./live.ts";
 import { startMockServer, type MockServer } from "./mock-server.ts";
@@ -336,4 +336,36 @@ describe("events feed", () => {
   async function connectAndArchive(id: string) {
     await createApi({ baseUrl: server.url, token: server.token }).setArchived(id, true);
   }
+});
+
+describe("message context", () => {
+  const capture = (messageContext?: () => { timeZone?: string } | undefined) => {
+    const bodies: unknown[] = [];
+    const api = createApi({
+      baseUrl: "http://dorks.test",
+      token: "t",
+      messageContext,
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(init?.body as string));
+        return new Response("{}", { headers: { "content-type": "application/json" } });
+      },
+    });
+    return { api, bodies };
+  };
+
+  it("sends this runtime's time zone and locale with a message by default", async () => {
+    const { api, bodies } = capture();
+    await api.sendMessage("d1", "what time is it?");
+    expect(bodies).toEqual([{ text: "what time is it?", context: deviceContext() }]);
+    expect(deviceContext()?.timeZone).toBeTruthy();
+  });
+
+  it("sends what the app provides, and the text alone when it provides nothing", async () => {
+    const { api, bodies } = capture(() => ({ timeZone: "Europe/Berlin" }));
+    await api.queueMessage("d1", "later");
+    expect(bodies).toEqual([{ text: "later", context: { timeZone: "Europe/Berlin" } }]);
+    const bare = capture(() => undefined);
+    await bare.api.sendMessage("d1", "hi");
+    expect(bare.bodies).toEqual([{ text: "hi" }]);
+  });
 });

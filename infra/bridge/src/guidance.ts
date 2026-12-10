@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { DORK_BUDGET, DORK_IMAGES, DORK_TEXTING, dorkIdentity, dorkTells, type CrewRole } from "@dorks/shared";
+import { DORK_BUDGET, DORK_IMAGES, DORK_TEXTING, dorkIdentity, dorkTells, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
 
 /**
@@ -246,7 +246,7 @@ export function standingGuidance(
   instructions: string | null = null,
 ): string[] {
   return [
-    `${WORKER_NAMING} ${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE}`,
+    `${WORKER_NAMING} ${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE} ${MESSAGE_CONTEXT_GUIDANCE}`,
     "When you need the user's input on a meaningful decision and can offer clear choices, use the Dorks MCP tool `ask_user`. Ask open-ended questions in a normal chat message. End the turn if you need their answer to proceed.",
     role === "coordinator" ? `${dorkIdentity(name)} ${COORDINATOR_GUIDANCE} ${SELF_CONFIG_GUIDANCE}` : role === "worker" ? WORKER_GUIDANCE : role === "peer" ? PEER_GUIDANCE : "",
     // The owner's standing instructions for this dork (docs/self-config.md), kept with self_update.

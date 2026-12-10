@@ -112,6 +112,17 @@ describe("Codex with a ChatGPT sign-in in its home", () => {
     expect(s.logs.join(" ")).not.toContain("should-not-be-billed");
   });
 
+  it("writes a message's device context as one line after its text", async () => {
+    const s = await setup();
+    await waitFor(() => s.transport.of("ready")[0], "Codex ready");
+    const context = { timeZone: "Europe/Berlin", locale: "de-DE", location: { lat: 52.52, lon: 13.4, accuracy: 1000, city: "Berlin", country: "DE", at: Date.now() } };
+    s.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "coffee near me?", context } }]);
+    await waitFor(() => sent(s.report).some((e) => e.method === "turn/start"), "turn");
+    const text = inputText(sent(s.report).find((e) => e.method === "turn/start")!);
+    expect(text).toContain("coffee near me?\n\n<dorks-context>local time: ");
+    expect(text).toContain("(Europe/Berlin); locale: de-DE; location: about Berlin, DE (52.52, 13.4, ±1 km, just now)</dorks-context>");
+  });
+
   it("names the dork on a side thread with the lightest model, outside the transcript", async () => {
     const s = await setup(undefined, undefined, null, { FAKE_CODEX_LUNA: "1" }, undefined, true, "the login tests flake on CI, fix them");
     await waitFor(() => s.transport.of("title")[0], "title");

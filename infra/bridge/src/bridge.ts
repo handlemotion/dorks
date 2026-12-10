@@ -1,4 +1,17 @@
-import { commandFrame, crewRoleOf, QUESTION_TOOL, questionRequest, type CrewRole, type McpServerConfig, type PrRef, type SkillRef, type BuildVerification, type ToBridge } from "@dorks/shared";
+import {
+  commandFrame,
+  crewRoleOf,
+  QUESTION_TOOL,
+  questionRequest,
+  withContext,
+  type CrewRole,
+  type MessageContext,
+  type McpServerConfig,
+  type PrRef,
+  type SkillRef,
+  type BuildVerification,
+  type ToBridge,
+} from "@dorks/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -432,7 +445,9 @@ export class Bridge {
       const f = parsed.data;
       if (f.t === "user_message" || f.t === "notify") {
         if (this.acked.has(f.id)) continue;
-        this.deliveries = this.deliveries.then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined)).catch((e) => this.log("delivery failed:", errTag(e)));
+        this.deliveries = this.deliveries
+          .then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined, f.t === "user_message" ? f.context : undefined))
+          .catch((e) => this.log("delivery failed:", errTag(e)));
         continue;
       }
       if (this.handled.has(c.cid)) continue;
@@ -468,8 +483,11 @@ export class Bridge {
     return this.flushing > 0 || (agent.idle && this.configuring > 0);
   }
 
-  /** A user turn for the agent: a `user_message`, or a `notify` (autonomy digest, already wrapped by the backend; written verbatim). */
-  private async deliver(id: string, text: string, notify?: { kinds: string[]; prs: PrRef[] }) {
+  /**
+   * A user turn for the agent: a `user_message`, or a `notify` (autonomy digest, already wrapped by the backend; written verbatim).
+   * A message's `context` (the sender's time zone, locale, coarse location) goes after its text as one `<dorks-context>` line.
+   */
+  private async deliver(id: string, text: string, notify?: { kinds: string[]; prs: PrRef[] }, context?: MessageContext) {
     if (this.acked.has(id)) return;
     if (!this.written.has(id)) {
       if (this.holdsDelivery()) return;
@@ -485,7 +503,7 @@ export class Bridge {
       const unread = notify ? [] : this.unread;
       try {
         // The user's own message steers at once; a notification is read at the agent's next step.
-        await agent.sendUserMessage(agentText(text, !agent.idle && steering, !!notify, unread), { fromUser: !notify });
+        await agent.sendUserMessage(agentText(withContext(text, context), !agent.idle && steering, !!notify, unread), { fromUser: !notify });
       } catch {
         return this.log("could not write message to the agent");
       }

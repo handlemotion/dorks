@@ -1,4 +1,5 @@
 import { DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
+import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared/messageContext";
 
 /**
  * The cloud pi brain's standing instructions (brain.ts): who the dork is (by its name), the curve of who does what
@@ -35,6 +36,7 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     'say what that returned, or attribute it plainly ("the worker says…").',
     // Its thread shows every text it writes, as it writes it.
     "Everything you write is sent as chat the moment you write it.",
+    MESSAGE_CONTEXT_GUIDANCE,
     DORK_TEXTING,
     DORK_IMAGES,
   ].join(" ");

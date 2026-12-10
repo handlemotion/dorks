@@ -9,6 +9,7 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import type { RuntimeEnv } from "./env";
 import { claimImages } from "./chatImages";
 import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
+import type { MessageContext } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
 import { brainOf } from "./brainRef";
 
@@ -87,10 +88,15 @@ export const nextQueued = (env: RuntimeEnv, sessionId: string) =>
     .bind(sessionId)
     .first<{ id: string; text: string; by_id: string | null; by_name: string | null }>();
 
-/** The user_message command a queued (or typed) message becomes: a CommandFrame whose id is its cid (packages/shared commandFrame). */
-export function messageCommand(text: string, by: { id: string; name: string } | null) {
+/**
+ * The user_message command a queued (or typed) message becomes: a CommandFrame whose id is its cid (packages/shared commandFrame).
+ * `context`: what the sender's device said about when and where they are (messageContext.ts), already parsed; the agent reads it
+ * as a line after the text, the transcript never shows it.
+ */
+export function messageCommand(text: string, by: { id: string; name: string } | null, context?: MessageContext) {
   const cid = crypto.randomUUID().replaceAll("-", "");
-  return { cid, body: JSON.stringify({ t: "user_message", id: cid, text, ...(by ? { by: { id: by.id, name: by.name } } : {}) }), by: by?.id ?? "automation" };
+  const frame = { t: "user_message", id: cid, text, ...(by ? { by: { id: by.id, name: by.name } } : {}), ...(context ? { context } : {}) };
+  return { cid, body: JSON.stringify(frame), by: by?.id ?? "automation" };
 }
 
 /**

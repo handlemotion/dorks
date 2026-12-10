@@ -27,6 +27,7 @@ import {
   type SideChatSummary,
   type SideChatView,
   type VaultItemView,
+  type MessageContext,
 } from "@dorks/shared";
 import type {
   AccountScope,
@@ -128,6 +129,23 @@ export interface ApiConfig {
   fetch?: typeof fetch;
   /** See `READ_TIMEOUT_MS`. */
   readTimeoutMs?: number;
+  /**
+   * What goes with each message the user sends (packages/shared messageContext.ts). Default `deviceContext`: this runtime's time zone
+   * and locale. The iPhone thread adds the phone's coarse location when its owner shares it (apps/web phone/location.ts).
+   */
+  messageContext?: () => MessageContext | undefined;
+}
+
+/** The time zone and locale this runtime reports, sent with every message; undefined where it reports neither. */
+export function deviceContext(): MessageContext | undefined {
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const locale = (globalThis as { navigator?: { language?: string } }).navigator?.language || Intl.DateTimeFormat().resolvedOptions().locale;
+    const ctx = { ...(timeZone ? { timeZone } : {}), ...(locale ? { locale } : {}) };
+    return Object.keys(ctx).length ? ctx : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export type Api = ReturnType<typeof createApi>;
@@ -178,6 +196,11 @@ export function createApi(config: ApiConfig) {
 
   const enc = encodeURIComponent;
   const dork = (id: string) => `/api/dorks/${enc(id)}`;
+  /** A message's body: its text and, when there is any, its device context. */
+  const message = (text: string) => {
+    const context = (config.messageContext ?? deviceContext)();
+    return { text, ...(context ? { context } : {}) };
+  };
 
   return {
     /** The one unauthenticated endpoint; use it to tell "server down" from "bad token". */
@@ -194,10 +217,10 @@ export function createApi(config: ApiConfig) {
     renameDork: (id: string, title: string) => request<object>("PATCH", dork(id), { title }),
     setDorkPeople: (id: string, people: Person[]) => request<object>("PATCH", dork(id), { people }),
     deleteDork: (id: string) => request<object>("DELETE", dork(id)),
-    sendMessage: (id: string, text: string) => request<object>("POST", `${dork(id)}/messages`, { text }),
+    sendMessage: (id: string, text: string) => request<object>("POST", `${dork(id)}/messages`, message(text)),
     answerQuestion: (id: string, questionResponse: QuestionSubmission) => request<object>("POST", `${dork(id)}/messages`, { questionResponse }),
     /** Queues a message for when the current turn ends; sent at once (`queued: false`) when no turn is running. */
-    queueMessage: (id: string, text: string) => request<{ queued: boolean }>("POST", `${dork(id)}/queue`, { text }),
+    queueMessage: (id: string, text: string) => request<{ queued: boolean }>("POST", `${dork(id)}/queue`, message(text)),
     /** Puts the queue in this order (ids of queued messages); see PUT /api/dorks/:id/queue. */
     reorderQueue: (id: string, ids: string[]) => request<object>("PUT", `${dork(id)}/queue`, { ids }),
     removeQueued: (id: string, queuedId: string) => request<object>("DELETE", `${dork(id)}/queue/${enc(queuedId)}`),
