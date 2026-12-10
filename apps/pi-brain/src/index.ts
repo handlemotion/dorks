@@ -23,7 +23,6 @@ import { obj, str } from "@earendil-works/pi-schema";
 import { PiHarness, type PiWhenBusy } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { BoxExecutionEnv } from "./box";
-import { BRAIN_PROMPT } from "./prompt";
 import { FakeBox } from "./fake-box";
 import { brainPrompt, BRAIN_PROMPT } from "./prompt";
 import { tier1, type WebMode } from "./tier1";

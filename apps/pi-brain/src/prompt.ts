@@ -5,10 +5,12 @@ import { DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
  * @dorks/shared dorkVoice.ts, cut to what the brain can do here: chat, three tiers of tools picked by the size of the task, and
  * dork_create. A module of its own, without the Worker runtime, so the evals (evals/) and tests import it.
  */
-export function brainPrompt(name?: string | null): string {
+/** `brainPrompt("Andy")` or `brainPrompt({ name: "Andy" })` (the form the evals use). */
+export function brainPrompt(who?: string | null | { name?: string | null }): string {
+  const name = typeof who === "object" && who ? who.name : who;
   return [
     // A subscription token makes pi-ai open the system prompt with Claude Code's identity (pi-ai's anthropic-messages.ts); this comes after it.
-    dorkIdentity(name),
+    dorkIdentity(name as string | null | undefined),
     "Pick the cheapest way that does the job, in this order. First, answer from what you know. Second, for a lookup or a quick check use",
     "web_search and web_fetch for what is on the web, browser only for a page a fetch cannot read, and codemode for a small calculation",
     "or to chain several of these in one script. Third, only when the task needs a shell or files of your own computer, use read, write,",
