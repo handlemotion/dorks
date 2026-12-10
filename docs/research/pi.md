@@ -173,10 +173,17 @@ from Pi. Check Anthropic's own terms before relying on this.
      the object. Every command sent to the session pokes the brain (`sendCommands`).
    - `dork_create` starts a real worker through `crewOp`, once per Pi call id. A worker's report reaches the brain as the
      coordinator's usual notify; with #779 the worker owns its PRs, so their events never reach the brain.
+   - Stop aborts Pi's run (`harness.abort()`): Pi drops the reply it was still writing, the turn ends `stopped` with no final message
+     (as the box's bridge writes a stopped turn), and the next message starts a fresh run. A worker's report waiting behind the run
+     outlives the Stop (`onAbort: "keep"`) and runs ahead of that next message, as a box's bridge keeps unread messages.
+   - The web app learns from `GET /api/settings` (`piAvailable`, from `PI_BRAIN`) whether the org offers Pi. Where it does, New dork
+     asks for its brain (Claude Code or Pi); a pi dork shows as Pi, has no repository picker and no model menu, and its usage menu is
+     the Claude subscription's.
    - `PI_BRAIN_MODEL`: an Anthropic model id (default `claude-haiku-5-5`) on the org's `CLAUDE_CODE_OAUTH_TOKEN`, or `scripted`.
    - Checked end to end by `apps/cloud/scripts/pi-brain-e2e.mjs` (real Worker and s2, scripted model). It covers a first reply with
-     no box, a quiet `(pass)` turn, a delegation that starts one worker, the worker's report, and sleep then wake.
-   - Not yet: the web app's model and provider UI for `pi`, interrupting a run (Stop acks but does not abort Pi), and the box (step 3).
+     no box, a quiet `(pass)` turn, a delegation that starts one worker, the worker's report, Stop on a slow scripted turn (it ends
+     `stopped` with no reply, and the next message gets a fresh turn), and sleep then wake.
+   - Not yet: the box (step 3); Pi in the composer's model menu and in the mobile app.
 3. **Reach the box when the brain needs one** (rare: workers do the work). The seam is built: an `ExecutionEnv` over a `BoxClient`, with a fake box in the
    spike; see [Three tiers of tools](#three-tiers-of-tools) for what the cloud wiring still needs (a wake step, and an `exec` op in the bridge).
 4. **A real eviction on Cloudflare.** Measured on 2026-12-10: `apps/pi-brain` deployed as its own Worker (`dorks-pi-brain`, not the

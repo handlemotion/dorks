@@ -119,6 +119,24 @@ describe("a new dork's model and face", () => {
   });
 });
 
+describe("pi dorks", () => {
+  it("are refused where the server does not offer them", async () => {
+    const c = connect();
+    expect((await c.api.getSettings()).piAvailable).toBeUndefined();
+    await expect(c.actions.createDork({ mode: "nerd", message: "hi", provider: "pi" })).rejects.toThrow(/not on for this team/);
+  });
+
+  it("start as a nerd with no repository where the server offers them", async () => {
+    await server.close();
+    server = await startMockServer({ configured: true, tick: 15, pi: true });
+    const c = connect();
+    expect((await c.api.getSettings()).piAvailable).toBe(true);
+    const { id } = await c.actions.createDork({ mode: "nerd", title: "Pi", message: "hi", provider: "pi" });
+    expect(await c.api.getDork(id)).toMatchObject({ provider: "pi", mode: "nerd", repo: "" });
+    await expect(c.actions.createDork({ mode: "code", repo: "acme/demo", message: "hi", provider: "pi" })).rejects.toThrow(/no repository/);
+  });
+});
+
 describe("events feed", () => {
   const settled = (c: DorksClient, id: string) =>
     waitFor(() => {

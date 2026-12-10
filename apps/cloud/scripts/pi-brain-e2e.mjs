@@ -1,7 +1,8 @@
 // A pi dork end to end (src/runtime/brain.ts): wrangler dev --local (started here) with REAL s2 and the brain's scripted model
 // (PI_BRAIN_MODEL=scripted: no model calls). A pi dork is created through the API, its brain answers in the transcript with no box,
 // a silent reply leaves the turn quiet, a delegation starts a real worker through crew.ts, the worker's report comes back to the
-// brain as a notify, and a dork that slept answers the next message.
+// brain as a notify, Stop aborts a running turn (it ends `stopped`) and the next message gets a fresh one, and a dork that slept
+// answers the next message.
 //
 //   doppler run -p dorks-cloud -c dev -- sh -c 'S2_ADMIN_TOKEN=$S2_ACCESS_TOKEN node scripts/pi-brain-e2e.mjs'
 import assert from "node:assert/strict";
@@ -153,10 +154,13 @@ async function main() {
   ])
     await ok(call("PUT", "/v1/orgs/" + teamId + "/runtime/secrets/" + name, { token: alice.token, body: { value } }), name);
   const api = (p) => "/v1/orgs/" + teamId + "/api" + p;
+  // The web app offers Pi in New dork when the settings say so (PI_BRAIN=1 here).
+  assert.equal((await ok(call("GET", api("/settings"), { token: alice.token }), "settings")).piAvailable, true);
   const events = async (id) => {
     const r = await ok(call("GET", api("/dorks/" + id + "/events?limit=200"), { token: alice.token }), "events");
     return (Array.isArray(r) ? r : (r.events ?? [])).sort((a, b) => a.seq - b.seq).filter((e) => e.type === "assistant_message" || e.type === "turn_complete" || e.type === "user_message");
   };
+  const ends = async (id) => (await events(id)).filter((e) => e.type === "turn_complete");
   const said = async (id) => (await events(id)).filter((e) => e.type === "assistant_message").map((e) => e.text);
   const until = async (what, f, ms = 30_000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(300)) {
@@ -216,6 +220,32 @@ async function main() {
   assert.equal(report.length, 1);
   assert.ok(report[0].startsWith("Your worker finished: "), report[0]);
   check("a worker's finished turn reaches the brain as a crew report and gets one message", { said: report });
+
+  // --- Stop: the scripted model takes about 30 s to answer "slowly"; a Stop 1.5 s in aborts Pi, the turn ends `stopped` with no reply
+  const turnsBeforeStop = (await ends(id)).length;
+  const saidBeforeStop = (await said(id)).length;
+  await ok(call("POST", api("/dorks/" + id + "/interrupt"), { token: alice.token }), "stop while idle");
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "count slowly to a thousand" } }), "slow");
+  await until("slow turn running", async () => row(id).state === "working", 10_000);
+  await sleep(1500);
+  const tStop = Date.now();
+  await ok(call("POST", api("/dorks/" + id + "/interrupt"), { token: alice.token }), "stop");
+  await until("stopped turn", async () => (await ends(id)).length === turnsBeforeStop + 1 && row(id).state === "idle", 25_000);
+  const stopMs = Date.now() - tStop;
+  const stoppedEnd = (await ends(id)).at(-1);
+  assert.equal(stoppedEnd.outcome, "stopped");
+  assert.equal(stoppedEnd.finalMessageId, undefined);
+  assert.equal((await said(id)).length, saidBeforeStop); // the reply it was writing is dropped, and the earlier Stop (idle) wrote nothing
+  assert.ok(stopMs < 15_000, "the stop took " + stopMs + " ms: the slow reply ran to its end");
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "and now?" } }), "after stop");
+  await until("fresh turn", async () => (await said(id)).includes("Got it: and now?") && (await ends(id)).length === turnsBeforeStop + 2 && row(id).state === "idle");
+  const freshEnd = (await ends(id)).at(-1);
+  assert.equal(freshEnd.outcome, "done");
+  check("Stop aborts a running turn: it ends stopped with no reply, and the next message gets a fresh turn", {
+    stopMs,
+    stopped: { outcome: stoppedEnd.outcome, finalMessageId: stoppedEnd.finalMessageId ?? null },
+    next: { said: (await said(id)).slice(saidBeforeStop), outcome: freshEnd.outcome },
+  });
 
   // --- sleep and wake: the sleep timer pauses it (no box to stop), the next message wakes the brain
   await sleep(4500);

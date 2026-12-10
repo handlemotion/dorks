@@ -139,10 +139,12 @@ function LoadOlder({
   )
 }
 
-export const AGENT_NAMES: Record<DorkView['provider'], string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin' }
+export const AGENT_NAMES: Record<DorkView['provider'], string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin', pi: 'Pi' }
 
 /** The model menu for a running session: Claude's models, the ones OpenCode's providers offer, Antigravity's, or the ChatGPT plan's for Codex. */
 export function claudePicker(dork: DorkView, fallback: AgentModelChoice[] | undefined, onChange: ModelPicker['onChange']): ModelPicker | undefined {
+  // A pi dork's model is the server's (PI_BRAIN_MODEL): nothing to pick.
+  if (dork.provider === 'pi') return undefined
   if (dork.provider === 'codex')
     return {
       choices: dork.modelChoices ?? [],

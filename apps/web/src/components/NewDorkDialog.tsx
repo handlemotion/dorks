@@ -6,6 +6,8 @@ import { Button } from '@dorks/ui/button'
 import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
+import { Tabs, TabsList, TabsTrigger } from '@dorks/ui/tabs'
+import { ProviderIcon } from './ChatComposer'
 import { DorkFace, facePalette } from './DorkFace'
 import { pickFaceSeed } from '../lib/faceSeed'
 import { canCreate } from '../lib/onboarding'
@@ -15,6 +17,8 @@ import { Tip } from './Tip'
 
 // New dork (docs/modes.md, "Dorks"): a name and a face, and the dork starts at once. No page, no pickers: the dork chooses its own
 // machine, and starts workers for the work it hands off (docs/crew.md). What it is for is the first thing the owner tells it.
+// Where the server offers Pi (Settings.piAvailable), its brain can be Pi instead of Claude Code: it thinks in the cloud with no box
+// (docs/research/pi.md) and needs only the Claude subscription.
 
 /** Its first message: it says hello and asks what it is for, so the owner's answer is the first thing it is told. */
 const FIRST_MESSAGE = 'Introduce yourself in one short line, then ask me what you should look after.'
@@ -53,12 +57,14 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
   useEffect(() => {
     if (dorks && !faceSeed) setFaceSeed(pickFaceSeed(dorks))
   }, [dorks, faceSeed])
-  const ready = !!settings && canCreate(settings)
+  const [brain, setBrain] = useState<'claude' | 'pi'>('claude')
+  const pi = brain === 'pi' && !!settings?.piAvailable
+  const ready = !!settings && (pi ? settings.claudeToken : canCreate(settings))
   const canSave = ready && !!faceSeed && !!name.trim() && !pending
   const create = () =>
     run(async () => {
       // A dork is a coordinator (a nerd, docs/crew.md): no repository. The face it previewed is the one it keeps.
-      const { id } = await actions.createDork({ mode: 'nerd', title: name.trim(), message: FIRST_MESSAGE, faceSeed })
+      const { id } = await actions.createDork({ mode: 'nerd', title: name.trim(), message: FIRST_MESSAGE, faceSeed, ...(pi ? { provider: 'pi' as const } : {}) })
       onCreated?.(id)
       onClose()
       void navigate({ to: '/dorks', search: { dork: id } })
@@ -100,7 +106,29 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
                 <Input id="new-dork-name" autoFocus placeholder="e.g. Launch" value={name} maxLength={48} onChange={(e) => setName(e.target.value)} />
               </Field>
             </div>
-            {settings && !ready && <p className="text-sm text-muted-foreground">Finish setting up Dorks first: the checklist is on the Dorks page.</p>}
+            {settings?.piAvailable && (
+              <Field className="gap-2">
+                <FieldLabel id="new-dork-brain">Brain</FieldLabel>
+                <Tabs value={brain} onValueChange={(v) => setBrain(v as 'claude' | 'pi')}>
+                  <TabsList aria-labelledby="new-dork-brain" data-testid="new-dork-brain">
+                    <TabsTrigger value="claude">
+                      <ProviderIcon provider="claude" />
+                      Claude Code
+                    </TabsTrigger>
+                    <TabsTrigger value="pi">
+                      <ProviderIcon provider="pi" />
+                      Pi
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                {pi && <p className="text-sm text-muted-foreground">Thinks in the cloud without a box and hands code work to workers.</p>}
+              </Field>
+            )}
+            {settings && !ready && (
+              <p className="text-sm text-muted-foreground">
+                {pi ? 'Connect Claude Code in Settings first: Pi runs on your Claude subscription.' : 'Finish setting up Dorks first: the checklist is on the Dorks page.'}
+              </p>
+            )}
           </div>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" size="sm" />}>Cancel</DialogClose>

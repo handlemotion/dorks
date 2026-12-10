@@ -64,13 +64,17 @@ const BRAIN_PROMPT = [
 type Message = { role: string; content: unknown; toolName?: string };
 const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? content.flatMap((b) => (b?.type === "text" ? [String(b.text)] : [])).join("") : "");
 
-/** The scripted model (PI_BRAIN_MODEL=scripted): delegates "fix/build/add" asks, passes on reports and thanks, echoes the rest. */
+/**
+ * The scripted model (PI_BRAIN_MODEL=scripted): delegates "fix/build/add" asks, passes on reports and thanks, takes about thirty
+ * seconds to answer "slowly" (for Stop), echoes the rest.
+ */
 function scripted(messages: readonly Message[]) {
   const last = messages.at(-1);
   if (!last || last.role === "toolResult") return fauxAssistantMessage("(pass)");
   const text = textOf(last.content);
   if (/source="crew"/.test(text)) return fauxAssistantMessage("Your worker finished: " + (text.match(/> (.+)/)?.[1] ?? "done") + ".");
   if (/<dorks-event/.test(text) || /^\s*(thanks|ok)\b/i.test(text)) return fauxAssistantMessage("(pass)");
+  if (/\bslowly\b/i.test(text)) return fauxAssistantMessage("Counting slowly:" + " one two three".repeat(1800));
   const repo = text.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
   if (/\b(fix|build|add|implement)\b/i.test(text))
     return fauxAssistantMessage([fauxText("On it."), fauxToolCall("dork_create", { message: text, title: text.slice(0, 40), ...(repo ? { repo } : {}) })], { stopReason: "toolUse" });
@@ -241,19 +245,27 @@ export class DorkBrain extends DurableObject<Env> {
     const s = await getSession(this.rt, this.sessionId!);
     if (!s) return;
     if ((frame.t === "user_message" || frame.t === "notify") && typeof frame.text === "string") {
-      const busy = (await this.harness.pending()).length > 0;
-      // A message steers the run it lands in; a notify (a report, a PR event) waits for the next one, as a box's bridge holds it.
-      await this.harness.submit(frame.text, { operationId: cmd.cid, whenBusy: frame.t === "user_message" ? "steer" : "followUp" }).catch((e) => {
+      // A message steers the run it lands in; a notify (a report, a PR event) waits for the next one, as a box's bridge holds it,
+      // and outlives a Stop (its sender cannot send it again): the next message runs it first.
+      const note = frame.t === "notify";
+      await this.harness.submit(frame.text, { operationId: cmd.cid, whenBusy: note ? "followUp" : "steer", ...(note ? { onAbort: "keep" as const } : {}) }).catch((e) => {
         if (!/already|duplicate/i.test(String(e))) throw e; // a command read again after an eviction: Pi has it
       });
       await w.ack(cmd);
-      if (!busy) this.meta("turnStartedAt", String(Date.now()));
+      if (this.meta("turnStartedAt") === null) this.meta("turnStartedAt", String(Date.now()));
       await applyFrames(this.rt, s, [{ t: "ack", id: cmd.cid } as Frame]);
       this.ctx.waitUntil(this.settleLater(cmd.cid));
       return;
     }
-    if (frame.t === "interrupt") await this.harness.abort?.().catch(() => {});
+    // Stop: abort the running turn (Pi settles its operations unanswered and drops a reply it was still writing), and end the turn
+    // as `stopped`, as the box's bridge does. Nothing running (or a run that ended and waits only to be written): only the ack.
+    const stop = frame.t === "interrupt" && this.meta("turnStartedAt") !== null && (await this.harness.pending()).length > 0;
+    if (stop) {
+      this.meta("stopped", "1");
+      await this.harness.abort().catch((e) => console.error("brain: abort", e instanceof Error ? e.message : e));
+    }
     await w.ack(cmd);
+    if (stop) this.ctx.waitUntil(this.serial(() => this.settle()));
     if (frame.t === "fetch_configure") await applyFrames(this.rt, s, [{ t: "ready" }]);
   }
 
@@ -269,7 +281,10 @@ export class DorkBrain extends DurableObject<Env> {
     if (!s || s.deleting) return;
     const all = replies(await this.harness.messages());
     const fresh = all.filter((r) => !this.ctx.storage.sql.exec("SELECT 1 FROM written WHERE entry = ?", r.id).toArray().length);
-    const running = (await this.harness.pending()).length > 0;
+    const stopped = this.meta("stopped") !== null;
+    const pending = await this.harness.pending();
+    // After a Stop, the notifies it kept wait queued for the next message: they are not this turn's.
+    const running = stopped ? pending.some((p) => p.status === "running") : pending.length > 0;
     if (!fresh.length && running) return;
     const w = await this.writerFor(s.org_id, s.id);
     let bseq = w.lastBseq;
@@ -280,9 +295,13 @@ export class DorkBrain extends DurableObject<Env> {
     if (running || this.meta("turnStartedAt") === null) return;
     const started = Number(this.meta("turnStartedAt"));
     this.meta("turnStartedAt", null);
-    const last = fresh.at(-1);
-    await w.append([{ bseq: ++bseq, body: JSON.stringify([{ type: "turn_complete", durationMs: Date.now() - started, outcome: "done", ...(last ? { finalMessageId: last.id } : {}) }]) }]);
-    const spoke = fresh.some((r) => !SILENT.test(r.text));
+    this.meta("stopped", null);
+    const last = stopped ? undefined : fresh.at(-1);
+    await w.append([
+      { bseq: ++bseq, body: JSON.stringify([{ type: "turn_complete", durationMs: Date.now() - started, outcome: stopped ? "stopped" : "done", ...(last ? { finalMessageId: last.id } : {}) }]) },
+    ]);
+    // A stopped turn has no final answer, so it is not quiet (infra/bridge/src/s2/normalize.ts endTurn).
+    const spoke = stopped || fresh.some((r) => !SILENT.test(r.text));
     const said = fresh.filter((r) => !SILENT.test(r.text)).at(-1);
     await applyFrames(this.rt, s, [...(said ? [{ t: "preview", text: said.text.slice(0, 140) } as Frame] : []), { t: "turn_idle", ...(spoke ? {} : { quiet: true }) } as Frame]);
   }

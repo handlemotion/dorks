@@ -17,6 +17,7 @@ import { DEVIN_CREDENTIALS } from "./devin";
 import { defaultBuildId } from "./builds";
 import { dorksBaseLabel, teamBase } from "./baseSnapshot";
 import type { RuntimeEnv } from "./env";
+import { piBrainOn } from "./brainRef";
 import { claudeCodeMode, sleepMs } from "./lifecycle";
 import { deleteSecret, getSecret, MAX_SECRET_BYTES, secretNames, SecretsUnavailable, setSecret } from "./secrets";
 import { publishSettings } from "../realtime/index.ts";
@@ -150,6 +151,8 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     sleepMinutes: Math.round(sleepMs(env) / 60_000),
     commentPolicy: { mode: "all" as const },
     claudeCodeMode: codeMode,
+    // Pi dorks (src/runtime/brain.ts) can start in this org: PI_BRAIN names it, or every org.
+    piAvailable: piBrainOn(env, orgId),
     localAlwaysAllow: false,
     boxProvider: "boat",
     claudeModels: [],
