@@ -12,6 +12,7 @@ import { BuildDraftCard, BuildRunCard } from './BuildCards'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import { DorkIcon } from './DorkIcon'
+import { ThreadAvatar, ThreadAvatarContext, type ThreadAvatarOf } from './ThreadAvatar'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type ReplyHandlers } from './Reply'
 import { parseReply, quoteText } from '../lib/reply'
@@ -924,9 +925,6 @@ export function splitMessage(text: string): string[] {
   return parts.length > 1 && parts.length <= 4 ? parts : [text]
 }
 
-/** The dork's ball in a thread's left rail: the rail is reserved on every row, so the ball only fills space that is already there. */
-const BALL_SIZE = 20
-
 const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
 
 /**
@@ -935,6 +933,7 @@ const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) 
  */
 function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assistant' }>; ball?: boolean }) {
   const { onReply } = useReply()
+  const avatar = useContext(ThreadAvatarContext)
   const [full, setFull] = useState(false)
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
@@ -943,11 +942,7 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   return (
     <div className="relative flex max-w-[80%] flex-col items-start gap-1" data-testid="dork-says">
       {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
-      {ball && (
-        <span aria-hidden data-testid="dork-ball" className="pointer-events-none absolute bottom-0 -left-(--thread-rail) flex" style={{ width: BALL_SIZE, height: BALL_SIZE }}>
-          <DorkIcon state="awake" still size={BALL_SIZE} />
-        </span>
-      )}
+      {ball && <ThreadAvatar of={avatar} />}
       {rows.map((row, i) => {
         const markdown = (
           <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
@@ -1077,11 +1072,23 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
  * texts like a person.
  */
 const DorkTurn = memo(
-  function DorkTurn({ id, blocks, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: MessageBlock; onOpenSteps?: (keys: string[]) => void }) {
+  function DorkTurn({
+    id,
+    blocks,
+    faceless,
+    onOpenSteps,
+  }: {
+    id: string
+    blocks: AgentBlock[]
+    startAt?: number
+    nextMessage?: MessageBlock
+    faceless?: boolean
+    onOpenSteps?: (keys: string[]) => void
+  }) {
     const said = saidTexts(blocks)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
     // One ball per run: beside the last thing the dork said in this turn.
-    const ballOn = blocks.findLast((block) => block.kind === 'assistant' && said.has(block.id) && splitMessage(block.text).length > 0)?.id
+    const ballOn = faceless ? undefined : blocks.findLast((block) => block.kind === 'assistant' && said.has(block.id) && splitMessage(block.text).length > 0)?.id
     const items = blocks.map((block) => dorkTurnItem(block, said, ballOn, onOpenSteps)).filter((item) => item !== undefined)
     if (!items.length) return null
     return (
@@ -1098,6 +1105,7 @@ const DorkTurn = memo(
     a.id === b.id &&
     a.startAt === b.startAt &&
     a.nextMessage === b.nextMessage &&
+    a.faceless === b.faceless &&
     a.onOpenSteps === b.onOpenSteps &&
     a.blocks.length === b.blocks.length &&
     a.blocks.every((block, i) => block === b.blocks[i]),
@@ -1361,7 +1369,13 @@ export function ChatMessages({
   agent,
   onOpenSteps: openSteps,
   look = 'transcript',
+  avatar,
+  typing,
 }: {
+  /** The face this thread's messages carry in the left rail (`look="messages"`). */
+  avatar?: ThreadAvatarOf
+  /** The typing dots follow the messages (the dork is working): they carry the face, so the last run does not. */
+  typing?: boolean
   /** `messages`: a dork's thread, like a messages app (`DorkTurn`): what it said as bubbles, its work one line. */
   look?: 'transcript' | 'messages'
   blocks: Block[]
@@ -1414,7 +1428,7 @@ export function ChatMessages({
           ) : entry.kind === 'peer' ? (
             <PeerEntry key={keyOf[i]} block={entry.block} />
           ) : (
-            <DorkTurn key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
+            <DorkTurn key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} faceless={typing && i === list.length - 1} />
           )
         return divider ? [divider, row] : [row]
       })
@@ -1427,21 +1441,23 @@ export function ChatMessages({
         <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
       ),
     )
-  }, [blocks, imageUrl, onOpenSteps, look])
+  }, [blocks, imageUrl, onOpenSteps, look, typing])
   return (
     <MessagesLook.Provider value={look === 'messages'}>
-      <ReplyContext.Provider value={reply}>
-        <SendQuestionReply.Provider value={onQuestionReply}>
-          <TaskSnapshots.Provider value={snapshots}>
-            <LatestVerification.Provider value={latestRun}>
-              <ImageLightbox images={images} label="Images in this chat">
-                {messages}
-              </ImageLightbox>
-            </LatestVerification.Provider>
-          </TaskSnapshots.Provider>
-        </SendQuestionReply.Provider>
-        <SelectionReply />
-      </ReplyContext.Provider>
+      <ThreadAvatarContext.Provider value={avatar}>
+        <ReplyContext.Provider value={reply}>
+          <SendQuestionReply.Provider value={onQuestionReply}>
+            <TaskSnapshots.Provider value={snapshots}>
+              <LatestVerification.Provider value={latestRun}>
+                <ImageLightbox images={images} label="Images in this chat">
+                  {messages}
+                </ImageLightbox>
+              </LatestVerification.Provider>
+            </TaskSnapshots.Provider>
+          </SendQuestionReply.Provider>
+          <SelectionReply />
+        </ReplyContext.Provider>
+      </ThreadAvatarContext.Provider>
     </MessagesLook.Provider>
   )
 }
