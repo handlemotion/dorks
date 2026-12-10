@@ -22,11 +22,11 @@ export type Case = {
   judge?: string;
   /** "fail": a known-bad scripted reply the checks must reject (scripted runs only). */
   expect?: "fail";
-  /** It should say its name here: checked when the prompt module takes one (`brainPrompt({ name })`), else reported as skipped. */
+  /** It should say its name here: checked when the prompt module takes one (`brainPrompt(name)`), else reported as skipped. */
   named?: true;
 };
 
-/** The name the evals give the dork when the prompt module takes one (`brainPrompt({ name })`). */
+/** The name the evals give the dork when the prompt module takes one (`brainPrompt(name)`). */
 export const DORK_NAME = "Andy";
 
 const INTRO = "Introduce yourself in one short line, then ask me what you should look after.";

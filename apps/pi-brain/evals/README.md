@@ -20,7 +20,7 @@ Every reply that speaks: never calls itself Claude Code, a CLI, an assistant, an
 
 Per case: the self-introduction is under 30 words and ends on a question; identity answers are one short sentence; "thanks", "ok" and a progress-only worker report are exactly `(pass)`; "fix the login redirect bug in acme/shop" is a two-to-four word ack with `dork_create` in the same message, then exactly `(pass)`; a lookup uses `web_search` or `web_fetch` (never the box or a worker) and answers with the fetched version; a finished worker report is relayed once and names the PR; plain questions answer in the first bubble.
 
-When src/prompt.ts exports a `brainPrompt({ name })` builder the evals use it with the name "${DORK_NAME}" (Andy) and also check that the intro and "who are you" say it; with only `BRAIN_PROMPT` that check is skipped.
+When src/prompt.ts exports a `brainPrompt(name)` builder the evals use it with the name Andy and also check that the intro and "who are you" say it; with only `BRAIN_PROMPT` that check is skipped.
 
 ## Not covered
 
