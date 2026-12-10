@@ -25,7 +25,7 @@ export async function reloadGithubIdentity(env: GithubAppEnv, orgId: string, use
   const { results } = await env.DB.prepare(
     `insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at)
      select 'cfg-' || lower(hex(randomblob(16))), id, org_id, ?, 'worker', ? from runtime_sessions
-     where (org_id = ? or (account_user_id = ? and repo is not null)) and deleting = 0 and archived = 0 and state in ('creating','waking','working','idle')
+     where (org_id = ? or account_user_id = ?) and deleting = 0 and archived = 0 and state in ('creating','waking','working','idle')
      returning cid`,
   )
     .bind(JSON.stringify({ t: "fetch_configure" }), Date.now(), orgId, userId)
@@ -67,7 +67,9 @@ export async function sessionGithub(
     }
     return { token: grant.token, commitEnv };
   }
-  if (!repo) return { token: "" };
+  // A team session without a repository (a nerd, a chat) runs gh as its member too, so a coordinator reads and merges PRs as they do;
+  // with no member, or none with GitHub, it simply has no token (nothing to clone, so no reason to refuse it).
+  if (!repo) return (await teamMemberGithub(env, s, null, row?.account_user_id ?? null, options)) ?? { token: "" };
   const member = await teamMemberGithub(env, s, repo, row?.account_user_id ?? null, options);
   if (member) return member;
   try {
@@ -85,16 +87,32 @@ export async function sessionGithub(
  * pushes and PRs are theirs. Never the App's bot: without an authorization the session asks them to connect GitHub (412), and a
  * repository they cannot push to is GitHub's refusal on push, not a reason to push as someone else. Null only for a session run for
  * nobody (an automation's), which uses the bot.
+ *
+ * Without a repository (repo null: a nerd, a chat) the same authorization, scoped the same, but never a refusal: null when the member
+ * has none or left the workspace. A session configured before it had one recorded no identity, so its refreshes get the member's
+ * token as is; its next configure records the identity.
  */
 async function teamMemberGithub(
   env: GithubAppEnv,
   s: SessionRow,
-  repo: string,
+  repo: string | null,
   userId: string | null,
   options: { configure?: boolean; authorEmail?: unknown },
 ): Promise<{ token: string; commitEnv: Record<string, string> } | null> {
   if (!userId) return null;
   const reconfigure = () => new GithubAppError(412, "This worker needs to load your GitHub account. Wake the worker again to continue.");
+  if (!repo) {
+    if (!(await workspaceRole(env, s.org_id, userId))) return null;
+    const grant = await ownGrant(env, userId);
+    if (!grant) return null;
+    const commitEnv = gitCommitEnv(grant.profile);
+    if (options.configure) {
+      if (s.github_user_id !== grant.profile.id) await env.DB.prepare("update runtime_sessions set github_user_id = ? where id = ?").bind(grant.profile.id, s.id).run();
+    } else if (s.github_user_id && s.github_user_id !== grant.profile.id) {
+      throw reconfigure();
+    }
+    return { token: grant.token, commitEnv };
+  }
   if (!options.configure && !s.github_user_id) throw reconfigure();
   if (!(await workspaceRole(env, s.org_id, userId))) throw new GithubAppError(412, "The member this worker runs for is no longer in this workspace.");
   if (!(await installationFor(env, s.org_id, repo.split("/")[0]!))) throw new GithubAppError(404, "Connect the Dorks GitHub App to this repository first.");

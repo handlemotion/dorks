@@ -182,14 +182,19 @@ try {
   // Optional bridge verification with a local D1 state directory and throwaway bridge key.
   if (process.env.GITHUB_E2E_STATE && process.env.BRIDGE_SECRET_KEY) {
     const d1 = (sql) => execFileSync("wrangler", ["d1", "execute", "dorks-cloud", "--local", "--persist-to", process.env.GITHUB_E2E_STATE, "--command", sql], { stdio: "ignore" });
+    const d1Rows = (sql) =>
+      JSON.parse(execFileSync("wrangler", ["d1", "execute", "dorks-cloud", "--local", "--persist-to", process.env.GITHUB_E2E_STATE, "--json", "--command", sql], { encoding: "utf8" }))[0].results;
     const aliceId = (await call("GET", "/api/auth/get-session", { token: alice })).body.user.id;
-    const seed = async (orgId, accountUserId) => {
+    // A worker by default; { nerd: true } seeds a coordinator: mode nerd, no repository, no branch.
+    const seed = async (orgId, accountUserId, { nerd = false } = {}) => {
       const id = crypto.randomUUID();
       const account = typeof accountUserId === "string" ? `'${accountUserId}'` : "null";
-      const saved = await call("PUT", `/v1/orgs/${orgId}/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN`, { token: alice, body: { value: "stand-in" } });
+      const [mode, repo, branch] = nerd ? ["'nerd'", "null", "null"] : ["'code'", "'acme/api'", "'agent/test'"];
+      // Claude is always a member's own (src/runtime/claudeSignIn.ts): Alice's, in her workspace, also for a session run for nobody she created.
+      const saved = await call("PUT", `/v1/orgs/${personal}/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN`, { token: alice, body: { value: "stand-in" } });
       assert.equal(saved.status, 200);
       d1(
-        `insert into runtime_sessions (id, org_id, title, repo, branch, state, created_at, last_activity_at, account_user_id) values ('${id}', '${orgId}', 'GitHub e2e', 'acme/api', 'agent/test', 'idle', 0, 0, ${account})`,
+        `insert into runtime_sessions (id, org_id, title, mode, repo, branch, state, created_at, last_activity_at, account_user_id, created_by) values ('${id}', '${orgId}', 'GitHub e2e', ${mode}, ${repo}, ${branch}, 'idle', 0, 0, ${account}, '${aliceId}')`,
       );
       return id;
     };
@@ -202,8 +207,9 @@ try {
       const hash = createHash("sha256").update(body).digest("hex");
       const proof = mac(secret, `bridge|${ts}|POST ${path} ${hash}`);
       const response = await fetch(BASE + path, { method: "POST", body, headers: { authorization: `DorksBridge ${ts}.${proof}` } });
-      assert.equal(response.status, status);
-      return (await response.json()).result;
+      const text = await response.text();
+      assert.equal(response.status, status, `${op}: ${text}`);
+      return JSON.parse(text).result;
     };
     d1(`insert into github_installations (installation_id, org_id, account_login, created_at) values (4711, '${personal}', 'acme', 0)`);
     const privateSession = await seed(personal);
@@ -235,6 +241,17 @@ try {
     const bobId = (await call("GET", "/api/auth/get-session", { token: bob })).body.user.id;
     await rpc(await seed(org, bobId), "configure", { status: 412 });
     check("team sessions commit and open PRs only as the member they run for; only automations use the bot");
+
+    // A team nerd (coordinator: no repository) runs gh as its member too, like their code workers (handlemotion/dorks#873). One
+    // configured before it could have a token still gets it on refresh; one run for someone outside the team gets none, unrefused.
+    const nerdSession = await seed(org, aliceId, { nerd: true });
+    assert.equal((await rpc(nerdSession, "gh_token")).token, state.userToken);
+    const nerd = await rpc(nerdSession, "configure");
+    assert.deepEqual([nerd.repo, nerd.role, nerd.ghToken, nerd.env.GIT_AUTHOR_EMAIL], [null, "coordinator", state.userToken, "235+ada@users.noreply.github.com"]);
+    assert.deepEqual(d1Rows(`select github_user_id from runtime_sessions where id = '${nerdSession}'`), [{ github_user_id: 235 }]);
+    assert.equal((await rpc(nerdSession, "gh_token", { args: { authorEmail: nerd.env.GIT_AUTHOR_EMAIL } })).token, state.userToken);
+    assert.equal((await rpc(await seed(org, bobId, { nerd: true }), "gh_token")).token, "");
+    check("a team coordinator gets its member's GitHub token for gh, as their workers do", { role: nerd.role });
 
     const repo = mkdtempSync(join(tmpdir(), "dorks-attribution-"));
     try {
