@@ -1,13 +1,13 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { useDorksClient, useSettings } from '@dorks/client/react'
+import { useDorks, useDorksClient, useSettings } from '@dorks/client/react'
 import { DicesIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
-import { DorkFace, faceTraits } from './DorkFace'
-import { newFaceSeed } from '../lib/faceSeed'
+import { DorkFace, facePalette } from './DorkFace'
+import { pickFaceSeed } from '../lib/faceSeed'
 import { canCreate } from '../lib/onboarding'
 import { usePending } from '../lib/pending'
 import { MountedDialog } from './MountedDialog'
@@ -41,23 +41,20 @@ export function NewDorkDialogHost() {
   return <NewDorkDialog key={current.key} onCreated={current.onCreated} onClose={() => setAsk(undefined)} />
 }
 
-/** A fresh seed whose face is not the one shown, so the dice always changes something you can see. */
-function rerolled(from: string) {
-  const look = (s: string) => JSON.stringify(faceTraits(s))
-  let next = newFaceSeed()
-  while (look(next) === look(from)) next = newFaceSeed()
-  return next
-}
-
 function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => void; onClose: () => void }) {
   const { actions } = useDorksClient()
   const settings = useSettings()
   const navigate = useNavigate()
   const { run, pending } = usePending()
   const [name, setName] = useState('')
-  const [faceSeed, setFaceSeed] = useState(newFaceSeed)
+  const dorks = useDorks(false)
+  // The first face is a colour few of your dorks wear, so it waits for the list; the dice keep to that and always change the colour too.
+  const [faceSeed, setFaceSeed] = useState<string>()
+  useEffect(() => {
+    if (dorks && !faceSeed) setFaceSeed(pickFaceSeed(dorks))
+  }, [dorks, faceSeed])
   const ready = !!settings && canCreate(settings)
-  const canSave = ready && !!name.trim() && !pending
+  const canSave = ready && !!faceSeed && !!name.trim() && !pending
   const create = () =>
     run(async () => {
       // A dork is a coordinator (a nerd, docs/crew.md): no repository. The face it previewed is the one it keeps.
@@ -84,10 +81,16 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
             <div className="flex items-end gap-4">
               <div className="flex shrink-0 items-center gap-2">
                 <span data-testid="new-dork-face" data-face-seed={faceSeed} className="flex size-[72px] items-center justify-center">
-                  <DorkFace state="awake" seed={faceSeed} size={72} />
+                  {faceSeed && <DorkFace state="awake" seed={faceSeed} size={72} />}
                 </span>
                 <Tip label="Another face">
-                  <Button type="button" variant="outline" size="icon-sm" aria-label="Another face" onClick={() => setFaceSeed(rerolled)}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Another face"
+                    onClick={() => setFaceSeed((cur) => pickFaceSeed(dorks ?? [], cur === undefined ? undefined : facePalette(cur)))}
+                  >
                     <DicesIcon />
                   </Button>
                 </Tip>

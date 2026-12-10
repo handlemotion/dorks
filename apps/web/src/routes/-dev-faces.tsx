@@ -1,3 +1,4 @@
+import { pickFaceSeed } from '#/lib/faceSeed'
 import { DorkAvatar } from '#/components/ChatList'
 import { DORK_ICON_LABEL, type DorkIconState } from '#/components/DorkIcon'
 import { DorkFace, WorkerFace, FACE_MOODS, faceCode, faceTraits, PALETTE_CODES, PALETTE_NAMES, type FaceTraits } from '#/components/DorkFace'
@@ -34,6 +35,13 @@ const STATES: DorkIconState[] = ['awake', 'working', 'asleep', 'error']
 /** A worker also moves while it asks the owner (its turn still runs). */
 const WORKER_STATES: DorkIconState[] = [...STATES, 'asking']
 
+/** Six dorks made one after another, each given a colour by New dork's picker: all different. */
+const FIRST_SIX = (() => {
+  const made: { id: string; faceSeed: string }[] = []
+  for (let i = 0; i < 6; i++) made.push({ id: `first-${i}`, faceSeed: pickFaceSeed(made) })
+  return made.map((d) => d.faceSeed)
+})()
+
 const AGENTS = Array.from({ length: 24 }, (_, i) => `agent-${i}`)
 
 /**
@@ -45,6 +53,12 @@ export function Faces() {
     <div className="flex min-h-screen">
       {(['light', 'dark'] as const).map((theme) => (
         <div key={theme} className={`${theme} flex-1 bg-background p-8 text-foreground`}>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">The first six dorks, each a different colour</div>
+          <div className="mb-8 flex gap-4">
+            {FIRST_SIX.map((seed) => (
+              <DorkAvatar key={seed} state="awake" seed={seed} />
+            ))}
+          </div>
           <div className="mb-2 text-xs font-medium text-muted-foreground">Each dork its own face</div>
           <div className="mb-8 grid w-max grid-cols-8 gap-4">
             {AGENTS.map((seed) => {
