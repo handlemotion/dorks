@@ -139,6 +139,7 @@ export class Bridge {
   private nameFrom: string | null = null;
   /** The dork's place in a crew (docs/crew.md), from the last configure: its guidance and the crew tools its MCP server lists. */
   private role: CrewRole | null = null;
+  private dorkName: string | undefined;
   private naming = false;
   private readonly cfg: Config;
   /** [node, cli.mjs]: how the git credential helper and the hooks invoke this binary. */
@@ -630,6 +631,7 @@ export class Bridge {
     this.provider = provider;
     this.agentConfig = cfg;
     this.role = crewRoleOf(cfg);
+    this.dorkName = cfg.name;
     this.nameFrom = cfg.nameFrom ?? null;
     this.startAgent(this.resumableSession(provider, env, cfg.resumeSessionId), []);
     this.pipeline.control({ t: "ack", id: cid });
@@ -806,7 +808,7 @@ export class Bridge {
       sock: this.rpc.sockPath,
       userMcp: this.userMcp,
       skillsDir: join(this.skillsParent(env), "skills"),
-      guidance: standingGuidance(this.role, !!this.cfg.local),
+      guidance: standingGuidance(this.role, !!this.cfg.local, undefined, this.dorkName),
       backend: { getImage: (id) => this.t.getImage(id), codexToken: () => this.t.codexToken() },
     };
   }

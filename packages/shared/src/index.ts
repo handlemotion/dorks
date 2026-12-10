@@ -13,6 +13,7 @@ export * from "./mcp.ts";
 export * from "./properties.ts";
 export * from "./crew.ts";
 export * from "./modes.ts";
+export * from "./dorkVoice.ts";
 export * from "./location.ts";
 export * from "./skills.ts";
 export * from "./automations.ts";
