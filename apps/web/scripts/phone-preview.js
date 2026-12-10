@@ -2,7 +2,8 @@
 // It stands in for the iPhone app around the thread: window.__DORKS_PHONE__, a host that answers the thread's fetches from the mock, and
 // a drawing of the app's native chrome (status bar, the glass bar, the composer and a pending attachment) at iPhone sizes, so the thread's
 // own edges can be checked at a phone width. The chrome is a static picture of the native one, not the native code.
-//   ?phone=<id>&dark       dark appearance
+//   ?phone=<id or name>    the dork's thread, by id or by title (Dove, seeded with MOCK_PHONE_DEMO=1)
+//   &dark                  dark appearance
 //   &attach                a pending attachment above the field
 //   &before                the chrome as it was before the soft scroll edges (the old gradient overlays, the old attachment layout)
 //   &up=<px>               the chat's transcript scrolled that far up from its end, so messages sit under the composer too
@@ -10,8 +11,8 @@
 // slowly the dev server serves it: an image in the page is held by the dev server (/__preview/hold) until this script says it is ready.
 ;(() => {
   const params = new URLSearchParams(location.search)
-  const session = params.get('phone')
-  if (!session) return
+  const asked = params.get('phone')
+  if (!asked) return
   const dark = params.has('dark')
   const attach = params.has('attach')
   const before = params.has('before')
@@ -43,6 +44,17 @@
   const ready = () => fetch('/__preview/ready/' + ticket).catch(() => {})
 
   const token = window.__DORKS__ && window.__DORKS__.ownerToken
+  // ?phone=<name>: the dork with that title (the seeded Dove, scripts/phone-demo.mjs), so a link survives the mock's restarts. Synchronous:
+  // the thread needs its session before it starts, and this runs before the app's scripts.
+  let session = asked
+  if (!/^[0-9a-f-]{36}$/i.test(asked)) {
+    const xhr = new XMLHttpRequest()
+    xhr.open('GET', '/api/dorks', false)
+    xhr.setRequestHeader('authorization', 'Bearer ' + token)
+    xhr.send()
+    const named = xhr.status === 200 ? JSON.parse(xhr.responseText).filter((d) => d.title.toLowerCase() === asked.toLowerCase()) : []
+    session = (named.find((d) => d.mode === 'nerd') ?? named[0] ?? { id: asked }).id
+  }
   window.__DORKS__ = undefined
   window.__DORKS_PHONE__ = { channel: 'preview', session, baseUrl: location.origin, appearance: dark ? 'dark' : 'light', insets }
   const reply = (m) => window.receiveDorksPhoneMessage && window.receiveDorksPhoneMessage(m)

@@ -118,8 +118,9 @@ background for `splash.png` and `splash-dark.png`.
   under them (`FloatingBar`). Where the thread runs under the bar and the composer it softens into iOS 26's soft scroll edge: a
   progressive blur that keeps the content's colours, with no tint or hard line. The thread scrolls in its web view, out of UIKit's reach,
   so the thread draws it (`apps/web/src/phone/edges.tsx`). To see the thread at a phone width in a browser, run
-  `pnpm --filter @dorks/web dev:mock` and open `/?phone=<dork id>` (add `&dark`, `&attach`; `apps/web/scripts/phone-preview.js`
-  draws a stand-in for the native chrome). Glass is Liquid Glass on iOS 26 and the system's blur material
+  `MOCK_PHONE_DEMO=1 pnpm --filter @dorks/web dev:mock` (it seeds a dork named Dove) and open `/?phone=Dove&attach` (add `&dark`,
+  `&before`, `&up=300`; `apps/web/scripts/phone-preview.js` draws a stand-in for the native chrome and holds the page's load event
+  until the thread has drawn). Glass is Liquid Glass on iOS 26 and the system's blur material
   before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
   button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
   React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the
