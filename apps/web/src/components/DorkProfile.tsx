@@ -63,7 +63,7 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
           ))
         ) : (
           <div className={ROW}>
-            <RowText label="None yet" detail="It starts one when there is code to write." />
+            <RowText label="None yet" />
           </div>
         )}
       </ProfileSection>
@@ -72,7 +72,7 @@ export function DorkProfile({ dork, sessions, onOpenSession, onAsk }: { dork: Do
           <RoutineRow key={job.id} routine={job} onDelete={() => setDeleting(job)} />
         ))}
         <div className={ROW}>
-          <RowText label={jobs.length ? 'Another routine' : 'No routines yet'} detail="Ask it for a reminder or a regular check." />
+          <RowText label={jobs.length ? 'Another routine' : 'No routines yet'} />
           {ask}
         </div>
       </ProfileSection>
