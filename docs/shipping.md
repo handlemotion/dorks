@@ -94,9 +94,9 @@ subscription carries them, so they render as that PR's section):
 - **`deployed`**, once per ship: the first time a deployment stage passes with a live URL while nothing has failed. The agent is told the
   URL and asked to verify **the change it made** there (the page or endpoint the PR changed, with a browser, Playwright or curl, a test
   login from [secure inputs](secure-inputs.md) when it needs one), never to deploy or touch production data, and to report with
-  `ship_verify { pr, ok, note, url }` (the PR it checked: several merged PRs of one worker can wait at once, and the Worker never
+  `ship_verify { pr, ok, note, url | path }` (the PR it checked: several merged PRs of one worker can wait at once, and the Worker never
   guesses which; `url`, the live page it checked, is screenshotted and its image line handed back for the agent's final answer, so
-  the user, and a coordinator that forwards it, sees what shipped). A `verify` stage (`Verify on production`) joins the card as pending, so the ship waits for it; the
+  the user, and a coordinator that forwards it, sees what shipped; a page behind a login is captured by the agent signed in and passed as `path`). A `verify` stage (`Verify on production`) joins the card as pending, so the ship waits for it; the
   agent's note becomes its detail. A failed check fails the ship (and the tool's answer asks for a fix-forward or revert PR). With no
   answer after `SHIP_VERIFY_MS` (20 minutes) the stage is skipped (`Not verified in time`) and the ship settles without it; a watch
 that ends (stalled) while it is still open closes it the same way.
