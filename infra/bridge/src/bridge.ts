@@ -85,6 +85,30 @@ export interface BridgeDeps {
 /** Thrown from start() when the backend says the box should be asleep: the process exits 0. */
 export class SleepingError extends Error {}
 
+/** What a running agent was started with: a configure with another key restarts it (Bridge.configure). */
+function agentKeyOf(provider: string, cfg: Configure): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        provider,
+        cfg.codexModel,
+        cfg.devinCredentials,
+        cfg.claudeFallbackToken ?? null,
+        cfg.model ?? null,
+        cfg.effort ?? null,
+        !!cfg.fast,
+        !!cfg.codeMode,
+        cfg.repo,
+        Object.entries(cfg.env).sort(),
+        cfg.mcpServers ?? [],
+        crewRoleOf(cfg),
+        cfg.mode, // absent (an older server) is code
+        cfg.instructions ?? null, // part of its guidance, read when the agent starts
+      ]),
+    )
+    .digest("hex");
+}
+
 export class Bridge {
   readonly outbox: Outbox;
   readonly pipeline: EventPipeline;
@@ -586,26 +610,7 @@ export class Bridge {
       this.syncSkills(provider, env, cfg.skills),
     ]);
     prepared.catch(() => {}); // awaited below; marked handled meanwhile (stopForRestart can wait out a whole turn)
-    const key = createHash("sha256")
-      .update(
-        JSON.stringify([
-          provider,
-          cfg.codexModel,
-          cfg.devinCredentials,
-          cfg.claudeFallbackToken ?? null,
-          cfg.model ?? null,
-          cfg.effort ?? null,
-          !!cfg.fast,
-          !!cfg.codeMode,
-          cfg.repo,
-          Object.entries(cfg.env).sort(),
-          cfg.mcpServers ?? [],
-          crewRoleOf(cfg),
-          cfg.mode, // absent (an older server) is code
-          cfg.instructions ?? null, // part of its guidance, read when the agent starts
-        ]),
-      )
-      .digest("hex");
+    const key = agentKeyOf(provider, cfg);
     if (this.agent?.alive && key === this.agentKey) {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
       await prepared;
