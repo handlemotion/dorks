@@ -9,7 +9,7 @@
 // or expires (a note command the Worker sends, src/runtime/chatCards.ts, so the chat shows it before the agent's next wait). A
 // wait returns the input_response as `event` only when that note could not be sent (noted_at null), so it is written once.
 // A request's expiry is a timer (input_expiry:<id>, the minute cron), and is also checked on every read.
-import { inputField, inputSaveChoice, MAX_INPUT_FIELDS, MAX_INPUT_VALUE, MODEL_CREDENTIAL_CUSTODY, secretRef, vaultFromInput, type InputField, type InputLink } from "@dorks/shared";
+import { inputField, inputSaveChoice, parseHosts, MAX_INPUT_FIELDS, MAX_INPUT_VALUE, MODEL_CREDENTIAL_CUSTODY, secretRef, vaultFromInput, type InputField, type InputLink } from "@dorks/shared";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { can, workspaceRole } from "../teams";
 import type { RuntimeEnv } from "./env";
@@ -40,7 +40,15 @@ type Row = {
   /** A platform-custody request's target (twin_url: the build the URL is for). */
   custody_ref?: string | null;
   noted_at?: number | null;
+  /** A pi dork's request: the hosts (JSON) its values may be sent to, shown on the card. */
+  hosts?: string | null;
 };
+
+/**
+ * Who can use a value without reading it: Claude Code (its hooks fill references in), Codex and OpenCode (the bridge's secret_run,
+ * and their tool output scrubbed) and a pi dork (its brain's secret_fetch, only to the hosts on the card).
+ */
+const INPUT_AGENTS = new Set(["claude", "codex", "opencode", "pi"]);
 
 /** The runtime_timers name that expires a request (src/runtime/timers.ts). */
 export const INPUT_EXPIRY_TIMER = "input_expiry:";
@@ -196,22 +204,31 @@ export async function settlePlatformInput(env: RuntimeEnv, requestId: string, by
 
 // ---------------------------------------------------------------- the bridge (rpc input)
 
-/** The agent asks. One pending request per session; Claude Code agents only (their hooks swap a reference for its value). */
+/** The agent asks. One pending request per session. A pi dork names the hosts the values may go to (`hosts`); the card shows them. */
 export async function requestInput(env: RuntimeEnv, s: SessionRow & { provider?: string }, args: Record<string, unknown>): Promise<InputResult> {
   const title = text(args.title, "title", MAX_TITLE, true)!;
   const description = text(args.description, "description", MAX_DESCRIPTION, false);
   const fields = parseFields(args.fields);
-  if ((s.provider ?? "claude") !== "claude") throw new InputError("invalid", "Secure inputs need a Claude Code agent: only its hooks can use a value without showing it.");
+  if (!INPUT_AGENTS.has(s.provider ?? "claude")) throw new InputError("invalid", "Secure inputs need Claude Code, Codex, OpenCode or a dork: only they can use a value without showing it.");
+  let hosts: string[] | null = null;
+  if (s.provider === "pi") {
+    try {
+      hosts = parseHosts(args.hosts);
+    } catch (e) {
+      throw new InputError("invalid", (e as Error).message);
+    }
+    if (!hosts.length) throw new InputError("invalid", 'Name the hosts these values go to in hosts, e.g. ["api.example.com"]: they may be sent nowhere else.');
+  }
   const waiting = await current(env, await env.DB.prepare("select * from runtime_input_requests where session_id = ? and status = 'pending' limit 1").bind(s.id).first<Row>());
   if (waiting?.status === "pending") throw new InputError("conflict", "Your earlier request (" + waiting.id + ") is still waiting for the owner. Wait for it with input_wait before asking again.");
   const id = crypto.randomUUID();
   const now = Date.now();
-  await env.DB.prepare("insert into runtime_input_requests (id, session_id, org_id, title, description, fields, status, created_at, expires_at) values (?, ?, ?, ?, ?, ?, 'pending', ?, ?)")
-    .bind(id, s.id, s.org_id, title, description ?? null, JSON.stringify(fields), now, now + REQUEST_TTL_MS)
+  await env.DB.prepare("insert into runtime_input_requests (id, session_id, org_id, title, description, fields, status, created_at, expires_at, hosts) values (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)")
+    .bind(id, s.id, s.org_id, title, description ?? null, JSON.stringify(fields), now, now + REQUEST_TTL_MS, hosts ? JSON.stringify(hosts) : null)
     .run();
   await armExpiry(env, s.id, id, now + REQUEST_TTL_MS);
   await publish(env, { org_id: s.org_id, session_id: s.id });
-  return { requestId: id, status: "pending", event: { type: "input_request", requestId: id, title, ...(description ? { description } : {}), fields } };
+  return { requestId: id, status: "pending", event: { type: "input_request", requestId: id, title, ...(description ? { description } : {}), fields, ...(hosts ? { hosts } : {}) } };
 }
 
 async function resultOf(env: RuntimeEnv, r: Row): Promise<InputResult> {
@@ -243,12 +260,19 @@ export async function waitInput(env: RuntimeEnv, s: SessionRow, requestId: unkno
   }
 }
 
-/** Every value the session holds, opened, for its bridge only. Never for a UI response. */
-export async function inputValues(env: RuntimeEnv, s: SessionRow): Promise<{ values: Record<string, string> }> {
-  const { results } = await env.DB.prepare("select name, value_enc from runtime_input_values where session_id = ?").bind(s.id).all<{ name: string; value_enc: string }>();
+/**
+ * Every value the session holds, opened, for its bridge (or a pi dork's brain) only. Never for a UI response. `hosts`: for each value
+ * that may go only to some hosts (a pi dork's), those hosts.
+ */
+export async function inputValues(env: RuntimeEnv, s: SessionRow): Promise<{ values: Record<string, string>; hosts: Record<string, string[]> }> {
+  const { results } = await env.DB.prepare("select name, value_enc, hosts from runtime_input_values where session_id = ?").bind(s.id).all<{ name: string; value_enc: string; hosts: string | null }>();
   const values: Record<string, string> = {};
-  for (const v of results) values[v.name] = await openForOrg(env, s.org_id, v.value_enc, purpose(s.org_id, s.id, v.name));
-  return { values };
+  const hosts: Record<string, string[]> = {};
+  for (const v of results) {
+    values[v.name] = await openForOrg(env, s.org_id, v.value_enc, purpose(s.org_id, s.id, v.name));
+    if (v.hosts !== null) hosts[v.name] = JSON.parse(v.hosts) as string[];
+  }
+  return { values, hosts };
 }
 
 /** rpc input: request, wait or values. */
@@ -274,7 +298,15 @@ export async function pendingInputs(env: RuntimeEnv, sessionId: string) {
   for (const r of results) {
     const c = await current(env, r);
     if (c?.status === "pending")
-      out.push({ requestId: c.id, title: c.title, ...(c.description ? { description: c.description } : {}), fields: fieldsOf(c), status: c.status, expiresAt: c.expires_at });
+      out.push({
+        requestId: c.id,
+        title: c.title,
+        ...(c.description ? { description: c.description } : {}),
+        fields: fieldsOf(c),
+        ...(c.hosts ? { hosts: JSON.parse(c.hosts) as string[] } : {}),
+        status: c.status,
+        expiresAt: c.expires_at,
+      });
   }
   return out;
 }
@@ -345,10 +377,10 @@ export async function answerInput(env: RuntimeEnv, s: SessionRow, requestId: str
     ),
     ...sealed.map((v) =>
       env.DB.prepare(
-        "insert into runtime_input_values (session_id, name, request_id, value_enc, updated_at) select ?, ?, ?, ?, ? where " +
+        "insert into runtime_input_values (session_id, name, request_id, value_enc, updated_at, hosts) select ?, ?, ?, ?, ?, ? where " +
           mine +
-          " on conflict (session_id, name) do update set request_id = excluded.request_id, value_enc = excluded.value_enc, updated_at = excluded.updated_at",
-      ).bind(s.id, v.name, requestId, v.enc, now, requestId, requestId, userId, requestId, now),
+          " on conflict (session_id, name) do update set request_id = excluded.request_id, value_enc = excluded.value_enc, updated_at = excluded.updated_at, hosts = excluded.hosts",
+      ).bind(s.id, v.name, requestId, v.enc, now, r.hosts ?? null, requestId, requestId, userId, requestId, now),
     ),
   ]);
   if (first.meta.changes !== 1) throw new InputError("conflict", "This request was already answered or expired.");

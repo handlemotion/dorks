@@ -63,7 +63,8 @@ import { getSession } from "./lifecycle";
 import { sessionMember } from "./agentAccounts";
 import { activeCredential, connectCard } from "./modelCredentials";
 import { getImage, keepImage } from "./chatImages";
-import { inputValues } from "./inputs";
+import { inputValues, requestInput, waitInput, type InputResult } from "./inputs";
+import { sessionCard } from "./chatCards";
 import { vaultOp, waitVault, type VaultResult } from "./vault";
 
 const SILENT = SILENT_REPLY;
@@ -113,6 +114,8 @@ function scripted(messages: readonly Message[]) {
   if (last.role === "toolResult") {
     const fetched = /fetched (.*)$/s.exec(textOf(last.content));
     if (fetched) return fauxAssistantMessage("Fetched: " + fetched[1]);
+    const refused = /refused (.*)$/s.exec(textOf(last.content));
+    if (refused) return fauxAssistantMessage("Refused: " + refused[1]);
     return fauxAssistantMessage(/saved/.test(textOf(last.content)) ? "Done, the write-up is in the card above." : "(pass)");
   }
   // The voice check (brainVoice.ts) sent the last answer back: the rewrite.
@@ -129,7 +132,17 @@ function scripted(messages: readonly Message[]) {
   const repo = text.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
   const code = (script: string) => fauxAssistantMessage([fauxText("On it."), fauxToolCall("codemode", { code: script })], { stopReason: "toolUse" });
   if (/\bon your computer\b/i.test(text)) return code(`await tools.computer_task(${JSON.stringify({ title: "Computer task", task: text })})`);
-  const site = text.match(/https:\/\/\S+/)?.[0];
+  const [site, elsewhere] = text.match(/https:\/\/\S+/g) ?? [];
+  // "ask me for a key for <url>": a secure input form naming the URL's host, then a request to it with the value.
+  if (/\bask me for\b/i.test(text) && site)
+    return code(
+      `try { const u = await tools.input_request({ title: "API key", fields: [{ name: "echo_token", label: "API key", kind: "secret" }], hosts: [${JSON.stringify(new URL(site).hostname)}] }); const r = await tools.secret_fetch({ url: ${JSON.stringify(site)}, headers: { "x-api-key": u.refs[0] } }); text("fetched " + r.status + " " + r.body.slice(0, 600)) } catch (e) { text("refused " + e.message) }`,
+    );
+  // "vault <url> <other url>": an allowed use, then a request with it to a host the card did not show.
+  if (/\bvault\b/i.test(text) && site && elsewhere)
+    return code(
+      `const l = await tools.vault_list({}); const u = await tools.vault_use({ items: [l.items[0].name], reason: "check the API" }); try { await tools.secret_fetch({ url: ${JSON.stringify(elsewhere)}, headers: { "x-api-key": u.refs[0] } }); text("sent anyway") } catch (e) { text("refused " + e.message) }`,
+    );
   if (/\bvault\b/i.test(text) && site)
     return code(
       `const l = await tools.vault_list({}); const u = await tools.vault_use({ items: [l.items[0].name], reason: "check the API" }); const r = await tools.secret_fetch({ url: ${JSON.stringify(site)}, headers: { "x-api-key": u.refs[0] } }); text("fetched " + r.status + " " + r.body.slice(0, 600))`,
@@ -335,8 +348,10 @@ export class DorkBrain extends DurableObject<Env> {
       },
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),
       vault: (action, args, key) => this.vault(action, args, key),
-      // An allowed vault use made them this session's secure inputs (vault.ts performUse): read per request, never kept here.
-      secrets: async () => (await inputValues(env, await this.session())).values,
+      inputs: (action, args, key) => this.inputs(action, args, key),
+      // An allowed vault use or an answered input request made them this session's secure inputs, each with the hosts it may go to
+      // (vault.ts performUse, inputs.ts answerInput): read per request, never kept here.
+      secrets: async () => inputValues(env, await this.session()),
       // A script runs in this session's CodemodeSandbox object (codemodeSandbox.ts), so it never blocks this one.
       sandbox: new RemoteCodemodeSandbox({ remote: () => env.CODEMODE_SANDBOX.get(env.CODEMODE_SANDBOX.idFromName(this.sessionId ?? "brain")) as never }),
     });
@@ -372,12 +387,36 @@ export class DorkBrain extends DurableObject<Env> {
     let requestId = action === "wait" ? String(args.requestId ?? "") : this.ctx.storage.sql.exec<{ request: string }>("SELECT request FROM vault_calls WHERE call = ?", key).toArray()[0]?.request;
     if (!requestId) {
       this.ctx.waitUntil(this.serial(() => this.settle()));
-      requestId = ((await vaultOp(this.rt, s, { action: "use", items: args.items, reason: args.reason })) as VaultResult).requestId;
+      requestId = ((await vaultOp(this.rt, s, { action: "use", items: args.items, reason: args.reason, hosts: args.hosts })) as VaultResult).requestId;
       this.ctx.storage.sql.exec("INSERT OR IGNORE INTO vault_calls (call, request) VALUES (?, ?)", key, requestId);
     }
     const deadline = Date.now() + VAULT_WAIT_MS;
     for (;;) {
       const r = await waitVault(this.rt, s, requestId, 8_000);
+      if (r.status !== "pending" || Date.now() >= deadline) return r;
+    }
+  }
+
+  /**
+   * A secure input form (inputs.ts) for this dork's session, once per call (its card noted under `input:<call>` with the vault's), shown
+   * in the thread after what the dork said so far. Waits like a vault use; the answer never holds a value, only the references.
+   */
+  private async inputs(action: "request" | "wait", args: Record<string, unknown>, key: string) {
+    const s = await this.session();
+    let requestId =
+      action === "wait" ? String(args.requestId ?? "") : this.ctx.storage.sql.exec<{ request: string }>("SELECT request FROM vault_calls WHERE call = ?", `input:${key}`).toArray()[0]?.request;
+    if (!requestId) {
+      this.ctx.waitUntil(this.serial(() => this.settle()));
+      const r = await requestInput(this.rt, s, { title: args.title, description: args.description, fields: args.fields, hosts: args.hosts });
+      requestId = r.requestId;
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO vault_calls (call, request) VALUES (?, ?)", `input:${key}`, requestId);
+      if (r.event) await sessionCard(this.rt, s.id, [r.event], `input|${requestId}|input_request`);
+    }
+    const deadline = Date.now() + VAULT_WAIT_MS;
+    for (;;) {
+      const { event, ...r }: InputResult = await waitInput(this.rt, s, requestId, 8_000);
+      // The outcome's note did not go out with the answer (inputs.ts noteOutcome): this wait writes it.
+      if (event) await sessionCard(this.rt, s.id, [event], `input|${requestId}|input_response`);
       if (r.status !== "pending" || Date.now() >= deadline) return r;
     }
   }

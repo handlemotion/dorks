@@ -13,9 +13,10 @@
  * - Artifacts: `artifact_save` keeps a document or a table, which the thread shows as a card (brainArtifacts.ts).
  * - Workers: `dork_create`, `dork_list`, `dork_send`. A worker is for a change to a repository that ends in a PR, nothing less.
  * - PR facts: `pr_status`, a PR as GitHub says it is now (crew.ts, prLive.ts): the only source the dork states PR facts from.
- * - The vault (docs/vault.md): `vault_list`, `vault_use` (the owner's Allow / Deny card, as for a box worker) and `vault_wait`; an
- *   allowed value is used only in `secret_fetch`, an HTTPS request the host fills it into and scrubs it from the answer of, so the
- *   value never reaches a script or the model.
+ * - The vault (docs/vault.md): `vault_list`, `vault_use` (the owner's Allow / Deny card, as for a box worker) and `vault_wait`, and
+ *   `input_request` / `input_wait` for a value the owner types in (docs/secure-inputs.md). An allowed value is used only in
+ *   `secret_fetch`, an HTTPS request the host fills it into and scrubs it from the answer of, so the value never reaches a script or
+ *   the model, and only to the hosts its card showed: the item's own site and the hosts the dork named. Any other host is refused.
  * - A computer: `computer_task` hands a task that needs a real desktop to a worker on a box (each has one, the owner watches it in
  *   the Computer tab). The brain has no desktop of its own: a box is already the computer, and starting one per question would
  *   cost a sandbox anyway.
@@ -27,13 +28,13 @@
 import { configure, type Extension, type PromptSection, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
-import { arr, int, map, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import { arr, bool, int, map, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import type { Context } from "@earendil-works/chord/context";
 import type { WebFetchSource, WebFetchToolOptions } from "agents/webfetch";
 import { webFetchTool } from "agents/webfetch/pi";
 import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
-import { SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
+import { hostAllowed, MAX_SECRET_HOSTS, SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
 export type RepoReader = (repo: string, path: string) => Promise<{ status: number; json: unknown; limitedUntil?: number; timeout?: true }>;
@@ -66,8 +67,16 @@ export type BrainHost = {
    * and waits on the first card) or wait. Resolves the vault's answer; absent in the evals.
    */
   vault?: (action: "list" | "use" | "wait", args: Record<string, unknown>, key: string) => Promise<unknown>;
-  /** The values this dork holds, by reference name (an allowed vault use made them): read for each secret_fetch, never kept. */
-  secrets?: () => Promise<Record<string, string>>;
+  /**
+   * Secure inputs (inputs.ts) for this dork: request (a form the owner types values into; `key` as for `vault`) or wait. Absent in
+   * the evals.
+   */
+  inputs?: (action: "request" | "wait", args: Record<string, unknown>, key: string) => Promise<unknown>;
+  /**
+   * The values this dork holds, by reference name (an allowed vault use or input request made them), and the hosts each may go to:
+   * read for each secret_fetch, never kept.
+   */
+  secrets?: () => Promise<{ values: Record<string, string>; hosts: Record<string, string[]> }>;
   /** secret_fetch's network (the Worker's fetch; tests pass their own). */
   fetch?: typeof fetch;
   /** A research run is starting: the brain writes what the dork said so far (its ack), so the owner is not left waiting in silence. */
@@ -221,9 +230,10 @@ export const FETCH_WINDOW = 100_000;
 const TEXTUAL = /^(text\/|application\/(json|xml|x-www-form-urlencoded|[\w.+-]+\+(json|xml)))/i;
 
 /**
- * The vault, and the one place its values are used: an HTTPS request. The references are filled in here (the host side of the
- * script), the request goes out without following redirects (a header never travels to another host), and the answer comes back with
- * every form of every value this dork holds replaced by [redacted].
+ * The vault and secure inputs, and the one place their values are used: an HTTPS request, only to a host the owner's card showed for
+ * every value in it. The references are filled in here (the host side of the script), the request goes out without following
+ * redirects (a header never travels to another host), and the answer comes back with every form of every value this dork holds
+ * replaced by [redacted].
  */
 function vaultTools(host: BrainHost): ToolRegistration[] {
   const vault = host.vault;
@@ -245,8 +255,17 @@ function vaultTools(host: BrainHost): ToolRegistration[] {
   const use: ToolRegistration = {
     name: "vault_use",
     description:
-      "Ask the owner to let you use vault items (by name, from vault_list): they get an Allow / Deny card; every use is asked. Waits up to 3 minutes; still pending, call vault_wait with its requestId. Once allowed, use the references it returns only in secret_fetch: you never see the values.",
-    parameters: obj({ items: arr(str(), { minItems: 1, maxItems: 8 }), reason: str({ description: "One short sentence the owner reads on the card" }) }),
+      "Ask the owner to let you use vault items (by name, from vault_list): they get an Allow / Deny card; every use is asked. Waits up to 3 minutes; still pending, call vault_wait with its requestId. Once allowed, use the references it returns only in secret_fetch, and only with the item's own site (vault_list shows it) or a host you name in hosts: the card shows them, and any other host is refused. You never see the values.",
+    parameters: obj({
+      items: arr(str(), { minItems: 1, maxItems: 8 }),
+      reason: str({ description: "One short sentence the owner reads on the card" }),
+      hosts: opt(
+        arr(str(), {
+          maxItems: MAX_SECRET_HOSTS,
+          description: 'Other hosts you will send these values to, besides each item\'s own site, e.g. ["api.stripe.com"]. Each allows its subdomains too. Required for an item with no site.',
+        }),
+      ),
+    }),
     structuredOutputSchema: OBJECT,
     replay: "safe",
     execute: async (args, api) => result(refsOf(await vault("use", args as Record<string, unknown>, api.callId))),
@@ -271,31 +290,73 @@ function vaultTools(host: BrainHost): ToolRegistration[] {
     structuredOutputSchema: OBJECT,
     execute: async (args) => result(await sendWithSecrets(host, args as SecretRequest)),
   };
-  return [list, use, wait, secretFetch];
+  return [list, use, wait, ...inputTools(host), secretFetch];
 }
 
-/** A vault answer as the script reads it: the references as written in a request. */
+/** input_request / input_wait: a form in the chat the owner types values into, which only secret_fetch can use, and only with `hosts`. */
+function inputTools(host: BrainHost): ToolRegistration[] {
+  const inputs = host.inputs;
+  if (!inputs) return [];
+  const field = obj({
+    name: str({ description: "What you write in the reference: a letter, then letters, digits or _ (e.g. stripe_key)" }),
+    label: str({ description: 'The label the owner sees, e.g. "API key"' }),
+    kind: oneOf(["text", "email", "secret", "otp"] as const),
+    description: opt(str({ description: 'A few words shown as the placeholder, e.g. "Needs read access"' })),
+    url: opt(str({ description: "The https page where the owner gets this value, shown as a link" })),
+    optional: opt(bool()),
+  });
+  return [
+    {
+      name: "input_request",
+      description:
+        "Ask the owner for values you need but must not read (an API key, a login, a one-time code) when the vault has none: they get a form in the chat and type them in. Name every host you will send them to in hosts: the form shows them, and secret_fetch refuses any other. Waits up to 3 minutes; still pending, call input_wait with its requestId. Once provided, use the references it returns only in secret_fetch. One request at a time; if the owner dismisses it, do not ask again this turn.",
+      parameters: obj({
+        title: str({ description: 'A short title naming what you ask for, e.g. "Stripe API key"' }),
+        description: opt(str({ description: "One short sentence on what you will use it for" })),
+        fields: arr(field, { minItems: 1, maxItems: 8 }),
+        hosts: arr(str(), { minItems: 1, maxItems: MAX_SECRET_HOSTS, description: 'The hosts these values go to, e.g. ["api.stripe.com"]. Each allows its subdomains too.' }),
+      }),
+      structuredOutputSchema: OBJECT,
+      replay: "safe",
+      execute: async (args, api) => result(refsOf(await inputs("request", args as Record<string, unknown>, api.callId))),
+    },
+    {
+      name: "input_wait",
+      description: "Keep waiting (up to 3 more minutes) for the owner's answer on an input_request form that was still pending.",
+      parameters: obj({ requestId: str() }),
+      structuredOutputSchema: OBJECT,
+      replay: "safe",
+      execute: async (args, api) => result(refsOf(await inputs("wait", args as Record<string, unknown>, api.callId))),
+    },
+  ];
+}
+
+/** A vault or input answer as the script reads it: the references as written in a request. */
 function refsOf(r: unknown) {
-  const v = (r ?? {}) as { refs?: string[]; status?: string };
-  const out = { ...v, ...(v.refs ? { refs: v.refs.map(secretRef) } : {}) };
-  return v.status === "allowed" ? { ...out, use: "only in secret_fetch" } : out;
+  const v = (r ?? {}) as { refs?: string[]; status?: string; names?: string[] };
+  // The vault answers with names, input requests with references already: each comes back as a reference once.
+  const out = { ...v, ...(v.refs ? { refs: v.refs.map((x) => (x.startsWith("{{") ? x : secretRef(x))) } : {}) };
+  return v.status === "allowed" || v.status === "provided" ? { ...out, use: "only in secret_fetch, to the hosts the owner's card showed" } : out;
 }
 
 type SecretRequest = { url: string; method?: string; headers?: Record<string, string>; body?: string };
 
 export async function sendWithSecrets(host: Pick<BrainHost, "secrets" | "fetch">, req: SecretRequest) {
-  const values = new Map(Object.entries((await host.secrets?.()) ?? {}));
+  const held = (await host.secrets?.()) ?? { values: {}, hosts: {} };
+  const values = new Map(Object.entries(held.values));
   const missing = new Set<string>();
+  const used = new Set<string>();
   const fill = (s: string) =>
     s.replace(SECRET_REF, (m, n: string) => {
       const v = values.get(n);
       if (v === undefined) missing.add(n);
+      else used.add(n);
       return v ?? m;
     });
   const url = fill(req.url);
   const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k, fill(String(v))]));
   const body = req.body === undefined ? undefined : fill(req.body);
-  if (missing.size) throw new Error(`No value for ${[...missing].map(secretRef).join(", ")}: ask the owner for it with vault_use first.`);
+  if (missing.size) throw new Error(`No value for ${[...missing].map(secretRef).join(", ")}: ask the owner for it with vault_use or input_request first.`);
   let target: URL;
   try {
     target = new URL(url);
@@ -303,6 +364,15 @@ export async function sendWithSecrets(host: Pick<BrainHost, "secrets" | "fetch">
     throw new Error("url must be an absolute https:// URL");
   }
   if (target.protocol !== "https:") throw new Error("secret_fetch sends values over https only");
+  // Only to a host the owner's card showed for every value in the request (with its subdomains). The host is the one the request
+  // really goes to: read after filling in, so a value cannot pick it.
+  for (const n of used) {
+    const allowed = held.hosts[n] ?? [];
+    if (!hostAllowed(target.hostname, allowed))
+      throw new Error(
+        `${secretRef(n)} may only go to ${allowed.length ? allowed.join(", ") : "no host"}, not ${target.hostname}. To send it there, ask the owner again (vault_use or input_request) naming that host in hosts.`,
+      );
+  }
   const masks = secretMasks(values);
   const res = await (host.fetch ?? fetch)(target, { method: req.method ?? "GET", headers, body, redirect: "manual" });
   const contentType = res.headers.get("content-type") ?? "";

@@ -14,8 +14,50 @@ const MODEL = /^[a-zA-Z0-9._-]{1,64}\/[a-zA-Z0-9._:[\]/-]{1,128}$/;
 const envRefs = (v: string) => v.replace(/\$\{([A-Z0-9_]+)\}/g, "{env:$1}");
 const mapValues = (v: unknown) => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, envRefs(text(x))]));
 
-/** The config OpenCode runs with: no prompts, the dorks MCP server and the owner's, the shared skills. No secrets: values are references. */
-export function openCodeConfig(o: { self: [string, string]; sock: string; userMcp: Record<string, unknown>; skillsDir: string; model?: string }) {
+/**
+ * OpenCode's plugin that hides secure inputs in what every tool returns (its `tool.execute.after` hook, as Claude Code's PostToolUse):
+ * the output goes to the bridge (`secret.scrub`, inputs.ts) and comes back with each held value as [redacted]. When the bridge does not
+ * answer, the output is withheld rather than shown unchecked.
+ */
+export function openCodePlugin(sock: string) {
+  return `// Written by the dorks bridge: secure inputs never reach the model in a tool's output.
+import { connect } from "node:net";
+const SOCK = ${JSON.stringify(sock)};
+const scrub = (output) =>
+  new Promise((resolve) => {
+    const s = connect(SOCK);
+    let out = "";
+    const timer = setTimeout(() => (s.destroy(), resolve(null)), 15000);
+    s.setEncoding("utf8");
+    s.on("connect", () => s.end(JSON.stringify({ method: "secret.scrub", params: { output } }) + "\\n"));
+    s.on("data", (d) => (out += d));
+    s.on("error", () => (clearTimeout(timer), resolve(null)));
+    s.on("close", () => {
+      clearTimeout(timer);
+      try {
+        const r = JSON.parse(out);
+        resolve(r && r.ok === true ? r.result : null);
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+export const DorksSecureInputs = async () => ({
+  "tool.execute.after": async (_input, output) => {
+    const r = await scrub({ title: output.title, output: output.output, metadata: output.metadata });
+    if (!r) {
+      output.output = "[dorks could not check this output for secure inputs, so it is hidden]";
+      output.metadata = {};
+      return;
+    }
+    if (r.changed) Object.assign(output, r.output);
+  },
+});
+`;
+}
+
+/** The config OpenCode runs with: no prompts, the dorks MCP server and the owner's, the shared skills, the secure-input plugin. No secrets: values are references. */
+export function openCodeConfig(o: { self: [string, string]; sock: string; userMcp: Record<string, unknown>; skillsDir: string; model?: string; plugin?: string }) {
   const mcp: Json = {};
   for (const [name, raw] of Object.entries(o.userMcp)) {
     const s = obj(raw);
@@ -31,6 +73,7 @@ export function openCodeConfig(o: { self: [string, string]; sock: string; userMc
     autoupdate: false,
     skills: { paths: [o.skillsDir] },
     mcp,
+    ...(o.plugin ? { plugin: [`file://${o.plugin}`] } : {}),
     ...(o.model ? { model: o.model } : {}),
   };
 }
@@ -85,7 +128,12 @@ export class OpenCodeAgent extends TurnRunner {
     ctx.redactor.add(password);
     this.auth = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
     const config = join(ctx.bridge.stateDir, ctx.sideChat ? "opencode-side-chat.json" : "opencode.json");
-    const settings = ctx.sideChat ? { permission: "deny", share: "disabled", autoupdate: false } : openCodeConfig({ ...ctx, model: ctx.configure.model });
+    const plugin = join(ctx.bridge.stateDir, "opencode-secure-inputs.js");
+    if (!ctx.sideChat) {
+      writeFileSync(plugin, openCodePlugin(ctx.sock));
+      chmodSync(plugin, 0o644);
+    }
+    const settings = ctx.sideChat ? { permission: "deny", share: "disabled", autoupdate: false } : openCodeConfig({ ...ctx, model: ctx.configure.model, plugin });
     writeFileSync(config, JSON.stringify(settings, null, 2) + "\n");
     chmodSync(config, 0o644); // the agent's user reads it; references only, no values
     const env: NodeJS.ProcessEnv = { ...ctx.env, OPENCODE_CONFIG: config, OPENCODE_SERVER_PASSWORD: password, OPENCODE_DISABLE_AUTOUPDATE: "1" };

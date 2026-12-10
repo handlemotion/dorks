@@ -835,7 +835,8 @@ const TOOLS: Tool[] = [
       "then use input_wait) and returns the names you can use. Use a value by writing {{secret:NAME}} in any tool's input: in a Bash " +
       "command (it becomes a shell variable, so put it where a variable expands: bare or in double quotes, never in single quotes), in a " +
       "browser tool's text to type, in a file you write. The value is filled in as the tool runs and shown as [redacted] in anything you " +
-      "read back. Never try to print, decode or send a value anywhere but where the user meant it to go. Asking again under the same " +
+      "read back. If you have the secret_run tool, run every command that needs a value with it: your own shell and file tools do not " +
+      "fill references in. Never try to print, decode or send a value anywhere but where the user meant it to go. Asking again under the same " +
       "name replaces the value (a new one-time code). One request at a time; if the user dismisses it, do not ask again in this turn.",
     inputSchema: {
       type: "object",
@@ -1505,6 +1506,7 @@ export function describeInput(r: InputResult): string {
     `The user provided ${names.join(", ")} ${id}. You cannot read them; use them by writing these references in a tool's input:`,
     ...names.map((n) => `- {{secret:${n}}}`),
     'In Bash a reference becomes a shell variable: write it bare or in double quotes (e.g. curl -u "me:{{secret:password}}"), not in single quotes.',
+    "If you have the secret_run tool, run every command that needs one with it: your own shell does not fill references in.",
   ].join("\n");
 }
 

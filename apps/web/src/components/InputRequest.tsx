@@ -9,6 +9,7 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { LocalAccessContext } from './LocalRequest'
 import { CARD_BLEED } from './ShipCard'
+import { SecretHosts } from './VaultRequest'
 
 // An agent's request for values it uses without reading them (docs/secure-inputs.md): a login, a one-time code, a key. While it waits,
 // a compact form; once answered, one line in the thread. The values go straight to the server and are never kept here: the form
@@ -69,6 +70,7 @@ function InputForm({ block }: { block: InputBlock }) {
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-sm font-medium text-foreground">{block.title}</p>
         {block.description && <p className="text-sm text-muted-foreground">{block.description}</p>}
+        <SecretHosts hosts={block.hosts} />
       </div>
       {block.fields.map((f) => (
         <FieldInput

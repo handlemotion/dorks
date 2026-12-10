@@ -60,13 +60,24 @@ only by that item's owner. A save over, or a delete of, a shared item needs its 
   and environment, with each reference turned into a `${DORKS_SECRET_NAME}` variable whose value sits in the child's environment only,
   never on its command line. stdout and stderr are collected apart, scrubbed like any tool output, and the end of each is returned.
   Codex runs it without asking again (`approval_mode = "approve"`): the person already allowed the use on its card.
-- **Dorks** (pi, [brainTools.ts](../apps/cloud/src/runtime/brainTools.ts)) get `vault_list`, `vault_use` and `vault_wait` as functions
-  of their codemode scripts, with the same card. An allowed value is used only in `secret_fetch {url, method?, headers?, body?}`: the
-  brain (not the script) fills the references into an HTTPS request, does not follow redirects, and returns the answer with every
-  value the dork holds as `[redacted]`. A call asks once: a rerun after an eviction waits on the card it already showed.
+- **What every tool returns** reaches their model scrubbed, as Claude Code's PostToolUse does: a value a command wrote to a file and
+  the agent's own tools read back is `[redacted]`. Codex runs the bridge's PostToolUse hook (`dorks hook codex-post-tool-use`, from
+  `codexAppServerArgs` in [codex.ts](../infra/bridge/src/codex.ts)) on every tool; its `{decision: "block", reason}` answer replaces
+  the output the model reads. Codex runs only trusted hooks, so each thread trusts this one by its hash (`hooks.state` from
+  `hooks/list`, `codexHookTrust`), never a hook from the repo or the owner's config. OpenCode loads the bridge's plugin
+  (`openCodePlugin` in [opencode.ts](../infra/bridge/src/opencode.ts)), whose `tool.execute.after` sends the output to `secret.scrub`;
+  when the bridge does not answer, the output is withheld.
+- **Dorks** (pi, [brainTools.ts](../apps/cloud/src/runtime/brainTools.ts)) get `vault_list`, `vault_use`, `vault_wait`,
+  `input_request` and `input_wait` as functions of their codemode scripts, with the same cards. An allowed value is used only in
+  `secret_fetch {url, method?, headers?, body?}`: the brain (not the script) fills the references into an HTTPS request, does not
+  follow redirects, and returns the answer with every value the dork holds as `[redacted]`. A value goes only to the hosts tied to
+  it, and their subdomains: a vault item's saved web address, plus the hosts the dork named in `vault_use {hosts}`, all shown on the
+  card the owner allows; for `input_request` the dork must name them (`hosts`, 1 to 5), shown on the form. A request to any other
+  host is refused before anything is sent (kept per value in `runtime_input_values.hosts`). An item with no web address needs
+  `hosts`. A call asks once: a rerun after an eviction waits on the card it already showed.
 
-What a command or request does with a value is still up to it (see below): a Codex command can write a value to a file its own shell
-then reads back unscrubbed. The transcript is scrubbed either way.
+What a command or request does with a value is still up to it (see below): a Codex command can send a value anywhere its network
+reaches. The transcript is scrubbed either way.
 
 ## Secure inputs save to the vault
 

@@ -88,3 +88,39 @@ export function scrubSecrets(text: string, masks: readonly string[]): string {
   for (const m of masks) if (out.includes(m)) out = out.split(m).join("[redacted]");
   return out;
 }
+
+// ---- where a pi dork may send a value (docs/vault.md): only to the hosts tied to it, each with its subdomains.
+
+/** A host a value may go to: dot-separated labels of lowercase letters, digits and dashes, ending in a name (no IP address, no localhost). */
+export const HOST_NAME = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const MAX_SECRET_HOSTS = 5;
+
+/** The host an item saved with `url` belongs to: the URL's host without a leading www. Null for none, or one that is not a name. */
+export function hostOfUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    return HOST_NAME.test(host) ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `host` is one of `allowed` or a subdomain of one. */
+export function hostAllowed(host: string, allowed: readonly string[]): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  return allowed.some((a) => h === a || h.endsWith(`.${a}`));
+}
+
+/** The hosts an agent named (each a host name, or a URL to take the host of), lowercased and deduplicated. Throws on a bad one. */
+export function parseHosts(v: unknown): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > MAX_SECRET_HOSTS) throw new Error(`hosts must list at most ${MAX_SECRET_HOSTS} host names, e.g. ["api.stripe.com"].`);
+  const out = v.map((h) => {
+    const raw = typeof h === "string" ? h.trim().toLowerCase() : "";
+    const host = raw.includes("/") ? (hostOfUrl(raw) ?? "") : raw.replace(/\.$/, "");
+    if (!HOST_NAME.test(host)) throw new Error(`${typeof h === "string" ? h : "That"} is not a host name: write one like api.stripe.com.`);
+    return host;
+  });
+  return [...new Set(out)];
+}

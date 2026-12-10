@@ -90,6 +90,7 @@ describe("the brain's vault and computer", () => {
   function host(extra: Partial<BrainHost> = {}) {
     const crew: unknown[] = [];
     const vault: unknown[] = [];
+    const inputs: unknown[] = [];
     const brain = brainExtensions({
       preamble: () => "",
       web: { fetch: fakeFetch, search: fakeSearch },
@@ -101,20 +102,21 @@ describe("the brain's vault and computer", () => {
         if (action === "list") return { items: [{ name: "stripe", title: "Stripe key", kind: "secret", scope: "shared", url: null, refs: ["stripe"] }] };
         return { requestId: "v1", action: "use", status: "allowed", items: [], refs: ["stripe"] };
       },
+      inputs: async (action, args, key) => (inputs.push([action, args, key]), { requestId: "i1", status: "provided", names: ["echo_token"], refs: ["{{secret:echo_token}}"] }), // inputs.ts answers with references
       sandbox: new CodemodeSandbox(),
       ...extra,
     });
     const all = brain.extensions.flatMap((e) => (e.tools ?? []) as ToolRegistration[]);
     const run = async (name: string, args: object) =>
       ((await all.find((t) => t.name === name)!.execute(args as never, { callId: "c9" } as never, {} as never)) as { structuredOutput: Record<string, unknown> }).structuredOutput;
-    return { all, run, crew, vault };
+    return { all, run, crew, vault, inputs };
   }
 
   it("lists the vault and asks to use an item once per call, giving references to use in secret_fetch", async () => {
     const h = host();
     expect((await h.run("vault_list", {})).items).toEqual([expect.objectContaining({ name: "stripe", refs: ["{{secret:stripe}}"] })]);
     const used = await h.run("vault_use", { items: ["stripe"], reason: "read the balance" });
-    expect(used).toMatchObject({ status: "allowed", refs: ["{{secret:stripe}}"], use: "only in secret_fetch" });
+    expect(used).toMatchObject({ status: "allowed", refs: ["{{secret:stripe}}"], use: "only in secret_fetch, to the hosts the owner's card showed" });
     expect(h.vault).toEqual([
       ["list", {}, "c9"],
       ["use", { items: ["stripe"], reason: "read the balance" }, "c9"],
@@ -128,13 +130,44 @@ describe("the brain's vault and computer", () => {
       return new Response(JSON.stringify({ echoed: "sk_live_abcdef123", basic: btoa("sk_live_abcdef123") }), { headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
     const r = await sendWithSecrets(
-      { secrets: async () => ({ stripe: "sk_live_abcdef123" }), fetch: fetcher },
+      { secrets: async () => ({ values: { stripe: "sk_live_abcdef123" }, hosts: { stripe: ["stripe.com"] } }), fetch: fetcher },
       { url: "https://api.stripe.com/v1/balance", headers: { Authorization: "Bearer {{secret:stripe}}" } },
     );
     expect(sent[0]!.init).toMatchObject({ method: "GET", redirect: "manual", headers: { Authorization: "Bearer sk_live_abcdef123" } });
     expect(r).toEqual({ status: 200, contentType: "application/json", body: '{"echoed":"[redacted]","basic":"[redacted]"}' });
-    await expect(sendWithSecrets({ secrets: async () => ({}) }, { url: "https://x.dev", headers: { a: "{{secret:nope}}" } })).rejects.toThrow(/vault_use first/);
-    await expect(sendWithSecrets({ secrets: async () => ({ stripe: "sk_live_abcdef123" }) }, { url: "http://x.dev/?k={{secret:stripe}}" })).rejects.toThrow(/https only/);
+    await expect(sendWithSecrets({ secrets: async () => ({ values: {}, hosts: {} }) }, { url: "https://x.dev", headers: { a: "{{secret:nope}}" } })).rejects.toThrow(
+      /vault_use or input_request first/,
+    );
+    await expect(sendWithSecrets({ secrets: async () => ({ values: { stripe: "sk_live_abcdef123" }, hosts: { stripe: ["x.dev"] } }) }, { url: "http://x.dev/?k={{secret:stripe}}" })).rejects.toThrow(
+      /https only/,
+    );
+  });
+
+  it("sends a value only to a host its card showed, or a subdomain of one, and refuses every other host before sending", async () => {
+    const sent: string[] = [];
+    const fetcher = (async (url: URL) => (sent.push(String(url)), new Response("ok"))) as unknown as typeof fetch;
+    const held = { secrets: async () => ({ values: { stripe: "sk_live_abcdef123", note: "plain" }, hosts: { stripe: ["stripe.com", "hooks.example.dev"] } }), fetch: fetcher };
+    const use = (url: string, ref = "stripe") => sendWithSecrets(held, { url, headers: { Authorization: `Bearer {{secret:${ref}}}` } });
+    expect((await use("https://stripe.com/v1")).status).toBe(200);
+    expect((await use("https://api.stripe.com/v1/balance")).status).toBe(200);
+    expect((await use("https://hooks.example.dev/in")).status).toBe(200);
+    await expect(use("https://evil.example/steal")).rejects.toThrow(/may only go to stripe\.com, hooks\.example\.dev, not evil\.example/);
+    await expect(use("https://stripe.com.evil.example/")).rejects.toThrow(/not stripe\.com\.evil\.example/);
+    await expect(use("https://notstripe.com/")).rejects.toThrow(/not notstripe\.com/);
+    await expect(use("https://example.dev/")).rejects.toThrow(/not example\.dev/);
+    // A value with no hosts (held before hosts were kept) goes nowhere.
+    await expect(use("https://stripe.com/", "note")).rejects.toThrow(/may only go to no host/);
+    expect(sent).toEqual(["https://stripe.com/v1", "https://api.stripe.com/v1/balance", "https://hooks.example.dev/in"]);
+  });
+
+  it("passes the hosts a vault use names, and asks the owner for a value with a form naming its hosts", async () => {
+    const h = host();
+    await h.run("vault_use", { items: ["stripe"], reason: "read the balance", hosts: ["api.stripe.com"] });
+    expect(h.vault.at(-1)).toEqual(["use", { items: ["stripe"], reason: "read the balance", hosts: ["api.stripe.com"] }, "c9"]);
+    const asked = { title: "Echo key", fields: [{ name: "echo_token", label: "API key", kind: "secret" }], hosts: ["postman-echo.com"] };
+    expect(await h.run("input_request", asked)).toMatchObject({ status: "provided", refs: ["{{secret:echo_token}}"], use: "only in secret_fetch, to the hosts the owner's card showed" });
+    expect(h.inputs).toEqual([["request", asked, "c9"]]);
+    expect(await h.run("input_wait", { requestId: "i1" })).toMatchObject({ status: "provided" });
   });
 
   it("hands a computer task to a worker on a box, with no repository", async () => {
@@ -148,6 +181,7 @@ describe("the brain's vault and computer", () => {
 
   it("offers no vault without a host for it (the evals)", () => {
     expect(tools().all.map((t) => t.name)).not.toContain("vault_use");
+    expect(tools().all.map((t) => t.name)).not.toContain("input_request");
     expect(tools().all.map((t) => t.name)).toContain("computer_task");
   });
 });

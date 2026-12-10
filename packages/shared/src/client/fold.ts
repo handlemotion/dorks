@@ -142,6 +142,8 @@ export type Block =
       link?: InputLink;
       /** Dorks keeps the values (platform custody): no vault save, and the agent never gets them. */
       platform?: boolean;
+      /** A pi dork's request: the only hosts the values may be sent to, each with its subdomains. */
+      hosts?: string[];
       status: "pending" | "provided" | "dismissed" | "expired";
       /** The fields the owner filled in. */
       names?: string[];
@@ -155,6 +157,8 @@ export type Block =
       action: VaultAction;
       items: VaultRequestItem[];
       reason?: string;
+      /** A pi dork's use: the only hosts the values may be sent to, each with its subdomains. */
+      hosts?: string[];
       status: "pending" | "allowed" | "denied" | "expired" | "failed";
       /** The references an allowed use gave the session. */
       refs?: string[];
@@ -440,6 +444,7 @@ const HANDLERS: Handlers = {
       fields: e.fields,
       ...(e.link ? { link: e.link } : {}),
       ...(e.platform ? { platform: true } : {}),
+      ...(e.hosts?.length ? { hosts: e.hosts } : {}),
       status: "pending",
       at: e.ts,
     });
@@ -450,7 +455,17 @@ const HANDLERS: Handlers = {
     v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "input" }>), status: e.status, names: e.names };
   },
   vault_request(v, e) {
-    v.blocks.push({ kind: "vault", id: `v${e.seq}`, requestId: e.requestId, action: e.action, items: e.items, reason: e.reason, status: "pending", at: e.ts });
+    v.blocks.push({
+      kind: "vault",
+      id: `v${e.seq}`,
+      requestId: e.requestId,
+      action: e.action,
+      items: e.items,
+      reason: e.reason,
+      ...(e.hosts?.length ? { hosts: e.hosts } : {}),
+      status: "pending",
+      at: e.ts,
+    });
   },
   vault_decision(v, e) {
     const i = findLast(v.blocks, (b) => b.kind === "vault" && b.requestId === e.requestId);
