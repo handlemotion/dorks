@@ -27,6 +27,7 @@ import type {
 } from "@dorks/shared";
 import {
   claudeModelError,
+  DEFAULT_CLAUDE_MODEL,
   freeVaultName,
   inputSaveChoice,
   QUESTION_TOOL,
@@ -1206,7 +1207,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (blocked) return fail(res, "onboarding_incomplete", blocked);
     const id = addDork({ ...body, repo, message, provider });
     later(tick, () => startTurn(id, message));
-    return json(res, 200, { id, ...(provider === "claude" && str(body.model) && body.model !== "default" ? { model: str(body.model) } : {}) });
+    const model = provider === "claude" ? str(body.model) || DEFAULT_CLAUDE_MODEL : undefined;
+    return json(res, 200, { id, ...(model && model !== "default" ? { model } : {}) });
   };
 
   const automations = mockAutomations({
@@ -1243,7 +1245,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       events: [],
       ...(provider === "claude"
         ? {
-            model: str(body.model),
+            // As the Worker stores it: no model named starts on Opus (DEFAULT_CLAUDE_MODEL).
+            model: str(body.model) || DEFAULT_CLAUDE_MODEL,
             effort: str(body.effort),
             fast: body.fast === true,
             agentModel: MOCK_MODELS.find((c) => c.model === (str(body.model) ?? "default"))?.resolved,

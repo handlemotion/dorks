@@ -26,8 +26,11 @@ export function claudeModelError(model: unknown): string | undefined {
   return `model must be one of ${aliases} (or a full id such as ${KNOWN_CLAUDE_MODELS[0]!.resolved}), not ${typeof model === "string" ? JSON.stringify(model.slice(0, 64)) : typeof model}`;
 }
 
+/** The model a new Claude dork or worker runs on when none is named (`opus`: Opus 5.5 today). An explicit choice always wins. */
+export const DEFAULT_CLAUDE_MODEL = "opus";
+
 /** The model a dork's always-on brain runs on until one is stored for it. */
-export const DEFAULT_BRAIN_MODEL = "claude-haiku-5-5";
+export const DEFAULT_BRAIN_MODEL = "claude-opus-5-5";
 
 /** The full model id behind a known alias or id (`sonnet` is `claude-sonnet-5-5`), or undefined when `model` is none or not known. */
 export function claudeModelId(model: unknown): string | undefined {

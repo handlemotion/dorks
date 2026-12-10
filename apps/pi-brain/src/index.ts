@@ -67,7 +67,7 @@ function anthropicCredential(v: BrainVars): { name: "ANTHROPIC_API_KEY" | "ANTHR
 /**
  * The dork's persona record, in its object's SQLite: what makes this brain this dork's, so it outlives eviction. For now its model, set
  * with `PUT /dorks/:id/persona` (a known alias or id of @dorks/shared KNOWN_CLAUDE_MODELS, or null to clear it). Read once, synchronously,
- * when the object starts: the stored model, else the Worker's BRAIN_MODEL, else claude-haiku-5-5 (DEFAULT_BRAIN_MODEL).
+ * when the object starts: the stored model, else the Worker's BRAIN_MODEL, else claude-opus-5-5 (DEFAULT_BRAIN_MODEL).
  */
 function readPersona(sql: DurableObjectStorage["sql"]): { model: string | null } {
   sql.exec("CREATE TABLE IF NOT EXISTS persona (key TEXT PRIMARY KEY, value TEXT NOT NULL)");

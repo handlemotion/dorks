@@ -145,7 +145,7 @@ from Pi. Check Anthropic's own terms before relying on this.
 1. **A real model.** Done in the spike: `pnpm dev:real` takes an Anthropic credential from Doppler (`dorks/dev_live`, through
    `CLOUDFLARE_INCLUDE_PROCESS_ENV`, so it never lands in the checkout): `ANTHROPIC_API_KEY`, or the Claude subscription token
    `CLAUDE_CODE_OAUTH_TOKEN`, which pi-ai sends as Claude Code would and which draws on the plan's Agent SDK credit. The brain then
-   runs on `BRAIN_MODEL` (default `claude-haiku-5-5`) with `BRAIN_PROMPT`, the dork voice of `infra/bridge/src/guidance.ts` cut to chat
+   runs on `BRAIN_MODEL` (default `claude-opus-5-5`) with `BRAIN_PROMPT`, the dork voice of `infra/bridge/src/guidance.ts` cut to chat
    and `dork_create`; without a credential it stays on the scripted model. `node scripts/smoke-real.mjs` (four turns) checks the shape
    of what it does. One run on the subscription token, 2026-12-10, all four passed:
 
@@ -179,7 +179,7 @@ from Pi. Check Anthropic's own terms before relying on this.
    - The web app learns from `GET /api/settings` (`piAvailable`, from `PI_BRAIN`) whether the org offers Pi. Where it does, New dork
      asks for its brain (Claude Code or Pi); a pi dork shows as Pi, has no repository picker and no model menu, and its usage menu is
      the Claude subscription's.
-   - `PI_BRAIN_MODEL`: an Anthropic model id (default `claude-haiku-5-5`) on the org's `CLAUDE_CODE_OAUTH_TOKEN`, or `scripted`.
+   - `PI_BRAIN_MODEL`: an Anthropic model id (default `claude-opus-5-5`) on the org's `CLAUDE_CODE_OAUTH_TOKEN`, or `scripted`.
    - Checked end to end by `apps/cloud/scripts/pi-brain-e2e.mjs` (real Worker and s2, scripted model). It covers a first reply with
      no box, a quiet `(pass)` turn, a delegation that starts one worker, the worker's report, Stop on a slow scripted turn (it ends
      `stopped` with no reply, and the next message gets a fresh turn), and sleep then wake.

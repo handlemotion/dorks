@@ -83,7 +83,7 @@ const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium:
 const DEFAULT = 'default'
 /** The model a new session starts on when nothing else is chosen: Opus, the family's current version. */
 export const PREFERRED = PREFERRED_CLAUDE_MODEL
-/** Opus when the agent offers it; otherwise nothing, the CLI's own default. */
+/** Opus when the agent offers it; otherwise nothing, and the server starts the session on Opus all the same (DEFAULT_CLAUDE_MODEL). */
 export const preferredModel = (choices: readonly AgentModelChoice[]) => (choices.some((c) => c.model === PREFERRED) ? PREFERRED : undefined)
 /** Codex's model when a new session names none: the short list's first GPT (Codex lists its models only once a session runs). */
 export const CODEX_PREFERRED = PREFERRED_CODEX_MODEL
