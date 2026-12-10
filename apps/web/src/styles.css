@@ -63,10 +63,14 @@
   /* A dork thread's left rail: always reserved ahead of the bubbles and the composer, so the dork's ball beside a run never moves them. */
   --thread-rail: 35px;
   --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
+  /* A dork thread's floating composer: a solid card on the page's fill (white in light), so messages scrolling under it do not show through. */
+  --composer-fill: var(--page-fill);
 }
 
 .dark {
   --app-shell: var(--background);
+  /* A step up from the page's raised fill, still dark. */
+  --composer-fill: color-mix(in oklab, var(--page-fill), var(--foreground) 6%);
 }
 
 /* No scrollbars anywhere: lists and threads still scroll by wheel, trackpad and keys. */
