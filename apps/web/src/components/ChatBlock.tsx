@@ -887,24 +887,47 @@ const mightBeSilent = (text: string) => {
   return !t || SILENT.test(t) || ['(pass)', 'NOTHING NEW'].some((s) => s.startsWith(t))
 }
 
-/** One row of a dork's message: text in a bubble, or an image on its own, the way a picture is its own message in a messages app. */
-type MessageRow = { kind: 'text' | 'image'; text: string }
+/**
+ * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a
+ * picture is its own message in a messages app), and a table or a code block on a card of its own under the words that introduce it.
+ */
+type MessageRow = { kind: 'text' | 'image' | 'table' | 'code'; text: string }
+
+/** A fenced code block (```), or one still open at the end of a streaming reply. */
+const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
+/** A markdown table: a header row, its `---|---` divider (outer pipes optional) and the rows after it, each a line with a `|`. */
+const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$(?:\n[^\n]*\|[^\n]*)*/m
+
+/** Splits text into bubbles and the tables and code blocks in it, in order. */
+function blockRows(text: string, rows: MessageRow[]) {
+  const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: kind === 'text' ? t.trim() : t.replace(/^\n+|\s+$/g, '') })
+  let rest = text
+  for (;;) {
+    const fence = FENCE.exec(rest)
+    const table = TABLE.exec(rest)
+    const m = fence && (!table || fence.index <= table.index) ? { at: fence.index, s: fence[0], kind: 'code' as const } : table ? { at: table.index, s: table[0], kind: 'table' as const } : null
+    if (!m) break
+    push('text', rest.slice(0, m.at))
+    push(m.kind, m.s)
+    rest = rest.slice(m.at + m.s.length)
+  }
+  push('text', rest)
+}
 
 /** An image still being written at the end of a streaming reply (`![alt](sr`): held back, so no empty bubble flashes for it. */
 const PARTIAL_IMAGE = /!\[[^\]]*(\]\([^)]*)?$/
 
-/** A message's rows: each image (`![alt](src)`) is its own row, the text around it stays in bubbles. */
+/** A message's rows: each image (`![alt](src)`), table and code block is its own row; the text around them stays in bubbles. */
 export function messageRows(full: string, streaming = false): MessageRow[] {
   const text = streaming ? full.replace(PARTIAL_IMAGE, '') : full
   const rows: MessageRow[] = []
-  const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: t.trim() })
   let at = 0
   for (const m of text.matchAll(new RegExp(IMAGE.source, 'g'))) {
-    push('text', text.slice(at, m.index))
-    push('image', m[0])
+    blockRows(text.slice(at, m.index), rows)
+    rows.push({ kind: 'image', text: m[0] })
     at = m.index + m[0].length
   }
-  push('text', text.slice(at))
+  blockRows(text.slice(at), rows)
   return rows
 }
 
@@ -926,6 +949,9 @@ export function splitMessage(text: string): string[] {
     .filter(Boolean)
   return parts.length > 1 && parts.length <= 4 ? parts : [text]
 }
+
+/** A table or code block a dork sends: its own row under the bubble, never inside it, in the frame markdown gives it, scrolling sideways when it is wide. */
+const DORK_ATTACHMENT = 'w-fit max-w-full min-w-0 overflow-x-auto text-foreground [&_.cn-markdown>*]:my-0'
 
 const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
 
@@ -954,6 +980,10 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
         const bubble =
           row.kind === 'image' ? (
             <div className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
+              {markdown}
+            </div>
+          ) : row.kind === 'table' || row.kind === 'code' ? (
+            <div className={DORK_ATTACHMENT} data-testid={`dork-${row.kind}`}>
               {markdown}
             </div>
           ) : (

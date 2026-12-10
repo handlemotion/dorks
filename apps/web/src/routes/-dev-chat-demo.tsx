@@ -692,7 +692,10 @@ Reconnects go through one \`ReconnectGate\`: a wake starts at most one attempt, 
   ],
 }
 
-/** A dork's thread (`?look=messages`): a short exchange, a run of bubbles split by `---`, a long message, two of yours in a row. */
+/**
+ * A dork's thread (`?look=messages`): a short exchange, a run of bubbles split by `---`, a long message, two of yours in a row, and a
+ * reply with a table and a code block, which go out of the bubble as attachments.
+ */
 const messageBlocks: Block[] = [
   { kind: 'user', id: 'm0', text: 'Can you check why the nightly build keeps failing?', at: Date.now() - 50 * 60_000 },
   {
@@ -729,6 +732,15 @@ const messageBlocks: Block[] = [
     streaming: false,
     final: true,
     at: Date.now() - 9 * 60_000,
+  },
+  { kind: 'user', id: 'm4', text: 'Who owns what now?', at: Date.now() - 5 * 60_000 },
+  {
+    kind: 'assistant',
+    id: 'ma3',
+    text: 'Fair. I sent the header worker one list and split the rest off:\n\n| Worker | Owns |\n| --- | --- |\n| Header worker | panel width, filled header and composer pills, rail spacing, dork name header, dark colours |\n| Worker faces + Workers tab | worker-face alignment and spacing, the sleeping-face clipping, the Workers-tab X bug |\n\nTo try the header locally:\n\n```sh\npnpm --filter @dorks/web dev\n```\n\nI will report as PRs land.',
+    streaming: false,
+    final: true,
+    at: Date.now() - 4 * 60_000,
   },
 ]
 
