@@ -104,8 +104,9 @@ export default function Home() {
     },
     [pages, width],
   );
-  // A page is current once the pager rests on it. Read from the scroll position itself, not the end of momentum: a slow drag let go
-  // exactly on a page never decelerates, so it sends no momentum event.
+  // A page is current once the pager rests on it: when a swipe's momentum ends, or when a slow drag is let go exactly on a page (it
+  // never decelerates, so it sends no momentum event). Not while it moves, which would count every page a fast drag passes. The web
+  // render (the preview) sends neither event, so there it reads the scroll position.
   const settled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
     const i = Math.round(x / width);
@@ -148,8 +149,10 @@ export default function Home() {
           showsHorizontalScrollIndicator={false}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          onScroll={settled}
-          scrollEventThrottle={16}
+          onMomentumScrollEnd={settled}
+          onScrollEndDrag={settled}
+          onScroll={Platform.OS === "web" ? settled : undefined}
+          scrollEventThrottle={Platform.OS === "web" ? 16 : undefined}
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
           renderItem={({ item }) => <View style={{ width, height }}>{warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item))} /> : null}</View>}
         />
