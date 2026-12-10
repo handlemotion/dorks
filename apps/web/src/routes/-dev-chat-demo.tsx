@@ -11,6 +11,7 @@ import { AgentStatus, DorkTyping } from '../components/AgentStatus'
 import { ChatMessages } from '../components/ChatBlock'
 import { ChatToc } from '../components/ChatToc'
 import { DorkHeader } from '../components/DorkHeader'
+import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from '../components/FloatingComposer'
 import type { DorkView } from '../components/SessionChat'
 import { ChatDetails } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
@@ -821,7 +822,7 @@ export function Demo() {
           ) : undefined
         }
       >
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-w-0 flex-1 flex-col">
           <DemoHeader messages={messages} stopped={stopped} showNew={showNew} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />
           {showNew ? (
             <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-4 py-8">
@@ -842,11 +843,11 @@ export function Demo() {
               </div>
             </div>
           ) : (
-            <section className="flex min-h-0 flex-1 flex-col" aria-label="thread">
+            <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread">
               <MessageScrollerProvider autoScroll defaultScrollPosition="end">
                 <MessageScroller>
                   <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-                    <MessageScrollerContent className={`mx-auto w-full max-w-4xl pt-6 pb-12 ${messages ? 'gap-3 px-5' : 'gap-6 px-10'}`} data-testid="transcript">
+                    <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`} data-testid="transcript">
                       <ShownPreviews.Provider value={demoPreviews}>
                         <ChatMessages
                           look={messages ? 'messages' : 'transcript'}
@@ -878,23 +879,25 @@ export function Demo() {
                     </MessageScrollerContent>
                   </MessageScrollerViewport>
                   <ChatToc blocks={blocks} hidden={messages} />
-                  <MessageScrollerButton />
+                  <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]" />
                 </MessageScroller>
               </MessageScrollerProvider>
-              <Composer
-                text={text}
-                setText={setText}
-                repo={repo}
-                provider="claude"
-                onSubmit={() => send()}
-                reply={reply}
-                onClearReply={() => setReply(undefined)}
-                pending={false}
-                usage={<UsageMenuView usage={demoUsage} provider="claude" />}
-                bare={messages}
-                placeholder={messages ? 'Message Dewey' : undefined}
-                onStop={stopped ? undefined : stop}
-              />
+              <ComposerSlot floating={messages}>
+                <Composer
+                  text={text}
+                  setText={setText}
+                  repo={repo}
+                  provider="claude"
+                  onSubmit={() => send()}
+                  reply={reply}
+                  onClearReply={() => setReply(undefined)}
+                  pending={false}
+                  usage={<UsageMenuView usage={demoUsage} provider="claude" />}
+                  bare={messages}
+                  placeholder={messages ? 'Message Dewey' : undefined}
+                  onStop={stopped ? undefined : stop}
+                />
+              </ComposerSlot>
             </section>
           )}
         </div>

@@ -78,7 +78,8 @@ so the work done stays in view.
   what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
   a card for each worker it handed work to. A day and time line sits above the first message and after a quiet half hour.
 - **A slim top bar** (`DorkHeader.tsx`, 48px): the dork's face and name in a solid, hairline-bordered pill (no shadow, no status line) centred over
-  the thread, the name truncating. It is there with its details open or closed,
+  the thread, the name truncating. It floats: the messages scroll under it, and under the composer, with no fill band behind either
+  (`FloatingComposer.tsx` pads the thread by the composer's height, `--composer-h`). It is there with its details open or closed,
   and it moves the window. The button that brings the details back is at its right end while they are closed. A worker keeps its
   page header with the crumb back to its dork, and it opens as a card stacked on the dork's card (`StackedCard`, `chat-details/layout.tsx`): the same height, inset 14px on the left so a strip of the dork's card shows and goes back to it, sliding in from the right (not under reduced motion). Card n of a deeper stack is inset n steps.
 - **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.

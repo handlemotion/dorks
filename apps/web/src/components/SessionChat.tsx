@@ -14,6 +14,7 @@ import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages, OpenSession, PauseAnswerFollow } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
+import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
 import { UsageMenu } from './UsageMenu'
 import { useMentions } from './ComposerMenu'
 import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker } from './ChatComposer'
@@ -395,6 +396,10 @@ function sideChatPrompt(text: string): string | undefined {
  * In the iPhone app the box is the app's own, under the thread, and PhoneComposer links it to the same sending, queue and model logic.
  */
 /** The build whose chats the `@` menu offers: the session's own. A local session reaches no other threads (docs/crew.md, "Threads"). */
+/** A dork's thread scrolls under its floating header and composer, so the content is padded by their height (and anchors clear the header). */
+const scrollPad = (floating: boolean) => (floating ? 'scroll-pt-16' : '')
+const contentPad = (floating: boolean) => (floating ? `${FLOAT_TOP} ${FLOAT_BOTTOM}` : 'pt-6 pb-12')
+
 const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
 
 export function SessionChat({
@@ -529,10 +534,10 @@ export function SessionChat({
             ref={viewport}
             preserveScrollOnPrepend={false}
             aria-label="Worker transcript"
-            className="mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden"
+            className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${scrollPad(messages)} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
             {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${compact ? COMPACT_GAP : CONTENT_GAP[look]} pt-6 pb-12 [--card-bleed:11px]`} data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${compact ? COMPACT_GAP : CONTENT_GAP[look]} ${contentPad(messages)} [--card-bleed:11px]`} data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>
@@ -592,34 +597,36 @@ export function SessionChat({
           onStop={onStop}
         />
       ) : (
-        <DraftComposer
-          bare={messages}
-          tight={compact}
-          repo={dork.repo}
-          build={buildName(dork, builds)}
-          local={dork.location === 'local'}
-          mode={{ value: modeOf(dork) }}
-          placeholder={messagePlaceholder(queueing.placeholder, look, dork.title)}
-          provider={dork.provider ?? 'claude'}
-          pending={pending}
-          disabled={dork.archived}
-          agentLabel={dork.codexModel?.model}
-          picker={picker}
-          upload={actions.uploadImage}
-          draftKey={dorkId}
-          // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.
-          focusKey={compact ? undefined : dorkId}
-          typeToFocus={!compact}
-          usage={<UsageMenu provider={dork.provider} />}
-          mentions={mentions}
-          reply={reply}
-          onClearReply={() => setReply(undefined)}
-          // The optimistic row shows a sent message at once; a queued one shows up in the queue above the text.
-          onSubmit={sendWith(send)}
-          onQueue={queueing.onQueue}
-          queued={queueing.queued}
-          onStop={onStop}
-        />
+        <ComposerSlot floating={messages}>
+          <DraftComposer
+            bare={messages}
+            tight={compact}
+            repo={dork.repo}
+            build={buildName(dork, builds)}
+            local={dork.location === 'local'}
+            mode={{ value: modeOf(dork) }}
+            placeholder={messagePlaceholder(queueing.placeholder, look, dork.title)}
+            provider={dork.provider ?? 'claude'}
+            pending={pending}
+            disabled={dork.archived}
+            agentLabel={dork.codexModel?.model}
+            picker={picker}
+            upload={actions.uploadImage}
+            draftKey={dorkId}
+            // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.
+            focusKey={compact ? undefined : dorkId}
+            typeToFocus={!compact}
+            usage={<UsageMenu provider={dork.provider} />}
+            mentions={mentions}
+            reply={reply}
+            onClearReply={() => setReply(undefined)}
+            // The optimistic row shows a sent message at once; a queued one shows up in the queue above the text.
+            onSubmit={sendWith(send)}
+            onQueue={queueing.onQueue}
+            queued={queueing.queued}
+            onStop={onStop}
+          />
+        </ComposerSlot>
       )}
     </>
   )

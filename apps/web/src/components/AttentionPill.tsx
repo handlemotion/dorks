@@ -50,7 +50,9 @@ function useOffScreen(viewport: RefObject<HTMLElement | null>, id: string | unde
     if (!id || !root) return setOff(false)
     const el = attentionElement(root, id)
     if (!el) return setOff(true)
-    const observer = new IntersectionObserver((seen) => setOff(!seen.some((e) => e.isIntersecting)), { root, threshold: 0 })
+    // A floating composer covers the bottom of the viewport: a card under it is not in view.
+    const covered = Number.parseFloat(getComputedStyle(root).getPropertyValue('--composer-h')) || 0
+    const observer = new IntersectionObserver((seen) => setOff(!seen.some((e) => e.isIntersecting)), { root, threshold: 0, rootMargin: `0px 0px -${covered}px 0px` })
     observer.observe(el)
     return () => observer.disconnect()
   }, [viewport, id, revision])
@@ -79,7 +81,7 @@ export function AttentionPill({
   return (
     <>
       {/* Above the pill while both show. */}
-      <MessageScrollerButton className={shown ? 'data-[direction=end]:bottom-13' : undefined} />
+      <MessageScrollerButton className={shown ? 'data-[direction=end]:bottom-[calc(var(--composer-h,0px)+3.25rem)]' : 'data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]'} />
       <button
         type="button"
         data-testid="attention-pill"
@@ -87,7 +89,7 @@ export function AttentionPill({
         aria-hidden={!shown}
         tabIndex={shown ? 0 : -1}
         onClick={() => id && onJump(id)}
-        className="absolute bottom-4 left-1/2 z-20 inline-flex h-7 -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-surface-line bg-surface px-3 text-xs font-medium text-foreground outline-none transition-[translate,scale,opacity] duration-200 hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring data-[active=false]:pointer-events-none data-[active=false]:translate-y-full data-[active=false]:scale-95 data-[active=false]:opacity-0 dark:border-border motion-reduce:transition-none"
+        className="absolute bottom-[calc(var(--composer-h,0px)+1rem)] left-1/2 z-20 inline-flex h-7 -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-surface-line bg-surface px-3 text-xs font-medium text-foreground outline-none transition-[translate,scale,opacity] duration-200 hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring data-[active=false]:pointer-events-none data-[active=false]:translate-y-full data-[active=false]:scale-95 data-[active=false]:opacity-0 dark:border-border motion-reduce:transition-none"
       >
         <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: ATTENTION_COLOR }} />
         Needs action

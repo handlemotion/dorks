@@ -7,7 +7,8 @@ import { faceSeedOf } from '../lib/faceSeed'
 
 /**
  * The top bar of a dork's thread (docs/crew.md): its face and name in a solid pill, centred over the conversation, 48px like the pages'
- * headers. Nothing else: its status lives in the sidebar and the details. It is the same with its details open or hidden; `actions` (the
+ * headers. It floats over the top of the transcript, which scrolls under it with no band behind it (the pill's own fill is what hides
+ * the messages that pass beneath). Nothing else: its status lives in the sidebar and the details. It is the same with its details open or hidden; `actions` (the
  * button that brings the details back) sit at the right end. The bar moves the window in the desktop app; the pill is not a control, so
  * dragging works across it.
  */
@@ -20,7 +21,7 @@ export function DorkHeader({ dork, actions }: { dork: DorkView; actions?: React.
       data-tauri-drag-region="deep"
       data-dork-header
       aria-label={dork.title}
-      className="grid h-12 shrink-0 grid-cols-[minmax(2.5rem,1fr)_minmax(0,auto)_minmax(2.5rem,1fr)] items-center pr-3 pl-3"
+      className="absolute inset-x-0 top-0 z-20 grid h-12 grid-cols-[minmax(2.5rem,1fr)_minmax(0,auto)_minmax(2.5rem,1fr)] items-center pr-3 pl-3"
       style={!open || isMobile ? { paddingInline: TITLEBAR_CONTROLS_END } : undefined}
     >
       <span aria-hidden />
