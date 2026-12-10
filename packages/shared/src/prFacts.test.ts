@@ -36,6 +36,11 @@ describe("prClaims", () => {
     expect(short("Open PRs:\n- #826 Fix x (conflicting)\n- #828 Foo\n\nDone.")).toEqual(["#826 conflicting", "#826 open", "#828 open"]);
   });
 
+  it("splits different PRs joined by and, but keeps a list together", () => {
+    expect(short("#42 is merged and #43 is open.")).toEqual(["#42 merged", "#43 open"]);
+    expect(short("#827 and #828 are open.")).toEqual(["#827 open", "#828 open"]);
+  });
+
   it("reads negations", () => {
     expect(short("#7 isn't merged yet. No conflicts on #9.")).toEqual(["#7 !merged", "#9 !conflicting"]);
   });
@@ -74,6 +79,11 @@ describe("claimMismatch", () => {
     expect(claimMismatch(claim("#826 is open and green"), live())).toBeNull();
     expect(claimMismatch(claim("#826 has conflicts"), live({ mergeable: "unknown" }))).toBeNull();
     expect(claimMismatch(claim("#826 is green"), live({ ci: "none", checks: [] }))).toBeNull();
+  });
+
+  it("never confirms ready with no checks, and refutes it with changes requested", () => {
+    expect(claimMismatch(claim("#826 is ready to merge"), live({ ci: "none", checks: [] }))).toBeNull();
+    expect(claimMismatch(claim("#826 is ready to merge"), live({ review: "changes_requested" }))).toContain("not ready");
   });
 });
 

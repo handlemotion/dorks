@@ -65,6 +65,12 @@ describe("prFactsReason", () => {
 });
 
 describe("PrFactsLedger", () => {
+  it("does not count a cached answer as a fresh read", () => {
+    const l = new PrFactsLedger();
+    l.note({ tool: "pr_status", prs: [{ ...GITHUB[0], stale: true }], errors: [] });
+    expect(l.checked()).toEqual([]);
+  });
+
   it("keeps pr_status answers of this turn only", () => {
     const l = new PrFactsLedger();
     l.note({ tool: "dork_list", dorks: [] });

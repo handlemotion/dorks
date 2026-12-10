@@ -159,7 +159,7 @@ export function prClaims(message: string): PrClaim[] {
     let last: Ref[] = [];
     let lineRefs: Ref[] = [];
     // Clauses: sentences, then the parts a comma, semicolon, colon, dash or "but" splits them into.
-    for (const clause of line.split(/(?<=[.!?])\s+|[;,:]\s+|\s+(?:but|while|whereas|and then)\s+|\s[–—-]\s/i)) {
+    for (const clause of line.split(/(?<=[.!?])\s+|[;,:]\s+|\s+(?:but|while|whereas|and then)\s+|\s[–—-]\s|\s+and\s+(?=(?:PR\s+|pull request\s+)?#\d|https?:\/\/|[\w.-]+\/[\w.-]+#\d)/i)) {
       const refs = refsIn(clause).map((r) => r.ref);
       const kinds = REPORTED.test(clause) || HYPOTHETICAL.test(clause) ? [] : kindsIn(clause);
       lineRefs.push(...refs);
@@ -197,8 +197,9 @@ export function prClaims(message: string): PrClaim[] {
 const ci = (p: PrLive, want: PrLive["ci"]) => (p.ci === "none" ? null : p.ci === want);
 const merges = (p: PrLive, want: PrLive["mergeable"]) => (p.state !== "open" ? false : p.mergeable === "unknown" ? null : p.mergeable === want);
 const ready = (p: PrLive) => {
-  if (p.state !== "open" || p.draft || p.mergeable === "conflicting" || p.ci === "failing" || p.ci === "pending") return false;
-  return p.mergeable === "unknown" ? null : true;
+  if (p.state !== "open" || p.draft || p.mergeable === "conflicting" || p.ci === "failing" || p.ci === "pending" || p.review === "changes_requested") return false;
+  // No checks, or mergeability not computed yet: GitHub has not said it can merge, so the claim is neither confirmed nor refuted.
+  return p.mergeable === "unknown" || p.ci === "none" ? null : true;
 };
 const TRUTH: Record<PrClaimKind, (p: PrLive) => boolean | null> = {
   open: (p) => p.state === "open",

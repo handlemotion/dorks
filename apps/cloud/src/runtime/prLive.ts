@@ -6,7 +6,7 @@ import type { PrLive, PrLiveError } from "@dorks/shared";
 import type { RuntimeEnv } from "./env";
 import { patchOfPr, reviewOf, type PrPatch } from "./prState";
 import { applyPrPatch } from "./prStore";
-import { checksOf, ciOf, gateReads, getAll, PrError } from "./pullRequest";
+import { checksOf, gateReads, getAll, PrError } from "./pullRequest";
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
@@ -63,7 +63,8 @@ async function read(env: RuntimeEnv, orgId: string, repo: string, number: number
     draft: pr.draft === true,
     mergeable: state !== "open" || typeof pr.mergeable !== "boolean" ? "unknown" : pr.mergeable ? "clean" : "conflicting",
     checks: checks.runs.map((r) => ({ name: r.name, outcome: r.outcome })),
-    ci: checks.failed ? "failing" : checks.pending ? "pending" : checks.total ? "passing" : "none",
+    // Commit statuses that could not be read leave CI unknown ("none"), unless a check run already failed: passing needs every check.
+    ci: checks.failed ? "failing" : sha && status === null ? "none" : checks.pending ? "pending" : checks.total ? "passing" : "none",
     review,
     headSha: sha,
     fetchedAt: Date.now(),
@@ -71,7 +72,8 @@ async function read(env: RuntimeEnv, orgId: string, repo: string, number: number
   };
   // A fresh read is the PR's whole state: the subscriptions following it record it (a cached answer says nothing new).
   if (!seen.limitedUntil) {
-    const patch: PrPatch = { ...patchOfPr(pr as never, true), ...(ciOf(checks) ? { ci: ciOf(checks), ciHard: true } : {}), ...(rv ? { review } : {}) };
+    const ci = live.ci === "none" ? undefined : live.ci;
+    const patch: PrPatch = { ...patchOfPr(pr as never, true), ...(ci ? { ci, ciHard: true } : {}), ...(rv ? { review } : {}) };
     await applyPrPatch(env, repo, number, patch, { orgId }).catch((e) => console.error("pr: could not record a live read", e instanceof Error ? e.message.slice(0, 200) : e));
   }
   return live;

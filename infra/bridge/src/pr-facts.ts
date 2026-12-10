@@ -18,7 +18,9 @@ export class PrFactsLedger {
   note(result: unknown) {
     const r = result && typeof result === "object" ? (result as { tool?: unknown; prs?: unknown }) : {};
     if (r.tool !== "pr_status" || !Array.isArray(r.prs)) return;
-    for (const p of r.prs as PrLive[]) if (p && typeof p.repo === "string" && typeof p.number === "number") this.seen.set(`${p.repo.toLowerCase()}#${p.number}`, p);
+    for (const p of r.prs as PrLive[])
+      // A cached answer (GitHub's hourly budget used up) is not a fresh read.
+      if (p && typeof p.repo === "string" && typeof p.number === "number" && !p.stale) this.seen.set(`${p.repo.toLowerCase()}#${p.number}`, p);
   }
 
   checked(): PrLive[] {
@@ -53,7 +55,7 @@ export async function prFactsReason(message: string, d: PrFactsDeps): Promise<st
   for (const c of claims) {
     const read = find(c.ref, checked);
     const pr = read ?? find(c.ref, fetched);
-    if (!pr) continue; // not read now, and GitHub could not say: fail open
+    if (!pr || pr.stale) continue; // not read now, and GitHub could not say anything fresh: fail open
     const key = `${pr.repo.toLowerCase()}#${pr.number}`;
     const why = claimMismatch(c, pr);
     if (!why && read) continue;
