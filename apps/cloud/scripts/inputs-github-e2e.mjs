@@ -439,6 +439,36 @@ async function main() {
     sessionQueued: row.queued,
   });
 
+  // --- one chat leads each PR (prStore.ts, LEADS): a worker that opens a PR its coordinator follows takes it; the coordinator watches
+  const { id: wid } = await ok(call("POST", "/v1/dev/runtime/orgs/" + teamId + "/sessions", { token: bob.token, body: { instructions: "Fix it.", repo: "acme/widgets" } }), "worker");
+  for (let i = 0; i < 40 && d1("select state from runtime_sessions where id = '" + wid + "'")[0].state === "creating"; i++) await sleep(250);
+  d1("update runtime_sessions set state = 'idle', parent_id = '" + id + "' where id = '" + wid + "'");
+  const gw = await ok(bridgeCall(wid, "connect"), "worker connect");
+  const asWorker = new S2({ token: gw.token, basin: gw.basin, basinUrl: gw.basinUrl, encryptionKey: gw.encryptionKey });
+  const notifies = async (s2, streams) => (await s2.read(streams.commands, { seqNum: 0 })).records.filter((r) => r.body?.includes('"notify"') && r.body.includes("#20")).length;
+  await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 20, source: "agent" }), "coordinator follows 20");
+  const ledFirst = (await ok(rpc(id, "subscriptions"), "coordinator list")).result.find((v) => v.number === 20).lead;
+  await ok(rpc(wid, "subscribe_pr", { repo: "acme/widgets", number: 20, source: "auto" }), "worker opens 20");
+  const ci20 = await ok(webhook("check_suite", { action: "completed", installation, repository, check_suite: { conclusion: "failure", pull_requests: [{ number: 20 }] } }), "ci 20");
+  const watcher = (await ok(rpc(id, "subscriptions"), "coordinator list")).result.find((v) => v.number === 20);
+  const owner = (await ok(rpc(wid, "subscriptions"), "worker list")).result.find((v) => v.number === 20);
+  const heard = [await notifies(asBridge, g.streams), await notifies(asWorker, gw.streams)];
+  d1("update runtime_sessions set archived = 1 where id = '" + wid + "'");
+  const rv20 = await ok(webhook("pull_request_review", { ...review, pull_request: { number: 20, title: "Fix" } }), "review 20");
+  const heardAfter = [await notifies(asBridge, g.streams), await notifies(asWorker, gw.streams)];
+  assert.equal(ledFirst, true);
+  assert.deepEqual([ci20.notified, watcher.lead, watcher.leadChat?.id, owner.lead], [1, false, wid, true]);
+  assert.deepEqual(heard, [0, 1]);
+  assert.deepEqual([rv20.notified, heardAfter], [1, [1, 1]]);
+  check("PR leads: the worker that opened a PR is woken about it, its coordinator only watches; archiving the worker hands it back", {
+    coordinatorLedAlone: ledFirst,
+    ciFailedNotified: ci20.notified,
+    coordinator: { lead: watcher.lead, leadChat: watcher.leadChat?.id === wid ? "the worker" : watcher.leadChat },
+    workerLead: owner.lead,
+    notifiesCoordinatorWorker: heard,
+    afterArchive: { notified: rv20.notified, notifiesCoordinatorWorker: heardAfter },
+  });
+
   // --- the PR panel: merge (recorded at once, before any webhook), update branch, and the read shows it merged though GitHub lags
   await ok(rpc(id, "subscribe_pr", { repo: "acme/widgets", number: 12, source: "auto" }), "subscribe 12");
   const P = "/v1/orgs/" + teamId + "/api/dorks/" + id + "/pr";

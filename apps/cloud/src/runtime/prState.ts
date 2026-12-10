@@ -27,6 +27,12 @@ export type SubRow = {
   stack_number: number | null;
   stack_position: number | null;
   created_at: number;
+  /** 1: this chat leads the PR (prStore.ts, LEADS); 0: it watches. */
+  lead: number;
+  /** Read with the session's list (sessionSubscriptions): whether it wakes this chat now, and the chat that leads it when not. */
+  leading?: number;
+  lead_id?: string | null;
+  lead_title?: string | null;
 };
 
 /**
@@ -244,6 +250,8 @@ export const subscriptionView = (r: SubRow): SubscriptionView => ({
   mergeable: r.mergeable === null ? null : r.mergeable === 1,
   ciFixAttempts: 0,
   state: r.state,
+  ...(r.leading === undefined ? {} : { lead: r.leading === 1 }),
+  ...(r.leading === 0 && r.lead_id ? { leadChat: { id: r.lead_id, ...(r.lead_title ? { title: r.lead_title } : {}) } } : {}),
 });
 
 /** The session's headline PR: the latest it opened itself, else the latest it follows (the PR panel's default, pullRequest.ts). */

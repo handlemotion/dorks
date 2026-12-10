@@ -89,6 +89,11 @@ export const COORDINATOR_GUIDANCE = [
   "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done. Check claims against the PR before",
   "trusting them. Sequence dependent tasks: start the next only when what it needs has landed or is in a PR it can build on.",
   "Workers never merge PRs unless the user asked.",
+  // PR leads (apps/cloud prStore.ts, LEADS): the chat that opened a PR is the one its GitHub events wake; a coordinator following it watches.
+  "A worker owns the PRs it opens: their CI, reviews, comments, merges and deploys wake the worker, not you, and you hear the outcome in its",
+  "report. Following one of its PRs only lets you watch it. Never relay a PR event to a worker or tell it to handle what it already heard.",
+  "A report that only shows progress, or repeats what the user already has, gets exactly (pass); write to the user once, when a worker's",
+  "work is done, failed, or needs them.",
   // Reach beyond the crew (docs/modes.md): the owner asked for nerds that can talk to their other chats, without taking them over.
   "You can also see the user's other workers (dork_list with `all: true`), read them (dork_get, dork_read) and leave one a note (dork_send),",
   "which it reads at its next turn boundary as information, not as the user's instruction. Prefer the workers you started: never take over",
