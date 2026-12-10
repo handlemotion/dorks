@@ -223,7 +223,7 @@ export class Bridge {
               },
             }
           : null,
-      grounding: () => (this.role === "coordinator" ? { turn: () => this.turnEvidence.snapshot(), ask: (prompt) => this.judge(prompt, GROUNDING_TIMEOUT_MS) } : null),
+      grounding: () => (this.role === "coordinator" ? { turn: () => this.turnEvidence.snapshot(), ask: (prompt) => this.small(prompt, GROUNDING_TIMEOUT_MS) } : null),
       log: this.log,
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role }), this.previews, {
@@ -845,8 +845,14 @@ export class Bridge {
   // ------------------------------------------------------------------ verify judge
   /** One answer from the small model beside the agent (agent.oneShot), for an agent with the verify gate. */
   private async judge(prompt: string, timeoutMs = JUDGE_TIMEOUT_MS): Promise<string | null> {
+    if (!PROVIDERS[this.provider].capabilities.verifyGate) return null;
+    return this.small(prompt, timeoutMs);
+  }
+
+  /** One answer from the small model beside the agent, whatever its provider (every adapter has oneShot); null past the timeout. */
+  private async small(prompt: string, timeoutMs: number): Promise<string | null> {
     const agent = this.agent;
-    if (!agent || !PROVIDERS[this.provider].capabilities.verifyGate) return null;
+    if (!agent) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([agent.oneShot(prompt, timeoutMs), new Promise<null>((r) => (timer = setTimeout(() => r(null), timeoutMs)))]);
