@@ -21,6 +21,7 @@ const row = (o: Partial<SubRow> = {}): SubRow => ({
   stack_number: null,
   stack_position: null,
   created_at: 1,
+  lead: 1,
   ...o,
 });
 const repository = { full_name: "Acme/Web" };
