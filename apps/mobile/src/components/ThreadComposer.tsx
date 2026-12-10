@@ -86,7 +86,7 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
 }
 
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */
-export function ThreadComposer({ composer }: { composer: ReturnType<typeof useThreadComposer> }) {
+export function ThreadComposer({ composer, accent }: { composer: ReturnType<typeof useThreadComposer>; accent?: string }) {
   const { state, text, setText, focusKey, send, emit } = composer;
   const model = state?.model;
   const models = useMemo(() => model && sessionModels(model), [model]);
@@ -118,6 +118,7 @@ export function ThreadComposer({ composer }: { composer: ReturnType<typeof useTh
         disabled={!state || state.disabled}
         canSendEmpty={!!state?.sendEmpty}
         focusKey={focusKey}
+        accent={accent}
       />
     </View>
   );
