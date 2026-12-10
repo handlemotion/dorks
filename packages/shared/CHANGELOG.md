@@ -1,5 +1,11 @@
 # @dorks/shared
 
+## 0.8.0
+
+### Minor Changes
+
+- [#834](https://github.com/handlemotion/dorks/pull/834) [`225e56b`](https://github.com/handlemotion/dorks/commit/225e56b66507ab10a300c4489c9038da3f25af2e) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork states as fact only what it saw this turn. Before a coordinator's message goes out, a quick check compares each claim (deployed, fixed, tests pass, a file's contents, a price) with what it read this turn, and sends unsupported ones back to be checked or attributed to the worker. Worker reports and notes are labelled as unverified claims, and a PR read with gh or curl now counts as checked.
+
 ## 0.7.0
 
 ### Minor Changes

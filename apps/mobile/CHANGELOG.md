@@ -1,5 +1,13 @@
 # @dorks/mobile
 
+## 0.3.1
+
+### Patch Changes
+
+- [#836](https://github.com/handlemotion/dorks/pull/836) [`af3fd45`](https://github.com/handlemotion/dorks/commit/af3fd45c0da081b795ba254a2c695699ea98ad0c) Thanks [@handlemotion](https://github.com/handlemotion)! - The iPhone composer now rides the keyboard smoothly and stays visible, the thread no longer jumps or lags as the keyboard moves, and a native glass button appears to jump back to the latest message once you scroll more than a screen up. Buttons, the settings screen and Sign in with Apple use Apple's native controls.
+- Updated dependencies [[`225e56b`](https://github.com/handlemotion/dorks/commit/225e56b66507ab10a300c4489c9038da3f25af2e)]:
+  - @dorks/shared@0.8.0
+
 ## 0.3.0
 
 ### Minor Changes
