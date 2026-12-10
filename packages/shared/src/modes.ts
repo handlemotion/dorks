@@ -15,10 +15,27 @@ export interface ModeSpec {
   crewRole: "coordinator" | null;
 }
 
+// The app says only two words (docs/modes.md, "Naming"): a dork (`nerd`, the identifier it keeps) and a worker (`code`).
 export const MODES: Record<DorkMode, ModeSpec> = {
-  code: { label: "Code", description: "Work in a repository and open pull requests", needsRepo: true, crewRole: null },
-  nerd: { label: "Nerd", description: "Plan a goal and run workers to reach it", needsRepo: false, crewRole: "coordinator" },
+  code: { label: "Worker", description: "Work in a repository and open pull requests", needsRepo: true, crewRole: null },
+  nerd: { label: "Dork", description: "Answer, research and run workers for the coding", needsRepo: false, crewRole: "coordinator" },
 };
+
+/**
+ * A member's dorks (docs/modes.md, "Primary dork"): one primary, made at first run, that messages first and coordinates the rest, plus
+ * at most this many specialists, one per job.
+ */
+export const MAX_SPECIALIST_DORKS = 10;
+export const MAX_DORKS = 1 + MAX_SPECIALIST_DORKS;
+
+/** The fields that pick a primary: a top-level dork (`mode: "nerd"`, no parent), live, and the one the server marked. */
+export type PrimaryCandidate = { id: string; mode?: string | null; parentId?: string | null; archived?: boolean; primary?: boolean; createdAt: number };
+
+/** The member's primary dork among `dorks`: the one the server marked, else the oldest live dork (an older server marks none). */
+export function primaryDork<T extends PrimaryCandidate>(dorks: readonly T[] | undefined): T | undefined {
+  const own = (dorks ?? []).filter((d) => d.mode === "nerd" && !d.parentId && !d.archived);
+  return own.find((d) => d.primary) ?? [...own].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0];
+}
 
 export const isDorkMode = (v: unknown): v is DorkMode => typeof v === "string" && (DORK_MODES as readonly string[]).includes(v);
 

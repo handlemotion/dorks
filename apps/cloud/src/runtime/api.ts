@@ -2,7 +2,7 @@
 // REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
 // interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
-import { claudeModelError, DEFAULT_CLAUDE_MODEL, questionNotification, questionSubmission } from "@dorks/shared";
+import { claudeModelError, DEFAULT_CLAUDE_MODEL, MAX_DORKS, questionNotification, questionSubmission } from "@dorks/shared";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { personalOwner } from "../github/member";
@@ -27,6 +27,7 @@ import { addComment, changeComment, CommentError, deleteComment, listComments, r
 import { bridgeCall, FilesError, readWorkspaceFile, searchFiles, workingChanges, workspaceRoots, workspaceTree, writeWorkspaceFile } from "./files";
 import { claimImages, ImageError, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
 import { previewsOf, type Preview } from "./previews";
+import { primaryDorkId, roomForDork, setPrimaryDork } from "./primaryDork";
 import { mintDebugId } from "./debugging";
 import { prFields, type SubRow } from "./prState";
 import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
@@ -171,8 +172,12 @@ api.get("/dorks", async (c) => {
     .bind(c.req.param("orgId")!, archived, LIST_LIMIT)
     .all<Row>();
   const ids = results.map((r) => r.id);
-  const [subs, previews] = await Promise.all([subscriptionsBySession(renv(c), ids), previewsOf(renv(c), ids)]);
-  return c.json(results.map((r) => dorkView(r, subs.get(r.id), previews.get(r.id))));
+  const [subs, previews, primary] = await Promise.all([
+    subscriptionsBySession(renv(c), ids),
+    previewsOf(renv(c), ids),
+    archived ? null : primaryDorkId(renv(c), c.req.param("orgId")!, c.get("userId")),
+  ]);
+  return c.json(results.map((r) => ({ ...dorkView(r, subs.get(r.id), previews.get(r.id)), ...(r.id === primary ? { primary: true } : {}) })));
 });
 
 api.post("/dorks", async (c) => {
@@ -238,6 +243,9 @@ api.post("/dorks", async (c) => {
   // A nerd (the app's Nerds strip) is a coordinator (src/runtime/crew.ts): no repository of its own, it runs workers in theirs.
   if (b.mode === "nerd" && b.repo) return fail(400, "invalid", "a nerd works in no repository");
   const mode = provider === "pi" ? "nerd" : b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
+  // A member's dorks: a primary and at most MAX_SPECIALIST_DORKS specialists (packages/shared modes.ts).
+  if (mode === "nerd" && !(await roomForDork(renv(c), c.req.param("orgId")!, c.get("userId"))))
+    return fail(409, "conflict", `You have ${MAX_DORKS} dorks, the most one person can have. Archive one to start another.`);
   try {
     const { id } = await runtimeEngine(renv(c)).startSession(c.req.param("orgId")!, {
       mode,
@@ -256,6 +264,8 @@ api.post("/dorks", async (c) => {
       accountUser: c.get("userId"),
       faceSeed: b.faceSeed,
     });
+    // The member's first dork becomes their primary (stored here, at first run).
+    if (mode === "nerd") await primaryDorkId(renv(c), c.req.param("orgId")!, c.get("userId"));
     // The model it will run on, as stored (a Claude session with none named runs on Opus; omitted: the agent's default).
     const model = provider === "claude" ? b.model || DEFAULT_CLAUDE_MODEL : provider !== "codex" && provider !== "antigravity" ? b.model : undefined;
     return c.json({ id, ...(model && model !== "default" ? { model } : {}) });
@@ -269,16 +279,31 @@ api.get("/dorks/:id", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
   const env = renv(c);
-  const [subs, previews, images, queue, changes] = await Promise.all([
+  const top = row.mode === "nerd" && !row.parent_id;
+  const [subs, previews, images, queue, changes, primary] = await Promise.all([
     sessionSubscriptions(env, row.id),
     previewsOf(env, [row.id]),
     sharedImages(env, row.org_id, row.id),
     queueOf(env, row.id),
     selfChanges(env, row.id),
+    top ? primaryDorkId(env, row.org_id, c.get("userId")) : null,
   ]);
   // What the dork set up for itself (src/runtime/selfConfig.ts): its standing instructions and its latest changes, for its Details.
   const self = { ...(row.instructions ? { instructions: row.instructions } : {}), ...(changes.length ? { selfChanges: changes } : {}) };
-  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), ...self, queue, commands: list(row.agent_commands) ?? [] });
+  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), ...self, ...(primary === row.id ? { primary: true } : {}), queue, commands: list(row.agent_commands) ?? [] });
+});
+
+/** Makes a dork the caller's primary (home opens it; only it messages first). Only a live dork the caller started. */
+api.post("/dorks/:id/primary", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  if (row.mode !== "nerd" || row.parent_id) return fail(400, "invalid", "Only a dork can be your primary, not a worker");
+  if (row.archived) return fail(409, "archived", "Restore this dork first");
+  if (row.created_by !== c.get("userId")) return fail(403, "forbidden", "Only a dork you started can be your primary");
+  const before = await primaryDorkId(renv(c), row.org_id, c.get("userId"));
+  await setPrimaryDork(renv(c), row.org_id, c.get("userId"), row.id);
+  await Promise.all([publishChange(renv(c), row.org_id, row.id), before && before !== row.id ? publishChange(renv(c), row.org_id, before) : null]);
+  return c.json({});
 });
 
 api.patch("/dorks/:id", async (c) => {

@@ -213,6 +213,7 @@ export function createApi(config: ApiConfig) {
     me: () => request<Me>("GET", "/api/me"),
     setArchived: (id: string, archived: boolean) => request<object>("POST", `${dork(id)}/archive`, { archived }),
     /** Claude: `model` null for the agent's default, `effort` null for the model's default, `fast` for fast mode. */
+    setPrimaryDork: (id: string) => request<object>("POST", `${dork(id)}/primary`),
     setMode: (id: string, mode: DorkMode) => request<object>("POST", `${dork(id)}/mode`, { mode }),
     chooseModel: (id: string, model: string | null, effort: string | null, fast = false) => request<object>("POST", `${dork(id)}/model`, { model, effort, fast }),
     chooseCodexModel: (id: string, model: string, effort: string) => request<object>("POST", `${dork(id)}/codex-model`, { model, effort }),

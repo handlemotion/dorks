@@ -1,14 +1,14 @@
 # Crews: coordinators and workers
 
-A **coordinator** (in the app, a **nerd**, see [modes](modes.md)) is a worker that does not develop: it breaks a long goal into
+A **coordinator** (in the app, a **dork**, see [modes](modes.md)) is an agent that does not develop: it breaks a long goal into
 tasks, hands each to a worker of its own (its own box, repository, branch and PRs), follows them and reports to the owner. Together
 they are a **crew**.
 
 ## Vocabulary
 
-**Worker** is the product word for every dork the owner has: the app, the docs and what an agent is told to call it all say "worker"
-where they used to say "session" (a chat with an agent in a box of its own). A coordinator is a worker too, one whose job is to
-delegate; "its workers" are the ones it started. Before, "worker" meant only those, and every other dork was a "session" or a "thread".
+The app says two words ([modes](modes.md)): a **dork** is an agent you text (a coordinator, `mode: "nerd"`), and a **worker** is a
+coding session that ends in a pull request (`mode: "code"`). "Its workers" are the ones a dork started. "Nerd" survives only as the
+mode's identifier; it is never shown or said.
 
 - A worker a coordinator started has a `parent_id` and the `worker` role. A worker nobody started for a crew is a plain worker (below).
 - "Thread" is retired in text people and agents read; the in-box role of a plain worker is still `peer`.
@@ -18,9 +18,9 @@ delegate; "its workers" are the ones it started. Before, "worker" meant only tho
   or another layer's session: Claude Code, Codex, OpenCode and Antigravity sessions and their ids, the Agent SDK session, the sign-in
   (account) session and its cookie, and Claude's "session" usage limit.
 
-Cloud workers run crews (`apps/cloud/src/runtime/crew.ts`). A worker started as a nerd is configured as a `coordinator`; a worker it starts
+Cloud workers run crews (`apps/cloud/src/runtime/crew.ts`). A worker started as a dork is configured as a `coordinator`; a worker it starts
 with `dork_create` is its worker (`parent_id`), configured as a `worker`; every other cloud worker is a plain worker (below). The Worker answers the
-bridge's `crew` op for each scope and sends each finished worker turn to its nerd as a report. There is no MCP endpoint for the owner's other agents.
+bridge's `crew` op for each scope and sends each finished worker turn to its dork as a report. There is no MCP endpoint for the owner's other agents.
 
 ## Design
 
@@ -33,7 +33,7 @@ bridge's `crew` op for each scope and sends each finished worker turn to its ner
 | Coordinator → worker messages are user turns; worker → coordinator and worker → worker messages are notes held for the recipient's turn boundary | The coordinator is its workers' user. A peer note never interrupts and never counts as the owner's consent |
 | Depth 1: only the owner creates coordinators, a coordinator creates workers, a worker creates nothing | Deeper trees multiply cost faster than they help |
 | At most 8 live workers per coordinator, 16 worker starts per hour, 30 crew notes per sender per hour (`MAX_LIVE_WORKERS`, `MAX_WORKER_STARTS_PER_HOUR`, `MAX_NOTES_PER_HOUR`) | Runaway fan-out and ping-pong loops are the documented failure modes |
-| A worker starts on a build that clones its repository (the default build first), else the nerd's build | A nerd has no repository; its worker needs the machine set up for the one it works in |
+| A worker starts on a build that clones its repository (the default build first), else the dork's build | A dork has no repository; its worker needs the machine set up for the one it works in |
 | Reports are sent from the worker's `turn_idle`, once per finished turn (the command id comes from the turn's `turn_complete`) | The bridge sends `turn_idle` after the turn's events are durable, and may send a state batch again |
 | The worker's final answer is its report | `turn_complete.finalMessageId` already names it; guidance tells workers to make it a report (outcome, PR, verification, blockers) |
 
@@ -55,9 +55,9 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 | `status_set {note, needsYou?}` | no | yes: its row's second line in the owner's Workers list (cleared when its turn ends), and whether it waits on the owner (cleared when it takes a message) |
 
 `dork_delete` and `build_run` are owner-only. A dork is **settled** when it is idle, sleeping or failed with no unacknowledged
-message. A nerd writes to the owner in one message of 3 to 6 short lines (about 60 words, three `---` bubbles at most, one small list when
+message. A dork writes to the owner in one message of 3 to 6 short lines (about 60 words, three `---` bubbles at most, one small list when
 needed); the Stop hook (`brevityReason` in `infra/bridge/src/guidance.ts`) sends a longer final answer back once to be cut, and the
-thread shows only the rewrite. A nerd has no checkout, so the Stop hook's ship gate (unpushed work, a branch without a PR) skips it.
+thread shows only the rewrite. A dork has no checkout, so the Stop hook's ship gate (unpushed work, a branch without a PR) skips it.
 
 Transcript events (`packages/shared/src/events.ts`): `user_message` has an optional `from {id, title}` (sent by a coordinator: the
 `user_message` command frame carries it, and `transcriptEvents` keeps it);
@@ -68,8 +68,8 @@ Transcript events (`packages/shared/src/events.ts`): `user_message` has an optio
 A plain worker (code or chat, no crew) is a **peer**. On a runtime that offers them (the dorks-cloud Worker's configure sends
 `threads: true`; the bridge then reports the role `peer`), a peer reaches the other workers on **its own build**: it can start one,
 list them, read one and leave one a note. These are parallel workers, never subagents: one it starts is an ordinary worker in the
-owner's sidebar, on the same build, with no parent and no reports. One a cloud nerd starts is its child instead: listed inside the
-nerd (`parentId`), still with no reports.
+owner's sidebar, on the same build, with no parent and no reports. One a cloud dork starts is its child instead: listed inside the
+dork (`parentId`), still with no reports.
 
 | Tool | Plain worker (`peer`) |
 |---|---|
@@ -97,17 +97,17 @@ bubble shows it as a link to that chat (`splitChatMentions`).
 
 ## Web
 
-- **Sidebar:** nerds have their own group ([modes](modes.md)); workers have no rows, they live inside their nerd.
-- **The nerd's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text; notes it receives are messages (above).
+- **Sidebar:** dorks only, the primary first ([modes](modes.md)); workers have no rows: they live inside their dork and on the Workers page.
+- **The dork's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text; notes it receives are messages (above).
 - **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: **Workers** (the workers grouped Needs you, In
-  progress, In review, Failed and Done), **Artifacts** (the screenshots and previews of the nerd and every worker) and one tab per worker
-  pull request. A worker opens in place inside Workers, with its chat, or full screen with a crumb back to the nerd, as a card stacked on the nerd's card (the strip of the nerd's card on its left goes back). The worker's bar in its tab ends in a back arrow ("Back to workers") that returns to the Workers list and leaves the tab open; only the tab's own X closes the tab, and opening a worker that has a tab focuses it.
+  progress, In review, Failed and Done), **Artifacts** (the screenshots and previews of the dork and every worker) and one tab per worker
+  pull request. A worker opens in place inside Workers, with its chat, or full screen with a crumb back to the dork, as a card stacked on the dork's card (the strip of the dork's card on its left goes back). The worker's bar in its tab ends in a back arrow ("Back to workers") that returns to the Workers list and leaves the tab open; only the tab's own X closes the tab, and opening a worker that has a tab focuses it.
 
 ## Checking it
 
-`apps/cloud/scripts/crew-e2e.mjs` runs a nerd and its worker end to end on real s2, Boat and Claude (the command is at its top).
+`apps/cloud/scripts/crew-e2e.mjs` runs a dork and its worker end to end on real s2, Boat and Claude (the command is at its top).
 
 ## Not yet
 
-- A worker's PR outcomes (merged, closed, conflict) reaching its nerd; reports that arrive together folded into one turn.
+- A worker's PR outcomes (merged, closed, conflict) reaching its dork; reports that arrive together folded into one turn.
 - Per-worker budgets, a shared task list, structured output schemas on `dork_create`.

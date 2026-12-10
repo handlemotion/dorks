@@ -29,6 +29,8 @@ import {
   claudeModelError,
   DEFAULT_CLAUDE_MODEL,
   freeVaultName,
+  MAX_DORKS,
+  primaryDork,
   inputSaveChoice,
   QUESTION_TOOL,
   questionNotification,
@@ -1224,6 +1226,16 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return undefined;
   };
 
+  /** The owner's primary dork (as the Worker's primaryDork.ts): the one marked while live, else the oldest live dork. */
+  let primaryId: string | undefined;
+  const mockPrimary = () => primaryDork([...dorks.values()].filter((d) => !d.deleting).map((d) => ({ ...d, primary: d.id === primaryId })))?.id;
+
+  /** A new dork past a primary and MAX_SPECIALIST_DORKS live ones (the Worker's roomForDork), with the Worker's words. */
+  const overDorkCap = (mode: string) =>
+    mode === "nerd" && [...dorks.values()].filter((d) => !d.deleting && !d.archived && d.mode === "nerd" && !d.parentId).length >= MAX_DORKS
+      ? `You have ${MAX_DORKS} dorks, the most one person can have. Archive one to start another.`
+      : undefined;
+
   const createDork = ({ body, res }: Ctx) => {
     const mode = modeOf(body);
     if (!mode) return fail(res, "invalid", "mode must be code or nerd");
@@ -1232,10 +1244,13 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (!(mode !== "code" && !repo) && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail(res, "invalid", "repo must look like owner/name");
     if (!message) return fail(res, "invalid", "message is required");
     const provider = body.provider === "codex" || body.provider === "opencode" || body.provider === "antigravity" || body.provider === "devin" || body.provider === "pi" ? body.provider : "claude";
-    const invalid = invalidChoice(provider, body);
-    if (invalid) return fail(res, "invalid", invalid);
-    const blocked = cannotCreate(provider);
-    if (blocked) return fail(res, "onboarding_incomplete", blocked);
+    const refused: [string, string | null | undefined][] = [
+      ["invalid", invalidChoice(provider, body)],
+      ["conflict", overDorkCap(mode)],
+      ["onboarding_incomplete", cannotCreate(provider)],
+    ];
+    const refusal = refused.find(([, why]) => why);
+    if (refusal) return fail(res, refusal[0], refusal[1]!);
     const id = addDork({ ...body, repo, message, provider });
     later(tick, () => startTurn(id, message));
     const model = provider === "claude" ? str(body.model) || DEFAULT_CLAUDE_MODEL : undefined;
@@ -1354,7 +1369,20 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return files;
   };
   const dorkRoutes = new Map<string, (c: Ctx, d: MockDork) => void>([
-    ["GET ", ({ res }, d) => json(res, 200, view(d))],
+    ["GET ", ({ res }, d) => json(res, 200, d.id === mockPrimary() ? { ...view(d), primary: true } : view(d))],
+    [
+      "POST primary",
+      ({ res }, d) => {
+        if (d.mode !== "nerd" || d.parentId) return fail(res, "invalid", "Only a dork can be your primary, not a worker");
+        if (d.archived) return fail(res, "archived", "Restore this dork first");
+        const before = mockPrimary();
+        primaryId = d.id;
+        touched(d);
+        const old = before && before !== d.id ? dorks.get(before) : undefined;
+        if (old) touched(old);
+        return json(res, 200, {});
+      },
+    ],
     [
       "PATCH ",
       ({ body, res }, d) => {
@@ -1931,7 +1959,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ({ url, res }) => {
         const archived = url.searchParams.get("archived") === "true";
         const rows = [...dorks.values()].filter((d) => !d.deleting && d.archived === archived).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
-        return json(res, 200, rows.slice(0, 200).map(view));
+        const primary = archived ? undefined : mockPrimary();
+        return json(
+          res,
+          200,
+          rows.slice(0, 200).map((d) => (d.id === primary ? { ...view(d), primary: true } : view(d))),
+        );
       },
     ],
     ["POST /api/dorks", createDork],
@@ -2331,7 +2364,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|archive|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|archive|primary|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);
