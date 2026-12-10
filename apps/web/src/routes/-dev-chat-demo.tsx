@@ -8,7 +8,7 @@ import { FrameLayout } from '../components/AppFrame'
 import { AppSidebarView } from '../components/AppSidebar'
 import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus, DorkTyping } from '../components/AgentStatus'
-import { ChatMessages } from '../components/ChatBlock'
+import { ChatMessages, SendControls } from '../components/ChatBlock'
 import { LocalAccessProvider } from '../components/LocalRequest'
 import { createClient } from '@dorks/client'
 import { DorksProvider } from '@dorks/client/react'
@@ -868,6 +868,12 @@ const connectBlocks: Block[] = [
   },
 ]
 
+/** `send=1`: the thread's last two messages have not gone through: one is still sending, one could not be sent (Retry, Delete). */
+const unsentBlocks: Block[] = [
+  { kind: 'user', id: 'us0', key: 'us0', text: 'Can you add a keyboard shortcut for New Chat?', at: Date.now() - 20_000, send: 'failed' },
+  { kind: 'user', id: 'us1', key: 'us1', text: 'Make the invoices table sortable by due date, newest first.', at: Date.now() - 2_000, send: 'sending' },
+]
+
 /** The app frame with a scripted conversation and no server: for looking at the design (dev builds only). */
 /** The demo's tool calls carry no times of their own: space them a few minutes apart, oldest first, so Progress shows its "ago" column. */
 const initialBlocks: Block[] = demoBlocks.map((b, i) => (b.kind === 'tool' && b.at === undefined ? { ...b, at: Date.now() - (demoBlocks.length - i) * 3 * 60_000 } : b))
@@ -889,16 +895,16 @@ function DemoCardsProvider({ on, children }: { on: boolean; children: React.Reac
 const faceOf = (dork?: string) => dork ?? 'dewey'
 
 export function Demo() {
-  const { look, worker: asWorker, dork, connect } = useSearch({ from: '/dev/chat' })
+  const { look, worker: asWorker, dork, connect, send: unsent } = useSearch({ from: '/dev/chat' })
   const seed = faceOf(dork)
   // `look=messages`: a dork's thread (Dewey): its name in the centred header, no title and no index ticks. `worker=1` (or neither): a
   // worker's page, a coding session with its own title, the index ticks and its details.
   // The same rule as the app's (lib/screenKind.ts): Dewey is a nerd with no parent, the worker page a coding session.
   const chrome = screenChrome(look === 'messages' && !asWorker ? DEWEY : { mode: 'code' })
   const messages = chrome.look === 'messages'
-  const [blocks, setBlocks] = useState(() => (messages ? (connect ? connectBlocks : messageBlocks) : initialBlocks))
+  const [blocks, setBlocks] = useState(() => (messages ? (connect ? connectBlocks : unsent ? [...messageBlocks, ...unsentBlocks] : messageBlocks) : initialBlocks))
   const [text, setText] = useState('')
-  const [stopped, setStopped] = useState(false)
+  const [stopped, setStopped] = useState(!!unsent)
   const [showNew, setShowNew] = useState(false)
   const [repo, setRepo] = useState('acme/demo')
   const [provider, setProvider] = useState<AgentProvider>('claude')
@@ -931,6 +937,15 @@ export function Demo() {
     setBlocks((current) => [...current, { kind: 'user', id, text: message, at: Date.now() }, { kind: 'notice', id: `${id}-notice`, level: 'info', text: 'Preview only. No agent is connected.' }])
     setText('')
     setShowNew(false)
+  }
+  // `send=1`: Retry sends it again (it goes through after a moment); Delete takes it out.
+  const sendControls = {
+    retry: (id: string) => {
+      const mark = (send?: 'sending') => setBlocks((bs) => bs.map((b) => (b.id === id && b.kind === 'user' ? { ...b, send } : b)))
+      mark('sending')
+      setTimeout(() => mark(), 1500)
+    },
+    discard: (id: string) => setBlocks((bs) => bs.filter((b) => b.id !== id)),
   }
   const demoPreviews = {
     servers: details.previews ?? [],
@@ -1005,20 +1020,22 @@ export function Demo() {
                     <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`} data-testid="transcript">
                       <ShownPreviews.Provider value={demoPreviews}>
                         <DemoCardsProvider on={!!connect}>
-                          <ChatMessages
-                            look={messages ? 'messages' : 'transcript'}
-                            avatar={{ seed }}
-                            typing={messages && !stopped}
-                            blocks={blocks}
-                            agent="Claude"
-                            onOpenSteps={openSteps}
-                            onReply={(quoted, draft) => {
-                              setReply(quoted)
-                              if (draft) setText((t) => (t.trim() ? `${t}\n\n${draft}` : draft))
-                            }}
-                            onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
-                            onCardReply={async (reply) => send(reply)}
-                          />
+                          <SendControls.Provider value={sendControls}>
+                            <ChatMessages
+                              look={messages ? 'messages' : 'transcript'}
+                              avatar={{ seed }}
+                              typing={messages && !stopped}
+                              blocks={blocks}
+                              agent="Claude"
+                              onOpenSteps={openSteps}
+                              onReply={(quoted, draft) => {
+                                setReply(quoted)
+                                if (draft) setText((t) => (t.trim() ? `${t}\n\n${draft}` : draft))
+                              }}
+                              onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
+                              onCardReply={async (reply) => send(reply)}
+                            />
+                          </SendControls.Provider>
                         </DemoCardsProvider>
                       </ShownPreviews.Provider>
                       {chrome.end === 'typing' ? (
