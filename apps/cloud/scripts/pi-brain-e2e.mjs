@@ -1,5 +1,7 @@
 // A pi dork end to end (src/runtime/brain.ts): wrangler dev --local (started here) with REAL s2 and the brain's scripted model
-// (PI_BRAIN_MODEL=scripted: no model calls). A pi dork is created through the API, its brain answers in the transcript with no box,
+// (PI_BRAIN_MODEL=scripted: no model calls). A pi dork is created through the API; with no model credential it holds the message and
+// answers with the connect card (src/runtime/modelCredentials.ts); a wrong key is refused and the card stays; once the member's key is
+// in, the held message runs and the brain answers in the transcript with no box,
 // a silent reply leaves the turn quiet, a delegation starts a real worker through crew.ts, the worker's report comes back to the
 // brain as a notify, Stop aborts a running turn (it ends `stopped`) and the next message gets a fresh one, and a dork that slept
 // answers the next message.
@@ -160,6 +162,10 @@ async function main() {
     const r = await ok(call("GET", api("/dorks/" + id + "/events?limit=200"), { token: alice.token }), "events");
     return (Array.isArray(r) ? r : (r.events ?? [])).sort((a, b) => a.seq - b.seq).filter((e) => e.type === "assistant_message" || e.type === "turn_complete" || e.type === "user_message");
   };
+  const cards = async (id) => {
+    const r = await ok(call("GET", api("/dorks/" + id + "/events?limit=200"), { token: alice.token }), "events");
+    return (Array.isArray(r) ? r : (r.events ?? [])).filter((e) => e.type === "input_request" || e.type === "input_response");
+  };
   const ends = async (id) => (await events(id)).filter((e) => e.type === "turn_complete");
   const said = async (id) => (await events(id)).filter((e) => e.type === "assistant_message").map((e) => e.text);
   const until = async (what, f, ms = 30_000) => {
@@ -177,27 +183,74 @@ async function main() {
   // --- a pi dork: no box, the brain answers
   const t1 = Date.now();
   const { id } = await ok(call("POST", api("/dorks"), { token: alice.token, body: { provider: "pi", message: "hi, what are you?", title: "Pi" } }), "start pi dork");
-  await until("first reply", async () => ((globalThis.last = await said(id)), globalThis.last.length >= 1) && row(id).state === "idle");
-  const first = { ms: Date.now() - t1, said: await said(id), row: row(id) };
-  assert.deepEqual(first.said, ["Got it: hi, what are you?"]);
+  // --- no model yet: the dork holds the message and answers with the connect card
+  await until("connect card", async () => ((globalThis.last = await cards(id)), globalThis.last.some((e) => e.type === "input_request")) && row(id).state === "idle");
+  const card = (await cards(id)).find((e) => e.type === "input_request");
+  assert.equal(card.title, "Connect a model");
+  assert.deepEqual(
+    card.fields.map((f) => [f.name, f.kind, !!f.optional]),
+    [
+      ["ANTHROPIC_KEY", "secret", true],
+      ["XAI_KEY", "secret", true],
+      ["GOOGLE_KEY", "secret", true],
+    ],
+  );
+  assert.deepEqual(await said(id), ["I need a model to think with. Connect yours and I'll answer."]);
+  assert.equal(row(id).preview, "I need a model to think with. Connect yours and I'll answer.");
+  // A second message before the key: held too, and no second card.
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "hello?" } }), "second message");
+  await sleep(2500);
+  assert.equal((await cards(id)).filter((e) => e.type === "input_request").length, 1);
+  const inputs = "/dorks/" + id + "/inputs/" + card.requestId;
+  const wrong = await call("POST", api(inputs), { token: alice.token, body: { values: { ANTHROPIC_KEY: "not-a-key" } } });
+  assert.equal(wrong.status, 400, JSON.stringify(wrong.body));
+  const empty = await call("POST", api(inputs), { token: alice.token, body: { values: {} } });
+  assert.equal(empty.status, 400, JSON.stringify(empty.body));
+  check("a pi dork with no model answers with the connect card once, and refuses a wrong or empty key", {
+    title: card.title,
+    fields: card.fields.map((f) => f.name),
+    link: card.link?.label ?? null,
+    said: await said(id),
+    wrong: wrong.body.error?.message ?? wrong.body,
+    empty: empty.body.error?.message ?? empty.body,
+  });
+  const key = "sk-ant-e2e-" + randomBytes(8).toString("hex");
+  const answered = await ok(call("POST", api(inputs), { token: alice.token, body: { values: { ANTHROPIC_KEY: key } } }), "connect");
+  assert.equal(answered.status, "provided");
+  const stored = d1("select provider, active, value_enc from user_model_credentials where user_id = '" + alice.id + "'");
+  assert.deepEqual(
+    stored.map((r) => [r.provider, r.active]),
+    [["anthropic", 1]],
+  );
+  assert.ok(!stored[0].value_enc.includes(key), "the key is sealed");
+  assert.equal(d1("select count(*) as n from org_secrets where name like '%ANTHROPIC%'")[0].n, 0, "never an org secret (boxes get those)");
+
+  await until("first reply", async () => ((globalThis.last = await said(id)), globalThis.last.length >= 3) && row(id).state === "idle");
+  const first = { ms: Date.now() - t1, said: (await said(id)).slice(1), row: row(id) };
+  assert.deepEqual(first.said, ["Got it: hi, what are you?", "Got it: hello?"]);
+  await until("card provided", async () => (await cards(id)).some((e) => e.type === "input_response" && e.status === "provided"));
+  check("the member's key connects from the card: sealed per member, the card says provided, the held messages run in order", {
+    stored: stored.map((r) => r.provider),
+    said: first.said,
+  });
   assert.deepEqual([first.row.provider, first.row.mode, first.row.box_id, first.row.queued], ["pi", "nerd", "pi:" + id, 0]);
-  assert.equal(first.row.preview, "Got it: hi, what are you?");
+  assert.equal(first.row.preview, "Got it: hello?");
   const turns1 = (await events(id)).filter((e) => e.type === "turn_complete").length;
-  check("a pi dork answers its first message with no box: one reply, a turn_complete, idle", { ms: first.ms, said: first.said, box: "pi:<id>", turns: turns1 });
+  check("a pi dork answers with no box: replies, turn_completes, idle", { ms: first.ms, said: first.said, box: "pi:<id>", turns: turns1 });
 
   // --- a message that needs no answer: (pass), the turn ends quiet
   await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "thanks" } }), "thanks");
   await until("quiet turn", async () => (await events(id)).filter((e) => e.type === "turn_complete").length === turns1 + 1 && row(id).state === "idle");
   const afterThanks = await said(id);
-  assert.deepEqual(afterThanks.slice(1), ["(pass)"]);
-  assert.equal(row(id).preview, "Got it: hi, what are you?"); // a silent turn leaves the preview
-  check("thanks gets (pass): the turn ends quiet and the preview stays", { said: afterThanks.slice(1) });
+  assert.deepEqual(afterThanks.slice(3), ["(pass)"]);
+  assert.equal(row(id).preview, "Got it: hello?"); // a silent turn leaves the preview
+  check("thanks gets (pass): the turn ends quiet and the preview stays", { said: afterThanks.slice(3) });
 
   // --- delegation: a real worker through crew.ts
   await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "fix the typos in my launch notes" } }), "fix");
   const worker = await until("worker", async () => d1("select id, provider, mode, repo, parent_id from runtime_sessions where parent_id = '" + id + "'")[0]);
-  await until("delegation turn", async () => (await said(id)).length >= 4 && row(id).state === "idle");
-  const afterFix = (await said(id)).slice(2);
+  await until("delegation turn", async () => (await said(id)).length >= 6 && row(id).state === "idle");
+  const afterFix = (await said(id)).slice(4);
   assert.deepEqual(afterFix, ["On it.", "(pass)"]);
   // No repository here: a repo worker needs the member's GitHub authorized, which this team has not.
   assert.deepEqual([worker.provider, worker.repo], ["claude", null]);
@@ -215,8 +268,8 @@ async function main() {
     { bseq: w.lastBseq + 2, body: JSON.stringify([{ type: "turn_complete", durationMs: 1000, outcome: "done", finalMessageId: "m1" }]) },
   ]);
   await ok(bridgeCall(worker.id, "state", { frames: [{ t: "turn_idle" }] }), "worker turn_idle");
-  await until("report answered", async () => (await said(id)).length >= 5 && row(id).state === "idle");
-  const report = (await said(id)).slice(4);
+  await until("report answered", async () => (await said(id)).length >= 7 && row(id).state === "idle");
+  const report = (await said(id)).slice(6);
   assert.equal(report.length, 1);
   assert.ok(report[0].startsWith("Your worker finished: "), report[0]);
   check("a worker's finished turn reaches the brain as a crew report and gets one message", { said: report });

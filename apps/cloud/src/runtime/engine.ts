@@ -1,6 +1,7 @@
 // How the rest of the Worker starts and reads sessions (automations, the session API): one interface over src/runtime. A refusal
 // the org can act on (no Claude token, no Boat key, the wrong plan, a build) is a SessionRefused with a message for a person; an
 // automation records its run as failed with it, a route answers 412.
+import type { SessionRuntime } from "@dorks/shared/modelProviders";
 import type { RuntimeEnv } from "./env";
 import { startSession, type StartInput } from "./lifecycle";
 import { getSecret } from "./secrets";
@@ -29,7 +30,7 @@ export interface SessionEngine {
       instructions: string;
       title: string;
       /** claude (default), antigravity or codex. */
-      provider?: "claude" | "antigravity" | "codex" | "devin" | "pi";
+      provider?: SessionRuntime;
       model?: string | null;
       effort?: string | null;
       /** A build (its image); omitted: the org's default build when it has an image; null: the base machine. */
@@ -83,13 +84,10 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
   // The agent's sign-in, from the team's subscription or the starter's own (src/runtime/agentAccounts.ts): Claude's token,
   // Antigravity's Google sign-in (or a Gemini API key), Codex's ChatGPT sign-in, or Devin's login.
   const agent = req.provider ?? "claude";
-  // A pi dork's brain runs in the Worker on the Claude subscription (src/runtime/brain.ts): no Boat, no snapshot.
+  // A pi dork's brain runs in the Worker (src/runtime/brain.ts): no Boat, no snapshot, and no sign-in up front. Its model is the
+  // member's own credential, which the dork asks for with a card in its thread when it has none (src/runtime/modelCredentials.ts).
   if (agent === "pi") {
     if (!piBrainOn(env, orgId)) throw new SessionRefused("pi dorks are not on for this team.");
-    if (env.PI_BRAIN_MODEL === "scripted") return;
-    const claude = await credentialOrg(env, orgId, req.accountUser ?? null, "claude");
-    if (!claude || !(await getSecret(env, claude, "CLAUDE_CODE_OAUTH_TOKEN")))
-      throw new SessionRefused(claude === orgId ? "The team has no Claude token (secret CLAUDE_CODE_OAUTH_TOKEN)." : "Connect your own Claude Code in Settings › Connections, or use the team's.");
     return;
   }
   const from = await credentialOrg(env, orgId, req.accountUser ?? null, agent);

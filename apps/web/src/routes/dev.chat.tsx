@@ -4,11 +4,13 @@ export const Route = createFileRoute('/dev/chat')({
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw notFound()
   },
-  validateSearch: (s: Record<string, unknown>): { dork?: string; look?: 'messages'; worker?: boolean } => ({
+  validateSearch: (s: Record<string, unknown>): { dork?: string; look?: 'messages'; worker?: boolean; connect?: boolean } => ({
     ...(typeof s.dork === 'string' ? { dork: s.dork } : {}),
     // `look=messages`: a dork's thread, bubbles and a ball in the left rail, instead of the coding transcript.
     ...(s.look === 'messages' ? { look: 'messages' as const } : {}),
     ...(s.worker === '1' || s.worker === 1 || s.worker === true ? { worker: true } : {}),
+    // `connect=1`: a new dork's thread before its owner connected a model: its one line and the connect card.
+    ...(s.connect === '1' || s.connect === 1 || s.connect === true ? { connect: true } : {}),
   }),
   component: import.meta.env.DEV ? lazyRouteComponent(() => import('./-dev-chat-demo'), 'Demo') : undefined,
 })

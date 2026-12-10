@@ -14,12 +14,14 @@ import { CODEX_AUTH } from "./codex";
 import type { RuntimeEnv } from "./env";
 import { getSecret, secretNames, SecretsUnavailable } from "./secrets";
 import { DEVIN_CREDENTIALS } from "./devin";
+import type { WorkerRuntime } from "@dorks/shared/modelProviders";
 
 export type AgentSource = "shared" | "personal";
 /** The agents a team can hold one subscription of for all its members. */
 export const SHARED_AGENTS = ["claude", "codex"] as const;
 export type SharedAgent = (typeof SHARED_AGENTS)[number];
-export type Agent = SharedAgent | "antigravity" | "devin";
+/** A worker's agent. A dork's brain is not one: it thinks with its member's model credential (modelCredentials.ts), never these. */
+export type Agent = WorkerRuntime;
 /** The org secret that is each shared agent's sign-in. */
 export const SIGN_IN_SECRET: Record<SharedAgent, string> = { claude: "CLAUDE_CODE_OAUTH_TOKEN", codex: CODEX_AUTH };
 

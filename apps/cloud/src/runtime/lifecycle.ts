@@ -3,6 +3,7 @@
 // its box jobs in one atomic batch whose first statement only matches the version it read. Every other statement checks that
 // the row now carries this attempt's own `last_op`: D1 does not roll a batch back because one statement matched nothing, and a
 // version check alone would also pass for a loser once the winner had bumped the version. A lost race reads again.
+import type { SessionRuntime } from "@dorks/shared/modelProviders";
 import { reduce, type Input, type MachineEffect, type Result } from "./core";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import type { RuntimeEnv } from "./env";
@@ -306,7 +307,7 @@ export type StartInput = {
   instructions: string;
   title?: string;
   /** The session’s agent. Claude is the default. */
-  provider?: "claude" | "antigravity" | "codex" | "devin" | "pi";
+  provider?: SessionRuntime;
   /** A Claude model alias or id and an effort, an Antigravity slug (`agy models`), or a Codex model and effort; absent: the agent's defaults (Claude's is Opus, DEFAULT_CLAUDE_MODEL). */
   model?: string | null;
   effort?: string | null;

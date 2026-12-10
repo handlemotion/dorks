@@ -2,7 +2,7 @@ import { questionResponse } from "./questions.ts";
 import { z } from "zod";
 import { notifyKind, prRef } from "./autonomy.ts";
 import { appError, type AppError } from "./errors.ts";
-import { inputField } from "./inputs.ts";
+import { inputField, inputLink } from "./inputs.ts";
 import { vaultAction, vaultRequestItem } from "./vault.ts";
 import { shipView } from "./ship.ts";
 import { chatRun, verificationRun } from "./builds.ts";
@@ -179,7 +179,18 @@ export const clientEvent = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("local_result"), requestId: z.string(), ok: z.boolean(), exitCode: z.number().nullable().optional(), preview: z.string(), truncated: z.boolean().optional() }),
   // Secure inputs (docs/secure-inputs.md): the agent asked the owner for values it may use but never read, and how that ended. Neither
   // event carries a value: `names` are the fields the owner filled in.
-  z.object({ ...base, type: z.literal("input_request"), requestId: z.string(), title: z.string(), description: z.string().optional(), fields: z.array(inputField) }),
+  // `link`: a sign-in that answers the request another way (the model connect card's "Sign in with OpenRouter"). `platform`: Dorks
+  // keeps the values (platform custody), so they are never saved to a vault or handed to the agent.
+  z.object({
+    ...base,
+    type: z.literal("input_request"),
+    requestId: z.string(),
+    title: z.string(),
+    description: z.string().optional(),
+    fields: z.array(inputField),
+    link: inputLink.optional(),
+    platform: z.boolean().optional(),
+  }),
   z.object({ ...base, type: z.literal("input_response"), requestId: z.string(), status: z.enum(["provided", "dismissed", "expired"]), names: z.array(z.string()).optional() }),
   // The vault (docs/vault.md): the agent asked to use, save or delete vault items, and the owner's answer. No value in either: `refs`
   // are the references an allowed use gave the session.

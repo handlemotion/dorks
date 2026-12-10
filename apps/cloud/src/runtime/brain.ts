@@ -12,33 +12,36 @@
  * the object's alarm. `dork_create` starts a real worker through crew.ts, keyed by Pi's call id so a rerun starts none twice; the
  * worker's reports come back as notify commands like any coordinator's.
  *
- * Behind PI_BRAIN (engine.ts, api.ts). The model is the org's Claude subscription (CLAUDE_CODE_OAUTH_TOKEN), or a scripted one with
- * PI_BRAIN_MODEL=scripted for tests.
+ * Behind PI_BRAIN (engine.ts, api.ts). The brain runtime (Pi) is apart from the model provider: the model is the one the member the
+ * dork runs for connected (modelCredentials.ts: their Anthropic, xAI or Gemini key, or OpenRouter), billed to them. A dork with none
+ * holds what it is sent and answers with the connect card; once connected, the held messages run. PI_BRAIN_MODEL=scripted swaps the
+ * model for a scripted one in tests (the credential is still asked for).
  */
 import { DurableObject } from "cloudflare:workers";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import { googleProvider } from "@earendil-works/pi-ai/providers/google";
+import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
+import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { createRegistry, Harness, type EntryRecord, type ToolRegistration } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
-import { DEFAULT_BRAIN_MODEL } from "@dorks/shared/claudeModels";
+import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
 import { realtimeFromEnv } from "../realtime/index.ts";
-import { credentialOrg } from "./agentAccounts";
 import { applyFrames, type Frame } from "./bridge";
 import { crewOp } from "./crew";
 import type { RuntimeEnv } from "./env";
 import { brainPrompt } from "./brainPrompt";
 import { getSession } from "./lifecycle";
-import { getSecret } from "./secrets";
+import { activeCredential, brainUser, connectCard } from "./modelCredentials";
 
 /** A reply that says nothing: SILENT_REPLY in packages/shared/src/automations.ts. */
 const SILENT = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
-const DEFAULT_MODEL = DEFAULT_BRAIN_MODEL;
 /** How long the command read waits for another command before it lets go. */
 const READ_IDLE_MS = 700;
 
@@ -82,7 +85,7 @@ export class DorkBrain extends DurableObject<Env> {
   private readonly faux = fauxProvider({ provider: "scripted", models: [{ id: "scripted-brain" }], tokensPerSecond: 200 });
   private readonly registry = createRegistry();
   private readonly scriptedModel = (this.rt.PI_BRAIN_MODEL ?? "") === "scripted";
-  private readonly model = this.scriptedModel ? { provider: "scripted", id: "scripted-brain" } : { provider: "anthropic", id: this.rt.PI_BRAIN_MODEL || DEFAULT_MODEL };
+  private readonly model = this.scriptedModel ? { provider: "scripted", id: "scripted-brain" } : this.modelFor("anthropic");
 
   private readonly harness = new PiHarness({
     harness: ({ storage, context, instrument }) => Harness.open(storage, instrument({ models: this.models(), registry: this.registry }), context),
@@ -99,6 +102,8 @@ export class DorkBrain extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS written (entry TEXT PRIMARY KEY)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS workers (call TEXT PRIMARY KEY, worker TEXT NOT NULL)");
+    // What the owner sent before they connected a model (modelCredentials.ts): run, in order, once they do (resume).
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS held (cid TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)");
     this.faux.setResponses(Array.from({ length: 1000 }, () => (context) => scripted(context.messages as never)));
     this.registry.install({ name: "dork", sections: [{ key: "preamble", tag: false, render: () => brainPrompt(this.meta("name")) }], tools: [this.dorkCreate()] });
     // A run that an eviction or a crash cut short resumes on the alarm; its replies are written once it settles.
@@ -116,7 +121,18 @@ export class DorkBrain extends DurableObject<Env> {
     return value;
   }
 
-  /** The org's Claude subscription, read when pi-ai asks for it (src/runtime/agentAccounts.ts picks the team's or the starter's). */
+  /** The model a provider runs a dork on (PI_BRAIN_MODEL picks another Claude model, for evals). */
+  private modelFor(provider: ModelProvider) {
+    return { provider, id: provider === "anthropic" && this.rt.PI_BRAIN_MODEL ? this.rt.PI_BRAIN_MODEL : MODEL_PROVIDER_INFO[provider].model };
+  }
+
+  /** The member's own credential (modelCredentials.ts), or null: nothing to think with yet. */
+  private async credential() {
+    const s = this.sessionId ? await getSession(this.rt, this.sessionId) : null;
+    return s ? activeCredential(this.rt, brainUser(s)) : null;
+  }
+
+  /** Every provider a member can connect; pi-ai asks for the key by its env name, and gets the member's own for their active one. */
   private models() {
     if (this.scriptedModel) {
       const models = createModels();
@@ -124,15 +140,25 @@ export class DorkBrain extends DurableObject<Env> {
       return models;
     }
     const env = async (name: string) => {
-      if (name !== "ANTHROPIC_OAUTH_TOKEN" || !this.sessionId) return undefined;
-      const row = await getSession(this.rt, this.sessionId);
-      if (!row) return undefined;
-      const from = await credentialOrg(this.rt, row.org_id, (row as { account_user_id?: string | null }).account_user_id ?? null, "claude");
-      return (from && (await getSecret(this.rt, from, "CLAUDE_CODE_OAUTH_TOKEN"))) || undefined;
+      const c = await this.credential();
+      return c && MODEL_PROVIDER_INFO[c.provider].env === name ? c.key : undefined;
     };
     const models = createModels({ authContext: { env, fileExists: async () => false } });
-    models.setProvider(anthropicProvider());
+    for (const p of [anthropicProvider(), openrouterProvider(), xaiProvider(), googleProvider()]) models.setProvider(p);
     return models;
+  }
+
+  /** Points Pi at the member's provider before a run; false when they have connected none. */
+  private async useCredential() {
+    const c = await this.credential();
+    if (!c) return false;
+    if (this.scriptedModel) return true;
+    const m = this.modelFor(c.provider);
+    if (this.meta("model") !== m.provider + "/" + m.id) {
+      await this.harness.session().setModel(m);
+      this.meta("model", m.provider + "/" + m.id);
+    }
+    return true;
   }
 
   /** dork_create: a real worker through crew.ts, once per Pi call (a rerun after a crash finds the one it started). */
@@ -183,6 +209,26 @@ export class DorkBrain extends DurableObject<Env> {
     this.ctx.waitUntil(this.serial(() => this.drain()));
   }
 
+  /** The member connected a model (modelCredentials.ts): what the dork held runs now, in order. */
+  async resume(sessionId: string) {
+    this.meta("session", sessionId);
+    await this.serial(async () => {
+      if (!(await this.useCredential())) return;
+      const held = this.ctx.storage.sql.exec<{ cid: string; kind: string; text: string }>("SELECT cid, kind, text FROM held ORDER BY at").toArray();
+      for (const h of held) {
+        const note = h.kind === "notify";
+        // Each held message is its own run, in order: one steering the next would answer only the last.
+        await this.harness.submit(h.text, { operationId: h.cid, whenBusy: "followUp", ...(note ? { onAbort: "keep" as const } : {}) }).catch((e) => {
+          if (!/already|duplicate/i.test(String(e))) throw e;
+        });
+        this.ctx.storage.sql.exec("DELETE FROM held WHERE cid = ?", h.cid);
+        if (this.meta("turnStartedAt") === null) this.meta("turnStartedAt", String(Date.now()));
+        this.ctx.waitUntil(this.settleLater(h.cid));
+      }
+      await this.drain();
+    });
+  }
+
   /** The box jobs' destroy: forget everything. */
   async destroy() {
     this.writer = null;
@@ -223,12 +269,14 @@ export class DorkBrain extends DurableObject<Env> {
   }
 
   private async take(w: BridgeWriter, cmd: Command) {
-    let frame: { t?: string; text?: string } = {};
+    let frame: { t?: string; text?: string; events?: unknown } = {};
     try {
       frame = JSON.parse(cmd.body);
     } catch {}
     const s = await getSession(this.rt, this.sessionId!);
     if (!s) return;
+    if (frame.t === "note") return this.writeNote(w, cmd, frame);
+    if (await this.heldForModel(w, cmd, frame, s)) return;
     if ((frame.t === "user_message" || frame.t === "notify") && typeof frame.text === "string") {
       // A message steers the run it lands in; a notify (a report, a PR event) waits for the next one, as a box's bridge holds it,
       // and outlives a Stop (its sender cannot send it again): the next message runs it first.
@@ -253,6 +301,36 @@ export class DorkBrain extends DurableObject<Env> {
     // Settled here, inside the read (serial), so a message read right after the Stop starts its own turn, never this stopped one.
     if (stop) await this.settle();
     if (frame.t === "fetch_configure") await applyFrames(this.rt, s, [{ t: "ready" }]);
+  }
+
+  /** A card the Worker adds to the thread (chatCards.ts: an input's outcome, a build draft): written as the box's bridge writes it. */
+  private async writeNote(w: BridgeWriter, cmd: Command, frame: { events?: unknown }) {
+    const events = Array.isArray(frame.events) ? (frame.events.filter((e) => !!e && typeof e === "object").slice(0, 50) as object[]) : [];
+    if (events.length) await w.note(JSON.stringify(events));
+    await w.ack(cmd);
+  }
+
+  /** No model yet: a message or report is held, and a message gets the connect card (once; a report waits quietly). */
+  private async heldForModel(w: BridgeWriter, cmd: Command, frame: { t?: string; text?: string }, s: NonNullable<Awaited<ReturnType<typeof getSession>>>) {
+    if ((frame.t !== "user_message" && frame.t !== "notify") || typeof frame.text !== "string" || (await this.useCredential())) return false;
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO held (cid, kind, text, at) VALUES (?, ?, ?, ?)", cmd.cid, frame.t, frame.text, Date.now());
+    await w.ack(cmd);
+    await applyFrames(this.rt, s, [{ t: "ack", id: cmd.cid } as Frame]);
+    if (frame.t === "user_message") await this.askForModel(w, s);
+    return true;
+  }
+
+  /** The connect card (modelCredentials.ts), with one line from the dork, as a turn of its own. */
+  private async askForModel(w: BridgeWriter, s: NonNullable<Awaited<ReturnType<typeof getSession>>>) {
+    const card = await connectCard(this.rt, s);
+    if (!card) return void (await applyFrames(this.rt, s, [{ t: "turn_idle", quiet: true } as Frame]));
+    const text = "I need a model to think with. Connect yours and I'll answer.";
+    const id = "connect-" + crypto.randomUUID();
+    let bseq = w.lastBseq;
+    await w.append([{ bseq: ++bseq, body: JSON.stringify([{ type: "assistant_message", messageId: id, text }]) }]);
+    await w.note(JSON.stringify([card]));
+    await w.append([{ bseq: ++bseq, body: JSON.stringify([{ type: "turn_complete", durationMs: 0, outcome: "done", finalMessageId: id }]) }]);
+    await applyFrames(this.rt, s, [{ t: "preview", text } as Frame, { t: "turn_idle" } as Frame]);
   }
 
   /** Once the run that took `operationId` (or any pending one) settles: write what it said, and end the turn when nothing is left. */

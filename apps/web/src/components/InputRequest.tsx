@@ -39,9 +39,12 @@ function InputForm({ block }: { block: InputBlock }) {
   const { run, pending } = usePending()
   const [values, setValues] = useState<Record<string, string>>({})
   // Where the values are kept besides this session (docs/vault.md): the answerer's personal vault by default. One-time codes never are.
-  const keepable = block.fields.some((f) => f.kind !== 'otp')
+  const keepable = !block.platform && block.fields.some((f) => f.kind !== 'otp')
   const [saveTo, setSaveTo] = useState<VaultScope | 'none'>(keepable ? 'personal' : 'none')
-  const ready = block.fields.every((f) => f.optional || (values[f.name] ?? '') !== '')
+  // Every field optional (the model connect card: any one key): at least one filled in.
+  const filled = Object.values(values).some((v) => v !== '')
+  const ready = block.fields.every((f) => f.optional || (values[f.name] ?? '') !== '') && (filled || block.fields.some((f) => !f.optional))
+  const linkHost = block.link ? hostOf(block.link.url) : null
   const submit = () =>
     ctx &&
     void run(async () => {
@@ -68,7 +71,15 @@ function InputForm({ block }: { block: InputBlock }) {
         {block.description && <p className="text-sm text-muted-foreground">{block.description}</p>}
       </div>
       {block.fields.map((f) => (
-        <FieldInput key={f.name} field={f} labelled={block.fields.length > 1} value={values[f.name] ?? ''} disabled={pending || !ctx} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v }))} />
+        <FieldInput
+          key={f.name}
+          field={f}
+          labelled={block.fields.length > 1}
+          anyOne={!block.fields.some((g) => !g.optional)}
+          value={values[f.name] ?? ''}
+          disabled={pending || !ctx}
+          onChange={(v) => setValues((s) => ({ ...s, [f.name]: v }))}
+        />
       ))}
       {ctx && keepable && (
         <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -86,12 +97,18 @@ function InputForm({ block }: { block: InputBlock }) {
           <Button size="sm" type="submit" disabled={pending || !ready}>
             Continue
           </Button>
+          {block.link && linkHost && (
+            <Button size="sm" variant="outline" nativeButton={false} render={<a href={block.link.url} target="_blank" rel="noreferrer" title={linkHost} data-testid="input-request-link" />}>
+              {block.link.label}
+              <ArrowUpRightIcon aria-hidden />
+            </Button>
+          )}
           <Button size="sm" type="button" variant="outline" disabled={pending} onClick={dismiss}>
             Dismiss
           </Button>
           <p className="ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <LockIcon aria-hidden className="size-3 shrink-0" />
-            <span className="truncate">{agent} can use these but never sees them</span>
+            <span className="truncate">{block.platform ? `Dorks keeps these; ${agent} never sees them` : `${agent} can use these but never sees them`}</span>
           </p>
         </div>
       )}
@@ -111,7 +128,21 @@ const hostOf = (url: string) => {
 
 // One field: the card's title names it, so the field shows no label of its own. Several: a label each. The agent's hint is the
 // input's placeholder, and under the input, apart from it, a link to the page that has the value.
-function FieldInput({ field, labelled, value, disabled, onChange }: { field: InputField; labelled: boolean; value: string; disabled: boolean; onChange: (v: string) => void }) {
+function FieldInput({
+  field,
+  labelled,
+  anyOne,
+  value,
+  disabled,
+  onChange,
+}: {
+  field: InputField
+  labelled: boolean
+  anyOne: boolean
+  value: string
+  disabled: boolean
+  onChange: (v: string) => void
+}) {
   const id = useId()
   const [shown, setShown] = useState(false)
   const masked = field.kind === 'secret' && !shown
@@ -121,7 +152,7 @@ function FieldInput({ field, labelled, value, disabled, onChange }: { field: Inp
       {labelled && (
         <label htmlFor={id} className="text-sm text-foreground">
           {field.label}
-          {field.optional && <span className="text-muted-foreground"> (optional)</span>}
+          {field.optional && !anyOne && <span className="text-muted-foreground"> (optional)</span>}
         </label>
       )}
       <InputGroup className="h-8 rounded-(--control-radius) border-input bg-background">

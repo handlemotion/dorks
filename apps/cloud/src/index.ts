@@ -12,6 +12,7 @@ import { inputsApi } from "./runtime/inputs-api";
 import { vaultApi } from "./runtime/vault-api";
 import { bridgeRoutes } from "./runtime/bridge";
 import { customizeApi } from "./runtime/customize";
+import { modelCredentialsApi } from "./runtime/modelCredentials-api";
 import { appRoutes } from "./runtime/appRoutes";
 import { settingsApi } from "./runtime/settings";
 import { buildsApi } from "./runtime/buildRoutes";
@@ -116,6 +117,8 @@ app.route("/", githubRoutes);
 app.route("/", bridgeRoutes);
 // Customize for cloud orgs: MCP servers (/v1/orgs/:orgId/api/mcp-servers*).
 app.route("/", customizeApi);
+// A dork's connect card: OpenRouter's PKCE sign-in callback (src/runtime/modelCredentials.ts).
+app.route("/", modelCredentialsApi);
 // apps/server's /api/github/repos, /api/snapshot, /api/usage and session PR subscriptions for cloud orgs (src/runtime/appRoutes.ts).
 app.route("/", appRoutes);
 // apps/server's /api/settings for a cloud org (src/runtime/settings.ts).

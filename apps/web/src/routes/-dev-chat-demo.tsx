@@ -9,6 +9,9 @@ import { AppSidebarView } from '../components/AppSidebar'
 import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus, DorkTyping } from '../components/AgentStatus'
 import { ChatMessages } from '../components/ChatBlock'
+import { LocalAccessProvider } from '../components/LocalRequest'
+import { createClient } from '@dorks/client'
+import { DorksProvider } from '@dorks/client/react'
 import { ChatToc } from '../components/ChatToc'
 import { DorkHeader } from '../components/DorkHeader'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from '../components/FloatingComposer'
@@ -817,22 +820,60 @@ const messageBlocks: Block[] = [
   { kind: 'assistant', id: 'ma6c', text: 'A worker is on docs/modes.md; the README needs nothing.', streaming: false, at: Date.now() - 40_000 },
 ]
 
+/** `connect=1`: a dork with no model yet answers its first message with the connect card (apps/cloud/src/runtime/modelCredentials.ts). */
+const connectBlocks: Block[] = [
+  { kind: 'user', id: 'c0', text: 'Hey! Can you keep an eye on my PRs this week?', at: Date.now() - 60_000 },
+  { kind: 'assistant', id: 'ca0', text: "I need a model to think with. Connect yours and I'll answer.", streaming: false, final: true, at: Date.now() - 58_000 },
+  {
+    kind: 'input',
+    id: 'ci0',
+    requestId: 'demo-connect',
+    title: 'Connect a model',
+    description: 'Paste one key, or sign in with OpenRouter. It bills your own account, and the dork never sees it.',
+    fields: [
+      { name: 'ANTHROPIC_KEY', label: 'Anthropic API key', kind: 'secret', optional: true, description: 'sk-ant-…', url: 'https://platform.claude.com/settings/keys' },
+      { name: 'XAI_KEY', label: 'xAI API key', kind: 'secret', optional: true, description: 'xai-…', url: 'https://console.x.ai' },
+      { name: 'GOOGLE_KEY', label: 'Gemini API key', kind: 'secret', optional: true, url: 'https://aistudio.google.com/apikey' },
+    ],
+    link: {
+      label: 'Sign in with OpenRouter',
+      url: 'https://openrouter.ai/auth?callback_url=https%3A%2F%2Fapi.dorks.build%2Foauth%2Fopenrouter%2Fcallback%2Fdemo&code_challenge=demo&code_challenge_method=S256',
+    },
+    platform: true,
+    status: 'pending',
+    at: Date.now() - 58_000,
+  },
+]
+
 /** The app frame with a scripted conversation and no server: for looking at the design (dev builds only). */
 /** The demo's tool calls carry no times of their own: space them a few minutes apart, oldest first, so Progress shows its "ago" column. */
 const initialBlocks: Block[] = demoBlocks.map((b, i) => (b.kind === 'tool' && b.at === undefined ? { ...b, at: Date.now() - (demoBlocks.length - i) * 3 * 60_000 } : b))
+
+/** `connect=1`: cards answerable as in a thread (a client that reaches no server: Continue shows its error). */
+function DemoCardsProvider({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const [client] = useState(() => (on ? createClient({ baseUrl: 'http://127.0.0.1:9', token: 'demo' }) : null))
+  if (!client) return <>{children}</>
+  return (
+    <DorksProvider client={client}>
+      <LocalAccessProvider dorkId="demo" agent="Dewey">
+        {children}
+      </LocalAccessProvider>
+    </DorksProvider>
+  )
+}
 
 /** `dork=<id>`: whose face (and colour) the thread wears; Dewey by default. */
 const faceOf = (dork?: string) => dork ?? 'dewey'
 
 export function Demo() {
-  const { look, worker: asWorker, dork } = useSearch({ from: '/dev/chat' })
+  const { look, worker: asWorker, dork, connect } = useSearch({ from: '/dev/chat' })
   const seed = faceOf(dork)
   // `look=messages`: a dork's thread (Dewey): its name in the centred header, no title and no index ticks. `worker=1` (or neither): a
   // worker's page, a coding session with its own title, the index ticks and its details.
   // The same rule as the app's (lib/screenKind.ts): Dewey is a nerd with no parent, the worker page a coding session.
   const chrome = screenChrome(look === 'messages' && !asWorker ? DEWEY : { mode: 'code' })
   const messages = chrome.look === 'messages'
-  const [blocks, setBlocks] = useState(() => (messages ? messageBlocks : initialBlocks))
+  const [blocks, setBlocks] = useState(() => (messages ? (connect ? connectBlocks : messageBlocks) : initialBlocks))
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(false)
   const [showNew, setShowNew] = useState(false)
@@ -940,20 +981,22 @@ export function Demo() {
                   <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
                     <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`} data-testid="transcript">
                       <ShownPreviews.Provider value={demoPreviews}>
-                        <ChatMessages
-                          look={messages ? 'messages' : 'transcript'}
-                          avatar={{ seed }}
-                          typing={messages && !stopped}
-                          blocks={blocks}
-                          agent="Claude"
-                          onOpenSteps={openSteps}
-                          onReply={(quoted, draft) => {
-                            setReply(quoted)
-                            if (draft) setText((t) => (t.trim() ? `${t}\n\n${draft}` : draft))
-                          }}
-                          onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
-                          onCardReply={async (reply) => send(reply)}
-                        />
+                        <DemoCardsProvider on={!!connect}>
+                          <ChatMessages
+                            look={messages ? 'messages' : 'transcript'}
+                            avatar={{ seed }}
+                            typing={messages && !stopped}
+                            blocks={blocks}
+                            agent="Claude"
+                            onOpenSteps={openSteps}
+                            onReply={(quoted, draft) => {
+                              setReply(quoted)
+                              if (draft) setText((t) => (t.trim() ? `${t}\n\n${draft}` : draft))
+                            }}
+                            onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
+                            onCardReply={async (reply) => send(reply)}
+                          />
+                        </DemoCardsProvider>
                       </ShownPreviews.Provider>
                       {chrome.end === 'typing' ? (
                         <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed }} />

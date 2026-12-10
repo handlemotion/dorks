@@ -20,7 +20,8 @@
     "./s2": "./src/s2.ts",
     "./s2Reader": "./src/s2Reader.ts",
     "./s2Records": "./src/s2Records.ts",
-    "./s2Writer": "./src/s2Writer.ts"
+    "./s2Writer": "./src/s2Writer.ts",
+    "./modelProviders": "./src/modelProviders.ts"
   },
   "publishConfig": {
     "exports": {
