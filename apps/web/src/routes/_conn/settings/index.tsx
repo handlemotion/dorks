@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { lastSettingsPage } from '../../../components/settings/pages'
+import { lastSettingsPage } from '../../../components/settings/pageIds'
 
 // /settings opens the page settings showed last (General the first time).
 export const Route = createFileRoute('/_conn/settings/')({

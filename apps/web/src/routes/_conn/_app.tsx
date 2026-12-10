@@ -20,7 +20,8 @@ function AppLayout() {
   }, [phone])
   return (
     <>
-      {phone ? <PhonePage /> : <AppFrame />}
+      {/* The iPhone app's build (`--mode phone`) never shows the frame: the check written out here lets the build leave it out. */}
+      {import.meta.env.MODE === 'phone' || phone ? <PhonePage /> : <AppFrame />}
       <ChatDialogsHost />
       <NewDorkDialogHost />
       <FinishGithubAuthorization />

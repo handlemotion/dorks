@@ -10,7 +10,8 @@ export const Route = createFileRoute('/_conn')({
 
 function Connection() {
   const phone = usePhoneThread()
-  return phone ? (
+  // The iPhone app's build (`--mode phone`) never shows the gate: the check written out here lets the build leave it out.
+  return import.meta.env.MODE === 'phone' || phone ? (
     <Outlet />
   ) : (
     <ConnectionGate>
