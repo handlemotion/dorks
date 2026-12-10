@@ -7,7 +7,7 @@ import { shellQuote } from "./credentials";
 import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
 import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
-import { brevityReason } from "./guidance";
+import { brevityReason, tellReason } from "./guidance";
 import { groundingCheck, type TurnItem } from "./grounding";
 import { prFactsReason, type PrFactsDeps } from "./pr-facts";
 import { errTag, type Log } from "./redact";
@@ -152,7 +152,7 @@ export interface HookDeps {
   inputs?: Pick<SecretInputs, "preToolUse" | "postToolUse">;
   /** The URLs this session opened in the user's Artifacts as running previews (previews.ts): a visual answer links one. */
   previews?: () => string[];
-  /** Hold the final answer to the nerd's brevity budget (guidance.ts, `brevityReason`): a crew coordinator. */
+  /** Hold the final answer to the nerd's brevity budget and voice (guidance.ts, `brevityReason`, `tellReason`): a crew coordinator. */
   brevity?: () => boolean;
   /**
    * Hold the final answer's PR claims to what pr_status read this turn (pr-facts.ts): a crew coordinator. Null for anyone else.
@@ -299,11 +299,13 @@ export class HookService {
    * through stop_hook_active).
    */
   private async messageReasons(message: string): Promise<{ kinds: string[]; text: string | null }> {
-    const tooLong = this.d.brevity?.() ? brevityReason(message) : null;
+    const texting = this.d.brevity?.() ?? false;
+    const tooLong = texting ? brevityReason(message) : null;
+    const tells = texting ? tellReason(message) : null;
     const [wrong, unsupported] = await Promise.all([this.prFacts(message), this.grounding(message)]);
     return {
-      kinds: [...(wrong ? ["pr-facts"] : []), ...(unsupported ? ["grounding"] : []), ...(tooLong ? ["brevity"] : [])],
-      text: [wrong, unsupported, tooLong].filter(Boolean).join("\n\n") || null,
+      kinds: [...(wrong ? ["pr-facts"] : []), ...(unsupported ? ["grounding"] : []), ...(tooLong ? ["brevity"] : []), ...(tells ? ["tells"] : [])],
+      text: [wrong, unsupported, tooLong, tells].filter(Boolean).join("\n\n") || null,
     };
   }
 

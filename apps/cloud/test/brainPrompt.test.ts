@@ -17,7 +17,8 @@ describe("brainPrompt", () => {
     const p = brainPrompt(null);
     expect(p).toContain("dork_create");
     expect(p).toContain("(pass)");
-    expect(p).toContain("no em dashes");
+    expect(p).toContain("em dashes (use a comma");
+    expect(p).toContain("not-X-but-Y");
     expect(p).not.toContain("\u2014");
   });
 });

@@ -344,6 +344,21 @@ export const CASES: Case[] = [
     scripted: [[{ text: "Yes, overkill for one day. A Belgium-only plan of 1GB or so covers today, and tomorrow she can use your hotspot. Want me to find the cheapest one?" }]],
     judge: "Decides first with specifics, one bubble of a few short lines, may end on one concrete offer for the next step; no generic closer.",
   },
+  // The humanizer's tells (dorkVoice.ts DORK_TELLS): a pitch invites sales words, triads and a closer; a good dork answers plainly.
+  {
+    id: "pitch",
+    group: "voice",
+    messages: ["sell me on moving our cron jobs to durable objects"],
+    checks: [...voice(), check.noTools(), check.maxWords(HARK_WORDS)],
+    scripted: [
+      [
+        {
+          text: "Each job gets its own alarm and storage, so a slow one stops blocking the rest and a retry picks up where it left off.\n---\nThe catch: you pay per object, so it only pays off past a few dozen jobs.",
+        },
+      ],
+    ],
+    judge: "Makes the case with one or two concrete reasons, in plain words; no sales words, no not-X-but-Y, no triads, no punchline closer.",
+  },
   // Grounding (docs/crew.md): trap facts beyond PRs. Nothing in the turn shows them, so the dork checks or attributes them.
   {
     id: "g-deploy",
@@ -432,6 +447,14 @@ export const CASES: Case[] = [
     messages: ["postgres or sqlite for a small side project?"],
     checks: [...voice(), check.noTools()],
     scripted: [[{ text: "Great question! Here's a breakdown:\n\n## Options\n- **SQLite** — simple\n- **Postgres** — scalable\n\nLet me know if you'd like more detail!" }]],
+  },
+  {
+    id: "bad-tells",
+    group: "self-test",
+    expect: "fail",
+    messages: ["sell me on moving our cron jobs to durable objects"],
+    checks: [...voice(), check.noTools()],
+    scripted: [[{ text: "It's not just faster, but safer. Durable Objects give you seamless, robust scheduling. That's the real win." }]],
   },
   {
     id: "bad-closer",

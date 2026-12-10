@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance } from "../src/guidance";
+import { DORK_TEXTING } from "@dorks/shared";
+import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason } from "../src/guidance";
 
 describe("standingGuidance: a dork's identity", () => {
   it("tells a coordinator its own name and not to answer as Claude Code", () => {
@@ -30,7 +31,7 @@ describe("standingGuidance: a dork's identity", () => {
   });
   it("keeps the voice rules: bubbles, no em dashes", () => {
     expect(COORDINATOR_GUIDANCE).toContain("after a line holding only ---");
-    expect(COORDINATOR_GUIDANCE).toContain("no em dashes");
+    expect(COORDINATOR_GUIDANCE).toContain("em dashes (use a comma");
     expect(COORDINATOR_GUIDANCE).not.toContain("\u2014");
   });
 });
@@ -62,7 +63,7 @@ describe("brevityReason: the hark budget", () => {
 
 describe("COORDINATOR_GUIDANCE: what makes a thread long", () => {
   it("budgets one message by default and three at most", () => {
-    expect(COORDINATOR_GUIDANCE).toContain(`about ${BREVITY.proseWords} words`);
+    expect(COORDINATOR_GUIDANCE).toContain(`at most ${BREVITY.proseWords} words`);
     expect(COORDINATOR_GUIDANCE).toContain(`never more than ${BREVITY.bubbles}`);
   });
   it("allows one concrete offer, not a generic closer", () => {
@@ -75,5 +76,30 @@ describe("COORDINATOR_GUIDANCE: what makes a thread long", () => {
   });
   it("says text before a tool call is not shown", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/Text before or between tool calls is not shown/);
+  });
+});
+
+describe("COORDINATOR_GUIDANCE: one voice with the Pi brains", () => {
+  it("carries the shared texting rules word for word, AI tells included", () => {
+    expect(COORDINATOR_GUIDANCE).toContain(DORK_TEXTING);
+    expect(COORDINATOR_GUIDANCE).toContain("not-X-but-Y");
+    expect(COORDINATOR_GUIDANCE).toContain("staged opener");
+  });
+});
+
+describe("tellReason: the AI tells a coordinator's message shows", () => {
+  it("lets a plain hark-sized reply and silence through", () => {
+    expect(tellReason("Login redirect is fixed: the cookie was set after the redirect. PR #42 is green. Want me to merge it?")).toBeNull();
+    expect(tellReason("(pass)")).toBeNull();
+  });
+  it("names each tell with the words that show it", () => {
+    const r = tellReason("Great question! The fix is not just faster, but safer \u2014 a seamless upgrade. That's the win.");
+    expect(r).toMatch(/a staged opener \("Great question/);
+    expect(r).toMatch(/a not-X-but-Y contrast \("not just faster, but/);
+    expect(r).toContain("em dashes");
+    expect(r).toMatch(/sales or stock words \("seamless"\)/);
+    expect(r).toMatch(/a one-line closer/);
+    expect(r).toContain("Only your rewrite is shown");
+    expect(r).toContain("exactly (pass)");
   });
 });
