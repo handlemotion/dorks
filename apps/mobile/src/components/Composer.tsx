@@ -42,6 +42,8 @@ type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
 
 const INPUT_MAX = 160;
 const INPUT_PAD = 9;
+/** The native pill at its six lines (22pt each, with the field's and the pill's padding), less a little for rounding. */
+const NATIVE_MAX = 150;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
@@ -170,7 +172,7 @@ export function Composer({
         </GlassMenu>
         <GestureDetector gesture={dismiss.gesture}>
           {Platform.OS === "ios" ? (
-            <View style={s.native}>
+            <View style={s.native} onLayout={dismiss.onNativeLayout(text)}>
               {attachments}
               <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} />
             </View>
@@ -273,7 +275,7 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
 /**
  * A downward drag on the box that puts the keyboard away, only while it is up. It starts past a 12pt drag down and gives up on a drag
  * up or sideways, so taps, long presses and text selection go to the field and buttons. Once the text is taller than the field, the
- * field scrolls it, and only the part of the box under the field starts the drag.
+ * field scrolls it, and only the part of the box under the field starts the drag (on iOS, where the field is the whole box, none).
  */
 function useDismissDrag() {
   const keyboard = useKeyboardState((state) => state.isVisible);
@@ -291,6 +293,13 @@ function useDismissDrag() {
   return {
     gesture,
     onFieldLayout: ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => setFieldBottom(layout.y + layout.height),
+    // SwiftUI's field doesn't report its content size: it scrolls once the pill stops growing (six lines) or the draft has more lines.
+    onNativeLayout:
+      (text: string) =>
+      ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => {
+        setFieldBottom(layout.height);
+        setScrolls(layout.height >= NATIVE_MAX || text.split("\n").length > 6);
+      },
     onFieldContentSize: ({ nativeEvent: { contentSize } }: { nativeEvent: { contentSize: { height: number } } }) => setScrolls(contentSize.height > INPUT_MAX - 2 * INPUT_PAD),
   };
 }
