@@ -61,11 +61,24 @@ from Pi. Check Anthropic's own terms before relying on this.
 
 ## Next steps
 
-1. **A real model.** Done in the spike: `pnpm dev:real` takes `ANTHROPIC_API_KEY` from Doppler (`dorks/dev_live`, through
-   `CLOUDFLARE_INCLUDE_PROCESS_ENV`, so the key never lands in the checkout) and the brain runs on Anthropic through pi-ai
-   (`BRAIN_MODEL`, default `claude-haiku-5-5`) with `BRAIN_PROMPT`, the dork voice of `infra/bridge/src/guidance.ts` cut to chat and
-   `dork_create`; without one it stays on the scripted model. `node scripts/smoke-real.mjs` checks the shape of what it does (a few short
-   messages, one worker and a short ack, the result told once, `(pass)` for "thanks") and prints what it said.
+1. **A real model.** Done in the spike: `pnpm dev:real` takes an Anthropic credential from Doppler (`dorks/dev_live`, through
+   `CLOUDFLARE_INCLUDE_PROCESS_ENV`, so it never lands in the checkout): `ANTHROPIC_API_KEY`, or the Claude subscription token
+   `CLAUDE_CODE_OAUTH_TOKEN`, which pi-ai sends as Claude Code would and which draws on the plan's Agent SDK credit. The brain then
+   runs on `BRAIN_MODEL` (default `claude-haiku-5-5`) with `BRAIN_PROMPT`, the dork voice of `infra/bridge/src/guidance.ts` cut to chat
+   and `dork_create`; without a credential it stays on the scripted model. `node scripts/smoke-real.mjs` (four turns) checks the shape
+   of what it does. One run on the subscription token, 2026-12-10, all four passed:
+
+   | Sent | The dork | Time |
+   |---|---|---|
+   | "hey, what can you do for me?" | one message, no worker: "I'm your coding colleague: I take on the code, repo, and computer tasks, hand them to a worker session, and bring you back the result. Send me what you're working on." | 1.4 s |
+   | "the login page … redirects to /undefined …" | one worker with a self-contained brief (repo, bug, likely causes, a default, how to verify, what to report), and "On it. A worker is digging into the redirect logic in handlemotion/dorks now, and I'll tell you once the fix is verified." | 4.1 s |
+   | A worker's report (PR #900, CI green) | "The /undefined redirect is fixed in PR #900. The redirect was reading a query param that wasn't there, and CI is green, so it's ready to merge." | 1.0 s |
+   | "thanks!" | `(pass)`, nothing sent | 1.1 s |
+
+   Haiku kept the voice and the delegation rules from the prompt alone. Its first answer is a little salesy, and the ack narrates
+   what the worker is doing, which the voice rules forbid. A second run sent two acks for one delegation ("Got it, I'll get a worker on
+   the login redirect bug." with the call, then "On it. A worker is tracing…" after the tool round): the prompt should say the round
+   after \`dork_create\` is \`(pass)\`. All three are prompt work, not harness work.
 2. **Plug the brain into crew** (a design, not built; it touches what the always-on rail work is changing):
    - A dork stays a `runtime_sessions` row (mode `nerd`, location `cloud`) with a new engine, `pi`: no box, and its turns run in a
      `DorkBrain` Durable Object named by the session id, bound in `apps/cloud`'s wrangler config.
