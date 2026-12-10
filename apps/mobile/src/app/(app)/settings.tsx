@@ -14,7 +14,6 @@ export default function SettingsScreen() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.background }} contentContainerStyle={s.body}>
       <View style={s.section}>
-        <Text style={[s.sectionTitle, { color: c.muted }]}>Workspace</Text>
         <Text style={[s.title, { color: c.text }]}>{name ?? "Dorks Cloud"}</Text>
         <Pressable onPress={() => router.push("/invite")} style={[s.button, { backgroundColor: c.fill }]}>
           <Text style={[s.title, { color: c.text }]}>Invitations</Text>
@@ -23,7 +22,6 @@ export default function SettingsScreen() {
       {error && <Text style={[s.detail, { color: c.danger }]}>{error}</Text>}
 
       <View style={s.section}>
-        <Text style={[s.sectionTitle, { color: c.muted }]}>Account</Text>
         {data?.user.email ? <Text style={[s.detail, { color: c.muted }]}>{data.user.email}</Text> : null}
         <Pressable onPress={() => void authClient.signOut()} style={[s.button, { backgroundColor: c.fill }]}>
           <Text style={[s.title, { color: c.danger }]}>Sign out</Text>
@@ -41,7 +39,6 @@ export default function SettingsScreen() {
 const s = StyleSheet.create({
   body: { padding: 20, gap: 32 },
   section: { gap: 10 },
-  sectionTitle: { fontSize: size.small },
   title: { fontSize: size.ui },
   detail: { fontSize: size.small, lineHeight: 18 },
   button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 44, borderRadius: radius.control },

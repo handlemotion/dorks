@@ -16,8 +16,8 @@ import { useWorkspace } from "@/lib/workspaces";
 
 /**
  * The inbox: the workspace's dorks as conversations in Messages, the primary pinned first (docs/research/dork-product-model-2026.md,
- * "UI"). Workers are no longer listed here; each lives in its dork's Details. There is no bar: the workspace switcher and More float as
- * glass circles over the list, which scrolls under them and fades out at the top.
+ * "UI"). Workers are no longer listed here; each lives in its dork's Details. There is no bar and no title, as in v0 and Grok: your
+ * avatar (which switches workspace) and More float as glass circles over the list, which scrolls under them and fades out at the top.
  *
  * On launch the app goes straight into the primary dork's thread, pushed over the inbox, so the back button and the edge swipe come
  * here.
@@ -27,7 +27,7 @@ export default function Inbox() {
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
   const inset = useBarInset();
-  const { org, name } = useWorkspace();
+  const { org } = useWorkspace();
   const dorks = useDorks();
   const automations = useAutomations();
   const inbox = useMemo(() => inboxOf(dorks), [dorks]);
@@ -39,7 +39,7 @@ export default function Inbox() {
   useEffect(() => {
     if (opened.current || !primary) return;
     opened.current = true;
-    router.push({ pathname: "/chat/[id]", params: { id: primary.id } });
+    router.push({ pathname: "/chat/[id]", params: { id: primary.id, home: "1" } });
   }, [primary, router]);
 
   // Automations are a team's (a personal workspace has no always-on server); a personal one keeps the page while it still has some.
@@ -51,24 +51,10 @@ export default function Inbox() {
         keyExtractor={(d) => d.id}
         renderItem={({ item }) => <DorkRow chat={item} primary={item.id === primary?.id} openDetails={openDetails} />}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={[s.body, { paddingTop: inset, paddingBottom: bottom + 24 }]}
+        contentContainerStyle={[s.body, { paddingTop: inset + 4, paddingBottom: bottom + 24 }]}
         scrollIndicatorInsets={{ top: inset - 8 }}
         initialNumToRender={12}
-        ListHeaderComponent={
-          <View style={s.head}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={[s.title, { color: c.text }]}>
-              Dorks
-            </Text>
-            {name ? (
-              <Text numberOfLines={1} style={[s.workspace, { color: c.muted }]}>
-                {name}
-              </Text>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          dorks === undefined ? <DorkRowsSkeleton /> : <Text style={[s.empty, { color: c.muted }]}>Your dork shows up here once it starts. Sign in on the desktop app to set it up.</Text>
-        }
+        ListEmptyComponent={dorks === undefined ? <DorkRowsSkeleton /> : <Text style={[s.empty, { color: c.muted }]}>Start your dork on the desktop.</Text>}
       />
       <FloatingBar
         left={<OrgSwitcher />}
@@ -88,8 +74,5 @@ export default function Inbox() {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   body: { paddingHorizontal: 8 },
-  head: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 10, gap: 2 },
-  title: { fontSize: 34, lineHeight: 41, fontWeight: "700", letterSpacing: 0.4 },
-  workspace: { fontSize: size.small },
   empty: { fontSize: size.ui, lineHeight: 21, paddingHorizontal: 12, paddingTop: 24 },
 });

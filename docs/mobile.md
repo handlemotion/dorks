@@ -115,8 +115,8 @@ background for `splash.png` and `splash-dark.png`.
   swipe either way marks it done.
 - **Chrome**: no page draws a filled bar. The inbox and a thread float glass circles at the top corners over content that scrolls
   under them and fades out at the edge (`FloatingBar`, `EdgeFade`). Glass is Liquid Glass on iOS 26 and the system's blur material
-  before it (`GlassSurface`); the glyphs are SF Symbols. The inbox has the workspace switcher (its mark; a native menu of
-  workspaces and Invitations) at the left and More (Automations for a team, Plugins, Settings) at the right, over a large title. A
+  before it (`GlassSurface`); the glyphs are SF Symbols. The inbox has your avatar at the left (a native menu that switches
+  workspace and opens Invitations) and More (Automations for a team, Plugins, Settings) at the right, and no title. A
   thread has Back at the left, the dork's face, name and state in a glass pill at the centre (it opens Details) and More (Details,
   Mark done) at the right; a worker's thread has New tab there instead, so it stays in reach while the tab strip scrolls below.
   The composer floats at the bottom: a round + (Photos) beside a glass pill that holds the field, the model chip and Send. The
