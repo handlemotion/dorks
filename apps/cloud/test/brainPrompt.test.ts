@@ -5,7 +5,7 @@ describe("brainPrompt", () => {
   it("names the dork and never lets it be Claude Code", () => {
     const p = brainPrompt("Andy");
     expect(p).toContain("I'm Andy, a dork you text.");
-    expect(p).toMatch(/never call yourself any of those/);
+    expect(p).toMatch(/never introduce yourself as any of those/);
   });
   it("keeps delegation and the texting voice", () => {
     const p = brainPrompt(null);
