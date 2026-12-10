@@ -36,7 +36,7 @@ import { ChatDetails } from '../../../components/ChatDetails'
 import { requestPreview } from '../../../components/PreviewCard'
 import { OpenFile, requestFile } from '../../../components/FileLink'
 import { requestAgent } from '../../../components/chat-details/AgentThread'
-import { ThreadLayout, ShowDetailsButton, useThreadDetails } from '../../../components/chat-details/layout'
+import { StackedCard, ThreadLayout, ShowDetailsButton, useThreadDetails } from '../../../components/chat-details/layout'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
@@ -717,12 +717,17 @@ function Thread({ dorkId }: { dorkId: string }) {
         onAsk={setText}
       />
     )
+  const layout = (
+    <ThreadLayout phone={phone} details={details} open={detailsOpen} narrow={crew}>
+      {threadSection}
+    </ThreadLayout>
+  )
   return (
     <ImageCommentsProvider session={previewSession}>
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
-        <ThreadLayout phone={phone} details={details} open={detailsOpen} narrow={crew}>
-          {threadSection}
-        </ThreadLayout>
+        <WorkerCard dork={dork} phone={phone}>
+          {layout}
+        </WorkerCard>
       </OpenFile.Provider>
     </ImageCommentsProvider>
   )
@@ -794,6 +799,16 @@ function ThreadHeader({
       }
     />
   )
+}
+
+/** A worker open full width: a card on its dork's card, whose strip on the left goes back to the dork (docs/crew.md). */
+function WorkerCard({ dork, phone, children }: { dork: DorkView; phone: boolean; children: React.ReactNode }) {
+  return phone || !dork.parentId ? <>{children}</> : <OnDorkCard parentId={dork.parentId}>{children}</OnDorkCard>
+}
+
+function OnDorkCard({ parentId, children }: { parentId: string; children: React.ReactNode }) {
+  const parent = useDork(parentId)
+  return <StackedCard under={[{ id: parentId, title: parent?.title ?? 'Dork' }]}>{children}</StackedCard>
 }
 
 /** A worker open full screen: its dork, one click away in the header (docs/crew.md). */
