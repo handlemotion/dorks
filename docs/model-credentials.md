@@ -42,7 +42,7 @@ Either way, the brain is woken (`DorkBrain.resume`) and the held messages run in
 
 ## Storage
 
-Credentials live in `user_model_credentials` (migration 0062), one row per member and provider. Each row is sealed under a key derived
+Credentials live in `user_model_credentials` (migration 0063), one row per member and provider. Each row is sealed under a key derived
 for the member (`sealOrg(env, "user:<id>", "model-credential|<provider>")`). They are deliberately not org secrets, which boxes receive
 as environment variables. Values never reach the model, the transcript or any box. The most recently connected credential is the
 active one, and `brain.ts` points Pi at it (`setModel`) before each run. pi-ai asks for the key by its env name (`ANTHROPIC_API_KEY`,

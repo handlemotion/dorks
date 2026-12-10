@@ -5,7 +5,7 @@
 // The member connects one from chat. A dork with none answers its first message with the connect card: a platform-custody input
 // request (inputs.ts), so the key goes from the form to here and nowhere else (not to the model, not to the transcript, not to any
 // box's env), with the OpenRouter sign-in as the card's link. Keys are sealed under a key derived for the member (secrets.ts sealOrg),
-// in user_model_credentials (migration 0062), apart from org secrets, which boxes receive as env.
+// in user_model_credentials (migration 0063), apart from org secrets, which boxes receive as env.
 import { isModelProvider, MODEL_CREDENTIAL_CUSTODY, MODEL_PROVIDER_INFO, MODEL_PROVIDERS, modelKeyField, type ModelProvider } from "@dorks/shared/modelProviders";
 import type { InputField } from "@dorks/shared";
 import { brainOf } from "./brainRef";

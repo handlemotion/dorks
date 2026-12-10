@@ -36,7 +36,7 @@ beforeEach(() => {
   db.exec(migration("0009_runtime_inputs_github.sql"));
   db.exec("alter table runtime_input_requests add column custody text; alter table runtime_input_requests add column custody_ref text; alter table runtime_input_requests add column noted_at integer");
   db.exec("create table if not exists runtime_timers (session_id text not null, name text not null, due_at integer not null, primary key (session_id, name))");
-  db.exec(migration("0062_model_credentials.sql"));
+  db.exec(migration("0063_model_credentials.sql"));
   db.prepare("insert into runtime_sessions (id, org_id, account_user_id, created_by, provider) values (?, ?, ?, ?, ?)").run(session.id, session.org_id, ALICE, ALICE, "pi");
   woken.length = 0;
   noted.length = 0;
