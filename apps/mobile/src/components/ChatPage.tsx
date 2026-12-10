@@ -6,7 +6,7 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useBarInset } from "@/components/FloatingBar";
-import { EdgeFade, GlassCircle } from "@/components/Glass";
+import { GlassCircle } from "@/components/Glass";
 
 /** The composer's clearance over the home indicator: the bottom inset less what the indicator itself leaves free. */
 const INDICATOR_SLACK = 16;
@@ -25,9 +25,10 @@ export type ChatInsets = { top: number; bottom: number };
 export type ChatKeyboard = { height: number; lift: number; duration: number };
 
 /**
- * A chat, edge to edge: the thread fills the screen and scrolls under the floating bar and the floating composer, which fade it out at
- * either edge. The thread is never resized. The composer rides the keyboard by a transform on the UI thread (KeyboardStickyView: the
- * keyboard's own curve, frame by frame, with no layout pass and no React state), and the thread is told the keyboard's height once
+ * A chat, edge to edge: the thread fills the screen and scrolls under the floating bar and the floating composer. The thread softens
+ * itself under both with iOS's soft scroll edge (apps/web/src/phone/edges.tsx), so nothing is painted here. The thread is never
+ * resized. The composer rides the keyboard by a transform on the UI thread (KeyboardStickyView: the keyboard's own curve, frame by
+ * frame, with no layout pass and no React state), and the thread is told the keyboard's height once
  * as it starts to move (`onKeyboard`), so it eases its own bottom room over the same duration. The thread is told the insets so its
  * first and last messages rest clear of the chrome. (iPhone only: the app does not support iPad, whose windowed keyboard heights
  * keyboard-controller 1.22.7 misreads, issue 1680.)
@@ -73,7 +74,6 @@ export function ChatPage({
     <View style={[s.fill, { backgroundColor: background }]}>
       {children({ top, bottom: height })}
       <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        <EdgeFade edge="bottom" height={height + 20} color={background} />
         {jump && (
           <Animated.View
             pointerEvents={jump.shown ? "box-none" : "none"}

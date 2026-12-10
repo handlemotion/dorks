@@ -17,9 +17,11 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import Plus from "lucide-react-native/icons/plus";
+import TriangleAlert from "lucide-react-native/icons/triangle-alert";
+import X from "lucide-react-native/icons/x";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { ActionSheetIOS, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { GlassSurface, LIQUID } from "@/components/Glass";
+import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { GLASS_CIRCLE, GlassSurface, Glyph, LIQUID } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
@@ -40,6 +42,8 @@ type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
 
 const INPUT_MAX = 160;
 const INPUT_PAD = 9;
+/** An attached image's thumbnail, square. */
+const THUMB = 64;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
@@ -156,22 +160,20 @@ export function Composer({
     onPress: () => (stop ? stop() : void deliver(onSend)),
     onLongPress: busy && onQueue ? queueMenu : undefined,
   };
-  const attachments = <Attachments images={images} onRemove={(key) => setImages((xs) => xs.filter((x) => x.key !== key))} />;
   return (
     <View style={s.root}>
       {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
+      <Attachments images={images} onRemove={(key) => setImages((xs) => xs.filter((x) => x.key !== key))} />
       <View style={s.row}>
         <GlassMenu symbol="plus" icon={Plus} label="Add">
           <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
         </GlassMenu>
         {Platform.OS === "ios" ? (
           <View style={s.native}>
-            {attachments}
             <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} />
           </View>
         ) : (
           <GlassSurface style={s.composer}>
-            {attachments}
             <View style={s.line}>
               <TextInput
                 ref={input}
@@ -247,18 +249,35 @@ function NativeField({ text, setText, placeholder, focusKey, send }: { text: str
   );
 }
 
-/** The attached images above the field; a tap removes one. Faded while it uploads, outlined red when the upload failed. */
+/**
+ * The attached images, in a row right above the field and lined up with it, as Messages and Photos show a pick: same-size rounded
+ * thumbnails cropped to fill, each with a remove button in its corner. A spinner covers one while it uploads; a failed one is outlined
+ * red with an alert mark. More than fit scroll sideways. Nothing is drawn behind the row: the thread's soft scroll edge is under it.
+ */
 function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (key: string) => void }) {
   const c = useColors();
   if (!images.length) return null;
   return (
-    <View style={s.images}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.tray} contentContainerStyle={s.images}>
       {images.map((i) => (
-        <Pressable key={i.key} onPress={() => onRemove(i.key)} accessibilityLabel={`Remove ${i.name}`}>
-          <Image source={{ uri: i.uri }} style={[s.thumb, { opacity: i.id ? 1 : 0.5, borderColor: i.failed ? c.danger : "transparent" }]} />
-        </Pressable>
+        <View key={i.key} style={[s.thumb, { borderColor: i.failed ? c.danger : c.border }, i.failed && s.failed]}>
+          <Image source={{ uri: i.uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+          {!i.id && !i.failed && (
+            <View style={[StyleSheet.absoluteFill, s.veil]}>
+              <ActivityIndicator color="#fff" />
+            </View>
+          )}
+          {i.failed && (
+            <View style={[StyleSheet.absoluteFill, s.veil]}>
+              <Glyph symbol="exclamationmark.triangle.fill" icon={TriangleAlert} size={18} color="#fff" />
+            </View>
+          )}
+          <Pressable onPress={() => onRemove(i.key)} accessibilityRole="button" accessibilityLabel={`Remove ${i.name}`} hitSlop={8} style={s.remove}>
+            <Glyph symbol="xmark" icon={X} size={10} color="#fff" weight="semibold" />
+          </Pressable>
+        </View>
       ))}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -271,8 +290,14 @@ const s = StyleSheet.create({
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
-  images: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 6, paddingTop: 8 },
-  thumb: { width: 56, height: 56, borderRadius: 12, borderWidth: 1 },
+  // The row runs edge to edge, so thumbnails scroll off the screen's sides, and rests with the first one where the field starts (past
+  // the + and its gap).
+  tray: { marginHorizontal: -12, flexGrow: 0 },
+  images: { gap: 8, paddingLeft: 12 + GLASS_CIRCLE + 8, paddingRight: 12 },
+  thumb: { width: THUMB, height: THUMB, borderRadius: 14, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  failed: { borderWidth: 2 },
+  veil: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
+  remove: { position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" },
   error: { fontSize: size.small, paddingHorizontal: 8 },
   native: { flex: 1, minWidth: 0, gap: 6 },
   webInput: { outlineStyle: "none" } as object,

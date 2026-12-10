@@ -115,7 +115,11 @@ background for `splash.png` and `splash-dark.png`.
   neighbours once it settles, and the last few visited stay loaded, so each keeps its place and its draft. Workers are not pages:
   they open from their cards in a dork's thread and from its Details. A link to a dork (`chat/[id]`) goes back to Home on its page.
 - **Chrome**: no page draws a filled bar. Home and a worker's thread float glass circles at the top corners over content that scrolls
-  under them and fades out at the edge (`FloatingBar`, `EdgeFade`). Glass is Liquid Glass on iOS 26 and the system's blur material
+  under them (`FloatingBar`). Where the thread runs under the bar and the composer it softens into iOS 26's soft scroll edge: a
+  progressive blur that keeps the content's colours, with no tint or hard line. The thread scrolls in its web view, out of UIKit's reach,
+  so the thread draws it (`apps/web/src/phone/edges.tsx`). To see the thread at a phone width in a browser, run
+  `pnpm --filter @dorks/web dev:mock` and open `/?phone=<dork id>` (add `&dark`, `&attach`; `apps/web/scripts/phone-preview.js`
+  draws a stand-in for the native chrome). Glass is Liquid Glass on iOS 26 and the system's blur material
   before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
   button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
   React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the
@@ -125,7 +129,8 @@ background for `splash.png` and `splash-dark.png`.
   Tapping a face goes to that dork. More at the right holds Details, New dork and Mark done (not for the primary). A worker's thread
   has Back at the left, its title in a glass pill and New tab at the right, so it stays in reach while the tab strip scrolls below.
   The composer floats at the bottom: a round + (Photos) beside a one-line glass pill that holds the field and Send, with no
-  model picker (the dork picks its model, or is told in the chat). The
+  model picker (the dork picks its model, or is told in the chat). Picked photos wait in a row right above the field, lined up
+  with it: 64pt rounded thumbnails cropped to fill, each with a remove button and a spinner while it uploads. The
   thread is told the bar's and the composer's heights (`insets` in the thread protocol) and keeps its first and last messages clear
   of them. Settings, Plugins, Automations and Invitations keep the native header, transparent.
 - **Details**: a dork's Details is a native sheet (half height, pulled up to full): its face, name and state, the workers it started

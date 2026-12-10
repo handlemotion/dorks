@@ -2,6 +2,7 @@ import { defineConfig, lazyPlugins, type Plugin } from 'vite-plus'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { readFileSync } from 'node:fs'
 
 // A static single-page app: `vp build` writes ./dist/client (where apps/desktop's prepare:ui looks), which the desktop shell (or any static host) serves. Relative asset
 // URLs and hash-based routing (see src/router.tsx) mean it works from any path or custom scheme with no server rewrite rules.
@@ -44,7 +45,9 @@ export default defineConfig(({ mode }) => ({
             apply: 'serve' as const,
             transformIndexHtml(html: string) {
               const boot = `<script>window.__DORKS__={apiUrl:location.origin,ownerToken:${JSON.stringify(mockToken)}};</script>`
-              return html.replace('</head>', `${boot}</head>`)
+              // ?phone=<dork id>: the iPhone app's thread, with a stand-in for its host and chrome (scripts/phone-preview.js).
+              const phone = `<script>${readFileSync(new URL('./scripts/phone-preview.js', import.meta.url), 'utf8')}</script>`
+              return html.replace('</head>', () => `${boot}${phone}</head>`)
             },
           },
         ]

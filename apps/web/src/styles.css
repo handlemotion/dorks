@@ -525,6 +525,51 @@
   bottom: 1rem;
 }
 
+/* Phone scroll edges (phone/edges.tsx): iOS 26's soft scroll edge under the app's floating chrome. Three backdrop blurs per edge, each
+   stronger and shorter than the last, masked to fade out away from the screen's edge: the content under the bar and the composer is
+   fully softened (no text reads through the glass faces and pills) and eases back to sharp over the 16px past them, keeping its colours,
+   with no tint, band or hard line. The bottom one covers the composer (with its attachments) and rides up with it as the keyboard opens.
+   Only the phone thread: the desktop app stays solid. */
+[data-phone-edge] {
+  position: fixed;
+  inset-inline: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+[data-phone-edge='top'] {
+  top: 0;
+  height: calc(var(--phone-top, 0px) + 16px);
+  --edge-to: to bottom;
+}
+[data-phone-edge='bottom'] {
+  bottom: 0;
+  height: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)) + 16px);
+  --edge-to: to top;
+}
+[data-phone-edge] > div {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(var(--edge-to), #000 var(--edge-solid), transparent var(--edge-clear));
+  mask-image: linear-gradient(var(--edge-to), #000 var(--edge-solid), transparent var(--edge-clear));
+  -webkit-backdrop-filter: blur(var(--edge-blur));
+  backdrop-filter: blur(var(--edge-blur));
+}
+[data-phone-edge] > div:nth-child(1) {
+  --edge-blur: 2px;
+  --edge-solid: calc(100% - 16px);
+  --edge-clear: 100%;
+}
+[data-phone-edge] > div:nth-child(2) {
+  --edge-blur: 5px;
+  --edge-solid: calc(100% - 28px);
+  --edge-clear: calc(100% - 4px);
+}
+[data-phone-edge] > div:nth-child(3) {
+  --edge-blur: 12px;
+  --edge-solid: calc(100% - 40px);
+  --edge-clear: calc(100% - 12px);
+}
+
 /* The phone thread fills its web view, which the app keeps above the keyboard. The document is pinned (phone/viewport.ts) so WebKit's reveal scroll, for a field in the thread, has nowhere to go. */
 html[data-phone-thread] {
   position: fixed;
