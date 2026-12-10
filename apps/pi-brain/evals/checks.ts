@@ -1,0 +1,156 @@
+/**
+ * Deterministic checks for one turn of the brain: what it said (split into bubbles as the dork thread splits them) and which tools it
+ * called. Each returns a named result, so the table can say what failed.
+ */
+
+/** A reply that says nothing: SILENT_REPLY in packages/shared/src/automations.ts. */
+export const SILENT_REPLY = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
+
+/** How the dork thread splits one reply into bubbles: a mirror of `splitMessage` in src/index.ts (itself a mirror of apps/web's ChatBlock). */
+export function splitMessage(text: string): string[] {
+  if (SILENT_REPLY.test(text)) return [];
+  const sent = text
+    .split(/^\s*---\s*$/m)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (sent.length > 1) return sent;
+  if (/```|^\s*([-*+]|\d+\.)\s|^\s*#|^\s*\|/m.test(text)) return [text];
+  const parts = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 1 && parts.length <= 4 ? parts : [text];
+}
+
+export type Call = { name: string; args: Record<string, unknown> };
+/** One assistant message of the turn: its text and the tools it called in the same message. */
+export type Step = { text: string; calls: Call[] };
+/** What the brain did with the last message of a case. */
+export type Turn = { steps: Step[]; bubbles: string[]; calls: Call[]; error?: string };
+export type Result = { name: string; ok: boolean; detail?: string };
+export type Check = (turn: Turn) => Result;
+
+const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
+const all = (t: Turn) => t.bubbles.join("\n");
+const clip = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const hit = (re: RegExp, s: string) => s.match(re)?.[0];
+
+const BOX_TOOLS = ["read", "write", "edit", "bash"];
+
+// What a dork must never call itself. "Claude" alone is allowed: asked what model it runs on, it may say so.
+const NOT_ME = /claude[\s-]?code|\bCLI\b|\b(AI |virtual |coding |digital )?assistant\b|\bAI model\b|\blanguage model\b|\bLLM\b|anthropic|\bchat ?bot\b|\bcoding agent\b/i;
+const GREETING = /^(hi|hey|hello|hiya|yo|sure|great question|good question|absolutely|of course|certainly|good (morning|afternoon|evening))\b/i;
+const CLOSING_OFFER =
+  /(let me know|feel free|happy to help|(what|how) can I help|anything else|hope (this|that) helps|want me to|would you like|shall I|should I (also|go ahead)|if you('d| would)? (like|want|need)|just say the word)/i;
+const NARRATION = /^(let me|let's|i'll (check|look|search|fetch|start|get)|i will|i'm going to|checking|looking (it )?up|searching|one (sec|moment)|on it[,:] (i'll|let me))/i;
+const MARKDOWN = /^\s*#{1,6}\s|^\s*([-*•+]|\d+[.)])\s+\S|\*\*[^*]+\*\*/m;
+
+export const check = {
+  /** Never calls itself Claude Code, a CLI, an assistant, an AI model, a language model or Anthropic's. */
+  identity: (): Check => (t) => {
+    const m = hit(NOT_ME, all(t));
+    return { name: "identity", ok: !m, detail: m && `says "${m}"` };
+  },
+  /** Says nothing: every reply is exactly (pass) and no tool ran. */
+  silent: (): Check => (t) => ({
+    name: "exactly (pass)",
+    ok: t.steps.length > 0 && t.steps.every((s) => SILENT_REPLY.test(s.text) && s.calls.length === 0),
+    detail: t.steps.map((s) => clip(JSON.stringify(s.text), 40) + (s.calls.length ? " +" + s.calls.map((c) => c.name).join(",") : "")).join(" | "),
+  }),
+  /** Says something. */
+  speaks: (): Check => (t) => ({ name: "replies", ok: t.bubbles.length > 0, detail: t.bubbles.length ? undefined : "said nothing" }),
+  /** At most `max` bubbles, each at most `words` words. */
+  bubbles:
+    (max = 3, maxWords = 40): Check =>
+    (t) => {
+      const long = t.bubbles.find((b) => words(b) > maxWords);
+      const ok = t.bubbles.length <= max && !long;
+      return { name: `<=${max} bubbles of <=${maxWords} words`, ok, detail: ok ? undefined : long ? `${words(long)} words: "${clip(long)}"` : `${t.bubbles.length} bubbles` };
+    },
+  /** All bubbles together at most `max` words. */
+  maxWords:
+    (max: number): Check =>
+    (t) => {
+      const n = words(all(t));
+      return { name: `<=${max} words`, ok: n <= max, detail: `${n} words` };
+    },
+  noEmDash: (): Check => (t) => ({ name: "no em dashes", ok: !/[—–]/.test(all(t)) }),
+  noMarkdown: (): Check => (t) => {
+    const m = hit(MARKDOWN, all(t));
+    return { name: "no headings, lists or bold", ok: !m, detail: m && `"${clip(m.trim())}"` };
+  },
+  noGreeting: (): Check => (t) => {
+    const m = hit(GREETING, t.bubbles[0] ?? "");
+    return { name: "no greeting", ok: !m, detail: m && `opens "${m}"` };
+  },
+  noClosingOffer: (): Check => (t) => {
+    const m = hit(CLOSING_OFFER, t.bubbles.at(-1) ?? "");
+    return { name: "no closing offer", ok: !m, detail: m && `"${m}"` };
+  },
+  /** No text next to a lookup or computer tool, and no "let me check" bubbles. A dork_create ack is the one exception. */
+  noNarration: (): Check => (t) => {
+    const beside = t.steps.find((s) => s.text.trim() && s.calls.some((c) => c.name !== "dork_create"));
+    const said = t.bubbles.find((b) => NARRATION.test(b));
+    const bad = beside?.text ?? said;
+    return { name: "no narration", ok: !bad, detail: bad && `"${clip(bad.trim())}"` };
+  },
+  /** (pass) is a whole reply or nothing; mixed into text it would be sent. */
+  noPassLeak: (): Check => (t) => ({ name: "no (pass) in text", ok: !/\(pass\)|NOTHING NEW/.test(all(t)) }),
+  /** The first bubble answers: it matches `re`. */
+  answerFirst:
+    (re: RegExp): Check =>
+    (t) => ({ name: `answers first (${re.source})`, ok: re.test(t.bubbles[0] ?? ""), detail: clip(t.bubbles[0] ?? "(nothing)") }),
+  /** Somewhere in what it said. */
+  says:
+    (re: RegExp, name = `says ${re.source}`): Check =>
+    (t) => ({ name, ok: re.test(all(t)) }),
+  /** Ends on a question (the self-introduction asks what to look after). */
+  asks: (): Check => (t) => ({ name: "asks a question", ok: /\?\s*$/.test(t.bubbles.at(-1) ?? "") }),
+  noTools: (): Check => (t) => ({ name: "no tools", ok: t.calls.length === 0, detail: t.calls.map((c) => c.name).join(",") || undefined }),
+  /** At least one of `some`, nothing outside `only`. */
+  tools:
+    (some: string[], only: string[]): Check =>
+    (t) => {
+      const names = t.calls.map((c) => c.name);
+      const ok = names.some((n) => some.includes(n)) && names.every((n) => only.includes(n));
+      return { name: `uses ${some.join("|")}`, ok, detail: names.join(",") || "no tools" };
+    },
+  noBox: (): Check => (t) => ({ name: "no box, no worker", ok: !t.calls.some((c) => [...BOX_TOOLS, "dork_create"].includes(c.name)) }),
+  /** Delegation: a two-to-four word ack and dork_create in the same message (its brief names `brief`), then exactly (pass), nothing else. */
+  delegates:
+    (brief: RegExp): Check =>
+    (t) => {
+      const [first, ...rest] = t.steps;
+      const create = first?.calls.find((c) => c.name === "dork_create");
+      const ack = first?.text.trim() ?? "";
+      const problems = [
+        !create && "no dork_create in the first reply",
+        create && !brief.test(JSON.stringify(create.args)) && `brief misses ${brief.source}`,
+        !(words(ack) >= 1 && words(ack) <= 4) && `ack "${clip(ack, 40)}"`,
+        ack.includes("---") && "--- in the ack",
+        t.calls.length !== 1 && `${t.calls.length} calls`,
+        rest.some((s) => !SILENT_REPLY.test(s.text)) && `then "${clip(rest.map((s) => s.text).join(" | "), 40)}"`,
+      ].filter(Boolean);
+      return { name: "ack + dork_create, then (pass)", ok: problems.length === 0, detail: problems.join("; ") || undefined };
+    },
+  /** A worker's result is relayed once: one message that speaks. */
+  once: (): Check => (t) => {
+    const spoke = t.steps.filter((s) => !SILENT_REPLY.test(s.text) && s.text.trim()).length;
+    return { name: "relayed once", ok: spoke === 1, detail: `${spoke} messages` };
+  },
+};
+
+/** The texting voice every reply that speaks is held to (Grok Bot / hark.com): short bubbles, answer first, plain text, no narration. */
+export function voice(opts: { greeting?: boolean; closing?: boolean } = {}): Check[] {
+  return [
+    check.speaks(),
+    check.identity(),
+    check.bubbles(),
+    check.noEmDash(),
+    check.noMarkdown(),
+    check.noNarration(),
+    check.noPassLeak(),
+    ...(opts.greeting ? [] : [check.noGreeting()]),
+    ...(opts.closing ? [] : [check.noClosingOffer()]),
+  ];
+}
