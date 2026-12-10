@@ -77,6 +77,7 @@ function Tile({
   bg,
   ink,
   pad = size * 0.1,
+  square,
 }: {
   p: Placement
   dark: boolean
@@ -85,6 +86,8 @@ function Tile({
   bg?: Background
   ink?: 'light' | 'dark'
   pad?: number
+  /** iOS: a full-bleed square, no corners or edge line; the system masks it. */
+  square?: boolean
 }) {
   const d = p.d * size
   const ball: CSSProperties = { position: 'absolute', left: p.x * size - d / 2, top: p.y * size - d / 2, transform: p.tilt ? `rotate(${p.tilt}deg)` : undefined }
@@ -95,9 +98,9 @@ function Tile({
         style={{
           width: size,
           height: size,
-          borderRadius: size * 0.225,
+          borderRadius: square ? 0 : size * 0.225,
           background: bg ? bg.css(p, size) : dark ? 'radial-gradient(circle at 50% 60%, #241a3d 0%, #0c0a12 70%)' : 'radial-gradient(circle at 50% 60%, #ffffff 0%, #efeaf7 80%)',
-          boxShadow: dark ? 'inset 0 0 0 1px rgb(255 255 255 / 0.06)' : 'inset 0 0 0 1px rgb(0 0 0 / 0.06)',
+          boxShadow: square ? undefined : dark ? 'inset 0 0 0 1px rgb(255 255 255 / 0.06)' : 'inset 0 0 0 1px rgb(0 0 0 / 0.06)',
         }}
       >
         <div style={ball}>
@@ -110,13 +113,15 @@ function Tile({
 
 /**
  * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen face and placement on deep plum, centred in a
- * transparent canvas. A headless browser screenshots it to apps/desktop/src-tauri/icons/source.png (docs/desktop.md).
+ * transparent canvas. A headless browser screenshots it to apps/desktop/src-tauri/icons/source.png (docs/desktop.md). `square`: the
+ * iPhone's full-bleed tile (`canvas=1024&tile=1024&square=1`, apps/mobile/assets/icon.png and icon-dark.png); `gray` adds its tinted
+ * variant (icon-tinted.png), the same art in greys that iOS colours with the wallpaper's tint (docs/mobile.md).
  */
-export function AppIconExport({ canvas, tile }: { canvas: number; tile: number }) {
+export function AppIconExport({ canvas, tile, square, gray }: { canvas: number; tile: number; square?: boolean; gray?: boolean }) {
   return (
-    <div data-icon-sheet style={{ width: canvas, height: canvas }}>
+    <div data-icon-sheet style={{ width: canvas, height: canvas, filter: gray ? 'grayscale(1)' : undefined }}>
       <style>{'html, body { background: transparent !important } [data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
-      <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={tile} pad={(canvas - tile) / 2} />
+      <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={tile} pad={(canvas - tile) / 2} square={square} />
     </div>
   )
 }

@@ -103,6 +103,11 @@ authorizes both. The selection is remembered per account, and each workspace has
 
 Expo SDK 58, Expo Router, iOS 26+ look (Liquid Glass through native components), following the phone's light or dark setting.
 
+The app icon is the desktop's dork face (`AppIconExport` in `apps/web/src/routes/-dev-app-icon.tsx`) as a full-bleed square, which iOS
+masks itself: with the web dev server running, screenshot `/#/dev/app-icon-export?canvas=1024&tile=1024&square=1` to `assets/icon.png`
+and `icon-dark.png` (the tile is already dark), add `&gray=1` for `icon-tinted.png`, and `?canvas=512&tile=512` on a transparent
+background for `splash.png` and `splash-dark.png`.
+
 - **Navigation**: the home page is the desktop sidebar on a phone. At the top, the workspace switcher shows the workspace's mark
   (your picture, else your GitHub avatar, for the personal one; a team's logo, else its initial) and opens a native menu of
   workspaces and Invitations. Under it come Automations (a team's), Plugins and Settings, then the
