@@ -107,4 +107,8 @@ await post(`/dorks/${t3}/abort`, {});
 await sleep(1500); // the fake wake takes 800 ms and does not cancel
 await post(`/dorks/${t3}/messages`, { text: "read the note in the box" });
 r = await settle(t3, (s) => s.chat.length >= 1);
-check("tier 2: an abort during the box wake leaves the box untouched", waking && r.s.chat.at(-1).text.startsWith("That failed:"), `aborted while waking: ${waking}; then: ${r.s.chat.at(-1).text.slice(0, 80)}`);
+check(
+  "tier 2: an abort during the box wake leaves the box untouched",
+  waking && r.s.chat.at(-1).text.startsWith("That failed:"),
+  `aborted while waking: ${waking}; then: ${r.s.chat.at(-1).text.slice(0, 80)}`,
+);

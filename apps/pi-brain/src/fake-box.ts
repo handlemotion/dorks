@@ -38,7 +38,14 @@ export class FakeBox implements BoxClient {
   }
 
   stats(): BoxStats {
-    return { awake: this.#awake(Date.now()), wakes: this.#get("wakes") ?? 0, lastWakeMs: this.#get("lastWakeMs"), calls: this.#get("calls") ?? 0, idleMs: this.options.idleMs, waking: this.#booting !== undefined };
+    return {
+      awake: this.#awake(Date.now()),
+      wakes: this.#get("wakes") ?? 0,
+      lastWakeMs: this.#get("lastWakeMs"),
+      calls: this.#get("calls") ?? 0,
+      idleMs: this.options.idleMs,
+      waking: this.#booting !== undefined,
+    };
   }
 
   async wake(): Promise<void> {

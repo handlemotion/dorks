@@ -336,7 +336,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const [, dorks, id, action] = url.pathname.split("/");
-    if (dorks !== "dorks" || !id) return json({ routes: ["POST /dorks/:id/messages {text, whenBusy?}", "POST /dorks/:id/report {worker, text}", "GET /dorks/:id", "POST /dorks/:id/abort", "POST /dorks/:id/crash"] }, 404);
+    if (dorks !== "dorks" || !id)
+      return json({ routes: ["POST /dorks/:id/messages {text, whenBusy?}", "POST /dorks/:id/report {worker, text}", "GET /dorks/:id", "POST /dorks/:id/abort", "POST /dorks/:id/crash"] }, 404);
     const brain = env.BRAIN.get(env.BRAIN.idFromName(id));
     const body = request.method === "POST" ? ((await request.json().catch(() => ({}))) as Record<string, string>) : {};
     if (request.method === "GET" && !action) return json(await brain.state());
