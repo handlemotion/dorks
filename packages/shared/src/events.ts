@@ -192,11 +192,22 @@ export const clientEvent = z.discriminatedUnion("type", [
     fields: z.array(inputField),
     link: inputLink.optional(),
     platform: z.boolean().optional(),
+    /** A pi dork's request: the only hosts its values may be sent to (each with its subdomains). */
+    hosts: z.array(z.string()).optional(),
   }),
   z.object({ ...base, type: z.literal("input_response"), requestId: z.string(), status: z.enum(["provided", "dismissed", "expired"]), names: z.array(z.string()).optional() }),
   // The vault (docs/vault.md): the agent asked to use, save or delete vault items, and the owner's answer. No value in either: `refs`
   // are the references an allowed use gave the session.
-  z.object({ ...base, type: z.literal("vault_request"), requestId: z.string(), action: vaultAction, items: z.array(vaultRequestItem), reason: z.string().optional() }),
+  // `hosts` (a pi dork's use): the only hosts the values may be sent to, each with its subdomains.
+  z.object({
+    ...base,
+    type: z.literal("vault_request"),
+    requestId: z.string(),
+    action: vaultAction,
+    items: z.array(vaultRequestItem),
+    reason: z.string().optional(),
+    hosts: z.array(z.string()).optional(),
+  }),
   z.object({
     ...base,
     type: z.literal("vault_decision"),

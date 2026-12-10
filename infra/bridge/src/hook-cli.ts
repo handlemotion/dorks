@@ -13,6 +13,8 @@ export const HOOK_EVENTS = {
   stop: { method: "hook.stop", timeoutS: 60 },
   "pre-tool-use": { method: "hook.preToolUse", timeoutS: 20 },
   "post-tool-use": { method: "hook.postToolUse", timeoutS: 15 },
+  // Codex's (codex.ts): only hides secure inputs in a tool's output; the bridge sees Codex's commands itself.
+  "codex-post-tool-use": { method: "hook.codexPostToolUse", timeoutS: 15 },
   "session-start": { method: "hook.sessionStart", timeoutS: 10 },
 } as const;
 export type HookEvent = keyof typeof HOOK_EVENTS;

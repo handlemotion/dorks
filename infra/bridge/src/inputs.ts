@@ -18,7 +18,8 @@ import type { Transport } from "./transport";
 //                echoed, written to a file and read back, or printed by a server never reaches the model.
 // The transcript (Bridge.onRaw) and the bridge's logs are scrubbed the same way. Agents without those hooks (Codex, OpenCode) run a
 // command that needs a value through the dorks MCP tool secret_run (`secret.run` below): the same fill-in as Bash, in a shell this
-// process starts as the agent's user, and the same scrubbing of what it prints.
+// process starts as the agent's user, and the same scrubbing of what it prints. Every other tool's output reaches them scrubbed too:
+// Codex through its own PostToolUse hook (`hook.codexPostToolUse`, codex.ts), OpenCode through a plugin (`secret.scrub`, opencode.ts).
 
 const REDACTED = "[redacted]";
 /** The `dorks` MCP server's own tools take references as text (a request's description), never values. */
@@ -122,6 +123,15 @@ export class SecretInputs {
       if (r?.status === "allowed" && r.action === "use") await this.refresh().catch((e) => this.log("could not fetch the inputs:", errTag(e)));
       return r;
     },
+    // Every tool's output on its way back to OpenCode (its plugin, opencode.ts): what Claude Code's PostToolUse does, shape kept.
+    "secret.scrub": (params) => {
+      const output = obj(params)?.output;
+      const scrubbed = this.scrubDeep(output);
+      const changed = JSON.stringify(scrubbed) !== JSON.stringify(output);
+      if (changed) this.log("secret.scrub: redacted a secure input from a tool's output");
+      return { changed, output: scrubbed };
+    },
+    "hook.codexPostToolUse": (params) => this.codexPostToolUse(obj(params) ?? {}),
     // secret_run (agents without hooks: Codex, OpenCode): a command with its references filled in as shell variables, run as the
     // agent; what it prints comes back scrubbed. The values are in the child's environment only, never in its command line.
     "secret.run": async (params) => {
@@ -205,6 +215,16 @@ export class SecretInputs {
     return pre({ updatedInput: mapStrings(toolInput, (s) => s.replace(SECRET_REF, (m, n: string) => this.values.get(n) ?? m)) });
   }
 
+  /**
+   * Codex's PostToolUse (codex.ts): it cannot rewrite a tool's output, but a block replaces the result the model reads with the
+   * hook's reason, so the reason is the output with every value hidden. Null (the output goes on as it is) when there was nothing to hide.
+   */
+  codexPostToolUse(input: Json): Json | null {
+    const r = this.postToolUse(input);
+    if (!r) return null;
+    return { decision: "block", reason: toolText(obj(r.hookSpecificOutput)?.updatedToolOutput) };
+  }
+
   /** PostToolUse: the tool's output without any value in it. Null when there was nothing to hide. */
   postToolUse(input: Json): Json | null {
     if (!this.masks.length || input.tool_response === undefined) return null;
@@ -216,6 +236,17 @@ export class SecretInputs {
 }
 
 const pre = (out: Json) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", ...out } });
+
+/** A tool's output as the text a model reads: an MCP result's text blocks, else the text itself, else its JSON. */
+export function toolText(v: unknown): string {
+  if (typeof v === "string") return v;
+  const content = obj(v)?.content;
+  if (Array.isArray(content)) {
+    const texts = content.map((b) => obj(b)?.text).filter((t): t is string => typeof t === "string");
+    if (texts.length) return texts.join("\n");
+  }
+  return JSON.stringify(v);
+}
 
 /**
  * Runs `command` in bash as the agent (its own process group, so a timeout stops what it started too), and collects stdout and

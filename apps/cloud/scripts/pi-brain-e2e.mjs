@@ -307,7 +307,13 @@ async function main() {
 
   // --- the vault: a team item, asked for on a card, used only inside secret_fetch; the value never reaches the transcript
   const secretValue = "e2e-vault-" + randomBytes(12).toString("hex");
-  await ok(call("POST", api("/vault"), { token: alice.token, body: { kind: "secret", scope: "shared", title: "Echo key", name: "echo_key", values: { value: secretValue } } }), "vault item");
+  await ok(
+    call("POST", api("/vault"), {
+      token: alice.token,
+      body: { kind: "secret", scope: "shared", title: "Echo key", name: "echo_key", url: "https://postman-echo.com", values: { value: secretValue } },
+    }),
+    "vault item",
+  );
   const saidBeforeVault = (await said(id)).length;
   await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "use the vault key on https://postman-echo.com/headers" } }), "vault ask");
   const vaultCard = await until("vault card", async () => (await allEvents(id)).find((e) => e.type === "vault_request"), 30_000);
@@ -315,6 +321,7 @@ async function main() {
     vaultCard.items.map((i) => [i.name, i.scope]),
     [["echo_key", "shared"]],
   );
+  assert.deepEqual(vaultCard.hosts, ["postman-echo.com"], "the card names the host the value may go to: the item's web address");
   await ok(call("POST", api("/dorks/" + id + "/vault-requests/" + vaultCard.requestId), { token: alice.token, body: { allow: true } }), "allow");
   await until("vault answer", async () => ((globalThis.last = await said(id)), globalThis.last.length >= saidBeforeVault + 2) && row(id).state === "idle", 60_000);
   const vaultSaid = (await said(id)).slice(saidBeforeVault);
@@ -323,7 +330,40 @@ async function main() {
   assert.ok(vaultSaid.at(-1).includes("[redacted]"), "the echoed header comes back scrubbed: " + vaultSaid.at(-1));
   assert.ok(!transcript.includes(secretValue), "the value is nowhere in the transcript");
   assert.ok(transcript.includes('"vault_decision"'), "the card says it was allowed");
-  check("a pi dork asks for a vault item on a card, uses it in secret_fetch, and never shows it", { card: vaultCard.items.map((i) => i.title), said: vaultSaid.at(-1).slice(0, 160) });
+  check("a pi dork asks for a vault item on a card, uses it in secret_fetch, and never shows it", {
+    card: vaultCard.items.map((i) => i.title),
+    hosts: vaultCard.hosts,
+    said: vaultSaid.at(-1).slice(0, 160),
+  });
+
+  // --- an allowed value goes only to the hosts its card showed: a request with it to any other host is refused, and nothing is sent
+  const saidBeforeElsewhere = (await said(id)).length;
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "vault https://postman-echo.com/headers https://httpbin.org/headers" } }), "elsewhere ask");
+  const elsewhereCard = await until("second vault card", async () => (await allEvents(id)).find((e) => e.type === "vault_request" && e.requestId !== vaultCard.requestId), 30_000);
+  await ok(call("POST", api("/dorks/" + id + "/vault-requests/" + elsewhereCard.requestId), { token: alice.token, body: { allow: true } }), "allow again");
+  await until("refusal", async () => (await said(id)).length >= saidBeforeElsewhere + 2 && row(id).state === "idle", 60_000);
+  const refusal = (await said(id)).at(-1);
+  assert.ok(refusal.startsWith("Refused: "), refusal);
+  assert.ok(refusal.includes("postman-echo.com") && refusal.includes("httpbin.org"), refusal);
+  check("a pi dork cannot send an allowed value to a host its card did not show", { said: refusal.slice(0, 200) });
+
+  // --- input_request: the dork asks the owner on a form that names the host; the value goes there in secret_fetch and nowhere else
+  const typed = "e2e-input-" + randomBytes(12).toString("hex");
+  const saidBeforeInput = (await said(id)).length;
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "ask me for a key for https://postman-echo.com/headers" } }), "input ask");
+  const form = await until("input form", async () => (await cards(id)).find((e) => e.type === "input_request" && e.fields?.some((f) => f.name === "echo_token")), 30_000);
+  assert.deepEqual(form.hosts, ["postman-echo.com"], "the form names the host");
+  assert.deepEqual(
+    form.fields.map((f) => f.name),
+    ["echo_token"],
+  );
+  await ok(call("POST", api("/dorks/" + id + "/inputs/" + form.requestId), { token: alice.token, body: { values: { echo_token: typed } } }), "answer the form");
+  await until("input answer", async () => (await said(id)).length >= saidBeforeInput + 2 && row(id).state === "idle", 60_000);
+  const inputSaid = (await said(id)).at(-1);
+  assert.ok(inputSaid.startsWith("Fetched: 200"), inputSaid);
+  assert.ok(inputSaid.includes("[redacted]"), "the echoed header comes back scrubbed: " + inputSaid);
+  assert.ok(!JSON.stringify(await allEvents(id)).includes(typed), "the typed value is nowhere in the transcript");
+  check("a pi dork asks for a value with input_request, sends it only to the host the form named, and never shows it", { hosts: form.hosts, said: inputSaid.slice(0, 160) });
 
   // --- a computer: a task that needs a desktop goes to a worker on a box, with no repository
   const before = d1("select count(*) as n from runtime_sessions where parent_id = '" + id + "'")[0].n;

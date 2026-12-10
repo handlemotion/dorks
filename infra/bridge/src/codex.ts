@@ -6,6 +6,8 @@ import { effortLevel, MAX_AGENT_COMMANDS, type AgentCommand, type AgentModelChoi
 import { AgentProcess, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
 import { userContent } from "./claude";
 import { obj, parseLine, str as text, type Json } from "./json";
+import { shellQuote } from "./credentials";
+import { HOOK_EVENTS } from "./hook-cli";
 import { errTag } from "./redact";
 import { clip, tool, type ToolCall } from "./transcript";
 import { systemReminder, TurnRunner } from "./turn-runner";
@@ -154,6 +156,54 @@ function toolResult(item: Json): { output: string; failed: boolean } {
 
 const todoStatus = (s: string) => (s === "inProgress" ? "in_progress" : s === "completed" ? "completed" : "pending");
 
+/**
+ * `codex app-server`'s arguments. A side chat (the title, the verify judge) runs with no tools at all. A dork's thread gets the dorks MCP
+ * server and a PostToolUse hook on every tool that hides secure inputs in what the tool returned (inputs.ts codexPostToolUse), as
+ * Claude Code's hooks do: a value Codex wrote to a file and read back, or a server printed, never reaches its model. Codex runs a hook
+ * only once it is trusted (a reviewed hash per hook): the thread trusts this one (codexHookTrust), since the bridge wrote it.
+ */
+export function codexAppServerArgs(o: { self: [string, string]; sock: string; sideChat?: boolean }): string[] {
+  if (o.sideChat)
+    return [
+      "app-server",
+      "--listen",
+      "stdio://",
+      ...["features.plugins=false", "features.apps=false", "features.skill_mcp_dependency_install=false", "features.hooks=false", "features.shell_tool=false", 'web_search="disabled"'].flatMap((c) => [
+        "-c",
+        c,
+      ]),
+    ];
+  const hook = codexHookCommand(o.self);
+  const config = [
+    `mcp_servers.dorks.command=${JSON.stringify(o.self[0])}`,
+    `mcp_servers.dorks.args=${JSON.stringify([o.self[1], "dorks", "mcp"])}`,
+    `mcp_servers.dorks.env.DORKS_SOCK=${JSON.stringify(o.sock)}`,
+    // Showing a preview hosts a port, so Codex's default MCP approval mode blocks it under approvalPolicy: "never".
+    'mcp_servers.dorks.tools.preview_show.approval_mode="approve"',
+    // secret_run is the only way Codex can use a vault value (inputs.ts); the user already allowed that use on its card.
+    'mcp_servers.dorks.tools.secret_run.approval_mode="approve"',
+    // No matcher: every tool (shell, apply_patch, MCP), as Claude Code's PostToolUse matcher "*".
+    `hooks.PostToolUse=[{hooks=[{type="command",command=${JSON.stringify(hook)},timeout=${HOOK_EVENTS["codex-post-tool-use"].timeoutS}}]}]`,
+  ];
+  return ["app-server", "--listen", "stdio://", ...config.flatMap((c) => ["-c", c])];
+}
+
+export const codexHookCommand = (self: [string, string]) => `${shellQuote(self[0])} ${shellQuote(self[1])} dorks hook codex-post-tool-use`;
+
+/**
+ * The `hooks.state` entries that trust the bridge's own PostToolUse hook, from `hooks/list`: Codex lists it (source sessionFlags,
+ * from codexAppServerArgs) with the hash it wants. Only that command is trusted, never a hook from the repo or the owner's config.
+ */
+export function codexHookTrust(list: Json, command: string): Record<string, { trusted_hash: string }> {
+  const state: Record<string, { trusted_hash: string }> = {};
+  for (const entry of Array.isArray(list.data) ? list.data : [])
+    for (const h of Array.isArray(obj(entry).hooks) ? (obj(entry).hooks as Json[]) : []) {
+      const hook = obj(h);
+      if (hook.source === "sessionFlags" && hook.command === command && text(hook.key) && text(hook.currentHash)) state[text(hook.key)] = { trusted_hash: text(hook.currentHash) };
+    }
+  return state;
+}
+
 const CAPABILITIES: AgentCapabilities = { images: true, steering: true, verifyGate: true };
 
 /**
@@ -175,6 +225,8 @@ export class CodexAgent extends TurnRunner {
   private shown = new Set<string>();
   /** Side threads (one-shot turns such as the title): their notifications never reach the transcript. */
   private side = new Map<string, { text: string; done: (text: string | null) => void }>();
+  /** hooks.state for this run's threads: trusts the bridge's own hook (trustHook). */
+  private hookTrust: Record<string, { trusted_hash: string }> = {};
 
   constructor(ctx: AgentContext) {
     super(ctx, "Codex", CAPABILITIES);
@@ -196,21 +248,10 @@ export class CodexAgent extends TurnRunner {
     delete env.CODEX_API_KEY;
     delete env.OPENAI_BASE_URL;
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
-    const config = ctx.sideChat
-      ? ["features.plugins=false", "features.apps=false", "features.skill_mcp_dependency_install=false", "features.hooks=false", "features.shell_tool=false", 'web_search="disabled"']
-      : [
-          `mcp_servers.dorks.command=${JSON.stringify(ctx.self[0])}`,
-          `mcp_servers.dorks.args=${JSON.stringify([ctx.self[1], "dorks", "mcp"])}`,
-          `mcp_servers.dorks.env.DORKS_SOCK=${JSON.stringify(ctx.sock)}`,
-          // Showing a preview hosts a port, so Codex's default MCP approval mode blocks it under approvalPolicy: "never".
-          'mcp_servers.dorks.tools.preview_show.approval_mode="approve"',
-          // secret_run is the only way Codex can use a vault value (inputs.ts); the user already allowed that use on its card.
-          'mcp_servers.dorks.tools.secret_run.approval_mode="approve"',
-        ];
     this.proc = new AgentProcess({
       name: "Codex",
       bin: "codex",
-      args: ["app-server", "--listen", "stdio://", ...config.flatMap((c) => ["-c", c])],
+      args: codexAppServerArgs({ self: ctx.self, sock: ctx.sock, sideChat: !!ctx.sideChat }),
       cwd: ctx.cwd,
       env,
       runAs: ctx.runAs,
@@ -262,7 +303,15 @@ export class CodexAgent extends TurnRunner {
     }
     // The owner's skills, synced for Claude Code, as a second user skills root (Codex keeps its own in ~/.codex/skills).
     if (existsSync(this.ctx.skillsDir)) await this.request("skills/extraRoots/set", { extraRoots: [this.ctx.skillsDir] }).catch((e) => this.ctx.log("codex: could not add the skills:", errTag(e)));
+    if (!this.ctx.sideChat) await this.trustHook();
     return this.openThread();
+  }
+
+  /** Trusts the secure-input hook for this run's threads (codexHookTrust); without it Codex skips the hook and its model reads values. */
+  private async trustHook() {
+    const list = await this.request("hooks/list", { cwds: [this.ctx.cwd] }).catch((e) => (this.ctx.log("codex: could not list hooks:", errTag(e)), {}));
+    this.hookTrust = codexHookTrust(list, codexHookCommand(this.ctx.self));
+    if (!Object.keys(this.hookTrust).length) this.ctx.log("codex: the secure-input hook is not listed; tool output reaches the model unmasked");
   }
 
   private async readStartupAccount() {
@@ -356,7 +405,8 @@ export class CodexAgent extends TurnRunner {
 
   /** The per-thread settings: the standing instructions and the MCP servers beside `dorks`. */
   private threadParams() {
-    return { developerInstructions: this.ctx.guidance.join("\n\n"), config: codexMcpConfig(this.ctx.userMcp, this.ctx.env) };
+    const trust = Object.keys(this.hookTrust).length ? { "hooks.state": this.hookTrust } : {};
+    return { developerInstructions: this.ctx.guidance.join("\n\n"), config: { ...codexMcpConfig(this.ctx.userMcp, this.ctx.env), ...trust } };
   }
 
   /** Resumes the saved thread, or starts a new one when there is none or Codex no longer has it. */

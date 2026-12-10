@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { CircleSlashIcon, CreditCardIcon, KeyRoundIcon, LockIcon, StickyNoteIcon, TimerOffIcon, TriangleAlertIcon, UserRoundIcon, VaultIcon } from 'lucide-react'
+import { CircleSlashIcon, CreditCardIcon, GlobeLockIcon, KeyRoundIcon, LockIcon, StickyNoteIcon, TimerOffIcon, TriangleAlertIcon, UserRoundIcon, VaultIcon } from 'lucide-react'
 import type { Block, VaultKind, VaultRequestItem } from '@dorks/shared'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -54,6 +54,19 @@ export function VaultRequestCard({ block }: { block: VaultBlock }) {
   )
 }
 
+/** Where a dork may send the values (a pi dork's card): every host, shown before Allow, since it can send them nowhere else. */
+export function SecretHosts({ hosts }: { hosts?: string[] }) {
+  if (!hosts?.length) return null
+  return (
+    <p data-testid="secret-hosts" className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
+      <GlobeLockIcon aria-hidden className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0">
+        Only sent to <span className="font-mono break-all text-foreground">{hosts.join(', ')}</span> and their subdomains
+      </span>
+    </p>
+  )
+}
+
 function VaultPrompt({ block }: { block: VaultBlock }) {
   const ctx = useContext(LocalAccessContext)
   const agent = ctx?.agent ?? 'The agent'
@@ -99,6 +112,7 @@ function VaultPrompt({ block }: { block: VaultBlock }) {
           )
         })}
       </ul>
+      <SecretHosts hosts={block.hosts} />
       {ctx && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant={destructive ? 'destructive' : 'default'} disabled={pending} onClick={() => answer(true)}>

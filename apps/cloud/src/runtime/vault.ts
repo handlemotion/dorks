@@ -20,6 +20,8 @@ import {
   VAULT_NAME,
   VAULT_TEMPLATES,
   freeVaultName,
+  hostOfUrl,
+  parseHosts,
   vaultField,
   vaultKind,
   vaultNameFrom,
@@ -324,6 +326,8 @@ export async function saveInputToVault(env: RuntimeEnv, orgId: string, userId: s
 
 type ReqItem = VaultRequestItem & { id?: string };
 type SavePayload = { title: string; kind: VaultKind; scope: VaultScope; url: string | null; name: string | null; fields: Array<VaultField & { from: string }>; existingId: string | null };
+/** A pi dork's use: the hosts each item's values may go to (its saved address's, then those the dork named), as the card showed them. */
+type UsePayload = { hosts: Record<string, string[]> };
 type ReqRow = {
   id: string;
   session_id: string;
@@ -469,7 +473,7 @@ async function noPending(env: RuntimeEnv, s: Session) {
   if (waiting?.status === "pending") throw new VaultError("conflict", `Your earlier vault request (${waiting.id}) is still waiting for the user. Wait for it with vault_wait before asking again.`);
 }
 
-async function ask(env: RuntimeEnv, s: Session, action: VaultAction, items: ReqItem[], reason: string | null, payload: SavePayload | null): Promise<VaultResult> {
+async function ask(env: RuntimeEnv, s: Session, action: VaultAction, items: ReqItem[], reason: string | null, payload: SavePayload | UsePayload | null, hosts?: string[]): Promise<VaultResult> {
   await noPending(env, s);
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -483,7 +487,7 @@ async function ask(env: RuntimeEnv, s: Session, action: VaultAction, items: ReqI
       now + VAULT_REQUEST_TTL_MS,
     ),
   ]);
-  await sessionCard(env, s.id, [{ type: "vault_request", requestId: id, action, items: cardItems(items), ...(reason ? { reason } : {}) }], `vault|${id}|request`);
+  await sessionCard(env, s.id, [{ type: "vault_request", requestId: id, action, items: cardItems(items), ...(reason ? { reason } : {}), ...(hosts?.length ? { hosts } : {}) }], `vault|${id}|request`);
   await publish(env, { org_id: s.org_id, session_id: s.id });
   return { requestId: id, action, status: "pending", items: cardItems(items) };
 }
@@ -491,7 +495,11 @@ async function ask(env: RuntimeEnv, s: Session, action: VaultAction, items: ReqI
 const reqItem = (r: ItemRow): ReqItem => ({ id: r.id, name: r.name, title: r.title, kind: r.kind, scope: scopeOf(r) });
 const reasonOf = (v: unknown, required: boolean) => (v === undefined && !required ? null : text(v, "reason", MAX_REASON));
 
-/** vault_use: {items, reason}. The card names each item; Allow gives the session its references. */
+/**
+ * vault_use: {items, reason, hosts?}. The card names each item; Allow gives the session its references. A pi dork sends values itself
+ * (secret_fetch), so its use also names where they may go: each item's own host (from its saved address) and the hosts it lists, all
+ * on the card. The brain refuses any other host.
+ */
 async function askUse(env: RuntimeEnv, s: Session, args: Record<string, unknown>) {
   const names = args.items;
   if (!Array.isArray(names) || !names.length || names.length > MAX_VAULT_USE) throw new VaultError("invalid", `items must name 1 to ${MAX_VAULT_USE} vault items.`);
@@ -499,7 +507,17 @@ async function askUse(env: RuntimeEnv, s: Session, args: Record<string, unknown>
   const rows = [...new Map((await Promise.all(names.map((n) => resolve(env, s, n)))).map((r) => [r.id, r])).values()];
   const refs = rows.flatMap((r) => vaultRefs({ name: r.name, kind: r.kind, fields: fieldsOf(r) }));
   if (new Set(refs).size !== refs.length) throw new VaultError("invalid", "Two of these items give the same reference: ask for them one at a time.");
-  return ask(env, s, "use", rows.map(reqItem), reason, null);
+  if (s.provider !== "pi") return ask(env, s, "use", rows.map(reqItem), reason, null);
+  let extra: string[];
+  try {
+    extra = parseHosts(args.hosts);
+  } catch (e) {
+    throw new VaultError("invalid", (e as Error).message);
+  }
+  const hosts = Object.fromEntries(rows.map((r) => [r.id, [...new Set([hostOfUrl(r.url), ...extra].filter((h): h is string => !!h))]]));
+  const missing = rows.find((r) => !hosts[r.id]!.length);
+  if (missing) throw new VaultError("invalid", `${missing.title} has no saved web address: name the hosts its values go to in hosts, e.g. ["api.example.com"].`);
+  return ask(env, s, "use", rows.map(reqItem), reason, { hosts }, [...new Set(Object.values(hosts).flat())]);
 }
 
 /**
@@ -582,6 +600,7 @@ export async function vaultOp(env: RuntimeEnv, s: Session, args: Record<string, 
 /** An allowed use: each item's fields become this session's secure inputs, under their references. */
 async function performUse(env: RuntimeEnv, s: Session, r: ReqRow, items: ReqItem[]) {
   const rows = await Promise.all(items.map((i) => itemRow(env, s.org_id, i.id ?? "")));
+  const allowedHosts = (JSON.parse(r.payload ?? "null") as UsePayload | null)?.hosts ?? null;
   const now = Date.now();
   const writes: D1PreparedStatement[] = [];
   const refs: string[] = [];
@@ -594,10 +613,12 @@ async function performUse(env: RuntimeEnv, s: Session, r: ReqRow, items: ReqItem
       const ref = vaultRef(row.name, f.key, row.kind);
       if (!INPUT_NAME.test(ref)) continue;
       const enc = await sealInput(env, s.org_id, s.id, ref, v);
+      // A pi dork's copy keeps the hosts the card showed for this item; anyone else's has none (it runs commands itself).
+      const hosts = allowedHosts ? JSON.stringify(allowedHosts[row.id] ?? []) : null;
       writes.push(
         env.DB.prepare(
-          "insert into runtime_input_values (session_id, name, request_id, value_enc, updated_at) values (?, ?, ?, ?, ?) on conflict (session_id, name) do update set request_id = excluded.request_id, value_enc = excluded.value_enc, updated_at = excluded.updated_at",
-        ).bind(s.id, ref, r.id, enc, now),
+          "insert into runtime_input_values (session_id, name, request_id, value_enc, updated_at, hosts) values (?, ?, ?, ?, ?, ?) on conflict (session_id, name) do update set request_id = excluded.request_id, value_enc = excluded.value_enc, updated_at = excluded.updated_at, hosts = excluded.hosts",
+        ).bind(s.id, ref, r.id, enc, now, hosts),
       );
       refs.push(ref);
     }
