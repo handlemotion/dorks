@@ -3,37 +3,24 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile, spawn } from "node:child_process";
-import { effortLevel, MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice, type EffortLevel } from "@dorks/shared";
+import { attachedImages, effortLevel, MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice, type EffortLevel, type LoadedImage } from "@dorks/shared";
 import { AgentBase, AgentProcess, type AgentContext, type AgentProvider } from "./agent";
 import { CHILD_ENV_DENY } from "./config";
 import { settingsPath, writeClaudeMcpConfig } from "./hooks";
 import type { Log } from "./redact";
 import { asIdentity, type Identity } from "./runas";
 
-/** An image the owner attached, as the backend stores it (`dorks-image:<id>` in the message text). */
-export type LoadedImage = { mime: string; data: string };
-
-/** `![name](dorks-image:<id>)`: how the web puts an attached image in a message. */
-export const ATTACHED = /!\[([^\]]*)\]\(\s*dorks-image:([0-9a-f]{32})\s*\)/g;
+// An image the owner attached (`dorks-image:<id>` in the message text) and how the web names one: @dorks/shared attachments.ts.
+export { ATTACHED, type LoadedImage } from "@dorks/shared";
 
 /**
  * The CLI's user content for a message: plain text when nothing is attached, else the text (each image line becomes "[Image N: name]")
  * followed by the images as base64 blocks, so the model sees them. An image that cannot be loaded stays a text note.
  */
 export async function userContent(text: string, load?: (id: string) => Promise<LoadedImage | null>): Promise<string | unknown[]> {
-  const refs = [...text.matchAll(ATTACHED)];
-  if (!refs.length || !load) return text;
-  const images: unknown[] = [];
-  let n = 0;
-  const loaded = await Promise.all(refs.map((m) => load(m[2]).catch(() => null)));
-  const body = text.replace(ATTACHED, (_all, name: string) => {
-    const img = loaded[n++];
-    const label = name.trim() || "image";
-    if (!img) return `[${label}: attached, but it could not be loaded]`;
-    images.push({ type: "image", source: { type: "base64", media_type: img.mime, data: img.data } });
-    return `[Image ${images.length}: ${label}]`;
-  });
-  return [{ type: "text", text: body.trim() || "(see the attached images)" }, ...images];
+  const a = await attachedImages(text, load);
+  if (!a) return text;
+  return [{ type: "text", text: a.text }, ...a.images.map((img) => ({ type: "image", source: { type: "base64", media_type: img.mime, data: img.data } }))];
 }
 
 /** Where the CLI keeps transcripts: <config dir>/projects/<encoded cwd>/<session>.jsonl */

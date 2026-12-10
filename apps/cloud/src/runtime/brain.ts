@@ -33,13 +33,15 @@ import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { RemoteCodemodeSandbox } from "@earendil-works/pi-codemode/portable";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, Harness, type EntryRecord, type Report, type UsageState } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, type EntryRecord, type Report, type UsageState, type UserInput } from "@earendil-works/pi-durable";
+import { fitImage } from "@earendil-works/pi-durable/images/fit";
+import { createCloudflarePiImages } from "@earendil-works/pi-durable/images/pi-images/cloudflare";
 import { Browser, browserRun } from "agents/browser";
 import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
-import { ARTIFACT_TOOL, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
+import { ARTIFACT_TOOL, attachedImages, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -51,7 +53,6 @@ import { githubReader } from "../github/gate.ts";
 import type { GithubAppEnv } from "../github/app.ts";
 import { saveArtifact } from "./brainArtifacts";
 import { linkCard } from "./linkCards";
-import { keepImage } from "./chatImages";
 import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
 import { brainExtensions, type CrewTool } from "./brainTools";
@@ -60,10 +61,17 @@ import { reportError } from "./sentryReport";
 import { getSession } from "./lifecycle";
 import { sessionMember } from "./agentAccounts";
 import { activeCredential, connectCard } from "./modelCredentials";
+import { getImage, keepImage } from "./chatImages";
 
 const SILENT = SILENT_REPLY;
 /** How long the command read waits for another command before it lets go. */
 const READ_IDLE_MS = 700;
+/**
+ * The images of one message together, as base64: Pi keeps a message in one row of this object's SQLite, which holds at most 2 MB, so
+ * several attachments share this budget. Each is fitted (pi-durable `fitImage`) to it and to 1568 px a side, what Claude scales to.
+ */
+const IMAGE_BUDGET = 1_500_000;
+const IMAGE_SIDE = 1568;
 
 type Message = { role: string; content: unknown; toolName?: string };
 const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? content.flatMap((b) => (b?.type === "text" ? [String(b.text)] : [])).join("") : "");
@@ -82,6 +90,9 @@ function scripted(messages: readonly Message[]) {
   if (JSON.stringify(messages.filter((m) => m.role === "system")).includes("You are a research subagent"))
     return fauxAssistantMessage("Findings: the Pi harness is the default for new agents (developers.cloudflare.com/agents/harnesses).");
   const text = textOf(last.content);
+  // Attached images (brain.ts input): it says how many it was shown, and their types.
+  const shown = Array.isArray(last.content) ? (last.content as { type?: string; mimeType?: string }[]).filter((b) => b?.type === "image") : [];
+  if (shown.length) return fauxAssistantMessage(`I see ${shown.length} image${shown.length === 1 ? "" : "s"} (${shown.map((b) => b.mimeType).join(", ")}): ${text}`);
   if (/source="crew"/.test(text)) return fauxAssistantMessage("Your worker finished: " + (text.match(/> (.+)/)?.[1] ?? "done") + ".");
   if (/<dorks-event/.test(text) || /^\s*(thanks|ok)\b/i.test(text)) return fauxAssistantMessage("(pass)");
   if (/\bslowly\b/i.test(text)) return fauxAssistantMessage("Counting slowly:" + " one two three".repeat(1800));
@@ -374,6 +385,40 @@ export class DorkBrain extends DurableObject<Env> {
       .map((r) => ({ ...r, models: JSON.parse(r.models) as string[] }));
   }
 
+  /** pi-images on WebAssembly, made on the first attachment (its instance goes after each burst of images). */
+  private imageProcessor?: ReturnType<typeof createCloudflarePiImages>;
+
+  /**
+   * A message as the model sees it: its text, and each image it attaches (`![name](dorks-image:<id>)`, @dorks/shared attachments.ts) as an
+   * image part, fitted to IMAGE_BUDGET before Pi stores it, so the transcript never changes later. An image that cannot be loaded or
+   * prepared stays a note in the text. A plain message is its text.
+   */
+  private async input(text: string): Promise<UserInput> {
+    const s = await this.session();
+    const a = await attachedImages(text, (id) => getImage(this.rt, s.org_id, s.id, id));
+    if (!a) return text;
+    const limits = { maxWidth: IMAGE_SIDE, maxHeight: IMAGE_SIDE, maxBytes: Math.floor(IMAGE_BUDGET / Math.max(1, a.images.length)) };
+    this.imageProcessor ??= createCloudflarePiImages();
+    const parts: Exclude<UserInput, string> = [];
+    const notes: string[] = [];
+    for (const [i, img] of a.images.entries()) {
+      const fitted = await fitImage(
+        Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0)),
+        img.mime,
+        limits,
+        this.imageProcessor,
+      ).catch((e: unknown) => ({
+        kind: "omitted" as const,
+        note: "it could not be prepared (" + (e instanceof Error ? e.message : String(e)) + ")",
+      }));
+      if (fitted.kind === "fitted") {
+        parts.push(fitted.image);
+        notes.push(...fitted.notes.map((n) => `Image ${i + 1}: ${n}`));
+      } else notes.push(`Image ${i + 1} (${img.label}) is left out: ${fitted.note}`);
+    }
+    return [{ type: "text", text: [a.text, ...notes].join("\n") }, ...parts];
+  }
+
   /** One thing at a time: reads, acks and writes stay in order. */
   private serial<T>(f: () => Promise<T>): Promise<T> {
     const next = this.chain.then(f, f);
@@ -408,7 +453,7 @@ export class DorkBrain extends DurableObject<Env> {
       for (const h of held) {
         const note = h.kind === "notify";
         // Each held message is its own run, in order: one steering the next would answer only the last.
-        await this.harness.submit(h.text, { operationId: h.cid, whenBusy: "followUp", ...(note ? { onAbort: "keep" as const } : {}) }).catch((e) => {
+        await this.harness.submit(await this.input(h.text), { operationId: h.cid, whenBusy: "followUp", ...(note ? { onAbort: "keep" as const } : {}) }).catch((e) => {
           if (!/already|duplicate/i.test(String(e))) throw e;
         });
         this.ctx.storage.sql.exec("DELETE FROM held WHERE cid = ?", h.cid);
@@ -473,7 +518,7 @@ export class DorkBrain extends DurableObject<Env> {
       // A message steers the run it lands in; a notify (a report, a PR event) waits for the next one, as a box's bridge holds it,
       // and outlives a Stop (its sender cannot send it again): the next message runs it first.
       const note = frame.t === "notify";
-      await this.harness.submit(frame.text, { operationId: cmd.cid, whenBusy: note ? "followUp" : "steer", ...(note ? { onAbort: "keep" as const } : {}) }).catch((e) => {
+      await this.harness.submit(await this.input(frame.text), { operationId: cmd.cid, whenBusy: note ? "followUp" : "steer", ...(note ? { onAbort: "keep" as const } : {}) }).catch((e) => {
         if (!/already|duplicate/i.test(String(e))) throw e; // a command read again after an eviction: Pi has it
       });
       await w.ack(cmd);
