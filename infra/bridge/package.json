@@ -1,6 +1,6 @@
 {
   "name": "@dorks/bridge",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "The in-box bridge: runs the agent CLIs in a sandbox and connects them to the Dorks Worker over s2 and HTTPS.",
   "bin": {
