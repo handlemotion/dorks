@@ -357,16 +357,38 @@ function checkText(text: unknown): string | Response {
  * Sends a message now: to the session's command stream (the bridge takes it), and the machine wakes or steers the session. null, or
  * the refusal. The frame carries its cid as `id` (packages/shared commandFrame): the bridge dedupes and acks by it. It is published
  * only if the machine accepts the message, in the same batch (lifecycle.ts outbox): a session archived meanwhile gets nothing.
+ * `cid`: the sending client's id for the message, its cid, so a retry of a send whose answer was lost is not sent twice, and the
+ * transcript's echo names it (the client swaps its optimistic row for it). `defer`: the org feed hears of it after the response.
  */
-async function deliverNow(env: RuntimeEnv, row: Row, text: string, who: { id: string; name: string } | null, context?: MessageContext): Promise<Response | null> {
+async function deliverNow(
+  env: RuntimeEnv,
+  row: Row,
+  text: string,
+  who: { id: string; name: string } | null,
+  opts: { cid?: string; defer?: boolean; context?: MessageContext } = {},
+): Promise<Response | null> {
   if (row.archived) return fail(409, "archived", "This worker is archived");
   if (!realtimeFromEnv(env)) return fail(412, "not_configured", "Realtime is not configured");
-  // Before the command exists, so the bridge finds the attachments it names (get_image) as soon as it takes the message.
-  await claimImages(env, row.org_id, row.id, text);
-  const r = await dispatch(env, row.id, { t: "user_message" }, { queued: true, command: messageCommand(text, who, context), read: true });
-  if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
+  const { cid } = opts;
+  const prior = () => env.DB.prepare("select session_id from runtime_command_outbox where cid = ?").bind(cid).first<{ session_id: string }>();
+  const sent = (p: { session_id: string } | null) => (p ? (p.session_id === row.id ? null : fail(409, "conflict", "That message id is taken")) : undefined);
+  // Claimed before the command exists, so the bridge finds the attachments it names (get_image) as soon as it takes the message.
+  const [already] = await Promise.all([cid ? prior() : null, claimImages(env, row.org_id, row.id, text)]);
+  if (already) return sent(already) ?? null;
+  try {
+    const r = await dispatch(env, row.id, { t: "user_message" }, { queued: true, command: messageCommand(text, who, { cid, context: opts.context }), read: true, deferPublish: opts.defer });
+    if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
+  } catch (error) {
+    // The same send twice at once: the other one's outbox insert won.
+    const raced = cid ? sent(await prior()) : undefined;
+    if (raced === undefined) throw error;
+    return raced;
+  }
   return null;
 }
+
+/** A client's id for a message (deliverNow's `cid`): absent, or 16-64 characters a command id may hold. */
+const CLIENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 async function deliverQuestionResponse(env: RuntimeEnv, row: Row, raw: unknown): Promise<Response | null> {
   const submitted = questionSubmission.safeParse(raw);
@@ -399,12 +421,13 @@ async function deliverQuestionResponse(env: RuntimeEnv, row: Row, raw: unknown):
 api.post("/dorks/:id/messages", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
-  const body = await readJson<{ text?: string; questionResponse?: unknown; context?: unknown }>(c);
+  const body = await readJson<{ text?: string; questionResponse?: unknown; context?: unknown; cid?: unknown }>(c);
   if (body.questionResponse !== undefined) return (await deliverQuestionResponse(renv(c), row, body.questionResponse)) ?? c.json({});
   const text = checkText(body.text);
   if (typeof text !== "string") return text;
+  if (body.cid !== undefined && (typeof body.cid !== "string" || !CLIENT_ID.test(body.cid))) return fail(400, "invalid", "cid must be 16-64 letters, digits, - or _");
   const who = by(c);
-  return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name }, parseMessageContext(body.context))) ?? c.json({});
+  return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name }, { cid: body.cid, defer: true, context: parseMessageContext(body.context) })) ?? c.json({});
 });
 
 // The queue (apps/server services/dorks.ts queueMessage, takeQueued, reorderQueue): messages for when the agent's current turn ends,
@@ -433,7 +456,7 @@ api.post("/dorks/:id/queue", async (c) => {
   const who = by(c);
   for (let attempt = 0; attempt < 6; attempt++) {
     if (row.archived) return fail(409, "archived", "This worker is archived");
-    if (!BUSY.has(row.state)) return (await deliverNow(env, row, text, { id: who.id, name: who.name }, parseMessageContext(body.context))) ?? c.json({ queued: false });
+    if (!BUSY.has(row.state)) return (await deliverNow(env, row, text, { id: who.id, name: who.name }, { context: parseMessageContext(body.context) })) ?? c.json({ queued: false });
     const n = (await env.DB.prepare("select count(*) as n from runtime_queued_messages where session_id = ?").bind(row.id).first<{ n: number }>())?.n ?? 0;
     if (n >= MAX_QUEUED_MESSAGES) return fail(429, "limit", `at most ${MAX_QUEUED_MESSAGES} messages can wait in the queue`);
     await claimImages(env, row.org_id, row.id, text);

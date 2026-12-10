@@ -31,6 +31,7 @@ describe("cloud transcript rows", () => {
     } as const;
     const [m] = transcriptEvents("d1", cmd);
     expect(m).toMatchObject({ type: "user_message", text: "hi", by: { id: "u1", name: "Ada" }, seq: 3000, ts: 9 });
+    expect(m).toHaveProperty("cid", "c"); // the client that sent it with its own id swaps its optimistic row for this one
     expect(transcriptEvents("d1", { ...cmd, by: "worker" })).toEqual([]);
     // A nerd's message to its worker (docs/crew.md) keeps who sent it.
     const fromNerd = transcriptEvents("d1", { ...cmd, by: "crew", body: JSON.stringify({ t: "user_message", id: "c", text: "go", from: { id: "n1", title: "Plan" } }) });
