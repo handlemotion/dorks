@@ -32,27 +32,29 @@ type Palette = {
   bottom: string
   /** The glow at the orb's edge. */
   rim: string
+  /** Your bubbles in this dork's thread: a deep shade of its colours that holds white text at 10:1 or better. */
+  sent: string
 }
 
 /** Identity colours. None is a flat blue or amber, which mean unread and attention. */
 const PALETTES: Palette[] = [
   // Violet: an indigo crown, magenta cheeks, a deep teal chin and a pink rim.
-  { base: '#7a3cff', top: '#4b2bff', left: '#f23cff', right: '#f23cff', bottom: '#123c48', rim: '#ff4f9e' },
+  { base: '#7a3cff', top: '#4b2bff', left: '#f23cff', right: '#f23cff', bottom: '#123c48', rim: '#ff4f9e', sent: '#4c259e' },
   // Mint: bright green under a white glow.
-  { base: '#5fe07c', top: '#34c95c', left: '#7fea96', right: '#7fea96', bottom: '#c8fbd2', rim: '#ffffff' },
+  { base: '#5fe07c', top: '#34c95c', left: '#7fea96', right: '#7fea96', bottom: '#c8fbd2', rim: '#ffffff', sent: '#1e4828' },
   // Sunset: coral into rose with a warm gold chin.
-  { base: '#ff6b5a', top: '#ff3d77', left: '#ff9a4d', right: '#ff5fa8', bottom: '#ffd36b', rim: '#ffe2c4' },
+  { base: '#ff6b5a', top: '#ff3d77', left: '#ff9a4d', right: '#ff5fa8', bottom: '#ffd36b', rim: '#ffe2c4', sent: '#7a1d39' },
   // Lagoon: aqua into violet.
-  { base: '#36d6e6', top: '#2fb4ff', left: '#6ff2d4', right: '#8f6bff', bottom: '#1d5e8f', rim: '#c9fbff' },
+  { base: '#36d6e6', top: '#2fb4ff', left: '#6ff2d4', right: '#8f6bff', bottom: '#1d5e8f', rim: '#c9fbff', sent: '#124461' },
   // Lilac: soft lavender with pink cheeks.
-  { base: '#b79bff', top: '#8a6bff', left: '#ffb0e4', right: '#ffb0e4', bottom: '#5c3ec9', rim: '#ffffff' },
+  { base: '#b79bff', top: '#8a6bff', left: '#ffb0e4', right: '#ffb0e4', bottom: '#5c3ec9', rim: '#ffffff', sent: '#45357f' },
   // Citrus: lime into emerald.
-  { base: '#c4f24a', top: '#ffe14d', left: '#7be86a', right: '#7be86a', bottom: '#14a37a', rim: '#fbffd9' },
+  { base: '#c4f24a', top: '#ffe14d', left: '#7be86a', right: '#7be86a', bottom: '#14a37a', rim: '#fbffd9', sent: '#094b38' },
 ]
 
-const ERROR: Palette = { base: '#ff4d4f', top: '#d9183b', left: '#ff7a6b', right: '#ff7a6b', bottom: '#7a1030', rim: '#ffc2c2' }
+const ERROR: Palette = { base: '#ff4d4f', top: '#d9183b', left: '#ff7a6b', right: '#ff7a6b', bottom: '#7a1030', rim: '#ffc2c2', sent: '#7a1030' }
 /** Asleep: a plain grey orb, the same for every dork. */
-const ASLEEP: Palette = { base: '#a3a3ab', top: '#8e8e97', left: '#b8b8bf', right: '#b8b8bf', bottom: '#6e6e78', rim: '#dcdce1' }
+const ASLEEP: Palette = { base: '#a3a3ab', top: '#8e8e97', left: '#b8b8bf', right: '#b8b8bf', bottom: '#6e6e78', rim: '#dcdce1', sent: '#3a3a42' }
 
 /** The same id always picks the same colours. */
 function hash(seed: string | undefined) {
@@ -70,6 +72,11 @@ export function facePalette(seed: string | undefined) {
 }
 
 export const FACE_PALETTES = PALETTES.length
+
+/** The fill of your bubbles in a dork's thread: its colour, deep enough for white text. */
+export function sentBubble(seed: string | undefined) {
+  return PALETTES[facePalette(seed)]!.sent
+}
 
 /** Lines are near-black, or white on an orb dark enough to hold white at 3:1 (WCAG's ratio for graphics). */
 const DARK_INK = '#140f22'
