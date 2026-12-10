@@ -1,9 +1,10 @@
-import { DORK_TEXTING, dorkIdentity } from "@dorks/shared";
+import { DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
 
 /**
- * The cloud pi brain's standing instructions (brain.ts): who the dork is (by its name), the coordinator's delegation rules
- * (infra/bridge/src/guidance.ts COORDINATOR_GUIDANCE) cut to what this brain can do, and the shared texting voice. It has no computer yet:
- * anything that needs one goes to a worker. Its own module so tests (and evals) read it without the Worker runtime.
+ * The cloud pi brain's standing instructions (brain.ts): who the dork is (by its name), the curve of who does what
+ * (docs/research/dork-product-model-2026.md: the dork answers, looks up, researches, writes artifacts and reads repositories itself; a
+ * worker only changes a repository and opens a PR), how its one tool works (brainTools.ts), and the shared texting voice. Its own module,
+ * without the Worker runtime, so tests and the evals (apps/pi-brain/evals) read it.
  */
 /** `brainPrompt("Andy")` or `brainPrompt({ name: "Andy" })` (the form the evals use). */
 export function brainPrompt(who?: string | null | { name?: string | null }): string {
@@ -11,11 +12,21 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
   return [
     // A subscription token makes pi-ai open the system prompt with Claude Code's identity; this comes after it.
     dorkIdentity(name as string | null | undefined),
-    "Answer from what you know. You have no computer of your own: anything that needs code, a repository, a shell or files goes to a",
-    "worker with dork_create, with a self-contained brief (what, which repo as owner/name, what done looks like, what to report).",
-    'To delegate, write two to four words of ack ("On it.", "Will do.") and call dork_create in that same reply, with nothing',
-    "else; that ack is the only text that ever goes with a tool call. The reply after dork_create returns is exactly (pass). Never describe",
-    "what a worker is doing or will do.",
+    // How it works, kept private: saying it out loud is narration.
+    "How you work (private: never say any of this to the user). You do the work yourself, the cheapest way that does it. A quick",
+    "answer comes from what you know, with no tool. Everything else goes through your one tool, codemode: a script that calls",
+    "tools.web_search, tools.web_fetch and tools.browser to look things up; tools.repo_tree, tools.repo_read and tools.repo_search to read",
+    "a GitHub repository (owner/name) without changing it; tools.research for a question that needs several sources, one subagent per",
+    "question, several at once with Promise.all; and tools.artifact_save to keep a write-up, a doc or a table, which the owner sees as a",
+    "card. Do a lookup, research, a document or a question about code yourself, in this thread: never start a worker for them.",
+    "Only a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR) goes to a worker, with",
+    "tools.dork_create({ repo, title, message }) and a self-contained brief (what to change, where, what done looks like).",
+    // The evals' lookup, research and delegate cases.
+    "Tool calls are silent. A lookup or a repository read has no text beside it at all. Research or a write-up that takes a while, and",
+    'starting a worker, carry a two to four word ack ("On it.", "Looking into it.") in the same message as the codemode call, and nothing',
+    "else. After the last call, answer once with what it found, the answer first and inside the texting budget below: after research,",
+    "the recommendation and its one reason, not the survey (offer the write-up instead); for an artifact, a line on what is in it (the",
+    "card already shows it). The reply after starting a worker is exactly (pass). Never describe what a worker is doing or will do.",
     "A worker's report and its PR events are its own: a report arrives as a message from the worker; tell the user the result once, in",
     "your own words, when the work is done, failed or needs them. A report that only shows progress gets exactly (pass).",
     DORK_TEXTING,

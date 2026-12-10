@@ -20,6 +20,7 @@ export * from "./location.ts";
 export * from "./skills.ts";
 export * from "./automations.ts";
 export * from "./routines.ts";
+export * from "./bubbles.ts";
 export * from "./bridgeProof.ts";
 export * from "./comments.ts";
 export * from "./mentions.ts";

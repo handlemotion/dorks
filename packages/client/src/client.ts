@@ -850,6 +850,7 @@ export class DorksClient {
     sendSideChat: (id: string, chatId: string, requestId: string, text: string) => this.api.sendSideChat(id, chatId, requestId, text),
     stopSideChat: (id: string, chatId: string) => this.api.stopSideChat(id, chatId),
     openWorkspaceFile: (id: string, path: string) => this.api.openWorkspaceFile(id, path),
+    readArtifact: (id: string, artifactId: string) => this.api.readArtifact(id, artifactId),
     writeWorkspaceFile: async (id: string, root: string, path: string, contents: string, sha?: string) => {
       try {
         return await this.api.writeWorkspaceFile(id, root, path, contents, sha);

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { CARD_TOOL, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
@@ -746,6 +746,17 @@ const messageBlocks: Block[] = [
     id: 'm3',
     text: 'Please write up what changed for the team, including why Node 22 was pinned in the first place, what else depends on it, and what we should watch for over the next few nightly runs.',
     at: Date.now() - 10 * 60_000,
+  },
+  // A write-up the dork did itself (brainTools.ts: research, then artifact_save): its ack, the artifact's card, then the answer.
+  { kind: 'assistant', id: 'ma2a', text: 'On it.', streaming: false, at: Date.now() - 9.8 * 60_000 },
+  {
+    kind: 'tool',
+    id: 'mart0',
+    name: ARTIFACT_TOOL,
+    summary: 'Node 24 in the nightly build',
+    status: 'ok',
+    at: Date.now() - 9.2 * 60_000,
+    input: { id: 'demo-doc', title: 'Node 24 in the nightly build', kind: 'doc', summary: 'Why 22 was pinned, what depends on it, what to watch' },
   },
   {
     kind: 'assistant',

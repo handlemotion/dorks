@@ -29,7 +29,8 @@ import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroup, InputGroupButton } from '@dorks/ui/input-group'
 import { resolveSharedImages } from '../../../components/ChatBlock'
-import { CrewDetails, requestWorker } from '../../../components/CrewDetails'
+import { CrewDetails, requestArtifact, requestWorker } from '../../../components/CrewDetails'
+import { OpenArtifact } from '../../../components/ArtifactCard'
 import { AGENT_NAMES, SessionChat, SideChatRefusal } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
 import { requestPreview } from '../../../components/PreviewCard'
@@ -168,6 +169,18 @@ function Dorks() {
       )}
     </div>
   )
+}
+
+/** A document the dork's brain wrote opens in its details; a phone, which has none beside the thread, opens it under its card. */
+function artifactOpener(dorkId: string, at: { hasDetails: boolean; phone: boolean }, setDetailsOpen: (open: boolean) => void) {
+  if (!at.hasDetails || at.phone) return { dorkId }
+  return {
+    dorkId,
+    open: (id: string) => {
+      requestArtifact(dorkId, id)
+      setDetailsOpen(true)
+    },
+  }
 }
 
 /**
@@ -720,12 +733,15 @@ function Thread({ dorkId }: { dorkId: string }) {
       {threadSection}
     </ThreadLayout>
   )
+  const openArtifact = artifactOpener(dorkId, { hasDetails, phone }, setDetailsOpen)
   return (
     <ImageCommentsProvider session={previewSession}>
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
-        <WorkerCard dork={dork} phone={phone}>
-          {layout}
-        </WorkerCard>
+        <OpenArtifact.Provider value={openArtifact}>
+          <WorkerCard dork={dork} phone={phone}>
+            {layout}
+          </WorkerCard>
+        </OpenArtifact.Provider>
       </OpenFile.Provider>
     </ImageCommentsProvider>
   )

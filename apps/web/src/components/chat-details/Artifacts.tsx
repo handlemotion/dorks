@@ -71,6 +71,7 @@ export function Artifacts({
         key={a.id}
         image={index}
         href={a.href}
+        onClick={a.onOpen}
         thumb={(imageRef) =>
           thumbnail && index !== undefined ? (
             <SessionImage
@@ -81,6 +82,8 @@ export function Artifacts({
               decoding="async"
               className="size-full object-cover"
             />
+          ) : a.onOpen ? (
+            <DocThumb />
           ) : null
         }
         label={a.type}
@@ -201,6 +204,18 @@ function PreviewThumb({ server }: { server: PreviewServer }) {
         loading="lazy"
         className="pointer-events-none absolute top-0 left-0 h-[400%] w-[400%] origin-top-left scale-25"
       />
+    </div>
+  )
+}
+
+/** A page of text, drawn: a document's thumbnail. */
+function DocThumb() {
+  const rows = ['w-2/5 h-2 bg-foreground/25', 'w-4/5 bg-foreground/10', 'w-3/4 bg-foreground/10', 'w-5/6 bg-foreground/10', 'w-2/3 bg-foreground/10']
+  return (
+    <div className="flex size-full flex-col justify-center gap-1.5 bg-background px-[18%]">
+      {rows.map((r, i) => (
+        <div key={i} className={`h-1.5 rounded-full ${r}`} />
+      ))}
     </div>
   )
 }

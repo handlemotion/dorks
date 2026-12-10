@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { CARD_TOOL, SILENT_REPLY as SILENT, splitChatMentions, withoutDoneLead, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, type Block, type DorkState, type QuestionSubmission } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -35,6 +35,7 @@ import { VaultRequestCard } from './VaultRequest'
 import { QuestionCard, SendQuestionReply } from './QuestionCard'
 import { CardNextMessage, DorkCard, SendCardReply } from './DorkCard'
 import { SetupCard, setupCardNeed } from './SetupCard'
+import { ArtifactCard } from './ArtifactCard'
 import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
@@ -585,6 +586,9 @@ const OWN_ROW_TOOLS = /^mcp__dorks__(local_run|local_read|local_computer|local_w
 /** A card the dork showed (`card_show`), drawn from the call itself in either look; a call the bridge refused showed nothing. */
 const isCardTool = (b: AgentBlock): b is ToolBlock => b.kind === 'tool' && b.name === CARD_TOOL && b.status !== 'error'
 
+/** A document or table a pi dork's brain saved (`artifact_save`): its card, drawn from the event the brain writes. */
+const isArtifactTool = (b: AgentBlock): b is ToolBlock => b.kind === 'tool' && b.name === ARTIFACT_TOOL
+
 /** The owner's next message, for a card in this turn to read the action taken from (a crew note is not the owner's). */
 const ownerText = (next: MessageBlock | undefined) => (next && !('peer' in next) && !next.from ? next.text : undefined)
 
@@ -598,11 +602,12 @@ const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_sub
  */
 function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, onOpenSteps: ((keys: string[]) => void) | undefined, previews: boolean): ReactNode[] {
   const first = run[0]!
-  const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t) && !isCardTool(t))
+  const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t) && !isCardTool(t) && !isArtifactTool(t))
   const content: ReactNode[] = []
   if (isTodoTool(first.name)) content.push(<TodoCard key={first.id} id={first.id} />)
   else if (tools.length) content.push(<ToolLine key={first.id} tools={tools} onOpen={onOpenSteps} />)
   for (const t of run) if (isCardTool(t)) content.push(<DorkCard key={`${t.id}:card`} block={t} />)
+  for (const t of run) if (isArtifactTool(t)) content.push(<ArtifactCard key={`${t.id}:artifact`} block={t} />)
   if (previews) for (const t of run) if (isPreviewShow(t.name) && t.status === 'ok') content.push(<PreviewCard key={`${t.id}:preview`} input={t.input} />)
   return content
 }
@@ -931,24 +936,8 @@ export function messageRows(full: string, streaming = false): MessageRow[] {
   return rows
 }
 
-/**
- * A dork's text as the messages it sends: a line of `---` alone splits it (its guidance writes 1 to 3 short messages that way); else
- * short paragraphs are separate bubbles, the way a friend texts, and anything with code, lists, tables or headings stays one message.
- */
-export function splitMessage(text: string): string[] {
-  if (SILENT.test(text)) return []
-  const sent = text
-    .split(/^\s*---\s*$/m)
-    .map((p) => p.trim())
-    .filter(Boolean)
-  if (sent.length > 1) return sent
-  if (/```|^\s*([-*+]|\d+\.)\s|^\s*#|^\s*\|/m.test(text)) return [text]
-  const parts = text
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-  return parts.length > 1 && parts.length <= 4 ? parts : [text]
-}
+/** A dork's text as the messages it sends (@dorks/shared toBubbles, which the cloud brain and its evals split by too). */
+export const splitMessage = toBubbles
 
 /** A table or code block a dork sends: its own row under the bubble, never inside it, in the frame markdown gives it, scrolling sideways when it is wide. */
 const DORK_ATTACHMENT = 'w-fit max-w-full min-w-0 overflow-x-auto text-foreground [&_.cn-markdown>*]:my-0'
@@ -1094,6 +1083,7 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
       </ThreadNote>
     )
   if (block.kind === 'tool' && isPreviewShow(block.name) && block.status === 'ok') return <PreviewCard key={`${block.id}:preview`} input={block.input} />
+  if (block.kind === 'tool' && block.name === ARTIFACT_TOOL) return <ArtifactCard key={block.id} block={block} />
   // A worker refused for want of Boat or GitHub: the card that connects it (docs/onboarding.md).
   const need = block.kind === 'tool' ? setupCardNeed(block) : undefined
   if (need) return <SetupCard key={block.id} need={need} />

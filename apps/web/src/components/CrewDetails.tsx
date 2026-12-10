@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDork, useDorks, useDorksClient, usePullRequest } from '@dorks/client/react'
-import { ArchiveIcon, ArrowLeftIcon, CircleUserIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon } from 'lucide-react'
+import { ArchiveIcon, ArrowLeftIcon, CircleUserIcon, FileTextIcon, LayersIcon, Maximize2Icon, PanelLeftIcon, PlusIcon, SearchIcon, SquareIcon, UsersIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList } from '@dorks/ui/tabs'
 import { toast } from 'sonner'
 import { Artifacts } from './chat-details/Artifacts'
+import { ArtifactView } from './ArtifactCard'
 import { NewTab } from './chat-details/NewTab'
 import type { IndexPr } from './chat-details/prStack'
 import type { Artifact } from './chat-details/types'
@@ -28,8 +29,8 @@ import { SESSION_GROUPS, SessionGroupSection, sessionGroup, type SessionGroup } 
 
 type Worker = NonNullable<ReturnType<typeof useDorks>>[number]
 type CrewPanel = 'details' | 'sessions' | 'artifacts'
-/** An open tab: a panel, a worker's session (its own chat), a worker's pull request (by url) or a New tab, as in Chat details. */
-type CrewTabKey = CrewPanel | `pr:${string}` | `new:${string}` | `session:${string}`
+/** An open tab: a panel, a worker's session (its own chat), a worker's pull request (by url), one of the dork's artifacts or a New tab, as in Chat details. */
+type CrewTabKey = CrewPanel | `pr:${string}` | `new:${string}` | `session:${string}` | `artifact:${string}`
 
 /** The Workers tab: the list a worker's own bar goes back to. */
 export const WORKERS_TAB: CrewPanel = 'sessions'
@@ -51,12 +52,18 @@ const repoOf = (url: string) => /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(url)?
  * A worker the dork's thread asked to open (a crew line in its chat), by dork, until its details take it: they may not be on screen
  * yet when it is asked. `requestWorker` is the way in.
  */
-const askedWorker = new Map<string, string>()
+const askedWorker = new Map<string, CrewTabKey>()
 const workerRequests = new Set<() => void>()
 
 /** Opens a worker of a dork in the dork's details as its own tab (docs/crew.md): now if they are showing, else when they next open. */
 export function requestWorker(dorkId: string, workerId: string) {
-  askedWorker.set(dorkId, workerId)
+  askedWorker.set(dorkId, `session:${workerId}`)
+  for (const notify of workerRequests) notify()
+}
+
+/** Opens one of a dork's artifacts (a document its brain wrote, its card in the thread) in the dork's details, as requestWorker does. */
+export function requestArtifact(dorkId: string, artifactId: string) {
+  askedWorker.set(dorkId, `artifact:${artifactId}`)
   for (const notify of workerRequests) notify()
 }
 
@@ -87,17 +94,17 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   const { open: openTab } = tabs
   useEffect(() => {
     const take = () => {
-      const id = askedWorker.get(dork.id)
-      if (!id) return
+      const key = askedWorker.get(dork.id)
+      if (!key) return
       askedWorker.delete(dork.id)
-      openTab(`session:${id}`)
+      openTab(key)
     }
     take()
     workerRequests.add(take)
     return () => void workerRequests.delete(take)
   }, [dork.id, openTab])
   const [preview, setPreview] = useState<string>()
-  const { artifacts, previews } = crewArtifacts(dork, workers, actions.imageUrl)
+  const { artifacts, previews } = crewArtifacts(dork, workers, actions.imageUrl, (id) => openTab(`artifact:${id}`))
 
   const label = (key: CrewTabKey): { icon: ReactNode; text: ReactNode; title: string } => {
     if (key.startsWith('new:')) return { icon: <SearchIcon />, text: 'New tab', title: 'New tab' }
@@ -110,6 +117,10 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
         text: <span className="max-w-32 truncate">{title}</span>,
         title,
       }
+    }
+    if (key.startsWith('artifact:')) {
+      const title = dork.artifacts?.find((a) => a.id === key.slice(9))?.title ?? 'Document'
+      return { icon: <FileTextIcon />, text: <span className="max-w-32 truncate">{title}</span>, title }
     }
     if (key.startsWith('pr:')) {
       const url = key.slice(3)
@@ -136,6 +147,12 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   const panel = (key: CrewTabKey) => {
     // The bar's own X goes back to the Workers list (its tab stays open); only the tab's own X closes the tab.
     if (key.startsWith('session:')) return <WorkerPanel id={key.slice(8)} onBack={() => openTab(WORKERS_TAB)} onClose={() => tabs.close(key)} />
+    if (key.startsWith('artifact:'))
+      return (
+        <div className="min-h-0 flex-1 overflow-y-auto px-(--details-text) py-5">
+          <ArtifactView dorkId={dork.id} artifactId={key.slice(9)} />
+        </div>
+      )
     if (key === 'details') return <DorkProfile dork={dork} sessions={workers} onOpenSession={setOpen} onAsk={onAsk} />
     if (key.startsWith('new:'))
       return (
@@ -406,9 +423,11 @@ function BarAction({ label, onClick, children }: { label: string; onClick: () =>
 }
 
 /** Everything the crew produced: the dork's and each worker's screenshots and running previews, named by the session they came from. */
-function crewArtifacts(dork: DorkView, workers: Worker[], imageUrl: (id: string, width?: number) => string): { artifacts: Artifact[]; previews: PreviewServer[] } {
+function crewArtifacts(dork: DorkView, workers: Worker[], imageUrl: (id: string, width?: number) => string, openArtifact: (id: string) => void): { artifacts: Artifact[]; previews: PreviewServer[] } {
   const sessions = [dork, ...workers]
-  const artifacts: Artifact[] = sessions.flatMap((s) =>
+  // The documents and tables the dork's brain wrote come first: they are its own work, not a worker's.
+  const docs: Artifact[] = (dork.artifacts ?? []).map((a) => ({ id: a.id, name: a.title, type: a.kind === 'table' ? 'Table' : 'Document', onOpen: () => openArtifact(a.id) }))
+  const shots: Artifact[] = sessions.flatMap((s) =>
     (s.images ?? []).map((i, n) => ({
       id: i.id,
       // Comments are the session's own: only the dork's screenshots take them here (a worker's do on its own page).
@@ -422,7 +441,7 @@ function crewArtifacts(dork: DorkView, workers: Worker[], imageUrl: (id: string,
     })),
   )
   const previews: PreviewServer[] = sessions.flatMap((s) => (s.previews ?? []).map((p) => ({ name: `${s.title} · ${p.title ?? `Port ${p.port}`}`, url: p.url, port: p.port })))
-  return { artifacts, previews }
+  return { artifacts: [...docs, ...shots], previews }
 }
 
 /**

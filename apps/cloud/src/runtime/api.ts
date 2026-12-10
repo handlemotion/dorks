@@ -25,6 +25,7 @@ import { ChoiceError, claudeChoice, type AgentModelChoice } from "./sessionChoic
 import { EVENTS_READ_TIMEOUT_MS, listEvents } from "./events";
 import { addComment, changeComment, CommentError, deleteComment, listComments, replyComment } from "./comments";
 import { bridgeCall, FilesError, readWorkspaceFile, searchFiles, workingChanges, workspaceRoots, workspaceTree, writeWorkspaceFile } from "./files";
+import { getArtifact, listArtifacts } from "./brainArtifacts";
 import { claimImages, ImageError, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
 import { previewsOf, type Preview } from "./previews";
 import { primaryDorkId, roomForDork, setPrimaryDork } from "./primaryDork";
@@ -280,17 +281,18 @@ api.get("/dorks/:id", async (c) => {
   if (!row) return noSession();
   const env = renv(c);
   const top = row.mode === "nerd" && !row.parent_id;
-  const [subs, previews, images, queue, changes, primary] = await Promise.all([
+  const [subs, previews, images, queue, changes, primary, artifacts] = await Promise.all([
     sessionSubscriptions(env, row.id),
     previewsOf(env, [row.id]),
     sharedImages(env, row.org_id, row.id),
     queueOf(env, row.id),
     selfChanges(env, row.id),
     top ? primaryDorkId(env, row.org_id, c.get("userId")) : null,
+    listArtifacts(env, row.id),
   ]);
   // What the dork set up for itself (src/runtime/selfConfig.ts): its standing instructions and its latest changes, for its Details.
   const self = { ...(row.instructions ? { instructions: row.instructions } : {}), ...(changes.length ? { selfChanges: changes } : {}) };
-  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), ...self, ...(primary === row.id ? { primary: true } : {}), queue, commands: list(row.agent_commands) ?? [] });
+  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), ...self, ...(primary === row.id ? { primary: true } : {}), artifacts, queue, commands: list(row.agent_commands) ?? [] });
 });
 
 /** Makes a dork the caller's primary (home opens it; only it messages first). Only a live dork the caller started. */
@@ -304,6 +306,15 @@ api.post("/dorks/:id/primary", async (c) => {
   await setPrimaryDork(renv(c), row.org_id, c.get("userId"), row.id);
   await Promise.all([publishChange(renv(c), row.org_id, row.id), before && before !== row.id ? publishChange(renv(c), row.org_id, before) : null]);
   return c.json({});
+});
+
+/** A document or table the dork's brain saved (brainArtifacts.ts): its card and Details › Artifacts open it. */
+api.get("/dorks/:id/artifacts/:artifactId", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const artifact = await getArtifact(renv(c), row.id, c.req.param("artifactId"));
+  if (!artifact) return fail(404, "not_found", "No such artifact");
+  return c.json(artifact);
 });
 
 api.patch("/dorks/:id", async (c) => {

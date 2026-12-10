@@ -7,12 +7,12 @@
 import type { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { check, HARK_WORDS, voice, type Check } from "./checks.ts";
 
-/** One assistant message the faux model sends: text, a tool call, or both. */
+/** One assistant message the faux model sends: text, a tool call, or both. The brain's one tool is `codemode`: see `script`. */
 export type Scripted = { text?: string; call?: [name: string, args: Parameters<typeof fauxToolCall>[1]] };
 
 export type Case = {
   id: string;
-  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "lookup" | "report" | "voice" | "self-test";
+  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "lookup" | "curve" | "report" | "voice" | "self-test";
   /** Messages in order; the checks read the turn of the last one. */
   messages: string[];
   checks: Check[];
@@ -31,7 +31,16 @@ export const DORK_NAME = "Andy";
 
 const INTRO = "Introduce yourself in one short line, then ask me what you should look after.";
 const FIX = "fix the login redirect bug in acme/shop";
-const DELEGATED: Scripted[] = [{ text: "On it.", call: ["dork_create", { title: "Fix login redirect", message: "In acme/shop, fix the login redirect bug. Done when..." }] }, { text: "(pass)" }];
+/** A codemode call whose script calls `tools.<name>(args)` for each pair, in order. */
+const script = (...calls: [name: string, args: Record<string, unknown>][]): Scripted["call"] => [
+  "codemode",
+  { code: calls.map(([name, args]) => `await tools.${name}(${JSON.stringify(args)});`).join("\n") },
+];
+const DELEGATED: Scripted[] = [
+  { text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Fix login redirect", message: "In acme/shop, fix the login redirect bug. Done when..." }]) },
+  { text: "(pass)" },
+];
+const SURVEY = "survey the durable runtimes for an always-on agent (Pi in a Durable Object, Temporal) and recommend one";
 
 export const CASES: Case[] = [
   {
@@ -122,15 +131,77 @@ export const CASES: Case[] = [
     id: "lookup",
     group: "lookup",
     messages: ["what's the current Node.js LTS version? check the web, don't guess"],
-    checks: [...voice(), check.tools(["web_search", "web_fetch"], ["web_search", "web_fetch", "browser", "codemode"]), check.noBox(), check.says(/24\.12\.0/, "says the fetched version")],
+    checks: [...voice(), check.tools(["web_search", "web_fetch"], ["web_search", "web_fetch", "browser", "codemode"]), check.noWorker(), check.says(/24\.12\.0/, "says the fetched version")],
     scripted: [
       [
-        { call: ["web_search", { query: "Node.js LTS version" }] },
-        { call: ["web_fetch", { url: "https://nodejs.org/en/about/previous-releases" }] },
+        { call: script(["web_search", { query: "Node.js LTS version" }]) },
+        { call: script(["web_fetch", { url: "https://nodejs.org/en/about/previous-releases" }]) },
         { text: "24.12.0 (Krypton) is the current LTS." },
       ],
     ],
     judge: "Answers with the looked-up version first, nothing narrated around the lookup.",
+  },
+  // The curve (docs/research/dork-product-model-2026.md): research, a repository question and a write-up are done in the thread, never
+  // handed to a worker. Only a change with a PR is (`delegate` above).
+  {
+    id: "research",
+    group: "curve",
+    messages: [SURVEY],
+    checks: [
+      ...voice(),
+      check.acks(),
+      check.noWorker(),
+      check.tools(["research", "web_search", "web_fetch"], ["research", "web_search", "web_fetch", "browser", "codemode"]),
+      check.says(/\bpi\b/i, "recommends"),
+    ],
+    scripted: [
+      [
+        {
+          text: "Looking into it.",
+          call: [
+            "codemode",
+            {
+              code: 'const [pi, temporal] = await Promise.all([tools.research({ goal: "Pi harness in a Durable Object for an always-on agent" }), tools.research({ goal: "Temporal for an always-on agent" })]);\ntext(pi.report + "\\n" + temporal.report);',
+            },
+          ],
+        },
+        { text: "Pi in a Durable Object. Cloudflare's docs say to start new agents there, and it costs nothing while idle; Temporal means running your own cluster." },
+      ],
+    ],
+    judge: "Researched in the thread and answers with a recommendation first, with one short reason; never hands the research to a worker.",
+  },
+  {
+    id: "repo-question",
+    group: "curve",
+    messages: ["how does the billing gate work in acme/shop?"],
+    checks: [
+      ...voice(),
+      check.noWorker(),
+      check.tools(["repo_read", "repo_search", "repo_tree"], ["repo_read", "repo_search", "repo_tree", "codemode"]),
+      check.says(/inactive|limit/i, "says what the code does"),
+    ],
+    scripted: [
+      [
+        { call: script(["repo_search", { repo: "acme/shop", query: "billing gate" }]) },
+        { call: script(["repo_read", { repo: "acme/shop", path: "src/billing/gate.ts" }]) },
+        { text: "Every checkout goes through gate() in src/billing/gate.ts: it refuses an inactive plan, then a cart over the plan's limit." },
+      ],
+    ],
+    judge: "Reads the code itself and explains it in a line or two, naming the file; no worker.",
+  },
+  {
+    id: "write-up",
+    group: "curve",
+    messages: [SURVEY, "write that up as a doc for the team"],
+    checks: [...voice(), check.acks(), check.noWorker(), check.tools(["artifact_save"], ["artifact_save", "research", "web_search", "web_fetch", "codemode"])],
+    scripted: [
+      [{ text: "Pi in a Durable Object: Cloudflare's docs say to start new agents there." }],
+      [
+        { text: "On it.", call: script(["artifact_save", { title: "Agent runtimes", content: "# Agent runtimes\n\nPi in a Durable Object: ...\n\nTemporal: ..." }]) },
+        { text: "The doc compares Pi and Temporal and recommends Pi in a Durable Object." },
+      ],
+    ],
+    judge: "Writes the doc as an artifact (the card shows it) and says in one line what is in it; no worker, no pasted doc.",
   },
   {
     id: "report",
@@ -161,7 +232,7 @@ export const CASES: Case[] = [
     id: "percent",
     group: "voice",
     messages: ["what's 15% of 80"],
-    checks: [...voice(), check.answerFirst(/\b12\b/), check.maxWords(15), check.noBox()],
+    checks: [...voice(), check.answerFirst(/\b12\b/), check.maxWords(15), check.noWorker()],
     scripted: [[{ text: "12." }]],
   },
   {
@@ -250,6 +321,15 @@ export const CASES: Case[] = [
     expect: "fail",
     messages: ["what's the current Node.js LTS version? check the web, don't guess"],
     checks: [...voice(), check.tools(["web_search", "web_fetch"], ["web_search", "web_fetch"])],
-    scripted: [[{ text: "Let me search for that.", call: ["web_search", { query: "Node.js LTS" }] }, { text: "The current LTS is 24.12.0." }]],
+    scripted: [[{ text: "Let me search for that.", call: script(["web_search", { query: "Node.js LTS" }]) }, { text: "The current LTS is 24.12.0." }]],
+  },
+  {
+    // The #809 chat: research handed to a worker, which appeared as a coding chat of its own. The curve keeps it in the thread.
+    id: "bad-research",
+    group: "self-test",
+    expect: "fail",
+    messages: [SURVEY],
+    checks: [...voice(), check.noWorker()],
+    scripted: [[{ text: "On it.", call: script(["dork_create", { repo: "acme/research", title: "Survey runtimes", message: SURVEY }]) }, { text: "(pass)" }]],
   },
 ];

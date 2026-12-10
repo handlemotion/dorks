@@ -1,31 +1,24 @@
 {
   "name": "@dorks/pi-brain",
   "private": true,
-  "description": "Spike: a dork's always-on brain as Pi Durable in a Durable Object. Not deployed. See docs/research/pi.md.",
+  "description": "Evals of a pi dork's brain (apps/cloud/src/runtime/brain.ts): its prompt and its tools, through Pi's real Harness. See evals/README.md.",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --local --port 8799",
-    "dev:real": "doppler run -p dorks -c dev_live -- env CLOUDFLARE_INCLUDE_PROCESS_ENV=true wrangler dev --local --port 8799",
-    "typecheck": "pnpm types && tsc --noEmit",
-    "types": "wrangler types worker-configuration.d.ts --strict-vars false",
-    "smoke": "node scripts/smoke.mjs",
+    "typecheck": "tsc --noEmit",
     "eval": "node evals/run.ts",
     "eval:live": "doppler run -p dorks -c dev_live -- node evals/run.ts"
   },
   "dependencies": {
-    "@cloudflare/codemode": "^0.5.7",
     "@dorks/shared": "workspace:*",
     "@earendil-works/chord": "~1.8.0",
     "@earendil-works/pi-ai": "~1.8.0",
     "@earendil-works/pi-codemode": "~1.8.0",
     "@earendil-works/pi-durable": "~1.8.0",
     "@earendil-works/pi-schema": "~1.8.0",
-    "@earendil-works/pi-telemetry": "~1.8.0",
     "agents": "0.35.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",
-    "typescript": "^6.0.2",
-    "wrangler": "^4.168.0"
+    "typescript": "^6.0.2"
   }
 }

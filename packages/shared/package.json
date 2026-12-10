@@ -16,6 +16,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./claudeModels": "./src/claudeModels.ts",
+    "./bubbles": "./src/bubbles.ts",
     "./dorkVoice": "./src/dorkVoice.ts",
     "./s2": "./src/s2.ts",
     "./s2Reader": "./src/s2Reader.ts",
@@ -28,6 +29,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./bubbles": {
+        "types": "./dist/bubbles.d.ts",
+        "default": "./dist/bubbles.js"
       },
       "./dorkVoice": {
         "types": "./dist/dorkVoice.d.ts",

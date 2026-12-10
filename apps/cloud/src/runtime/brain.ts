@@ -2,6 +2,10 @@
  * A pi dork's brain (docs/research/pi.md): Pi Durable in a Durable Object, one per session, that is the session's bridge. A pi dork
  * has no box: its thinking runs here, so a message, a worker's report or a PR event never wakes a sandbox.
  *
+ * What it does in a turn is one tool, `codemode` (brainTools.ts): web lookups, read-only repository reads, invisible research subagents,
+ * artifacts and its workers are functions its scripts call. Scripts run in a CodemodeSandbox object of their own (codemodeSandbox.ts), so a
+ * script never blocks this one. A worker is only for a change to a repository that ends in a PR (docs/research/dork-product-model-2026.md).
+ *
  * It speaks the box bridge's protocol from inside the Worker. Commands (the owner's messages, notifies, reports) are read from the
  * session's s2 `commands` stream and acked there; the dork's replies go to its `events` stream as `assistant_message` and
  * `turn_complete`, so the thread renders them as it renders a box's turn; and the lifecycle hears `ready`, acks and
@@ -10,12 +14,15 @@
  *
  * Pi owns the run: transcript, steering, retries and crash recovery live in this object's SQLite, and an interrupted run resumes on
  * the object's alarm. `dork_create` starts a real worker through crew.ts, keyed by Pi's call id so a rerun starts none twice; the
- * worker's reports come back as notify commands like any coordinator's.
+ * worker's reports come back as notify commands like any coordinator's. An artifact's card is written to the transcript here, between
+ * what the dork said before it and its answer.
  *
  * Behind PI_BRAIN (engine.ts, api.ts). The brain runtime (Pi) is apart from the model provider: the model is the one the member the
  * dork runs for connected (modelCredentials.ts: their Anthropic, xAI or Gemini key, or OpenRouter), billed to them. A dork with none
  * holds what it is sent and answers with the connect card; once connected, the held messages run. PI_BRAIN_MODEL=scripted swaps the
- * model for a scripted one in tests (the credential is still asked for).
+ * model for a scripted one in tests (the credential is still asked for). BRAIN_WEB picks the web's sources: `live` (Workers AI and
+ * Browser Run) or `fake` (brainFixtures.ts);
+ * unset, live unless DEV is set, since `wrangler dev --local` cannot reach the AI binding.
  */
 import { DurableObject } from "cloudflare:workers";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -24,11 +31,14 @@ import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { createRegistry, Harness, type EntryRecord, type ToolRegistration } from "@earendil-works/pi-durable";
-import { obj, opt, str } from "@earendil-works/pi-schema";
+import { RemoteCodemodeSandbox } from "@earendil-works/pi-codemode/portable";
+import { createRegistry, Harness, type EntryRecord } from "@earendil-works/pi-durable";
+import { Browser, browserRun } from "agents/browser";
+import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
+import { ARTIFACT_TOOL, SILENT_REPLY, type ArtifactCard } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -36,34 +46,45 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import { applyFrames, type Frame } from "./bridge";
 import { crewOp } from "./crew";
 import type { RuntimeEnv } from "./env";
+import { githubReader } from "../github/gate.ts";
+import type { GithubAppEnv } from "../github/app.ts";
+import { saveArtifact } from "./brainArtifacts";
+import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
+import { brainExtensions, type CrewTool } from "./brainTools";
 import { getSession } from "./lifecycle";
 import { activeCredential, brainUser, connectCard } from "./modelCredentials";
 
-/** A reply that says nothing: SILENT_REPLY in packages/shared/src/automations.ts. */
-const SILENT = /^\s*(\(pass\)|NOTHING NEW)\s*$/;
+const SILENT = SILENT_REPLY;
 /** How long the command read waits for another command before it lets go. */
 const READ_IDLE_MS = 700;
-
-const DorkCreate = obj({ message: str(), title: str(), repo: opt(str()) });
 
 type Message = { role: string; content: unknown; toolName?: string };
 const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? content.flatMap((b) => (b?.type === "text" ? [String(b.text)] : [])).join("") : "");
 
 /**
- * The scripted model (PI_BRAIN_MODEL=scripted): delegates "fix/build/add" asks, passes on reports and thanks, takes about thirty
+ * The scripted model (PI_BRAIN_MODEL=scripted): delegates "fix/build/add" asks that name a repository, runs "write up" asks as research plus an artifact, passes on reports and thanks, takes about thirty
  * seconds to answer "slowly" (for Stop), echoes the rest.
  */
 function scripted(messages: readonly Message[]) {
   const last = messages.at(-1);
-  if (!last || last.role === "toolResult") return fauxAssistantMessage("(pass)");
+  if (!last) return fauxAssistantMessage("(pass)");
+  if (last.role === "toolResult") return fauxAssistantMessage(/saved/.test(textOf(last.content)) ? "Done, the write-up is in the card above." : "(pass)");
+  // A research subagent (brainTools.ts): it reports, as if it had looked.
+  if (JSON.stringify(messages.filter((m) => m.role === "system")).includes("You are a research subagent"))
+    return fauxAssistantMessage("Findings: the Pi harness is the default for new agents (developers.cloudflare.com/agents/harnesses).");
   const text = textOf(last.content);
   if (/source="crew"/.test(text)) return fauxAssistantMessage("Your worker finished: " + (text.match(/> (.+)/)?.[1] ?? "done") + ".");
   if (/<dorks-event/.test(text) || /^\s*(thanks|ok)\b/i.test(text)) return fauxAssistantMessage("(pass)");
   if (/\bslowly\b/i.test(text)) return fauxAssistantMessage("Counting slowly:" + " one two three".repeat(1800));
   const repo = text.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
-  if (/\b(fix|build|add|implement)\b/i.test(text))
-    return fauxAssistantMessage([fauxText("On it."), fauxToolCall("dork_create", { message: text, title: text.slice(0, 40), ...(repo ? { repo } : {}) })], { stopReason: "toolUse" });
+  const code = (script: string) => fauxAssistantMessage([fauxText("On it."), fauxToolCall("codemode", { code: script })], { stopReason: "toolUse" });
+  if (/\b(fix|build|add|implement)\b/i.test(text) && repo) return code(`await tools.dork_create(${JSON.stringify({ repo, title: text.slice(0, 40), message: text })})`);
+  // "write up ...": research, then an artifact, both through one script; the card shows before the answer.
+  if (/\bwrite (it |that )?up\b/i.test(text))
+    return code(
+      `const r = await tools.research({ goal: ${JSON.stringify(text)}, turns: 2 }); await tools.artifact_save({ title: "Write-up", content: "# Write-up\\n\\n" + (r.report || "Nothing found.") }); text("saved")`,
+    );
   return fauxAssistantMessage("Got it: " + text);
 }
 
@@ -87,12 +108,17 @@ export class DorkBrain extends DurableObject<Env> {
   private readonly scriptedModel = (this.rt.PI_BRAIN_MODEL ?? "") === "scripted";
   private readonly model = this.scriptedModel ? { provider: "scripted", id: "scripted-brain" } : this.modelFor("anthropic");
 
+  /** The web's sources: live bindings, or the fixed pages of brainFixtures.ts. */
+  private readonly liveWeb = this.rt.BRAIN_WEB ? this.rt.BRAIN_WEB === "live" : !this.rt.DEV;
+  /** One persistent Chromium on Browser Run for pages a fetch cannot read: live only. */
+  private readonly browser = this.liveWeb && this.rt.BROWSER && this.rt.LOADER ? new Browser({ provider: browserRun(this.rt.BROWSER) }) : undefined;
+
   private readonly harness = new PiHarness({
     harness: ({ storage, context, instrument }) => Harness.open(storage, instrument({ models: this.models(), registry: this.registry }), context),
-    defaults: { model: this.model, maxTurns: 6 },
+    defaults: { model: this.model, maxTurns: 8 },
     agentName: "dork-brain",
   });
-  readonly lifecycle = Lifecycle.install(this).use(this.harness);
+  readonly lifecycle = this.browser ? Lifecycle.install(this).use(this.browser).use(this.harness) : Lifecycle.install(this).use(this.harness);
 
   private writer: BridgeWriter | null = null;
   private chain: Promise<unknown> = Promise.resolve();
@@ -105,7 +131,8 @@ export class DorkBrain extends DurableObject<Env> {
     // What the owner sent before they connected a model (modelCredentials.ts): run, in order, once they do (resume).
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS held (cid TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)");
     this.faux.setResponses(Array.from({ length: 1000 }, () => (context) => scripted(context.messages as never)));
-    this.registry.install({ name: "dork", sections: [{ key: "preamble", tag: false, render: () => brainPrompt(this.meta("name")) }], tools: [this.dorkCreate()] });
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS cards (call TEXT PRIMARY KEY, bseq INTEGER NOT NULL)");
+    for (const extension of this.tools().extensions) this.registry.install(extension);
     // A run that an eviction or a crash cut short resumes on the alarm; its replies are written once it settles.
     ctx.waitUntil(this.settleLater());
   }
@@ -161,27 +188,80 @@ export class DorkBrain extends DurableObject<Env> {
     return true;
   }
 
-  /** dork_create: a real worker through crew.ts, once per Pi call (a rerun after a crash finds the one it started). */
-  private dorkCreate(): ToolRegistration<typeof DorkCreate> {
-    return {
-      name: "dork_create",
-      description: "Hand a task that needs code, a repository or a computer to a new worker. Returns at once; its report arrives later as a message.",
-      parameters: DorkCreate,
-      replay: "safe",
-      execute: async ({ message, title, repo }, api) => {
-        const known = this.ctx.storage.sql.exec<{ worker: string }>("SELECT worker FROM workers WHERE call = ?", api.callId).toArray()[0];
-        if (known) return { output: [{ type: "text", text: "worker " + known.worker + " started" }] };
-        const row = this.sessionId ? await getSession(this.rt, this.sessionId) : null;
-        if (!row) throw new Error("this dork no longer exists");
-        const r = (await crewOp(this.rt, row, { tool: "dork_create", args: { message, title, ...(repo ? { repo } : {}) } }).catch((e: unknown) => {
-          console.error("brain: dork_create refused", e instanceof Error ? e.message : e);
-          throw e;
-        })) as { dork?: { id?: string } };
-        const worker = r.dork?.id ?? "unknown";
-        this.ctx.storage.sql.exec("INSERT OR IGNORE INTO workers (call, worker) VALUES (?, ?)", api.callId, worker);
-        return { output: [{ type: "text", text: "worker " + worker + " started" }] };
+  /** The brain's one tool and the functions its scripts call (brainTools.ts), over this session's sources. */
+  private tools() {
+    const env = this.rt;
+    return brainExtensions({
+      preamble: () => brainPrompt(this.meta("name")),
+      web: this.liveWeb ? { binding: env.AI } : { fetch: fakeFetch, search: fakeSearch },
+      ...(this.browser ? { browser: browserTool({ browser: this.browser, loader: env.LOADER }) as never } : {}),
+      repo: async (repo, path) => {
+        if (!this.liveWeb && repo.toLowerCase() === "acme/shop") return fakeRepo(repo, path);
+        const s = await this.session();
+        return (await githubReader(env as GithubAppEnv, s.org_id, repo, "user"))(path);
       },
-    };
+      crew: (tool, args, key) => this.crew(tool, args, key),
+      saveArtifact: async (a, key) => {
+        const s = await this.session();
+        const card = await saveArtifact(env, s, a, key);
+        await this.showCard(key, card);
+        return { id: card.id };
+      },
+      onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),
+      // A script runs in this session's CodemodeSandbox object (codemodeSandbox.ts), so it never blocks this one.
+      sandbox: new RemoteCodemodeSandbox({ remote: () => env.CODEMODE_SANDBOX.get(env.CODEMODE_SANDBOX.idFromName(this.sessionId ?? "brain")) as never }),
+    });
+  }
+
+  private async session() {
+    const row = this.sessionId ? await getSession(this.rt, this.sessionId) : null;
+    if (!row) throw new Error("this dork no longer exists");
+    return row;
+  }
+
+  /** A crew tool through crew.ts. dork_create runs once per call: a rerun after a crash finds the worker it started. */
+  private async crew(tool: CrewTool, args: Record<string, unknown>, key: string) {
+    if (tool === "dork_create") {
+      const known = this.ctx.storage.sql.exec<{ worker: string }>("SELECT worker FROM workers WHERE call = ?", key).toArray()[0];
+      if (known) return { worker: known.worker, started: true };
+    }
+    const row = await this.session();
+    const r = (await crewOp(this.rt, row, { tool, args }).catch((e: unknown) => {
+      console.error("brain: " + tool + " refused", e instanceof Error ? e.message : e);
+      throw e;
+    })) as { dork?: { id?: string } };
+    if (tool !== "dork_create") return r;
+    const worker = r.dork?.id ?? "unknown";
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO workers (call, worker) VALUES (?, ?)", key, worker);
+    return { worker, started: true };
+  }
+
+  /**
+   * An artifact's card in the thread, once per call: what the dork said before it is written first, so the card lands between the ack
+   * and the answer. The web draws it from the `dorks_artifact` call (ARTIFACT_TOOL). The record it goes in is noted before the append,
+   * so a replay after a crash finds it in the stream (the tail is past it) instead of writing it twice.
+   */
+  private showCard(key: string, card: ArtifactCard) {
+    return this.serial(async () => {
+      const noted = this.ctx.storage.sql.exec<{ bseq: number }>("SELECT bseq FROM cards WHERE call = ?", key).toArray()[0];
+      const s = await this.session();
+      if (noted && (await this.writerFor(s.org_id, s.id)).lastBseq >= noted.bseq) return;
+      await this.settle();
+      const w = await this.writerFor(s.org_id, s.id);
+      const bseq = w.lastBseq + 1;
+      this.ctx.storage.sql.exec("INSERT OR REPLACE INTO cards (call, bseq) VALUES (?, ?)", key, bseq);
+      const toolId = "artifact-" + card.id;
+      const input: ArtifactCard = { id: card.id, title: card.title, kind: card.kind, ...(card.summary ? { summary: card.summary } : {}) };
+      await w.append([
+        {
+          bseq,
+          body: JSON.stringify([
+            { type: "tool_use", toolId, name: ARTIFACT_TOOL, summary: card.title, input },
+            { type: "tool_result", toolId, ok: true, preview: card.title },
+          ]),
+        },
+      ]);
+    });
   }
 
   /** One thing at a time: reads, acks and writes stay in order. */

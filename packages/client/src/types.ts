@@ -1,5 +1,6 @@
 import type {
   AgentCommand,
+  ArtifactCard,
   PlanId,
   AgentModelChoice,
   BuildRepo,
@@ -21,6 +22,7 @@ import type {
   VaultScope,
 } from "@dorks/shared";
 
+export type { ArtifactCard, BrainArtifact } from "@dorks/shared";
 export type { OpenedFile, WorkingChange, WorkingChanges, WorkspaceFile, WorkspaceGitStatus, WorkspaceRoot, WorkspaceTree } from "@dorks/shared";
 export type { MergeMethod, MergeableState, PullRequestSection, PullRequestView, PullRequestFile, PullRequestComment, PullRequestChecks, PullRequestCheck, PullRequestPerson } from "@dorks/shared";
 export type {
@@ -105,6 +107,8 @@ export interface Dork {
   previews?: { port: number; url: string; title?: string }[];
   /** Screenshots the agent shared (its `screenshot_share` tool), oldest first; load one with `client.imageUrl(id)`. */
   images?: { id: string; caption?: string; width?: number; height?: number; createdAt: number }[];
+  /** Documents and tables a pi dork's brain saved (its `artifact_save`), newest first; read one with `client.readArtifact`. Cloud only. */
+  artifacts?: (ArtifactCard & { createdAt: number })[];
   prUrl?: string;
   /** The PR's state as the server's poller last saw it; absent before its first look and on older servers. */
   prState?: "open" | "merged" | "closed";
