@@ -1214,6 +1214,9 @@ const OWN_BUBBLE = {
   messages: 'rounded-[12px]! px-3.5! bg-sent-bubble! text-sent-bubble-foreground!',
   transcript: 'rounded-[10px]! px-3! bg-user-bubble! text-user-bubble-foreground!',
 }
+/** Your bubbles' fill in a dork's own thread: its colour. A worker's thread (no ball) and the transcript keep the theme's. */
+const ownTint = (look: keyof typeof OWN_ROW, avatar?: ThreadAvatarOf): CSSProperties | undefined =>
+  look === 'messages' && avatar && !avatar.worker ? ({ '--sent-bubble': sentBubble(avatar.seed) } as CSSProperties) : undefined
 const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'messages' : 'transcript')
 
 /**
@@ -1224,9 +1227,7 @@ const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'mess
 const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string; run?: boolean }) {
   const { team, identityKnown, isSelf } = useTeamView()
   const look = useOwnLook()
-  const avatar = useContext(ThreadAvatarContext)
-  // A dork's own thread wears its colour; a worker's (no ball) and the transcript keep the theme's fill.
-  const tint = look === 'messages' && avatar && !avatar.worker ? ({ '--sent-bubble': sentBubble(avatar.seed) } as CSSProperties) : undefined
+  const tint = ownTint(look, useContext(ThreadAvatarContext))
   const { reply: quoted, body } = parseReply(block.text)
   const text = body.replace(IMAGE, '').trim()
   const own = transcriptImages([block], NO_REFS)

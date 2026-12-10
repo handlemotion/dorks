@@ -750,10 +750,12 @@ const messageBlocks: Block[] = [
 /** The demo's tool calls carry no times of their own: space them a few minutes apart, oldest first, so Progress shows its "ago" column. */
 const initialBlocks: Block[] = demoBlocks.map((b, i) => (b.kind === 'tool' && b.at === undefined ? { ...b, at: Date.now() - (demoBlocks.length - i) * 3 * 60_000 } : b))
 
+/** `dork=<id>`: whose face (and colour) the thread wears; Dewey by default. */
+const faceOf = (dork?: string) => dork ?? 'dewey'
+
 export function Demo() {
   const { look, worker: asWorker, dork } = useSearch({ from: '/dev/chat' })
-  // `dork=<id>`: whose face (and colour) the thread wears; Dewey by default.
-  const seed = dork ?? 'dewey'
+  const seed = faceOf(dork)
   // `look=messages`: a dork's thread (Dewey): its name in the centred header, no title and no index ticks. `worker=1` (or neither): a
   // worker's page, a coding session with its own title, the index ticks and its details.
   // The same rule as the app's (lib/screenKind.ts): Dewey is a nerd with no parent, the worker page a coding session.
