@@ -63,7 +63,11 @@ export default defineConfig(({ mode }) => ({
                   held.delete(ticket)
                   return res.end()
                 }
+                // Once: a ticket made ready before its 20 s ran out is released again by the timer.
+                let sent = false
                 const release = () => {
+                  if (sent) return
+                  sent = true
                   res.setHeader('content-type', 'image/gif')
                   res.end(pixel)
                 }

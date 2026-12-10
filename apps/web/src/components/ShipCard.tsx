@@ -13,7 +13,7 @@ import { workedFor } from '../lib/duration'
  * their outline sits just outside the column, what is inside lines up with the thread's text, and the sides are inset as much as the
  * top (10px inside the 1px border). Outside the transcript they keep the column and a 14px inset.
  */
-export const CARD_BLEED = '-mx-[var(--card-bleed,0px)] w-[calc(100%+2*var(--card-bleed,0px))] px-[calc(var(--card-bleed,15px)-1px)]'
+export const CARD_BLEED = '-mx-[var(--card-bleed,0px)] w-[calc(100%+2*var(--card-bleed,0px))] max-w-[calc(100%+2*var(--card-bleed,0px))] px-[calc(var(--card-bleed,15px)-1px)]'
 
 type ShipBlock = Extract<Block, { kind: 'ship' }>
 
