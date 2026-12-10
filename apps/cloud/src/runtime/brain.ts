@@ -265,7 +265,8 @@ export class DorkBrain extends DurableObject<Env> {
       await this.harness.abort().catch((e) => console.error("brain: abort", e instanceof Error ? e.message : e));
     }
     await w.ack(cmd);
-    if (stop) this.ctx.waitUntil(this.serial(() => this.settle()));
+    // Settled here, inside the read (serial), so a message read right after the Stop starts its own turn, never this stopped one.
+    if (stop) await this.settle();
     if (frame.t === "fetch_configure") await applyFrames(this.rt, s, [{ t: "ready" }]);
   }
 

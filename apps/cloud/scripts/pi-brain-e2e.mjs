@@ -241,10 +241,22 @@ async function main() {
   await until("fresh turn", async () => (await said(id)).includes("Got it: and now?") && (await ends(id)).length === turnsBeforeStop + 2 && row(id).state === "idle");
   const freshEnd = (await ends(id)).at(-1);
   assert.equal(freshEnd.outcome, "done");
+  // A message sent right behind the Stop gets its own turn: the stopped one ends stopped, the message's ends done with its reply.
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "count slowly again" } }), "slow again");
+  await until("slow turn running again", async () => row(id).state === "working", 10_000);
+  await sleep(1500);
+  await ok(call("POST", api("/dorks/" + id + "/interrupt"), { token: alice.token }), "stop again");
+  await ok(call("POST", api("/dorks/" + id + "/messages"), { token: alice.token, body: { text: "right after" } }), "right after stop");
+  await until("message after stop answered", async () => (await said(id)).includes("Got it: right after") && (await ends(id)).length === turnsBeforeStop + 4 && row(id).state === "idle", 25_000);
+  const [stopped2, after2] = (await ends(id)).slice(-2);
+  assert.equal(stopped2.outcome, "stopped");
+  assert.equal(after2.outcome, "done");
+  assert.ok(after2.finalMessageId, "the turn after the Stop names its reply");
   check("Stop aborts a running turn: it ends stopped with no reply, and the next message gets a fresh turn", {
     stopMs,
     stopped: { outcome: stoppedEnd.outcome, finalMessageId: stoppedEnd.finalMessageId ?? null },
     next: { said: (await said(id)).slice(saidBeforeStop), outcome: freshEnd.outcome },
+    rightAfter: { stopped: stopped2.outcome, next: after2.outcome },
   });
 
   // --- sleep and wake: the sleep timer pauses it (no box to stop), the next message wakes the brain
