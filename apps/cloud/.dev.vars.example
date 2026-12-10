@@ -58,3 +58,7 @@ GITHUB_APP_CLIENT_SECRET=
 # PRODLIKE_SENTRY_PROJECT=dorks-boxes
 # PRODLIKE_SENTRY_DSN=
 # PRODLIKE_SENTRY_API=https://us.sentry.io
+
+# Errors the Worker reports itself (src/runtime/sentryReport.ts: a pi dork's Pi reports, brain.ts onReport). Unset: logged only.
+# SENTRY_DSN=
+# SENTRY_ENVIRONMENT=development

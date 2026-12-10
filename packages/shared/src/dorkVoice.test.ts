@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells } from "./dorkVoice.ts";
+import { DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, voiceReason } from "./dorkVoice.ts";
+
+describe("voiceReason: the Stop checks every runtime runs", () => {
+  it("lets a short plain reply and (pass) stand", () => {
+    expect(voiceReason("Login redirect is fixed in PR #42, CI is green. Want me to merge it?")).toBeNull();
+    expect(voiceReason("(pass)")).toBeNull();
+  });
+  it("joins the budget and the tells", () => {
+    const r = voiceReason("Great question! " + "word ".repeat(80) + "That's the win.");
+    expect(r).toMatch(/too long for the user/);
+    expect(r).toMatch(/reads as AI-written/);
+  });
+});
 
 describe("dorkNameOf", () => {
   it("trims, flattens whitespace and caps the length", () => {

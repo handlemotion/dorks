@@ -206,6 +206,22 @@ from Pi. Check Anthropic's own terms before relying on this.
    first request, and Pi reopens its storage within the same request, so a turn after a sleep answers as fast as a warm one. The
    alarm restarts a crashed run as it did locally. Duration billing for an idle day was not read from Cloudflare's analytics.
 
+## What the cloud brain uses from Pi
+
+The cloud brain (`apps/cloud/src/runtime/brain.ts`) on `@earendil-works/pi-durable` 1.8.0, as of 2026-12-10:
+
+- **Durable runs**: resume after an eviction, `steer` for a message mid-run, `followUp` and `onAbort: "keep"` for a worker's report, `abort` for Stop,
+  a model per member, one `codemode` tool, research subagents as task-owned conversations.
+- **`onYield` (the voice check)**: `brainVoice.ts` runs the box Stop hook's check (`@dorks/shared` `voiceReason`: the texting budget and the AI
+  tells) on each final answer of the root conversation. A failing answer goes back once as a user message in the same run
+  (`{ kind: "continue" }`, which Pi appends in the same commit as the answer and takes only when no message is queued behind it); the brain never
+  writes an answer that was sent back, so the user reads only the rewrite. A continuation starts Pi's turn count over, so the hook bounds itself:
+  it never sends back a rewrite.
+- **`onReport`**: Pi's own failures (a task crashes ended, a hook or tool that threw, a storage reset) go to Sentry through `sentryReport.ts`, a
+  minimal envelope sender (no SDK), when the Worker has `SENTRY_DSN`.
+- **`usage()`**: at each turn's end the brain reads Pi's session total (every conversation, subagents included), keeps the turn's share in its
+  `turn_usage` table and logs it (`brain: turn usage`).
+
 ## Sources
 
 - Pi README and extension docs: `@earendil-works/pi-coding-agent` 0.83 on unpkg; [flaviocopes.com/pi](https://flaviocopes.com/pi/)

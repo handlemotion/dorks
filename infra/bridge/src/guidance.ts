@@ -1,6 +1,9 @@
 import { existsSync } from "node:fs";
-import { DORK_BUDGET, DORK_IMAGES, DORK_TEXTING, dorkIdentity, dorkTells, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
+import { DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
+
+// The Stop checks of a texting dork's reply live in @dorks/shared dorkVoice.ts, shared with the Pi brain (apps/cloud brainVoice.ts).
+export { BREVITY, brevityReason, tellReason } from "@dorks/shared";
 
 /**
  * Standing instructions for every agent worker (`standingGuidance`). The chat shows
@@ -70,12 +73,6 @@ export const SKILLS_GUIDANCE = [
 ].join(" ");
 
 /**
- * The nerd's budget (COORDINATOR_GUIDANCE), after hark.com, the owner's reference: one bubble of 3 to 6 short lines (about 25 to 60 words),
- * a second only when needed, three at most. Prose words in all, bubbles (split by a `---` line), list or table rows, words per row.
- */
-export const BREVITY = { proseWords: DORK_BUDGET.words, bubbles: DORK_BUDGET.bubbles, items: 5, itemWords: 20 } as const;
-
-/**
  * A coordinator dork (docs/crew.md): it plans and delegates instead of writing code. Appended on top of the final-answer guidance. The
  * rules follow what works for orchestrator agents: self-contained tasks with clear boundaries, few workers scaled to the goal, and
  * waiting by ending the turn (reports wake it) instead of polling.
@@ -135,54 +132,6 @@ export const COORDINATOR_GUIDANCE = [
 /** A dork sets itself up from chat (docs/self-config.md): one line after COORDINATOR_GUIDANCE; the self_* tool descriptions say the rest. */
 export const SELF_CONFIG_GUIDANCE =
   "You set yourself up from chat: when the user asks you to rename yourself, change your face, colour, model or effort, keep standing instructions, add a skill or connect a service, do it yourself with the dorks self_ tools (self_update, self_skill, self_connection; machine setup with the machine_ tools), never by telling them to use /model, a command or a settings page.";
-
-const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
-
-/**
- * Null when a coordinator's message fits its budget, else what to tell it. Prose is every line that is not a list item, a table row or
- * inside a code block (a code block is allowed as the one element and not counted); bubbles are the parts a `---` line splits it into.
- * Silence, `(pass)`, always fits.
- */
-export function brevityReason(message: string): string | null {
-  const body = message.replace(/```[\s\S]*?(```|$)/g, "");
-  const lines = body
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const isItem = (l: string) => /^([-*+]|\d+[.)])\s/.test(l) || l.startsWith("|");
-  const items = lines.filter(isItem).filter((l) => !/^\|[\s|:-]+\|?$/.test(l));
-  const prose = words(lines.filter((l) => !isItem(l) && !/^-{3,}$/.test(l)).join(" "));
-  const bubbles = body.split(/^\s*---\s*$/m).filter((p) => p.trim()).length;
-  const longest = Math.max(0, ...items.map(words));
-  const over = [
-    prose > BREVITY.proseWords && `${prose} words (budget ${BREVITY.proseWords}, one message of 3 to 6 short lines)`,
-    bubbles > BREVITY.bubbles && `${bubbles} messages (budget ${BREVITY.bubbles}, one is the default)`,
-    items.length > BREVITY.items && `${items.length} list or table rows (budget ${BREVITY.items})`,
-    longest > BREVITY.itemWords && `a row of ${longest} words (budget ${BREVITY.itemWords}, one line)`,
-  ].filter(Boolean);
-  if (!over.length) return null;
-  return (
-    `Your message is too long for the user: ${over.join(", ")}. Only your rewrite is shown, so write it as your final message, much ` +
-    `shorter: one message of 3 to 6 short lines, about ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
-    "most one concrete offer or question at the end. Drop the recap, the status the user already has and the detail. If nothing in it is " +
-    "new to the user, reply with exactly (pass)."
-  );
-}
-
-/**
- * Null when a coordinator's message reads as its own, else what to tell it: the AI tells (@dorks/shared `dorkTells`, the humanizer's
- * strongest patterns) it shows, each with the words that show it. Deterministic and cheap, beside `brevityReason` in the Stop hook.
- */
-export function tellReason(message: string): string | null {
-  // Only the strong tells: a weak one (two three-item lists) can be an answer that needs both, and a rewrite could drop a detail.
-  const found = dorkTells(message, { weak: false });
-  if (!found.length) return null;
-  return (
-    `Your message reads as AI-written: ${found.map((f) => `${f.tell} ("${f.saw}")`).join("; ")}. Only your rewrite is shown, so write ` +
-    "it as your final message in plain words, with the same facts: say what is, not what it is not; no run-up and no closing line; a " +
-    "comma or a full stop for a dash; plain words for the sales ones. If nothing in it is new to the user, reply with exactly (pass)."
-  );
-}
 
 /** The vocabulary (docs/crew.md, "Vocabulary"): what the owner reads and what the agent says are the same word. */
 export const WORKER_NAMING = [

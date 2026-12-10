@@ -32,7 +32,8 @@ import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { RemoteCodemodeSandbox } from "@earendil-works/pi-codemode/portable";
-import { createRegistry, Harness, type EntryRecord } from "@earendil-works/pi-durable";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { createRegistry, Harness, type EntryRecord, type Report, type UsageState } from "@earendil-works/pi-durable";
 import { Browser, browserRun } from "agents/browser";
 import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
@@ -54,6 +55,8 @@ import { keepImage } from "./chatImages";
 import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
 import { brainExtensions, type CrewTool } from "./brainTools";
+import { SENT_BACK, sentBack, voiceExtension } from "./brainVoice";
+import { reportError } from "./sentryReport";
 import { getSession } from "./lifecycle";
 import { sessionMember } from "./agentAccounts";
 import { activeCredential, connectCard } from "./modelCredentials";
@@ -73,6 +76,8 @@ function scripted(messages: readonly Message[]) {
   const last = messages.at(-1);
   if (!last) return fauxAssistantMessage("(pass)");
   if (last.role === "toolResult") return fauxAssistantMessage(/saved/.test(textOf(last.content)) ? "Done, the write-up is in the card above." : "(pass)");
+  // The voice check (brainVoice.ts) sent the last answer back: the rewrite.
+  if (textOf(last.content).startsWith(SENT_BACK)) return fauxAssistantMessage("Pi dorks run on Pi now. Want the details?");
   // A research subagent (brainTools.ts): it reports, as if it had looked.
   if (JSON.stringify(messages.filter((m) => m.role === "system")).includes("You are a research subagent"))
     return fauxAssistantMessage("Findings: the Pi harness is the default for new agents (developers.cloudflare.com/agents/harnesses).");
@@ -80,6 +85,8 @@ function scripted(messages: readonly Message[]) {
   if (/source="crew"/.test(text)) return fauxAssistantMessage("Your worker finished: " + (text.match(/> (.+)/)?.[1] ?? "done") + ".");
   if (/<dorks-event/.test(text) || /^\s*(thanks|ok)\b/i.test(text)) return fauxAssistantMessage("(pass)");
   if (/\bslowly\b/i.test(text)) return fauxAssistantMessage("Counting slowly:" + " one two three".repeat(1800));
+  // A pitch full of AI tells, for the voice check to send back.
+  if (/\bpitch\b/i.test(text)) return fauxAssistantMessage("Great question! Pi dorks are not just fast, but seamless \u2014 a real game-changer. That's the win.");
   const repo = text.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
   const code = (script: string) => fauxAssistantMessage([fauxText("On it."), fauxToolCall("codemode", { code: script })], { stopReason: "toolUse" });
   if (/\b(fix|build|add|implement)\b/i.test(text) && repo) return code(`await tools.dork_create(${JSON.stringify({ repo, title: text.slice(0, 40), message: text })})`);
@@ -91,10 +98,11 @@ function scripted(messages: readonly Message[]) {
   return fauxAssistantMessage("Got it: " + text);
 }
 
-/** The finished assistant entries' text, in order, with the entry id each becomes the message id of. */
+/** The finished assistant entries' text, in order, with the entry id each becomes the message id of. An answer the voice check sent back is never shown. */
 function replies(entries: readonly EntryRecord[]) {
+  const back = sentBack(entries);
   return entries.flatMap((entry) => {
-    const m = entry.kind === "pi.assistant" ? entry.model?.[0] : undefined;
+    const m = entry.kind === "pi.assistant" && !back.has(String(entry.id)) ? entry.model?.[0] : undefined;
     if (!m || m.role !== "assistant" || m.stopReason === "aborted" || m.stopReason === "error") return [];
     const text = m.content
       .flatMap((b) => (b.type === "text" ? [b.text] : []))
@@ -102,6 +110,41 @@ function replies(entries: readonly EntryRecord[]) {
       .trim();
     return text ? [{ id: entry.id, text }] : [];
   });
+}
+
+/** Tokens and cost so far; `models`: each model's tokens, to name the models a turn used. */
+type UsageTotals = { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; models: Record<string, number> };
+
+/** Pi's usage ledger summed: tokens and cost over every model and tool, and each model's cost. */
+function usageTotals(state: UsageState): UsageTotals {
+  const t: UsageTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, models: {} };
+  for (const [bucket, entries] of [
+    ["model", state.models],
+    ["tool", state.tools],
+  ] as const)
+    for (const [key, u] of Object.entries(entries ?? {})) {
+      const usage = u as { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: { total?: number } };
+      t.input += usage.input ?? 0;
+      t.output += usage.output ?? 0;
+      t.cacheRead += usage.cacheRead ?? 0;
+      t.cacheWrite += usage.cacheWrite ?? 0;
+      t.cost += usage.cost?.total ?? 0;
+      if (bucket === "model") t.models[key] = (usage.input ?? 0) + (usage.output ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
+    }
+  return t;
+}
+
+/** What was spent between two totals (a missing `before`: everything so far), and the models that spent it. */
+function usageDelta(now: UsageTotals, before: UsageTotals | null) {
+  const b = before ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, models: {} };
+  return {
+    input: now.input - b.input,
+    output: now.output - b.output,
+    cacheRead: now.cacheRead - b.cacheRead,
+    cacheWrite: now.cacheWrite - b.cacheWrite,
+    cost: Math.round((now.cost - b.cost) * 1e6) / 1e6,
+    models: Object.keys(now.models).filter((m) => now.models[m] !== (b.models[m] ?? 0)),
+  };
 }
 
 export class DorkBrain extends DurableObject<Env> {
@@ -117,7 +160,7 @@ export class DorkBrain extends DurableObject<Env> {
   private readonly browser = this.liveWeb && this.rt.BROWSER && this.rt.LOADER ? new Browser({ provider: browserRun(this.rt.BROWSER) }) : undefined;
 
   private readonly harness = new PiHarness({
-    harness: ({ storage, context, instrument }) => Harness.open(storage, instrument({ models: this.models(), registry: this.registry }), context),
+    harness: ({ storage, context, instrument }) => Harness.open(storage, instrument({ models: this.models(), registry: this.registry, onReport: (r: Report) => this.report(r) }), context),
     defaults: { model: this.model, maxTurns: 8 },
     agentName: "dork-brain",
   });
@@ -135,7 +178,13 @@ export class DorkBrain extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS held (cid TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)");
     this.faux.setResponses(Array.from({ length: 1000 }, () => (context) => scripted(context.messages as never)));
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS cards (call TEXT PRIMARY KEY, bseq INTEGER NOT NULL)");
+    // What each turn spent (Pi's usage(), every conversation of the session, research subagents included): one row per turn.
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS turn_usage (ended INTEGER PRIMARY KEY, duration_ms INTEGER NOT NULL, outcome TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL NOT NULL, models TEXT NOT NULL)",
+    );
     for (const extension of this.tools().extensions) this.registry.install(extension);
+    // The box Stop hook's budget and AI-tell check, on each final answer (brainVoice.ts).
+    this.registry.install(voiceExtension({ onSentBack: (reason) => console.log("brain: reply sent back:", reason.split(":")[0]) }));
     // A run that an eviction or a crash cut short resumes on the alarm; its replies are written once it settles.
     ctx.waitUntil(this.settleLater());
   }
@@ -270,6 +319,59 @@ export class DorkBrain extends DurableObject<Env> {
         },
       ]);
     });
+  }
+
+  /**
+   * Pi's own failures (pi-durable `onReport`), which no run shows: a task crashes ended, a hook or tool that threw, a storage reset.
+   * To Sentry (sentryReport.ts), tagged with the session and what failed.
+   */
+  private report(r: Report) {
+    const { error, ...info } = r;
+    const tags = {
+      area: "pi-brain",
+      pi_report: r.kind,
+      session: this.sessionId ?? undefined,
+      extension: "extension" in r ? r.extension : undefined,
+      task_kind: "task" in r ? r.task?.kind : undefined,
+    };
+    const extra = JSON.parse(JSON.stringify(info, (_k, v: unknown) => (typeof v === "bigint" ? String(v) : v))) as Record<string, unknown>;
+    this.ctx.waitUntil(reportError(this.rt, error, { message: "pi: " + r.kind, tags, extra }));
+  }
+
+  /** What the turn that just ended spent: Pi's session total now, less the total at the last turn's end. Logged and kept in turn_usage. */
+  private async recordUsage(durationMs: number, outcome: string) {
+    try {
+      const now = usageTotals(await (await this.harness.pi()).usage(BACKGROUND_CONTEXT));
+      const before = JSON.parse(this.meta("usage") ?? "null") as UsageTotals | null;
+      const turn = usageDelta(now, before);
+      this.meta("usage", JSON.stringify(now));
+      this.ctx.storage.sql.exec(
+        "INSERT OR REPLACE INTO turn_usage (ended, duration_ms, outcome, input, output, cache_read, cache_write, cost, models) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        Date.now(),
+        durationMs,
+        outcome,
+        turn.input,
+        turn.output,
+        turn.cacheRead,
+        turn.cacheWrite,
+        turn.cost,
+        JSON.stringify(turn.models),
+      );
+      console.log("brain: turn usage " + JSON.stringify({ session: this.sessionId, durationMs, outcome, ...turn }));
+    } catch (e) {
+      console.error("brain: usage", e instanceof Error ? e.message : e);
+    }
+  }
+
+  /** The newest turns' usage, newest first (turn_usage). */
+  async turnUsage(limit = 20) {
+    return this.ctx.storage.sql
+      .exec<{ ended: number; duration_ms: number; outcome: string; input: number; output: number; cache_read: number; cache_write: number; cost: number; models: string }>(
+        "SELECT * FROM turn_usage ORDER BY ended DESC LIMIT ?",
+        Math.max(1, Math.min(200, limit)),
+      )
+      .toArray()
+      .map((r) => ({ ...r, models: JSON.parse(r.models) as string[] }));
   }
 
   /** One thing at a time: reads, acks and writes stay in order. */
@@ -450,6 +552,7 @@ export class DorkBrain extends DurableObject<Env> {
     const started = Number(this.meta("turnStartedAt"));
     this.meta("turnStartedAt", null);
     this.meta("stopped", null);
+    await this.recordUsage(Date.now() - started, stopped ? "stopped" : "done");
     const last = stopped ? undefined : fresh.at(-1);
     await w.append([
       { bseq: ++bseq, body: JSON.stringify([{ type: "turn_complete", durationMs: Date.now() - started, outcome: stopped ? "stopped" : "done", ...(last ? { finalMessageId: last.id } : {}) }]) },
