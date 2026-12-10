@@ -29,6 +29,7 @@ import { PhoneComposer } from '../phone/composer'
 import { usePending } from '../lib/pending'
 import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, subagents } from '../lib/progress'
+import { composerPlaceholder, screenChrome, type ScreenChrome } from '../lib/screenKind'
 
 export type DorkView = NonNullable<ReturnType<typeof useDork>>
 
@@ -311,32 +312,25 @@ function splitProblem<B extends { kind: string }>(all: B[], state: string | unde
   return { blocks: all.slice(0, -1), problem: last.text }
 }
 
-/** The end of the thread: a dork's typing dots in its message thread, else the status line. */
-function ThreadEnd({ messages, avatar, ...status }: ComponentProps<typeof AgentStatus> & { messages: boolean; avatar: ThreadAvatarOf }) {
-  return messages ? <DorkTyping {...status} avatar={avatar} /> : <AgentStatus {...status} />
+/** The end of the thread: a dork's typing dots, a worker's status line ("Claude is working", its step and clock). Never the other's. */
+export function ThreadEnd({ end, avatar, ...status }: ComponentProps<typeof AgentStatus> & { end: ScreenChrome['end']; avatar: ThreadAvatarOf }) {
+  return end === 'typing' ? <DorkTyping {...status} avatar={avatar} /> : <AgentStatus {...status} />
 }
 
-/** The composer's hint: steering while the agent works, else in a dork's thread a message to it by name. */
-const messagePlaceholder = (steer: string | undefined, look: ThreadLook, title: string) => steer ?? (look === 'messages' ? `Message ${title}` : undefined)
-
-type ThreadLook = 'messages' | 'transcript'
-/** A dork's own chat reads like a messages app (docs/modes.md, "Dorks"); a worker's, in its panel or on its page, is the full transcript. */
-/**
- * A dork (a nerd: it delegates) reads as a messages app; a session that does the work itself (a code session, a worker) keeps its
- * transcript, so the work done is in view (docs/modes.md, "Dorks").
- */
-const threadLook = (dork: DorkView, compact?: boolean): ThreadLook => (dork.mode === 'nerd' && !dork.parentId && !compact ? 'messages' : 'transcript')
+type ThreadLook = ScreenChrome['look']
 /** A transcript's text lines up with the composer's text (20px out, 1px border, 14px in); a dork's bubbles reach the composer's own edges, past the left rail that holds the dork's ball (`--thread-rail`; ChatBlock and the composer both leave it). */
 const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[35px]' }
-/** A session in a dork's narrow panel: the panel already sits in from the window, so its transcript runs close to the panel's edges. */
+/** A worker in a dork's narrow panel (or the phone): the panel already sits in from the window, so its transcript runs close to the panel's edges. */
 const COMPACT_GAP = 'gap-6 px-3'
+const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look === 'transcript' ? COMPACT_GAP : CONTENT_GAP[look])
 
 /**
  * The face in a dork's message thread's left rail: this dork's, as the sidebar draws it (a worker's, it has a parent, is the face
  * without the ball), and whether the typing dots follow the messages (they carry the face, so the last run does not).
  */
-function useThreadFace(dork: DorkView, messages: boolean, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
-  const worker = !!dork.parentId
+function useThreadFace(dork: DorkView, chrome: ScreenChrome, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
+  const worker = chrome.face === 'none'
+  const messages = chrome.end === 'typing'
   const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: faceSeedOf(dork), worker }), [dork.id, dork.faceSeed, worker])
   return { avatar, typing: messages && dorkTyping(dork.state, live, outcome) }
 }
@@ -415,6 +409,7 @@ export function SessionChat({
   /** Opens one of the dork's sessions (a worker) beside the chat, from a crew line in its thread. */
   onOpenSession?: (id: string) => void
   onSendSideChat?: (text: string) => Promise<void>
+  /** A worker drawn narrow (in a dork's panel, on the phone): close to the edges, no index. It never changes which kind of screen this is. */
   compact?: boolean
   /**
    * Opens Progress on these steps (none: just Progress). The thread's tool lines and the status line call it; without it (a worker in
@@ -428,8 +423,12 @@ export function SessionChat({
 }) {
   const dorkId = dork.id
   const phone = usePhoneThread()
-  const look = threadLook(dork, compact)
+  // A dork is a dork everywhere (its page, a narrow window, the phone); a worker is a worker everywhere (its page, a dork's panel).
+  const chrome = screenChrome(dork)
+  const look = chrome.look
   const messages = look === 'messages'
+  // A dork's header pill and composer float over its messages; the phone's are native, so there they keep their own room.
+  const floating = messages && !phone
   const { actions } = useDorksClient()
   const { view, canLoadMore, loadingMore, loadMore, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
@@ -440,7 +439,7 @@ export function SessionChat({
   const { run, pending } = usePending()
   const builds = useBuilds()
   const { live } = useConnection()
-  const { avatar, typing } = useThreadFace(dork, messages, live, view.lastOutcome)
+  const { avatar, typing } = useThreadFace(dork, chrome, live, view.lastOutcome)
   const agent = AGENT_NAMES[dork.provider]
   const agentMentions = useMentions(dork.provider, dorkId, dork.commands, chatsBuild(dork))
   // `/btw` is Dorks' own command, not the agent's, so the agent never lists it: the `/` menu offers it wherever side chats can be sent.
@@ -534,10 +533,10 @@ export function SessionChat({
             ref={viewport}
             preserveScrollOnPrepend={false}
             aria-label="Worker transcript"
-            className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${scrollPad(messages)} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
+            className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${scrollPad(floating)} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
             {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${compact ? COMPACT_GAP : CONTENT_GAP[look]} ${contentPad(messages)} [--card-bleed:11px]`} data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${contentPad(floating)} [--card-bleed:11px]`} data-testid="transcript">
               {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
               <LocalAccessProvider dorkId={dorkId} agent={agent}>
                 <ShownPreviews.Provider value={previews}>
@@ -561,8 +560,10 @@ export function SessionChat({
                 </ShownPreviews.Provider>
               </LocalAccessProvider>
               <ThreadEnd
-                messages={messages}
+                end={chrome.end}
                 avatar={avatar}
+                // A worker's line names its agent ("Claude is working"): it is not a dork.
+                name={agent}
                 state={dork.state}
                 live={live}
                 outcome={view.lastOutcome}
@@ -576,7 +577,7 @@ export function SessionChat({
               />
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <ChatToc blocks={shown} hidden={look !== 'transcript' || compact} />
+          <ChatToc blocks={shown} hidden={!chrome.toc || compact} />
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />
         </MessageScroller>
@@ -585,7 +586,7 @@ export function SessionChat({
         <PhoneComposer
           dorkId={dorkId}
           transcript={viewport}
-          placeholder={queueing.placeholder ?? MODE_HINTS[modeOf(dork)]}
+          placeholder={composerPlaceholder(chrome, dork.title, queueing.placeholder) ?? MODE_HINTS[modeOf(dork)]}
           disabled={!canReply}
           provider={dork.provider ?? 'claude'}
           picker={picker}
@@ -599,13 +600,13 @@ export function SessionChat({
       ) : (
         <ComposerSlot floating={messages}>
           <DraftComposer
-            bare={messages}
+            bare={chrome.composer === 'message'}
             tight={compact}
             repo={dork.repo}
             build={buildName(dork, builds)}
             local={dork.location === 'local'}
             mode={{ value: modeOf(dork) }}
-            placeholder={messagePlaceholder(queueing.placeholder, look, dork.title)}
+            placeholder={composerPlaceholder(chrome, dork.title, queueing.placeholder)}
             provider={dork.provider ?? 'claude'}
             pending={pending}
             disabled={dork.archived}

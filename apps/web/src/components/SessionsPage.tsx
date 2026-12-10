@@ -5,6 +5,7 @@ import type { Dork } from '@dorks/client'
 import { useDorks, useGithubRepos } from '@dorks/client/react'
 import { Button, buttonVariants } from '@dorks/ui/button'
 import { ago } from '../lib/time'
+import { isDork } from '../lib/screenKind'
 import { DORK_ICON_LABEL, dorkIconState } from './DorkIcon'
 import { DorkFace, WorkerFace } from './DorkFace'
 import { EmptyState } from './EmptyState'
@@ -125,9 +126,9 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
   )
 }
 
-/** A row's face, the one the sidebar and the dork's details show: a dork on its ball, a worker (a session with a coordinator) alone, without it. */
+/** A row's face, the one the sidebar and the dork's details show: a dork on its ball, a worker (a dork's, or a coding session of its own) alone, without it. */
 function RowFace({ dork, state }: { dork: Dork; state: ReturnType<typeof dorkIconState> }) {
-  return dork.parentId ? <WorkerFace id={dork.id} state={state} size={24} /> : <DorkFace seed={dork.id} state={state} size={24} />
+  return !isDork(dork) ? <WorkerFace id={dork.id} state={state} size={24} /> : <DorkFace seed={dork.id} state={state} size={24} />
 }
 
 function SessionRow({ dork }: { dork: Dork }) {

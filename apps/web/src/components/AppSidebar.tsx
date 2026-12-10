@@ -10,6 +10,7 @@ import { Button } from '@dorks/ui/button'
 import { useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
+import { isDork } from '../lib/screenKind'
 import { SidebarLayoutContext, useSidebarLayout, type SidebarLayoutApi } from '../lib/sidebarSections'
 import { AccountMenu } from './AccountMenu'
 import { PeopleMenuHost } from './ChatPeople'
@@ -58,7 +59,7 @@ export function AppSidebar() {
       state: d.state,
       attention: d.needsAttention,
       unread: d.unread,
-      icon: d.mode === 'nerd' ? d.icon : undefined,
+      icon: isDork(d) ? d.icon : undefined,
       faceSeed: d.faceSeed,
       mode: d.mode,
       parentId: d.parentId,

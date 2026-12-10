@@ -13,7 +13,7 @@ import { BuildDraftCard, BuildRunCard } from './BuildCards'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import { dorkIconState } from './DorkIcon'
-import { DorkFace, WorkerFace } from './DorkFace'
+import { WorkerFace } from './DorkFace'
 import { ThreadAvatar, ThreadAvatarContext, type ThreadAvatarOf } from './ThreadAvatar'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type ReplyHandlers } from './Reply'
@@ -1356,16 +1356,15 @@ function useDorkMeta(id: string) {
 }
 
 /**
- * Another dork over its message: its title (a link to its chat) and the repository it works in, when this client knows it. In a
- * transcript its mark leads the line; in a dork's thread the mark is in the rail beside the bubble (DorkRail) and the line is a small
- * caption on the bubble's own left edge.
+ * Another dork over its message: its title (a link to its chat) and the repository it works in, when this client knows it. In a dork's
+ * thread its face is in the rail beside the bubble (DorkRail) and the line is a small caption on the bubble's own left edge. A transcript
+ * is a worker's screen, which never wears a dork's ball (lib/screenKind.ts): there the line is its name alone.
  */
 function DorkSender({ dork }: { dork: { id: string; title: string } }) {
   const messages = useContext(MessagesLook)
-  const { repo, faceSeed } = useDorkMeta(dork.id)
+  const { repo } = useDorkMeta(dork.id)
   return (
     <span className={`inline-flex min-w-0 items-center gap-2 text-sm ${messages ? 'text-xs' : 'px-0.5'}`}>
-      {!messages && <DorkFace state="awake" seed={faceSeedOf({ id: dork.id, faceSeed })} size={24} />}
       <span className="inline-flex min-w-0 items-baseline gap-1">
         <Link to="/dorks" search={{ dork: dork.id }} className={'truncate font-medium text-foreground hover:underline'}>
           {dork.title}

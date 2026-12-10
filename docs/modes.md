@@ -100,4 +100,8 @@ so the work done stays in view.
   first, no narration or closing offers, `(pass)` when nothing needs saying, ask with one-click choices after preparing the work, and
   no promised follow-up without something that will wake it.
 
-A worker with a parent (one a nerd started), and every worker in a phone's compact view, keeps the full transcript.
+One rule decides which screen a thread gets, everywhere (its page, a narrow window, the phone, a dork's panel): `screenKind` in
+`apps/web/src/lib/screenKind.ts`. A top-level nerd is a **dork**: the pill header, bubbles, its face on the ball in the rail, typing
+dots, "Message <name>" and its crew as the details. Anything else is a **worker** (one a dork started, or a coding session of its own):
+the title row with the crumb to its dork, the coding transcript with its index ticks and status line, its PR, diff and checks as the
+details, its face alone (`fill="none"`, in the sidebar too) and a composer that steers. Neither screen borrows the other's chrome.
