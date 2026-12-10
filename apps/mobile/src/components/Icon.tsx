@@ -34,22 +34,12 @@ export function Icon({
   label?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  return (
-    <Glyph
-      size={size}
-      color={color}
-      fill={fill ? color : "none"}
-      strokeWidth={(ICON_STROKE * 24) / size}
-      style={style}
-      {...(label ? labelled(label) : hidden)}
-    />
-  );
+  return <Glyph size={size} color={color} fill={fill ? color : "none"} strokeWidth={(ICON_STROKE * 24) / size} style={style} {...(label ? labelled(label) : hidden)} />;
 }
 
 // The SVG is a DOM <svg> on web, where React Native's own accessibility props are unknown attributes: there it takes ARIA instead.
 const web = Platform.OS === "web";
-const labelled = (label: string) =>
-  (web ? { role: "img", "aria-label": label } : { accessible: true, accessibilityRole: "image", accessibilityLabel: label }) as object;
+const labelled = (label: string) => (web ? { role: "img", "aria-label": label } : { accessible: true, accessibilityRole: "image", accessibilityLabel: label }) as object;
 const hidden = (web ? { "aria-hidden": true } : { accessible: false, importantForAccessibility: "no-hide-descendants" }) as object;
 
 /** An icon inside a native (SwiftUI) label, such as a menu's trigger, centred in a `box`-point square. */

@@ -54,9 +54,7 @@ export default function Inbox() {
         contentContainerStyle={[s.body, { paddingTop: inset + 4, paddingBottom: bottom + 24 }]}
         scrollIndicatorInsets={{ top: inset - 8 }}
         initialNumToRender={12}
-        ListEmptyComponent={
-          dorks === undefined ? <DorkRowsSkeleton /> : <Text style={[s.empty, { color: c.muted }]}>Start your dork on the desktop.</Text>
-        }
+        ListEmptyComponent={dorks === undefined ? <DorkRowsSkeleton /> : <Text style={[s.empty, { color: c.muted }]}>Start your dork on the desktop.</Text>}
       />
       <FloatingBar
         left={<OrgSwitcher />}

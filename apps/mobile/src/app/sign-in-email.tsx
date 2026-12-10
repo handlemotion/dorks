@@ -25,10 +25,7 @@ export default function SignInEmail() {
     if (valid && !send.isPending) send.run(email.trim());
   };
   return (
-    <SignInPage
-      title="Enter your email"
-      footer={<Button size="lg" label="Continue" isPending={send.isPending} disabled={!valid} onPress={submit} />}
-    >
+    <SignInPage title="Enter your email" footer={<Button size="lg" label="Continue" isPending={send.isPending} disabled={!valid} onPress={submit} />}>
       <TextField
         label="Email"
         placeholder="you@example.com"
