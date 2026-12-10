@@ -5,7 +5,8 @@ type TurnEnd = Extract<AgentBlock, { kind: 'turn' }>
 export type WorkPart = { work: AgentBlock[]; answer: AgentBlock[] }
 
 export function waitsOnOwner(block: Block): boolean {
-  if (block.kind === 'local' || block.kind === 'input' || block.kind === 'merge' || block.kind === 'approval' || block.kind === 'vault' || block.kind === 'question' || block.kind === 'routine') return block.status === 'pending'
+  if (block.kind === 'local' || block.kind === 'input' || block.kind === 'merge' || block.kind === 'approval' || block.kind === 'vault' || block.kind === 'question' || block.kind === 'routine')
+    return block.status === 'pending'
   return block.kind === 'build' && block.approved === null && !block.withdrawn
 }
 

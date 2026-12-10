@@ -109,6 +109,15 @@ describe("secure inputs in the bridge", () => {
     expect(scrubbed.hookSpecificOutput.updatedToolOutput.stdout).toBe("[redacted]");
   });
 
+  it("fills a dorks tool's stored values (self_connection) on request, and refuses a name the user has not given", async () => {
+    const s = setup();
+    s.values.linear_key = "lin_api_123456";
+    const headers = { Authorization: `Bearer ${"{{"}secret:linear_key}}` };
+    expect(await s.inputs.fillRefs(headers)).toEqual({ Authorization: "Bearer lin_api_123456" });
+    expect(await s.inputs.fillRefs(undefined)).toBeUndefined();
+    await expect(s.inputs.fillRefs({ TOKEN: `${"{{"}secret:nope}}` })).rejects.toThrow(/has not given a value/);
+  });
+
   it("hides a login as a Basic auth header and a card number with or without its spaces", async () => {
     const s = setup();
     s.values.acme_username = "ops@acme.io";
