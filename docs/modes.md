@@ -74,8 +74,10 @@ so the work done stays in view.
   could spell one. The tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
   what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
   a card for each worker it handed work to. A day and time line sits above the first message and after a quiet half hour.
-- **No top bar**: a dork's chat has no header, like a messages app; its name is in the list and its details are one button away (top
-  right, while they are closed). A worker keeps its header with the crumb back to its dork.
+- **A slim top bar** (`DorkHeader.tsx`, 48px): the dork's face, name and what it is doing (needs you, workers working, working, ran
+  into a problem or idle) centred over the thread, the name truncating before the status. It is there with its details open or closed,
+  and it moves the window. The button that brings the details back is at its right end while they are closed. A worker keeps its
+  page header with the crumb back to its dork.
 - **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
   chooses (`Composer`'s `bare`).
@@ -83,9 +85,8 @@ so the work done stays in view.
   start of its report). The card opens that worker in the dork's details as a tab of its own, with its full coding transcript and
   composer, the same chat a code worker has (`CrewDetails.tsx`, `requestWorker`). A worker opened on its own page keeps its transcript.
 - **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split), on the sidebar's
-  grey with its contents as white cards: a status row on top
-  (the dork's face, name and what it is doing: needs you, workers working, working, ran into a problem or idle), and its tabs under
-  it: Details first (its workers, its routines, its model with the provider's logo and its usage, as cards whose rows all share one height;
+  grey with its contents as white cards: its tabs are the top row, with the panel's hide button at the right end:
+  Details first (its workers, its routines, its model with the provider's logo and its usage, as cards whose rows all share one height;
   `DorkProfile.tsx`), Artifacts, each PR a worker opens and each worker the owner opens, on the same grey with their messages and composer as white cards.
   The thread is the page's card on its own and the panel sits beside it on the window's grey, with no divider; a worker opened there runs
   close to the panel's edges (12px, its composer 10px).
