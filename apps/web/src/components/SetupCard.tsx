@@ -1,6 +1,10 @@
 import { CheckIcon } from 'lucide-react'
 import { setupNeedOf, type Block, type SetupNeed } from '@dorks/shared'
-import { useOptionalDorksClient, useSettings } from '@dorks/client/react'
+import { errorMessage, useDorksClient, useOptionalDorksClient, useSettings } from '@dorks/client/react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@dorks/ui/button'
+import { authorizeGithub, useCloudGithub } from '../lib/githubApp'
 import type { Settings } from '@dorks/client'
 import { SetupRows } from './SetupStatus'
 
@@ -32,12 +36,38 @@ export function SetupCard({ need }: { need: SetupNeed }) {
 }
 
 function LiveSetupCard({ need }: { need: SetupNeed }) {
-  return <SetupCardView need={need} settings={useSettings()} />
+  const github = useCloudGithub()
+  // The App can be installed while this member has not authorized their own account (engine.ts memberLogin): the worker is still
+  // refused, so the card asks for that, with Settings' own Authorize flow, instead of reading the installation as enough.
+  const authorize = need === 'github' && github?.connection?.configured && github.connection.memberAccount === null
+  return <SetupCardView need={need} settings={useSettings()} authorize={!!authorize} />
 }
 
-function SetupCardView({ need, settings }: { need: SetupNeed; settings?: Settings }) {
+function AuthorizeRow() {
+  const { actions } = useDorksClient()
+  const [pending, setPending] = useState(false)
+  return (
+    <p className="flex h-9 items-center justify-between gap-2 text-sm">
+      Your GitHub account
+      <Button
+        size="sm"
+        disabled={pending}
+        onClick={() => {
+          setPending(true)
+          authorizeGithub(actions)
+            .catch((e: unknown) => toast.error('Could not authorize GitHub', { description: errorMessage(e) }))
+            .finally(() => setPending(false))
+        }}
+      >
+        Authorize
+      </Button>
+    </p>
+  )
+}
+
+function SetupCardView({ need, settings, authorize = false }: { need: SetupNeed; settings?: Settings; authorize?: boolean }) {
   const copy = COPY[need]
-  const done = !!settings && copy.done(settings)
+  const done = !!settings && copy.done(settings) && !authorize
   return (
     <div
       role="group"
@@ -52,6 +82,8 @@ function SetupCardView({ need, settings }: { need: SetupNeed; settings?: Setting
           <CheckIcon aria-hidden className="size-3.5 text-brand" />
           Connected. Ask your dork to go ahead.
         </p>
+      ) : authorize ? (
+        <AuthorizeRow />
       ) : (
         settings && (
           <div className="mt-1.5">
