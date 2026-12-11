@@ -10,6 +10,7 @@ export * from "./errors.ts";
 export * from "./builds.ts";
 export * from "./buildDiff.ts";
 export * from "./pullRequest.ts";
+export * from "./mergeReadiness.ts";
 export * from "./mcp.ts";
 export * from "./properties.ts";
 export * from "./crew.ts";

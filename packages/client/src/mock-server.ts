@@ -421,9 +421,21 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const members = stackMembers(dorkId, pr.url);
     if (!members.length) return pr;
     const n = stacks.get(stackKey(dorkId, pr.url))!;
-    const prsOf = members.map(({ number, url, title, state, draft, headRef, baseRef }) => ({ number, url, title, state, draft, headRef, baseRef }));
+    // As the Worker reads it: every PR of the stack with whether it can merge and its checks, so the merge button knows the whole stack.
+    const prsOf = members.map(({ number, url, title, state, draft, headRef, baseRef, mergeable, mergeableState, checks }) => ({
+      number,
+      url,
+      title,
+      state,
+      draft,
+      headRef,
+      baseRef,
+      ...(state === "open" ? { mergeable, mergeableState, checks: { failed: checks.failed, pending: checks.pending, failing: checks.failing } } : {}),
+    }));
     return { ...pr, stack: { number: n, prs: [...prsOf, ...(foreign.get(n) ?? [])] } };
   };
+  /** PRs whose next merge loses a race: their base moved since the panel read them, so GitHub refuses and the bottom PR conflicts ("race" in the prompt). */
+  const racy = new Set<string>();
   /** The session's PR by `url` (a query param or body field), else its latest. */
   const prOf = (dorkId: string, url: unknown) => {
     const list = prs.get(dorkId) ?? [];
@@ -1003,18 +1015,15 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const requestId = `merge-${randomUUID().slice(0, 8)}`;
     const toolId = `tool-${requestId}`;
     const note = "Fixes the flaky login test. CI is green and I checked the login page against the dev server.";
-    append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__pr_merge_request", summary: "octocat/hello-world#1", input: { pr: "octocat/hello-world#1", note } });
-    append(dorkId, {
-      type: "merge_request",
-      requestId,
-      repo: "octocat/hello-world",
-      number: 1,
-      url: "https://github.com/octocat/hello-world/pull/1",
-      title: "Fix the flaky login test",
-      sha: "3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39",
-      note,
-    });
-    append(dorkId, { type: "tool_result", toolId, ok: true, preview: "Asked the user to merge octocat/hello-world#1." });
+    // The session's latest open PR when it has one, so the card reads its live state (a conflict holds Merge back); else a PR it does not follow.
+    const own = (prs.get(dorkId) ?? []).findLast((p) => p.state === "open");
+    const pr = own
+      ? { repo: own.repo, number: own.number, url: own.url, title: own.title, sha: own.headSha }
+      : { repo: "octocat/hello-world", number: 1, url: "https://github.com/octocat/hello-world/pull/1", title: "Fix the flaky login test", sha: "3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39" };
+    const label = `${pr.repo}#${pr.number}`;
+    append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__pr_merge_request", summary: label, input: { pr: label, note } });
+    append(dorkId, { type: "merge_request", requestId, ...pr, note });
+    append(dorkId, { type: "tool_result", toolId, ok: true, preview: `Asked the user to merge ${label}.` });
     mergeWaiting.set(requestId, dorkId);
   };
 
@@ -1392,6 +1401,24 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       if (!alive()) return;
       append(dorkId, { type: "assistant_message", messageId: msg, text: answer });
       if (routine) askRoutine(dorkId, prompt);
+      // "Resolve conflicts" and "Fix checks" from the PR panel: the worker does it, and the session's open PRs merge cleanly and pass again.
+      const resolves = /resolve the conflicts/i.test(prompt);
+      const fixes = /checks .*are failing/i.test(prompt);
+      if (resolves || fixes) {
+        for (const p of prs.get(dorkId) ?? []) {
+          if (p.state !== "open") continue;
+          if (resolves && p.mergeableState === "dirty") Object.assign(p, { mergeable: true, mergeableState: p.checks.failed ? "unstable" : "clean", headSha: "b".repeat(40) });
+          if (fixes && p.checks.failed)
+            Object.assign(p, {
+              mergeableState: p.mergeableState === "dirty" ? "dirty" : "clean",
+              headSha: "c".repeat(40),
+              checks: { ...p.checks, passed: p.checks.total, failed: 0, failing: [], runs: p.checks.runs.map((r) => ({ ...r, outcome: "pass" as const, summary: undefined })) },
+            });
+        }
+        syncPrs(dorkId);
+        broadcast({ t: "subscriptions", dorkId });
+        broadcast({ t: "dork", dorkId });
+      }
       if (/\bpr\b/i.test(prompt)) {
         // Every "pr" turn opens another one; "stack" stacks it on the previous PR in a GitHub stack (gh stack), "chain" only opens it on
         // the previous PR's branch by hand (no stack, as GitHub sees it).
@@ -1419,6 +1446,24 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         }
         // "conflict" opens it with merge conflicts against its base.
         if (/\bconflict/i.test(prompt)) Object.assign(pr, { mergeable: false, mergeableState: "dirty" });
+        // "failing" opens it with a failing check the repository does not require: GitHub would still merge it.
+        if (/\bfailing/i.test(prompt))
+          Object.assign(pr, {
+            mergeableState: pr.mergeableState === "dirty" ? "dirty" : "unstable",
+            checks: { ...pr.checks, passed: 2, failed: 1, failing: ["e2e"], runs: pr.checks.runs.map((r) => (r.name === "e2e" ? { ...r, outcome: "fail" as const, summary: "2 tests failed" } : r)) },
+          });
+        // "computing": GitHub has not computed its mergeability yet (as right after a push); a moment later it has.
+        if (/\bcomputing/i.test(prompt)) {
+          const settled = { mergeable: pr.mergeable, mergeableState: pr.mergeableState };
+          Object.assign(pr, { mergeable: null, mergeableState: "unknown" });
+          later(tick * 60, () => {
+            if (pr.state === "open") Object.assign(pr, settled);
+            syncPrs(dorkId);
+            broadcast({ t: "subscriptions", dorkId });
+          });
+        }
+        // "race": it reads as mergeable, and its merge fails with a conflict (the base moved in between).
+        if (/\brace\b/i.test(prompt)) racy.add(pr.url);
         prs.set(dorkId, [...list, pr]);
         append(dorkId, { type: "pr_opened", url: pr.url, number });
         d.prUrl = pr.url;
@@ -1968,6 +2013,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         const pr = prOf(d.id, body.url);
         if (!pr) return fail(res, "not_found", "This worker has no pull request yet.");
         if (pr.state !== "open") return fail(res, "conflict", "Pull Request is not mergeable");
+        if (!stackMembers(d.id, pr.url).length && racy.delete(pr.url)) {
+          Object.assign(pr, { mergeable: false, mergeableState: "dirty" });
+          syncPrs(d.id);
+          broadcast({ t: "subscriptions", dorkId: d.id });
+          broadcast({ t: "dork", dorkId: d.id });
+        }
         if (pr.mergeableState === "dirty") return fail(res, "conflict", "Pull Request is not mergeable");
         // A PR of a GitHub stack merges with every open PR below it, asynchronously (merge-async): queued now, merged a moment later.
         const members = stackMembers(d.id, pr.url);
@@ -1979,6 +2030,16 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         };
         if (members.length) {
           const taken = members.slice(0, members.indexOf(pr) + 1).filter((p) => p.state === "open");
+          // GitHub merges a stack bottom up and stops at the first PR it cannot merge.
+          const lost = taken.find((p) => racy.has(p.url));
+          if (lost) {
+            racy.delete(lost.url);
+            Object.assign(taken[0]!, { mergeable: false, mergeableState: "dirty" });
+            syncPrs(d.id);
+            broadcast({ t: "subscriptions", dorkId: d.id });
+            broadcast({ t: "dork", dorkId: d.id });
+          }
+          if (taken.some((p) => p.mergeableState === "dirty")) return fail(res, "conflict", "GitHub could not merge: Pull request cannot be merged because it has a merge conflict.");
           later(tick * 25, () => {
             mergeAll(taken);
             simulateShip(d.id, pr);

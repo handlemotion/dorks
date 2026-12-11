@@ -3,7 +3,18 @@
 // the installation's hourly budget) instead of the GitHub CLI's login. Only a PR the session follows (runtime_pr_subscriptions): the endpoint cannot be pointed at an arbitrary PR.
 // The panel's actions use the workspace owner's GitHub authorization in personal workspaces. A merge is recorded at
 // once (src/runtime/prState.ts), so the panel shows it merged without waiting for GitHub's webhook.
-import type { MergeableState, MergeMethod, PullRequestChecks, PullRequestComment, PullRequestFile, PullRequestPerson, PullRequestSection, PullRequestStack, PullRequestView } from "@dorks/shared";
+import type {
+  MergeableState,
+  MergeMethod,
+  PullRequestChecks,
+  PullRequestComment,
+  PullRequestFile,
+  PullRequestPerson,
+  PullRequestSection,
+  PullRequestStack,
+  PullRequestStackEntry,
+  PullRequestView,
+} from "@dorks/shared";
 import { GithubAppError, installationFor, mintInstallationToken, userCanPush, type GithubAppEnv } from "../github/app";
 import { githubReader, resetsIn, type GateRead, type Priority } from "../github/gate";
 import { memberGrant, ownGrant, personalOwner } from "../github/member";
@@ -246,10 +257,14 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     return sha ? Promise.all([softAll(`${base}/commits/${sha}/check-runs`, "checks", (p) => obj(p).check_runs), soft(`${base}/commits/${sha}/status?per_page=${PAGE}`, "checks")]) : [[], null];
   });
   // The GitHub stack it is in (gh stack), as GitHub lists it: every PR of it, with its state.
+  // Its other open PRs are read too (stackEntryFacts): merging this one merges every PR below it, so each has to be able to.
   const readStack = readPr.then((pr) =>
     (async () => {
       const at = stackOf(pr.stack);
-      return at ? stackView(repo, at.number, await soft(`${base}/stacks/${at.number}`)) : undefined;
+      const view = at ? stackView(repo, at.number, await soft(`${base}/stacks/${at.number}`)) : undefined;
+      if (!view) return undefined;
+      const prs = await Promise.all(view.prs.map((p, i) => (p.number === number || p.state !== "open" || i >= MAX_STACK_READS ? p : stackEntryFacts(env, orgId, repo, read, seen, p))));
+      return { ...view, prs };
     })(),
   );
   const [pr, repoInfo, files, issueComments, reviews, reviewComments, [runs, status], stack] = await Promise.all([
@@ -322,6 +337,43 @@ export async function getPullRequest(env: RuntimeEnv, orgId: string, sessionId: 
     ...(unavailable.size ? { unavailable: [...unavailable] } : {}),
     ...(seen.limitedUntil ? { limitedUntil: seen.limitedUntil } : {}),
     ...(stack ? { stack } : {}),
+  };
+}
+
+/** A stack longer than this has only its lowest PRs read for the merge button; the rest show without (none is held against the merge). */
+const MAX_STACK_READS = 12;
+
+/**
+ * One open PR of the shown PR's stack with what decides whether it can merge: GitHub's mergeability (null while it computes it) and
+ * its head's checks. A fresh read is recorded on the subscriptions that follow it, like the shown PR's (applyPrPatch, which wakes
+ * its agent on a conflict). A PR GitHub does not answer for is returned as listed, with nothing known.
+ */
+async function stackEntryFacts(env: RuntimeEnv, orgId: string, repo: string, read: Read, seen: { limitedUntil?: number }, p: PullRequestStackEntry): Promise<PullRequestStackEntry> {
+  const pr = obj(await read(`/repos/${repo}/pulls/${p.number}`).catch(() => null));
+  if (!pr.number) return p;
+  const sha = s(obj(pr.head).sha);
+  const [runs, status] = sha
+    ? await Promise.all([
+        getAll(read, `/repos/${repo}/commits/${sha}/check-runs`, (x) => obj(x).check_runs).catch(() => null),
+        read(`/repos/${repo}/commits/${sha}/status?per_page=${PAGE}`).catch(() => null),
+      ])
+    : [null, null];
+  const checks = runs && status ? checksOf(runs, arr(obj(status).statuses)) : undefined;
+  if (!seen.limitedUntil) {
+    const ci = checks && ciOf(checks);
+    await applyPrPatch(env, repo, p.number, { ...patchOfPr(pr as never, true), ...(ci ? { ci, ciHard: true } : {}) }, { orgId }).catch((e) =>
+      console.error("pr: could not record a stack PR's state", e instanceof Error ? e.message.slice(0, 200) : e),
+    );
+  }
+  const merged = pr.merged === true || Boolean(pr.merged_at);
+  const state = s(pr.mergeable_state) as MergeableState;
+  return {
+    ...p,
+    state: merged ? "merged" : pr.state === "closed" ? "closed" : "open",
+    draft: pr.draft === true,
+    mergeable: typeof pr.mergeable === "boolean" ? pr.mergeable : null,
+    mergeableState: MERGEABLE_STATES.has(state) ? state : "unknown",
+    ...(checks ? { checks: { failed: checks.failed, pending: checks.pending, failing: checks.failing } } : {}),
   };
 }
 

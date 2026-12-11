@@ -1,5 +1,5 @@
 import { useErrorToast } from '../lib/errorToast'
-import type { VerificationRun } from '@dorks/shared'
+import { fixRequest, mergeBlocker, mergeReadiness, type MergeBlocker, type MergeFacts, type MergeFix, type MergeReadiness, type VerificationRun } from '@dorks/shared'
 import { runState } from './VerificationCard'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -137,6 +137,13 @@ export function PullRequestPanel({
   const refresh = pullRequest?.refresh
   // A read that failed (GitHub's rate limit, an outage) is tried again on the same clock, so the error goes once GitHub answers.
   const failed = !view && !!pullRequest?.error
+  // Opening the tab over a read from earlier reads GitHub again: what the merge button says has to be true now, not when it was last open.
+  const cached = useRef(!!view)
+  useEffect(() => {
+    if (cached.current) refresh?.()
+    cached.current = false
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   useEffect(() => {
     if (!refresh || !(failed || view?.state === 'open')) return
     // Not from a hidden window: each refresh is several GitHub reads, and the live stream refreshes it when the PR changes anyway.
@@ -259,6 +266,7 @@ function PullRequestView({
     const t = window.setTimeout(() => setMerging(new Set()), STACK_MERGE_WAIT_MS)
     return () => window.clearTimeout(t)
   }, [merging])
+  const step = usePrStep({ view, data, stack: shown, onAsk, onStackMerge: (urls) => setMerging(new Set(urls)) })
   return (
     <div className="flex min-h-full flex-col text-sm">
       <div className="px-(--details-text) pt-5 pb-6">
@@ -275,27 +283,31 @@ function PullRequestView({
             GitHub's hourly API limit for the Dorks app is used up. Showing the last read until {new Date(view.limitedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
           </p>
         )}
-        {shown && <StackList stack={shown} onOpenPr={onOpenPr} />}
+        {shown && <StackList stack={shown} issues={stackIssues(view)} onOpenPr={onOpenPr} />}
       </div>
       <Tabs value={section} onValueChange={(v) => setSection(v as Section)} className="min-h-0 flex-1 gap-0">
-        <div className="flex shrink-0 items-center gap-0.5 border-b px-(--details-edge) pb-3">
-          <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
-            <TabsTrigger value="overview" className={TAB_CLASS}>
-              Overview
-            </TabsTrigger>
-            <TabsTrigger value="files" className={TAB_CLASS}>
-              Files <span className="text-muted-foreground tabular-nums">{view.changedFiles || files.length}</span>
-            </TabsTrigger>
-            {(view.checks.total > 0 || view.unavailable?.includes('checks')) && (
-              <TabsTrigger value="checks" className={TAB_CLASS}>
-                Checks <ChecksCount checks={view.checks} />
+        <div className="shrink-0 border-b px-(--details-edge) pb-3">
+          {/* The tabs keep their row: actions that do not fit beside them (two fixes and the merge) wrap under, on the right. */}
+          <div className="flex flex-wrap items-center gap-x-0.5 gap-y-2">
+            <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
+              <TabsTrigger value="overview" className={TAB_CLASS}>
+                Overview
               </TabsTrigger>
-            )}
-            <TabsTrigger value="comments" className={TAB_CLASS}>
-              Comments {view.comments.length > 0 && <span className="text-muted-foreground tabular-nums">{view.comments.length}</span>}
-            </TabsTrigger>
-          </TabsList>
-          <PrActions view={view} data={data} stack={shown} onAsk={onAsk} onStackMerge={(urls) => setMerging(new Set(urls))} />
+              <TabsTrigger value="files" className={TAB_CLASS}>
+                Files <span className="text-muted-foreground tabular-nums">{view.changedFiles || files.length}</span>
+              </TabsTrigger>
+              {(view.checks.total > 0 || view.unavailable?.includes('checks')) && (
+                <TabsTrigger value="checks" className={TAB_CLASS}>
+                  Checks <ChecksCount checks={view.checks} />
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="comments" className={TAB_CLASS}>
+                Comments {view.comments.length > 0 && <span className="text-muted-foreground tabular-nums">{view.comments.length}</span>}
+              </TabsTrigger>
+            </TabsList>
+            {step.actions}
+          </div>
+          {step.note}
         </div>
         <TabsContent value="overview">
           <PrVerificationStatus view={view} runs={verifications} />
@@ -401,13 +413,73 @@ const MERGE_BUTTON = 'bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-eme
 /** A blocker the agent can fix (conflicts, failing checks): red fill, white text. */
 const BLOCKER_BUTTON = 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500'
 
+/** Every PR of the shown one's stack (it alone when it is in none) with what decides whether it can merge, the bottom first. */
+function stackFacts(view: PullRequestView): MergeFacts[] {
+  const own: MergeFacts = { number: view.number, state: view.state, draft: view.draft, baseRef: view.baseRef, mergeable: view.mergeable, mergeableState: view.mergeableState, checks: view.checks }
+  const listed = view.stack?.prs
+  if (!listed?.some((p) => p.number === view.number)) return [own]
+  return listed.map((p) =>
+    p.number === view.number ? own : { number: p.number, state: p.state, draft: p.draft, baseRef: p.baseRef, mergeable: p.mergeable, mergeableState: p.mergeableState, checks: p.checks },
+  )
+}
+
 /**
- * The PR's one next step, on the right of its tabs, GitHub's way: the green merge button when it can merge (one click merges), or
- * the button that unblocks it, which names the problem itself ("Resolve
- * conflicts", "Update branch", "Fix checks"). A draft's one step is "Ready for review"; a merged or closed PR has none. GitHub's
- * reason shows under the title when it refuses.
+ * The PRs a merge of the shown one takes, with what decides whether each can merge: it and every PR below it in its stack. GitHub
+ * merges them bottom up, so one that cannot merge stops them all. `stack`: the shown list, whose recorded merges win over a read
+ * that still says open.
  */
-function PrActions({
+export function mergeFactsOf(view: PullRequestView, stack?: PrStackEntry[]): MergeFacts[] {
+  const all = stackFacts(view)
+  const recorded = (n: number) => stack?.find((p) => p.number === n)?.state as MergeFacts['state'] | undefined
+  return all.slice(0, all.findIndex((p) => p.number === view.number) + 1).map((p) => (p.number === view.number ? p : { ...p, state: recorded(p.number) ?? p.state }))
+}
+
+const ISSUE: Partial<Record<MergeBlocker['reason'], string>> = { conflict: 'Conflict', checks_failing: 'Checks failing', behind: 'Behind', blocked: 'Blocked' }
+
+/** What keeps each open PR of the stack from merging, by number, in a word for its row in the stack list. */
+function stackIssues(view: PullRequestView): Map<number, string> {
+  const out = new Map<number, string>()
+  for (const p of stackFacts(view)) {
+    const b = mergeBlocker(p, true)
+    const word = b && b !== 'checking' ? ISSUE[b.reason] : undefined
+    if (word) out.set(p.number, word)
+  }
+  return out
+}
+
+/** GitHub computes mergeability a moment after a push: while a PR has none yet, it is read again this long apart, then left alone. */
+const RECHECK_MS = [1_500, 2_500, 4_000, 6_000, 8_000, 10_000]
+
+/**
+ * Reads the view again a few times while GitHub is still computing whether a PR can merge (`checking`), starting over for a new
+ * `key` (another head). True once the reads are used up and GitHub still has not said.
+ */
+export function useRecheck(checking: boolean, key: string, refresh?: () => void): boolean {
+  const [tries, setTries] = useState({ key, n: 0 })
+  const n = tries.key === key ? tries.n : 0
+  const read = useRef(refresh)
+  read.current = refresh
+  const can = !!refresh
+  useEffect(() => {
+    if (!checking || !can || n >= RECHECK_MS.length) return
+    const t = window.setTimeout(() => {
+      read.current?.()
+      setTries({ key, n: n + 1 })
+    }, RECHECK_MS[n])
+    return () => window.clearTimeout(t)
+  }, [checking, can, key, n])
+  return checking && (!can || n >= RECHECK_MS.length)
+}
+
+/**
+ * The PR's next step, on the right of its tabs, and the line under them that says why it is not a plain merge. The merge button is
+ * green only when every PR the merge takes can merge now (mergeReadiness: the shown PR and each one below it in its stack).
+ * Otherwise it is grey, the line names the PR in the way and why ("#198 has a conflict with main"), and the button beside it asks
+ * the worker to fix that ("Resolve conflicts", "Fix checks"). While GitHub is still computing a PR's mergeability the button waits
+ * and the view is read again. A merge GitHub refuses anyway (something changed since the last read) says so in the line, and the
+ * view is read again so the button shows what stopped it. A draft's one step is "Ready for review"; a merged or closed PR has none.
+ */
+function usePrStep({
   view,
   data,
   stack,
@@ -420,13 +492,19 @@ function PrActions({
   onAsk?: (text: string) => void
   /** A merge that takes PRs below this one along was handed to GitHub: those PRs (this one too). */
   onStackMerge?: (urls: string[]) => void
-}) {
+}): { actions: ReactNode; note: ReactNode } {
   const [method, setMethod] = useMergeMethod(view.mergeMethods)
   const [busy, setBusy] = useState<'merge' | 'ready'>()
   const [error, setError] = useState<string>()
   // A new head (a push) or state clears an error about the old one.
   useEffect(() => setError(undefined), [view.headSha, view.state])
-  if (view.state !== 'open') return null
+  const refresh = data?.refresh
+  const stackBusy = stack?.find((p) => p.current)?.merging
+  // Nothing to decide for a draft, a merge under way or one GitHub makes by itself: no line, and no reads while it computes.
+  const deciding = view.state === 'open' && !view.draft && !stackBusy && !view.autoMerge
+  const readiness = mergeReadiness(mergeFactsOf(view, stack))
+  const waited = useRecheck(deciding && readiness.state === 'checking', `${view.url} ${view.headSha}`, refresh)
+  if (view.state !== 'open') return { actions: null, note: null }
   const run = async (kind: 'merge' | 'ready', f: () => Promise<void>) => {
     setBusy(kind)
     setError(undefined)
@@ -434,6 +512,11 @@ function PrActions({
       await f()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
+      // What stopped it shows on the button once GitHub is read again; its mergeability can lag the refusal by a few seconds.
+      if (kind === 'merge' && refresh) {
+        refresh()
+        window.setTimeout(refresh, 4_000)
+      }
     } finally {
       setBusy(undefined)
     }
@@ -441,20 +524,59 @@ function PrActions({
   const merging = stackMerge(stack)
   const action = view.draft ? (
     data?.markReady && <ReadyButton busy={busy === 'ready'} onClick={() => void run('ready', data.markReady!)} />
-  ) : stack?.find((p) => p.current)?.merging ? (
+  ) : stackBusy ? (
     <StackMerging />
   ) : (
-    nextStep({ view, data: tellingStackMerge(data, merging, onStackMerge), onAsk, method, setMethod, busy, run, merging })
+    nextStep({ view, data: tellingStackMerge(data, merging, onStackMerge), onAsk, method, setMethod, busy, run, merging, readiness, waited })
   )
-  if (!action && !error && !data?.error) return null
+  return {
+    actions: (action || data?.error) && (
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 pr-[1px]">
+        {data?.error && (
+          <Tip label={`Could not refresh from GitHub: ${data.error}`}>
+            <CircleAlertIcon className="size-3.5 text-red-600 dark:text-red-400" aria-label={data.error} />
+          </Tip>
+        )}
+        {action}
+      </div>
+    ),
+    note: <MergeNote error={error} readiness={deciding ? readiness : undefined} waited={waited} />,
+  }
+}
+
+const refs = (numbers: number[]) => numbers.map((n) => `#${n}`).join(', ')
+
+/**
+ * Why the merge button is not green, in a line: the PRs in the way and why, or that GitHub is still computing it. Above it, in red,
+ * why GitHub refused a merge that was tried. Nothing when the merge can go.
+ */
+export function MergeNote({ error, readiness, waited, className = 'mt-2 items-end pr-[1px] text-right' }: { error?: string; readiness?: MergeReadiness; waited?: boolean; className?: string }) {
+  const hard = readiness?.blockers.some((b) => b.hard)
+  const line = 'flex min-w-0 items-start gap-1.5'
+  const blocked = readiness?.blockers.length ? (
+    <p className={`${line} text-muted-foreground`} data-testid="merge-blocked">
+      <CircleAlertIcon className={`mt-px size-3.5 shrink-0 ${hard ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`} />
+      <span className="min-w-0">
+        {readiness.blockers.map((b) => b.label).join(' · ')}
+        {!hard && ' (not required to merge)'}
+      </span>
+    </p>
+  ) : readiness?.checking.length ? (
+    <p className={`${line} text-muted-foreground`} data-testid="merge-checking">
+      {!waited && <LoaderIcon className="mt-px size-3.5 shrink-0 animate-spin" />}
+      <span className="min-w-0">{waited ? `GitHub has not said yet whether ${refs(readiness.checking)} can merge` : `Checking whether ${refs(readiness.checking)} can merge`}</span>
+    </p>
+  ) : null
+  if (!error && !blocked) return null
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-1.5 pr-[1px]">
-      {(error || data?.error) && (
-        <Tip label={error ?? `Could not refresh from GitHub: ${data?.error}`}>
-          <CircleAlertIcon className="size-3.5 text-red-600 dark:text-red-400" aria-label={error ?? data?.error} />
-        </Tip>
+    <div className={`flex flex-col gap-1 text-xs text-pretty ${className}`}>
+      {error && (
+        <p role="alert" className={`${line} text-red-600 dark:text-red-400`} data-testid="merge-error">
+          <CircleXIcon className="mt-px size-3.5 shrink-0" />
+          <span className="min-w-0">{error}</span>
+        </p>
       )}
-      {action}
+      {blocked}
     </div>
   )
 }
@@ -468,6 +590,9 @@ type Step = {
   busy?: 'merge' | 'ready'
   run: (kind: 'merge' | 'ready', f: () => Promise<void>) => Promise<void>
   merging: StackMerge
+  readiness: MergeReadiness
+  /** GitHub still has not computed a PR's mergeability after the extra reads: the merge may be tried. */
+  waited: boolean
 }
 
 /** A draft's next step, as on GitHub: mark it ready for review. */
@@ -520,42 +645,50 @@ function StackMerging() {
   )
 }
 
-/** The buttons for the PR's next step: unblock it, or merge it. */
-function nextStep({ view, data, onAsk, method, setMethod, busy, run, merging }: Step): ReactNode {
+const FIX: Record<MergeFix, { label: string; icon: ReactNode }> = {
+  conflicts: { label: 'Resolve conflicts', icon: <GitCompareArrowsIcon /> },
+  update: { label: 'Update branch', icon: <RefreshCwIcon /> },
+  checks: { label: 'Fix checks', icon: <WrenchIcon /> },
+}
+const FIX_ORDER: MergeFix[] = ['conflicts', 'update', 'checks']
+
+/** The buttons for the PR's next step: the ones that ask the worker to unblock it, then the merge, green only when it can go now. */
+function nextStep({ view, data, onAsk, method, setMethod, busy, run, merging, readiness, waited }: Step): ReactNode {
   const { merge } = data ?? {}
-  const { checks, baseRef } = view
-  if (view.mergeableState === 'dirty')
-    return (
-      onAsk && (
-        <Button size="xs" className={`${ACTION_BUTTON} ${BLOCKER_BUTTON}`} onClick={() => onAsk(`Merge ${baseRef} into this branch, resolve the conflicts, run the tests and push.`)}>
-          <GitCompareArrowsIcon />
-          Resolve conflicts
-        </Button>
-      )
-    )
+  const hard = readiness.blockers.some((b) => b.hard)
   // GitHub merges it once its checks pass (a merge behind the base turns this on after bringing the base in).
-  if (view.autoMerge)
+  if (view.autoMerge && !readiness.blockers.some((b) => b.reason === 'conflict'))
     return (
       <span className="flex h-7 items-center gap-1.5 px-1 text-[13px] text-muted-foreground">
         <LoaderIcon className="size-3.5 animate-spin" />
         Merges when checks pass
       </span>
     )
-  // Behind the base is no step of its own: the merge brings the base in first when the repository requires it.
-  if (!merge || view.mergeable === false) return null
+  // One button per kind of fix, for the lowest PR that needs it: the worker fixes a stack from the bottom up.
+  const fixes = onAsk ? FIX_ORDER.flatMap((fix) => readiness.blockers.find((b) => b.fix === fix) ?? []) : []
+  if (!fixes.length && !merge) return null
+  // Behind the base is no step of its own for a PR that stands alone: the merge brings the base in first when the repository requires it.
   return (
     <>
-      {checks.failed > 0 && onAsk && (
-        <Button
-          size="xs"
-          className={`${ACTION_BUTTON} ${BLOCKER_BUTTON}`}
-          onClick={() => onAsk(`The pull request's checks are failing (${checks.failing.join(', ')}). Find out why, fix it and push.`)}
-        >
-          <WrenchIcon />
-          Fix checks
+      {fixes.map((b) => (
+        <Button key={b.fix} size="xs" className={`${ACTION_BUTTON} ${BLOCKER_BUTTON}`} onClick={() => onAsk!(fixRequest(b, view.number))}>
+          {FIX[b.fix!].icon}
+          {FIX[b.fix!].label}
         </Button>
+      ))}
+      {merge && (
+        <MergeButton
+          view={view}
+          method={method}
+          setMethod={setMethod}
+          merging={merging}
+          busy={busy}
+          ready={readiness.state === 'ready'}
+          checking={readiness.state === 'checking' && !waited}
+          disabled={hard || (readiness.state === 'checking' && !waited)}
+          onMerge={() => void run('merge', () => merge(method, view.headSha))}
+        />
       )}
-      <MergeButton view={view} method={method} setMethod={setMethod} merging={merging} busy={busy} onMerge={() => void run('merge', () => merge(method, view.headSha))} />
     </>
   )
 }
@@ -616,13 +749,19 @@ function Checks({ view }: { view: PullRequestView }) {
   )
 }
 
-/** The merge button, its method behind the chevron (remembered per browser). One click merges; it spins until GitHub has merged. */
+/**
+ * The merge button, its method behind the chevron (remembered per browser). One click merges; it spins until GitHub has merged. Green
+ * only when `ready`; otherwise grey, and `disabled` when GitHub would refuse the merge or has not said yet (`checking`).
+ */
 function MergeButton({
   view,
   method,
   setMethod,
   merging,
   busy,
+  ready,
+  checking,
+  disabled,
   onMerge,
 }: {
   view: PullRequestView
@@ -630,16 +769,30 @@ function MergeButton({
   setMethod: (m: MergeMethod) => void
   merging: StackMerge
   busy?: 'merge' | 'ready'
+  ready: boolean
+  checking?: boolean
+  disabled?: boolean
   onMerge: () => void
 }) {
+  const variant = ready ? 'default' : 'outline'
   return (
     <div className="flex items-center">
-      <Button size="xs" className={`${ACTION_BUTTON} rounded-r-none ${MERGE_BUTTON}`} disabled={busy !== undefined} onClick={onMerge}>
-        {busy === 'merge' ? <LoaderIcon className="animate-spin" /> : <GitMergeIcon />}
+      <Button size="xs" variant={variant} data-ready={ready} className={`${ACTION_BUTTON} rounded-r-none ${ready ? MERGE_BUTTON : ''}`} disabled={busy !== undefined || disabled} onClick={onMerge}>
+        {busy === 'merge' || checking ? <LoaderIcon className="animate-spin" /> : <GitMergeIcon />}
         {merging.count < 2 ? METHOD_BUTTON[method] : merging.whole ? 'Merge stack' : `Merge ${merging.count} PRs`}
       </Button>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size="xs" className={`h-7 rounded-l-none border-l border-l-white/25 px-2 ${MERGE_BUTTON}`} disabled={busy !== undefined} aria-label="Merge method" />}>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              size="xs"
+              variant={variant}
+              className={`h-7 rounded-l-none px-2 ${ready ? `border-l border-l-white/25 ${MERGE_BUTTON}` : '-ml-px'}`}
+              disabled={busy !== undefined}
+              aria-label="Merge method"
+            />
+          }
+        >
           <ChevronDownIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-max">
@@ -731,7 +884,7 @@ function Overview({ view }: { view: PullRequestView }) {
  * are muted rows that bring theirs into this tab. A PR of the stack the session does not follow opens on GitHub instead (Dorks reads only
  * the PRs a session follows).
  */
-function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url: string) => void }) {
+function StackList({ stack, issues, onOpenPr }: { stack: PrStackEntry[]; issues?: Map<number, string>; onOpenPr?: (url: string) => void }) {
   return (
     <section aria-label="Stack" className="mt-4">
       <h3 className="mb-1 text-xs font-normal text-muted-foreground">Stack</h3>
@@ -740,6 +893,8 @@ function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url
           const { className, label } = p.merging ? prStatus('merged') : prStatus(p.state, p.draft)
           const stateLabel = p.merging ? 'Merging' : label
           const ref = p.number ? `#${p.number}` : 'PR'
+          // What keeps it from merging (a conflict, failing checks), which also holds back every PR above it.
+          const issue = p.number && p.state === 'open' && !p.merging ? issues?.get(p.number) : undefined
           const row = (
             <>
               <span aria-hidden className="relative flex w-3 shrink-0 justify-center self-stretch">
@@ -750,7 +905,12 @@ function StackList({ stack, onOpenPr }: { stack: PrStackEntry[]; onOpenPr?: (url
               <span className={`shrink-0 tabular-nums ${p.current ? 'text-foreground' : ''}`}>{ref}</span>
               <span className={`min-w-0 truncate ${p.current ? 'text-foreground' : ''}`}>{p.title}</span>
               <span className="sr-only">{stateLabel}</span>
-              {p.unfollowed && <ExternalLinkIcon aria-label="Opens on GitHub" className="ml-auto size-3 shrink-0" />}
+              {(issue || p.unfollowed) && (
+                <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+                  {issue && <span className="text-xs text-red-600 dark:text-red-400">{issue}</span>}
+                  {p.unfollowed && <ExternalLinkIcon aria-label="Opens on GitHub" className="size-3 shrink-0" />}
+                </span>
+              )}
             </>
           )
           const rowClass =

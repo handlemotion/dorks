@@ -116,6 +116,14 @@ export interface PullRequestStackEntry {
   draft: boolean;
   headRef: string;
   baseRef: string;
+  /**
+   * Whether it can merge, read with the view for every open PR of the stack (the shown PR's own are the view's): a stack merge
+   * needs each PR below to merge too. null: GitHub has not computed it yet. Absent: it was not read.
+   */
+  mergeable?: boolean | null;
+  mergeableState?: MergeableState;
+  /** Its head's checks, counted (the names of at most a few failing ones). */
+  checks?: Pick<PullRequestChecks, "failed" | "pending" | "failing">;
 }
 
 export type PullRequestSection = "files" | "comments" | "checks";
