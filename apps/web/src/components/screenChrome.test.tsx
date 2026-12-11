@@ -5,7 +5,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { Block } from '@dorks/shared'
 import { MessageScroller, MessageScrollerProvider } from '@dorks/ui/message-scroller'
 import { screenChrome, type ScreenOf } from '../lib/screenKind'
-import { ChatMessages } from './ChatBlock'
+import { ChatMessages, PeerKinds } from './ChatBlock'
 import { ChatToc } from './ChatToc'
 import { DorkAvatar } from './ChatList'
 import { ThreadEnd } from './SessionChat'
@@ -19,8 +19,10 @@ const blocks: Block[] = [
   { kind: 'assistant', id: 'a2', text: 'Fixed: the flush waits for the handshake now.', final: true, streaming: false, at: at + 60_000 },
   { kind: 'turn', id: 'n1', outcome: 'done', finalId: 'a2', durationMs: 65_000, at: at + 65_000 },
   { kind: 'user', id: 'u2', text: 'And the tests?', at: at + 120_000 },
-  // Another dork's note: in a dork's thread its face is in the rail; in a worker's transcript, its name alone.
+  // Another dork's note: on either screen, that dork's grey bubble with its face on its ball beside it.
   { kind: 'crew', id: 'c1', direction: 'in', peer: { id: 'hobbs', title: 'Hobbs' }, note: true, text: 'The nightly job builds the bridge too.', at: at + 130_000 },
+  // A worker's note: in a dork's thread one folded line with its face; in a worker's transcript its bubble beside its face alone.
+  { kind: 'crew', id: 'c2', direction: 'in', peer: { id: 'w1', title: 'Bump Node' }, note: true, text: 'The release workflow pins Node 22 too.', at: at + 140_000 },
 ] as Block[]
 
 const DORK: ScreenOf = { mode: 'nerd' }
@@ -40,7 +42,9 @@ function thread(view: ScreenOf, state: 'working' | 'idle' = 'working') {
   return render(
     <MessageScrollerProvider>
       <MessageScroller>
-        <ChatMessages look={chrome.look} avatar={{ seed: 'dewey', worker: chrome.face === 'none' }} blocks={blocks} agent="Claude" />
+        <PeerKinds.Provider value={{ hobbs: 'dork', w1: 'worker' }}>
+          <ChatMessages look={chrome.look} avatar={{ seed: 'dewey', worker: chrome.face === 'none' }} blocks={blocks} agent="Claude" />
+        </PeerKinds.Provider>
         <ThreadEnd end={chrome.end} avatar={{ seed: 'dewey' }} name="Claude" state={state} live="live" />
         <ChatToc blocks={blocks} hidden={!chrome.toc} />
       </MessageScroller>
@@ -57,6 +61,16 @@ describe('a dork’s screen', () => {
     expect(html).toContain('data-testid="dork-says"')
     expect(html).toContain('data-testid="dork-typing"')
     expect(html).toContain('data-testid="dork-ball"')
+  })
+  it('folds a worker’s note to one line with its face alone', () => {
+    expect(html).toContain('data-testid="worker-note"')
+    expect(html).toContain('Note from Bump Node')
+    expect(html).not.toContain('· dork')
+    const note = html.slice(html.indexOf('data-testid="worker-note"'))
+    expect(note.match(/<span[^>]*class="dork-face [^>]*>/)?.[0]).toContain('data-fill="none"')
+  })
+  it('shows another dork’s note as its bubble beside its ball', () => {
+    expect(html).toMatch(/data-from="dork"[\s\S]*data-testid="dork-says"[\s\S]*The nightly job builds the bridge too\./)
   })
   it('has none of a worker’s transcript chrome', () => {
     expect(html).not.toContain('Worked for')
@@ -80,14 +94,19 @@ describe('a worker’s screen', () => {
       expect(html).toContain('Claude is working')
       expect(html).not.toContain('Dork is')
     })
-    it(`${name} has no bubbles, typing dots or ball`, async () => {
+    it(`${name} draws its own agent without bubbles, typing dots or ball`, async () => {
       const html = await thread(view)
-      expect(html).not.toContain('data-testid="dork-says"')
       expect(html).not.toContain('data-testid="dork-typing"')
-      expect(html).not.toContain('data-testid="dork-ball"')
-      // Every face on a worker's screen is a face alone: no dork's ball, not even beside a dork's note.
-      const faces = html.match(/<span[^>]*class="dork-face [^>]*>/g) ?? []
-      for (const face of faces) expect(face).toContain('data-fill="none"')
+      // The bubbles are the other sessions' notes alone, never this agent's words.
+      expect(html.match(/data-testid="dork-says"/g)).toHaveLength(2)
+      expect(html).not.toMatch(/data-testid="dork-says"[^]*?Looking at the bridge\./)
+      expect(html).not.toContain('Note from')
+    })
+    it(`${name} shows a dork's note on its ball and a worker's beside its face alone`, async () => {
+      const html = await thread(view)
+      const from = (kind: string) => html.slice(html.indexOf(`data-from="${kind}"`)).match(/<span[^>]*class="dork-face [^>]*>/)?.[0]
+      expect(from('dork')).not.toContain('data-fill="none"')
+      expect(from('worker')).toContain('data-fill="none"')
     })
   }
 })

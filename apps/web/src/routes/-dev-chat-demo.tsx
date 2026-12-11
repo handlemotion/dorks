@@ -8,7 +8,7 @@ import { FrameLayout } from '../components/AppFrame'
 import { AppSidebarView } from '../components/AppSidebar'
 import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus, DorkTyping } from '../components/AgentStatus'
-import { ChatMessages, SendControls } from '../components/ChatBlock'
+import { ChatMessages, PeerKinds, SendControls } from '../components/ChatBlock'
 import { LocalAccessProvider } from '../components/LocalRequest'
 import { createClient } from '@dorks/client'
 import { DorksProvider } from '@dorks/client/react'
@@ -246,6 +246,8 @@ const demoBlocks: Block[] = [
     at: Date.now() - 9.2 * 60_000,
   },
   { kind: 'assistant', id: 'acn1', text: 'Thanks. Search pages by cursor now too, so nothing here depends on offsets.', streaming: false, at: Date.now() - 9 * 60_000 },
+  // A message the dork that started this worker sent it (docs/crew.md): the dork's grey bubble, with its face beside it.
+  { kind: 'user', id: 'uf1', from: { id: 'dewey', title: 'Dewey' }, text: 'When the bridge tests pass, open the PR and merge it once CI is green.', at: Date.now() - 8.8 * 60_000 },
   // A message of only an image, sent while the agent worked: Progress heads the work after it "Image".
   {
     kind: 'user',
@@ -358,6 +360,9 @@ const dorkChats = [
   },
   { id: 'api', title: 'api', faceSeed: 'api-dork', working: false, state: 'idle' as const, mode: 'nerd' as const, preview: 'Invoices service is on Node 22.', at: Date.now() - 50 * 3_600_000 },
 ]
+
+/** Who the demo's other sessions are, which a client would know (ChatBlock's PeerKinds): Dewey and api are dorks, the rest workers. */
+const DEMO_PEERS = { dewey: 'dork', 'api-dork': 'dork', 'demo-api': 'dork', 'demo-worker': 'worker' } as const
 
 /** The open dork as the thread's header reads it. */
 const DEWEY = { id: 'preview', title: 'Dewey', faceSeed: 'dewey', mode: 'nerd', state: 'working' } as unknown as DorkView
@@ -723,6 +728,16 @@ const messageBlocks: Block[] = [
     at: Date.now() - 21 * 60_000,
   },
   { kind: 'crew', id: 'mc1', direction: 'in', peer: { id: 'api-dork', title: 'api' }, note: true, text: 'Heads up: the nightly job also builds the invoices service.', at: Date.now() - 20.5 * 60_000 },
+  // A note from one of Dewey's workers: for Dewey, not the owner, so one folded line.
+  {
+    kind: 'crew',
+    id: 'mc2',
+    direction: 'in',
+    peer: { id: 'demo-worker', title: 'Bump Node in the workflows' },
+    note: true,
+    text: 'The release workflow pins Node 22 as well. Bump it in the same PR, or leave it for Friday?',
+    at: Date.now() - 20.4 * 60_000,
+  },
   { kind: 'assistant', id: 'ma1', text: 'Done: both workflows run on Node 24 now.', streaming: false, final: true, at: Date.now() - 20 * 60_000 },
   {
     kind: 'tool',
@@ -966,118 +981,120 @@ export function Demo() {
   }
 
   return (
-    <FrameLayout
-      sidebar={
-        <AppSidebarView
-          chats={
-            messages
-              ? dorkChats.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? ('idle' as const) : ('working' as const) } : c))
-              : chats.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? 'idle' : 'working' } : c))
-          }
-          chatTo="/dev/chat"
-          orderKey="dorks.demo.chat-preview"
-        />
-      }
-    >
-      <ChatSplit
-        details={
-          detailsOpen && !showNew && !messages ? (
-            <ChatDetails
-              sessionId="preview"
-              data={{ ...details, progress: progressTurns(blocks), tasks: latestTasks(blocks), pullRequest: demoPullRequest, usePullRequest: useDemoStackPr, workspace: DEMO_WORKSPACE }}
-              onClose={() => setDetailsOpen(false)}
-              onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
-              onAsk={setText}
-            />
-          ) : undefined
+    <PeerKinds.Provider value={DEMO_PEERS}>
+      <FrameLayout
+        sidebar={
+          <AppSidebarView
+            chats={
+              messages
+                ? dorkChats.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? ('idle' as const) : ('working' as const) } : c))
+                : chats.map((c) => (c.id === 'preview' ? { ...c, working: !stopped, state: stopped ? 'idle' : 'working' } : c))
+            }
+            chatTo="/dev/chat"
+            orderKey="dorks.demo.chat-preview"
+          />
         }
       >
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <DemoHeader messages={messages} stopped={stopped} showNew={showNew} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />
-          {showNew ? (
-            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-4 py-8">
-              <div className="space-y-2">
-                <h2 className="text-lg font-medium">What should we work on?</h2>
-                <p className="text-sm text-muted-foreground">Choose a repository and agent, then describe the change you want.</p>
+        <ChatSplit
+          details={
+            detailsOpen && !showNew && !messages ? (
+              <ChatDetails
+                sessionId="preview"
+                data={{ ...details, progress: progressTurns(blocks), tasks: latestTasks(blocks), pullRequest: demoPullRequest, usePullRequest: useDemoStackPr, workspace: DEMO_WORKSPACE }}
+                onClose={() => setDetailsOpen(false)}
+                onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
+                onAsk={setText}
+              />
+            ) : undefined
+          }
+        >
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            <DemoHeader messages={messages} stopped={stopped} showNew={showNew} detailsOpen={detailsOpen} onShowDetails={() => setDetailsOpen(true)} />
+            {showNew ? (
+              <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-4 py-8">
+                <div className="space-y-2">
+                  <h2 className="text-lg font-medium">What should we work on?</h2>
+                  <p className="text-sm text-muted-foreground">Choose a repository and agent, then describe the change you want.</p>
+                </div>
+                <div className="-mx-4">
+                  <Composer
+                    text={text}
+                    setText={setText}
+                    environment={{ builds: [], repositories: [], value: { buildId: null, repo }, onChange: (e) => setRepo(e.repo) }}
+                    provider={provider}
+                    setProvider={setProvider}
+                    onSubmit={() => send()}
+                    pending={false}
+                  />
+                </div>
               </div>
-              <div className="-mx-4">
-                <Composer
-                  text={text}
-                  setText={setText}
-                  environment={{ builds: [], repositories: [], value: { buildId: null, repo }, onChange: (e) => setRepo(e.repo) }}
-                  provider={provider}
-                  setProvider={setProvider}
-                  onSubmit={() => send()}
-                  pending={false}
-                />
-              </div>
-            </div>
-          ) : (
-            <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread" data-screen={chrome.kind}>
-              <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-                <MessageScroller>
-                  <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-                    <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`} data-testid="transcript">
-                      <ShownPreviews.Provider value={demoPreviews}>
-                        <DemoCardsProvider on={!!connect}>
-                          <SendControls.Provider value={sendControls}>
-                            <ChatMessages
-                              look={messages ? 'messages' : 'transcript'}
-                              avatar={{ seed }}
-                              typing={messages && !stopped}
-                              blocks={blocks}
-                              agent="Claude"
-                              onOpenSteps={openSteps}
-                              onReply={(quoted, draft) => {
-                                setReply(quoted)
-                                if (draft) setText((t) => (t.trim() ? `${t}\n\n${draft}` : draft))
-                              }}
-                              onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
-                              onCardReply={async (reply) => send(reply)}
-                            />
-                          </SendControls.Provider>
-                        </DemoCardsProvider>
-                      </ShownPreviews.Provider>
-                      {chrome.end === 'typing' ? (
-                        <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed }} />
-                      ) : (
-                        <AgentStatus
-                          seed={seed}
-                          state={stopped ? 'idle' : 'working'}
-                          live="live"
-                          tool={demoCurrent.tool}
-                          since={demoCurrent.since}
-                          onOpen={() => openSteps(demoCurrent.tool ? [demoCurrent.tool.id] : [])}
-                          agents={stopped ? [] : subagents(blocks)}
-                          onOpenAgent={(id) => openSteps([id])}
-                        />
-                      )}
-                    </MessageScrollerContent>
-                  </MessageScrollerViewport>
-                  <ChatToc blocks={blocks} hidden={!chrome.toc} />
-                  <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]" />
-                </MessageScroller>
-              </MessageScrollerProvider>
-              <ComposerSlot floating={messages}>
-                <Composer
-                  text={text}
-                  setText={setText}
-                  repo={repo}
-                  provider="claude"
-                  onSubmit={() => send()}
-                  reply={reply}
-                  onClearReply={() => setReply(undefined)}
-                  pending={false}
-                  usage={<UsageMenuView usage={demoUsage} provider="claude" />}
-                  bare={chrome.composer === 'message'}
-                  placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : `Enter to steer, ${SEND_KEY} Enter to queue`)}
-                  onStop={stopped ? undefined : stop}
-                />
-              </ComposerSlot>
-            </section>
-          )}
-        </div>
-      </ChatSplit>
-    </FrameLayout>
+            ) : (
+              <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread" data-screen={chrome.kind}>
+                <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+                  <MessageScroller>
+                    <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
+                      <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`} data-testid="transcript">
+                        <ShownPreviews.Provider value={demoPreviews}>
+                          <DemoCardsProvider on={!!connect}>
+                            <SendControls.Provider value={sendControls}>
+                              <ChatMessages
+                                look={messages ? 'messages' : 'transcript'}
+                                avatar={{ seed }}
+                                typing={messages && !stopped}
+                                blocks={blocks}
+                                agent="Claude"
+                                onOpenSteps={openSteps}
+                                onReply={(quoted, draft) => {
+                                  setReply(quoted)
+                                  if (draft) setText((t) => (t.trim() ? `${t}\n\n${draft}` : draft))
+                                }}
+                                onReplySend={(quoted, answer) => send(withReply(quoted, answer))}
+                                onCardReply={async (reply) => send(reply)}
+                              />
+                            </SendControls.Provider>
+                          </DemoCardsProvider>
+                        </ShownPreviews.Provider>
+                        {chrome.end === 'typing' ? (
+                          <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed }} />
+                        ) : (
+                          <AgentStatus
+                            seed={seed}
+                            state={stopped ? 'idle' : 'working'}
+                            live="live"
+                            tool={demoCurrent.tool}
+                            since={demoCurrent.since}
+                            onOpen={() => openSteps(demoCurrent.tool ? [demoCurrent.tool.id] : [])}
+                            agents={stopped ? [] : subagents(blocks)}
+                            onOpenAgent={(id) => openSteps([id])}
+                          />
+                        )}
+                      </MessageScrollerContent>
+                    </MessageScrollerViewport>
+                    <ChatToc blocks={blocks} hidden={!chrome.toc} />
+                    <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]" />
+                  </MessageScroller>
+                </MessageScrollerProvider>
+                <ComposerSlot floating={messages}>
+                  <Composer
+                    text={text}
+                    setText={setText}
+                    repo={repo}
+                    provider="claude"
+                    onSubmit={() => send()}
+                    reply={reply}
+                    onClearReply={() => setReply(undefined)}
+                    pending={false}
+                    usage={<UsageMenuView usage={demoUsage} provider="claude" />}
+                    bare={chrome.composer === 'message'}
+                    placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : `Enter to steer, ${SEND_KEY} Enter to queue`)}
+                    onStop={stopped ? undefined : stop}
+                  />
+                </ComposerSlot>
+              </section>
+            )}
+          </div>
+        </ChatSplit>
+      </FrameLayout>
+    </PeerKinds.Provider>
   )
 }
