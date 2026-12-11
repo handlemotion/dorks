@@ -116,12 +116,39 @@ export const MCP_STARTUP_ENV = { MCP_PROTOCOL_NEGOTIATION: "legacy", CLAUDE_CODE
 /** Builds the child's env: the bridge's own env minus its identity, plus the user's CLI secrets and the token. */
 /**
  * The model subagents run on when the main one is Opus or Fable: Sonnet, about half the price per token. A subagent searches, reads and
- * summarises; Claude Code's built-in Explore and Plan agents otherwise run on Opus on a subscription (they ignore the plain variable, so
- * it takes the FORCE one as well). Null for any other main model: Sonnet would cost more than a Haiku main model, and a named Sonnet one
+ * summarises (the general-purpose agent follows this variable; Explore and Plan are pinned by subagentArgs, since they ignore it). Null for any other main model: Sonnet would cost more than a Haiku main model, and a named Sonnet one
  * already is it.
  */
 export function subagentModel(model: string | undefined): string | null {
   return /^(claude-)?(opus|fable)\b/i.test(model ?? "") ? "sonnet" : null;
+}
+
+/**
+ * Custom subagents (`--agents`) that pin the models of the two built-ins, which ignore CLAUDE_CODE_SUBAGENT_MODEL: Explore, the
+ * read-only search agent, on Haiku (it reads and reports, and costs a fifth of Opus per token); Plan on Sonnet. Anything that edits
+ * (the general-purpose agent) follows the env's Sonnet. Not for a Haiku main model. A definition's model beats the env's, and Claude
+ * can still pass a model for one call.
+ */
+export function subagentArgs(model: string | undefined): string[] {
+  if (/^(claude-)?haiku\b/i.test(model ?? "")) return [];
+  const agents = {
+    Explore: {
+      description:
+        "Fast read-only agent for searching and reading a codebase: finding files and code, and answering questions about how it works. Give it a thoroughness: quick, medium or very thorough. It never edits.",
+      prompt:
+        "You search and read. Find files with Glob, code with Grep, and read what matters with Read; use Bash only for read-only commands (git log, git diff, ls, cat-like reads). Never create, edit, move or delete anything, and never install or run builds. Report what you found in a short answer: file paths with line numbers, and the facts asked for, nothing else.",
+      tools: ["Read", "Grep", "Glob", "Bash"],
+      model: "haiku",
+    },
+    Plan: {
+      description: "Software architect agent for designing an implementation plan: returns steps, the critical files and the trade-offs. Read-only.",
+      prompt:
+        "You plan, read-only. Read the code you need (Read, Grep, Glob, read-only Bash), then return a step-by-step plan: the files to change, in what order, the risks and how to check each step. Never edit anything.",
+      tools: ["Read", "Grep", "Glob", "Bash"],
+      model: "sonnet",
+    },
+  };
+  return ["--agents", JSON.stringify(agents)];
 }
 
 export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>, log?: Log, id?: Identity | null, model?: string): NodeJS.ProcessEnv {
@@ -144,7 +171,6 @@ export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>
   const sub = subagentModel(model);
   if (sub && !env.CLAUDE_CODE_SUBAGENT_MODEL) {
     env.CLAUDE_CODE_SUBAGENT_MODEL = sub;
-    env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ??= "1";
   }
   return env;
 }
@@ -395,7 +421,7 @@ export const claude: AgentProvider = {
         settingsFile: settingsPath(bridge.stateDir, { fast: cfg.fast, codeMode: cfg.codeMode }),
         mcpConfigFile: writeClaudeMcpConfig(bridge.stateDir, ctx.self, ctx.sock, ctx.userMcp),
         // A local dork's skills folder: Claude loads an added directory's `.claude/skills` (config.ts, `skillsRoot`).
-        extraArgs: [...(bridge.skillsRoot ? ["--add-dir", bridge.skillsRoot] : []), ...bridge.claudeExtraArgs],
+        extraArgs: [...(bridge.skillsRoot ? ["--add-dir", bridge.skillsRoot] : []), ...subagentArgs(cfg.model), ...bridge.claudeExtraArgs],
       }),
     );
   },
