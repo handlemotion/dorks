@@ -115,7 +115,8 @@ const presetsSession = (search: { parent?: string; repo?: string; buildId?: stri
 
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
-  const { dork: selected, parent: presetParent, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = Route.useSearch()
+  const search = Route.useSearch()
+  const { dork: selected, parent: presetParent, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = search
   // A fresh visit resets the presets and focuses the composer, even when the link points to the current URL.
   const visit = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.href })
   const navigate = Route.useNavigate()
@@ -126,7 +127,7 @@ function Dorks() {
   const phone = usePhoneThread()
   // First run, before there is any session at all, names and faces the primary dork (docs/onboarding.md); then plain /dorks is New session.
   const allDorks = useDorks(false)
-  const firstRun = allDorks?.length === 0 && !presetsSession(Route.useSearch())
+  const firstRun = allDorks?.length === 0 && !presetsSession(search)
   const parent = parentDork(allDorks, presetParent)
   if (phone && !selected) return null
 
