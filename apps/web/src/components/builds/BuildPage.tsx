@@ -31,7 +31,7 @@ export function BuildPage({ id, run, review }: { id: string; run?: string; revie
         <PageHeader title="Builds" />
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
           <SettingsEmptyState figure="rebuild" title="This build no longer exists">
-            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" />}>
+            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" />}>
               Back to builds
             </Button>
           </SettingsEmptyState>

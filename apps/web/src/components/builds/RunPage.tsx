@@ -44,7 +44,7 @@ export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
         <PageHeader parent={<BuildCrumb build={build} />} title="Run" />
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
           <SettingsEmptyState figure="terminal" title="This run no longer exists">
-            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" search={{ build: build.id }} />}>
+            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: build.id }} />}>
               Back to {build.name}
             </Button>
           </SettingsEmptyState>

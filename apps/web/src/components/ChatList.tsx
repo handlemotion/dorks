@@ -1,26 +1,30 @@
-import type { DorkLocation, DorkMode, DorkState } from '@dorks/shared'
+import type { DorkLocation, DorkMode, DorkState, SessionPr, SubscriptionView } from '@dorks/shared'
 import { Link, useRouter, type RegisteredRouter } from '@tanstack/react-router'
 import { move } from '@dnd-kit/helpers'
 import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { createContext, useContext, useEffect, useRef, useState, type Ref } from 'react'
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon, PinIcon } from 'lucide-react'
-import { SidebarLayoutContext } from '../lib/sidebarSections'
-import { since } from '../lib/time'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
 import { useDorks } from '@dorks/client/react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
 import { ChatRowMenuItems } from './ChatActions'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
-import { dorkIconState, type DorkIconState } from './DorkIcon'
+import { DORK_ICON_LABEL, DorkIcon, dorkIconState, type DorkIconState } from './DorkIcon'
 import { DorkFace } from './DorkFace'
 import { faceSeedOf } from '../lib/faceSeed'
-import { isDork, screenChrome } from '../lib/screenKind'
-import { SectionMenuItems } from './DorkSections'
 import { SIDEBAR_ROW } from './sidebarChrome'
+import { PrIcon, prStatus } from './PrStatus'
+import { STAGE_ICON } from './ShipCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import type { Person } from '@dorks/client'
+
+export type PrState = SubscriptionView['state']
+
+/** One of a chat's pull requests in the sidebar; `state` is absent until the server has looked at it. */
+export type ChatPr = Omit<SessionPr, 'repo' | 'url' | 'state'> & { url?: string; state?: PrState }
 
 /** What the sidebar shows of a chat (a dork). */
 export type Chat = {
@@ -34,23 +38,19 @@ export type Chat = {
   location?: DorkLocation
   /** Something is moving in this chat. */
   working: boolean
-  /** Lifecycle state of the dork: working moves its face, asleep turns it grey, error red. */
+  /** Lifecycle state of the dork, used to distinguish working (animated grey), unread (blue), awake (still grey) and asleep (grey outline). */
   state?: DorkState
   /** True when the dork is waiting on the owner (computer access, build approval, etc.). */
   attention?: boolean
   /** The agent finished a turn the owner has not opened yet: the icon is blue. */
   unread?: boolean
-  /** The last thing the agent said (or what it says it is doing), under the title. */
-  preview?: string
-  /** When something last happened in it, shown at the row's top right. */
-  at?: number
+  /** The chat's pull requests, oldest first. */
+  prs?: ChatPr[]
   /** A dork (coordinator) shows its emoji instead of the working icon (docs/crew.md). */
   icon?: string
-  /** The seed its face is drawn from (the one New dork showed); absent: its id. */
+  /** The seed a dork's face is drawn from (the one New dork showed); absent: its id. */
   faceSeed?: string
   mode?: DorkMode
-  /** The reader's primary dork (docs/modes.md, "Primary dork"): first in the sidebar, above the pins. */
-  primary?: boolean
   /** A worker's coordinator: workers live inside their dork, not in the sidebar. */
   parentId?: string | null
   /** The teammate who started it, on a team server (docs/cloud.md). */
@@ -65,19 +65,11 @@ export type ChatRoute = {
   [P in keyof RoutesByPath]: 'dork' extends keyof RoutesByPath[P]['types']['fullSearchSchema'] ? P : never
 }[keyof RoutesByPath]
 
-/** A row's last words as plain text: a picture it sent reads "Image", the way a messages app lists one, never its markdown. */
-const previewText = (text: string | undefined) =>
-  text
-    ?.replace(/!\[[^\]]*\]\([^)]*\)/g, ' Image ')
-    .replace(/\s+/g, ' ')
-    .trim()
-
 /**
  * Pointer: on mouse and pen only movement starts a drag. The default also starts one after a 200ms hold, which turns a slow
  * click into a drag and swallows the navigation. Touch keeps the library's long press so the list still scrolls.
  * Keyboard: Space picks a row up. The default also uses Enter, which would pick the link up instead of following it.
  */
-
 const SENSORS = [
   PointerSensor.configure({
     activationConstraints: (event) =>
@@ -113,6 +105,7 @@ export function ChatList({
   activeId,
   onArchive,
   limit,
+  spheres = false,
 }: {
   chats: Chat[]
   orderKey: string
@@ -123,6 +116,8 @@ export function ChatList({
   onArchive?: (id: string) => void
   /** Rows shown before a Show more row (the open chat always shows). Without it, all of them. */
   limit?: number
+  /** Compact, face-only links for the dorks strip. */
+  spheres?: boolean
 }) {
   const [order, setOrder] = useStoredOrder(
     orderKey,
@@ -143,7 +138,7 @@ export function ChatList({
       }}
     >
       {shown.map((id) => (
-        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} />
+        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} sphere={spheres} />
       ))}
       {limit !== undefined && order.length > limit && (
         <button type="button" onClick={() => setExpanded(!expanded)} className={`${SIDEBAR_ROW} text-muted-foreground`}>
@@ -155,13 +150,20 @@ export function ChatList({
   )
 }
 
+/** Room for the PRs (and the conflict mark or the spinner) at the right edge, and for the archive button beside them on hover. Literal, for Tailwind. */
+function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
+  // On hover Mark done takes the row's right edge when the row can be archived.
+  if (!hasPrs) return archivable ? 'group-hover/row:pr-8' : ''
+  if (marked) return archivable ? 'pr-16 group-hover/row:pr-[5.5rem]' : 'pr-16'
+  return archivable ? 'pr-12 group-hover/row:pr-[4.5rem]' : 'pr-12'
+}
+
 /**
- * A dork's row, 60px, like a conversation in a messages list: its face (DorkAvatar: a DorkFace in its own colours, reading while it
- * works and its title shimmers, eyes closed and grey asleep, red on error), then its name and when it last did something (Needs you
- * while it waits on the owner), and under them its last words and a pin when pinned. A finished turn the owner has not opened yet sets
- * the title in medium weight (regular once read) and the last words in full colour, as in a messages list. Dorks are not only for code, so the row shows no pull requests. The row is active (`data-active`,
- * `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its bottom right (with `onArchive`); a right click
- * opens Pin and Move to (DorkSections), then the chat's menu (ChatActions' ChatRowMenuItems), in the app's own menu.
+ * A chat row. The leading DorkIcon (flat colours, no gradients) animates in grey while the chat is working (and its title shimmers),
+ * is yellow while the dork waits on the owner (moving while its turn still runs), blue while a finished turn is unread, still grey
+ * once read and a grey outline when asleep. The right edge shows the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
+ * active (`data-active`, `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its edge (with
+ * `onArchive`; the PRs move left of it); a right click opens the chat's menu (ChatActions' ChatRowMenuItems) in the app's own menu.
  */
 /**
  * Starts loading a chat before it opens (the client's `prefetchDork`): its rows call it when the pointer rests on them or presses,
@@ -193,10 +195,20 @@ function usePrefetchIntent(id: string) {
   }
 }
 
-function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void }) {
+function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void; sphere: boolean }) {
   // `data` feeds announcements; the link is the handle so interactive-element filtering allows row drags.
   const { ref, handleRef, isDragging } = useSortable({ id: chat.id, index, data: chat })
+  const router = useRouter()
+  const prs = chat.prs ?? []
+  const shipping = prs.some((p) => p.ship?.status === 'watching')
+  const conflict = prs.some((p) => p.state === 'open' && p.conflict)
   const [at, setAt] = useState<{ x: number; y: number }>()
+  const pad = rowPad(prs.length > 0, shipping || conflict, !!onArchive)
+  const link = () => {
+    const { href } = router.buildLocation({ to, search: { dork: chat.id } })
+    // `createHref` adds the history's own prefix (the `#` of hash routing).
+    return new URL(router.history.createHref(href), window.location.origin).href
+  }
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -204,10 +216,13 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
         onContextMenu={(e) => setAt({ x: e.clientX, y: e.clientY })}
         data-chat-id={chat.id}
         data-dragging={isDragging || undefined}
-        className="group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60"
+        className={`group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60 ${sphere ? 'shrink-0' : ''}`}
       >
-        <ChatLink chat={chat} to={to} active={active} linkRef={handleRef} archivable={!!onArchive} />
-        {onArchive && (
+        <ChatLink chat={chat} to={to} active={active} sphere={sphere} linkRef={handleRef} rowPadding={pad} />
+        {!sphere && prs.length > 0 && (
+          <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
+        )}
+        {!sphere && onArchive && (
           <Tip label="Mark done">
             <button type="button" aria-label={`Mark ${chat.title} done`} onClick={() => onArchive(chat.id)} className={`${ROW_BUTTON} right-1`}>
               <CheckIcon aria-hidden className="size-3.5" />
@@ -216,54 +231,21 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
         )}
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-56">
-        <ChatMenuItems chat={chat} to={to} active={active} at={at} sections />
+        <RowActions id={chat.id} link={link} at={at} active={active} />
       </ContextMenuContent>
     </ContextMenu>
   )
 }
 
-/**
- * A chat's right-click menu, for its row and a dork's ball: a dork's Make primary, Pin and Move to (DorkSections, with `sections`),
- * then the chat's own actions (ChatActions). A worker has no section rows: only dorks are pinned or placed.
- */
-export function ChatMenuItems({
-  chat,
-  to = '/dorks' as ChatRoute,
-  active,
-  at,
-  sections,
-}: {
-  chat: Chat
-  to?: ChatRoute
-  active: boolean
-  /** Where the menu was opened, for what opens from it. */
-  at?: { x: number; y: number }
-  sections?: boolean
-}) {
-  const router = useRouter()
-  const link = () => {
-    const { href } = router.buildLocation({ to, search: { dork: chat.id } })
-    // `createHref` adds the history's own prefix (the `#` of hash routing).
-    return new URL(router.history.createHref(href), window.location.origin).href
-  }
-  return (
-    <>
-      {sections && isDork(chat) && <SectionMenuItems id={chat.id} primary={chat.primary} />}
-      <RowActions id={chat.id} link={link} at={at} active={active} />
-    </>
-  )
-}
-
-function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: ChatRoute; active: boolean; linkRef: Ref<HTMLAnchorElement>; archivable: boolean }) {
+function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; sphere: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
   const intent = usePrefetchIntent(chat.id)
   const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
-  const unread = iconState === 'unread'
+  const iconLabel = DORK_ICON_LABEL[iconState]
   const { team, isSelf } = useTeamView()
   // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
   const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
   const title = starter ? `${chat.title} · started by ${starter.name}` : chat.title
-  const pinned = useContext(SidebarLayoutContext)?.isPinned(chat.id)
-  return (
+  const anchor = (
     <Link
       ref={linkRef}
       to={to}
@@ -275,27 +257,24 @@ function ChatLink({ chat, to, active, linkRef, archivable }: { chat: Chat; to: C
       draggable={false}
       {...intent}
       data-working={chat.working || undefined}
-      title={title}
-      className={`${SIDEBAR_ROW} h-[60px] gap-3 rounded-[12px]`}
+      aria-label={sphere ? `${title} · ${iconLabel}` : undefined}
+      title={sphere ? undefined : title}
+      data-dork-ball={sphere || undefined}
+      className={sphere ? 'flex size-8 shrink-0 items-center justify-center rounded-full text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring' : `${SIDEBAR_ROW} ${rowPadding}`}
     >
-      <DorkAvatar state={iconState} icon={chat.icon} seed={faceSeedOf(chat)} fill={screenChrome(chat).face} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <RowText title={chat.title} starter={starter} working={chat.working} unread={unread} />
-          {chat.attention ? (
-            <span className="shrink-0 text-xs font-medium text-foreground">Needs you</span>
-          ) : (
-            chat.at !== undefined && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{since(chat.at)}</span>
-          )}
+      {sphere ? (
+        <DorkFace state={iconState} seed={faceSeedOf(chat)} size={26} />
+      ) : chat.icon ? (
+        <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
+          {chat.icon}
         </span>
-        {/* Room at its end on hover for Mark done, which sits at the row's bottom right. */}
-        <span className={`flex h-[18px] min-w-0 items-center gap-1.5 ${archivable ? 'group-hover/row:pr-8' : ''}`}>
-          <span className={`min-w-0 flex-1 truncate text-[13px] leading-[18px] ${unread ? 'text-foreground' : 'text-muted-foreground'}`}>{previewText(chat.preview)}</span>
-          {pinned && <PinIcon aria-label="Pinned" className="size-3! text-muted-foreground" />}
-        </span>
-      </span>
+      ) : (
+        <DorkIcon size={14} state={iconState} label={iconLabel} />
+      )}
+      {!sphere && <RowText title={chat.title} starter={starter} working={chat.working} />}
     </Link>
   )
+  return sphere ? <Tip label={title}>{anchor}</Tip> : anchor
 }
 
 /**
@@ -317,21 +296,127 @@ export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; 
 }
 
 /** A row's words after its mark: the title (shimmering while the chat works) and the initials of a teammate who started it. */
-function RowText({ title, starter, working, unread }: { title: string; starter?: Chat['createdBy']; working: boolean; unread: boolean }) {
+function RowText({ title, starter, working }: { title: string; starter?: Chat['createdBy']; working: boolean }) {
   return (
     <>
-      <span className={`mr-auto min-w-0 truncate text-foreground ${unread ? 'font-medium' : 'font-normal'} ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
+      <span className={`mr-auto min-w-0 truncate ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
       {starter && <PersonAvatar person={starter} size="xs" />}
     </>
   )
 }
 
-/** A row's hover button (Mark done): 24px, at the row's bottom right, filled only on hover. */
+/** A row's hover button (Mark done): 24px, at the row's right edge, filled only on hover. */
 const ROW_BUTTON =
-  'absolute bottom-1.5 z-20 flex size-6 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden'
+  'absolute top-1/2 z-20 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden'
 
 /** A row's right-click menu: the chat's actions (ChatActions), read from the sidebar's list once the menu opens. */
 function RowActions({ id, link, at, active }: { id: string; link: () => string; at?: { x: number; y: number }; active: boolean }) {
   const dork = useDorks(false)?.find((d) => d.id === id)
   return dork ? <ChatRowMenuItems dork={dork} link={link} at={at} active={active} /> : null
+}
+
+/** The PR whose colour stands for the chat: an open one first (there is still work in flight), else the newest. */
+export function leadPr(prs: ChatPr[]): ChatPr | undefined {
+  return prs.findLast((p) => p.state === 'open') ?? prs.at(-1)
+}
+
+/**
+ * A chat's pull requests at its row's right edge: `#227` for one, `3` and the PR icon for several, coloured by `leadPr` (open
+ * green, merged violet, closed red), led by a red conflict mark while an open one has merge conflicts, then a spinner while a merge
+ * is shipping. Hovering lists every PR with its state, a conflicting one marked, and under a shipping one the checks its merge set off.
+ */
+function PrBadge({ prs, shipping, conflict, className, onClick }: { prs: ChatPr[]; shipping: boolean; conflict: boolean; className: string; onClick: () => void }) {
+  const lead = leadPr(prs)
+  const status = prStatus(lead?.state)
+  const ref = useRef<HTMLSpanElement>(null)
+  // Beside the sidebar, not over the row: from the badge past the row's end (and the archive button there) and the sidebar's 6px gutter.
+  const pastRow = () => {
+    const badge = ref.current?.getBoundingClientRect()
+    const row = ref.current?.closest('[data-chat-id]')?.getBoundingClientRect()
+    return badge && row ? row.right - badge.right + 14 : 10
+  }
+  const label = `${prs.length === 1 ? `Pull request #${prs[0].number}` : `${prs.length} pull requests`}${conflict ? ', merge conflicts' : ''}${shipping ? ', shipping' : ''}`
+  return (
+    <HoverCard>
+      <HoverCardTrigger
+        delay={150}
+        closeDelay={100}
+        render={
+          <span
+            ref={ref}
+            role="button"
+            aria-label={label}
+            data-pr={lead?.state}
+            data-conflict={conflict || undefined}
+            data-testid="chat-prs"
+            onClick={onClick}
+            className={`absolute top-1/2 right-2 z-20 flex h-6 -translate-y-1/2 cursor-pointer items-center gap-1.5 text-xs tabular-nums ${className}`}
+          />
+        }
+      >
+        {conflict && <GitCompareArrowsIcon aria-hidden className="size-3 text-red-600 dark:text-red-400" />}
+        {prs.length === 1 ? (
+          <span className={status.className}>#{prs[0].number}</span>
+        ) : (
+          <span className={`flex items-center gap-0.5 ${status.className}`}>
+            {prs.length}
+            <status.Icon aria-hidden className="size-3" />
+          </span>
+        )}
+        {shipping && <LoaderCircleIcon aria-hidden className="size-3 animate-spin text-muted-foreground motion-reduce:animate-none" />}
+      </HoverCardTrigger>
+      <HoverCardContent
+        side="right"
+        align="center"
+        sideOffset={pastRow}
+        data-testid="chat-prs-card"
+        className="w-max max-w-80 min-w-56 rounded-(--control-radius) border border-surface-line bg-surface p-1 text-sm text-foreground ring-0 dark:border-border"
+      >
+        <ul className="flex min-w-0 flex-col">
+          {prs.toReversed().map((pr) => (
+            <li key={pr.url ?? pr.number} className="flex min-w-0 flex-col">
+              <a
+                href={pr.url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex h-7 min-w-0 items-center gap-2 rounded-[4px] px-2 outline-none hover:bg-foreground/[0.05] focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <PrIcon state={pr.state} className="size-3.5 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{pr.title ?? `Pull request #${pr.number}`}</span>
+                {pr.state === 'open' && pr.conflict && (
+                  <Tip label="Merge conflicts">
+                    <GitCompareArrowsIcon aria-label="Merge conflicts" className="size-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                  </Tip>
+                )}
+                <span className="shrink-0 pl-2 text-xs text-muted-foreground tabular-nums">#{pr.number}</span>
+              </a>
+              {pr.ship?.status === 'watching' &&
+                pr.ship.stages.map((stage, i) => {
+                  const look = STAGE_ICON[stage.state]
+                  return (
+                    <a
+                      key={i}
+                      href={stage.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      data-stage={stage.state}
+                      className="flex h-6 min-w-0 items-center gap-2 rounded-[4px] pr-2 pl-[30px] text-xs text-muted-foreground outline-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <look.icon aria-label={look.label} className={`size-3 shrink-0 ${look.className}`} />
+                      <span className="min-w-0 truncate">{stage.name}</span>
+                    </a>
+                  )
+                })}
+              {pr.ship?.status === 'watching' && !pr.ship.stages.length && (
+                <p className="flex h-6 min-w-0 items-center gap-2 pr-2 pl-[30px] text-xs text-muted-foreground">
+                  <LoaderCircleIcon aria-hidden className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
+                  Waiting for checks to start
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </HoverCardContent>
+    </HoverCard>
+  )
 }

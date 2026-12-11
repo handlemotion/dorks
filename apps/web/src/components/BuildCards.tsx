@@ -98,7 +98,7 @@ function Decide({ buildId, draftId }: { buildId: string; draftId: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-2 pt-1">
       <div className="flex items-center justify-end gap-2">
-        <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" search={{ build: buildId }} />}>
+        <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: buildId }} />}>
           Review
         </Button>
         <Button size="sm" disabled={!draft || pending} onClick={approve}>
@@ -152,7 +152,7 @@ function RunMeta({ run }: { run: ChatRun }) {
         </>
       )}
       <Sep />
-      <Link to="/settings/builds" search={{ build: run.buildId, run: run.id }} className="hover:text-foreground">
+      <Link to="/builds" search={{ build: run.buildId, run: run.id }} className="hover:text-foreground">
         Log
       </Link>
     </>

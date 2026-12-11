@@ -30,7 +30,7 @@ export function BuildList() {
       let name = 'New build'
       for (let n = 2; taken.has(name.toLowerCase()); n++) name = `New build ${n}`
       const { id } = await actions.createBuild({ name })
-      await navigate({ to: '/settings/builds', search: { build: id } })
+      await navigate({ to: '/builds', search: { build: id } })
     })
   const newButton = (
     <Button size="sm" variant={builds?.length ? 'default' : 'outline'} disabled={pending} onClick={() => void create()}>
@@ -81,7 +81,7 @@ export function BuildList() {
                     <div key={d.id} className={ROW}>
                       <SparklesIcon aria-hidden className="size-4 shrink-0 text-brand" />
                       <RowText title={`An agent proposed changes to ${b.name}`} description={`${d.note ? `${firstLine(d.note)} · ` : ''}from ${d.dorkTitle || 'a worker'} · ${ago(d.updatedAt)}`} />
-                      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" search={{ build: b.id, review: d.id }} />}>
+                      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: b.id, review: d.id }} />}>
                         Review
                       </Button>
                     </div>
@@ -97,7 +97,7 @@ export function BuildList() {
                         }
                         description={`${b.name} needs it${v.buildTime ? ' while building' : ''}`}
                       />
-                      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" search={{ build: b.id }} />}>
+                      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: b.id }} />}>
                         Fill in
                       </Button>
                     </div>
@@ -126,7 +126,7 @@ function BuildRows({ builds, titled }: { builds: BuildView[]; titled: boolean })
       {builds.map((b) => {
         const s = status(b)
         return (
-          <Link key={b.id} to="/settings/builds" search={{ build: b.id }} className={LINK_ROW}>
+          <Link key={b.id} to="/builds" search={{ build: b.id }} className={LINK_ROW}>
             <Dot tone={s.tone} />
             <RowText
               title={

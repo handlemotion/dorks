@@ -53,8 +53,8 @@ Then in parallel:
 
 | Task | Owns |
 |---|---|
-| Builds (list, page, runs, dialogs) | `components/builds/*`, `routes/_conn/settings/builds.tsx` |
-| Plugins and skills | `components/plugins/*`, `components/SkillsTab.tsx`, `routes/_conn/settings/plugins.tsx` |
+| Builds (list, page, runs, dialogs) | `components/builds/*`, `routes/_conn/_app/builds.tsx` |
+| Plugins and skills | `components/plugins/*`, `components/SkillsTab.tsx`, `routes/_conn/_app/plugins.tsx` |
 | Routines (card, Details rows) | `RoutineCard.tsx`, `DorkProfile.tsx` |
 | Onboarding, auth, invite | `components/onboarding/*`, `routes/_conn/onboarding.tsx`, `auth.tsx`, `invite.$id.tsx` |
 | Chat details panels (Progress, PR, Files, Artifacts, New tab) with `@pierre/diffs`/`@pierre/trees` Mounts | `components/chat-details/*`, `ChatDetails.tsx`, `CrewDetails.tsx`, `ProgressPanel.tsx`, `PullRequestPanel.tsx`, `components/diffs/*` |

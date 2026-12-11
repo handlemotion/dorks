@@ -146,8 +146,20 @@
   --muted-foreground: #b6b6b6;
 }
 
-[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page'], [role='radio'][aria-checked='true']),
+[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']),
 [data-dork-tabs] [role='tab'][aria-selected='true'] {
+  background-color: var(--app-sidebar-selection);
+}
+
+/* A dork's ball in the sidebar strip: its face sits inside a 32px circle that takes the sidebar's hover and, for the picked dork
+   (its chat or one of its workers open), the sidebar's selection, as the nerd spheres did. */
+@media (hover: hover) {
+  [data-dork-ball]:hover {
+    background-color: var(--app-sidebar-hover);
+  }
+}
+
+[data-dork-ball][aria-current='page'] {
   background-color: var(--app-sidebar-selection);
 }
 

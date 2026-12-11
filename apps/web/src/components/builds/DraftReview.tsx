@@ -60,7 +60,7 @@ function DraftNote({ build, draft }: { build: BuildView; draft: DraftView }) {
               {trial.finishedAt ? ` · ${runTook(trial)}` : ''} · {ago(trial.createdAt)}
             </span>
           </span>
-          <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" search={{ build: build.id, run: trial.id }} />}>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" search={{ build: build.id, run: trial.id }} />}>
             Open log
           </Button>
         </div>
@@ -126,7 +126,7 @@ export function DraftReview({ build, draft }: { build: BuildView; draft: DraftVi
   const serviceChanges = serviceChangesOf(build.services, s.services)
   const sizeChanged = s.machineType !== build.machineType
   const nothing = !script && repoChanges.length === 0 && serviceChanges.length === 0 && !sizeChanged && draft.vars.length === 0
-  const back = () => navigate({ to: '/settings/builds', search: { build: build.id } })
+  const back = () => navigate({ to: '/builds', search: { build: build.id } })
   const approve = () =>
     run(async () => {
       const r = await actions.approveDraft(build.id, draft.id, draft.updatedAt)

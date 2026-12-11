@@ -50,7 +50,7 @@ export function NameAndDelete({ build }: { build: BuildView }) {
                 void run(async () => {
                   await actions.deleteBuild(build.id)
                   setConfirming(false)
-                  await navigate({ to: '/settings/builds', search: {} })
+                  await navigate({ to: '/builds', search: {} })
                 })
               }
             >
