@@ -1011,6 +1011,50 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     append(dorkId, { type: "tool_result", toolId: questionId, ok: true, preview: `Question card posted (reference ${questionId}).` });
   };
 
+  /** "Resolve conflicts" and "Fix checks" from the PR panel: the worker does it, and the session's open PRs merge cleanly and pass again. */
+  function fixOpenPrs(dorkId: string, prompt: string) {
+    const resolves = /resolve the conflicts/i.test(prompt);
+    const fixes = /checks .*are failing/i.test(prompt);
+    if (!resolves && !fixes) return;
+    for (const p of prs.get(dorkId) ?? []) {
+      if (p.state !== "open") continue;
+      if (resolves && p.mergeableState === "dirty") Object.assign(p, { mergeable: true, mergeableState: p.checks.failed ? "unstable" : "clean", headSha: "b".repeat(40) });
+      if (fixes && p.checks.failed)
+        Object.assign(p, {
+          mergeableState: p.mergeableState === "dirty" ? "dirty" : "clean",
+          headSha: "c".repeat(40),
+          checks: { ...p.checks, passed: p.checks.total, failed: 0, failing: [], runs: p.checks.runs.map((r) => ({ ...r, outcome: "pass" as const, summary: undefined })) },
+        });
+    }
+    syncPrs(dorkId);
+    broadcast({ t: "subscriptions", dorkId });
+    broadcast({ t: "dork", dorkId });
+  }
+
+  /**
+   * The merge state a new PR opens in, from words in the prompt: "conflict" (merge conflicts against its base), "failing" (a failing
+   * check the repository does not require, so GitHub would still merge it), "computing" (GitHub has not computed its mergeability
+   * yet, as right after a push; a moment later it has) and "race" (it reads as mergeable, and its merge fails with a conflict).
+   */
+  function shapeNewPr(dorkId: string, pr: PullRequestView, prompt: string) {
+    if (/\bconflict/i.test(prompt)) Object.assign(pr, { mergeable: false, mergeableState: "dirty" });
+    if (/\bfailing/i.test(prompt))
+      Object.assign(pr, {
+        mergeableState: pr.mergeableState === "dirty" ? "dirty" : "unstable",
+        checks: { ...pr.checks, passed: 2, failed: 1, failing: ["e2e"], runs: pr.checks.runs.map((r) => (r.name === "e2e" ? { ...r, outcome: "fail" as const, summary: "2 tests failed" } : r)) },
+      });
+    if (/\bcomputing/i.test(prompt)) {
+      const settled = { mergeable: pr.mergeable, mergeableState: pr.mergeableState };
+      Object.assign(pr, { mergeable: null, mergeableState: "unknown" });
+      later(tick * 60, () => {
+        if (pr.state === "open") Object.assign(pr, settled);
+        syncPrs(dorkId);
+        broadcast({ t: "subscriptions", dorkId });
+      });
+    }
+    if (/\brace\b/i.test(prompt)) racy.add(pr.url);
+  }
+
   const askMerge = (dorkId: string) => {
     const requestId = `merge-${randomUUID().slice(0, 8)}`;
     const toolId = `tool-${requestId}`;
@@ -1401,24 +1445,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       if (!alive()) return;
       append(dorkId, { type: "assistant_message", messageId: msg, text: answer });
       if (routine) askRoutine(dorkId, prompt);
-      // "Resolve conflicts" and "Fix checks" from the PR panel: the worker does it, and the session's open PRs merge cleanly and pass again.
-      const resolves = /resolve the conflicts/i.test(prompt);
-      const fixes = /checks .*are failing/i.test(prompt);
-      if (resolves || fixes) {
-        for (const p of prs.get(dorkId) ?? []) {
-          if (p.state !== "open") continue;
-          if (resolves && p.mergeableState === "dirty") Object.assign(p, { mergeable: true, mergeableState: p.checks.failed ? "unstable" : "clean", headSha: "b".repeat(40) });
-          if (fixes && p.checks.failed)
-            Object.assign(p, {
-              mergeableState: p.mergeableState === "dirty" ? "dirty" : "clean",
-              headSha: "c".repeat(40),
-              checks: { ...p.checks, passed: p.checks.total, failed: 0, failing: [], runs: p.checks.runs.map((r) => ({ ...r, outcome: "pass" as const, summary: undefined })) },
-            });
-        }
-        syncPrs(dorkId);
-        broadcast({ t: "subscriptions", dorkId });
-        broadcast({ t: "dork", dorkId });
-      }
+      fixOpenPrs(dorkId, prompt);
       if (/\bpr\b/i.test(prompt)) {
         // Every "pr" turn opens another one; "stack" stacks it on the previous PR in a GitHub stack (gh stack), "chain" only opens it on
         // the previous PR's branch by hand (no stack, as GitHub sees it).
@@ -1444,26 +1471,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
               },
             ]);
         }
-        // "conflict" opens it with merge conflicts against its base.
-        if (/\bconflict/i.test(prompt)) Object.assign(pr, { mergeable: false, mergeableState: "dirty" });
-        // "failing" opens it with a failing check the repository does not require: GitHub would still merge it.
-        if (/\bfailing/i.test(prompt))
-          Object.assign(pr, {
-            mergeableState: pr.mergeableState === "dirty" ? "dirty" : "unstable",
-            checks: { ...pr.checks, passed: 2, failed: 1, failing: ["e2e"], runs: pr.checks.runs.map((r) => (r.name === "e2e" ? { ...r, outcome: "fail" as const, summary: "2 tests failed" } : r)) },
-          });
-        // "computing": GitHub has not computed its mergeability yet (as right after a push); a moment later it has.
-        if (/\bcomputing/i.test(prompt)) {
-          const settled = { mergeable: pr.mergeable, mergeableState: pr.mergeableState };
-          Object.assign(pr, { mergeable: null, mergeableState: "unknown" });
-          later(tick * 60, () => {
-            if (pr.state === "open") Object.assign(pr, settled);
-            syncPrs(dorkId);
-            broadcast({ t: "subscriptions", dorkId });
-          });
-        }
-        // "race": it reads as mergeable, and its merge fails with a conflict (the base moved in between).
-        if (/\brace\b/i.test(prompt)) racy.add(pr.url);
+        shapeNewPr(dorkId, pr, prompt);
         prs.set(dorkId, [...list, pr]);
         append(dorkId, { type: "pr_opened", url: pr.url, number });
         d.prUrl = pr.url;

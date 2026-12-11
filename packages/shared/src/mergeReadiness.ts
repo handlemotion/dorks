@@ -57,6 +57,12 @@ export function mergeBlocker(pr: MergeFacts, stacked = false): MergeBlocker | "c
   // Not read at all (an older server, a read GitHub did not answer): nothing to hold against it.
   if (pr.mergeable === undefined && pr.mergeableState === undefined) return null;
   if (pr.mergeable === null || (pr.mergeable === undefined && pr.mergeableState === "unknown")) return "checking";
+  return rulesBlocker(pr, stacked);
+}
+
+/** What the repository's rules and the checks hold against a PR that has no conflict: required checks or reviews, a branch behind its base, failing checks. */
+function rulesBlocker(pr: MergeFacts, stacked: boolean): MergeBlocker | null {
+  const ref = `#${pr.number}`;
   const failed = pr.checks?.failed ?? 0;
   const failing = pr.checks?.failing;
   if (pr.mergeableState === "blocked") {
@@ -64,7 +70,7 @@ export function mergeBlocker(pr: MergeFacts, stacked = false): MergeBlocker | "c
     if (pr.checks?.pending) return { pr: pr.number, reason: "checks_running", label: `${ref} checks still running`, hard: true };
     return { pr: pr.number, reason: "blocked", label: `${ref} needs a review or a required check`, hard: true };
   }
-  if (pr.mergeableState === "behind" && stacked) return { pr: pr.number, reason: "behind", label: `${ref} is behind ${base}`, fix: "update", hard: true, baseRef: pr.baseRef };
+  if (pr.mergeableState === "behind" && stacked) return { pr: pr.number, reason: "behind", label: `${ref} is behind ${pr.baseRef || "its base"}`, fix: "update", hard: true, baseRef: pr.baseRef };
   if (failed) return { pr: pr.number, reason: "checks_failing", label: `${ref} checks failing`, fix: "checks", hard: false, failing };
   return null;
 }

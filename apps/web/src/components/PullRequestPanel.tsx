@@ -905,12 +905,7 @@ function StackList({ stack, issues, onOpenPr }: { stack: PrStackEntry[]; issues?
               <span className={`shrink-0 tabular-nums ${p.current ? 'text-foreground' : ''}`}>{ref}</span>
               <span className={`min-w-0 truncate ${p.current ? 'text-foreground' : ''}`}>{p.title}</span>
               <span className="sr-only">{stateLabel}</span>
-              {(issue || p.unfollowed) && (
-                <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
-                  {issue && <span className="text-xs text-red-600 dark:text-red-400">{issue}</span>}
-                  {p.unfollowed && <ExternalLinkIcon aria-label="Opens on GitHub" className="size-3 shrink-0" />}
-                </span>
-              )}
+              <StackRowTail issue={issue} unfollowed={p.unfollowed} />
             </>
           )
           const rowClass =
@@ -935,6 +930,17 @@ function StackList({ stack, issues, onOpenPr }: { stack: PrStackEntry[]; issues?
         })}
       </ol>
     </section>
+  )
+}
+
+/** The right end of a stack row: what keeps the PR from merging, and the mark of a PR that opens on GitHub. */
+function StackRowTail({ issue, unfollowed }: { issue?: string; unfollowed?: boolean }) {
+  if (!issue && !unfollowed) return null
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+      {issue && <span className="text-xs text-red-600 dark:text-red-400">{issue}</span>}
+      {unfollowed && <ExternalLinkIcon aria-label="Opens on GitHub" className="size-3 shrink-0" />}
+    </span>
   )
 }
 
