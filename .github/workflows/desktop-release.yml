@@ -111,9 +111,12 @@ jobs:
             false) echo "::error::Dorks $version is already released"; exit 1 ;;
             true) echo "Deleting the draft a failed run left"; gh release delete "$tag" --yes ;;
           esac
+          # The release's title (the line under its changelog heading, one line), for the release's name.
+          title="$(node apps/desktop/scripts/release-notes.mjs --title "$version")"
           {
             echo "version=$version"
             echo "tag=$tag"
+            echo "title=$title"
             # A random delimiter: a changeset line cannot end the notes early and set other outputs.
             eof="DORKS_NOTES_$(openssl rand -hex 16)"
             echo "notes<<$eof"
@@ -175,7 +178,7 @@ jobs:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
           tagName: ${{ steps.release.outputs.tag }}
-          releaseName: Dorks ${{ steps.release.outputs.version }}
+          releaseName: "Dorks ${{ steps.release.outputs.version }}: ${{ steps.release.outputs.title }}"
           releaseBody: ${{ steps.release.outputs.notes }}
           releaseCommitish: ${{ github.sha }}
           releaseDraft: true # published below, once every asset is up and checked

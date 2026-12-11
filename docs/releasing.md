@@ -4,13 +4,35 @@ Dorks ships as a signed, notarized macOS app for Apple silicon, published as a G
 
 ## The flow
 
-1. **A PR that changes what users get adds a changeset.** Run `pnpm changeset`, pick `@dorks/desktop`, choose the bump (`patch` for fixes, `minor` for features; no `major` before 1.0) and write one or two sentences for the release notes, in the user's words. This adds a file under `.changeset/`; commit it with the PR. Internal changes (CI, docs, refactors) need none. Name only packages with a `version` in their `package.json` (`@dorks/web` has none; its changes ship in `@dorks/desktop`): a changeset that mixes one without a version with one that has it stops the release. The PR checks catch that (`scripts/check-changesets.mjs`).
-2. **Merge PRs as usual.** On every push to `main`, `.github/workflows/release.yml` keeps one PR open, **Release Dorks**, that applies the pending changesets: the new version in every file above and the notes in `apps/desktop/CHANGELOG.md`. It updates itself as more PRs land. Edit the notes in that PR if you like.
-3. **Merge the release PR when you want to ship.** `main` now has a version with no GitHub release, so the workflow calls `desktop-release.yml`: it builds the app, signs and notarizes it, uploads `dorks-v<version>.dmg`, the signed updater bundle (`dorks-v<version>.app.tar.gz` and its `.sig`) and `latest.json` to a draft release `desktop-v<version>` (the names are `packages/release`'s) with the changelog section as its notes, checks the signatures and notarization as Gatekeeper would, attests where the files were built, and then publishes it as the latest release. A failed check leaves only the draft, which no user sees.
+1. **A PR that changes what users get adds a changeset.** Run `pnpm changeset`, pick `@dorks/desktop`, choose the bump (`patch` for fixes, `minor` for features; no `major` before 1.0) and write its release note as [Writing release notes](#writing-release-notes) says: a title line, a blank line, one or two sentences. This adds a file under `.changeset/`; commit it with the PR. Internal changes (CI, docs, refactors) need none. Name only packages with a `version` in their `package.json` (`@dorks/web` has none; its changes ship in `@dorks/desktop`): a changeset that mixes one without a version with one that has it stops the release. The PR checks catch that, and titles that break the rule below (`scripts/check-changesets.mjs`).
+2. **Merge PRs as usual.** On every push to `main`, `.github/workflows/release.yml` keeps one PR open, **Release Dorks**, that applies the pending changesets: the new version in every file above and the notes in `apps/desktop/CHANGELOG.md` (`.changeset/changelog.mjs` writes each as its title in bold, its sentences and its PR link; `apps/desktop/scripts/release-section.mjs` names the groups New and Fixes and polish and puts the release's title on the line under `## x.y.z`). It updates itself as more PRs land, which also undoes edits made in it, so edit the notes or the title just before you merge it.
+3. **Merge the release PR when you want to ship.** `main` now has a version with no GitHub release, so the workflow calls `desktop-release.yml`: it builds the app, signs and notarizes it, uploads `dorks-v<version>.dmg`, the signed updater bundle (`dorks-v<version>.app.tar.gz` and its `.sig`) and `latest.json` to a draft release `desktop-v<version>` named `Dorks <version>: <title>` (the names are `packages/release`'s) with the changelog section as its notes, checks the signatures and notarization as Gatekeeper would, attests where the files were built, and then publishes it as the latest release. A failed check leaves only the draft, which no user sees.
 4. **New users download it** from https://dorks.build/download, which the site's edge Worker redirects to the latest release's `.dmg` (`/download/<version>` for a given one; `apps/site/src/worker.ts`). The site's buttons show its version and size.
 5. **Users update.** Within 15 minutes (or on the next launch, or Check for Updates… in the Dorks menu) installed apps see `latest.json`, download and verify the update in the background, and show the blue bar as "Update ready"; Restart installs it and relaunches in a second or two ([desktop.md](desktop.md#updates)).
 
 Anyone can check that a download came from this workflow and commit: `gh attestation verify dorks-v<version>.dmg --repo handlemotion/dorks`.
+
+## Writing release notes
+
+Every changeset and changelog entry follows one rule, because What's new in the app, [dorks.build/changelog](https://dorks.build/changelog), the GitHub release and the Release Dorks PR all show what you write there.
+
+- **Load the humanizer skill first** (`~/.claude/skills/humanizer`) and write with it, so the note has no AI tells: no "not X but Y", no dashes, no stock words like seamless or robust, no inflated claims.
+- **The first line is a short plain title that names the change people will notice**, in the user's words: "Dorks are workspaces with their own Details panel", "⌘ Enter queues again right after you send". Never the area alone ("Sidebar", "Desktop sidebar") or an area label in front ("Sidebar: …"). No internal jargon, PR numbers, file or code names, and no full stop. Keep it under 65 characters: What's new shows at most two lines.
+- **Then a blank line and one or two plain sentences** on what changed and why it matters to the user. Name what they see and where; leave out how it was built.
+
+```md
+---
+"@dorks/desktop": minor
+---
+
+Dorks are workspaces with their own Details panel
+
+Pick a dork in the sidebar and New session starts workers in it, grouped by build and repository like your own sessions. A dork's chat and its Details now share one card.
+```
+
+`scripts/check-changesets.mjs` (the CI's Check changesets step) fails a changeset whose title is one or two generic words, starts with an area label, has a PR number or a file name, ends in punctuation or runs long, or that has no sentences, a dash or a stock word.
+
+**The release's title** is the line under `## x.y.z` in `apps/desktop/CHANGELOG.md`. The version step fills it with the first change's title, which is the first new feature when there is one (minor changes come first). Change it in the Release Dorks PR when another change matters more. What's new lists it, the site's changelog leads with it, and the GitHub release is named `Dorks <version>: <title>`. To fix a release that already shipped, edit its section in `CHANGELOG.md` (What's new and the site follow on their next build) and its GitHub release (`gh release edit desktop-v<version> --title … --notes-file …`).
 
 ## npm packages
 
