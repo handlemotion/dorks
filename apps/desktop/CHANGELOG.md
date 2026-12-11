@@ -1,5 +1,149 @@
 # @dorks/desktop
 
+## 0.51.0
+
+Linux workers can try your iOS app on a simulator
+
+### New
+
+- **Linux workers can try your iOS app on a simulator**
+
+  Connect a Limrun key in Settings, Connections and a Linux worker can borrow an iPhone simulator to install a build, tap through it and take screenshots. The usage menu shows the minutes your Mac workers and simulators used this month and what they cost. ([#954](https://github.com/handlemotion/dorks/pull/954))
+
+- **Workers can run on a Mac with Xcode**
+
+  New session now offers Linux, Mac and Local. A Mac worker gets a macOS machine with Xcode on your own Namespace account, which you connect in Settings, Connections, and you can watch it on the Computer tab. ([#954](https://github.com/handlemotion/dorks/pull/954))
+
+- **Dorks pick each worker's model from your own model guide**
+
+  Settings › Models shows your subscriptions and one text box where you write which models to use for what, such as "Opus for code, Fable for polish, Astra for review, no max reasoning". Dorks follow it when they start workers, rules like "Claude writes all code" hold even when only Codex is connected, and each worker shows its model by name, like Sol 6.2 · High. ([#937](https://github.com/handlemotion/dorks/pull/937))
+
+- **Worker chats open on their title, with links in the top bar**
+
+  The top bar shows the dork and the worker's title, with its pull request and any Sentry issue as small chips on the right. The chat starts with the title as a heading and a short line of time worked, tokens, cost and plan usage. It leaves out the status, which the worker's face already shows. ([#956](https://github.com/handlemotion/dorks/pull/956))
+
+### Fixes and polish
+
+- **Antigravity dorks spend less of your Gemini and Claude quota**
+
+  Naming a new chat and shortening a long answer now run on the lightest Gemini model at its lowest thinking level. They used to run on the model you picked for the dork. ([#933](https://github.com/handlemotion/dorks/pull/933))
+
+- **Cards in a chat line up with its messages**
+
+  Ship, merge, build, question and verification cards now start at the same left edge as the messages and are never wider than them, so they no longer reach towards the outline on the left.
+
+- **Spelling and autocorrect in every message field**
+
+  The composer, replies, preview comments and feedback now check your spelling, fix typos as you type and capitalise sentences, on the web, in the Mac app (following the Mac's "Correct spelling automatically") and on iPhone. Fields for code, IDs, URLs and keys stay unchecked. ([#924](https://github.com/handlemotion/dorks/pull/924))
+
+- **Usage beside the message box shows a percentage**
+
+  The usage indicator next to the model menu now reads as a plain number, such as 31%, instead of a ring that looked like a loading spinner. Click it for the same usage details as before. ([#942](https://github.com/handlemotion/dorks/pull/942))
+
+- **Long worker chats open with less stutter**
+
+  A chat now draws its newest 30 messages when it opens and the older ones as you scroll up to them, so opening a long chat no longer holds up the window for as long. ([#941](https://github.com/handlemotion/dorks/pull/941))
+
+- **Dorks can start workers on any model you have connected**
+
+  A coordinator can now start a worker on Neon 4, a Codex model or Claude by naming it. If that model's subscription is not connected, the worker is refused with the models you can run, instead of quietly running on another one. ([#955](https://github.com/handlemotion/dorks/pull/955))
+
+- **A dork's Details panel no longer lists pull requests**
+
+  Your workers' pull requests reach you as ready-to-merge cards in the chat, so the list in the right panel is gone. The rest of Details is unchanged. ([#957](https://github.com/handlemotion/dorks/pull/957))
+
+- **New dorks get a short name instead of your first message**
+
+  A dork started without a name, from an automation or the API, is called something like Pip or Juno, never the prompt it was given. Highest Effort in Settings › Models now opens from its value, like the rows around it. ([#943](https://github.com/handlemotion/dorks/pull/943))
+
+- **Empty screens show a grey dork face instead of an illustration**
+
+  The isometric drawings in empty panels and pages are gone. A grey dork sleeps while there is nothing yet, looks sad when something failed, curious when a search finds nothing and calm when it waits on you to sign in or connect. ([#948](https://github.com/handlemotion/dorks/pull/948))
+
+- **One setting for when all your dorks mark workers done**
+
+  Mark done when idle is now in Settings › General and applies to every dork you have, instead of being set again on each one. If you had changed it on your dorks, the value they used most is kept. ([#957](https://github.com/handlemotion/dorks/pull/957))
+
+- **A guide rule no longer stops work when its model isn't connected**
+
+  If your model guide says "Claude writes all code" and only Codex is connected, dorks start the worker on the best model you do have and tell you once that Claude isn't connected. The worker's card shows the same line with a Connect link until you connect it. ([#953](https://github.com/handlemotion/dorks/pull/953))
+
+- **Workers keep long command output out of their context**
+
+  When a command prints more than 12,000 characters, a worker now sees the first 2 KB and reads the rest from a file as needed, so its later calls don't re-read the whole log. A task that reads twenty large files used about 64% less Claude usage in our benchmark. ([#947](https://github.com/handlemotion/dorks/pull/947))
+
+- **New workers start with a shorter prompt**
+
+  Each new worker now sends about 2,600 fewer tokens before it does any work. Dorks states each rule once and shows only the first 250 characters of each skill's description, which leaves more of your Claude usage for the work itself. ([#945](https://github.com/handlemotion/dorks/pull/945))
+
+- **Find and switch models faster in the model picker**
+
+  Search for a model or pick a provider's tab; a provider you haven't connected shows its models greyed out with a Connect button. Effort shows as segments for just the levels the model offers, with fast mode beside it, and a dork's Model setting uses the same picker. ([#923](https://github.com/handlemotion/dorks/pull/923))
+
+- **New session is a page you write like an issue**
+
+  Write the task on a large title line with details below, then set the dork, where it runs, the build, the model and attachments from the pills under it. Start or ⌘ Enter creates the worker, and the page shows one ball, the dork's face or your avatar, in place of the title bar and the ring of dorks. ([#926](https://github.com/handlemotion/dorks/pull/926))
+
+- **A new session is named by its first line**
+
+  A worker started from New session takes the title line as its name, so the details no longer run into it. The page also drops the loading spinner under the pills. ([#939](https://github.com/handlemotion/dorks/pull/939))
+
+- **New session page opens without an error**
+
+  The New session page could show "Something went wrong" while your dorks were still loading. It now opens normally. ([#940](https://github.com/handlemotion/dorks/pull/940))
+
+- **New session is one field under the pills**
+
+  The task is a single large field, with the dork, place, build and model pills above it and a paperclip below for images. Start sits at the top right of the page with its ⌘↵ shortcut, and the row of buttons at the bottom is gone. ([#946](https://github.com/handlemotion/dorks/pull/946))
+
+- **New session puts the property pills under the prompt**
+
+  The dork, where it runs, the repository and the model now sit below the task, with Attach as the last pill. In shortcut hints, ⌘ and ↵ are the same size as each other, a little smaller than the text beside them. ([#951](https://github.com/handlemotion/dorks/pull/951))
+
+- **Older messages load as you scroll up, with the dork's face**
+
+  Scrolling to the top of a chat loads earlier messages by itself, with a small pulsing face in place of the Load older button. What you were reading stays where it was when they arrive. ([#936](https://github.com/handlemotion/dorks/pull/936))
+
+- **No iPhone notification for a dork chat you have open**
+
+  While a dork's chat is open in front on your Mac or in the browser, its replies are not sent to your iPhone as notifications. ([#944](https://github.com/handlemotion/dorks/pull/944))
+
+- **Linux and Mac show their own logos**
+
+  The environment menu, the Machines settings and the usage menu now show Tux for Linux and the Apple logo for Mac. Local keeps the laptop. The environment menu is a plain list of Linux, Mac and Local, with no descriptions and no footer note. ([#957](https://github.com/handlemotion/dorks/pull/957))
+
+- **Your own sessions stay in their build groups**
+
+  The Done group now shows only under a dork, and worker faces in sidebar rows use thin 1px lines. On the desktop a worker chat's header drops its menu: right-click the worker's row for every action, including Copy and Send feedback. ([#927](https://github.com/handlemotion/dorks/pull/927))
+
+- **Coordinators sleep through reports that need nothing from them**
+
+  A worker that only answered PR comments, fixed CI or rebased no longer wakes its coordinator. The coordinator reads those reports the next time something does need it, and reports that arrive while it's busy are read together in one go. Each wake re-reads the coordinator's whole conversation, so this saves Claude usage on every crew. ([#949](https://github.com/handlemotion/dorks/pull/949))
+
+- **A message you're sending shows dimmed until it arrives**
+
+  While it is on its way, its text is grey as well as its bubble. Both take their normal colours once the message goes through. ([#932](https://github.com/handlemotion/dorks/pull/932))
+
+- **The dork you pick stays picked when you open Builds or Plugins**
+
+  Opening Builds, Plugins or New session, or reloading the app, keeps the dork you chose in the ball strip. Count badges are rounded squares with centred numbers, worker faces in the sidebar are sharp and use the row's text colour, loaders sit in the middle of their panel, and Attach on the New session page matches the other pills. ([#957](https://github.com/handlemotion/dorks/pull/957))
+
+- **Working titles in the sidebar shimmer at their own pace**
+
+  Each working chat's title now shimmers on its own beat instead of in step with every other row. The shimmer also takes far less work from the app, and it stops on rows scrolled out of view. ([#941](https://github.com/handlemotion/dorks/pull/941))
+
+- **See how many tokens each turn used**
+
+  A finished turn shows its token count next to "Worked for", and hovering it splits that into new, cached and output tokens with the price at API rates. This works for Claude Code workers and Pi dorks, and a worker's report to its coordinator says what its turn used. ([#935](https://github.com/handlemotion/dorks/pull/935))
+
+- **What's new shows each release's full title**
+
+  Release titles in the app's What's new menu wrap onto a second line instead of being cut off, and Full changelog opens the changelog on dorks.build, with every release's changes and why they matter. ([#928](https://github.com/handlemotion/dorks/pull/928))
+
+- **A working chat left open uses far less of your processor**
+
+  The status line and the faces in the sidebar now move without waking the app many times a second, so an open working chat costs about a tenth of what it did. Reaching the end of a long chat also no longer redraws the whole conversation. ([#952](https://github.com/handlemotion/dorks/pull/952))
+
 ## 0.50.0
 
 Dorks are workspaces with their own Details panel

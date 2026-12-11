@@ -1,5 +1,39 @@
 # @dorks/bridge
 
+## 0.2.0
+
+### Minor Changes
+
+- **Linux workers can try your iOS app on a simulator**
+
+  Connect a Limrun key in Settings, Connections and a Linux worker can borrow an iPhone simulator to install a build, tap through it and take screenshots. The usage menu shows the minutes your Mac workers and simulators used this month and what they cost. ([#954](https://github.com/handlemotion/dorks/pull/954))
+
+- **Workers can run on a Mac with Xcode**
+
+  New session now offers Linux, Mac and Local. A Mac worker gets a macOS machine with Xcode on your own Namespace account, which you connect in Settings, Connections, and you can watch it on the Computer tab. ([#954](https://github.com/handlemotion/dorks/pull/954))
+
+### Patch Changes
+
+- **Antigravity dorks spend less of your Gemini and Claude quota**
+
+  Naming a new chat and shortening a long answer now run on the lightest Gemini model at its lowest thinking level. They used to run on the model you picked for the dork. ([#933](https://github.com/handlemotion/dorks/pull/933))
+
+- **Workers keep long command output out of their context**
+
+  When a command prints more than 12,000 characters, a worker now sees the first 2 KB and reads the rest from a file as needed, so its later calls don't re-read the whole log. A task that reads twenty large files used about 64% less Claude usage in our benchmark. ([#947](https://github.com/handlemotion/dorks/pull/947))
+
+- **New workers start with a shorter prompt**
+
+  Each new worker now sends about 2,600 fewer tokens before it does any work. Dorks states each rule once and shows only the first 250 characters of each skill's description, which leaves more of your Claude usage for the work itself. ([#945](https://github.com/handlemotion/dorks/pull/945))
+
+- **See how many tokens each turn used**
+
+  A finished turn shows its token count next to "Worked for", and hovering it splits that into new, cached and output tokens with the price at API rates. This works for Claude Code workers and Pi dorks, and a worker's report to its coordinator says what its turn used. ([#935](https://github.com/handlemotion/dorks/pull/935))
+
+- Updated dependencies [[`477a2c7`](https://github.com/handlemotion/dorks/commit/477a2c7ffddfbf12216da01a39a698505b6cad54), [`16d81b7`](https://github.com/handlemotion/dorks/commit/16d81b7dede9164044f23ea0f46a650597bedf1d), [`797e2c0`](https://github.com/handlemotion/dorks/commit/797e2c0d357ca8157c14865b107ec488c87a0885), [`45fd40d`](https://github.com/handlemotion/dorks/commit/45fd40d99f54c2a19c79b2e70b4819add55a78f1), [`914ade0`](https://github.com/handlemotion/dorks/commit/914ade0b60da43ba922fd8334c2213b81efdb9ca)]:
+  - @dorks/shared@0.10.0
+  - @dorks/core@0.2.14
+
 ## 0.1.16
 
 ### Patch Changes

@@ -1,5 +1,38 @@
 # @dorks/mobile
 
+## 0.8.0
+
+### Minor Changes
+
+- **Your dorks can notify your iPhone**
+
+  When a dork replies, asks you something or has a pull request ready to merge, your iPhone shows a notification that opens its chat. Workers never notify you, nothing arrives while you have that dork open, and Account › Notifications turns them off or mutes a single dork. ([#944](https://github.com/handlemotion/dorks/pull/944))
+
+### Patch Changes
+
+- **Cards in a chat line up with its messages**
+
+  Ship, merge, build, question and verification cards now start at the same left edge as the messages and are never wider than them, so they no longer reach towards the outline on the left.
+
+- **Spelling and autocorrect in every message field**
+
+  The composer, replies, preview comments and feedback now check your spelling, fix typos as you type and capitalise sentences, on the web, in the Mac app (following the Mac's "Correct spelling automatically") and on iPhone. Fields for code, IDs, URLs and keys stay unchecked. ([#924](https://github.com/handlemotion/dorks/pull/924))
+
+- **Empty screens show a grey dork face instead of an illustration**
+
+  The isometric drawings in empty panels and pages are gone. A grey dork sleeps while there is nothing yet, looks sad when something failed, curious when a search finds nothing and calm when it waits on you to sign in or connect. ([#948](https://github.com/handlemotion/dorks/pull/948))
+
+- **Older messages load as you scroll up, with the dork's face**
+
+  Scrolling to the top of a chat loads earlier messages by itself, with a small pulsing face in place of the Load older button. What you were reading stays where it was when they arrive. ([#936](https://github.com/handlemotion/dorks/pull/936))
+
+- **A message you're sending shows dimmed until it arrives**
+
+  While it is on its way, its text is grey as well as its bubble. Both take their normal colours once the message goes through. ([#932](https://github.com/handlemotion/dorks/pull/932))
+
+- Updated dependencies [[`477a2c7`](https://github.com/handlemotion/dorks/commit/477a2c7ffddfbf12216da01a39a698505b6cad54), [`16d81b7`](https://github.com/handlemotion/dorks/commit/16d81b7dede9164044f23ea0f46a650597bedf1d), [`797e2c0`](https://github.com/handlemotion/dorks/commit/797e2c0d357ca8157c14865b107ec488c87a0885), [`45fd40d`](https://github.com/handlemotion/dorks/commit/45fd40d99f54c2a19c79b2e70b4819add55a78f1), [`914ade0`](https://github.com/handlemotion/dorks/commit/914ade0b60da43ba922fd8334c2213b81efdb9ca)]:
+  - @dorks/shared@0.10.0
+
 ## 0.7.0
 
 ### Minor Changes
