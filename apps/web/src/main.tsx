@@ -19,6 +19,11 @@ import { ContextMenuHost, installDesktopContextMenu } from './lib/contextMenu'
 import { installInactiveFlag } from './lib/inactive'
 
 // The page is solid: nothing shows through, and the desktop shell gives the window no native material.
+// Sentry Local (docs/sentry-local.md): development only; a release build without VITE_SENTRY_SPOTLIGHT drops this and the SDK.
+if (import.meta.env.DEV || import.meta.env.VITE_SENTRY_SPOTLIGHT) {
+  void import('./lib/sentryLocal').then((m) => m.startSentryLocal(import.meta.env.VITE_SENTRY_SPOTLIGHT))
+}
+
 installDesktopLinkHandler()
 installDesktopContextMenu()
 installInactiveFlag()

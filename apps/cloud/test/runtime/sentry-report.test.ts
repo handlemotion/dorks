@@ -42,4 +42,17 @@ describe("sentryReport", () => {
     await expect(reportError({ SENTRY_DSN: "https://k@sentry.example/42" }, "boom", {}, f)).resolves.toBeUndefined();
     expect(calls).toBe(1);
   });
+
+  it("in development also posts the envelope, without the DSN, to Sentry Local's receiver", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const f = (async (url: string, init: RequestInit) => (sent.push({ url, init }), new Response("{}"))) as unknown as typeof fetch;
+    await reportError({ DEV: "1" }, new Error("dev only"), {}, f);
+    expect(sent.map((s) => s.url)).toEqual(["http://localhost:8969/stream"]);
+    const [header, , event] = (sent[0]!.init.body as string).split("\n").map((l) => JSON.parse(l));
+    expect(header.dsn).toBeUndefined();
+    expect(event.environment).toBe("development");
+    sent.length = 0;
+    await reportError({ DEV: "1", SENTRY_SPOTLIGHT: "0", SENTRY_DSN: "https://k@sentry.example/42" }, new Error("x"), {}, f);
+    expect(sent.map((s) => s.url)).toEqual(["https://sentry.example/api/42/envelope/"]);
+  });
 });

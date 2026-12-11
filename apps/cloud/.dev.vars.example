@@ -62,3 +62,7 @@ GITHUB_APP_CLIENT_SECRET=
 # Errors the Worker reports itself (src/runtime/sentryReport.ts: a pi dork's Pi reports, brain.ts onReport). Unset: logged only.
 # SENTRY_DSN=
 # SENTRY_ENVIRONMENT=development
+
+# Sentry Local (src/sentryLocal.ts, docs/sentry-local.md): with DEV=1 the Worker sends its errors, traces and D1 queries to the local
+# receiver (pnpm dev:sentry) at http://localhost:8969/stream, never to sentry.io. A URL here moves it; 0 turns it off.
+# SENTRY_SPOTLIGHT=

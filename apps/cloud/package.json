@@ -27,6 +27,7 @@
     "@earendil-works/pi-durable": "~1.8.0",
     "@earendil-works/pi-schema": "~1.8.0",
     "@earendil-works/pi-telemetry": "~1.8.0",
+    "@sentry/cloudflare": "11.25.0",
     "agents": "0.35.1",
     "better-auth": "^1.7.28",
     "effect": "4.1.2",

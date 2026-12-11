@@ -1,9 +1,12 @@
 /**
  * Errors the cloud Worker reports to Sentry without an SDK: one event per call, as a Sentry envelope POSTed to the DSN's project
  * (https://develop.sentry.dev/sdk/envelopes/). For failures nothing else sees, such as Pi's `onReport` in a pi dork's brain (brain.ts):
- * a task that kept crashing, a hook that threw, a storage reset. `SENTRY_DSN` unset (or not a DSN): the error is only logged.
+ * a task that kept crashing, a hook that threw, a storage reset. `SENTRY_DSN` unset (or not a DSN): the error is only logged. In
+ * development (DEV or SENTRY_SPOTLIGHT, src/spotlight.ts) the same envelope also goes to Sentry Local's receiver.
  */
-export type SentryEnv = { SENTRY_DSN?: string; SENTRY_ENVIRONMENT?: string };
+import { spotlightUrl } from "../spotlight";
+
+export type SentryEnv = { SENTRY_DSN?: string; SENTRY_ENVIRONMENT?: string; DEV?: string; SENTRY_SPOTLIGHT?: string };
 
 type Dsn = { url: string; key: string; dsn: string };
 
@@ -46,9 +49,10 @@ export async function reportError(
   f: typeof fetch = fetch,
 ): Promise<void> {
   const dsn = parseDsn(env.SENTRY_DSN);
+  const local = spotlightUrl(env);
   const ex = exception(error);
   console.error("report:", info.message ?? ex.type, ex.value.slice(0, 300));
-  if (!dsn) return;
+  if (!dsn && !local) return;
   const eventId = crypto.randomUUID().replaceAll("-", "");
   const tags = Object.fromEntries(Object.entries(info.tags ?? {}).filter((e): e is [string, string] => typeof e[1] === "string"));
   const event = {
@@ -57,22 +61,24 @@ export async function reportError(
     platform: "javascript",
     level: "error",
     logger: "dorks-cloud",
-    environment: env.SENTRY_ENVIRONMENT || "production",
+    environment: env.SENTRY_ENVIRONMENT || (env.DEV ? "development" : "production"),
     ...(info.message ? { message: { formatted: info.message } } : {}),
     exception: { values: [ex] },
     tags,
     extra: info.extra ?? {},
   };
-  const body = [JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString(), dsn: dsn.dsn }), JSON.stringify({ type: "event" }), JSON.stringify(event)].join("\n");
-  try {
-    const res = await f(dsn.url, {
-      method: "POST",
-      headers: { "content-type": "application/x-sentry-envelope", "x-sentry-auth": `Sentry sentry_version=7, sentry_client=dorks-cloud/1, sentry_key=${dsn.key}` },
-      body,
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) console.error("report: Sentry answered", res.status);
-  } catch (e) {
-    console.error("report: Sentry unreachable", e instanceof Error ? e.message : e);
-  }
+  const body = (dsn?: Dsn) =>
+    [JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString(), ...(dsn ? { dsn: dsn.dsn } : {}) }), JSON.stringify({ type: "event" }), JSON.stringify(event)].join("\n");
+  const send = async (url: string, headers: Record<string, string>, what: string, envelope: string) => {
+    try {
+      const res = await f(url, { method: "POST", headers: { "content-type": "application/x-sentry-envelope", ...headers }, body: envelope, signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) console.error(`report: ${what} answered`, res.status);
+    } catch (e) {
+      console.error(`report: ${what} unreachable`, e instanceof Error ? e.message : e);
+    }
+  };
+  await Promise.all([
+    dsn && send(dsn.url, { "x-sentry-auth": `Sentry sentry_version=7, sentry_client=dorks-cloud/1, sentry_key=${dsn.key}` }, "Sentry", body(dsn)),
+    local && send(local, {}, "Sentry Local", body()),
+  ]);
 }

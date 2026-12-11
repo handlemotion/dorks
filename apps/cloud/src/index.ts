@@ -44,6 +44,8 @@ import { teams } from "./teams-routes";
 import { appHandoff } from "./app-handoff";
 import { profile } from "./profile";
 import { bearer, displayCode, fail, newPairCode, newToken, normalizeCode, rateLimit, sha256 } from "./util";
+import { captureException } from "@sentry/cloudflare";
+import { withSentryLocal } from "./sentryLocal";
 
 export { MacRelay } from "./relay";
 export { GithubGate } from "./github/gate";
@@ -73,6 +75,7 @@ app.use("/v1/billing/*", webCors);
 
 app.onError((err) => {
   console.error(err);
+  captureException(err); // Sentry Local in development (src/sentryLocal.ts); without a client (production) it does nothing
   return fail(500, "internal", "Something went wrong");
 });
 app.notFound(() => fail(404, "not_found", "Not found"));
@@ -353,7 +356,8 @@ app.all("/v1/macs/:id/api/*", session, async (c) => {
   });
 });
 
-export default {
+// In development the handler reports to Sentry Local (src/sentryLocal.ts, docs/sentry-local.md); in production it runs as it is.
+export default withSentryLocal({
   fetch: app.fetch,
   // Cron Triggers (wrangler.jsonc). Every 10 minutes: overage minutes whose report to Stripe failed go out. Every minute: the
   // cloud credit sweep (meters Boat minutes into recordUsage, enforces limits) and the runtime's timers and unsent box jobs.
@@ -384,4 +388,4 @@ export default {
   },
   // The runtime's box jobs (src/runtime/jobs.ts).
   queue: (batch, env) => consumeJobs(batch as MessageBatch<RuntimeMessage>, env),
-} satisfies ExportedHandler<Env, RuntimeMessage>;
+} satisfies ExportedHandler<Env, RuntimeMessage>);
