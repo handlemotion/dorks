@@ -67,7 +67,12 @@ export function sentBubble(seed: string | undefined) {
 /** Lines are near-black, or white on an orb dark enough to hold white at 3:1 (WCAG's ratio for graphics). */
 export const FACE_DARK_INK = "#140f22";
 export const FACE_LIGHT_INK = "#ffffff";
+/** Every line of a face (mouth, lenses and bridge, closed eyes) is one width, FACE_STROKE units of the 100-unit box as the face sits
+ * on the ball. Bare, the face is drawn BARE_FACE_SCALE times larger and so is its line, never under FACE_MIN_LINE_PX on screen; on the
+ * ball the same floor holds at the ball's scale (FACE_MIN_LINE_PX / BARE_FACE_SCALE), so a 16px face's lines still read there too
+ * without its lenses filling in. */
 export const FACE_STROKE = 3.4;
+export const FACE_MIN_LINE_PX = 1.2;
 
 /** `hex` darkened toward black by `amount` (0 to 1). */
 export function shadeHex(hex: string, amount: number) {
@@ -431,9 +436,8 @@ export type FaceDrawing = {
   /** The face's line colour, and the fill inside an open grin (`currentColor` for a bare face). */
   line: string;
   inside: string;
-  /** The mouth's line width; lenses and closed eyes are drawn `lineWidth` (a little finer). */
+  /** The width of every line (mouth, lenses and bridge, closed eyes), in the 100-unit box, drawn with round caps and joins. */
   stroke: number;
-  lineWidth: number;
   eyes: "open" | "wide" | "closed";
   /** Open eyes as ellipses (none while asleep, or when an eye turns round the back). */
   openEyes: FaceEye[];
@@ -458,9 +462,10 @@ export function faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fi
   // Looking up (the app icon) tips the face up the ball.
   const project = faceSphere({ yaw: look.yaw, pitch: look.pitch + (lookUp ?? 0) * 0.42 });
   const fit = bare ? fitBareFace(faceInkBox(l, feel, eyes, project)) : undefined;
-  // Bare, the face takes the surface's own text colour, and its line is as wide on screen whatever the face was scaled by: about
-  // 1.2px at least, more at large sizes (there is no orb colour behind it).
-  const stroke = fit ? Math.max(FACE_STROKE * BARE_FACE_SCALE, 120 / size) / fit.scale : FACE_STROKE;
+  // One line width for the mouth, lenses and closed eyes, scaled with the face's size and floored at FACE_MIN_LINE_PX on screen.
+  // Bare, it is as wide on screen whatever the face was scaled by to fit its box (`fit.scale`), and wider (no orb colour behind it).
+  const weight = Math.max(FACE_STROKE, (FACE_MIN_LINE_PX * 100) / size / BARE_FACE_SCALE);
+  const stroke = fit ? (weight * BARE_FACE_SCALE) / fit.scale : weight;
   const line = bare ? "currentColor" : faceLineColor(state, p, ink);
   const inside = bare ? "currentColor" : FACE_DARK_INK;
   const { pts, closed, grin } = mouthShape(feel, l);
@@ -472,7 +477,6 @@ export function faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fi
     line,
     inside,
     stroke,
-    lineWidth: stroke - 0.4,
     eyes,
     openEyes: eyes === "closed" ? [] : projectEyes(l, eyes === "wide", project),
     closedEyes: eyes === "closed" ? l.eyeX.map((x) => onBall(closedEyePts(x, l), project)) : [],

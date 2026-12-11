@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vite-plus/test";
-import { FACE_ASLEEP_COLOURS, FACE_COLOURS, FACE_DARK_INK, FACE_ERROR_COLOURS, faceCode, faceDrawing, facePalette, faceTraits, PALETTE_CODES, parseFaceCode, sentBubble } from "./face.ts";
+import {
+  BARE_FACE_SCALE,
+  FACE_ASLEEP_COLOURS,
+  FACE_MIN_LINE_PX,
+  FACE_COLOURS,
+  FACE_DARK_INK,
+  FACE_ERROR_COLOURS,
+  faceCode,
+  faceDrawing,
+  facePalette,
+  faceTraits,
+  PALETTE_CODES,
+  parseFaceCode,
+  sentBubble,
+} from "./face.ts";
 
 /** The codes the web drew for these ids before the face moved here (apps/web /#/dev/faces). */
 const BEFORE: Record<string, string> = {
@@ -73,5 +87,18 @@ describe("faceDrawing", () => {
     const d = faceDrawing({ state: "awake", seed: "agent-0", fill: "none", size: 24 });
     expect(d.line).toBe("currentColor");
     expect(d.fit?.scale).toBeGreaterThan(1);
+  });
+
+  it("draws every line one width on screen, at least FACE_MIN_LINE_PX bare, at any size", () => {
+    const px = (d: ReturnType<typeof faceDrawing>, size: number) => (d.stroke * (d.fit?.scale ?? 1) * size) / 100;
+    for (const code of ["S-012-H", "V-122-F", "L-232-C", "C-023-O"]) {
+      for (const size of [16, 24, 32, 64]) {
+        const bare = faceDrawing({ state: "awake", traits: parseFaceCode(code), fill: "none", size });
+        expect(px(bare, size)).toBeGreaterThanOrEqual(FACE_MIN_LINE_PX - 1e-9);
+        // Bare faces of every shape draw the same width at one size, and the ball's is the bare one over BARE_FACE_SCALE.
+        expect(px(bare, size)).toBeCloseTo(px(faceDrawing({ state: "awake", traits: parseFaceCode("S-012-H"), fill: "none", size }), size));
+        expect(px(faceDrawing({ state: "awake", traits: parseFaceCode(code), size }), size) * BARE_FACE_SCALE).toBeCloseTo(px(bare, size));
+      }
+    }
   });
 });

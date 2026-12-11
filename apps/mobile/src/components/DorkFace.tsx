@@ -127,19 +127,16 @@ export function DorkFace({
         {d.openEyes.map((e) => (
           <Ellipse key={e.x} cx={e.cx} cy={e.cy} rx={e.w / 2} ry={e.h / 2} fill={d.line} transform={e.tilt ? `rotate(${e.tilt} ${e.cx} ${e.cy})` : undefined} />
         ))}
-        <G fill="none" stroke={d.line} strokeWidth={d.lineWidth} strokeLinecap="round" strokeLinejoin="round">
+        {/* Every line one width, with round caps and joins (`faceDrawing`'s `stroke`); an open grin is also filled. */}
+        <G fill="none" stroke={d.line} strokeWidth={d.stroke} strokeLinecap="round" strokeLinejoin="round">
           {d.lenses.map((path, i) => (
             <Path key={`lens${i}`} d={path} />
           ))}
           {d.closedEyes.map((path, i) => (
             <Path key={`eye${i}`} d={path} />
           ))}
+          <Path d={d.mouth.d} fill={d.mouth.fill ?? "none"} />
         </G>
-        {d.mouth.fill ? (
-          <Path d={d.mouth.d} fill={d.mouth.fill} stroke={d.line} strokeWidth={d.stroke} strokeLinejoin="round" />
-        ) : (
-          <Path d={d.mouth.d} fill="none" stroke={d.line} strokeWidth={d.stroke} strokeLinecap="round" strokeLinejoin="round" />
-        )}
       </Svg>
     </View>
   );
