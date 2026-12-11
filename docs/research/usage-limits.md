@@ -82,6 +82,8 @@ It cuts tokens sent by 43% but leaves weighted usage flat, because Opus 5.5 cach
 - **Stop-hook bounces are logged.** Each block appends `{at, kinds, chars}` to `stop-blocks.jsonl` in the bridge's state dir (`~/.dorks-bridge`). Count them per kind with `jq -r '.kinds[]' stop-blocks.jsonl | sort | uniq -c`; each one is one more model call on the whole context, so multiply by the worker's context size and the 0.05x cache-read weight. The log answers which gate to make cheaper first; it was not possible to say before.
 - **Already so, no change needed.** Codex's and Antigravity's side calls (titles, condensing, the verify judge, grounding) run on the account's lightest model at its lowest effort (#933 and Codex's `lightCodexModel`). Boxes pause after 5 idle minutes (`DEFAULT_SLEEP_MS`), and an idle bridge sends no model calls. The prompt prefix has no per-turn text (no dates or ids in the guidance, MCP instructions or SessionStart notes).
 
+- **Search subagents on Haiku, editing ones on Sonnet.** The bridge passes `--agents` with Explore (read-only tools) on Haiku and Plan on Sonnet, and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` for the rest (general-purpose edits) under an Opus or Fable main model. This replaces the first version's `_FORCE`, which put Explore on Sonnet. Haiku 5.5 costs about a fifth of Opus per token (Sonnet about half); this worker's research subagent read 139k tokens, which is the case it targets. Claude Code 2.1.341 starts with the flag and lists both agents; the model resolution order is from its docs.
+
 ## Proposed next
 
 For the model roster (owned by the roster worker; not changed here):
