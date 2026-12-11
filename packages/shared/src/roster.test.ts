@@ -65,6 +65,12 @@ describe("pickModel", () => {
     expect(pick(OWNER, ALL, { model: "gpt-9" })).toMatchObject({ name: "Opus 5.5", note: expect.stringMatching(/gpt-9 is not a model/) });
   });
 
+  it("refuses a model named on purpose that cannot run, when strict", () => {
+    expect(() => pick(OWNER, CLAUDE_ONLY, { model: "gpt-6.2-sol", role: "review", strict: true })).toThrow(/Sol 6.2 cannot run.*Models you can run now: Opus 5.5/);
+    expect(() => pick(OWNER, ALL, { model: "gpt-9", strict: true })).toThrow(/not a model dorks can run/);
+    expect(pick(OWNER, ALL, { model: "neon-4", role: "specs", strict: true })).toMatchObject({ runtime: "antigravity", name: "Neon 4" });
+  });
+
   it("binds the guide's rules while a connected model meets them: code never goes to Sol when Claude can take it", () => {
     expect(pick(OWNER, ALL, { model: "sol", role: "code" })).toMatchObject({ name: "Opus 5.5", note: expect.stringMatching(/your guide keeps code on Anthropic, so Opus 5\.5/) });
     expect(pick(OWNER, ALL, { model: "sol", role: "specs" })).toMatchObject({ name: "Neon 4", note: expect.stringMatching(/keeps OpenAI models off specs/) });

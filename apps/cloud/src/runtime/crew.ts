@@ -35,8 +35,8 @@ import {
   cachedShare,
   usageLabel,
 } from "@dorks/shared";
-import { isRosterRole, preferenceUnmet, ROSTER_ROLES, rosterModelName } from "@dorks/shared/roster";
-import { rosterPick, startChoice } from "./roster";
+import { findRosterModel, isRosterRole, preferenceUnmet, ROSTER_CATALOG, ROSTER_ROLES, ROSTER_RUNTIME_INFO, rosterModelName } from "@dorks/shared/roster";
+import { RosterBlocked, rosterPick, startChoice } from "./roster";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
 import { defaultBuildId } from "./builds";
@@ -330,7 +330,7 @@ function createMessage(a: Record<string, unknown>): string {
   if (!message) throw new CrewError(400, "invalid", "message is required");
   if (new TextEncoder().encode(message).length > MAX_MESSAGE_BYTES) throw new CrewError(400, "invalid", "message is too long");
   if (a.repo !== undefined && (typeof a.repo !== "string" || !REPO.test(a.repo))) throw new CrewError(400, "invalid", "repo must be owner/name");
-  // A model is checked against the caller's guide in create (rosterPick): one that cannot run, or that its rules forbid, is replaced.
+  // A model is checked against the caller's guide in create (rosterPick): one that cannot run is refused, one its rules forbid is replaced.
   if (a.model !== undefined && (typeof a.model !== "string" || a.model.length > 80)) throw new CrewError(400, "invalid", "model must be a model's name or id");
   if (a.role !== undefined && !isRosterRole(a.role)) throw new CrewError(400, "invalid", `role must be one of ${ROSTER_ROLES.join(", ")}`);
   if (a.effort !== undefined && (typeof a.effort !== "string" || !EFFORTS.has(a.effort))) throw new CrewError(400, "invalid", "effort must be low, medium, high, xhigh or max");
@@ -363,12 +363,21 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
     ? null
     : await rosterPick(env, me.org_id, member, {
         ...(isRosterRole(a.role) ? { role: a.role } : { message }),
-        ...(typeof a.model === "string" ? { model: a.model } : {}),
+        ...(typeof a.model === "string" ? { model: a.model, strict: true } : {}),
         ...(typeof a.effort === "string" ? { effort: a.effort } : {}),
+      }).catch((e: unknown) => {
+        // A model named on purpose that the member cannot run is refused, never swapped for another.
+        if (e instanceof RosterBlocked) throw new CrewError(409, "roster", e.message);
+        throw e;
       });
   // No pick (nothing in the roster the member can run, or a local worker on the Mac's own logins): the caller's agent, and a Claude
   // model it names (checked as before), else the caller's model.
   const fallbackProvider = (["claude", "antigravity", "codex"].includes(me.provider) ? me.provider : "claude") as "claude" | "antigravity" | "codex";
+  if (!pick && typeof a.model === "string") {
+    // Nothing connected to pick from: a roster model of another runtime is named as not connected, not as a bad Claude alias.
+    const want = findRosterModel(ROSTER_CATALOG, a.model);
+    if (want && want.runtime !== "claude") throw new CrewError(409, "roster", `${want.name} cannot run (${ROSTER_RUNTIME_INFO[want.runtime].via} is not connected).`);
+  }
   if (!pick && fallbackProvider === "claude") {
     const modelError = claudeModelError(a.model);
     if (modelError) throw new CrewError(400, "invalid", modelError);
