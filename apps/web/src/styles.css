@@ -448,8 +448,8 @@
   -webkit-touch-callout: none;
 }
 
-/* A message on its way (ChatBlock's UserEntry): a plain grey bubble, the grey of a dork's own bubbles with the thread's text colour, solid
-   and still, until the server has it; then it settles to its colour. The bubble's fill and ink come from these variables (a dork's thread
+/* A message on its way (ChatBlock's UserEntry): a plain grey bubble, the grey of a dork's own bubbles, with its text dimmed to the
+   secondary colour, solid and still, until the server has it; then both settle to their colours. The bubble's fill and ink come from these variables (a dork's thread
    sets its colour inline, so they win with !important). */
 [data-own-bubble] {
   transition:
@@ -458,9 +458,9 @@
 }
 [data-own-bubble][data-send='sending'] {
   --sent-bubble: var(--dork-bubble) !important;
-  --sent-bubble-foreground: var(--foreground) !important;
+  --sent-bubble-foreground: var(--muted-foreground) !important;
   --user-bubble: var(--dork-bubble) !important;
-  --user-bubble-foreground: var(--foreground) !important;
+  --user-bubble-foreground: var(--muted-foreground) !important;
 }
 
 /* Phone pull to refresh (phone/pull.tsx): while the thread refreshes the face bounces gently, up on an ease-out and down on an ease-in.
