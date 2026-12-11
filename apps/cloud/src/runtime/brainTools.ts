@@ -11,7 +11,7 @@
  * - Research: `research` runs a subagent on one question, a Pi sub-run inside this Durable Object with its own turn and time budget. It
  *   has no session row and no chat; its report returns to the script. A survey runs several with `Promise.all`.
  * - Artifacts: `artifact_save` keeps a document or a table, which the thread shows as a card (brainArtifacts.ts).
- * - Workers: `build_list`, `dork_create`, `dork_list`, `dork_send`. A worker is for a change to a repository that ends in a PR, nothing less,
+ * - Workers: `build_list`, `dork_create`, `dork_list`, `dork_send`, and `worker_share` to attach one to a message as a card. A worker is for a change to a repository that ends in a PR, nothing less,
  *   unless the owner asks for one elsewhere: `target` puts it in a build (build_list), on the owner's own computer ('local') or in no project ('none').
  * - PR facts: `pr_status`, a PR as GitHub says it is now (crew.ts, prLive.ts): the only source the dork states PR facts from.
  * - The vault (docs/vault.md): `vault_list`, `vault_use` (the owner's Allow / Deny card, as for a box worker) and `vault_wait`, and
@@ -45,7 +45,7 @@ export type RepoReader = (repo: string, path: string) => Promise<{ status: numbe
 /** The Worker's AI binding, as the web tools take it (so this module needs no Worker types: the evals load it under node). */
 type AiBinding = Extract<WebFetchToolOptions, { binding: unknown }>["binding"];
 
-export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list";
+export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list" | "worker_share";
 
 export type BrainHost = {
   /** The dork's standing instructions (brainPrompt.ts), rendered before each request. */
@@ -227,6 +227,15 @@ function crewTools(host: BrainHost): ToolRegistration[] {
       structuredOutputSchema: OBJECT,
       replay: "safe",
       execute: run("pr_status"),
+    },
+    {
+      name: "worker_share",
+      description:
+        "Attach one of your workers to your reply as a card the user can open: its face with its live status, title, repository, PR with its CI, and last activity. Returns `markdown`, one line: put it in your reply, on a line of its own, where the card should be. Attach the worker whenever you report on it.",
+      parameters: obj({ id: str({ description: "The worker's id, from dork_create or dork_list" }) }),
+      structuredOutputSchema: OBJECT,
+      replay: "safe",
+      execute: run("worker_share"),
     },
     {
       name: "dork_send",

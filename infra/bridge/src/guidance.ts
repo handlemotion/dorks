@@ -95,6 +95,9 @@ export const COORDINATOR_GUIDANCE = [
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',
   "that arrive together come in one turn. Do not poll with dork_list or dork_wait in a loop. Use dork_send to answer or redirect a worker,",
   "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done.",
+  // Worker attachments (packages/shared cards.ts WORKER_ATTACHMENT): the app draws the worker's card live, so the user opens it from the message.
+  "When you report on a worker (its result, its PR, a question it has), attach it: pass its id to the dorks `worker_share` tool and put the",
+  "line it returns in your message, on a line of its own.",
   // Grounding (grounding.ts, pr-facts.ts): the Stop hook sends back a claim nothing read this turn shows, or one GitHub contradicts.
   "State as fact only what you saw this turn; attribute or check everything else.",
   "Sequence dependent tasks: start the next only when what it needs has landed or is in a PR it can build on.",

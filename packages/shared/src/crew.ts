@@ -274,6 +274,17 @@ export const CREW_TOOLS: CrewToolDef[] = [
     audience: ["coordinator", "worker", "peer"],
   },
   {
+    name: "worker_share",
+    title: "Attach a worker to your message",
+    description:
+      "Attach one of your workers to your message as a card the user can open: its face with its live status (working, needs you, done), " +
+      "its title, repository, pull request with its CI, and last activity. Attach the worker whenever you report on it (its result, its PR, " +
+      "a question it has). Returns one markdown line; put it in your message, on a line of its own, where the card should be.",
+    inputSchema: { type: "object", properties: { id: ID }, required: ["id"], additionalProperties: false },
+    annotations: RO,
+    audience: ["coordinator", "peer"],
+  },
+  {
     name: "status_set",
     title: "Set your status",
     description:
@@ -364,6 +375,7 @@ export type CrewResult =
   | { tool: "build_run"; buildId: string; runId: string; kind: string }
   | { tool: "repo_list"; repos: string[]; login: string | null }
   | { tool: "status_set"; note: string; needsYou: boolean }
+  | { tool: "worker_share"; id: string; title: string; markdown: string }
   | { tool: "pr_status"; prs: PrLive[]; errors: PrLiveError[]; open?: { repos: string[] } };
 
 const ago = (now: number, at: number) => {
@@ -441,6 +453,7 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
       ...r.errors.map((e) => `- ${e.ref}: could not read it (${e.error})`),
       ...(r.prs.length || r.errors.length ? [] : [r.open ? "No open PRs, and your crew follows none." : "No PRs named."]),
     ].join("\n"),
+  worker_share: (r) => `The user sees "${r.title}" as a card once you put this line in your message:\n\n${r.markdown}`,
   repo_list: (r) => (r.repos.length ? r.repos.join("\n") : r.login ? "No matching repositories." : "GitHub is not connected."),
 };
 

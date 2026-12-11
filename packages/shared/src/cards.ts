@@ -121,3 +121,20 @@ export function linkCardMarkdown(url: string, text: string): string {
   const target = url.replace(/[\s()<>"]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
   return `[${words}](${target} "${LINK_CARD}")`;
 }
+
+/**
+ * A worker attachment: one of a dork's workers attached to its message (`worker_share`), drawn as the worker's card (its face and live
+ * status, title, repository, PR and CI, last activity) that opens the worker. In the message it is a markdown link to
+ * `dorks-worker:<id>`, e.g. `[Fix login](dorks-worker:a1b2c3)`; anything that does not know the scheme shows the link's words.
+ */
+export const WORKER_ATTACHMENT = "dorks-worker:";
+
+/** The markdown line that attaches worker `id`, with `title` as its words (what the card shows until the worker's data arrives). */
+export function workerAttachmentMarkdown(id: string, title: string): string {
+  const words =
+    title
+      .replace(/[[\]\n\r]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || "Worker";
+  return `[${words}](${WORKER_ATTACHMENT}${id})`;
+}
