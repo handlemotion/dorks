@@ -180,9 +180,10 @@ export function NewSessionForm({
             void submit()
           }
         }}
-        className="field-sizing-content min-h-24 w-full resize-none bg-transparent text-2xl leading-8 font-medium tracking-tight outline-none placeholder:text-muted-foreground/70"
+        className="field-sizing-content w-full resize-none pb-9 bg-transparent text-2xl leading-8 font-medium tracking-tight outline-none placeholder:text-muted-foreground/70"
       />
-      <div className={`mt-3 ${PILLS}`} data-testid="new-session-properties">
+      {/* The gap above the pills is the prompt's own bottom padding: the same at every length, and a click in it lands in the prompt. */}
+      <div className={PILLS} data-testid="new-session-properties">
         {dorkPill}
         {location && <LocationMenu choice={location} disabled={locked} />}
         <RepositoryControl environment={environment} disabled={locked} needsRepo={mode.value === 'code'} />
