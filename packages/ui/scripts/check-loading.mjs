@@ -6,7 +6,8 @@
 //
 // Scans the apps' sources (web, desktop, site, mobile) and packages/ui. Flags, outside comments:
 //   - "Loading…" / "Loading..." / "Loading older…" (any "Loading" phrase ending in an ellipsis),
-//   - "Loading" as the visible text of an element (`>Loading`) or as a conditional's string (`? 'Loading`).
+//   - "Loading" as the visible text of an element (`>Loading`) or as a conditional's string (`? 'Loading`),
+//   - a "Load older" / "Load more" button: older messages and pages load on scroll, with the dork's face pulsing while they come.
 // An aria-label or a screen-reader label without an ellipsis ("Loading messages") is fine. A line carrying `loading-rule: allow`
 // is skipped, with the reason beside it.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
@@ -24,6 +25,7 @@ const RULES = [
   [/>\s*Loading\b/, '"Loading" as the text of an element'],
   // Not a label prop (aria-label, a loader's `label`): that is what screen readers hear, never shown.
   [/^(?!.*\blabel=).*\?\s*['"`]Loading\b/, '"Loading" as a conditional\'s text'],
+  [/>\s*Load (older|more)\b|['"`]Load (older|more)\b/i, 'a "Load older" button (load on scroll instead)'],
 ]
 const COMMENT = /^\s*(\/\/|\*|\/\*|\{\/\*)/
 
