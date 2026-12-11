@@ -35,9 +35,10 @@ task's `role`.
 `dork_create` checks that pick, and picks when the dork names none (`pickModel`):
 
 1. The role is the one given, else read from the task's words (`inferRole`), else `code`.
-2. A named model is used when the member can run it and the guide's rules allow it.
+2. A named model is used when the member can run it and the guide's rules allow it (or no model that can run meets them).
 3. Otherwise the first model the guide names for that kind of task, then any model it names, then any model that can run, skipping
-   what the rules forbid. The result carries a note saying why ("your guide keeps code on Anthropic, so Opus 5.5").
+   what the rules forbid while something that can run meets them. The result carries a note saying why ("your guide keeps code on
+   Anthropic, so Opus 5.5").
 4. Effort: the one asked for if the model runs at it, else the one the guide gives that model, else its usual one, never over the
    guide's cap.
 
@@ -47,12 +48,15 @@ names a provider and no model is a rule: a kind of task kept on one provider ("C
 provider kept to some kinds ("OpenAI models only review, research, use the computer"). "No max reasoning" caps effort at `xhigh`;
 "never above high" caps it at `high`.
 
-The rules bind. When they keep a kind of task off everything that can run (that guide with only Codex connected, for code),
-`dork_create` refuses with the reason ("Your guide keeps code on Anthropic, and Claude Code is not connected."), and the dork's
-markdown lists it under "Not allowed now". A `POST /dorks` with no model keeps the Claude default, and its preflight says to connect
-Claude Code.
+A rule is a preference among the models that can run. It binds while one of them meets it. When none does (that guide with only
+Codex connected, for code), the best connected model for the task runs it instead, never a refusal: the pick carries `prefers` (the
+runtime the rule wants, `rosterPrefers`), `dork_create`'s result says "Your guide prefers Claude for code, but Claude Code isn't
+connected" and asks the dork to tell the owner once, the dork's markdown lists those kinds of task under "Preferred but not
+connected", and the worker's card shows that line with a Connect link (`runtime_sessions.roster_prefers`, migration
+`0072_session_roster_prefers.sql`) until it is connected.
 
-Nothing can run, no member, or a local worker: the old defaults stand (`DEFAULT_CLAUDE_MODEL`, the caller's model).
+Only when nothing can run at all is there no pick: no member, nothing connected, or a local worker keeps the old defaults
+(`DEFAULT_CLAUDE_MODEL`, the caller's model), and the start's preflight says what to connect.
 
 ## Where it is used
 

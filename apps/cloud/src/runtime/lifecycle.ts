@@ -335,6 +335,8 @@ export type StartInput = {
   effort?: string | null;
   /** The kind of task the roster picked the model for (packages/shared roster.ts), shown on the worker's row; absent: not a roster pick. */
   rosterRole?: string | null;
+  /** The runtime the guide prefers for that task when it is not connected (the worker's card offers to connect it); absent: met. */
+  rosterPrefers?: string | null;
   /** A build (docs/builds.md): the session's box starts from its image (src/runtime/jobs.ts). Resolved by engine.ts. */
   buildId?: string | null;
   /** Who started it; absent for an automation. A bare id is accepted too. */
@@ -410,8 +412,8 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   // Code Mode is the org's setting when the session starts (Settings › Sessions); the session keeps it.
   const codeMode = provider === "claude" && (await claudeCodeMode(env, orgId)) ? 1 : 0;
   await env.DB.prepare(
-    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id, account_user_id, parent_id, face_seed, roster_role)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into runtime_sessions (id, org_id, title, provider, mode, repo, branch, model, effort, build_id, created_by, created_by_name, state, queued, created_at, last_activity_at, code_mode, name_from, location, mac_id, account_user_id, parent_id, face_seed, roster_role, roster_prefers)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -438,6 +440,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
       input.parentId ?? null,
       input.faceSeed ?? null,
       input.rosterRole ?? null,
+      input.rosterPrefers ?? null,
     )
     .run();
   await dispatch(env, id, { t: "start" });

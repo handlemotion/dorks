@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { brainModelId, defaultRoster, inferRole, parseRoster, pickModel, readGuide, rosterBlock, RosterError, rosterMarkdown, rosterModelName, workerModelLabel, type Roster } from "./roster.ts";
+import { brainModelId, defaultRoster, inferRole, parseRoster, pickModel, readGuide, rosterPrefers, RosterError, rosterMarkdown, rosterModelName, workerModelLabel, type Roster } from "./roster.ts";
 
 const CLAUDE_ONLY = { claude: true, codex: false, antigravity: false };
 const CODEX_ONLY = { claude: false, codex: true, antigravity: false };
@@ -65,15 +65,35 @@ describe("pickModel", () => {
     expect(pick(OWNER, ALL, { model: "gpt-9" })).toMatchObject({ name: "Opus 5.5", note: expect.stringMatching(/gpt-9 is not a model/) });
   });
 
-  it("binds the guide's rules: code never goes to Sol, even when Codex is all that is connected", () => {
+  it("binds the guide's rules while a connected model meets them: code never goes to Sol when Claude can take it", () => {
     expect(pick(OWNER, ALL, { model: "sol", role: "code" })).toMatchObject({ name: "Opus 5.5", note: expect.stringMatching(/your guide keeps code on Anthropic, so Opus 5\.5/) });
     expect(pick(OWNER, ALL, { model: "sol", role: "specs" })).toMatchObject({ name: "Neon 4", note: expect.stringMatching(/keeps OpenAI models off specs/) });
-    expect(pick(OWNER, CODEX_ONLY, { message: "Add the invoices table and its migration, then open a pr" })).toBeNull();
-    expect(rosterBlock(OWNER, CODEX_ONLY, { role: "code" })).toBe("Your guide keeps code on Anthropic, and Claude Code is not connected.");
-    expect(pick(OWNER, CODEX_ONLY, { message: "Review the billing API's invoice totals" })?.name).toBe("Astra 6.2");
-    expect(rosterBlock(OWNER, CODEX_ONLY, { role: "review" })).toBeUndefined();
-    // No rules, nothing bound.
-    expect(pick({ source: "custom", guide: "Opus for code. Sol for review." }, CODEX_ONLY, { role: "code" })?.name).toBe("Sol 6.2");
+    expect(pick(OWNER, ALL, { role: "code" })?.prefers).toBeUndefined();
+    expect(pick(OWNER, CODEX_ONLY, { message: "Review the billing API's invoice totals" })).toMatchObject({ name: "Astra 6.2" });
+    expect(pick(OWNER, CODEX_ONLY, { role: "review" })?.prefers).toBeUndefined();
+    // No rules, nothing preferred.
+    expect(pick({ source: "custom", guide: "Opus for code. Sol for review." }, CODEX_ONLY, { role: "code" })).toMatchObject({ name: "Sol 6.2" });
+    expect(pick({ source: "custom", guide: "Opus for code. Sol for review." }, CODEX_ONLY, { role: "code" })?.prefers).toBeUndefined();
+  });
+
+  it("treats a rule as a preference: with its provider not connected, the best connected model runs the task and says so", () => {
+    // "Claude writes all code" with only Codex: Sol 6.2 (the guide's best for code among what runs), never a refusal.
+    const code = pick(OWNER, CODEX_ONLY, { message: "Add the invoices table and its migration, then open a pr" });
+    expect(code).toMatchObject({ role: "code", runtime: "codex", prefers: "claude", note: expect.stringMatching(/your guide prefers Claude for code, but Claude Code isn't connected, so /) });
+    expect(rosterPrefers(OWNER, CODEX_ONLY, "code")).toBe("claude");
+    expect(rosterPrefers(OWNER, CODEX_ONLY, "review")).toBeUndefined();
+    expect(rosterPrefers(OWNER, ALL, "code")).toBeUndefined();
+    // The model the dork chose stands when nothing connected meets the rule.
+    expect(pick(OWNER, CODEX_ONLY, { model: "astra", role: "architecture" })).toMatchObject({ name: "Astra 6.2", prefers: "claude" });
+    // "OpenAI models only review" with only Codex: code still runs, and the guide's first other provider is the one to connect.
+    const only: Roster = { source: "custom", guide: "Sol for everything. OpenAI models only review." };
+    expect(pick(only, CODEX_ONLY, { role: "code" })).toMatchObject({ name: "Sol 6.2", prefers: "claude" });
+  });
+
+  it("refuses only when no connected model can run the task at all", () => {
+    expect(pick(OWNER, NONE, { role: "code" })).toBeNull();
+    expect(pick(OWNER, NONE, { role: "review" })).toBeNull();
+    expect(rosterPrefers(OWNER, NONE, "code")).toBeUndefined();
   });
 
   it("keeps efforts to what the model runs at and under the guide's cap", () => {
@@ -106,7 +126,11 @@ describe("rosterMarkdown", () => {
     expect(md).toContain("Claude writes all code");
     expect(md).toContain('- Astra 6.2 (OpenAI, model "gpt-6.2-astra")');
     expect(md).not.toContain("- Opus 5.5");
-    expect(md).toContain("- code: Your guide keeps code on Anthropic, and Claude Code is not connected.");
+    expect(md).toContain("## Preferred but not connected");
+    expect(md).toContain("Do not refuse them");
+    expect(md).toContain("- code: Your guide prefers Claude for code, but Claude Code isn't connected.");
+    expect(md).not.toContain("- review:");
+    expect(rosterMarkdown(OWNER, ALL)).not.toContain("Preferred but not connected");
     expect(rosterMarkdown(OWNER, NONE)).toBe("");
   });
 });

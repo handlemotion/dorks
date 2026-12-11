@@ -77,6 +77,8 @@ type Row = SessionRow & {
   // Migration 0056: a worker's status_set (src/runtime/crew.ts).
   status_note?: string | null;
   roster_role?: string | null;
+  // Migration 0072: the provider the guide preferred for its task but that was not connected (src/runtime/roster.ts).
+  roster_prefers?: string | null;
   needs_you?: string | null;
   // Migration 0068: a dork's auto-resolve threshold (src/runtime/autoResolve.ts).
   auto_resolve_hours?: number | null;
@@ -138,6 +140,8 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   ...(r.status_note ? { statusNote: r.status_note } : {}),
   // The kind of task its model was picked for from the member's roster (src/runtime/roster.ts): its row says the model and why.
   ...(r.roster_role ? { rosterRole: r.roster_role } : {}),
+  // The provider its guide prefers for that task, not connected when it started: its card says so once, with Connect.
+  ...(r.roster_prefers ? { rosterPrefers: r.roster_prefers } : {}),
   ...(r.needs_you ? { needsAttention: true, attention: { kind: "agent" as const, text: r.needs_you } } : {}),
   ...prFields(subs),
   ...(r.created_by ? { createdBy: { id: r.created_by, name: r.created_by_name ?? "" } } : {}),

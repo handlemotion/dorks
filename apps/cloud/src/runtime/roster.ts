@@ -7,8 +7,6 @@ import {
   defaultRoster,
   parseRoster,
   pickModel,
-  rosterBlock,
-  RosterBlocked,
   rosterMarkdown,
   rosterView,
   RosterError,
@@ -16,6 +14,7 @@ import {
   type RosterConnections,
   type RosterPick,
   type RosterRole,
+  type RosterRuntime,
   type RosterView,
 } from "@dorks/shared/roster";
 import type { SessionRuntime } from "@dorks/shared/modelProviders";
@@ -24,7 +23,7 @@ import { antigravityReady } from "./antigravity";
 import { codexReady, hostedCodexOn } from "./codex";
 import type { RuntimeEnv } from "./env";
 
-export { RosterBlocked, RosterError };
+export { RosterError };
 
 /** What the member can run in this workspace now, by runtime: the same checks a session's start makes (engine.ts preflight). */
 export async function rosterConnections(env: RuntimeEnv, orgId: string, userId: string | null): Promise<RosterConnections> {
@@ -77,8 +76,8 @@ export async function resetRoster(env: RuntimeEnv, userId: string) {
 }
 
 /**
- * The pick for a task, or null: no member to read a roster for, or nothing in it the member can run here. Throws RosterBlocked when
- * the guide's rules keep this kind of task off every model the member can run ("Claude writes all code" with only Codex).
+ * The pick for a task, or null: no member to read a roster for, or nothing the member can run here. When the guide's rules prefer a
+ * provider that is not connected ("Claude writes all code" with only Codex), the best connected model takes it and `prefers` says so.
  */
 export async function rosterPick(
   env: RuntimeEnv,
@@ -88,10 +87,7 @@ export async function rosterPick(
 ): Promise<RosterPick | null> {
   if (!userId) return null;
   const { roster, connected } = await memberRoster(env, orgId, userId);
-  const pick = pickModel(roster, connected, ask);
-  const block = pick ? undefined : rosterBlock(roster, connected, ask);
-  if (block) throw new RosterBlocked(block);
-  return pick;
+  return pickModel(roster, connected, ask);
 }
 
 /** The guide a dork reads (configure's `roster`, the Pi brain's prompt): only the models the member can run now. */
@@ -102,8 +98,9 @@ export async function rosterGuide(env: RuntimeEnv, orgId: string, userId: string
 }
 
 /** What a session starts with for a pick: Antigravity names its effort in the model slug (`gemini-4-neon-high`), the others apart. */
-export function startChoice(pick: RosterPick): { provider: SessionRuntime; model: string; effort: string | null; rosterRole: RosterRole } {
+export function startChoice(pick: RosterPick): { provider: SessionRuntime; model: string; effort: string | null; rosterRole: RosterRole; rosterPrefers: RosterRuntime | null } {
+  const prefers = pick.prefers ?? null;
   return pick.runtime === "antigravity"
-    ? { provider: "antigravity", model: pick.model + "-" + pick.effort, effort: null, rosterRole: pick.role }
-    : { provider: pick.runtime, model: pick.model, effort: pick.effort, rosterRole: pick.role };
+    ? { provider: "antigravity", model: pick.model + "-" + pick.effort, effort: null, rosterRole: pick.role, rosterPrefers: prefers }
+    : { provider: pick.runtime, model: pick.model, effort: pick.effort, rosterRole: pick.role, rosterPrefers: prefers };
 }

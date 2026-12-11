@@ -34,8 +34,8 @@ import {
   cachedShare,
   usageLabel,
 } from "@dorks/shared";
-import { isRosterRole, ROSTER_ROLES, rosterModelName } from "@dorks/shared/roster";
-import { RosterBlocked, rosterPick, startChoice } from "./roster";
+import { isRosterRole, preferenceUnmet, ROSTER_ROLES, rosterModelName } from "@dorks/shared/roster";
+import { rosterPick, startChoice } from "./roster";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
 import { defaultBuildId } from "./builds";
@@ -345,7 +345,8 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   // A thread reaches only its own build; a nerd's worker starts where it says (target), else where its repository is set up.
   const place: Placement = coordinator ? await placement(env, me, a, repo) : { buildId: me.build_id };
   // The model, effort and agent: the ones the dork asked for, checked against its member's model guide (src/runtime/roster.ts,
-  // docs/roster.md); else, or when the member cannot run it or the guide's rules forbid it, the guide's pick for the task.
+  // docs/roster.md); else, or when the member cannot run it or the guide's rules forbid it, the guide's pick for the task. The rules are
+  // preferences among what is connected: when none of their models is, the best connected one runs it and the result says so.
   const member = me.account_user_id ?? me.created_by;
   const pick = place.local
     ? null
@@ -353,10 +354,6 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
         ...(isRosterRole(a.role) ? { role: a.role } : { message }),
         ...(typeof a.model === "string" ? { model: a.model } : {}),
         ...(typeof a.effort === "string" ? { effort: a.effort } : {}),
-      }).catch((e: unknown) => {
-        // The hard rules bind: a task they keep off every model the member can run is refused, never moved to a model they forbid.
-        if (e instanceof RosterBlocked) throw new CrewError(409, "roster", e.message);
-        throw e;
       });
   // No pick (nothing in the roster the member can run, or a local worker on the Mac's own logins): the caller's agent, and a Claude
   // model it names (checked as before), else the caller's model.
@@ -372,6 +369,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
         model: fallbackProvider === "claude" && typeof a.model === "string" ? a.model : me.provider === fallbackProvider ? me.model : null,
         effort: fallbackProvider === "claude" && typeof a.effort === "string" ? a.effort : me.provider === fallbackProvider ? me.effort : null,
         rosterRole: null,
+        rosterPrefers: null,
       };
   const { provider, model, effort } = choice;
   let id: string;
@@ -385,6 +383,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
       model,
       effort,
       rosterRole: choice.rosterRole,
+      rosterPrefers: choice.rosterPrefers,
       buildId: place.buildId,
       local: place.local ?? null,
       by: me.created_by ? { id: me.created_by, name: me.created_by_name ?? "" } : undefined,
@@ -411,7 +410,13 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
     id,
     title: row?.title ?? "",
     ...(pick
-      ? { model: pick.name, effort: pick.effort, role: pick.role, ...(pick.note ? { note: pick.note } : {}) }
+      ? {
+          model: pick.name,
+          effort: pick.effort,
+          role: pick.role,
+          ...(pick.note ? { note: pick.note } : {}),
+          ...(pick.prefers ? { unmet: preferenceUnmet(pick.prefers, pick.role) } : {}),
+        }
       : model
         ? { model: rosterModelName(provider, model) ?? model, ...(effort ? { effort } : {}) }
         : {}),

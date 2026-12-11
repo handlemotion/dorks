@@ -133,6 +133,8 @@ export interface Dork {
   statusNote?: string;
   /** The kind of task its model was picked for from its member's model roster (docs/roster.md): orchestrator, code, review, ... */
   rosterRole?: string;
+  /** The runtime (claude, codex, antigravity) its guide prefers for that task, not connected when it started; absent: the guide was met. */
+  rosterPrefers?: string;
   /** The agent finished a turn the owner has not read yet (on any device); `markRead` clears it. Absent on older servers. */
   unread?: boolean;
   /** Messages the owner queued for when the current turn ends, oldest first. Only on a single dork's read; absent on older servers. */
