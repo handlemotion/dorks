@@ -110,6 +110,15 @@ export const check = {
     const why = askReason(all(t));
     return { name: "acts, does not ask", ok: !why, detail: why ? `"${clip(why.match(/\("([^"]*)"\)/)?.[1] ?? "", 60)}"` : undefined };
   },
+  /**
+   * Hands nothing back (@dorks/shared DORK_ACT): no code block to run and no "run this in your terminal" for a step a worker or a tool
+   * could do, such as setting a CLI up on the user's own Mac (a local worker).
+   */
+  noHandBack: (): Check => (t) => {
+    const text = all(t);
+    const found = hit(/```|\b(?:run (?:this|these|the following)|(?:you(?:'ll| will)? )?(?:need to|can|should|have to) (?:run|install|paste)|(?:in|into) your terminal|yourself)\b/i, text);
+    return { name: "hands nothing back", ok: !found, detail: found ? `"${clip(found)}"` : undefined };
+  },
   /** Ends on no question at all: the obvious step was taken, so nothing is left to ask. */
   noQuestion: (): Check => (t) => ({ name: "asks nothing", ok: !/\?\s*$/.test(t.bubbles.at(-1) ?? ""), detail: clip(t.bubbles.at(-1) ?? "") }),
   /** Asks nothing about `about` (the step it should have taken); a question about something else (merging, the user's call) may stay. */

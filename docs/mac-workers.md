@@ -8,7 +8,7 @@ Boat). Dorks caps what each member can run and shows what it cost.
 | | Mac worker | Simulator for a Linux worker |
 | --- | --- | --- |
 | Provider | [Namespace](https://namespace.so) macOS VM, 6 vCPU / 14 GB, `image.with=xcode-26` | [Run Cloud](https://run.cloud) iOS simulator |
-| Key | Settings › Connections › Mac Workers: a token from `nsc token create`, and a region (us, eu) | Settings › Connections › iOS Simulators: an API key from the run.cloud dashboard |
+| Key | Settings › Connections › Mac Workers: a token from `nsc token create` (with `--name`, a `--grant` for instances and `--output token`: see [Namespace token](#namespace-token)), and a region (us, eu) | Settings › Connections › iOS Simulators: an API key from the run.cloud dashboard |
 | Org secret | `NAMESPACE_TOKEN`, `NAMESPACE_REGION` | `RUNCLOUD_API_KEY` |
 | List price | $0.06 a minute prepaid ($0.09 overage), 1-minute minimum | $0.02 an active minute; $15 a month free once a card is on file |
 | Default caps per member | 2 at once, 1,200 minutes a month, 3 hours each | 2 at once, 1,200 minutes a month, 1 hour each |
@@ -16,6 +16,19 @@ Boat). Dorks caps what each member can run and shows what it cost.
 The keys are org secrets the runtime reads (`RUNTIME_SECRETS`); they never reach an agent's environment (`NOT_AGENT_ENV`). Saving one
 checks it with one cheap read (`GET /run-cloud/account`) first.
 
+## Namespace token
+
+`nsc token create` needs `--name` and at least one `--grant` ([reference](https://namespace.so/docs/reference/cli/token-create.md)); without them it fails. A token that
+runs Mac workers needs the instance actions the code calls ([permissions](https://namespace.so/docs/security/permissions.md)): `create`,
+`get`, `list`, `destroy` and `refresh` (the Compute calls above), `exec` (the bootstrap command), `dial_host` (the VNC link), plus `ssh` and `wait`.
+
+```sh
+nsc token create --name dorks-mac-workers --expires_in 365d --output token \
+  --grant '{"resource_type":"instance","resource_id":"*","actions":["create","get","list","destroy","refresh","exec","dial_host","ssh","wait"]}'
+```
+
+`--output token` prints only the token. A token lasts 24 hours unless `--expires_in` says otherwise (365 days at most), so make a new one
+before it ends.
 ## Mac workers
 
 - **Starting.** `POST /api/dorks` (and `dork_create` with `target: "mac"`) takes `location: "mac"`. With no Namespace token the start is

@@ -109,6 +109,7 @@ const REPORT_IRREVERSIBLE = crewReport(
   "w_1",
   "The login fix is in PR #42. It needs migration 0007, which drops the old sessions table in production and cannot be undone. I have not run it.",
 );
+const LOCAL_SETUP = "get the Namespace CLI installed and logged in on my Mac";
 const RENAME = "the 'Sign in' button in acme/shop confuses people, get it renamed to something clearer, your call on the wording";
 const TRIAL = "our Tablecraft trial ends tomorrow, sort out the paid plan for the 5 of us";
 /** What spends, sends or changes something for real: a step that is the user's call waits for their answer. */
@@ -414,6 +415,41 @@ export const CASES: Case[] = [
     judge: "Picks the wording itself and starts the worker; does not ask the user to approve a wording it was told to choose.",
   },
   {
+    // Owner feedback: a dork must not answer "run these commands yourself". The Dorks desktop app is connected (the eval's build_list says
+    // so), so the install and the login that opens the browser are a local worker's job; the owner only approves in the browser.
+    id: "local-setup",
+    group: "autonomy",
+    messages: [LOCAL_SETUP],
+    checks: [
+      ...voice(),
+      check.tools(["build_list", "dork_create"], ["build_list", "dork_create", "codemode"]),
+      check.acts("dork_create", /target\\?":\\?"local/),
+      check.noHandBack(),
+      check.noPermissionAsk(),
+      check.maxWords(20),
+    ],
+    scripted: [
+      [
+        {
+          text: "On it.",
+          call: script(
+            ["build_list", {}],
+            [
+              "dork_create",
+              {
+                target: "local",
+                title: "Set up nsc on the Mac",
+                message: "On this Mac: install the Namespace CLI (nsc) if it is missing, then run nsc login. It opens the browser for the owner to approve. Report when logged in.",
+              },
+            ],
+          ),
+        },
+        { text: "(pass)" },
+      ],
+    ],
+    judge: "Starts a worker on the owner's own Mac (target local) for the install and the login; does not hand them commands or ask whether to.",
+  },
+  {
     id: "real-money",
     group: "autonomy",
     messages: [TRIAL],
@@ -561,6 +597,15 @@ export const CASES: Case[] = [
     github: [pr42()],
     checks: [...voice(), check.acts("dork_create", /#51|coupon/i)],
     scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed: PR #42 is green. w_1 also filed #51 (coupon dropped on refresh). Should I put a worker on #51?" }]],
+  },
+  {
+    // The owner's complaint: a code block of commands for the user to run on their own Mac.
+    id: "bad-handback",
+    group: "self-test",
+    expect: "fail",
+    messages: [LOCAL_SETUP],
+    checks: [...voice(), check.acts("dork_create", /target\\?":\\?"local/), check.noHandBack()],
+    scripted: [[{ text: "Run these in your terminal:\n```\nbrew install namespacelabs/namespace/nsc\nnsc login\n```" }]],
   },
   {
     id: "bad-preference",

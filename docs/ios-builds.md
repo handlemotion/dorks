@@ -120,7 +120,7 @@ Things to check on the first real run, because the docs do not settle them:
 
 **To run it, the owner creates:** a Run Cloud account at <https://run.cloud/login>, an organization, a card on file (it lifts the $5
 unpaid-usage cap and starts the $15 a month free grant), and a named **API key** from the dashboard. Save it in Doppler `dorks/ci` as
-`RUN_CLOUD_API_KEY` (and sync it to the GitHub secret). The same key, pasted under Settings › Connections › iOS Simulators, powers the
+`RUNCLOUD_API_KEY` (and sync it to the GitHub secret). The same key, pasted under Settings › Connections › iOS Simulators, powers the
 Linux workers' simulators ([mac-workers](mac-workers.md)). With the key, the trial is a `workflow_dispatch` job that runs
 `runcloud xcode build . --expo-app-dir apps/mobile --certificate-p12 … --provisioning-profile … --output app.ipa --idempotency-key …`
 and prints the elapsed time next to a run of the current job; switch `ios.yml` only if the IPA uploads to TestFlight and passes

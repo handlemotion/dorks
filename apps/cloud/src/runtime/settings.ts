@@ -201,7 +201,7 @@ async function checkRuntimeKey(env: RuntimeEnv, k: "namespaceToken" | "runcloudK
   } catch (e) {
     if (e instanceof RunCloudError && (e.status === 401 || e.status === 403)) return "Run Cloud refused this key. Create an API key in the run.cloud dashboard.";
     if (e instanceof NamespaceError && (e.status === 401 || e.status === 403 || e.code === "unauthenticated" || e.code === "permission_denied"))
-      return "Namespace refused this token. Make one with `nsc token create` (it needs compute access).";
+      return "Namespace refused this token. Make one with nsc token create --name dorks --output token and an instance grant (see docs/mac-workers.md); it needs instance access.";
     if (e instanceof NamespaceError && e.code === "invalid_argument") return "That is not a Namespace region (us or eu).";
     return `Could not check the key: ${e instanceof Error ? e.message : String(e)}`;
   }

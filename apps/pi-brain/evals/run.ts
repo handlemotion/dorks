@@ -81,7 +81,14 @@ function tools(effects: Effects, github: PrLive[] = []) {
     preamble: () => SYSTEM,
     web: { fetch: fakeFetch, search: fakeSearch },
     repo: fakeRepo,
-    crew: async (tool, args) => (tool === "dork_create" ? { worker: "w_" + ++effects.workers, started: true } : tool === "pr_status" ? prStatus(github, args) : { workers: [] }),
+    crew: async (tool, args) =>
+      tool === "dork_create"
+        ? { worker: "w_" + ++effects.workers, started: true }
+        : tool === "pr_status"
+          ? prStatus(github, args)
+          : tool === "build_list"
+            ? { tool: "build_list", builds: [], local: true, mac: false }
+            : { workers: [] },
     saveArtifact: async (a) => (effects.artifacts.push(a.title), { id: "a" + effects.artifacts.length }),
     sandbox: new CodemodeSandbox(),
   });

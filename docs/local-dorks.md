@@ -50,6 +50,16 @@ A bridge that exits by itself while its box should run is started again after 2 
 times in a row. Boxes that should run start again when the app starts; quitting the app stops their bridges and leaves them marked
 to run.
 
+## Started by a dork
+
+A coordinator (a dork) starts a local worker itself: `dork_create` with `target: "local"`, no repository needed. `build_list` answers `local: true` while one of the
+owner's Macs is connected now (`connectedMac` in dorks-cloud `src/runtime/local.ts`: a paired Mac whose relay link is open), and the
+dork's guidance (`COORDINATOR_GUIDANCE`, the Pi brain's `brainPrompt`) tells it to use that for anything only that computer can do: install a CLI,
+run a login that opens the browser for the owner to approve, set a tool up. A dork never answers with commands for the owner to run;
+only a step that is theirs alone (approving a permission prompt, typing a password into a native login, paying) goes to them, as one
+short ask. With no Mac connected the start is refused (412) and the dork says so in one line. The `local-setup` and `bad-handback`
+cases in [the brain evals](../apps/pi-brain/evals/README.md) hold the dork to this.
+
 ## Using it
 
 - The new-worker composer has a compact **Linux / Mac / Local** menu next to the repository picker (`apps/web/src/components/LocationMenu.tsx`).
