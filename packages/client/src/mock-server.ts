@@ -111,6 +111,12 @@ const mockFallbackCard = (url: string) => {
  * topic, else one of a few general replies, so a thread of asks never reads as the same line over and over.
  */
 const NERD_REPLIES: [RegExp, string[]][] = [
+  [
+    /\bwalk me through\b/i,
+    [
+      "Here's the plan for the billing launch, start to finish.\n\nFirst, the invoices table: it's merged and backfilled, and every account from before March has its history migrated. Totals match the old ledger to the cent on the 40 accounts I spot-checked.\n\nSecond, the billing API. Two of three endpoints are live behind the flag: list invoices and fetch one. Refunds is next; it needs the currency rounding fix first, which a worker has open as a PR and should land today.\n\nThird, the rollout. We turn the flag on for the team account Monday, watch errors and p95 for a day, then go to 10% of workspaces Tuesday and everyone Thursday if nothing moves.\n\nRisks: the refunds endpoint slipping past Tuesday, and the old ledger's rounding on a handful of yen accounts, which I'll list for you before Monday.\n\nI'll post a short update here each evening until it's out.",
+    ],
+  ],
   [/\breview(ed|er|ers)?\b/i, ["Maya reviewed it yesterday and approved, with one nit on the migration name.", "Nobody yet. I've asked Sam, who wrote the table code."]],
   [
     /\b(deploy|logs?)\b/i,

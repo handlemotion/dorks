@@ -167,9 +167,11 @@ background for `splash.png` and `splash-dark.png`.
   and the reply being written stay at the bottom of the thread (`apps/web/src/phone/composer.tsx`, `ThreadComposer.tsx`). Dictation is
   the keyboard's own.
 - **Message actions**: no hover toolbar on the phone. A long press on a message (or its hidden Message actions button, for VoiceOver
-  and a keyboard) opens its focus menu, as in Messages: the thread blurs and dims, a copy of the message lifts in place, and a menu
-  under it offers Good / Bad response (a final answer), Copy, Select Text (the message becomes selectable, all of it selected, until a
-  tap outside), Reply and the short/full switch, with the message's time at the bottom (`message-actions/MessageFocus.tsx`). The
+  and a keyboard) opens its focus menu, as in Messages: the thread blurs and dims, a copy of the message lifts in place with Good / Bad
+  response in a tapback capsule over it (a final answer), and a 250pt context menu of 44pt rows sits below it, or above it near the
+  bottom of the screen: Copy, Select Text (the message becomes selectable, all of it selected, until a tap outside), Reply and the
+  short/full switch, with the message's time in its footer. A message too tall to fit shrinks (to 70% at most) and scrolls past that
+  (`message-actions/MessageFocus.tsx`). The
   message lives in the web view, so this is drawn there rather than by a native context menu; the thread tells the app
   (`messageMenu`), which plays the haptic and fades its bar and composer so the blur reaches the screen's edges.
 - **Worker transport**: the shared `@dorks/client` in the thread reads the newest history first and follows the same s2 streams.
