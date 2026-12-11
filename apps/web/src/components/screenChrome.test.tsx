@@ -86,7 +86,7 @@ describe('a worker’s screen', () => {
       expect(html).not.toContain('data-testid="dork-typing"')
       expect(html).not.toContain('data-testid="dork-ball"')
       // Every face on a worker's screen is a face alone: no dork's ball, not even beside a dork's note.
-      const faces = html.match(/<span[^>]*class="dork-face[^>]*>/g) ?? []
+      const faces = html.match(/<span[^>]*class="dork-face [^>]*>/g) ?? []
       for (const face of faces) expect(face).toContain('data-fill="none"')
     })
   }

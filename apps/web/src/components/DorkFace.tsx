@@ -12,6 +12,6 @@ export type { FaceMood, FaceTraits, FaceTurn } from '@dorks/shared'
  * worker's turn runs and rests asleep or red as the dork's does; a worker that needs the owner or has unread work shows that in its
  * row's words, as a dork's row does. `size` is the box; the face sits inside it.
  */
-export function WorkerFace({ state, id, size = 24, label, className }: { state: DorkIconState; id: string; size?: number; label?: string; className?: string }) {
+export function WorkerFace({ state, id, size = 24, label, className }: { state: DorkIconState; id: string | undefined; size?: number; label?: string; className?: string }) {
   return <DorkFace fill="none" state={state} seed={id} size={size} label={label} className={className} />
 }

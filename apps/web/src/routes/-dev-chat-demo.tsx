@@ -1042,6 +1042,7 @@ export function Demo() {
                         <DorkTyping state={stopped ? 'idle' : 'working'} live="live" avatar={{ seed }} />
                       ) : (
                         <AgentStatus
+                          seed={seed}
                           state={stopped ? 'idle' : 'working'}
                           live="live"
                           tool={demoCurrent.tool}

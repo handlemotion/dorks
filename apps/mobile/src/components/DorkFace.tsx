@@ -1,9 +1,9 @@
-import { faceDrawing, type FaceMood, type FaceState, type FaceTraits } from "@dorks/shared";
+import { faceDrawing, faceRound as n, type FaceMood, type FaceState, type FaceTraits } from "@dorks/shared";
 import { useId } from "react";
 import { View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, RadialGradient, Stop } from "react-native-svg";
-import { DORK_ICON_LABEL } from "@/components/DorkIcon";
-import { useIsDark } from "@/lib/theme";
+import { DORK_STATE_LABEL } from "@/lib/dorkState";
+import { useColors, useIsDark } from "@/lib/theme";
 
 export { sentBubble } from "@dorks/shared";
 export type { FaceMood, FaceState, FaceTraits } from "@dorks/shared";
@@ -16,6 +16,8 @@ export type { FaceMood, FaceState, FaceTraits } from "@dorks/shared";
  * The desktop's orb is four blurred colour blobs and film grain (SVG filters). Here each blob is an ellipse filled with a radial
  * gradient whose stops follow the blurred blob's falloff (`blobStops`), with no filters and no grain. Status: asleep, the one grey
  * sleeping face; error, red; every other state keeps the dork's face. In dark mode the edge glows; in light mode it deepens.
+ *
+ * A worker wears `fill="none"`, as on the desktop: the same face with no orb, fitted to its box, in the muted text colour (danger on error).
  */
 
 /** The desktop's blob blur (feGaussianBlur stdDeviation), in the 100-unit box. */
@@ -64,6 +66,7 @@ export function DorkFace({
   traits,
   mood,
   label,
+  fill = "ball",
 }: {
   /** The dork's face seed (its saved one, else its id): the same seed always draws the same face. */
   seed?: string;
@@ -76,14 +79,44 @@ export function DorkFace({
   mood?: FaceMood;
   /** Accessible label; without one, the state's. */
   label?: string;
+  /** `ball`: the face on its orb. `none`: the face alone, fitted to its box, in the muted text colour (a worker's mark). */
+  fill?: "ball" | "none";
 }) {
   const dark = useIsDark();
+  const c = useColors();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const d = faceDrawing({ state, seed, traits, mood, size });
+  const d = faceDrawing({ state, seed, traits, mood, size, fill });
   const p = d.palette;
   const id = (name: string) => `df-${name}-${uid}`;
+  // A bare face is scaled about the middle of its lines (`fit`) and moved so that point is the box's middle, as the desktop's is.
+  const fit = d.fit ? `translate(50 50) scale(${n(d.fit.scale)}) translate(${n(-d.fit.cx)} ${n(-d.fit.cy)})` : undefined;
+  const face = (
+    <G transform={fit}>
+      {d.openEyes.map((e) => (
+        <Ellipse key={e.x} cx={e.cx} cy={e.cy} rx={e.w / 2} ry={e.h / 2} fill={d.line} transform={e.tilt ? `rotate(${e.tilt} ${e.cx} ${e.cy})` : undefined} />
+      ))}
+      {/* Every line one width, with round caps and joins (`faceDrawing`'s `stroke`); an open grin is also filled. */}
+      <G fill="none" stroke={d.line} strokeWidth={d.stroke} strokeLinecap="round" strokeLinejoin="round">
+        {d.lenses.map((path, i) => (
+          <Path key={`lens${i}`} d={path} />
+        ))}
+        {d.closedEyes.map((path, i) => (
+          <Path key={`eye${i}`} d={path} />
+        ))}
+        <Path d={d.mouth.d} fill={d.mouth.fill ?? "none"} />
+      </G>
+    </G>
+  );
+  if (d.fit)
+    return (
+      <View accessibilityRole="image" accessibilityLabel={label ?? DORK_STATE_LABEL[state]} style={{ width: size, height: size }}>
+        <Svg width={size} height={size} viewBox="0 0 100 100" color={state === "error" ? c.danger : c.muted}>
+          {face}
+        </Svg>
+      </View>
+    );
   return (
-    <View accessibilityRole="image" accessibilityLabel={label ?? DORK_ICON_LABEL[state]} style={{ width: size, height: size }}>
+    <View accessibilityRole="image" accessibilityLabel={label ?? DORK_STATE_LABEL[state]} style={{ width: size, height: size }}>
       <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>
           <ClipPath id={id("clip")}>
@@ -124,22 +157,7 @@ export function DorkFace({
           {/* Dark: a sleeping orb dims, as the desktop's does. */}
           {dark && state === "asleep" && <Circle cx="50" cy="50" r="46" fill="#000000" fillOpacity={0.25} />}
         </G>
-        {d.openEyes.map((e) => (
-          <Ellipse key={e.x} cx={e.cx} cy={e.cy} rx={e.w / 2} ry={e.h / 2} fill={d.line} transform={e.tilt ? `rotate(${e.tilt} ${e.cx} ${e.cy})` : undefined} />
-        ))}
-        <G fill="none" stroke={d.line} strokeWidth={d.lineWidth} strokeLinecap="round" strokeLinejoin="round">
-          {d.lenses.map((path, i) => (
-            <Path key={`lens${i}`} d={path} />
-          ))}
-          {d.closedEyes.map((path, i) => (
-            <Path key={`eye${i}`} d={path} />
-          ))}
-        </G>
-        {d.mouth.fill ? (
-          <Path d={d.mouth.d} fill={d.mouth.fill} stroke={d.line} strokeWidth={d.stroke} strokeLinejoin="round" />
-        ) : (
-          <Path d={d.mouth.d} fill="none" stroke={d.line} strokeWidth={d.stroke} strokeLinecap="round" strokeLinejoin="round" />
-        )}
+        {face}
       </Svg>
     </View>
   );

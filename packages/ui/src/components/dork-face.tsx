@@ -60,12 +60,6 @@ function Eyes({ eyes, blink, color }: { eyes: FaceDrawing["openEyes"]; blink: nu
   )
 }
 
-/** The mouth: an open grin is filled (`fill`), every other mouth is a line. */
-function Mouth({ mouth, color, stroke }: { mouth: FaceDrawing["mouth"]; color: string; stroke: number }) {
-  if (mouth.fill) return <path d={mouth.d} fill={mouth.fill} stroke={color} strokeWidth={stroke} strokeLinejoin="round" />
-  return <path d={mouth.d} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
-}
-
 /** The box the face is drawn in: bare, fitted to its box (`fitBareFace`); else, with `subsurface`, sunk a little under the orb. */
 function faceBox(fit: FaceDrawing["fit"], subsurface: boolean | undefined, size: number): React.CSSProperties | undefined {
   if (fit) return { transform: `translate(${n(50 - fit.cx)}%, ${n(50 - fit.cy)}%) scale(${n(fit.scale)})`, transformOrigin: `${n(fit.cx)}% ${n(fit.cy)}%` }
@@ -195,15 +189,16 @@ export function DorkFace({
       {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
       {d.eyes !== "closed" && <Eyes eyes={d.openEyes} blink={faceHash(seed)} color={d.line} />}
       <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
-        <g fill="none" stroke={d.line} strokeWidth={d.lineWidth} strokeLinecap="round" strokeLinejoin="round">
+        {/* Every line one width, with round caps and joins (`faceDrawing`'s `stroke`); an open grin is also filled. */}
+        <g fill="none" stroke={d.line} strokeWidth={d.stroke} strokeLinecap="round" strokeLinejoin="round">
           {d.lenses.map((path, i) => (
-            <path key={i} d={path} />
+            <path key={`lens${i}`} d={path} />
           ))}
           {d.closedEyes.map((path, i) => (
-            <path key={i} d={path} />
+            <path key={`eye${i}`} d={path} />
           ))}
+          <path d={d.mouth.d} fill={d.mouth.fill ?? "none"} />
         </g>
-        <Mouth mouth={d.mouth} color={d.line} stroke={d.stroke} />
       </svg>
     </>
   )

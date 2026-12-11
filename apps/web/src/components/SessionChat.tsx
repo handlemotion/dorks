@@ -319,7 +319,7 @@ function splitProblem<B extends { kind: string }>(all: B[], state: string | unde
 
 /** The end of the thread: a dork's typing dots, a worker's status line ("Claude is working", its step and clock). Never the other's. */
 export function ThreadEnd({ end, avatar, ...status }: ComponentProps<typeof AgentStatus> & { end: ScreenChrome['end']; avatar: ThreadAvatarOf }) {
-  return end === 'typing' ? <DorkTyping {...status} avatar={avatar} /> : <AgentStatus {...status} />
+  return end === 'typing' ? <DorkTyping {...status} avatar={avatar} /> : <AgentStatus {...status} seed={avatar.seed} />
 }
 
 type ThreadLook = ScreenChrome['look']

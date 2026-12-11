@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { dorkIconState } from "@/components/DorkIcon";
+import { dorkFaceState } from "@/lib/dorkState";
 import { Glyph } from "@/components/Glass";
 import { WorkerRow } from "@/components/WorkerRow";
 import { faceSeedOf, primaryDorkOf } from "@/lib/screenKind";
@@ -28,7 +28,7 @@ export default function DorkDetails() {
   const workers = useMemo(() => (dorks ?? []).filter((d) => d.parentId === id && !d.archived).sort((a, b) => b.lastActivityAt - a.lastActivityAt), [dorks, id]);
   const primary = primaryDorkOf(dorks)?.id === id;
   if (!dork) return <View style={[s.fill, { backgroundColor: c.background }]} />;
-  const state = dorkIconState(dork.state, { attention: dork.needsAttention });
+  const state = dorkFaceState(dork.state, { attention: dork.needsAttention });
   const name = dork.title || "New dork";
   const open = (worker: string) => {
     router.dismiss();

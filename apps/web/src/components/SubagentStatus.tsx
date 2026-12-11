@@ -1,16 +1,7 @@
 import { ChevronRightIcon } from 'lucide-react'
 import { workedFor } from '../lib/duration'
 import type { Subagent } from '../lib/progress'
-import { DorkIcon } from './DorkIcon'
-
-const SUBAGENT_COLORS = ['#f54646', '#9755f5', '#008fe0', '#00a86b', '#df408f', '#dc661c']
-
-/** Derive the accent from the agent ID so it stays put as siblings finish or the transcript reloads. */
-function subagentColor(id: string) {
-  let hash = 0
-  for (const char of id) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0
-  return SUBAGENT_COLORS[(hash >>> 0) % SUBAGENT_COLORS.length]
-}
+import { WorkerFace } from './DorkFace'
 
 const ROW = 'grid w-full min-w-0 grid-cols-[15px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5'
 
@@ -21,7 +12,8 @@ export function SubagentStatus({ agents, now, onOpen }: { agents: readonly Subag
       {agents.map((agent) => {
         const words = (
           <>
-            <DorkIcon state="working" still accent={subagentColor(agent.block.id)} size={15} className="mt-0.5" />
+            {/* Each subagent its own face, from its call's id, so it stays put as siblings finish or the transcript reloads. Still: the line above moves. */}
+            <WorkerFace id={agent.block.id} state="awake" size={15} className="mt-0.5" />
             <span className="min-w-0 wrap-anywhere text-foreground">{agent.title}</span>
             <span className="flex items-center gap-1 tabular-nums">
               {agent.since !== undefined && <span>{workedFor(now - agent.since)}</span>}

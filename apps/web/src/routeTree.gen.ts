@@ -17,6 +17,7 @@ import { Route as ConnSettingsRouteImport } from './routes/_conn/settings'
 import { Route as DevAppIconRouteImport } from './routes/dev.app-icon'
 import { Route as DevAppIconExportRouteImport } from './routes/dev.app-icon-export'
 import { Route as DevChatRouteImport } from './routes/dev.chat'
+import { Route as DevFaceLinesRouteImport } from './routes/dev.face-lines'
 import { Route as DevFacesRouteImport } from './routes/dev.faces'
 import { Route as DevGateRouteImport } from './routes/dev.gate'
 import { Route as ConnAppAutomationsRouteImport } from './routes/_conn/_app/automations'
@@ -68,6 +69,11 @@ const DevAppIconExportRoute = DevAppIconExportRouteImport.update({
 const DevChatRoute = DevChatRouteImport.update({
   id: '/dev/chat',
   path: '/dev/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevFaceLinesRoute = DevFaceLinesRouteImport.update({
+  id: '/dev/face-lines',
+  path: '/dev/face-lines',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevFacesRoute = DevFacesRouteImport.update({
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/dev/app-icon': typeof DevAppIconRoute
   '/dev/app-icon-export': typeof DevAppIconExportRoute
   '/dev/chat': typeof DevChatRoute
+  '/dev/face-lines': typeof DevFaceLinesRoute
   '/dev/faces': typeof DevFacesRoute
   '/dev/gate': typeof DevGateRoute
   '/automations': typeof ConnAppAutomationsRoute
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   '/dev/app-icon': typeof DevAppIconRoute
   '/dev/app-icon-export': typeof DevAppIconExportRoute
   '/dev/chat': typeof DevChatRoute
+  '/dev/face-lines': typeof DevFaceLinesRoute
   '/dev/faces': typeof DevFacesRoute
   '/dev/gate': typeof DevGateRoute
   '/automations': typeof ConnAppAutomationsRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/dev/app-icon': typeof DevAppIconRoute
   '/dev/app-icon-export': typeof DevAppIconExportRoute
   '/dev/chat': typeof DevChatRoute
+  '/dev/face-lines': typeof DevFaceLinesRoute
   '/dev/faces': typeof DevFacesRoute
   '/dev/gate': typeof DevGateRoute
   '/_conn/_app/automations': typeof ConnAppAutomationsRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
     | '/dev/app-icon'
     | '/dev/app-icon-export'
     | '/dev/chat'
+    | '/dev/face-lines'
     | '/dev/faces'
     | '/dev/gate'
     | '/automations'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/dev/app-icon'
     | '/dev/app-icon-export'
     | '/dev/chat'
+    | '/dev/face-lines'
     | '/dev/faces'
     | '/dev/gate'
     | '/automations'
@@ -263,6 +274,7 @@ export interface FileRouteTypes {
     | '/dev/app-icon'
     | '/dev/app-icon-export'
     | '/dev/chat'
+    | '/dev/face-lines'
     | '/dev/faces'
     | '/dev/gate'
     | '/_conn/_app/automations'
@@ -285,6 +297,7 @@ export interface RootRouteChildren {
   DevAppIconRoute: typeof DevAppIconRoute
   DevAppIconExportRoute: typeof DevAppIconExportRoute
   DevChatRoute: typeof DevChatRoute
+  DevFaceLinesRoute: typeof DevFaceLinesRoute
   DevFacesRoute: typeof DevFacesRoute
   DevGateRoute: typeof DevGateRoute
 }
@@ -345,6 +358,13 @@ declare module '@tanstack/react-router' {
       path: '/dev/chat'
       fullPath: '/dev/chat'
       preLoaderRoute: typeof DevChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/face-lines': {
+      id: '/dev/face-lines'
+      path: '/dev/face-lines'
+      fullPath: '/dev/face-lines'
+      preLoaderRoute: typeof DevFaceLinesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/faces': {
@@ -511,6 +531,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevAppIconRoute: DevAppIconRoute,
   DevAppIconExportRoute: DevAppIconExportRoute,
   DevChatRoute: DevChatRoute,
+  DevFaceLinesRoute: DevFaceLinesRoute,
   DevFacesRoute: DevFacesRoute,
   DevGateRoute: DevGateRoute,
 }
