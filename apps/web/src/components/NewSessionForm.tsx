@@ -40,9 +40,9 @@ const PILLS =
 
 /**
  * New session as a page, the way a Linear issue is written: a ball for whose session it is (`icon`), then one borderless,
- * title-sized field for the whole task that grows as it is written, then the session's properties as pills (the dork it starts in,
- * where it runs, its build and repository, the model with its effort) with a paperclip apart from them. Start floats at the page's top
- * right with its ⌘ Enter in it. Attaching (the paperclip, a paste or a drop anywhere in the window) and the `/` and `@` menus are the
+ * title-sized field for the whole task that grows as it is written, then the session's properties as pills under it (the dork it
+ * starts in, where it runs, its build and repository, the model with its effort, and Attach last). Start floats at the page's top
+ * right with its ⌘ Enter in it. Attaching (the pill, a paste or a drop anywhere in the window) and the `/` and `@` menus are the
  * message box's.
  */
 export function NewSessionForm({
@@ -144,26 +144,9 @@ export function NewSessionForm({
       {/* Start floats at the page's top right (the page is the positioned box), over the strip that drags the desktop window. */}
       <Button type="submit" disabled={!canSend} className="absolute top-2 right-3 z-20 gap-2">
         {pending ? 'Starting…' : 'Start'}
-        <Keys keys={['mod', '↵']} className="[&_kbd]:bg-primary-foreground/15 [&_kbd]:text-primary-foreground/80" />
+        <Keys keys={['mod', 'Enter']} className="[&_kbd]:bg-primary-foreground/15 [&_kbd]:text-primary-foreground/80 dark:[&_kbd]:bg-primary-foreground/15" />
       </Button>
       <div className="mb-5 flex">{icon}</div>
-      <div className={`mb-5 ${PILLS}`} data-testid="new-session-properties">
-        {dorkPill}
-        {location && <LocationMenu choice={location} disabled={locked} />}
-        <RepositoryControl environment={environment} disabled={locked} needsRepo={mode.value === 'code'} />
-        <ModelControls
-          provider={provider}
-          setProvider={setProvider}
-          codexEnabled={codexEnabled}
-          codexHidden={codexHidden}
-          antigravityEnabled={antigravityEnabled}
-          devinEnabled={devinEnabled}
-          picker={picker}
-          isNewSession
-          catalog={catalog}
-          disabled={pending}
-        />
-      </div>
       {menu.menu}
       <textarea
         ref={promptRef}
@@ -197,27 +180,36 @@ export function NewSessionForm({
         }}
         className="field-sizing-content min-h-24 w-full resize-none bg-transparent text-2xl leading-8 font-medium tracking-tight outline-none placeholder:text-muted-foreground/70"
       />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Attach images"
-          title="Attach images (or paste or drop them)"
-          disabled={!canAttach}
-          onClick={() => fileRef.current?.click()}
-          className="-ml-1.5 shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          <PaperclipIcon />
-        </Button>
-        {files.length > 0 && (
+      <div className={`mt-3 ${PILLS}`} data-testid="new-session-properties">
+        {dorkPill}
+        {location && <LocationMenu choice={location} disabled={locked} />}
+        <RepositoryControl environment={environment} disabled={locked} needsRepo={mode.value === 'code'} />
+        <ModelControls
+          provider={provider}
+          setProvider={setProvider}
+          codexEnabled={codexEnabled}
+          codexHidden={codexHidden}
+          antigravityEnabled={antigravityEnabled}
+          devinEnabled={devinEnabled}
+          picker={picker}
+          isNewSession
+          catalog={catalog}
+          disabled={pending}
+        />
+        <button type="button" disabled={!canAttach} title="Attach images (or paste or drop them)" onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 disabled:opacity-50">
+          <PaperclipIcon className="size-3.5" />
+          {files.length ? `${files.length} attached` : 'Attach'}
+        </button>
+      </div>
+      {files.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
             {files.map((file, index) => (
               <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
             ))}
           </ImageLightbox>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   )
 }
