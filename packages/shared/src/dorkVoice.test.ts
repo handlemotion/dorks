@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { askReason, DORK_ACT, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, DORK_NAMES, freshDorkName, voiceReason } from "./dorkVoice.ts";
+import { askReason, DORK_ACT, DORK_CREW, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, DORK_NAMES, freshDorkName, voiceReason } from "./dorkVoice.ts";
 
 describe("voiceReason: the Stop checks every runtime runs", () => {
   it("lets a short plain reply and (pass) stand", () => {
@@ -147,6 +147,22 @@ describe("askReason: a closing ask for a step the dork could take", () => {
   });
   it("reads only the closing sentence: an earlier ask the dork answered itself stands", () => {
     expect(askReason("Want me to rerun it? Done: it passed on the second run.")).toBeNull();
+  });
+});
+
+describe("DORK_CREW: neither a worker per ask nor everything in one", () => {
+  it("groups, reuses and starts new, each with its reason, and keeps the ceiling", () => {
+    expect(DORK_CREW).toMatch(/small changes to the same area or files in one worker/);
+    expect(DORK_CREW).toMatch(/\(dork_send\) when it belongs to the task it is on or\s+to code it just changed, and its conversation is still short/);
+    expect(DORK_CREW).toMatch(/\(dork_create\) when the work is independent, large or\s+in another repo or area/);
+    expect(DORK_CREW).toMatch(/has run long or is busy on something unrelated/);
+    expect(DORK_CREW).toMatch(/one worker for a\s+small change, two to five for a broad one/);
+  });
+  it("names the cost of each side once and stays short", () => {
+    expect(DORK_CREW).toMatch(/start-up prompt, PR and CI/);
+    expect(DORK_CREW).toMatch(/re-reads a long conversation on every call/);
+    expect(DORK_CREW.length).toBeLessThan(900);
+    expect(DORK_CREW).not.toContain("\u2014");
   });
 });
 

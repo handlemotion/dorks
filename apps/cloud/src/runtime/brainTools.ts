@@ -191,7 +191,7 @@ function crewTools(host: BrainHost): ToolRegistration[] {
     {
       name: "dork_create",
       description:
-        "Start a worker on a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR). Not for questions, lookups, research or reading code: do those yourself. Returns at once; the worker's report arrives later as a message. " +
+        "Start a worker on a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR). Not for questions, lookups, research or reading code: do those yourself. Small changes to one area go in one worker's message, not a worker each; an ask that belongs to a worker's task goes to it with dork_send. Returns at once; the worker's report arrives later as a message. " +
         "Call build_list first and pass target: the id of the build whose repos hold repo. target 'local' runs it on the owner's own Mac, as them (when build_list says their Dorks desktop app is connected): for anything only that computer can do, such as installing a CLI or running a login, and whenever they ask, with no repo needed; 'none' starts it with no project (leave out repo).",
       parameters: obj({
         repo: opt(str({ description: "owner/name of the repository to change (leave out with target 'none')" })),
@@ -272,7 +272,8 @@ function crewTools(host: BrainHost): ToolRegistration[] {
     },
     {
       name: "dork_send",
-      description: "Send one of your workers a message: it steers its turn, or starts a new one.",
+      description:
+        "Send one of your workers a message: it steers its turn, or starts a new one. For an ask that belongs to the task it is on or to code it just changed, while its conversation is short; independent work, or a worker that has run long, gets a new worker.",
       parameters: obj({ id: str(), text: str() }),
       structuredOutputSchema: OBJECT,
       execute: run("dork_send"),

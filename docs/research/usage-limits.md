@@ -98,7 +98,7 @@ For the model roster (owned by the roster worker; not changed here):
 
 Behaviour changes worth doing next, once turn usage from production confirms the ranking:
 
-1. **One task, one worker.** Start a new worker for new work instead of sending a finished worker a new task, so contexts start at 30k instead of hundreds of thousands.
+1. **A new worker for independent work.** Start a new worker for independent or large work instead of sending it to a worker that has run long, so contexts start at 30k instead of hundreds of thousands. Small asks about the same area share a worker: every worker pays its own 30k start, PR and CI (`DORK_CREW` in packages/shared dorkVoice.ts).
 2. **Quieter crew reports.** Skip waking the coordinator for a worker turn that a PR event started and that changed nothing (no commit, no PR state change), or fold such reports into the next real one. This breaks the double cold wake in cause 3.
 3. **Retire finished workers sooner.** Workers marked done should not be woken by later PR events; archive them once their PRs merge and deploy.
 4. **Smaller tool output.** Point workers at `--bail`, `tail` and narrow reads in the standing guidance, and cap the dorks MCP tools that can return large output (logs, transcripts) at a few thousand tokens.

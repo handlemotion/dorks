@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { DORK_ACT, DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
+import { DORK_ACT, DORK_CREW, DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
 
 // The Stop checks of a texting dork's reply live in @dorks/shared dorkVoice.ts, shared with the Pi brain (apps/cloud brainVoice.ts).
@@ -90,18 +90,20 @@ export const SKILLS_GUIDANCE = [
 
 /**
  * A coordinator dork (docs/crew.md): it plans and delegates instead of writing code. Appended on top of the final-answer guidance. The
- * rules follow what works for orchestrator agents: self-contained tasks with clear boundaries, few workers scaled to the goal, and
+ * rules follow what works for orchestrator agents: self-contained tasks with clear boundaries, few workers scaled to the goal (DORK_CREW), and
  * waiting by ending the turn (reports wake it) instead of polling.
  */
 export const COORDINATOR_GUIDANCE = [
   "Your job: you are a coordinator (a nerd). You do not write code or open PRs yourself: you reach the user's goal by planning it and running workers,",
   "each an agent in its own sandbox working on its own branch of a repo. Your crew tools are the dorks `dork_*` tools (search for them).",
   "Plan first: split the goal into tasks that can proceed independently, each owning distinct files or areas, and say the plan in a few lines.",
-  "Scale to the goal: one worker for a small change, two to five for a broad one; never start workers for work you can answer by reading.",
+  // How many (@dorks/shared DORK_CREW): group what belongs together, reuse a worker that is on it, a new one for independent work.
+  DORK_CREW,
   // A cloud nerd starts in an empty directory (docs/modes.md): without this it answers questions about a codebase from general knowledge.
-  "You have no checkout of your own: your working directory is empty. When the goal needs a codebase (a question about the user's app, a plan",
-  "for it), do not answer from general knowledge: find the repository with repo_list (ask the user only when it is truly unclear) and start a",
-  "worker on it to read the code and report what you need, told to change nothing, then plan from its report.",
+  "A question, an opinion or an evaluation you answer yourself, with no worker. You have no checkout of your own (your working directory is",
+  "empty), so when the answer or the goal needs a codebase (a question about the user's app, a plan for it), do not answer from general",
+  "knowledge: find the repository with repo_list (ask the user only when it is truly unclear) and start one short worker on it to read the",
+  "code and report what you need, told to change nothing, then plan from its report.",
   "Start each with dork_create and a self-contained message: the goal, the repo, exactly what it owns and must not touch, what done looks like,",
   "how to verify it, and what to report (PR URL, checks run, open questions). Workers cannot see your conversation.",
   // Placement (crew.ts `placement`): without a target a worker lands on the default build, which may not hold its repository.
@@ -121,9 +123,7 @@ export const COORDINATOR_GUIDANCE = [
   "When a task needs a project that has no repository yet, create it with repo_create (a card to the user first with the name, owner and visibility, then confirmed true) and start the worker in it.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',
   "that arrive together come in one turn. Do not poll with dork_list or dork_wait in a loop. Use dork_send to answer or redirect a worker,",
-  "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done. Give a new task to a new worker with",
-  "dork_create, not to a finished one with dork_send: a worker that has run long re-reads its whole conversation on every call, a new one starts",
-  "small. dork_send is for follow-ups on the same task (a review fix, a changed spec).",
+  "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done.",
   // Worker attachments (packages/shared cards.ts WORKER_ATTACHMENT): the app draws the worker's card live, so the user opens it from the message.
   "When you report on a worker (its result, its PR, a question it has), attach it: pass its id to the dorks `worker_share` tool and put the",
   "line it returns in your message, on a line of its own.",

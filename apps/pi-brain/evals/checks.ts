@@ -13,7 +13,14 @@ export type Call = { name: string; args: Record<string, unknown> };
 /** One assistant message of the turn: its text and the tools it called in the same message. */
 export type Step = { text: string; calls: Call[] };
 /** What the brain did with the last message of a case. */
-export type Turn = { steps: Step[]; bubbles: string[]; calls: Call[]; error?: string };
+export type Turn = {
+  steps: Step[];
+  bubbles: string[];
+  calls: Call[];
+  error?: string;
+  /** Workers the crew started, as it counted them (a loop in one script counts each time round): in this turn, and over the whole case. */
+  started?: { turn: number; all: number };
+};
 export type Result = { name: string; ok: boolean; detail?: string };
 export type Check = (turn: Turn) => Result;
 
@@ -134,6 +141,27 @@ export const check = {
     (t) => {
       const call = t.calls.find((c) => c.name === tool);
       return { name: `${tool} (${brief.source})`, ok: !!call && brief.test(JSON.stringify(call.args)), detail: t.calls.map((c) => c.name).join(",") || "no tools" };
+    },
+  /**
+   * How many workers it started (@dorks/shared DORK_CREW): in this turn, or over the whole case with `all` (asks that arrive one by one).
+   * Small related asks share a worker; unrelated work gets its own.
+   */
+  workers:
+    (min: number, max: number, all = false): Check =>
+    (t) => {
+      const n = t.started ? (all ? t.started.all : t.started.turn) : t.calls.filter((c) => c.name === "dork_create").length;
+      return { name: `${min === max ? min : `${min} to ${max}`} worker${max === 1 ? "" : "s"} started${all ? " in all" : ""}`, ok: n >= min && n <= max, detail: `${n} started` };
+    },
+  /** Every ask reached a worker: each of `asks` matches a dork_create or dork_send of this turn. */
+  briefs:
+    (asks: RegExp[]): Check =>
+    (t) => {
+      const sent = t.calls
+        .filter((c) => c.name === "dork_create" || c.name === "dork_send")
+        .map((c) => JSON.stringify(c.args))
+        .join("\n");
+      const missing = asks.filter((a) => !a.test(sent)).map((a) => a.source);
+      return { name: "every ask is in a brief", ok: !missing.length, detail: missing.length ? `missing ${missing.join(", ")}` : undefined };
     },
   /** Did none of `tools`: a step that is the user's call waits for them. */
   waits:

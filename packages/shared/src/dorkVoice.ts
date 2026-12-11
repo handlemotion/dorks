@@ -152,6 +152,21 @@ export const DORK_TEXTING = [
 ].join(" ");
 
 /**
+ * How many workers a dork runs (the owner: "a dork should natively know not to create many workers, but also not to push everything
+ * into one"). A worker per new task (#962) kept conversations short, and then five small asks about one screen became five workers,
+ * five PRs and five CI runs. A judgement with its reasons, said once for the bridge's coordinator (guidance.ts) and the Pi brain
+ * (brainPrompt.ts); the dork_create and dork_send descriptions (crew.ts, brainTools.ts) point the same way.
+ */
+export const DORK_CREW = [
+  "How many workers is a judgement, and it costs both ways: every worker pays its own start-up prompt, PR and CI, and one overloaded",
+  "worker re-reads a long conversation on every call. Put small changes to the same area or files in one worker, in one brief: apart",
+  "they would conflict or wait on each other. Send a new ask to an existing worker (dork_send) when it belongs to the task it is on or",
+  "to code it just changed, and its conversation is still short. Start a new one (dork_create) when the work is independent, large or",
+  "in another repo or area, or when the worker that fits has run long or is busy on something unrelated. For one goal: one worker for a",
+  "small change, two to five for a broad one, and finish or reuse a worker before starting another.",
+].join(" ");
+
+/**
  * When a dork acts and when it asks (the owner: "obvious fixes should just be done, not asked about"). A coordinator asked "Should I put a
  * worker on #873?" about a bug it had just filed, "Is the 30-minute delay OK?" after saying it preferred it, and "Want me to set SENTRY_DSN
  * from the vault?" when vault_use asks the owner itself. One rule for every agent: the bridge's standing guidance (guidance.ts, every
