@@ -174,6 +174,16 @@ runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/input", devO
   return c.json({ result: await dispatch(renv(c), s.id, { t } as Input, queued === undefined ? {} : { queued }) });
 });
 
+/** A PR event as prStore.ts sends one (by "github", with its kinds), for crew-e2e's quiet reports: {text, kinds}. */
+runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId/notify", devOnly, session, async (c) => {
+  const s = await devSession(c);
+  if (!s) return fail(404, "not_found", "No such worker");
+  const b = (await c.req.json().catch(() => ({}))) as { text?: string; kinds?: string[] };
+  const cid = `dev-notify-${crypto.randomUUID()}`;
+  const body = JSON.stringify({ t: "notify", id: cid, text: b.text ?? "", kinds: b.kinds ?? [], prs: [] });
+  return c.json({ cid, result: await dispatch(renv(c), s.id, { t: "notify" }, { queued: true, command: { cid, body, by: "github" } }) });
+});
+
 runtimeRoutes.delete("/v1/dev/runtime/orgs/:orgId/sessions/:sessionId", devOnly, session, async (c) => {
   const s = await devSession(c);
   if (!s) return fail(404, "not_found", "No such worker");

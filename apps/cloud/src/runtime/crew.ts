@@ -505,7 +505,7 @@ async function notify(env: RuntimeEnv, to: Row, cid: string, text: string, by: s
  */
 export const QUIET_KINDS: readonly NotifyKind[] = ["comment", "review", "ci_failed", "conflict", "base_changed", "pushed_after_merge"];
 
-/** What started a turn: the messages and notifies after the turn before it. */
+/** What started a turn: the messages and notifies sent to the session after the turn before it ended. */
 export type TurnInput = { type: "user_message" } | { type: "notify"; kinds: readonly string[] };
 
 /** Whether a finished worker turn's report can wait for the coordinator's next wake (QUIET_KINDS). */
@@ -813,17 +813,26 @@ async function turnsSince(env: RuntimeEnv, r: Row, after: number | null): Promis
     const final = end.finalMessageId ? events.find((e) => e.type === "assistant_message" && e.messageId === end.finalMessageId) : undefined;
     return final?.type === "assistant_message" ? final.text : "";
   };
-  const inputs = (end: TurnEnd): TurnInput[] | null => {
+  // What started each turn: the messages and notifies sent to the session (its command outbox; the events stream does not carry them)
+  // after the turn before it ended, up to its own end.
+  const inputs = async (end: TurnEnd): Promise<TurnInput[] | null> => {
     const prev = events.find((e) => e.type === "turn_complete" && e.seq < end.seq);
     if (!prev) return null;
-    return events
-      .filter((e) => e.seq > prev.seq && e.seq < end.seq && (e.type === "user_message" || e.type === "notify"))
-      .map((e) => (e.type === "notify" ? { type: "notify" as const, kinds: e.kinds } : { type: "user_message" as const }));
+    const { results } = await env.DB.prepare("select body from runtime_command_outbox where session_id = ? and created_at > ? and created_at <= ? order by created_at")
+      .bind(r.id, prev.ts, end.ts)
+      .all<{ body: string }>();
+    return (results ?? []).flatMap((row): TurnInput[] => {
+      let f: { t?: unknown; kinds?: unknown } = {};
+      try {
+        f = JSON.parse(row.body) as typeof f;
+      } catch {}
+      if (f.t === "user_message") return [{ type: "user_message" }];
+      if (f.t === "notify") return [{ type: "notify", kinds: Array.isArray(f.kinds) ? f.kinds.filter((k): k is string => typeof k === "string") : [] }];
+      return [];
+    });
   };
-  return ends
-    .slice(0, after === null ? 1 : MAX_REPORTS_AT_ONCE)
-    .reverse()
-    .map((end) => ({ end, text: text(end), inputs: inputs(end) }));
+  const picked = ends.slice(0, after === null ? 1 : MAX_REPORTS_AT_ONCE).reverse();
+  return Promise.all(picked.map(async (end) => ({ end, text: text(end), inputs: await inputs(end) })));
 }
 
 /**
