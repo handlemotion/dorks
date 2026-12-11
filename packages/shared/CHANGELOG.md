@@ -1,5 +1,31 @@
 # @dorks/shared
 
+## 0.10.0
+
+### Minor Changes
+
+- **Dorks pick each worker's model from your own model guide**
+
+  Settings › Models shows your subscriptions and one text box where you write which models to use for what, such as "Opus for code, Fable for polish, Astra for review, no max reasoning". Dorks follow it when they start workers, rules like "Claude writes all code" hold even when only Codex is connected, and each worker shows its model by name, like Sol 6.2 · High. ([#937](https://github.com/handlemotion/dorks/pull/937))
+
+### Patch Changes
+
+- **Dorks can start workers on any model you have connected**
+
+  A coordinator can now start a worker on Neon 4, a Codex model or Claude by naming it. If that model's subscription is not connected, the worker is refused with the models you can run, instead of quietly running on another one. ([#955](https://github.com/handlemotion/dorks/pull/955))
+
+- **A guide rule no longer stops work when its model isn't connected**
+
+  If your model guide says "Claude writes all code" and only Codex is connected, dorks start the worker on the best model you do have and tell you once that Claude isn't connected. The worker's card shows the same line with a Connect link until you connect it. ([#953](https://github.com/handlemotion/dorks/pull/953))
+
+- **New workers start with a shorter prompt**
+
+  Each new worker now sends about 2,600 fewer tokens before it does any work. Dorks states each rule once and shows only the first 250 characters of each skill's description, which leaves more of your Claude usage for the work itself. ([#945](https://github.com/handlemotion/dorks/pull/945))
+
+- **See how many tokens each turn used**
+
+  A finished turn shows its token count next to "Worked for", and hovering it splits that into new, cached and output tokens with the price at API rates. This works for Claude Code workers and Pi dorks, and a worker's report to its coordinator says what its turn used. ([#935](https://github.com/handlemotion/dorks/pull/935))
+
 ## 0.9.2
 
 ### Patch Changes
