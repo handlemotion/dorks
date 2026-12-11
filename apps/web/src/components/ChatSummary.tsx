@@ -36,7 +36,7 @@ export function ChatSummary({ heading, stats, used }: { heading: string; stats: 
   const empty = !parts.length && share === undefined
   return (
     <header data-testid="chat-summary" className="flex flex-col gap-2 pt-4 pb-2">
-      <h2 className="text-2xl leading-tight font-semibold tracking-tight text-balance">{heading}</h2>
+      <h2 className="text-2xl leading-tight font-medium tracking-tight text-balance">{heading}</h2>
       {!empty && (
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
           {parts.map((p, i) => (
