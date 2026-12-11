@@ -27,7 +27,7 @@ const SLOP = 8
 /** Between the lifted message and its menu, and the least room kept from the screen's edges. */
 const GAP = 8
 const EDGE = 16
-/** UIKit's context menu: 250pt wide, 44pt rows of 17pt text with the symbol trailing, a 13pt header or footer. */
+/** UIKit's context menu: 250pt wide, 44pt rows of 17pt text led by their symbol (iOS 26), a 13pt header or footer. */
 const MENU_WIDTH = 250
 /** Messages' tapback platter above the message: a capsule of round reaction buttons. */
 const TAPBACK_HEIGHT = 48
@@ -524,11 +524,12 @@ function MenuItem({ label, icon, onSelect }: { label: string; icon: ReactNode; o
       type="button"
       role="menuitem"
       tabIndex={-1}
-      className={cn(ROW, 'h-11 justify-between gap-3 border-b-[0.5px] border-[rgb(60_60_67/0.29)] pr-4 pl-4 text-left last:border-b-0 dark:border-[rgb(84_84_88/0.65)] [&:has(+div)]:border-b-0')}
+      className={cn(ROW, 'h-11 justify-start gap-3 border-b-[0.5px] border-[rgb(60_60_67/0.29)] pr-4 pl-4 text-left last:border-b-0 dark:border-[rgb(84_84_88/0.65)] [&:has(+div)]:border-b-0')}
       onClick={onSelect}
     >
-      <span className="truncate">{label}</span>
+      {/* iOS 26 menus lead each row with its symbol, as the owner's reference shows. */}
       <span className="flex size-5 shrink-0 items-center justify-center">{icon}</span>
+      <span className="truncate">{label}</span>
     </button>
   )
 }
