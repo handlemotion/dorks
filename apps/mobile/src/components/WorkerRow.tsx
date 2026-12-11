@@ -3,20 +3,21 @@ import type { SessionPr } from "@dorks/shared";
 import GitCompareArrows from "lucide-react-native/icons/git-compare-arrows";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
+import { DorkFace } from "@/components/DorkFace";
 import { Glyph } from "@/components/Glass";
 import { Icon, PrIcon } from "@/components/Icon";
+import { dorkFaceState } from "@/lib/dorkState";
 import { repoName } from "@/lib/format";
 import { prColor, type as size, useColors } from "@/lib/theme";
 
 /** One of a dork's workers in its Details: the state mark, the title over its repository, and its pull requests. */
 export function WorkerRow({ worker, onPress }: { worker: Dork; onPress: () => void }) {
   const c = useColors();
-  const state = dorkIconState(worker.state, { attention: worker.needsAttention, unread: worker.unread });
+  const state = dorkFaceState(worker.state, { attention: worker.needsAttention, unread: worker.unread });
   const title = worker.title || "New worker";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
-      <View style={s.icon}>{worker.icon ? <Text style={s.emoji}>{worker.icon}</Text> : <DorkIcon state={state} size={15} />}</View>
+      <View style={s.icon}>{worker.icon ? <Text style={s.emoji}>{worker.icon}</Text> : <DorkFace fill="none" seed={worker.id} state={state} size={16} label="" />}</View>
       <View style={s.text}>
         <Text numberOfLines={1} style={[s.title, { color: c.text }]}>
           {title}

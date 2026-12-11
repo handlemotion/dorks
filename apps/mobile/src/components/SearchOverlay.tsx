@@ -21,7 +21,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, T
 import Animated, { Easing, FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
+import { dorkFaceState } from "@/lib/dorkState";
 import { Glyph } from "@/components/Glass";
 import { PrIcon, type LucideIcon } from "@/components/Icon";
 import { useShowsAutomations } from "@/components/OrgSwitcher";
@@ -146,7 +146,7 @@ export function SearchOverlay({ onClose, onOpen, onOpenPage }: { onClose: () => 
               <View style={s.faces}>
                 {pages.map((d) => (
                   <Pressable key={d.id} accessibilityRole="button" accessibilityLabel={d.title || "New dork"} onPress={() => onOpen(d.id, d)} style={({ pressed }) => [s.face, pressed && s.pressed]}>
-                    <DorkFace seed={faceSeedOf(d)} state={dorkIconState(d.state, { attention: d.needsAttention, unread: d.unread })} size={52} label="" />
+                    <DorkFace seed={faceSeedOf(d)} state={dorkFaceState(d.state, { attention: d.needsAttention, unread: d.unread })} size={52} label="" />
                     <Text numberOfLines={1} style={[s.faceName, { color: c.text }]}>
                       {d.title || "New dork"}
                     </Text>
@@ -288,11 +288,11 @@ function HitRow({ hit, top, onPress }: { hit: Hit; top: boolean; onPress: () => 
   const d = hit.dork;
   const face = (dork: Dork | undefined, px: number) =>
     dork && isDork(dork) ? (
-      <DorkFace seed={faceSeedOf(dork)} state={dorkIconState(dork.state, { attention: dork.needsAttention })} size={px} label="" />
+      <DorkFace seed={faceSeedOf(dork)} state={dorkFaceState(dork.state, { attention: dork.needsAttention })} size={px} label="" />
     ) : dork?.icon ? (
       <Text style={s.emoji}>{dork.icon}</Text>
     ) : (
-      <DorkIcon state={dorkIconState(dork?.state, { attention: dork?.needsAttention, unread: dork?.unread })} size={15} />
+      <DorkFace fill="none" seed={dork?.id} state={dorkFaceState(dork?.state, { attention: dork?.needsAttention, unread: dork?.unread })} size={16} label="" />
     );
   const detail = (text: string | undefined) =>
     text ? (

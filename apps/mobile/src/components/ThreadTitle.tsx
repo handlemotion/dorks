@@ -2,22 +2,22 @@ import type { Dork } from "@dorks/client";
 import { Pressable, StyleSheet, Text } from "react-native";
 import Animated from "react-native-reanimated";
 import { DorkFace } from "@/components/DorkFace";
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState } from "@/components/DorkIcon";
 import { GlassSurface } from "@/components/Glass";
+import { DORK_STATE_LABEL, dorkFaceState } from "@/lib/dorkState";
 import { faceSeedOf } from "@/lib/screenKind";
 import { type as size, useColors } from "@/lib/theme";
 
 /**
  * A thread's title, floating in a glass pill at the top centre, as Muse shows its bot: a dork's face and name, nothing under them (the
- * face shows its state; VoiceOver reads it); a worker's state mark and title. Tapping a dork's opens its Details, as a contact's name does in Messages.
+ * face shows its state; VoiceOver reads it); a worker's face (without the ball) and title. Tapping a dork's opens its Details, as a contact's name does in Messages.
  */
 export function ThreadTitle({ dork, title, dorkThread, onPress }: { dork?: Dork; title: string; dorkThread: boolean; onPress?: () => void }) {
   const c = useColors();
-  const state = dorkIconState(dork?.state, { attention: dork?.needsAttention });
-  const status = dork?.needsAttention ? "Needs you" : DORK_ICON_LABEL[state];
+  const state = dorkFaceState(dork?.state, { attention: dork?.needsAttention });
+  const status = dork?.needsAttention ? "Needs you" : DORK_STATE_LABEL[state];
   const body = (
     <GlassSurface interactive={!!onPress} style={s.pill}>
-      {dork && dorkThread ? <DorkFace seed={faceSeedOf(dork)} state={state} size={30} label="" /> : <DorkIcon state={state} size={15} />}
+      {dork && dorkThread ? <DorkFace seed={faceSeedOf(dork)} state={state} size={30} label="" /> : <DorkFace fill="none" seed={dork?.id} state={state} size={18} label="" />}
       <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[s.name, { color: c.text }]}>
         {title}
       </Text>

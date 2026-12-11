@@ -3,7 +3,7 @@ import { Button, Divider, Host, Menu, Picker, RNHostView, Text as UIText } from 
 import { accessibilityLabel, tag } from "@expo/ui/swift-ui/modifiers";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DorkFace } from "@/components/DorkFace";
-import { dorkIconState } from "@/components/DorkIcon";
+import { dorkFaceState } from "@/lib/dorkState";
 import { GlassSurface } from "@/components/Glass";
 import { faceSeedOf } from "@/lib/screenKind";
 import { type as size, useColors } from "@/lib/theme";
@@ -41,13 +41,13 @@ export function DorkSwitcher({ dorks, index, onSelect, onNew }: { dorks: Dork[];
       onPress={() => onSelect(i)}
       style={({ pressed }) => [s.sibling, pressed && s.pressed]}
     >
-      <DorkFace seed={faceSeedOf(dork)} state={dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread })} size={SIBLING} label="" />
+      <DorkFace seed={faceSeedOf(dork)} state={dorkFaceState(dork.state, { attention: dork.needsAttention, unread: dork.unread })} size={SIBLING} label="" />
       {(dork.unread || dork.needsAttention) && <View style={[s.dot, { backgroundColor: c.brand, borderColor: c.thread }]} />}
     </Pressable>
   );
   const segment = (
     <View style={[s.current, { backgroundColor: c.selected }]}>
-      <DorkFace seed={faceSeedOf(current)} state={dorkIconState(current.state, { attention: current.needsAttention })} size={SIBLING} label="" />
+      <DorkFace seed={faceSeedOf(current)} state={dorkFaceState(current.state, { attention: current.needsAttention })} size={SIBLING} label="" />
       <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[s.name, { color: c.text }]}>
         {nameOf(current)}
       </Text>

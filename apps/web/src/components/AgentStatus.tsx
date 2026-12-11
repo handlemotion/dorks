@@ -4,7 +4,8 @@ import { ChevronRightIcon } from 'lucide-react'
 import type { DorkState, TurnOutcome } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
-import { DorkIcon, dorkIconState } from './DorkIcon'
+import { dorkIconState } from './DorkIcon'
+import { WorkerFace } from './DorkFace'
 import { SubagentStatus } from './SubagentStatus'
 import { ThreadAvatar, type ThreadAvatarOf } from './ThreadAvatar'
 
@@ -103,6 +104,7 @@ export function AgentStatus({
   agents = [],
   onOpenAgent,
   problem,
+  seed,
 }: {
   state?: DorkState
   live?: Live
@@ -117,6 +119,8 @@ export function AgentStatus({
   onOpenAgent?: (id: string) => void
   /** The server's error message, shown in a toast. */
   problem?: string
+  /** The worker's face seed (its id): the line leads with its face alone, as the sidebar draws it. */
+  seed?: string
 }) {
   const described = describeDork(name, state, live, outcome)
   useErrorToast(described.failed ? problem || described.label : undefined)
@@ -130,7 +134,7 @@ export function AgentStatus({
   const time = working && since !== undefined ? workedFor(now - since) : undefined
   const words = (
     <>
-      <DorkIcon state={iconState} size={15} />
+      <WorkerFace state={iconState} id={seed} size={15} />
       <span className={`min-w-0 truncate ${moving ? 'status-shimmer' : ''}`}>{label}</span>
       {/* Hidden from screen readers: a clock ticking every second would be read out each time. */}
       {time && (
